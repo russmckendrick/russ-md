@@ -2,7 +2,7 @@
 
 A native macOS app for writing and reading markdown notes kept as plain `.md` files in a folder you choose. It is written in Rust on [GPUI](https://gpui.rs/) with the [GPUI Kit](https://gpui-kit.com) component library.
 
-The app is at an early stage. It asks where your notes should live, then shows the folder tree, the note list and the selected note's text, and keeps up with changes made to the folder by other programs. Settings (`⌘,`) changes the theme, the accent and the notes folder. Notes cannot be edited yet. What it is going to do, and in what order, is in the [development plan](docs/development/plan.md). How it will look is in the [design document](docs/development/design.md).
+The app is at an early stage. It asks where your notes should live, then shows the folder tree, the note list and the selected note, and keeps up with changes made to the folder by other programs. A note can be written in it: the markdown source is lightly styled, changes are saved by themselves, misspelt words are underlined, and notes and folders can be created, renamed, moved and sent to the Trash. Settings (`⌘,`) changes the theme, the accent, the notes folder and whether spelling is checked. The rendered read view, the daily note, quick capture and search are not built yet. What it is going to do, and in what order, is in the [development plan](docs/development/plan.md). How it will look is in the [design document](docs/development/design.md).
 
 ## Building
 

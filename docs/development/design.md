@@ -242,8 +242,11 @@ The source view shows the markdown itself, lightly styled. Everything is one siz
 | Heading lines | Weight 700 |
 | Done tasks | `muted`, struck through |
 | Wiki links | Accent |
-| Fenced code | In the first version: the body font at the same size as the rest, on the code background, radius 9 at the top of the first line and bottom of the last. The source editor draws one font, so the monospaced 13.5 / 1.75 this row first asked for arrives with the inline editor (the plan, section 5.2 and decision 21) |
+| Fenced code | In the first version: the body font at the same size as the rest, on the code background, as a band the full width of the text column with square corners. The radius of 9 at the top of the first line and the bottom of the last, which this row first asked for, is not drawn: the source editor can tint a whole row and cannot round it. The source editor also draws one font, so the monospaced 13.5 / 1.75 this row first asked for arrives with the inline editor (the plan, section 5.2 and decision 21) |
 | Caret | Accent, 1.5 wide |
+| Front matter | As written, with no styling |
+
+In read mode, until the rendered view exists (the plan, milestone 3), the sheet shows the same source with none of this styling, and it cannot be edited.
 
 ### 6.4 Interface
 
@@ -271,6 +274,7 @@ The source view shows the markdown itself, lightly styled. Everything is one siz
 - Folder rows carry a 10-point chevron, rotated 90° when open. Child folders are indented to 30.
 - Selected row: selection tint, weight 600, icon in the accent. All other icons are secondary text colour.
 - Icons are 16-point line icons, 1.4 stroke, round caps and joins, no fills.
+- A folder being named, when it is new or on Rename, keeps its row: the name becomes a field in the row's own 13-point text with the name selected, on the field tint, radius 5, reaching 5 beyond the text on each side. Return or a click elsewhere takes the name; Escape leaves the folder with the name it had, which for a new folder is "New Folder".
 
 ### 7.2 Note list
 
@@ -330,7 +334,7 @@ These are not in the mockup yet. They follow the same rules and are drawn when t
 | Jump-to palette (`⌘K`) | The capture panel's shape and tint; a search field above a list of rows styled like sidebar rows, with shortcut hints in `muted` |
 | Full-text search results | In the note list column: rows show the note title and the matching line, with the match in weight 600 |
 | Settings | Built in milestone 1 and specified in section 7.10 |
-| Conflict and error banners | A strip at the top of the sheet, below the week strip, in the accent wash, with plain text and one or two text buttons |
+| Conflict and error banners | A strip at the top of the sheet, below the week strip, in the accent wash, with plain text and one or two text buttons. Built in milestone 2: padded 8 × 18, 12.5-point text in `fg`, buttons in weight 600 padded 3 × 8 with radius 6 and the hover tint. A conflict has "Show My Version" and "Dismiss"; a save that failed says why in a sentence and has "Dismiss" |
 | Empty states | One line of `muted` text centred in the sheet, with the relevant shortcut. No illustrations. |
 | Context menus and menus | Native macOS menus |
 
@@ -350,7 +354,7 @@ A window of its own, on the sheet colour throughout. It is solid, not glass: it 
 | Caption | 12 points, line height 1.45, secondary text. Used for explanations and counts |
 | Button | 26 points tall, 11 points of padding either side, 6-point radius, the field tint, 12.5-point weight 500 text. Hover is the selection tint and pressed the pressed tint. A button with nothing to do keeps its place and is drawn in `muted` |
 
-Only panes that have something in them are listed. In milestone 1 those are Appearance and Notes folder.
+Only panes that have something in them are listed. In milestone 1 those are Appearance and Notes folder. Milestone 2 added Editor between them, with a document icon and one group, "Spelling", holding one setting row: "Check spelling while typing", captioned "Uses the macOS spelling checker and its languages. Code, links and front matter are not checked", with a switch.
 
 **Setting row.** A setting with one control is a row: its name in 13-point text with a one-line caption under it at the left, and its control at the right, centred on the row. Rows in a group are 14 points apart. "Follow the system" and Glass are both rows, and a new setting in a group is another row.
 
@@ -400,6 +404,7 @@ Only panes that have something in them are listed. In milestone 1 those are Appe
 | Find-in-note matches | Accent wash; the current match at accent 35% |
 | Misspelled word | A wavy underline, 1 point, in the misspelling mark colour (section 5.2). The word keeps its own colour and weight. Not shown under the word still being typed, in code, in link targets or in the read view |
 | Dragging a note over a folder | The folder row takes the selection tint and a 1.5 ring in `fg` at 30% |
+| A note being dragged | Its title follows the pointer as a chip, 10 right of it and 6 below: the sheet colour with the sheet's shadow, radius 8, padded 5 × 10, the title in the serif at 13 points, weight 600 |
 | Note not yet downloaded from the cloud | A small cloud icon beside the date in `muted`; the title in secondary colour |
 
 ## 9. Motion
@@ -447,6 +452,7 @@ HTML and PDF exports use the sheet alone: the theme's `bg`, `fg`, accent and syn
 - The selected note in the list was first drawn as a solid white card with a shadow. It competed with the sheet, so it became a translucent tint.
 - Fenced code in the edit view was first specified as monospaced at 13.5. Milestone 0 found that GPUI Kit's editor draws one font at one size, so on 19 December 2026 section 6.3 was changed to say what the first version does: the body font on the code background.
 - Spell checking was added on 19 December 2026 (the plan, decision 22). The misspelling mark is the one red in the window that is not the accent: it is the red accent's value, fixed in the derived set so that it reads as a spelling mark whatever accent is chosen, and so that no view holds a colour of its own. macOS draws a dotted line under a misspelled word; GPUI draws solid or wavy lines only, so the mark is wavy.
+- Milestone 2 built the edit view on 19 December 2026 and added what the mockup does not show: the field that names a folder (section 7.1), the chip that follows a dragged note (section 8), the banner's measurements and buttons (section 7.9) and the Editor pane in Settings (section 7.10). One thing was taken away: the rounded corners of fenced code in the edit view (section 6.3). The misspelling underline was built as specified.
 - The Settings window was specified on 19 December 2026 (section 7.10), when its first two panes were built in milestone 1. Until then it was one row in section 7.9. The light and dark choices under "Follow the system" were first stacked, which pushed the swatch row below the fold of a 520-point window, so they were put side by side.
 - The glass was 64% of the panel colour until 19 December 2026. Tried on screen at 80%, the choice was 70% as the default, with the value made a setting from 50% to 100% (the plan, decision 25). The mockup was changed to 70% to match. The Settings window grew from 520 to 620 points tall to hold the Window group without scrolling.
 - The mark and the app icon were chosen on 19 December 2026 (section 14). Four directions were drawn first: Sheet, the window as a pane of glass with the sheet on it; Full stop, a serif R and the stop from the name; Today, the week strip; and Extension, `.md` on an ink blue tile. The choice was Sheet, and a second round brought two things across from Extension: its blue tile and its letters. The drafts are kept in `assets/brand/concepts/`, with their sheets in `mockups/logo-concepts.html` and `mockups/logo-concepts-round-2.html`.
