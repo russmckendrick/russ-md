@@ -317,6 +317,234 @@ cat > "$dest/assets/mark.svg" <<'EOF2'
 </svg>
 EOF2
 
+# One of everything, for looking at an export (milestone 6): common markdown, code in
+# several languages, images and diagrams.
+note "Reading/Kitchen sink.md" 0 1505 <<'EOF2'
+---
+tags: [sample, export]
+---
+
+# Kitchen sink
+
+One of everything a note can hold, for checking how it reads and how it exports. This
+paragraph has **strong text**, *emphasis*, ***both at once***, ~~struck text~~, `inline
+code`, a [link to the web](https://example.com/guide), a bare address
+<https://example.com>, a [[Reading list]] wiki link and a footnote.[^first] Press
+<kbd>⌘</kbd><kbd>E</kbd> to switch views.
+
+## Headings
+
+### A third-level heading
+
+#### A fourth-level heading
+
+Text under the smallest heading, to show the spacing above and below it.
+
+## Lists
+
+- A plain item
+- An item with children
+  - A child item
+  - Another, with a grandchild
+    - As deep as lists go here
+- A last item, long enough to wrap on to a second line so that the hanging indent of a
+  wrapped list item can be seen in the page
+
+1. First, read the note
+2. Then export it
+3. Then look at the result
+
+### Tasks
+
+- [x] Write the kitchen sink note
+- [x] Export it as a web page
+- [ ] Export it as a PDF
+- [ ] Read both through
+
+## Quotes
+
+> A note is a file in a folder you chose. Nothing else is needed to read it.
+>
+> A second paragraph in the same quote, with `code` and a [link](https://example.com).
+
+## A table
+
+| Item | Kind | Size | Kept |
+|:-----|:----:|-----:|------|
+| `sketch.png` | PNG | 1.5 KB | Yes |
+| `mark.svg` | SVG | 0.4 KB | Yes |
+| A longer name to wrap | Text | 12 KB | **No** |
+
+---
+
+## Code
+
+Rust:
+
+```rust
+use std::collections::HashMap;
+
+/// Counts the words in a note.
+fn word_count(text: &str) -> HashMap<String, usize> {
+    let mut counts = HashMap::new();
+    for word in text.split_whitespace() {
+        *counts.entry(word.to_lowercase()).or_insert(0) += 1;
+    }
+    counts
+}
+```
+
+Python:
+
+```python
+from pathlib import Path
+
+def titles(folder: str) -> list[str]:
+    """The first line of every note in a folder."""
+    return [p.read_text().splitlines()[0] for p in Path(folder).glob("*.md")]
+```
+
+TypeScript:
+
+```typescript
+interface Note {
+  title: string;
+  modified: Date;
+}
+
+const newest = (notes: Note[]): Note | undefined =>
+  [...notes].sort((a, b) => b.modified.getTime() - a.modified.getTime())[0];
+```
+
+Shell:
+
+```bash
+#!/bin/sh
+for note in "$HOME"/Notes/*.md; do
+    echo "$(head -n 1 "$note") ($(wc -w < "$note") words)"
+done
+```
+
+SQL:
+
+```sql
+SELECT folder, COUNT(*) AS notes
+FROM note
+WHERE modified > '2026-12-01'
+GROUP BY folder
+ORDER BY notes DESC;
+```
+
+YAML:
+
+```yaml
+theme: paper-light
+accent: ink-blue
+export_in_current_theme: false
+```
+
+A block with no language, and a line longer than the page is wide, to show wrapping:
+
+```
+plain text in a code block: nothing here is coloured, and this line goes on and on past the edge of the measure to show what happens to a long line
+```
+
+## Images
+
+A PNG from `assets/`:
+
+![A sketch of a window with a sidebar](../assets/sketch.png)
+
+An SVG, with a title:
+
+![The sample mark](../assets/mark.svg "The sample mark")
+
+An image that is not there, and one on the web, which is never fetched:
+
+![A missing picture](../assets/not-there.png)
+
+![A picture on the web](https://example.com/picture.png)
+
+## Diagrams
+
+A flowchart:
+
+```mermaid
+flowchart LR
+    paste["Paste or drop"] --> assets["assets/"]
+    url["Add by address"] --> fetch["Fetch once"] --> assets
+    assets --> link["Markdown link in the note"]
+    link --> read["Read view"]
+    link --> export["HTML and PDF export"]
+```
+
+A sequence diagram:
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant A as App
+    participant W as Web view
+    U->>A: Export as PDF
+    A->>A: Write the note as a web page
+    A->>W: Load the page
+    W-->>A: Printed to a file
+    A-->>U: Show in Finder
+```
+
+A state diagram:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Editing
+    Editing --> Reading: ⌘E
+    Reading --> Editing: ⌘E
+    Editing --> Saved: pause
+    Saved --> Editing: typing
+```
+
+A pie chart:
+
+```mermaid
+pie title Notes by folder
+    "Work" : 12
+    "Personal" : 7
+    "Reading" : 5
+    "Inbox" : 3
+```
+
+A class diagram:
+
+```mermaid
+classDiagram
+    class Note {
+        +String title
+        +Path file
+        +export() Page
+    }
+    class Page {
+        +String html
+        +int diagrams
+    }
+    Note --> Page : becomes
+```
+
+A diagram that does not parse, to show what an export does with it:
+
+```mermaid
+flowchart LR
+    a --> 
+    --> b[
+```
+
+## The end
+
+A closing paragraph after everything else, with one more footnote.[^second]
+
+[^first]: Footnotes are gathered at the end of the page, in the order they are cited.
+[^second]: The second footnote, with a [link](https://example.com/footnote) in it.
+EOF2
+
 # Several kinds of Mermaid diagram, and one that does not parse.
 note "Work/Projects/Diagrams.md" 0 1455 <<'EOF2'
 # Diagrams

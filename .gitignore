@@ -2,6 +2,10 @@
 /target/
 /spikes/target/
 
+# Scratch output for a person to look at, such as exports made while checking a
+# milestone: never committed
+/tmp/
+
 # macOS
 .DS_Store
 
