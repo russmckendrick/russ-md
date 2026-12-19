@@ -1,0 +1,15 @@
+[package]
+name = "russmd-core"
+description = "Everything in Russ.MD that is not UI: the notes folder, notes, the index, markdown, diagrams, export, settings."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+# This crate never depends on GPUI or Tokio (AGENTS.md).
+[dependencies]
+
+[lints]
+workspace = true

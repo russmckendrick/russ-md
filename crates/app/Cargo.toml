@@ -1,0 +1,25 @@
+[package]
+name = "russmd-app"
+description = "The Russ.MD window: a native macOS markdown notes app on GPUI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "russmd"
+path = "src/main.rs"
+
+[dependencies]
+russmd-core.workspace = true
+gpui-kit.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Debug builds only: drive the running app's windows and take screenshots through
+# GPUI Kit's in-process driver (set GPUI_KIT_DRIVER=stdin). Used to check UI work.
+driver = ["gpui-kit/driver"]

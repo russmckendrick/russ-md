@@ -1,0 +1,27 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/app", "crates/mcp"]
+# Spikes are throwaway code with their own workspace and lock file (see spikes/README.md).
+exclude = ["spikes"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+authors = ["Russ McKendrick"]
+publish = false
+
+[workspace.dependencies]
+russmd-core = { path = "crates/core" }
+
+# Versions are pinned exactly (AGENTS.md). Upgrade deliberately, at a milestone boundary.
+# gpui-kit pins gpui =0.3.0 and re-exports it, so this one line brings the matched set.
+gpui-kit = "=1.0.0"
+
+[workspace.lints.rust]
+unsafe_code = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"

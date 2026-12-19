@@ -1,0 +1,12 @@
+# Build output (the spikes workspace builds into the same directory)
+/target/
+/spikes/target/
+
+# macOS
+.DS_Store
+
+# Local agent and editor state: never committed (AGENTS.md)
+/.claude/
+/.idea/
+/.vscode/
+*.swp

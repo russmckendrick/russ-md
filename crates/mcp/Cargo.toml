@@ -1,0 +1,20 @@
+[package]
+name = "russmd-mcp"
+description = "The MCP server that gives AI assistants access to a Russ.MD notes folder. A placeholder until milestone 7."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "russmd-mcp"
+path = "src/main.rs"
+
+# This crate never depends on GPUI. It is the only crate that will use Tokio (AGENTS.md).
+[dependencies]
+russmd-core.workspace = true
+
+[lints]
+workspace = true
