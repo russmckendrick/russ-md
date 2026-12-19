@@ -20,22 +20,20 @@ Russ.MD is a notebook on a pane of glass. The window itself is frosted and lets 
 
 Reference size 1200 × 760 points. All three columns are resizable; these are the defaults.
 
-```
-┌─ sidebar ───┬─ note list ───────┬─ sheet ───────────────────────────────┐
-│ 198         │ 280               │ flexible, inset 10 from the window    │
-│             │                   │ ┌───────────────────────────────────┐ │
-│ ● ● ●       │ [ Search  ⌘K ][+] │ │ week strip, 74 high               │ │
-│             │                   │ ├───────────────────────────────────┤ │
-│ Today       │ ▒ selected note ▒ │ │                                   │ │
-│ All notes   │ note              │ │   note column, 640 wide,          │ │
-│ Inbox       │ ───────────────── │ │   centred                         │ │
-│             │ note              │ │                                   │ │
-│ FOLDERS     │ ───────────────── │ │                                   │ │
-│ ▸ Daily     │ note              │ │                                   │ │
-│ ▾ Work      │                   │ │                                   │ │
-│     Clients │                   │ └───────────────────────────────────┘ │
-└─────────────┴───────────────────┴───────────────────────────────────────┘
-      on glass          on glass                  solid
+```mermaid
+flowchart LR
+    subgraph window["Window: glass, 1200 × 760 at reference size"]
+        direction LR
+        sidebar["Sidebar<br/>198 wide<br/><br/>Traffic lights<br/>Today, All notes, Inbox<br/>Folder tree"]
+        list["Note list<br/>280 wide<br/><br/>Search field and new-note button<br/>Notes, with hairlines between"]
+        subgraph sheet["Sheet: solid, inset 10 from the window, radius 12"]
+            direction TB
+            strip["Week strip<br/>74 high"]
+            column["Note column<br/>640 wide at most, centred"]
+            strip --- column
+        end
+        sidebar ~~~ list ~~~ sheet
+    end
 ```
 
 | Part | Size | Notes |
@@ -99,6 +97,40 @@ The app computes the rest. A theme cannot override them.
 | Accent wash | `accent` at 12% |
 | Link underline | `accent` at 35% |
 | Capture panel | `bg` at 82% |
+
+```mermaid
+flowchart LR
+    subgraph theme["A theme supplies"]
+        bg["bg"]
+        panel["panel"]
+        fg["fg"]
+        accent["accent"]
+    end
+    subgraph derived["The app derives"]
+        glass["Glass"]
+        code["Code block background"]
+        cap["Capture panel"]
+        ink2["Secondary text"]
+        line["Hairline"]
+        sel["Selection"]
+        field["Field"]
+        wash["Accent wash"]
+        under["Link underline"]
+    end
+    panel --> glass
+    panel --> code
+    bg --> code
+    bg --> cap
+    bg --> ink2
+    fg --> ink2
+    fg --> line
+    fg --> sel
+    fg --> field
+    accent --> wash
+    accent --> under
+```
+
+`muted` and the four syntax colours are used as given.
 
 ### 5.3 The Paper themes
 

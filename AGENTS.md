@@ -1,0 +1,62 @@
+# Russ.MD — notes for agents
+
+Russ.MD is a native macOS markdown notes app written in Rust on [GPUI](https://gpui.rs/) with the [GPUI Kit](https://gpui-kit.com) component library. Notes are plain `.md` files in a folder the user chooses. It has a daily note, a global-hotkey capture panel, a rendered read view, and a bundled MCP server so AI clients can use the notes folder.
+
+## Read these first
+
+| Document | What it settles |
+|----------|-----------------|
+| [docs/development/plan.md](docs/development/plan.md) | What the app does, the decisions already made (section 2), the stack and versions (5.1), the milestones (6) and the risks (7) |
+| [docs/development/design.md](docs/development/design.md) | How it looks: surfaces, colour tokens, themes, type scale, components, states, motion |
+| [docs/development/mockups/paper-glass.html](docs/development/mockups/paper-glass.html) | The clickable visual reference. Where it and the design document disagree, the mockup wins |
+
+The decisions in section 2 of the plan and the design are locked. Do not reopen them. If the code shows that one cannot be met, stop and say so; do not quietly substitute something else.
+
+## How work is organised
+
+- Work proceeds one milestone at a time, in the order in section 6 of the plan. Each milestone ends with something that builds and runs.
+- Milestone 0 is spikes. Spike code lives in `spikes/` and is throwaway. Its findings are written to `docs/development/spikes.md`, and the plan is updated where a finding changes it.
+- When a milestone is finished, update the plan's status line and tick the milestone off. Keep the plan true: if the build departs from it, change the plan in the same commit and say why.
+- Do not start the next milestone without being asked.
+
+## Rules that are easy to break
+
+- **`crates/core` never depends on GPUI.** Everything that is not UI lives there so it can be tested without a window, and so the MCP server can be built from it.
+- **`crates/mcp` is the only crate that uses Tokio,** and it never depends on GPUI. It writes nothing but protocol messages to standard output; diagnostics go to standard error.
+- **The MCP server enforces its own limits.** The access level, the private folders and the notes-folder boundary are checked on every call, by resolving the path and comparing components. See section 3.10 of the plan before touching it.
+- **The notes folder holds only the user's notes.** App state goes in `~/Library/Application Support/Russ.MD/` and `~/Library/Caches/Russ.MD/`. Never write a hidden file, index or cache into the notes folder.
+- **Writes are atomic.** Write a temporary file, then rename it over the original. Never modify YAML front matter. Preserve line endings.
+- **Never develop against real notes.** Use a sample folder under `target/` or a temporary directory. Do not point a debug build at iCloud Drive or `~/Documents`.
+- **Views take colours from the theme only.** No colour literals in view code. The nine theme tokens and the derived set are in section 5 of the design document.
+- **The accent appears only in the places listed in section 5.5 of the design document.**
+- **Disk access and indexing run off the main thread.**
+- **Every user action is a named GPUI action,** so menus, key bindings and the palette share one code path.
+- **Permissive licences only.** The project is MIT. Do not add GPL, AGPL or EPL dependencies. Zed's own `editor` and `markdown` crates are GPL and must not be used or copied from. `merman` is used with its default features; its ELK layout features are EPL and stay off. `basic-memory` is AGPL: read it for ideas, copy nothing.
+
+## Working with GPUI and GPUI Kit
+
+- Both are new: `gpui` 0.3.0 is pre-1.0 and `gpui-kit` reached 1.0 on 14 December 2026. Do not write their APIs from memory. Read the docs, the crate source in `~/.cargo/registry`, or the examples in the repositories before using a component.
+- Versions are pinned exactly. Do not upgrade a dependency as a side effect of other work.
+- This Mac has the Command Line Tools, not full Xcode. GPUI Kit enables `runtime_shaders`, so the build does not need the `metal` compiler. Do not add a step that needs Xcode without saying so.
+- Reference apps to read for how a problem was solved: Quiet.md (MIT), Velotype (Apache-2.0), MarkForge (MIT). Attribute anything borrowed.
+
+## Checking work
+
+- `cargo build`, `cargo test` and `cargo clippy --all-targets` must pass before a commit. `cargo fmt` before every commit.
+- `core` changes come with unit tests against temporary folders.
+- UI changes are checked by launching the app and looking at it, in Paper Light and Paper Dark, against the mockup. A change that only compiles is not checked.
+- Say plainly what was and was not verified.
+
+## Commits
+
+- Commit locally as you go, at each coherent step, with a message that says what changed and why.
+- Do not push, add a remote or publish anything without being asked.
+- Nothing in `.claude/` is committed.
+
+## Style
+
+- British spelling in documentation and interface text (colour, organise, licence as a noun).
+- Documentation is plain prose: no marketing language, no emoji.
+- Diagrams in documentation are GitHub-compatible Mermaid in fenced `mermaid` blocks: core diagram types, quoted labels, no theme overrides, no click handlers, no HTML beyond `<br/>`. File trees stay as plain code blocks.
+- Rust: default `rustfmt`, no `unwrap()` or `expect()` on anything that touches the disk or user input, errors carry enough context to act on.
+- Interface text follows macOS conventions: sentence case, no trailing full stops on labels, real key glyphs (`⌘`, `⌥`, `⌃`, `⇧`, `↩`).

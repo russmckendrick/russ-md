@@ -52,25 +52,23 @@ Companion documents: the [design document](design.md) says how the app looks, an
 
 ### 3.1 Main window
 
+```mermaid
+flowchart LR
+    subgraph window["Window: frosted glass"]
+        direction LR
+        sidebar["Sidebar<br/><br/>Today<br/>All notes<br/>Inbox<br/>Folder tree"]
+        list["Note list<br/><br/>Search and new note<br/>Notes, newest edit first"]
+        subgraph sheet["Sheet: the only solid surface"]
+            direction TB
+            strip["Week strip<br/>Edit and Read switch"]
+            note["The note"]
+            strip --- note
+        end
+        sidebar ~~~ list ~~~ sheet
+    end
 ```
-┌──────────────┬────────────────────┬──────────────────────────────────────┐
-│ ● ● ●        │  Search        ⌘K  │ ╭──────────────────────────────────╮ │
-│              │ ╭────────────────╮ │ │ ‹ M  T  W  T  F  S  S ›  Edit│Read│ │
-│  Today       │ │ Saturday 19 De…│ │ │  14 15 16 17 18 ⓳ 20             │ │
-│  All notes   │ │ 14:32 Call wit…│ │ ├──────────────────────────────────┤ │
-│  Inbox       │ ╰────────────────╯ │ │                                  │ │
-│              │ Project kickoff    │ │  Saturday 19 December 2026       │ │
-│ FOLDERS      │ Agreed the scope…  │ │                                  │ │
-│ ▸ Daily      │ ────────────────── │ │  09:15 ───────────────────────── │ │
-│ ▾ Work       │ Reading list       │ │  Sketched the capture panel…     │ │
-│     Clients  │ Three books to…    │ │                                  │ │
-│     Projects │ ────────────────── │ │  - [x] Global hotkey             │ │
-│ ▸ Personal   │ Friday 18 Decem…   │ │  - [ ] Remember unsent text      │ │
-│              │                    │ ╰──────────────────────────────────╯ │
-└──────────────┴────────────────────┴──────────────────────────────────────┘
-   sidebar          note list             the note, on a solid sheet
-        (both on the frosted window)
-```
+
+The [mockup](mockups/paper-glass.html) shows the real thing.
 
 - **Window.** The whole window is frosted glass, using the macOS blurred window background. The sidebar and note list sit directly on it. The traffic lights are inset over the sidebar and there is no separate title bar.
 - **Sidebar.** Three fixed entries (Today, All notes, Inbox), then the folder tree as it is on disk. Folders can be created, renamed, moved and deleted here, and notes dragged between them.
@@ -89,6 +87,14 @@ Companion documents: the [design document](design.md) says how the app looks, an
 - `⌘⌥←` and `⌘⌥→` step to the previous and next day's note.
 
 ### 3.3 Quick capture
+
+```mermaid
+flowchart LR
+    hotkey["Capture hotkey, from any app"] --> panel["Floating panel"]
+    panel -- "⌘↩" --> today["Appended to today's note under a time heading"]
+    panel -- "⌥⌘↩" --> inbox["New note in Inbox"]
+    panel -- "Esc" --> kept["Panel closes, text kept for next time"]
+```
 
 - A system-wide hotkey opens a small floating panel in the upper middle of the screen, over whatever app is in front. It has a text area and nothing else.
 - `⌘↩` appends the text to today's note and closes the panel. `⌥⌘↩` saves it as a new standalone note in `Inbox/` instead. `Esc` closes; unsent text is kept and shown next time.
@@ -154,6 +160,15 @@ Sync clients and other editors will modify the folder while the app is open.
 - The folder is watched. New, changed, moved and deleted files show up in the sidebar and list without a refresh.
 - If the open note changes on disk and has no unsaved edits, it reloads in place, keeping the cursor where possible.
 - If it changes on disk while there are unsaved edits, neither side is thrown away: the app's version is saved alongside as `Title (conflict 2026-12-19 14.32).md` and a banner offers to compare.
+  ```mermaid
+  flowchart TD
+      change["A file changes on disk"] --> open{"Is it the open note?"}
+      open -- No --> refresh["Update the sidebar and note list"]
+      open -- Yes --> dirty{"Unsaved edits in the app?"}
+      dirty -- No --> reload["Reload in place, keep the cursor"]
+      dirty -- Yes --> conflict["Keep the version on disk<br/>Save the app's version beside it as a conflict copy<br/>Show a banner offering to compare"]
+  ```
+
 - Files a sync client has not downloaded yet are shown as in the cloud; opening one fetches it. All file reading happens off the main thread so a slow download cannot freeze the window.
 
 ### 3.7 Markdown
@@ -196,6 +211,27 @@ Sync clients and other editors will modify the folder while the app is open.
 The notes folder can be opened to AI assistants, so that an assistant can answer from the notes and keep what it learns in them. This is done with the Model Context Protocol (MCP), which Claude Desktop, Claude Code, Cursor, VS Code and most other assistants support.
 
 **What ships.** A small program, `russmd-mcp`, inside the app bundle. An assistant starts it when it needs it and talks to it over standard input and output. It works on the notes folder directly, so it works whether or not Russ.MD is open; when the app is open, anything an assistant writes appears at once, the same way a change from a sync client does. It opens no network port and sends nothing anywhere itself.
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant A as Assistant
+    participant S as russmd-mcp
+    participant F as Notes folder
+    participant R as Russ.MD
+    User->>A: What did I agree with Sam?
+    A->>S: search_notes
+    S->>F: read
+    S-->>A: matching lines, with paths
+    A->>S: read_note
+    S-->>A: the note's text
+    A-->>User: The answer, naming the note it came from
+    User->>A: Remember that the start moved to the 8th
+    A->>S: append_to_daily
+    S->>F: atomic write
+    F-->>R: the file watcher sees the change
+    R-->>User: The entry appears in today's note
+```
 
 **Turning it on.** AI access is off until it is turned on in Settings → AI access. That pane has:
 
@@ -334,6 +370,29 @@ The setting is "Editor style: Source / Inline (experimental)". The toggle to the
 
 ### 5.3 Structure
 
+```mermaid
+flowchart TB
+    subgraph clients["AI assistants"]
+        cd["Claude Desktop"]
+        cc["Claude Code"]
+        other["Cursor, VS Code and others"]
+    end
+    subgraph bundle["Russ.MD.app"]
+        app["crates/app<br/>the GPUI window"]
+        mcp["crates/mcp<br/>russmd-mcp"]
+        core["crates/core<br/>vault, notes, index, markdown, diagrams, export"]
+        app --> core
+        mcp --> core
+    end
+    folder[("Notes folder<br/>plain markdown files")]
+    state[("Application Support<br/>settings, activity log")]
+    sync["Sync clients and other editors"]
+    clients -- "MCP over standard input and output" --> mcp
+    core -- "atomic writes, file watching" --> folder
+    core --> state
+    sync --- folder
+```
+
 A Cargo workspace with three crates. Everything that is not UI lives in `core`, so it can be tested without a window and shared by the app and the MCP server:
 
 ```
@@ -391,6 +450,18 @@ Three open-source apps are built on GPUI and overlap with this one. They are ref
 
 ### 5.6 Diagrams
 
+```mermaid
+flowchart LR
+    src["mermaid code block"] --> cached{"Cached for this source and theme?"}
+    cached -- Yes --> paint["Painted in the read view"]
+    cached -- No --> render["merman, off the main thread"]
+    render -- Parsed --> drawing["Drawing in theme colours"]
+    drawing --> cache["Cache"]
+    cache --> paint
+    drawing --> export["Inline SVG in HTML and PDF export"]
+    render -- "Parse error" --> err["The source, with the error beneath"]
+```
+
 - **Renderer.** `merman` turns Mermaid source into a drawing without leaving the process. This is preferred over running the official `mermaid.js` in a hidden web view because it is faster, works offline with nothing bundled, and gives the app the drawing to paint itself.
 - **Getting it on screen.** There are three ways, and milestone 0 picks one: hand GPUI the SVG; rasterise to an image at the screen's scale; or paint `merman`'s drawing commands on a GPUI canvas. The first is the least code. GPUI 0.3.0 draws SVG with `resvg` 0.49, which does not draw HTML embedded in an SVG, so `merman`'s default compact output is the one to use and its "parity" output is not. Zed needed a clean-up step on the SVG before `resvg` would draw it, so the same should be expected here.
 - **Getting it into the read view.** `TextView` has a plugin trait (`MarkdownPlugin`) whose block plugins parse a node and return an element of their own. If a plugin is offered fenced code blocks, that is the route; the documentation's only example is an inline one, so this is not confirmed. The second route is to give `TextView` the diagram as an image through its image cache. The last is for the reader to split the note at each diagram and lay out rendered text and diagrams in one scrolling column. Milestone 0 answers this.
@@ -428,6 +499,28 @@ Each milestone leaves something that runs. Sizes are relative (S, M, L), not dat
 | 7 | **AI access** | M | `russmd-mcp` built from `core` with the tools in section 3.10 and the three access levels; private folders; the `AI/` folder and instructions note; the AI access pane with Connect for Claude Desktop and Claude Code and a snippet for other clients; the activity list; protocol tests passing; checked by hand from Claude Desktop and Claude Code against a sample folder. |
 | 8 | **Polish and release** | L | Typography pass against section 4 and the design document; the full bundled theme set and the theme picker; the rest of the Settings window; menus; app icon; launch at login; a signed, notarised `Russ.MD.app` in a disk image, with `russmd-mcp` signed inside it; an update check; the MIT licence and a README in the repository. |
 | 9 | **Inline editor option** | L | The experimental inline style from section 5.2, selectable in Settings. |
+
+```mermaid
+flowchart LR
+    subgraph daily["Usable for daily notes"]
+        direction TB
+        m0["0 · Foundations and spikes"] --> m1["1 · Folder and shell"]
+        m1 --> m2["2 · Writing"]
+        m2 --> m3["3 · Reading"]
+        m3 --> m4["4 · Daily note and capture"]
+    end
+    subgraph full["Complete against the agreed scope"]
+        direction TB
+        m5["5 · Search and links"] --> m6["6 · Images and export"]
+        m6 --> m7["7 · AI access"]
+        m7 --> m8["8 · Polish and release"]
+    end
+    subgraph later["Experimental"]
+        m9["9 · Inline editor option"]
+    end
+    daily --> full
+    full --> later
+```
 
 The app is usable for daily notes at the end of milestone 4, usable by AI clients at the end of milestone 7, and complete against the agreed scope at the end of milestone 8.
 
