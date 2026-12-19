@@ -69,15 +69,13 @@ html[data-mode=edit] .doc,html[data-mode=read] .src{display:none}
 
 .side{padding:16px 8px 12px 12px;display:flex;flex-direction:column;gap:2px}
 .side .lights{padding:2px 4px 22px}
-/* month calendar at the top of the sidebar: every day of the month, a dot under the days that have a daily note.
-   The chevron beside the month minimises it to its header and expands it again. */
-.cal{padding:0 3px 14px}
-.cal header{display:flex;align-items:center;height:24px;padding:0 1px 5px 1px}
-.cal .tog{all:unset;width:16px;height:20px;display:grid;place-items:center;color:var(--ink3);cursor:default}
-.cal .tog .ic{width:10px;height:10px;transform:rotate(90deg)}
-.cal.min{padding-bottom:6px}
-.cal.min .tog .ic{transform:none}
-.cal.min .grid,.cal.min .nav{display:none}
+/* month calendar in the sidebar, under the Calendar row that follows Today: every day of the month, a dot under the
+   days that have a daily note. A click on the Calendar row opens it, and another closes it. */
+.cal{padding:4px 3px 10px}
+.side.calshut .cal{display:none}
+.side a .ic.dis{margin-left:auto;width:10px;height:10px;color:var(--ink3);transform:rotate(90deg)}
+.side.calshut a .ic.dis{transform:none}
+.cal header{display:flex;align-items:center;height:24px;padding:0 1px 5px 6px}
 .cal header b{flex:1;font:600 13.5px var(--serif)}
 .cal .nav{all:unset;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;color:var(--ink3)}
 .cal .nav .ic{width:11px;height:11px}
@@ -170,6 +168,7 @@ html[data-capture=on] .cap{display:flex}
 <body>
 <svg width="0" height="0" style="position:absolute"><defs>
 <symbol id="i-cal" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="11" rx="2.5"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></symbol>
+<symbol id="i-mon" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="2.5"/><path d="M2 6h12M5.2 8.6h.01M8 8.6h.01M10.8 8.6h.01M5.2 11h.01M8 11h.01M10.8 11h.01"/></symbol>
 <symbol id="i-all" viewBox="0 0 16 16"><rect x="3" y="2" width="10" height="12" rx="2"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3"/></symbol>
 <symbol id="i-in" viewBox="0 0 16 16"><path d="M2 9.5l2-6h8l2 6v3a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12.5z"/><path d="M2 9.5h3.5a2.5 2.5 0 0 0 5 0H14"/></symbol>
 <symbol id="i-fo" viewBox="0 0 16 16"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.5 1.5h4.5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/></symbol>
@@ -190,11 +189,12 @@ html[data-capture=on] .cap{display:flex}
   <div class="win">
     <aside class="side">
       <div class="lights"><i></i><i></i><i></i></div>
+      <a><svg class="ic"><use href="#i-cal"/></svg>Today</a>
+      <a data-cal title="Show or hide the calendar"><svg class="ic"><use href="#i-mon"/></svg>Calendar<svg class="ic dis"><use href="#i-ch"/></svg></a>
       <div class="cal">
-        <header><button class="tog" title="Minimise or expand the calendar"><svg class="ic"><use href="#i-ch"/></svg></button><b>December 2026</b><button class="nav back" title="Previous month"><svg class="ic"><use href="#i-ch"/></svg></button><button class="nav" title="Next month"><svg class="ic"><use href="#i-ch"/></svg></button></header>
+        <header><b>December 2026</b><button class="nav back" title="Previous month"><svg class="ic"><use href="#i-ch"/></svg></button><button class="nav" title="Next month"><svg class="ic"><use href="#i-ch"/></svg></button></header>
         <div class="grid"><small>M</small><small>T</small><small>W</small><small>T</small><small>F</small><small>S</small><small>S</small><i class="out">30</i><i class="has">1</i><i class="has">2</i><i class="has">3</i><i class="has">4</i><i>5</i><i>6</i><i class="has">7</i><i class="has">8</i><i class="has">9</i><i class="has">10</i><i class="has">11</i><i>12</i><i>13</i><i class="has">14</i><i class="has">15</i><i class="has">16</i><i class="has">17</i><i class="has">18</i><i class="has on">19</i><i class="next">20</i><i class="next">21</i><i class="next">22</i><i class="next">23</i><i class="next">24</i><i class="next">25</i><i class="next">26</i><i class="next">27</i><i class="next">28</i><i class="next">29</i><i class="next">30</i><i class="next">31</i><i class="out">1</i><i class="out">2</i><i class="out">3</i></div>
       </div>
-      <a><svg class="ic"><use href="#i-cal"/></svg>Today</a>
       <a class="on"><svg class="ic"><use href="#i-all"/></svg>All notes<span class="n">128</span></a>
       <a><svg class="ic"><use href="#i-in"/></svg>Inbox<span class="n">3</span></a>
       <h6>Folders</h6>
@@ -339,7 +339,7 @@ addEventListener('hashchange',fromHash);addEventListener('resize',fit);
 document.addEventListener('click',e=>{
   const s=e.target.closest('[data-acc]');if(s){acc=s.dataset.acc;theme(cur);return;}
   const b=e.target.closest('[data-set]');if(b){set(b.dataset.set,b.dataset.val);return;}
-  const g=e.target.closest('.cal .tog');if(g){g.closest('.cal').classList.toggle('min');return;}
+  const g=e.target.closest('[data-cal]');if(g){g.closest('.side').classList.toggle('calshut');return;}
   const c=e.target.closest('.cb');if(c){c.classList.toggle('on');c.parentElement.classList.toggle('done');return;}
   if(e.target.closest('.cap-box'))return;
   if(e.target.closest('[data-capture]'))r.dataset.capture=r.dataset.capture==='on'?'off':'on';

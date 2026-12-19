@@ -514,13 +514,14 @@ Information has been used since milestone 3, in the read view: a link to a note 
 
 ### 7.12 Sidebar calendar
 
-Asked for by the user on 19 December 2026 (decision 28 of the plan) and drawn in the mockup. It is built in milestone 8 of the plan. The user settled its place ("add it where you think") and asked for the toggle that minimises and expands it; the measurements are the mockup's, proposed by the coordinating session, shown to the user and not changed. The plan's section 3.2 says how it behaves.
+Asked for by the user on 19 December 2026 (decision 28 of the plan) and drawn in the mockup. It is built in milestone 8 of the plan. The user settled its place and its toggle: "Have the calendar under Today as a row marked calendar - and click in that expands it and then again mimises it". The measurements are the mockup's, proposed by the coordinating session, shown to the user and not changed. The plan's section 3.2 says how it behaves.
 
 | Part | Value |
 |------|-------|
-| Place | The top of the sidebar, under the window's buttons and above Today. It spans the sidebar's content width, 178 points, with 3 points of padding at each side and 14 below |
-| Header | 24 points high. At the left, the toggle: the sidebar's folder chevron, 10 points, in `muted`, in a space 16 wide, pointing down while the calendar is expanded and right while it is minimised. Then the month and year, "December 2026", in the title serif at 13.5 points, semibold, in `fg`. At the right, two arrows in 20-point circles, the week strip's chevron at 11 points, in `muted` |
-| Minimised | The header alone, with 6 points below it and not 14. The grid, the weekday row and the two month arrows are not drawn. The month named is still the one the calendar was showing |
+| The Calendar row | The second row of the sidebar, after Today and before All notes, built as the other rows are (section 7.1): an icon, the word "Calendar", and at the right, where a count would be, the sidebar's folder chevron at 10 points in `muted`, pointing right while the calendar is minimised and down while it is expanded. The icon is a month: the Today icon's outline without its two rings, with two rows of three dots under the rule. The row has the usual hover and is never drawn selected, and its icon stays neutral |
+| Place | Directly under the Calendar row, when expanded. It spans the sidebar's content width, 178 points, with 3 points of padding at each side, 4 above and 10 below |
+| Header | 24 points high. The month and year, "December 2026", in the title serif at 13.5 points, semibold, in `fg`. At the right, two arrows in 20-point circles, the week strip's chevron at 11 points, in `muted` |
+| Minimised | The Calendar row alone. Nothing of the calendar is drawn, and All notes follows the row directly. Expanded again, it shows the month it was showing |
 | Weekday row | One letter for each day, Monday first: 9.5 points, semibold, tracked 0.06 em, in `muted`, in a row 18 points high |
 | Day | A 23-point circle in each of seven equal columns, with 1 point between rows. The number is 11.5 points with tabular figures, in the secondary text colour |
 | Day with a note | The number in `fg`, semibold, with a 3-point dot in `muted` 1.5 points above the bottom of the circle |
@@ -532,7 +533,7 @@ Asked for by the user on 19 December 2026 (decision 28 of the plan) and drawn in
 - The grid has as many rows as the month needs, four to six, and what is below it in the sidebar moves to fit. It does not scroll with the folder tree: when the tree is longer than the sidebar, the tree scrolls under it.
 - A change of month is immediate; no slide is proposed.
 - Every day is a button whose label for assistive tools is its long date, as in the week strip, and says whether the day has a note. The arrows are buttons labelled "Previous month" and "Next month".
-- Minimising and expanding is immediate, like the folder tree's own chevrons. The toggle is a button labelled "Minimise calendar" or "Expand calendar" for assistive tools, and View → Show Calendar is the same action.
+- Minimising and expanding is immediate, like the folder tree's own chevrons. The Calendar row is a button for assistive tools, labelled "Calendar", that says whether it is expanded, and View → Show Calendar is the same action.
 
 ## 8. States
 
