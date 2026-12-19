@@ -1,0 +1,828 @@
+//! The index: the text of every note, held in memory (the plan, sections 3.8 and 5.1).
+//!
+//! It is what full-text search reads, what tells which notes link to a note, and where
+//! the names that wiki links resolve against come from. It is built from a scan of the
+//! notes folder and kept current by building it again from the next scan, which reads
+//! only the notes that changed. Nothing is written anywhere: the index is never on disk,
+//! so there is nothing to go stale and nothing in the notes folder but the notes.
+//!
+//! Building reads files, so it runs off the main thread. Searching is a scan of the text
+//! in memory, and is quick enough to run on every keystroke for a few thousand notes;
+//! the app still runs it off the main thread.
+
+use std::collections::HashMap;
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::SystemTime;
+
+use crate::library::{self, Library};
+use crate::links::{self, Names, Renames};
+use crate::note;
+
+/// How much of a matching line is shown, in characters.
+const LINE_LENGTH: usize = 160;
+/// How far into a line a match can be before the line is shown from nearer the match.
+const LEAD: usize = 48;
+
+/// One note in the index.
+#[derive(Debug)]
+struct Entry {
+    rel: PathBuf,
+    title: String,
+    modified: SystemTime,
+    text: String,
+    /// The text in lower case, byte for byte as long as the text, so that a position in
+    /// one is the same position in the other.
+    folded: String,
+    folded_title: String,
+    has_links: bool,
+}
+
+/// The text of every note, as of one scan.
+#[derive(Clone, Debug, Default)]
+pub struct Index {
+    /// In the order of the scan: newest edit first.
+    entries: Vec<Arc<Entry>>,
+    names: Names,
+    /// Notes that could not be read. They are left out.
+    pub problems: Vec<String>,
+}
+
+/// How much a search returns.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    /// The most notes.
+    pub notes: usize,
+    /// The most matching lines shown for each note.
+    pub lines: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            notes: 200,
+            lines: 3,
+        }
+    }
+}
+
+/// What a search found.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Results {
+    /// The notes that matched, up to the limit: those whose title matched first, and
+    /// within that the newest edit first.
+    pub found: Vec<Found>,
+    /// How many notes matched in all.
+    pub notes: usize,
+}
+
+/// One note a search found.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Found {
+    pub rel: PathBuf,
+    pub title: String,
+    /// Where the title matched, in bytes of the title.
+    pub title_ranges: Vec<Range<usize>>,
+    /// The matching lines, in order, up to the limit.
+    pub lines: Vec<Line>,
+    /// How many further lines matched and are not listed.
+    pub more: usize,
+}
+
+/// One matching line of a note.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Line {
+    /// The line's number in the note, from 1.
+    pub number: usize,
+    /// Where the first match on the line starts and ends, in bytes of the note's text.
+    pub at: Range<usize>,
+    /// The line as shown: trimmed, and cut down around the match if it is long.
+    pub text: String,
+    /// Where the matches are, in bytes of `text`.
+    pub ranges: Vec<Range<usize>>,
+}
+
+/// A link to a note from another note.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Backlink {
+    /// The note the link is in.
+    pub from: PathBuf,
+    pub title: String,
+    /// The line the link is on, from 1.
+    pub line: usize,
+    /// That line, trimmed.
+    pub text: String,
+}
+
+impl Index {
+    /// Reads every note a scan found.
+    pub fn build(library: &Library) -> Self {
+        Self::default().updated(library)
+    }
+
+    /// The index for a newer scan. A note whose file has not changed since this index
+    /// read it is carried over; only new and changed notes are read.
+    pub fn updated(&self, library: &Library) -> Self {
+        let known: HashMap<&Path, &Arc<Entry>> = self
+            .entries
+            .iter()
+            .map(|entry| (entry.rel.as_path(), entry))
+            .collect();
+        let mut problems = Vec::new();
+        let entries = library
+            .notes
+            .iter()
+            .filter_map(|note| {
+                if let Some(entry) = known.get(note.rel.as_path())
+                    && entry.modified == note.modified
+                    && entry.title == note.title
+                {
+                    return Some(Arc::clone(entry));
+                }
+                match library::read_note(&note.path) {
+                    Ok(text) => Some(Arc::new(Entry::new(
+                        &note.rel,
+                        &note.title,
+                        note.modified,
+                        text,
+                    ))),
+                    Err(error) => {
+                        problems.push(error.to_string());
+                        None
+                    }
+                }
+            })
+            .collect();
+        Self {
+            entries,
+            names: Names::of(library),
+            problems,
+        }
+    }
+
+    /// An index of notes given as text, for tests and for callers that hold the text
+    /// already. Each is a path inside the notes folder and what the note holds.
+    pub fn of_texts<'a>(notes: impl IntoIterator<Item = (&'a str, &'a str)>) -> Self {
+        let entries: Vec<Arc<Entry>> = notes
+            .into_iter()
+            .map(|(rel, text)| {
+                let rel = Path::new(rel);
+                let fallback = rel
+                    .file_stem()
+                    .map(|stem| stem.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let title = note::summarise(text, &fallback).title;
+                Arc::new(Entry::new(
+                    rel,
+                    &title,
+                    SystemTime::UNIX_EPOCH,
+                    text.to_owned(),
+                ))
+            })
+            .collect();
+        let names = Names::new(entries.iter().map(|entry| entry.rel.as_path()));
+        Self {
+            entries,
+            names,
+            problems: Vec::new(),
+        }
+    }
+
+    /// How many notes are in the index.
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// The names wiki links resolve against.
+    pub fn names(&self) -> &Names {
+        &self.names
+    }
+
+    /// The text of the note at `rel` as the index read it.
+    pub fn text(&self, rel: &Path) -> Option<&str> {
+        self.entry(rel).map(|entry| entry.text.as_str())
+    }
+
+    /// The title of the note at `rel`.
+    pub fn title(&self, rel: &Path) -> Option<&str> {
+        self.entry(rel).map(|entry| entry.title.as_str())
+    }
+
+    fn entry(&self, rel: &Path) -> Option<&Entry> {
+        self.entries
+            .iter()
+            .find(|entry| entry.rel == rel)
+            .map(Arc::as_ref)
+    }
+
+    /// Every note's path and title, newest edit first: what the jump-to palette ranks
+    /// and what is offered after `[[`.
+    pub fn titles(&self) -> impl Iterator<Item = (&Path, &str)> {
+        self.entries
+            .iter()
+            .map(|entry| (entry.rel.as_path(), entry.title.as_str()))
+    }
+
+    // ----- Search --------------------------------------------------------------------------
+
+    /// Searches the text and the title of every note.
+    ///
+    /// What is typed is split into words at white space; a part in double quotes stays
+    /// together. A note matches when it holds every word, anywhere, whatever the case.
+    /// The lines listed for it are the ones holding any of the words.
+    pub fn search(&self, typed: &str, limits: Limits) -> Results {
+        let words = words(typed);
+        if words.is_empty() {
+            return Results::default();
+        }
+        let mut titled = Vec::new();
+        let mut others = Vec::new();
+        let mut notes = 0;
+        for entry in &self.entries {
+            let in_title = |word: &String| entry.folded_title.contains(word.as_str());
+            if !words
+                .iter()
+                .all(|word| entry.folded.contains(word.as_str()) || in_title(word))
+            {
+                continue;
+            }
+            notes += 1;
+            let whole_title = words.iter().all(in_title);
+            let list = if whole_title {
+                &mut titled
+            } else {
+                &mut others
+            };
+            // Past the limit the note is only counted. Notes whose title matched come
+            // first, so each list is kept to the limit on its own.
+            if list.len() < limits.notes {
+                list.push(entry.found(&words, limits.lines));
+            }
+        }
+        titled.append(&mut others);
+        titled.truncate(limits.notes);
+        Results {
+            found: titled,
+            notes,
+        }
+    }
+
+    // ----- Links ---------------------------------------------------------------------------
+
+    /// The links to the note at `rel` from other notes, in the order of the index.
+    pub fn backlinks(&self, rel: &Path) -> Vec<Backlink> {
+        let mut found = Vec::new();
+        for entry in self.entries.iter().filter(|entry| entry.has_links) {
+            if entry.rel == rel {
+                continue;
+            }
+            for link in links::find(&entry.text) {
+                let target = &entry.text[link.target.clone()];
+                if target.is_empty() || self.names.resolve(&entry.rel, target) != Some(rel) {
+                    continue;
+                }
+                let (number, line) = line_at(&entry.text, link.range.start);
+                found.push(Backlink {
+                    from: entry.rel.clone(),
+                    title: entry.title.clone(),
+                    line: number,
+                    text: entry.text[line].trim().to_owned(),
+                });
+            }
+        }
+        found
+    }
+
+    /// The notes that may hold a wiki link, by where they are after `renames`: the ones
+    /// to read when links are rewritten. A note with no `[[` in it is not worth reading.
+    pub fn linking(&self, renames: &Renames) -> Vec<PathBuf> {
+        self.entries
+            .iter()
+            .filter(|entry| entry.has_links)
+            .map(|entry| renames.now(&entry.rel).to_path_buf())
+            .collect()
+    }
+}
+
+impl Entry {
+    fn new(rel: &Path, title: &str, modified: SystemTime, text: String) -> Self {
+        Self {
+            rel: rel.to_path_buf(),
+            title: title.to_owned(),
+            modified,
+            folded: fold(&text),
+            folded_title: fold(title),
+            has_links: text.contains("[["),
+            text,
+        }
+    }
+
+    fn found(&self, words: &[String], line_limit: usize) -> Found {
+        let title_ranges = merged(
+            words
+                .iter()
+                .flat_map(|word| {
+                    self.folded_title
+                        .match_indices(word.as_str())
+                        .map(|(at, found)| at..at + found.len())
+                })
+                .collect(),
+        );
+        // The heading that gives the note its title is shown as the title already.
+        let title_line = note::title_line(&self.text);
+        let hits = merged(
+            words
+                .iter()
+                .flat_map(|word| {
+                    self.folded
+                        .match_indices(word.as_str())
+                        .map(|(at, found)| at..at + found.len())
+                })
+                .collect(),
+        );
+        let mut lines: Vec<Line> = Vec::new();
+        let mut more = 0;
+        let mut counted_to = 0;
+        let mut number = 1;
+        let mut line: Option<(Range<usize>, Vec<Range<usize>>)> = None;
+        let mut finish = |line: Option<(Range<usize>, Vec<Range<usize>>)>, number: usize| {
+            let Some((range, hits)) = line else {
+                return;
+            };
+            if title_line
+                .as_ref()
+                .is_some_and(|title| title.start < range.end && range.start < title.end)
+            {
+                return;
+            }
+            if lines.len() < line_limit {
+                lines.push(shown(&self.text, number, range, &hits));
+            } else {
+                more += 1;
+            }
+        };
+        for hit in hits {
+            if let Some((range, on_line)) = line.as_mut()
+                && hit.start < range.end
+            {
+                on_line.push(hit);
+                continue;
+            }
+            finish(line.take(), number);
+            let (_, range) = line_at(&self.text, hit.start);
+            number += self.text.as_bytes()[counted_to..range.start]
+                .iter()
+                .filter(|byte| **byte == b'\n')
+                .count();
+            counted_to = range.start;
+            line = Some((range, vec![hit]));
+        }
+        finish(line, number);
+        Found {
+            rel: self.rel.clone(),
+            title: self.title.clone(),
+            title_ranges,
+            lines,
+            more,
+        }
+    }
+}
+
+/// The words of a search, in lower case. A part in double quotes is one word.
+fn words(typed: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut rest = typed;
+    while !rest.trim_start().is_empty() {
+        rest = rest.trim_start();
+        let (word, after) = match rest.strip_prefix('"') {
+            Some(quoted) => match quoted.find('"') {
+                Some(close) => (&quoted[..close], &quoted[close + 1..]),
+                None => (quoted, ""),
+            },
+            None => {
+                let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+                (&rest[..end], &rest[end..])
+            }
+        };
+        let word = fold(word.trim());
+        if !word.is_empty() && !words.contains(&word) {
+            words.push(word);
+        }
+        rest = after;
+    }
+    words
+}
+
+/// Text in lower case, byte for byte as long as it was. A character whose lower case
+/// takes a different number of bytes is left as it is; there are a handful, and leaving
+/// them means a position in the folded text is the same position in the text.
+fn fold(text: &str) -> String {
+    let mut folded = String::with_capacity(text.len());
+    for character in text.chars() {
+        if character.is_ascii() {
+            folded.push(character.to_ascii_lowercase());
+            continue;
+        }
+        let mut lowered = character.to_lowercase();
+        match (lowered.next(), lowered.next()) {
+            (Some(one), None) if one.len_utf8() == character.len_utf8() => folded.push(one),
+            _ => folded.push(character),
+        }
+    }
+    folded
+}
+
+/// Ranges in order, with any that overlap or touch made one.
+fn merged(mut ranges: Vec<Range<usize>>) -> Vec<Range<usize>> {
+    ranges.sort_by_key(|range| (range.start, range.end));
+    let mut out: Vec<Range<usize>> = Vec::with_capacity(ranges.len());
+    for range in ranges {
+        match out.last_mut() {
+            Some(last) if range.start <= last.end => last.end = last.end.max(range.end),
+            _ => out.push(range),
+        }
+    }
+    out
+}
+
+/// The number, from 1, and the range of the line holding the position `at`. The range
+/// leaves out the line break.
+fn line_at(text: &str, at: usize) -> (usize, Range<usize>) {
+    let at = at.min(text.len());
+    let start = text[..at].rfind('\n').map_or(0, |before| before + 1);
+    let end = text[at..].find('\n').map_or(text.len(), |after| at + after);
+    let end = if text[start..end].ends_with('\r') {
+        end - 1
+    } else {
+        end
+    };
+    let number = 1 + text.as_bytes()[..start]
+        .iter()
+        .filter(|byte| **byte == b'\n')
+        .count();
+    (number, start..end.max(start))
+}
+
+/// A matching line as it is shown: without the white space around it, and starting near
+/// the first match when that is a long way in.
+fn shown(text: &str, number: usize, line: Range<usize>, hits: &[Range<usize>]) -> Line {
+    let first = hits.first().cloned().unwrap_or(line.start..line.start);
+    let whole = &text[line.clone()];
+    let mut start = line.start + (whole.len() - whole.trim_start().len());
+    let end_of_line = line.start + whole.trim_end().len();
+    let mut lead = String::new();
+    if text[start..first.start.max(start)].chars().count() > LEAD {
+        // Start a little before the match, at the start of a word where there is one.
+        let back = text[start..first.start]
+            .char_indices()
+            .rev()
+            .nth(LEAD / 2)
+            .map_or(start, |(at, _)| start + at);
+        start = text[back..first.start]
+            .find(char::is_whitespace)
+            .map_or(back, |space| back + space + 1);
+        lead.push('…');
+    }
+    let mut end = text[start..end_of_line]
+        .char_indices()
+        .nth(LINE_LENGTH)
+        .map_or(end_of_line, |(at, _)| start + at);
+    // Never cut a match in two.
+    if let Some(cut) = hits.iter().find(|hit| hit.start < end && end < hit.end) {
+        end = cut.end.min(end_of_line);
+    }
+    let mut shown = lead.clone();
+    shown.push_str(&text[start..end]);
+    if end < end_of_line {
+        shown.push('…');
+    }
+    let ranges = hits
+        .iter()
+        .filter(|hit| hit.start >= start && hit.end <= end)
+        .map(|hit| hit.start - start + lead.len()..hit.end - start + lead.len())
+        .collect();
+    Line {
+        number,
+        at: first,
+        text: shown,
+        ranges,
+    }
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::single_range_in_vec_init
+)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    fn sample() -> Index {
+        Index::of_texts([
+            (
+                "Work/Project kickoff.md",
+                "# Project kickoff\n\nAgenda for the kickoff:\n\n- Budget review\n- Timeline\n\nSee [[Budget 2027]].\n",
+            ),
+            (
+                "Work/Budget 2027.md",
+                "---\ntags: [money]\n---\n# Budget 2027\n\nThe BUDGET is tight.\r\nSecond line about budget and timeline.\r\n",
+            ),
+            (
+                "Inbox/Shopping.md",
+                "# Shopping\n\n- Milk\n- Café beans\n\n```\n[[Budget 2027]]\n```\n",
+            ),
+            (
+                "Daily/2026-12-19.md",
+                "# Saturday 19 December 2026\n\nSee [[Project kickoff|the kickoff]] and [[budget 2027#Totals]].\n",
+            ),
+        ])
+    }
+
+    fn rels(results: &Results) -> Vec<&str> {
+        results
+            .found
+            .iter()
+            .map(|found| found.rel.to_str().unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn a_word_is_found_whatever_its_case_with_the_line_it_is_on() {
+        let results = sample().search("budget", Limits::default());
+        // Search reads the text as written, so a word in a code block is found too.
+        assert_eq!(results.notes, 4);
+        // The note whose title matched comes first.
+        assert_eq!(rels(&results)[0], "Work/Budget 2027.md");
+        let budget = &results.found[0];
+        assert_eq!(budget.title_ranges, [0..6]);
+        // The heading that is the title is not listed again as a line.
+        assert_eq!(
+            budget
+                .lines
+                .iter()
+                .map(|line| (line.number, line.text.as_str()))
+                .collect::<Vec<_>>(),
+            [
+                (6, "The BUDGET is tight."),
+                (7, "Second line about budget and timeline.")
+            ]
+        );
+        assert_eq!(budget.lines[0].ranges, [4..10]);
+        assert_eq!(&budget.lines[0].text[4..10], "BUDGET");
+
+        let kickoff = results
+            .found
+            .iter()
+            .find(|found| found.rel == Path::new("Work/Project kickoff.md"))
+            .unwrap();
+        assert_eq!(kickoff.title_ranges, []);
+        assert_eq!(kickoff.lines[0].number, 5);
+        assert_eq!(kickoff.lines[0].text, "- Budget review");
+        assert_eq!(kickoff.lines[0].ranges, [2..8]);
+    }
+
+    #[test]
+    fn the_position_of_a_match_is_in_the_note_as_written() {
+        let index = sample();
+        let results = index.search("tight", Limits::default());
+        let line = &results.found[0].lines[0];
+        let text = index.text(Path::new("Work/Budget 2027.md")).unwrap();
+        assert_eq!(&text[line.at.clone()], "tight");
+        assert_eq!(line.number, 6);
+    }
+
+    #[test]
+    fn every_word_must_be_in_the_note_but_not_on_one_line() {
+        let index = sample();
+        assert_eq!(
+            rels(&index.search("budget timeline", Limits::default())),
+            ["Work/Project kickoff.md", "Work/Budget 2027.md"]
+        );
+        assert_eq!(
+            rels(&index.search("milk budget", Limits::default())),
+            ["Inbox/Shopping.md"]
+        );
+        assert!(
+            index
+                .search("milk timeline", Limits::default())
+                .found
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn quotes_keep_words_together() {
+        let index = sample();
+        assert_eq!(
+            rels(&index.search("\"budget review\"", Limits::default())),
+            ["Work/Project kickoff.md"]
+        );
+        assert_eq!(
+            rels(&index.search("\"review budget\"", Limits::default())),
+            Vec::<&str>::new()
+        );
+        // An unclosed quote runs to the end.
+        assert_eq!(
+            rels(&index.search("\"budget rev", Limits::default())),
+            ["Work/Project kickoff.md"]
+        );
+    }
+
+    #[test]
+    fn nothing_typed_finds_nothing() {
+        assert_eq!(
+            sample().search("   ", Limits::default()),
+            Results::default()
+        );
+        assert_eq!(
+            sample().search("\"\"", Limits::default()),
+            Results::default()
+        );
+    }
+
+    #[test]
+    fn text_that_is_not_ascii_is_found() {
+        let results = sample().search("CAFÉ", Limits::default());
+        assert_eq!(rels(&results), ["Inbox/Shopping.md"]);
+        let line = &results.found[0].lines[0];
+        assert_eq!(&line.text[line.ranges[0].clone()], "Café");
+    }
+
+    #[test]
+    fn a_title_match_alone_lists_no_lines() {
+        let results = sample().search("shopping", Limits::default());
+        assert_eq!(rels(&results), ["Inbox/Shopping.md"]);
+        assert_eq!(results.found[0].title_ranges, [0..8]);
+        assert!(results.found[0].lines.is_empty());
+    }
+
+    #[test]
+    fn the_limits_cut_the_notes_and_the_lines_and_say_how_many_more() {
+        let text = "# Many\n\none match\ntwo match\nthree match\nfour match\n";
+        let index = Index::of_texts([("A.md", text), ("B.md", text), ("C.md", text)]);
+        let results = index.search("match", Limits { notes: 2, lines: 3 });
+        assert_eq!(results.notes, 3);
+        assert_eq!(results.found.len(), 2);
+        assert_eq!(results.found[0].lines.len(), 3);
+        assert_eq!(results.found[0].more, 1);
+        assert_eq!(results.found[0].lines[2].number, 5);
+    }
+
+    #[test]
+    fn a_long_line_is_shown_from_near_the_match() {
+        let before = "word ".repeat(40);
+        let after = " tail".repeat(60);
+        let text = format!("# T\n\n{before}needle{after}\n");
+        let index = Index::of_texts([("A.md", text.as_str())]);
+        let results = index.search("needle", Limits::default());
+        let line = &results.found[0].lines[0];
+        assert!(line.text.starts_with('…'), "{}", line.text);
+        assert!(line.text.ends_with('…'), "{}", line.text);
+        assert!(line.text.chars().count() <= LINE_LENGTH + 2);
+        assert_eq!(&line.text[line.ranges[0].clone()], "needle");
+        assert_eq!(&text[line.at.clone()], "needle");
+    }
+
+    #[test]
+    fn two_matches_on_one_line_are_one_line() {
+        let index = Index::of_texts([("A.md", "# T\n\nred and RED and red\n")]);
+        let results = index.search("red", Limits::default());
+        let line = &results.found[0].lines[0];
+        assert_eq!(results.found[0].lines.len(), 1);
+        assert_eq!(line.ranges, [0..3, 8..11, 16..19]);
+    }
+
+    #[test]
+    fn backlinks_are_the_links_that_resolve_to_a_note() {
+        let index = sample();
+        let to_budget = index.backlinks(Path::new("Work/Budget 2027.md"));
+        // The link in the shopping note is in a code block, so it is not one.
+        assert_eq!(
+            to_budget
+                .iter()
+                .map(|link| (link.from.to_str().unwrap(), link.line))
+                .collect::<Vec<_>>(),
+            [("Work/Project kickoff.md", 8), ("Daily/2026-12-19.md", 3)]
+        );
+        assert_eq!(to_budget[0].text, "See [[Budget 2027]].");
+        assert_eq!(to_budget[0].title, "Project kickoff");
+        assert_eq!(
+            index
+                .backlinks(Path::new("Work/Project kickoff.md"))
+                .iter()
+                .map(|link| link.from.to_str().unwrap())
+                .collect::<Vec<_>>(),
+            ["Daily/2026-12-19.md"]
+        );
+        assert!(index.backlinks(Path::new("Inbox/Shopping.md")).is_empty());
+    }
+
+    #[test]
+    fn the_notes_worth_reading_for_a_rename_are_the_ones_with_links() {
+        let index = sample();
+        let renames = Renames::one(
+            index.names().clone(),
+            Path::new("Work/Project kickoff.md"),
+            Path::new("Work/Kickoff.md"),
+        );
+        assert_eq!(
+            index.linking(&renames),
+            [
+                PathBuf::from("Work/Kickoff.md"),
+                PathBuf::from("Inbox/Shopping.md"),
+                PathBuf::from("Daily/2026-12-19.md")
+            ]
+        );
+    }
+
+    #[test]
+    fn the_index_is_built_from_a_scan_and_reads_only_what_changed() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::create_dir_all(root.join("Work")).unwrap();
+        fs::write(root.join("Work/Kickoff.md"), "# Kickoff\n\nAgenda\n").unwrap();
+        fs::write(root.join("Plan.md"), "# Plan\n\nSee [[Kickoff]].\n").unwrap();
+        fs::write(root.join("Binary.md"), [0xff, 0xfe, 0x00]).unwrap();
+
+        let library = library::scan(root).unwrap();
+        let index = Index::build(&library);
+        // The note that is not text is left out and said so.
+        assert_eq!(index.len(), library.notes.len() - 1);
+        assert_eq!(index.problems.len(), 1);
+        assert_eq!(index.title(Path::new("Work/Kickoff.md")), Some("Kickoff"));
+        assert_eq!(
+            rels(&index.search("agenda", Limits::default())),
+            ["Work/Kickoff.md"]
+        );
+        assert_eq!(index.backlinks(Path::new("Work/Kickoff.md")).len(), 1);
+
+        // A second scan with one note changed, one added and one gone.
+        let kept = Arc::as_ptr(
+            index
+                .entries
+                .iter()
+                .find(|entry| entry.rel == Path::new("Plan.md"))
+                .unwrap(),
+        );
+        fs::write(root.join("Work/Kickoff.md"), "# Kickoff\n\nMinutes\n").unwrap();
+        let later = SystemTime::now() + std::time::Duration::from_secs(5);
+        fs::File::options()
+            .write(true)
+            .open(root.join("Work/Kickoff.md"))
+            .unwrap()
+            .set_modified(later)
+            .unwrap();
+        fs::write(root.join("New.md"), "# New\n\nAgenda again\n").unwrap();
+        fs::remove_file(root.join("Binary.md")).unwrap();
+        let library = library::scan(root).unwrap();
+        let next = index.updated(&library);
+        assert_eq!(next.len(), 3);
+        assert!(next.problems.is_empty());
+        assert_eq!(rels(&next.search("agenda", Limits::default())), ["New.md"]);
+        assert_eq!(
+            rels(&next.search("minutes", Limits::default())),
+            ["Work/Kickoff.md"]
+        );
+        // The note that did not change was not read again.
+        let still = Arc::as_ptr(
+            next.entries
+                .iter()
+                .find(|entry| entry.rel == Path::new("Plan.md"))
+                .unwrap(),
+        );
+        assert_eq!(kept, still);
+        // Nothing was written into the notes folder.
+        let mut names: Vec<_> = fs::read_dir(root)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["New.md", "Plan.md", "Work"]);
+    }
+
+    #[test]
+    fn folding_keeps_every_position() {
+        for text in [
+            "Plain ASCII",
+            "Café ÉCOLE",
+            "İstanbul ẞ straße",
+            "日本語 Ünïcödé",
+        ] {
+            let folded = fold(text);
+            assert_eq!(folded.len(), text.len(), "{text}");
+            assert!(
+                text.char_indices()
+                    .all(|(at, _)| folded.is_char_boundary(at)),
+                "{text}"
+            );
+        }
+        assert_eq!(fold("Café ÉCOLE"), "café école");
+    }
+}

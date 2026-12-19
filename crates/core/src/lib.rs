@@ -12,7 +12,10 @@
 //! from a note (`reading`) and the drawing of Mermaid diagrams (`diagram`). Milestone 4
 //! brought the daily note and the two ways a capture is saved (`daily`), the clock the
 //! app reads the date from, and system-wide shortcuts as the settings hold them
-//! (`shortcut`), and the capture panel's unsent text (`draft`).
+//! (`shortcut`), and the capture panel's unsent text (`draft`). Milestone 5 brought wiki
+//! links (`links`: finding them, resolving them, and rewriting them when a note is renamed),
+//! the index of every note's text that search reads (`index`), and the fuzzy ranking
+//! behind the jump-to palette (`rank`).
 
 pub mod colour;
 pub mod daily;
@@ -21,10 +24,13 @@ pub mod diagram;
 pub mod draft;
 pub mod error;
 pub mod fs;
+pub mod index;
 pub mod library;
+pub mod links;
 pub mod locations;
 pub mod markdown;
 pub mod note;
+pub mod rank;
 pub mod reading;
 pub mod settings;
 pub mod shortcut;

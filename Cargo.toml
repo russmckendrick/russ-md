@@ -30,6 +30,10 @@ tempfile = "=3.27.0"
 # The parser GPUI Kit's TextView uses, at the version it locks. `core` reads the note with it
 # where it has to agree with the read view about what is a task or a heading.
 markdown = "=1.0.0"
+# The parser `core` finds wiki links with, for the index and for rewriting them when a note
+# is renamed: it gives the byte range of every link and keeps out of code and front matter.
+# MIT. Already locked at this version through merman, with the same features off.
+pulldown-cmark = { version = "=0.13.6", default-features = false }
 # Mermaid diagrams, drawn in process. Default features plus `parity-svg` (plan, decision 20).
 # The ELK layout features bring in EPL-2.0 code and stay off.
 merman = { version = "=0.13.0", features = ["parity-svg"] }
