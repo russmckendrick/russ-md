@@ -524,7 +524,7 @@ pub(crate) fn resolve(note: &Path, address: &str) -> Option<PathBuf> {
 }
 
 /// Turns `%20` and the like back into the characters they stand for.
-fn percent_decode(address: &str) -> String {
+pub(crate) fn percent_decode(address: &str) -> String {
     let bytes = address.as_bytes();
     let mut decoded = Vec::with_capacity(bytes.len());
     let mut index = 0;

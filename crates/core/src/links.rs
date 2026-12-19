@@ -272,7 +272,7 @@ pub fn at(text: &str, offset: usize) -> Option<WikiLink> {
         .find(|link| link.range.start <= offset && offset <= link.range.end)
 }
 
-fn options() -> Options {
+pub(crate) fn options() -> Options {
     Options::ENABLE_WIKILINKS
         | Options::ENABLE_YAML_STYLE_METADATA_BLOCKS
         | Options::ENABLE_TABLES

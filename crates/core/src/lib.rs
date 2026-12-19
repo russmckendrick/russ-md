@@ -23,6 +23,7 @@ pub mod dates;
 pub mod diagram;
 pub mod draft;
 pub mod error;
+pub mod export;
 pub mod fetch;
 pub mod fs;
 pub mod images;

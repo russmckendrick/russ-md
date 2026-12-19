@@ -1,0 +1,1380 @@
+//! Exporting a note as a web page (the plan, section 3.7, and the design document,
+//! section 11). The PDF export prints this same page.
+//!
+//! The page is one file that stands alone and reaches for nothing:
+//!
+//! - The style sheet is in the page. It is the sheet and nothing else: the theme's `bg`,
+//!   `fg`, accent and syntax colours, the read view's type scale, and the 640-point
+//!   measure. There is no glass in an export.
+//! - An image that is a file in the notes folder is carried inside the page. An image at
+//!   a web address is not fetched (decision 26); its alternative text is shown as a link
+//!   to the address.
+//! - A Mermaid diagram is drawn here, by the same code that draws it in the read view,
+//!   and written into the page as SVG. No script is needed to see it.
+//! - The page forbids itself everything else: a content security policy allows the
+//!   style sheet and the embedded images and nothing more, so no script runs and nothing
+//!   is loaded when the page is opened, in a browser or in the view that prints the PDF.
+//!
+//! What is written is this module's own walk over the parsed note. HTML written in a
+//! note is not passed through, apart from a few tags that only mark text (`<kbd>`,
+//! `<br>`, `<sub>` and the like, without attributes); the rest is shown as it was typed.
+
+use std::collections::HashMap;
+use std::fmt::Write as _;
+use std::ops::Range;
+use std::path::Path;
+
+use pulldown_cmark::{
+    Alignment, CodeBlockKind, Event, HeadingLevel, LinkType, Parser, Tag, TagEnd,
+};
+
+use crate::diagram::{self, DiagramTheme};
+use crate::images::Kind;
+use crate::links;
+use crate::reading::{self, ImageTarget, LinkTarget, MERMAID};
+use crate::theme::{Appearance, ThemeTokens};
+use crate::vault;
+
+/// The width of the text, as in the app.
+pub const MEASURE: u32 = 640;
+
+/// The font diagrams are labelled in: the one the read view uses, so that a diagram is
+/// laid out the same in both.
+const DIAGRAM_FONT: &str = "Helvetica Neue";
+
+/// The largest image carried inside a page. A bigger one is left out, with its
+/// alternative text in its place, so that one photograph cannot make a page of 100 MB.
+const IMAGE_LIMIT: u64 = 20 * 1024 * 1024;
+
+/// What a piece of code is, for the four colours a theme gives code (the design
+/// document, section 7.6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Token {
+    Keyword,
+    Function,
+    Type,
+    String,
+}
+
+impl Token {
+    fn class(self) -> &'static str {
+        match self {
+            Token::Keyword => "k",
+            Token::Function => "f",
+            Token::Type => "t",
+            Token::String => "s",
+        }
+    }
+}
+
+/// Something that knows which pieces of a code block are which. The grammars live in the
+/// app, with GPUI Kit, so the app supplies this; the crate has none of its own.
+pub trait Highlighter {
+    /// The pieces of `code`, written in `language`, that take a syntax colour: ranges in
+    /// bytes of `code`, in order, none overlapping. Everything else is in the text
+    /// colour. An unknown language gives nothing.
+    fn highlight(&self, language: &str, code: &str) -> Vec<(Range<usize>, Token)>;
+}
+
+/// No highlighting: every code block is in the text colour.
+pub struct Plain;
+
+impl Highlighter for Plain {
+    fn highlight(&self, _: &str, _: &str) -> Vec<(Range<usize>, Token)> {
+        Vec::new()
+    }
+}
+
+/// What a page is made from, besides the note's text.
+pub struct Options<'a> {
+    /// The theme the page is in.
+    pub tokens: &'a ThemeTokens,
+    /// The notes folder, which the note's images are read from.
+    pub root: &'a Path,
+    /// The note's path inside the notes folder, which its addresses are relative to.
+    pub rel: &'a Path,
+    /// The note's title, for the page's own.
+    pub title: &'a str,
+    pub highlighter: &'a dyn Highlighter,
+}
+
+/// An exported page, and what could not go into it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Page {
+    pub html: String,
+    /// How many diagrams were drawn into the page.
+    pub diagrams: usize,
+    /// How many could not be drawn. Each shows its source and the reason, as in the app.
+    pub failed_diagrams: usize,
+    /// How many images are carried in the page.
+    pub images: usize,
+    /// The images that are not: the address of each as the note wrote it. A file that is
+    /// missing, too large or not an image, or an address outside the notes folder.
+    pub missing_images: Vec<String>,
+    /// The images at web addresses, which are never fetched.
+    pub remote_images: Vec<String>,
+}
+
+/// Writes the note as a web page. Reads the note's images from the disk, so it is called
+/// off the main thread.
+pub fn html(note: &str, options: &Options) -> Page {
+    let mut writer = Writer::new(options);
+    writer.write(note);
+    let body = writer.finish();
+    let mut html = String::with_capacity(body.len() + 8192);
+    let scheme = match options.tokens.appearance {
+        Appearance::Light => "light",
+        Appearance::Dark => "dark",
+    };
+    let _ = write!(
+        html,
+        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n\
+         <meta http-equiv=\"Content-Security-Policy\" content=\"{CONTENT_POLICY}\">\n\
+         <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
+         <meta name=\"color-scheme\" content=\"{scheme}\">\n\
+         <meta name=\"generator\" content=\"{}\">\n\
+         <title>{}</title>\n<style>\n{}</style>\n</head>\n<body>\n<main>\n{body}</main>\n</body>\n</html>\n",
+        crate::APP_NAME,
+        escape(options.title),
+        style_sheet(options.tokens),
+    );
+    Page {
+        html,
+        diagrams: writer.diagrams,
+        failed_diagrams: writer.failed_diagrams,
+        images: writer.images,
+        missing_images: writer.missing_images,
+        remote_images: writer.remote_images,
+    }
+}
+
+/// What the page allows itself: its own style sheet, and images it carries. No script,
+/// no frame, no form, and nothing from anywhere else.
+const CONTENT_POLICY: &str = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
+
+/// The page's style sheet: the read view's type scale (the design document, section 6.2)
+/// in the theme's colours.
+fn style_sheet(tokens: &ThemeTokens) -> String {
+    let derived = tokens.derived();
+    let translucent = |colour: crate::colour::Rgba| {
+        format!(
+            "rgba({}, {}, {}, {:.2})",
+            colour.rgb.r, colour.rgb.g, colour.rgb.b, colour.alpha
+        )
+    };
+    let variables = format!(
+        ":root {{\n  --bg: {bg};\n  --fg: {fg};\n  --secondary: {secondary};\n  --muted: {muted};\n  \
+         --accent: {accent};\n  --underline: {underline};\n  --line: {line};\n  --tint: {tint};\n  \
+         --code: {code};\n  --keyword: {keyword};\n  --function: {function};\n  --type: {type_};\n  \
+         --string: {string};\n  --measure: {MEASURE}px;\n}}\n",
+        bg = tokens.bg,
+        fg = tokens.fg,
+        secondary = derived.secondary,
+        muted = tokens.muted,
+        accent = tokens.accent,
+        underline = translucent(derived.link_underline),
+        line = translucent(derived.hairline),
+        tint = translucent(derived.hover),
+        code = derived.code_background,
+        keyword = tokens.keyword,
+        function = tokens.function,
+        type_ = tokens.type_,
+        string = tokens.string,
+    );
+    format!("{variables}{STYLE}")
+}
+
+const STYLE: &str = r#"html { background: var(--bg); }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 400 16px/1.72 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  overflow-wrap: break-word;
+}
+main { max-width: var(--measure); margin: 0 auto; padding: 56px 32px 60px; }
+main > :first-child { margin-top: 0; }
+h1, h2, h3 { font-family: ui-serif, "New York", "Iowan Old Style", Georgia, serif; }
+h1 { font-size: 32px; line-height: 1.18; font-weight: 700; letter-spacing: -0.012em; margin: 24px 0 4px; }
+h2 { font-size: 19px; line-height: 1.3; font-weight: 600; margin: 30px 0 6px; display: flex; align-items: center; gap: 12px; }
+h2::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+h3 { font-size: 17px; line-height: 1.3; font-weight: 600; margin: 24px 0 6px; }
+h4, h5, h6 { font-weight: 600; line-height: 1.4; margin: 20px 0 6px; }
+h4 { font-size: 16px; }
+h5 { font-size: 14px; }
+h6 { font-size: 13px; color: var(--muted); }
+p { margin: 6px 0; }
+strong { font-weight: 700; }
+a { color: var(--accent); text-decoration: underline; text-decoration-color: var(--underline); text-underline-offset: 3px; }
+ul, ol { margin: 6px 0; padding-left: 26px; }
+li { margin: 2px 0; }
+li.task { list-style: none; position: relative; margin-left: -26px; padding-left: 27px; }
+li.task > .box { position: absolute; left: 0; top: 0.34em; box-sizing: border-box; width: 17px; height: 17px; border: 1.5px solid var(--muted); border-radius: 5px; }
+li.task.done > .box { background: var(--accent); border-color: var(--accent); }
+li.task.done > .box::after { content: ""; position: absolute; left: 4.5px; top: 1px; width: 4px; height: 8.5px; border: solid var(--bg); border-width: 0 1.8px 1.8px 0; transform: rotate(45deg); }
+li.task.done .label { color: var(--muted); text-decoration: line-through; }
+blockquote { margin: 10px 0; padding: 0 0 0 16px; border-left: 2px solid var(--line); color: var(--muted); }
+hr { border: 0; height: 1px; background: var(--line); margin: 24px 0; }
+code, pre { font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace; }
+code { font-size: 0.86em; background: var(--code); border-radius: 5px; padding: 1px 5px; }
+pre { font-size: 13.5px; line-height: 1.65; background: var(--code); border-radius: 10px; padding: 14px 16px; margin: 16px 0 6px; overflow-x: auto; }
+pre code { font-size: inherit; background: none; border-radius: 0; padding: 0; }
+.k { color: var(--keyword); }
+.f { color: var(--function); }
+.t { color: var(--type); }
+.s { color: var(--string); }
+.table { overflow-x: auto; margin: 12px 0; }
+table { border-collapse: collapse; font-size: 15px; line-height: 1.5; }
+th, td { border: 1px solid var(--line); padding: 6px 12px; text-align: left; vertical-align: top; }
+th { font-weight: 600; background: var(--tint); }
+img { max-width: 100%; height: auto; }
+figure.diagram { margin: 16px 0; text-align: center; }
+figure.diagram svg { max-width: 100%; height: auto; }
+.diagram-error { color: var(--muted); font-size: 13px; margin: 6px 0; }
+.missing { color: var(--muted); border: 1px dashed var(--line); border-radius: 6px; padding: 1px 8px; }
+.footnotes { margin-top: 30px; border-top: 1px solid var(--line); padding-top: 10px; font-size: 14px; color: var(--secondary); }
+.footnotes .note { display: flex; gap: 8px; }
+.footnotes .note > .n { color: var(--muted); min-width: 1.4em; }
+.footnotes .note > div > :first-child { margin-top: 0; }
+sup { line-height: 0; }
+sup.fn a { text-decoration: none; }
+@media (max-width: 720px) {
+  main { padding: 32px 20px 40px; }
+}
+@media print {
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html { background: none; }
+  main { max-width: none; margin: 0; padding: 20px 0; }
+  pre { white-space: pre-wrap; overflow: visible; }
+  .table { overflow: visible; }
+  pre, table, img, figure, blockquote { break-inside: avoid; }
+  h1, h2, h3, h4, h5, h6 { break-after: avoid; }
+}
+"#;
+
+// ----- The walk over the note ----------------------------------------------------------------
+
+struct Writer<'a> {
+    options: &'a Options<'a>,
+    out: String,
+    /// A heading being written: where it starts in `out`, and what it says so far.
+    heading: Option<(usize, String)>,
+    /// How many times each heading id has been given, so that each is given once.
+    ids: HashMap<String, usize>,
+    /// Where each open list item starts in `out`, so that a task can be marked as one.
+    items: Vec<usize>,
+    /// Whether the text of a task is being written: the part that is struck when done.
+    label_open: bool,
+    /// A code block being read: its language, and its text so far.
+    code: Option<(String, String)>,
+    /// Images and wiki links being read: where each starts in `out`.
+    held: Vec<Held>,
+    /// Inside the front matter, which an exported page does not show.
+    in_metadata: bool,
+    in_table_head: bool,
+    alignments: Vec<Alignment>,
+    cell: usize,
+    /// The number each footnote is shown with, by its name.
+    footnote_numbers: HashMap<String, usize>,
+    /// Footnotes being written or written: their name and their text. The body of the
+    /// one being written is `out`, and `out` as it was waits in `parked`.
+    footnotes: Vec<(String, String)>,
+    parked: Option<String>,
+    diagram_theme: Option<DiagramTheme>,
+    diagrams: usize,
+    failed_diagrams: usize,
+    images: usize,
+    missing_images: Vec<String>,
+    remote_images: Vec<String>,
+}
+
+enum Held {
+    Image {
+        at: usize,
+        address: String,
+        title: String,
+    },
+    /// A wiki link written without shown text: what it shows is worked out from its
+    /// target, in place of the text the parser gives.
+    WikiLink { at: usize, shown: String },
+    /// A link that is written as a link, to be closed with `</a>`.
+    Anchor,
+    /// A link that leads nowhere from an exported page: its text is written plainly.
+    Plain,
+}
+
+impl<'a> Writer<'a> {
+    fn new(options: &'a Options<'a>) -> Self {
+        Writer {
+            options,
+            out: String::new(),
+            heading: None,
+            ids: HashMap::new(),
+            items: Vec::new(),
+            label_open: false,
+            code: None,
+            held: Vec::new(),
+            in_metadata: false,
+            in_table_head: false,
+            alignments: Vec::new(),
+            cell: 0,
+            footnote_numbers: HashMap::new(),
+            footnotes: Vec::new(),
+            parked: None,
+            diagram_theme: None,
+            diagrams: 0,
+            failed_diagrams: 0,
+            images: 0,
+            missing_images: Vec::new(),
+            remote_images: Vec::new(),
+        }
+    }
+
+    fn write(&mut self, note: &str) {
+        let note = note.strip_prefix('\u{feff}').unwrap_or(note);
+        for event in Parser::new_ext(note, links::options()) {
+            if self.in_metadata {
+                if matches!(event, Event::End(TagEnd::MetadataBlock(_))) {
+                    self.in_metadata = false;
+                }
+                continue;
+            }
+            if let Some((_, text)) = self.code.as_mut() {
+                match event {
+                    Event::Text(piece) => text.push_str(&piece),
+                    Event::End(TagEnd::CodeBlock) => self.end_code(),
+                    _ => {}
+                }
+                continue;
+            }
+            match event {
+                Event::Start(tag) => self.start(tag),
+                Event::End(tag) => self.end(tag),
+                Event::Text(text) => self.text(&text),
+                Event::Code(code) => {
+                    self.said(&code);
+                    if self.in_image() {
+                        // Inside an image everything is its alternative text.
+                        self.out.push_str(&escape(&code));
+                    } else {
+                        let _ = write!(self.out, "<code>{}</code>", escape(&code));
+                    }
+                }
+                Event::InlineMath(math) => {
+                    self.said(&math);
+                    if self.in_image() {
+                        self.out.push_str(&escape(&math));
+                    } else {
+                        let _ = write!(self.out, "<code class=\"math\">{}</code>", escape(&math));
+                    }
+                }
+                Event::DisplayMath(math) => {
+                    let _ = writeln!(
+                        self.out,
+                        "<pre class=\"math\"><code>{}</code></pre>",
+                        escape(math.trim_matches('\n'))
+                    );
+                }
+                Event::Html(html) | Event::InlineHtml(html) => {
+                    if !self.in_image() {
+                        self.out.push_str(&marks_only(&html));
+                    }
+                }
+                Event::FootnoteReference(name) => {
+                    let number = self.footnote_number(&name);
+                    let id = slug(&name);
+                    let _ = write!(
+                        self.out,
+                        "<sup class=\"fn\"><a href=\"#fn-{id}\">{number}</a></sup>"
+                    );
+                }
+                Event::SoftBreak => {
+                    self.said(" ");
+                    self.out.push(if self.in_image() { ' ' } else { '\n' });
+                }
+                Event::HardBreak => {
+                    self.said(" ");
+                    self.out
+                        .push_str(if self.in_image() { " " } else { "<br>\n" });
+                }
+                Event::Rule => {
+                    self.close_label();
+                    self.out.push_str("<hr>\n");
+                }
+                Event::TaskListMarker(done) => self.task(done),
+            }
+        }
+    }
+
+    /// The body of the page: the note, then its footnotes.
+    fn finish(&mut self) -> String {
+        if let Some(parked) = self.parked.take() {
+            // A footnote that was never closed; put its text back where it was.
+            let rest = std::mem::replace(&mut self.out, parked);
+            self.out.push_str(&rest);
+        }
+        let mut out = std::mem::take(&mut self.out);
+        if !self.footnotes.is_empty() {
+            let mut notes = std::mem::take(&mut self.footnotes);
+            let numbers: Vec<usize> = notes
+                .iter()
+                .map(|(name, _)| self.footnote_number(name))
+                .collect();
+            let mut order: Vec<usize> = (0..notes.len()).collect();
+            order.sort_by_key(|&index| numbers[index]);
+            out.push_str("<section class=\"footnotes\">\n");
+            for index in order {
+                let (name, body) = std::mem::take(&mut notes[index]);
+                let _ = writeln!(
+                    out,
+                    "<div class=\"note\" id=\"fn-{}\"><span class=\"n\">{}</span><div>{}</div></div>",
+                    slug(&name),
+                    numbers[index],
+                    body.trim_end()
+                );
+            }
+            out.push_str("</section>\n");
+        }
+        out
+    }
+
+    fn in_image(&self) -> bool {
+        self.held
+            .iter()
+            .any(|held| matches!(held, Held::Image { .. }))
+    }
+
+    /// Notes text that a heading says, for its id.
+    fn said(&mut self, text: &str) {
+        if let Some((_, said)) = self.heading.as_mut() {
+            said.push_str(text);
+        }
+    }
+
+    fn text(&mut self, text: &str) {
+        self.said(text);
+        self.out.push_str(&escape(text));
+    }
+
+    /// Writes a tag that marks text, unless the text is an image's alternative text,
+    /// which has no marks.
+    fn mark(&mut self, tag: &str) {
+        if !self.in_image() {
+            self.out.push_str(tag);
+        }
+    }
+
+    fn footnote_number(&mut self, name: &str) -> usize {
+        let next = self.footnote_numbers.len() + 1;
+        *self.footnote_numbers.entry(name.to_owned()).or_insert(next)
+    }
+
+    /// Ends the part of a task that is struck through when the task is done: its own
+    /// text, and not a list or a block inside it.
+    fn close_label(&mut self) {
+        if self.label_open {
+            self.label_open = false;
+            self.out.push_str("</span>");
+        }
+    }
+
+    fn task(&mut self, done: bool) {
+        if let Some(&at) = self.items.last()
+            && self.out[at..].starts_with("<li>")
+        {
+            let class = if done {
+                "<li class=\"task done\">"
+            } else {
+                "<li class=\"task\">"
+            };
+            self.out.replace_range(at..at + "<li>".len(), class);
+        }
+        // In a list whose items are spaced apart the task's text is a paragraph, which
+        // has begun. The label stands in for it, and ends where it would have.
+        if self.out.ends_with("<p>") {
+            self.out.truncate(self.out.len() - "<p>".len());
+        }
+        self.out
+            .push_str("<span class=\"box\"></span><span class=\"label\">");
+        self.label_open = true;
+    }
+
+    fn start(&mut self, tag: Tag) {
+        match tag {
+            Tag::Paragraph => {
+                self.close_label();
+                self.out.push_str("<p>");
+            }
+            Tag::Heading { .. } => {
+                self.close_label();
+                self.heading = Some((self.out.len(), String::new()));
+            }
+            Tag::BlockQuote(_) => {
+                self.close_label();
+                self.out.push_str("<blockquote>\n");
+            }
+            Tag::CodeBlock(kind) => {
+                self.close_label();
+                let language = match kind {
+                    CodeBlockKind::Fenced(info) => info
+                        .split([' ', ',', '\t'])
+                        .next()
+                        .unwrap_or_default()
+                        .to_owned(),
+                    CodeBlockKind::Indented => String::new(),
+                };
+                self.code = Some((language, String::new()));
+            }
+            Tag::HtmlBlock => self.close_label(),
+            Tag::List(start) => {
+                self.close_label();
+                match start {
+                    Some(1) => self.out.push_str("<ol>\n"),
+                    Some(start) => {
+                        let _ = writeln!(self.out, "<ol start=\"{start}\">");
+                    }
+                    None => self.out.push_str("<ul>\n"),
+                }
+            }
+            Tag::Item => {
+                self.items.push(self.out.len());
+                self.out.push_str("<li>");
+            }
+            Tag::FootnoteDefinition(name) => {
+                self.close_label();
+                self.footnote_number(&name);
+                self.footnotes.push((name.to_string(), String::new()));
+                if self.parked.is_none() {
+                    self.parked = Some(std::mem::take(&mut self.out));
+                }
+            }
+            Tag::DefinitionList => self.out.push_str("<dl>\n"),
+            Tag::DefinitionListTitle => self.out.push_str("<dt>"),
+            Tag::DefinitionListDefinition => self.out.push_str("<dd>"),
+            Tag::Table(alignments) => {
+                self.close_label();
+                self.alignments = alignments;
+                self.out.push_str("<div class=\"table\"><table>\n");
+            }
+            Tag::TableHead => {
+                self.in_table_head = true;
+                self.cell = 0;
+                self.out.push_str("<thead><tr>");
+            }
+            Tag::TableRow => {
+                self.cell = 0;
+                self.out.push_str("<tr>");
+            }
+            Tag::TableCell => {
+                let name = if self.in_table_head { "th" } else { "td" };
+                let align = match self.alignments.get(self.cell) {
+                    Some(Alignment::Center) => " style=\"text-align: center\"",
+                    Some(Alignment::Right) => " style=\"text-align: right\"",
+                    _ => "",
+                };
+                let _ = write!(self.out, "<{name}{align}>");
+            }
+            Tag::Emphasis => self.mark("<em>"),
+            Tag::Strong => self.mark("<strong>"),
+            Tag::Strikethrough => self.mark("<del>"),
+            Tag::Superscript => self.mark("<sup>"),
+            Tag::Subscript => self.mark("<sub>"),
+            Tag::Link {
+                link_type,
+                dest_url,
+                title,
+                ..
+            } => self.start_link(link_type, &dest_url, &title),
+            Tag::Image {
+                link_type,
+                dest_url,
+                title,
+                ..
+            } => {
+                if matches!(link_type, LinkType::WikiLink { .. }) {
+                    // `![[Note]]` asks for a note to be shown in place, which no view
+                    // does yet. It is written as the link it would otherwise be.
+                    self.held.push(Held::WikiLink {
+                        at: self.out.len(),
+                        shown: links::parts(&dest_url).shown(),
+                    });
+                } else {
+                    self.held.push(Held::Image {
+                        at: self.out.len(),
+                        address: dest_url.to_string(),
+                        title: title.to_string(),
+                    });
+                }
+            }
+            Tag::MetadataBlock(_) => self.in_metadata = true,
+        }
+    }
+
+    fn start_link(&mut self, link_type: LinkType, address: &str, title: &str) {
+        if self.in_image() {
+            self.held.push(Held::Plain);
+            return;
+        }
+        if let LinkType::WikiLink { has_pothole } = link_type {
+            // A wiki link leads to another note, and an exported page stands alone.
+            self.held.push(if has_pothole {
+                Held::Plain
+            } else {
+                Held::WikiLink {
+                    at: self.out.len(),
+                    shown: links::parts(address).shown(),
+                }
+            });
+            return;
+        }
+        let address = if link_type == LinkType::Email && !address.contains(':') {
+            format!("mailto:{address}")
+        } else {
+            address.to_owned()
+        };
+        let href = match reading::link_target(self.options.rel, &address) {
+            LinkTarget::Web(address) => Some(address),
+            LinkTarget::Anchor => Some(format!(
+                "#{}",
+                slug(&reading::percent_decode(address.trim_start_matches('#')))
+            )),
+            // Another note, or a file: there is nothing for it to lead to from here.
+            LinkTarget::Note(_) | LinkTarget::Wiki { .. } | LinkTarget::Other => None,
+        };
+        match href {
+            Some(href) => {
+                let _ = write!(self.out, "<a href=\"{}\"", escape(&href));
+                if !title.is_empty() {
+                    let _ = write!(self.out, " title=\"{}\"", escape(title));
+                }
+                self.out.push('>');
+                self.held.push(Held::Anchor);
+            }
+            None => self.held.push(Held::Plain),
+        }
+    }
+
+    fn end(&mut self, tag: TagEnd) {
+        match tag {
+            TagEnd::Paragraph => {
+                if self.label_open {
+                    self.close_label();
+                    self.out.push('\n');
+                } else {
+                    self.out.push_str("</p>\n");
+                }
+            }
+            TagEnd::Heading(level) => self.end_heading(level),
+            TagEnd::BlockQuote(_) => self.out.push_str("</blockquote>\n"),
+            TagEnd::CodeBlock | TagEnd::HtmlBlock => {}
+            TagEnd::List(ordered) => {
+                self.out
+                    .push_str(if ordered { "</ol>\n" } else { "</ul>\n" });
+            }
+            TagEnd::Item => {
+                self.close_label();
+                self.items.pop();
+                self.out.push_str("</li>\n");
+            }
+            TagEnd::FootnoteDefinition => {
+                self.close_label();
+                if let Some(parked) = self.parked.take() {
+                    let body = std::mem::replace(&mut self.out, parked);
+                    if let Some((_, text)) = self.footnotes.last_mut() {
+                        *text = body;
+                    }
+                }
+            }
+            TagEnd::DefinitionList => self.out.push_str("</dl>\n"),
+            TagEnd::DefinitionListTitle => self.out.push_str("</dt>\n"),
+            TagEnd::DefinitionListDefinition => self.out.push_str("</dd>\n"),
+            TagEnd::Table => self.out.push_str("</tbody></table></div>\n"),
+            TagEnd::TableHead => {
+                self.in_table_head = false;
+                self.out.push_str("</tr></thead>\n<tbody>\n");
+            }
+            TagEnd::TableRow => self.out.push_str("</tr>\n"),
+            TagEnd::TableCell => {
+                self.out
+                    .push_str(if self.in_table_head { "</th>" } else { "</td>" });
+                self.cell += 1;
+            }
+            TagEnd::Emphasis => self.mark("</em>"),
+            TagEnd::Strong => self.mark("</strong>"),
+            TagEnd::Strikethrough => self.mark("</del>"),
+            TagEnd::Superscript => self.mark("</sup>"),
+            TagEnd::Subscript => self.mark("</sub>"),
+            TagEnd::Link | TagEnd::Image => match self.held.pop() {
+                Some(Held::Anchor) => self.out.push_str("</a>"),
+                Some(Held::Plain) | None => {}
+                Some(Held::WikiLink { at, shown }) => {
+                    self.out.truncate(at);
+                    self.out.push_str(&escape(&shown));
+                }
+                Some(Held::Image { at, address, title }) => {
+                    // What was written since the image began is its alternative text.
+                    let alt = unescape(&self.out[at..]);
+                    self.out.truncate(at);
+                    self.image(&address, &alt, &title);
+                }
+            },
+            TagEnd::MetadataBlock(_) => {}
+        }
+    }
+
+    fn end_heading(&mut self, level: HeadingLevel) {
+        let Some((at, said)) = self.heading.take() else {
+            return;
+        };
+        let number = level as usize;
+        let base = slug(&said);
+        let base = if base.is_empty() {
+            "section".to_owned()
+        } else {
+            base
+        };
+        let seen = self.ids.entry(base.clone()).or_insert(0);
+        let id = if *seen == 0 {
+            base
+        } else {
+            format!("{base}-{seen}")
+        };
+        *seen += 1;
+        self.out.insert_str(at, &format!("<h{number} id=\"{id}\">"));
+        let _ = writeln!(self.out, "</h{number}>");
+    }
+
+    fn end_code(&mut self) {
+        let Some((language, code)) = self.code.take() else {
+            return;
+        };
+        if language.eq_ignore_ascii_case(MERMAID) {
+            self.diagram(&code);
+            return;
+        }
+        let code = code.strip_suffix('\n').unwrap_or(&code);
+        self.out.push_str("<pre><code>");
+        let mut written = 0;
+        // A block that names no language is in the text colour throughout.
+        let pieces = if language.is_empty() {
+            Vec::new()
+        } else {
+            self.options.highlighter.highlight(&language, code)
+        };
+        for (range, token) in pieces {
+            let sound = range.start >= written
+                && range.start < range.end
+                && range.end <= code.len()
+                && code.is_char_boundary(range.start)
+                && code.is_char_boundary(range.end);
+            if !sound {
+                continue;
+            }
+            self.out.push_str(&escape(&code[written..range.start]));
+            let _ = write!(
+                self.out,
+                "<span class=\"{}\">{}</span>",
+                token.class(),
+                escape(&code[range.clone()])
+            );
+            written = range.end;
+        }
+        self.out.push_str(&escape(&code[written..]));
+        self.out.push_str("</code></pre>\n");
+    }
+
+    fn diagram(&mut self, source: &str) {
+        if self.diagram_theme.is_none() {
+            self.diagram_theme = DiagramTheme::new(self.options.tokens, DIAGRAM_FONT).ok();
+        }
+        let number = self.diagrams + self.failed_diagrams + 1;
+        let drawn = match &self.diagram_theme {
+            // Each drawing has its own id, so that two in one page do not share marks.
+            Some(theme) => diagram::render_as(source, theme, &format!("diagram-{number}")),
+            None => Err("The diagram's colours could not be set".to_owned()),
+        };
+        match drawn {
+            Ok(drawing) => {
+                self.diagrams += 1;
+                let svg = drawing.svg.trim();
+                // In a page the drawing is an element, not a document of its own.
+                let svg = match svg.find("<svg") {
+                    Some(at) => &svg[at..],
+                    None => svg,
+                };
+                let _ = writeln!(self.out, "<figure class=\"diagram\">{svg}</figure>");
+            }
+            Err(reason) => {
+                self.failed_diagrams += 1;
+                let _ = writeln!(
+                    self.out,
+                    "<pre><code>{}</code></pre>\n<p class=\"diagram-error\">{}</p>",
+                    escape(source.strip_suffix('\n').unwrap_or(source)),
+                    escape(&reason)
+                );
+            }
+        }
+    }
+
+    fn image(&mut self, address: &str, alt: &str, title: &str) {
+        let address = address.trim();
+        let title_attribute = if title.is_empty() {
+            String::new()
+        } else {
+            format!(" title=\"{}\"", escape(title))
+        };
+        // An image already written into the note is carried as it is.
+        if address
+            .get(..11)
+            .is_some_and(|start| start.eq_ignore_ascii_case("data:image/"))
+        {
+            self.images += 1;
+            let _ = write!(
+                self.out,
+                "<img src=\"{}\" alt=\"{}\"{title_attribute}>",
+                escape(address),
+                escape(alt)
+            );
+            return;
+        }
+        match reading::image_target(self.options.rel, address) {
+            ImageTarget::File(rel) => match self.embedded(&rel) {
+                Some(source) => {
+                    self.images += 1;
+                    let _ = write!(
+                        self.out,
+                        "<img src=\"{source}\" alt=\"{}\"{title_attribute}>",
+                        escape(alt)
+                    );
+                }
+                None => {
+                    self.missing_images.push(address.to_owned());
+                    self.missing(alt, address);
+                }
+            },
+            ImageTarget::Remote => {
+                self.remote_images.push(address.to_owned());
+                let shown = if alt.trim().is_empty() { address } else { alt };
+                let href = if address.starts_with("//") {
+                    format!("https:{address}")
+                } else {
+                    address.to_owned()
+                };
+                let _ = write!(
+                    self.out,
+                    "<a class=\"missing\" href=\"{}\">{}</a>",
+                    escape(&href),
+                    escape(shown)
+                );
+            }
+            ImageTarget::Other => {
+                self.missing_images.push(address.to_owned());
+                self.missing(alt, address);
+            }
+        }
+    }
+
+    fn missing(&mut self, alt: &str, address: &str) {
+        let shown = if alt.trim().is_empty() { address } else { alt };
+        let _ = write!(self.out, "<span class=\"missing\">{}</span>", escape(shown));
+    }
+
+    /// The image file at `rel` in the notes folder as an address that carries it.
+    fn embedded(&self, rel: &Path) -> Option<String> {
+        let path = vault::resolve(self.options.root, rel).ok()?;
+        let size = std::fs::metadata(&path).ok()?.len();
+        if size > IMAGE_LIMIT {
+            return None;
+        }
+        let bytes = std::fs::read(&path).ok()?;
+        let kind = Kind::sniff(&bytes)?;
+        Some(format!("data:{};base64,{}", kind.mime(), base64(&bytes)))
+    }
+}
+
+// ----- Small things --------------------------------------------------------------------------
+
+/// Text as it is written in a page, between tags or inside an attribute.
+pub fn escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 8);
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// What [`escape`] wrote, as the text it was.
+fn unescape(text: &str) -> String {
+    text.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&amp;", "&")
+}
+
+/// A heading's id: its words in lower case with `-` between them, as an address after
+/// `#` names it. `Project plan: 2027` is `project-plan-2027`.
+pub fn slug(text: &str) -> String {
+    let mut out = String::new();
+    let mut gap = false;
+    for c in text.trim().chars() {
+        if c.is_alphanumeric() {
+            if gap && !out.is_empty() {
+                out.push('-');
+            }
+            gap = false;
+            out.extend(c.to_lowercase());
+        } else if c == '_' {
+            gap = false;
+            out.push('_');
+        } else {
+            gap = true;
+        }
+    }
+    out
+}
+
+/// The tags that only mark text and can do nothing else, which a note may use as they
+/// are. None takes an attribute.
+const MARKS: [&str; 16] = [
+    "br", "kbd", "sub", "sup", "mark", "u", "s", "b", "i", "em", "strong", "small", "del", "ins",
+    "details", "summary",
+];
+
+/// HTML written in a note, as the page shows it: the marking tags above are kept, a
+/// comment is dropped, and everything else is shown as the text it was typed as.
+fn marks_only(html: &str) -> String {
+    let mut out = String::with_capacity(html.len() + 16);
+    let mut rest = html;
+    while let Some(open) = rest.find('<') {
+        out.push_str(&escape_text(&rest[..open]));
+        rest = &rest[open..];
+        if let Some(comment) = rest.strip_prefix("<!--") {
+            rest = comment.find("-->").map_or("", |end| &comment[end + 3..]);
+            continue;
+        }
+        match rest.find('>') {
+            Some(close) if is_mark(&rest[1..close]) => {
+                out.push_str(&rest[..=close].to_ascii_lowercase());
+                rest = &rest[close + 1..];
+            }
+            _ => {
+                out.push_str("&lt;");
+                rest = &rest[1..];
+            }
+        }
+    }
+    out.push_str(&escape_text(rest));
+    out
+}
+
+/// Whether the inside of a tag, between `<` and `>`, is one of the marking tags, opening
+/// or closing, with nothing else in it.
+fn is_mark(inside: &str) -> bool {
+    let name = inside.strip_prefix('/').unwrap_or(inside);
+    let name = name.strip_suffix('/').unwrap_or(name).trim();
+    MARKS.iter().any(|mark| name.eq_ignore_ascii_case(mark))
+}
+
+/// Text between tags in HTML a note wrote: an entity such as `&amp;` stays one.
+fn escape_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(['&', '>', '"']) {
+        out.push_str(&rest[..at]);
+        let found = &rest[at..];
+        if let Some(after) = found.strip_prefix('&') {
+            // The name of an entity, up to and including its `;`.
+            let entity = after.find(';').filter(|&end| {
+                end > 0
+                    && end <= 10
+                    && after[..end]
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '#')
+            });
+            match entity {
+                Some(end) => {
+                    out.push_str(&found[..end + 2]);
+                    rest = &after[end + 1..];
+                    continue;
+                }
+                None => out.push_str("&amp;"),
+            }
+        } else if found.starts_with('>') {
+            out.push_str("&gt;");
+        } else {
+            out.push_str("&quot;");
+        }
+        rest = &found[1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Bytes as base64, as an address that carries an image holds them.
+pub fn base64(bytes: &[u8]) -> String {
+    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
+        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+        out.push(LETTERS[(n >> 18) as usize & 63] as char);
+        out.push(LETTERS[(n >> 12) as usize & 63] as char);
+        out.push(if chunk.len() > 1 {
+            LETTERS[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            LETTERS[n as usize & 63] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+    use crate::images::tests::PNG;
+    use crate::theme::Accent;
+    use std::fs;
+
+    fn page_in(root: &Path, rel: &str, note: &str, tokens: &ThemeTokens) -> Page {
+        html(
+            note,
+            &Options {
+                tokens,
+                root,
+                rel: Path::new(rel),
+                title: "A note",
+                highlighter: &Plain,
+            },
+        )
+    }
+
+    fn page(note: &str) -> Page {
+        let folder = tempfile::tempdir().unwrap();
+        page_in(
+            folder.path(),
+            "Note.md",
+            note,
+            &ThemeTokens::paper_light(Accent::InkBlue),
+        )
+    }
+
+    /// What is between `<main>` and `</main>`.
+    fn body(note: &str) -> String {
+        let html = page(note).html;
+        let start = html.find("<main>\n").unwrap() + 7;
+        let end = html.rfind("</main>").unwrap();
+        html[start..end].to_owned()
+    }
+
+    #[test]
+    fn the_page_stands_alone_and_allows_itself_nothing() {
+        let html = page("# Title\n\nText.\n").html;
+        assert!(html.starts_with("<!DOCTYPE html>"));
+        assert!(html.contains("<meta charset=\"utf-8\">"));
+        assert!(html.contains("default-src 'none'; img-src data:; style-src 'unsafe-inline'"));
+        assert!(html.contains("<title>A note</title>"));
+        // Nothing in it reaches for anything: no script, no link to a style sheet or a
+        // font, no address but the ones a note wrote.
+        for reaching in [
+            "<script", "<link", "@import", "url(", "http://", "https://", "<iframe",
+        ] {
+            assert!(!html.contains(reaching), "{reaching}");
+        }
+    }
+
+    #[test]
+    fn the_style_sheet_is_the_theme_s_colours_and_the_measure() {
+        let light = page("# T\n").html;
+        assert!(light.contains("--bg: #fcfbf8;"));
+        assert!(light.contains("--fg: #26221e;"));
+        assert!(light.contains("--keyword: #8f3f8c;"));
+        assert!(light.contains("--measure: 640px;"));
+        assert!(light.contains("content=\"light\""));
+        let folder = tempfile::tempdir().unwrap();
+        let dark = page_in(
+            folder.path(),
+            "N.md",
+            "# T\n",
+            &ThemeTokens::paper_dark(Accent::InkBlue),
+        )
+        .html;
+        assert!(dark.contains("--bg: #211f1d;"));
+        assert!(dark.contains("--fg: #ebe5dd;"));
+        assert!(dark.contains("content=\"dark\""));
+        // The accent is the theme's, whichever was chosen.
+        let green = ThemeTokens::paper_light(Accent::Forest);
+        let page = page_in(folder.path(), "N.md", "# T\n", &green).html;
+        assert!(page.contains(&format!("--accent: {};", green.accent)));
+    }
+
+    #[test]
+    fn headings_paragraphs_and_marks() {
+        assert_eq!(
+            body(
+                "# Project plan: 2027\n\nSome **bold**, *slanted*, ~~gone~~ and `code`.\nSame paragraph.\n\n## Goals\n\n## Goals\n"
+            ),
+            "<h1 id=\"project-plan-2027\">Project plan: 2027</h1>\n\
+             <p>Some <strong>bold</strong>, <em>slanted</em>, <del>gone</del> and <code>code</code>.\nSame paragraph.</p>\n\
+             <h2 id=\"goals\">Goals</h2>\n<h2 id=\"goals-1\">Goals</h2>\n"
+        );
+    }
+
+    #[test]
+    fn what_a_note_says_cannot_become_markup() {
+        let written = body(
+            "A <script>alert(1)</script> & a \"quote\" <img src=x onerror=y>\n\n<div onclick=\"x()\">block</div>\n\n`<b>`\n",
+        );
+        assert!(!written.contains("<script"));
+        assert!(!written.contains("<img"));
+        assert!(!written.contains("<div"));
+        assert!(written.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+        assert!(written.contains("&lt;div onclick=&quot;x()&quot;&gt;block&lt;/div&gt;"));
+        assert!(written.contains("<code>&lt;b&gt;</code>"));
+    }
+
+    #[test]
+    fn tags_that_only_mark_text_are_kept() {
+        let written = body(
+            "Press <kbd>⌘</kbd><kbd>S</kbd>, H<sub>2</sub>O, a<br>break, &amp; <!-- hidden --> <KBD class=\"x\">no</KBD>\n",
+        );
+        assert!(written.contains("<kbd>⌘</kbd><kbd>S</kbd>"));
+        assert!(written.contains("H<sub>2</sub>O"));
+        assert!(written.contains("a<br>break"));
+        assert!(written.contains("&amp;"));
+        assert!(!written.contains("hidden"));
+        // One with an attribute is not one of them.
+        assert!(written.contains("&lt;KBD class=&quot;x&quot;&gt;no</kbd>"));
+    }
+
+    #[test]
+    fn front_matter_is_not_shown() {
+        let written = body("\u{feff}---\ntags: [secret]\n---\n# Title\n");
+        assert_eq!(written, "<h1 id=\"title\">Title</h1>\n");
+    }
+
+    #[test]
+    fn lists_and_tasks() {
+        assert_eq!(
+            body("- one\n- two\n\n3. three\n4. four\n"),
+            "<ul>\n<li>one</li>\n<li>two</li>\n</ul>\n<ol start=\"3\">\n<li>three</li>\n<li>four</li>\n</ol>\n"
+        );
+        assert_eq!(
+            body("- [ ] to do\n- [x] done\n  - inside\n"),
+            "<ul>\n<li class=\"task\"><span class=\"box\"></span><span class=\"label\">to do</span></li>\n\
+             <li class=\"task done\"><span class=\"box\"></span><span class=\"label\">done</span><ul>\n<li>inside</li>\n</ul>\n</li>\n</ul>\n"
+        );
+        // Spaced apart, each task's text is a paragraph; it is still one label.
+        let spaced = body("- [x] done\n\n- [ ] to do\n");
+        assert!(spaced.contains("<li class=\"task done\"><span class=\"box\"></span><span class=\"label\">done</span>\n</li>"));
+    }
+
+    #[test]
+    fn a_table_keeps_its_alignment() {
+        let written = body("| Item | Cost |\n|:-----|-----:|\n| Tea | 3 |\n");
+        assert_eq!(
+            written,
+            "<div class=\"table\"><table>\n<thead><tr><th>Item</th><th style=\"text-align: right\">Cost</th></tr></thead>\n\
+             <tbody>\n<tr><td>Tea</td><td style=\"text-align: right\">3</td></tr>\n</tbody></table></div>\n"
+        );
+    }
+
+    #[test]
+    fn links_lead_only_where_a_page_can_follow() {
+        let written = body(
+            "[site](https://example.com/a?b=1&c=2 \"Example\") <https://example.com> <me@example.com> \
+             [note](Other.md) [[Kickoff]] [[Kickoff#Agenda|the agenda]] [[Work/Budget]]\n",
+        );
+        assert!(
+            written.contains(
+                "<a href=\"https://example.com/a?b=1&amp;c=2\" title=\"Example\">site</a>"
+            )
+        );
+        assert!(written.contains("<a href=\"https://example.com\">https://example.com</a>"));
+        assert!(written.contains("<a href=\"mailto:me@example.com\">me@example.com</a>"));
+        // A link to another note is its text: there is no note beside an exported page.
+        assert!(written.contains(" note Kickoff the agenda Work/Budget"));
+        assert!(!written.contains("Other.md"));
+        assert_eq!(written.matches("<a ").count(), 3);
+    }
+
+    #[test]
+    fn a_link_to_a_heading_goes_to_its_id() {
+        let written = body("## Project plan\n\n[up](#Project%20plan) and [again](#project-plan)\n");
+        assert!(written.contains("<h2 id=\"project-plan\">"));
+        assert!(written.contains("<a href=\"#project-plan\">up</a>"));
+        assert!(written.contains("<a href=\"#project-plan\">again</a>"));
+    }
+
+    #[test]
+    fn code_is_written_as_typed_and_coloured_by_what_the_app_knows() {
+        struct Words;
+        impl Highlighter for Words {
+            fn highlight(&self, language: &str, code: &str) -> Vec<(Range<usize>, Token)> {
+                assert_eq!(language, "rust");
+                let at = code.find("fn").unwrap();
+                let string = code.find("\"<hi>\"").unwrap();
+                vec![
+                    (at..at + 2, Token::Keyword),
+                    (string..string + 6, Token::String),
+                    // Not sound: out of order, and past the end. Both are passed over.
+                    (0..1, Token::Type),
+                    (code.len()..code.len() + 4, Token::Function),
+                ]
+            }
+        }
+        let folder = tempfile::tempdir().unwrap();
+        let tokens = ThemeTokens::paper_light(Accent::InkBlue);
+        let page = html(
+            "```rust title=x\nfn main() { print(\"<hi>\"); }\n```\n\n    indented <b>\n",
+            &Options {
+                tokens: &tokens,
+                root: folder.path(),
+                rel: Path::new("N.md"),
+                title: "T",
+                highlighter: &Words,
+            },
+        );
+        assert!(page.html.contains(
+            "<pre><code><span class=\"k\">fn</span> main() { print(<span class=\"s\">&quot;&lt;hi&gt;&quot;</span>); }</code></pre>"
+        ));
+    }
+
+    #[test]
+    fn an_image_in_the_notes_folder_is_carried_in_the_page() {
+        let folder = tempfile::tempdir().unwrap();
+        fs::create_dir_all(folder.path().join("assets")).unwrap();
+        fs::write(folder.path().join("assets/Team chart.png"), PNG).unwrap();
+        fs::write(folder.path().join("assets/not.png"), "text").unwrap();
+        let tokens = ThemeTokens::paper_light(Accent::InkBlue);
+        let page = page_in(
+            folder.path(),
+            "Work/Note.md",
+            "![The *team* chart](../assets/Team%20chart.png \"Chart\") ![gone](../assets/gone.png) \
+             ![not one](../assets/not.png) ![out](../../outside.png) ![](../assets/gone2.png)\n",
+            &tokens,
+        );
+        assert_eq!(page.images, 1);
+        assert!(page.html.contains(&format!(
+            "<img src=\"data:image/png;base64,{}\" alt=\"The team chart\" title=\"Chart\">",
+            base64(PNG)
+        )));
+        assert_eq!(
+            page.missing_images,
+            [
+                "../assets/gone.png",
+                "../assets/not.png",
+                "../../outside.png",
+                "../assets/gone2.png"
+            ]
+        );
+        assert!(page.html.contains("<span class=\"missing\">gone</span>"));
+        // With no alternative text, the address is what is shown.
+        assert!(
+            page.html
+                .contains("<span class=\"missing\">../assets/gone2.png</span>")
+        );
+    }
+
+    #[test]
+    fn an_image_on_the_web_is_never_fetched_or_referred_to_as_an_image() {
+        let page = page("![A chart](https://example.com/chart.png) ![](//example.com/b.png)\n");
+        assert_eq!(page.images, 0);
+        assert_eq!(
+            page.remote_images,
+            ["https://example.com/chart.png", "//example.com/b.png"]
+        );
+        assert!(!page.html.contains("<img"));
+        assert!(
+            page.html.contains(
+                "<a class=\"missing\" href=\"https://example.com/chart.png\">A chart</a>"
+            )
+        );
+        assert!(page.html.contains(
+            "<a class=\"missing\" href=\"https://example.com/b.png\">//example.com/b.png</a>"
+        ));
+    }
+
+    #[test]
+    fn a_diagram_is_drawn_into_the_page() {
+        let page = page(
+            "# Flow\n\n```mermaid\nflowchart TD\n    a[\"Start\"] --> b[\"End\"]\n```\n\nBetween.\n\n\
+             ```mermaid\nflowchart LR\n    c[\"One\"] --> d[\"Two\"]\n```\n\n```mermaid\nthis is not a diagram\n```\n",
+        );
+        assert_eq!(page.diagrams, 2);
+        assert_eq!(page.failed_diagrams, 1);
+        assert_eq!(
+            page.html.matches("<figure class=\"diagram\"><svg").count(),
+            2
+        );
+        // Each has its own id, and neither is a document inside the page.
+        assert!(page.html.contains("id=\"diagram-1\""));
+        assert!(page.html.contains("id=\"diagram-2\""));
+        assert!(!page.html.contains("<?xml"));
+        assert!(page.html.contains("Start") && page.html.contains("Two"));
+        // The one that could not be drawn shows its source and why.
+        assert!(page.html.contains(
+            "<pre><code>this is not a diagram</code></pre>\n<p class=\"diagram-error\">"
+        ));
+        // Still nothing in the page that runs or reaches out.
+        assert!(!page.html.contains("<script"));
+    }
+
+    #[test]
+    fn footnotes_are_gathered_at_the_end_in_the_order_they_are_cited() {
+        let written = body(
+            "First[^b] and second[^a].\n\n[^a]: The A note.\n[^b]: The B note.\n\nLast paragraph.\n",
+        );
+        let notes = written.find("<section class=\"footnotes\">").unwrap();
+        assert!(written.find("Last paragraph.").unwrap() < notes);
+        assert!(written.contains("First<sup class=\"fn\"><a href=\"#fn-b\">1</a></sup>"));
+        let b = written.find("id=\"fn-b\"").unwrap();
+        let a = written.find("id=\"fn-a\"").unwrap();
+        assert!(notes < b && b < a);
+    }
+
+    #[test]
+    fn a_quotation_a_rule_and_maths() {
+        let written = body("> Quoted\n\n---\n\nInline $x^2$ maths.\n");
+        assert!(written.contains("<blockquote>\n<p>Quoted</p>\n</blockquote>"));
+        assert!(written.contains("<hr>"));
+        assert!(written.contains("<code class=\"math\">x^2</code>"));
+    }
+
+    #[test]
+    fn base64_is_as_the_standard_has_it() {
+        assert_eq!(base64(b""), "");
+        assert_eq!(base64(b"f"), "Zg==");
+        assert_eq!(base64(b"fo"), "Zm8=");
+        assert_eq!(base64(b"foo"), "Zm9v");
+        assert_eq!(base64(b"foobar"), "Zm9vYmFy");
+        assert_eq!(base64(&[0xff, 0xfe, 0xfd, 0xfc]), "//79/A==");
+    }
+
+    #[test]
+    fn a_heading_s_id() {
+        assert_eq!(slug("Project plan: 2027"), "project-plan-2027");
+        assert_eq!(slug("  Café — menu  "), "café-menu");
+        assert_eq!(slug("snake_case name"), "snake_case-name");
+        assert_eq!(slug("!!!"), "");
+    }
+}

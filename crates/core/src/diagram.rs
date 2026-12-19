@@ -175,6 +175,13 @@ fn host_config() -> serde_json::Value {
 
 /// Draws one diagram. The error is the parser's own message, ready to show.
 pub fn render(source: &str, theme: &DiagramTheme) -> Drawn {
+    render_as(source, theme, "diagram")
+}
+
+/// Draws one diagram whose SVG is known by `id`. The marks and styles inside a drawing
+/// are named after its id, so drawings that share a page, as in an exported note, each
+/// need their own.
+pub fn render_as(source: &str, theme: &DiagramTheme, id: &str) -> Drawn {
     // A diagram is the user's text, and `merman` is young: a panic inside it must show as
     // a diagram that could not be drawn, not end the app.
     let drawn = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -183,7 +190,7 @@ pub fn render(source: &str, theme: &DiagramTheme) -> Drawn {
                 .with_site_config(merman::SourcePresentationConfig::from_value(host_config())),
         );
         let mut request = SvgRequest::default().with_native_theme(theme.selection.clone());
-        request.options.diagram_id = Some("diagram".to_owned());
+        request.options.diagram_id = Some(id.to_owned());
         renderer.render(RenderRequest::svg(source, OperationControl::new(), request))
     }));
     match drawn {
