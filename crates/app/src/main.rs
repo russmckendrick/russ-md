@@ -3,7 +3,9 @@
 //! Milestone 1 brought the first-run folder choice and the main window in the Paper Glass
 //! design. Milestone 2 made it a place to write: an edit view with styled source that
 //! saves as it is typed, notes and folders that can be made, moved, renamed and deleted,
-//! and spell checking.
+//! and spell checking. Milestone 3 added the read view. Milestone 4 added the daily note,
+//! the two system-wide shortcuts and the capture panel, and with them an app that keeps
+//! running when its window is closed.
 
 // GPUI's `Action` derive names the `gpui` crate; GPUI Kit re-exports it.
 extern crate gpui_kit as gpui;
@@ -11,9 +13,12 @@ extern crate gpui_kit as gpui;
 mod actions;
 mod assets;
 mod callout;
+mod capture;
 mod document;
 mod first_run;
 mod folder_choice;
+mod hotkeys;
+mod main_window;
 mod menus;
 mod reader;
 mod session;
@@ -28,34 +33,30 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use gpui_kit::{
-    App, AppContext, Bounds, Menu, MenuItem, OsAction, TaskExt, TitlebarOptions,
-    WindowBackgroundAppearance, WindowBounds, WindowOptions,
+    App, Menu, MenuItem, OsAction, QuitMode,
     component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo},
-    point, px, size,
 };
+use russmd_core::dates::Clock;
 use russmd_core::settings::{self, Settings};
 
-use crate::actions::{NewFolder, NewNote, OpenSettings, Quit, ToggleEditRead, TrashOpenNote};
+use crate::actions::{
+    CloseWindow, NewFolder, NewNote, NextDay, OpenSettings, PreviousDay, Quit, ShowMainWindow,
+    ShowToday, ToggleCapture, ToggleEditRead, TrashOpenNote,
+};
 use crate::session::{Session, ThemeOverride};
-use crate::shell::Shell;
-
-/// The reference window size from the design document, section 3.
-const REFERENCE_WIDTH: f32 = 1200.;
-const REFERENCE_HEIGHT: f32 = 760.;
-/// Below this the three columns no longer fit.
-const MINIMUM_WIDTH: f32 = 860.;
-const MINIMUM_HEIGHT: f32 = 480.;
 
 const USAGE: &str = "\
 Usage: russmd [options]
 
 Options for development and testing. None of them is saved.
-  --notes <folder>     Use this notes folder for this run, skipping the first-run choice
-  --data-dir <folder>  Keep the settings file in this folder
-  --theme <name>       system or a theme such as paper-dark, for this run
-  --glass <percent>    How opaque the window's glass is, 0 to 100, for this run
-  --settings           Open the Settings window at launch
-  --help               Show this text
+  --notes <folder>       Use this notes folder for this run, skipping the first-run choice
+  --data-dir <folder>    Keep the settings file in this folder
+  --theme <name>         system or a theme such as paper-dark, for this run
+  --glass <percent>      How opaque the window's glass is, 0 to 100, for this run
+  --settings             Open the Settings window at launch
+  --now <date and time>  Start the clock at this local time, such as 2026-12-19T23:59:30
+  --no-hotkeys           Leave the system-wide shortcuts alone
+  --help                 Show this text
 ";
 
 /// What the command line asked for.
@@ -66,6 +67,9 @@ struct Launch {
     theme: Option<ThemeOverride>,
     glass: Option<f32>,
     settings: bool,
+    /// The clock for this run, when it does not start at the time it is.
+    now: Option<Clock>,
+    no_hotkeys: bool,
     help: bool,
 }
 
@@ -96,6 +100,13 @@ fn parse_arguments(arguments: impl IntoIterator<Item = String>) -> Result<Launch
                 };
             }
             "--settings" => launch.settings = true,
+            "--now" => {
+                let time = value("--now")?;
+                launch.now = Some(Clock::starting_at(&time).ok_or_else(|| {
+                    format!("{time} is not a date and time such as 2026-12-19T23:59:30")
+                })?);
+            }
+            "--no-hotkeys" => launch.no_hotkeys = true,
             "--help" | "-h" => launch.help = true,
             other => return Err(format!("{other} is not an option")),
         }
@@ -149,94 +160,107 @@ fn main() -> ExitCode {
     session.notes_override = launch.notes.map(absolute);
     session.theme_override = launch.theme;
     session.glass_override = launch.glass;
+    session.clock = launch.now.unwrap_or_default();
+    session.hotkeys = !launch.no_hotkeys;
     let open_settings = launch.settings;
 
-    gpui_kit::application()
+    let application = gpui_kit::application()
         .with_assets(assets::Assets)
-        .run(move |cx: &mut App| {
-            gpui_kit::init(cx);
-            cx.set_global(session);
-            // Before any window, so that each one is drawn in the theme from its first frame.
-            theme::refresh(cx);
-            actions::register(cx);
-            spelling::Spelling::init(cx);
-            #[cfg(feature = "driver")]
+        // Closing the window does not quit: the system-wide shortcuts go on working (the
+        // plan, section 3.3). Quitting is asked for, from the menu or with ⌘Q.
+        .with_quit_mode(QuitMode::Explicit);
+    // A click on the Dock icon while no window is open.
+    application.on_reopen(main_window::show);
+    application.run(move |cx: &mut App| {
+        gpui_kit::init(cx);
+        cx.set_global(session);
+        // Before any window, so that each one is drawn in the theme from its first frame.
+        theme::refresh(cx);
+        actions::register(cx);
+        spelling::Spelling::init(cx);
+        capture::init(cx);
+        #[cfg(feature = "driver")]
+        {
             menus::register(cx);
-            cx.set_menus([
-                Menu {
-                    name: russmd_core::APP_NAME.into(),
-                    items: vec![
-                        MenuItem::action("Settings…", OpenSettings),
-                        MenuItem::separator(),
-                        MenuItem::action(format!("Quit {}", russmd_core::APP_NAME), Quit),
-                    ],
-                    disabled: false,
-                },
-                Menu {
-                    name: "File".into(),
-                    items: vec![
-                        MenuItem::action("New Note", NewNote),
-                        MenuItem::action("New Folder", NewFolder),
-                        MenuItem::separator(),
-                        MenuItem::action("Move to Trash", TrashOpenNote),
-                    ],
-                    disabled: false,
-                },
-                Menu {
-                    name: "Edit".into(),
-                    items: vec![
-                        MenuItem::os_action("Undo", Undo, OsAction::Undo),
-                        MenuItem::os_action("Redo", Redo, OsAction::Redo),
-                        MenuItem::separator(),
-                        MenuItem::os_action("Cut", Cut, OsAction::Cut),
-                        MenuItem::os_action("Copy", Copy, OsAction::Copy),
-                        MenuItem::os_action("Paste", Paste, OsAction::Paste),
-                        MenuItem::os_action("Select All", SelectAll, OsAction::SelectAll),
-                    ],
-                    disabled: false,
-                },
-                Menu {
-                    name: "View".into(),
-                    items: vec![MenuItem::action(
-                        "Switch Between Edit and Read",
-                        ToggleEditRead,
-                    )],
-                    disabled: false,
-                },
-            ]);
-            cx.activate(true);
+            actions::register_for_driver(cx);
+        }
+        cx.set_menus(menu_bar());
+        // After the actions, which a press of a shortcut sends.
+        hotkeys::init(cx);
 
-            let bounds =
-                Bounds::centered(None, size(px(REFERENCE_WIDTH), px(REFERENCE_HEIGHT)), cx);
-            let options = WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                titlebar: Some(TitlebarOptions {
-                    title: Some(russmd_core::APP_NAME.into()),
-                    // No title bar of our own: the traffic lights sit over the sidebar,
-                    // inset 4 from its padding (the design document, section 3).
-                    appears_transparent: true,
-                    traffic_light_position: Some(point(px(16.), px(18.))),
-                }),
-                // The whole window is frosted glass; only the sheet is solid.
-                window_background: WindowBackgroundAppearance::Blurred,
-                window_min_size: Some(size(px(MINIMUM_WIDTH), px(MINIMUM_HEIGHT))),
-                ..Default::default()
-            };
-            let opened = gpui_kit::open_window(options, cx, |window, cx| {
-                // GPUI Kit's root view is created when this returns; tint it then.
-                window.defer(cx, theme::tint_window);
-                cx.new(|cx| Shell::new(window, cx))
-            });
-            cx.spawn(async move |cx| {
-                let (window, _) = opened.await?;
-                if open_settings {
-                    cx.update(settings_window::open);
-                }
-                window.update(cx, |_, window, cx| theme::tint_window(window, cx))
-            })
-            .detach_and_log_err(cx);
-        });
+        cx.activate(true);
+        main_window::show(cx);
+        if open_settings {
+            settings_window::open(cx);
+        }
+    });
     ExitCode::SUCCESS
+}
+
+/// The menu bar. Every item sends a named action, the same one its key sends.
+fn menu_bar() -> Vec<Menu> {
+    let app = russmd_core::APP_NAME;
+    vec![
+        Menu {
+            name: app.into(),
+            items: vec![
+                MenuItem::action("Settings…", OpenSettings),
+                MenuItem::separator(),
+                MenuItem::action(format!("Quit {app}"), Quit),
+            ],
+            disabled: false,
+        },
+        Menu {
+            name: "File".into(),
+            items: vec![
+                MenuItem::action("New Note", NewNote),
+                MenuItem::action("New Folder", NewFolder),
+                MenuItem::action("Quick Capture", ToggleCapture),
+                MenuItem::separator(),
+                MenuItem::action("Close Window", CloseWindow),
+                MenuItem::separator(),
+                MenuItem::action("Move to Trash", TrashOpenNote),
+            ],
+            disabled: false,
+        },
+        Menu {
+            name: "Edit".into(),
+            items: vec![
+                MenuItem::os_action("Undo", Undo, OsAction::Undo),
+                MenuItem::os_action("Redo", Redo, OsAction::Redo),
+                MenuItem::separator(),
+                MenuItem::os_action("Cut", Cut, OsAction::Cut),
+                MenuItem::os_action("Copy", Copy, OsAction::Copy),
+                MenuItem::os_action("Paste", Paste, OsAction::Paste),
+                MenuItem::os_action("Select All", SelectAll, OsAction::SelectAll),
+            ],
+            disabled: false,
+        },
+        Menu {
+            name: "View".into(),
+            items: vec![MenuItem::action(
+                "Switch Between Edit and Read",
+                ToggleEditRead,
+            )],
+            disabled: false,
+        },
+        Menu {
+            name: "Go".into(),
+            items: vec![
+                MenuItem::action("Today", ShowToday),
+                MenuItem::separator(),
+                MenuItem::action("Previous Day", PreviousDay),
+                MenuItem::action("Next Day", NextDay),
+            ],
+            disabled: false,
+        },
+        Menu {
+            name: "Window".into(),
+            // Opens the main window again after it has been closed.
+            items: vec![MenuItem::action(app, ShowMainWindow)],
+            disabled: false,
+        },
+    ]
 }
 
 #[cfg(test)]
@@ -272,6 +296,8 @@ mod tests {
                 theme: themes::find("paper-dark").map(ThemeOverride::Theme),
                 glass: None,
                 settings: false,
+                now: None,
+                no_hotkeys: false,
                 help: false,
             })
         );
@@ -293,6 +319,19 @@ mod tests {
             parse(&["--settings"]).map(|launch| launch.settings),
             Ok(true)
         );
+    }
+
+    #[test]
+    fn a_run_can_start_its_clock_elsewhere_and_leave_the_shortcuts_alone() {
+        let launch = parse(&["--now", "2026-12-19T12:00:00", "--no-hotkeys"]);
+        assert_eq!(launch.as_ref().map(|launch| launch.no_hotkeys), Ok(true));
+        let today = launch.map(|launch| launch.now.map(|clock| clock.today().to_string()));
+        assert_eq!(today, Ok(Some("2026-12-19".to_owned())));
+        assert_eq!(
+            parse(&["--now", "tomorrow"]),
+            Err("tomorrow is not a date and time such as 2026-12-19T23:59:30".into())
+        );
+        assert_eq!(parse(&[]).map(|launch| launch.no_hotkeys), Ok(false));
     }
 
     #[test]

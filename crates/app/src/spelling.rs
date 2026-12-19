@@ -135,17 +135,8 @@ pub struct SystemChecker;
 
 impl SpellChecker for SystemChecker {
     fn misspelled_words(&self, text: &str, cx: &App) -> Vec<Range<usize>> {
-        let spelling = cx.global::<Spelling>();
-        let current = spelling.current.borrow();
-        let none = HashSet::new();
-        let ignored = current
-            .as_ref()
-            .and_then(|note| spelling.ignored.get(note))
-            .unwrap_or(&none);
-        spelling
-            .cache
-            .lookup(text, &markdown::scan(text), ignored)
-            .misspelt
+        let current = cx.global::<Spelling>().current.borrow().clone();
+        known(current.as_deref(), text, cx)
     }
 
     fn guesses(&self, word: &str, _: &App) -> Vec<SharedString> {
@@ -153,10 +144,52 @@ impl SpellChecker for SystemChecker {
     }
 
     fn learn(&self, word: &str, cx: &mut App) {
-        NSSpellChecker::sharedSpellChecker().learnWord(&NSString::from_str(word));
-        // The editor is in the middle of an update here; the cache is cleared after it.
-        cx.defer(Spelling::learned);
+        learn(word, cx);
     }
+}
+
+/// The checker given to the capture panel's text area: the same cache, the same guesses
+/// and the same learned words as the editor (the plan, section 3.11). The panel draws
+/// the underlines with GPUI Kit's own drawing, from what this says.
+pub struct PanelChecker;
+
+/// What the capture panel's text goes by where the editor's goes by its note: the words
+/// ignored in the panel are kept under it. It is hidden, so it can never be a note.
+pub const PANEL: &str = ".capture-panel";
+
+impl SpellChecker for PanelChecker {
+    fn misspelled_words(&self, text: &str, cx: &App) -> Vec<Range<usize>> {
+        known(Some(Path::new(PANEL)), text, cx)
+    }
+
+    fn guesses(&self, word: &str, _: &App) -> Vec<SharedString> {
+        guesses(word)
+    }
+
+    fn learn(&self, word: &str, cx: &mut App) {
+        learn(word, cx);
+    }
+}
+
+/// The misspelt words of `text` that are in the cache, without asking the system for the
+/// lines that are not.
+fn known(note: Option<&Path>, text: &str, cx: &App) -> Vec<Range<usize>> {
+    let spelling = cx.global::<Spelling>();
+    let none = HashSet::new();
+    let ignored = note
+        .and_then(|note| spelling.ignored.get(note))
+        .unwrap_or(&none);
+    spelling
+        .cache
+        .lookup(text, &markdown::scan(text), ignored)
+        .misspelt
+}
+
+/// Teaches the system's checker a word, for every app.
+fn learn(word: &str, cx: &mut App) {
+    NSSpellChecker::sharedSpellChecker().learnWord(&NSString::from_str(word));
+    // An input is in the middle of an update here; the cache is cleared after it.
+    cx.defer(Spelling::learned);
 }
 
 /// What `word` may have been meant to be, best first. One word, asked for by a right

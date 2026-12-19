@@ -7,13 +7,161 @@
 //! held before it. The workspace keeps its own copy of the same facts for the main
 //! thread, and never waits on the lock.
 
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use gpui_kit::{App, AppContext, Global, SharedString};
+use russmd_core::daily;
 use russmd_core::dates::LocalTime;
 use russmd_core::text::Format;
 use russmd_core::vault::{self, Saved};
 use russmd_core::{Result, note};
+
+/// Writes to notes that no window has open: a note being put away as the window moves on
+/// from it, and a capture added to today's note while another note is on show.
+///
+/// Such a write has no [`Document`] to mark as busy, so it is listed here for as long as
+/// it runs. Whatever is about to read or write the same file waits for it first. That
+/// keeps the app's own writes to one file in the order they were asked for: a capture
+/// made a moment after leaving today's note is added to the note as it was put away, and
+/// the putting away never meets the capture as a change it did not make.
+#[derive(Default)]
+pub struct InFlight {
+    writes: Vec<(PathBuf, async_channel::Receiver<()>)>,
+}
+
+impl Global for InFlight {}
+
+/// A write listed in [`InFlight`]. It is over when this is dropped.
+pub struct Write {
+    _over: async_channel::Sender<()>,
+}
+
+impl InFlight {
+    fn list(&mut self, path: PathBuf) -> Write {
+        self.writes.retain(|(_, over)| !over.is_closed());
+        let (sender, over) = async_channel::bounded(1);
+        self.writes.push((path, over));
+        Write { _over: sender }
+    }
+
+    fn waiting_for(&mut self, path: &Path) -> Vec<async_channel::Receiver<()>> {
+        self.writes.retain(|(_, over)| !over.is_closed());
+        self.writes
+            .iter()
+            .filter(|(written, _)| written == path)
+            .map(|(_, over)| over.clone())
+            .collect()
+    }
+
+    /// Lists a write to the file at `path` that is about to begin. Keep what is returned
+    /// until the write is over.
+    pub fn begin(path: PathBuf, cx: &mut App) -> Write {
+        cx.default_global::<InFlight>().list(path)
+    }
+
+    /// Ends when every write to the file at `path` that was listed before this call is
+    /// over. Call it before [`InFlight::begin`] for the same file, or it waits for itself.
+    pub fn settled(path: &Path, cx: &mut App) -> impl Future<Output = ()> + Send + use<> {
+        let writes = cx.default_global::<InFlight>().waiting_for(path);
+        async move {
+            for over in writes {
+                // Nothing is ever sent: the channel closes when the write is dropped.
+                let _ = over.recv().await;
+            }
+        }
+    }
+}
+
+/// What became of a capture: nothing to say, or why it could not be saved, as a sentence.
+pub type Outcome = std::result::Result<(), SharedString>;
+
+/// A message from `core` as a sentence, for the sheet, a callout or the capture panel.
+pub fn sentence(error: &russmd_core::Error) -> SharedString {
+    let message = error.to_string();
+    let mut characters = message.chars();
+    match characters.next() {
+        Some(first) => format!("{}{}", first.to_uppercase(), characters.as_str()).into(),
+        None => message.into(),
+    }
+}
+
+/// The same in a line short enough for the capture panel's footer: what could not be done
+/// to which file and the system's reason, without the folder the file is in. The whole
+/// of it goes to standard error.
+pub fn brief(error: &russmd_core::Error) -> SharedString {
+    match error {
+        russmd_core::Error::Io {
+            action,
+            path,
+            source,
+        } => {
+            // `core` says "write"; to the person at the keyboard it is saving.
+            let action = match *action {
+                "write" | "replace" => "save",
+                other => other,
+            };
+            let name = path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_else(|| path.display().to_string());
+            let reason = source.to_string();
+            let reason = reason.split(" (os error").next().unwrap_or_default();
+            format!("Could not {action} “{name}”: {reason}").into()
+        }
+        other => sentence(other),
+    }
+}
+
+/// Adds a capture to the daily note for the day of `when`, in the notes folder `root`,
+/// when no window has that note open. It runs off the main thread, after any write to
+/// the same file that is already under way, and is itself listed until it is over. What
+/// comes back says when it is done.
+pub fn capture_to_file(
+    root: PathBuf,
+    when: LocalTime,
+    typed: String,
+    cx: &mut App,
+) -> async_channel::Receiver<Outcome> {
+    let (told, outcome) = async_channel::bounded(1);
+    let path = root.join(daily::rel(when.date));
+    let before = InFlight::settled(&path, cx);
+    let write = InFlight::begin(path, cx);
+    cx.background_spawn(async move {
+        before.await;
+        let done = daily::capture(&root, when, &typed)
+            .map(|_| ())
+            .map_err(|error| {
+                eprintln!("russmd: {error}");
+                brief(&error)
+            });
+        drop(write);
+        let _ = told.try_send(done);
+    })
+    .detach();
+    outcome
+}
+
+/// Saves a capture as a new note in `Inbox/`, off the main thread.
+pub fn capture_to_inbox(
+    root: PathBuf,
+    typed: String,
+    cx: &mut App,
+) -> async_channel::Receiver<Outcome> {
+    let (told, outcome) = async_channel::bounded(1);
+    cx.background_spawn(async move {
+        let done = daily::capture_to_inbox(&root, &typed)
+            .map(|_| ())
+            .map_err(|error| {
+                eprintln!("russmd: {error}");
+                brief(&error)
+            });
+        let _ = told.try_send(done);
+    })
+    .detach();
+    outcome
+}
 
 /// Where the open note is and what its file holds, as of the last job.
 #[derive(Debug)]
@@ -198,7 +346,7 @@ pub fn put_away(
 mod tests {
     use std::fs;
 
-    use russmd_core::dates;
+    use russmd_core::{dates, text};
 
     use super::*;
 
@@ -221,6 +369,115 @@ mod tests {
             .collect();
         names.sort();
         names
+    }
+
+    /// What the workspace does with a capture for the note it has open: the entry is
+    /// added to the editor's text, unsaved edits and all, and that text is saved through
+    /// the note's own save.
+    fn capture_into_open_note(
+        root: &Path,
+        disk: &SharedDisk,
+        format: Format,
+        editor: &mut String,
+        typed: &str,
+    ) -> std::result::Result<Saved, Box<dyn std::error::Error>> {
+        let entry = daily::entry(editor, when()?, typed).ok_or("nothing was typed")?;
+        editor.push_str(&entry);
+        Ok(save(root, disk, &text::encode(editor, format))?)
+    }
+
+    #[test]
+    fn a_capture_into_the_open_note_keeps_unsaved_edits_and_makes_no_conflict() -> Test {
+        let dir = tempfile::tempdir()?;
+        let day = when()?.date;
+        let rel = daily::rel(day);
+        daily::ensure(dir.path(), day)?;
+        let path = dir.path().join(&rel);
+        let on_disk = fs::read_to_string(&path)?;
+        let (mut editor, format) = text::decode(&on_disk);
+        let disk = SharedDisk::new(rel, on_disk);
+
+        // Typed, and not saved yet, when the capture arrives.
+        editor.push_str("Half a thought");
+        let saved = capture_into_open_note(dir.path(), &disk, format, &mut editor, "Call Sam.")?;
+        assert_eq!(saved, Saved::Written);
+        assert_eq!(
+            fs::read_to_string(&path)?,
+            "# Saturday 19 December 2026\n\nHalf a thought\n\n## 09:05\n\nCall Sam."
+        );
+
+        // The typing goes on and is saved as usual: the save compares with what the
+        // capture's save wrote, so it is not taken for a change from outside.
+        editor.push_str(" Then lunch.");
+        assert_eq!(
+            save(dir.path(), &disk, &text::encode(&editor, format))?,
+            Saved::Written
+        );
+        // A second capture, and still one file in the folder.
+        capture_into_open_note(dir.path(), &disk, format, &mut editor, "Buy milk.")?;
+        assert_eq!(
+            fs::read_to_string(&path)?,
+            "# Saturday 19 December 2026\n\nHalf a thought\n\n## 09:05\n\nCall Sam. Then \
+             lunch.\n\n## 09:05\n\nBuy milk."
+        );
+        assert_eq!(names(&dir.path().join("Daily")), ["2026-12-19.md"]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_capture_into_the_open_note_keeps_its_line_endings() -> Test {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("Daily/2026-12-19.md");
+        fs::create_dir_all(dir.path().join("Daily"))?;
+        let on_disk = "\u{feff}---\r\na: 1\r\n---\r\n# Saturday\r\n";
+        fs::write(&path, on_disk)?;
+        let (mut editor, format) = text::decode(on_disk);
+        let disk = SharedDisk::new("Daily/2026-12-19.md".into(), on_disk.into());
+        capture_into_open_note(dir.path(), &disk, format, &mut editor, "One\nTwo")?;
+        assert_eq!(
+            fs::read_to_string(&path)?,
+            "\u{feff}---\r\na: 1\r\n---\r\n# Saturday\r\n\r\n## 09:05\r\n\r\nOne\r\nTwo\r\n"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_capture_after_a_note_is_put_away_is_added_to_what_was_put_away() -> Test {
+        // The workspace has left today's note with unsaved edits; the putting away and
+        // the capture are run one after the other (see `InFlight`).
+        let dir = tempfile::tempdir()?;
+        let day = when()?.date;
+        daily::ensure(dir.path(), day)?;
+        let path = dir.path().join(daily::rel(day));
+        let on_disk = fs::read_to_string(&path)?;
+        let disk = SharedDisk::new(daily::rel(day), on_disk.clone());
+        let edited = format!("{on_disk}Unsaved when the window moved on.\n");
+        let done = put_away(dir.path(), &disk, Some(&edited), None, when()?)?;
+        assert_eq!(done, PutAway::default());
+        daily::capture(dir.path(), when()?, "From the panel.")?;
+        assert_eq!(
+            fs::read_to_string(&path)?,
+            format!("{edited}\n## 09:05\n\nFrom the panel.\n")
+        );
+        assert_eq!(names(&dir.path().join("Daily")), ["2026-12-19.md"]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_write_is_listed_until_it_is_over() {
+        let mut in_flight = InFlight::default();
+        let today = PathBuf::from("/notes/Daily/2026-12-19.md");
+        let other = PathBuf::from("/notes/Plan.md");
+        let first = in_flight.list(today.clone());
+        let second = in_flight.list(today.clone());
+        let _third = in_flight.list(other.clone());
+        assert_eq!(in_flight.waiting_for(&today).len(), 2);
+        assert_eq!(in_flight.waiting_for(&other).len(), 1);
+        drop(first);
+        assert_eq!(in_flight.waiting_for(&today).len(), 1);
+        drop(second);
+        assert!(in_flight.waiting_for(&today).is_empty());
+        assert_eq!(in_flight.waiting_for(&other).len(), 1);
     }
 
     #[test]

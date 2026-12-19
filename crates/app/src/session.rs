@@ -8,6 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use gpui_kit::{App, AppContext, Global, SharedString, Task, WindowAppearance};
+use russmd_core::dates::Clock;
 use russmd_core::locations;
 use russmd_core::settings::Settings;
 use russmd_core::theme::{self as themes, Appearance, ThemeInfo, ThemeTokens};
@@ -46,6 +47,12 @@ pub struct Session {
     pub theme_override: Option<ThemeOverride>,
     /// The opacity of the glass for this run only (`--glass`). It is never saved.
     pub glass_override: Option<f32>,
+    /// The clock the date and the time are read from. It is the system's, unless this
+    /// run was started at a time of its own (`--now`).
+    pub clock: Clock,
+    /// Whether this run takes the system-wide shortcuts. A run made to look at the
+    /// windows leaves them alone (`--no-hotkeys`).
+    pub hotkeys: bool,
     /// Why the last change could not be carried out or saved, for the views to show.
     pub problem: Option<SharedString>,
     /// The save in progress. The next one waits for it, so the file always ends up
@@ -65,6 +72,8 @@ impl Session {
             notes_override: None,
             theme_override: None,
             glass_override: None,
+            clock: Clock::default(),
+            hotkeys: true,
             problem: None,
             saving: None,
         }

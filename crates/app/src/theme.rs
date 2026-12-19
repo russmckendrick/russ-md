@@ -59,6 +59,9 @@ pub struct Palette {
     pub drop_ring: Hsla,
     /// What dims the window behind an enlarged diagram: black at 16%.
     pub scrim: Hsla,
+    /// The capture panel's tint over its blur: `bg` at 82%, or solid `bg` when macOS
+    /// Reduce Transparency is on.
+    pub capture_panel: Hsla,
     /// The colours of the four kinds of callout, in the order of `Status::ALL`.
     status: [Tint; 4],
     sheet_shadow_near: Hsla,
@@ -116,6 +119,7 @@ impl Palette {
             misspelling: solid(Accent::Red.colour(theme.appearance)),
             drop_ring: translucent(theme.fg.alpha(0.3)),
             scrim: translucent(derived.scrim),
+            capture_panel: translucent(derived.capture_panel),
             status: Status::ALL.map(|status| {
                 let tint = status.tint(theme.appearance);
                 Tint {
@@ -234,6 +238,9 @@ pub fn apply(theme: &ThemeTokens, glass: f32, reduce_transparency: bool, cx: &mu
     let mut palette = Palette::new(theme);
     palette.glass = translucent(theme.panel.alpha(glass));
     palette.reduce_transparency = reduce_transparency;
+    if reduce_transparency {
+        palette.capture_panel = palette.bg;
+    }
     let mode = if palette.dark {
         ThemeMode::Dark
     } else {
@@ -296,6 +303,9 @@ fn syntax_colours(theme: &ThemeTokens) -> Option<Arc<HighlightTheme>> {
         "name": theme.name,
         "appearance": appearance,
         "style": {
+            // What GPUI Kit underlines a misspelt word with in a text area: the capture
+            // panel's. The editor's underlines are drawn by the workspace in the same red.
+            "error": Accent::Red.colour(theme.appearance).to_string(),
             "syntax": {
                 "keyword": colour(theme.keyword),
                 "function": colour(theme.function),

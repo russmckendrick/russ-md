@@ -40,6 +40,10 @@ objc2-app-kit = "=0.3.2"
 objc2-foundation = "=0.3.2"
 # The block the spell checker calls back with its answer (NSSpellChecker).
 block2 = "=0.6.2"
+# System-wide shortcuts for the capture panel and for today's note (plan, section 3.3).
+# MIT or Apache-2.0, from the Tauri project. Proved in spike 2. It registers with Carbon's
+# hot key API, which needs no Accessibility permission.
+global-hotkey = "=0.11.0"
 
 [workspace.lints.rust]
 unsafe_code = "warn"

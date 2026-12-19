@@ -1,8 +1,8 @@
 //! The Settings window (the plan, section 3.12; the design document, section 7.10).
 //!
 //! It is GPUI Kit's `Settings` component, a sidebar of panes beside the pane on show,
-//! wearing the theme. Two panes exist so far, Appearance and Notes folder; the others
-//! arrive with the milestones that need them. Nothing here changes a setting itself:
+//! wearing the theme. Four panes exist so far, Appearance, Editor, Shortcuts and Notes
+//! folder; the others arrive with the milestones that need them. Nothing here changes a setting itself:
 //! every control dispatches a named action, and `actions::register` holds the handlers.
 
 use std::path::{Path, PathBuf};
@@ -10,8 +10,8 @@ use std::rc::Rc;
 
 use gpui_kit::{
     Action, AnyElement, AnyWindowHandle, App, AppContext, Bounds, Context, Div, ElementId, Entity,
-    FocusHandle, FontWeight, Global, InteractiveElement, IntoElement, ParentElement, Render,
-    SharedString, Stateful, StatefulInteractiveElement, Styled, Subscription, TaskExt,
+    FocusHandle, FontWeight, Global, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
+    Render, SharedString, Stateful, StatefulInteractiveElement, Styled, Subscription, TaskExt,
     TitlebarOptions, WeakEntity, Window, WindowAppearance, WindowBounds, WindowOptions,
     component::IconName,
     component::group_box::GroupBoxVariant,
@@ -22,14 +22,16 @@ use gpui_kit::{
     div, point, px, relative, size,
 };
 use russmd_core::locations::{self, Location};
-use russmd_core::settings::{GLASS_DEFAULT, GLASS_MAX, GLASS_MIN, GLASS_STEP, ThemeSlot};
-use russmd_core::theme::{self as themes, Accent, Appearance, ThemeInfo, ThemeTokens};
+use russmd_core::settings::{GLASS_DEFAULT, GLASS_MAX, GLASS_MIN, GLASS_STEP, Hotkey, ThemeSlot};
+use russmd_core::shortcut::{Refused, Shortcut};
+use russmd_core::theme::{self as themes, Accent, Appearance, Status, ThemeInfo, ThemeTokens};
 
 use crate::actions::{
-    ChangeNotesFolder, ResetGlass, RevealInFinder, SetAccent, SetFollowSystem, SetGlass,
-    SetSpellChecking, SetTheme,
+    CancelHotkeyRecording, ChangeNotesFolder, RecordHotkey, ResetGlass, ResetHotkey,
+    RevealInFinder, SetAccent, SetFollowSystem, SetGlass, SetHotkey, SetSpellChecking, SetTheme,
 };
 use crate::folder_choice;
+use crate::hotkeys::{self, Hotkeys};
 use crate::session::Session;
 use crate::theme::{self, Palette, SANS};
 use crate::workspace::LibraryCounts;
@@ -120,6 +122,27 @@ pub fn close(cx: &mut App) {
     });
 }
 
+/// Whether the Settings window is the one in front.
+pub fn is_in_front(cx: &mut App) -> bool {
+    let window = cx
+        .default_global::<OpenWindow>()
+        .window
+        .as_ref()
+        .map(|(window, _)| *window);
+    window.is_some() && window == cx.active_window()
+}
+
+/// Starts waiting for the keys of a system-wide shortcut, or stops. While it waits the
+/// shortcuts are let go, so that pressing the one a shortcut already has reaches the
+/// window and does not open the panel.
+pub fn record_hotkey(hotkey: Option<Hotkey>, cx: &mut App) {
+    update_view(cx, |view| {
+        view.recording = hotkey;
+        view.refused = None;
+    });
+    hotkeys::pause(hotkey.is_some(), cx);
+}
+
 /// Shows or hides the choice of notes folder.
 pub fn toggle_folder_choice(cx: &mut App) {
     update_view(cx, |view| view.choosing = !view.choosing);
@@ -154,6 +177,10 @@ pub struct SettingsView {
     existing: Vec<PathBuf>,
     /// The glass slider. It holds the position of its thumb; the setting is the session's.
     glass: Entity<SliderState>,
+    /// The system-wide shortcut whose new keys are being waited for.
+    recording: Option<Hotkey>,
+    /// Why the keys last pressed for it were not taken.
+    refused: Option<SharedString>,
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
 }
@@ -206,15 +233,27 @@ impl SettingsView {
             locations: None,
             existing: Vec::new(),
             glass,
+            recording: None,
+            refused: None,
             focus,
             _subscriptions: vec![
                 // The main window does this too, but it may have been closed.
                 cx.observe_window_appearance(window, |_, _, cx| theme::refresh(cx)),
-                cx.observe_window_activation(window, |_, window, cx| {
+                cx.observe_window_activation(window, |this, window, cx| {
                     if window.is_window_active() {
                         theme::refresh_if_system_changed(cx);
+                    } else if this.recording.is_some() {
+                        // The shortcuts are not left let go behind another app.
+                        window.dispatch_action(Box::new(CancelHotkeyRecording), cx);
                     }
                 }),
+                // Nor when the window goes while it waits.
+                cx.on_release(|this, cx| {
+                    if this.recording.is_some() {
+                        hotkeys::pause(false, cx);
+                    }
+                }),
+                cx.observe_global::<Hotkeys>(|_, cx| cx.notify()),
                 glass_moved,
                 cx.observe_global_in::<Session>(window, |this, window, cx| {
                     // Reset, or a change from elsewhere, moves the thumb to match.
@@ -229,6 +268,71 @@ impl SettingsView {
                 cx.observe_global::<Palette>(|_, cx| cx.notify()),
                 cx.observe_global::<LibraryCounts>(|_, cx| cx.notify()),
             ],
+        }
+    }
+
+    /// A key pressed while a system-wide shortcut waits for its new keys.
+    fn key_pressed(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(hotkey) = self.recording else {
+            return;
+        };
+        cx.stop_propagation();
+        let keystroke = &event.keystroke;
+        let held = keystroke.modifiers;
+        if !held.modified() {
+            match keystroke.key.as_str() {
+                "escape" => {
+                    window.dispatch_action(Box::new(CancelHotkeyRecording), cx);
+                    return;
+                }
+                // Turns the shortcut off.
+                "backspace" | "delete" => {
+                    let off = SetHotkey {
+                        hotkey,
+                        shortcut: None,
+                    };
+                    window.dispatch_action(Box::new(off), cx);
+                    return;
+                }
+                _ => {}
+            }
+        }
+        let pressed = Shortcut::new(
+            held.control,
+            held.alt,
+            held.shift,
+            held.platform,
+            &keystroke.key,
+        );
+        match pressed {
+            Ok(shortcut) => {
+                let other = Session::global(cx)
+                    .settings
+                    .hotkey_taken_by(hotkey, &shortcut);
+                if let Some(other) = other {
+                    self.refused = Some(
+                        format!(
+                            "{} is the shortcut for “{}”",
+                            shortcut.glyphs(),
+                            other.label()
+                        )
+                        .into(),
+                    );
+                    cx.notify();
+                } else {
+                    let set = SetHotkey {
+                        hotkey,
+                        shortcut: Some(shortcut),
+                    };
+                    window.dispatch_action(Box::new(set), cx);
+                }
+            }
+            Err(refused @ Refused::NeedsModifier) => {
+                self.refused = Some(refused.message().into());
+                cx.notify();
+            }
+            // A key that cannot end a shortcut: go on waiting.
+            Err(Refused::UnknownKey) => {}
         }
     }
 
@@ -265,6 +369,24 @@ impl SettingsView {
             glass_percent: session_glass(cx),
             reduce_transparency: Palette::global(cx).reduce_transparency,
             spell_check: session.settings.spell_check,
+            hotkeys: Hotkey::ALL
+                .into_iter()
+                .map(|hotkey| HotkeyRow {
+                    hotkey,
+                    keys: session
+                        .settings
+                        .hotkey(hotkey)
+                        .map(|shortcut| shortcut.glyphs().into()),
+                    is_default: session.settings.hotkey_is_default(hotkey),
+                    recording: self.recording == Some(hotkey),
+                    refused: self
+                        .refused
+                        .clone()
+                        .filter(|_| self.recording == Some(hotkey)),
+                    problem: Hotkeys::problem(hotkey, cx).map(|problem| problem.caption().into()),
+                })
+                .collect(),
+            hotkeys_in_use: Hotkeys::in_use(cx),
             home: session.home.clone(),
             folder,
             counts,
@@ -295,6 +417,9 @@ struct Model {
     /// macOS Reduce Transparency is on, so the glass is solid whatever the setting.
     reduce_transparency: bool,
     spell_check: bool,
+    hotkeys: Vec<HotkeyRow>,
+    /// Whether this run takes the system-wide shortcuts at all.
+    hotkeys_in_use: bool,
     home: PathBuf,
     folder: Option<PathBuf>,
     /// Notes and folders, once the notes folder has been read.
@@ -304,6 +429,20 @@ struct Model {
     data_dir: PathBuf,
     cache_dir: PathBuf,
     existing: Vec<PathBuf>,
+    problem: Option<SharedString>,
+}
+
+/// One system-wide shortcut, as the Shortcuts pane shows it.
+struct HotkeyRow {
+    hotkey: Hotkey,
+    /// Its keys as glyphs, or none when it is turned off.
+    keys: Option<SharedString>,
+    is_default: bool,
+    /// Its new keys are being waited for.
+    recording: bool,
+    /// Why the keys last pressed were not taken.
+    refused: Option<SharedString>,
+    /// Why the system would not give it to the app.
     problem: Option<SharedString>,
 }
 
@@ -331,6 +470,10 @@ impl Render for SettingsView {
             .icon(IconName::FileText)
             .resettable(false)
             .group(group("Spelling".into(), spelling));
+        let shortcuts = SettingPage::new("Shortcuts")
+            .icon(IconName::Settings)
+            .resettable(false)
+            .group(group("Anywhere on this Mac".into(), shortcuts));
         let notes_folder = SettingPage::new("Notes folder")
             .icon(IconName::Folder)
             .resettable(false)
@@ -358,6 +501,7 @@ impl Render for SettingsView {
             .id("settings")
             .key_context(KEY_CONTEXT)
             .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::key_pressed))
             .size_full()
             .flex()
             .flex_col()
@@ -376,6 +520,7 @@ impl Render for SettingsView {
                         .with_group_variant(GroupBoxVariant::Normal)
                         .page(appearance)
                         .page(editor)
+                        .page(shortcuts)
                         .page(notes_folder),
                 ),
             )
@@ -685,6 +830,112 @@ fn spelling(model: &Model) -> AnyElement {
 }
 
 /// The notes folder: where it is, what it holds, and the way to change it.
+/// What each system-wide shortcut is for, under its name.
+fn hotkey_purpose(hotkey: Hotkey) -> &'static str {
+    match hotkey {
+        Hotkey::Capture => "Opens the capture panel over any app",
+        Hotkey::Today => "Brings up today’s note, ready to type",
+    }
+}
+
+/// The Shortcuts pane: the two system-wide shortcuts, each with the keys it has. A click
+/// on the keys waits for new ones.
+fn shortcuts(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let warning = palette.status(Status::Warning).mark;
+    let mut rows = div().flex().flex_col().gap(px(14.));
+    for (index, row) in model.hotkeys.iter().enumerate() {
+        let hotkey = row.hotkey;
+        // What is wrong comes first: the keys just refused, then a shortcut the system
+        // would not give.
+        let (note, colour) = if let Some(refused) = &row.refused {
+            (refused.clone(), warning)
+        } else if row.recording {
+            (
+                "Press the new shortcut. ⌫ turns it off, esc cancels".into(),
+                palette.secondary,
+            )
+        } else if let Some(problem) = row.problem.clone().filter(|_| row.keys.is_some()) {
+            (problem, warning)
+        } else {
+            (hotkey_purpose(hotkey).into(), palette.secondary)
+        };
+        let keys: SharedString = if row.recording {
+            "Press keys…".into()
+        } else {
+            row.keys.clone().unwrap_or_else(|| "Off".into())
+        };
+        let recorder = div()
+            .id(("hotkey", index))
+            .flex_none()
+            .h(px(26.))
+            .w(px(104.))
+            .flex()
+            .items_center()
+            .justify_center()
+            // Always there, so that the keys do not move when the ring is drawn.
+            .border_1()
+            .rounded(px(6.))
+            .text_size(px(12.5))
+            .font_weight(FontWeight::MEDIUM)
+            .child(keys)
+            .on_click(move |_, window, cx| {
+                window.dispatch_action(Box::new(RecordHotkey { hotkey }), cx);
+            });
+        let recorder = if row.recording {
+            recorder
+                .bg(palette.selection)
+                .text_color(palette.secondary)
+                .border_color(palette.focus_ring)
+        } else {
+            recorder
+                .bg(palette.field)
+                .border_color(palette.field.opacity(0.))
+                .text_color(if row.keys.is_some() {
+                    palette.fg
+                } else {
+                    palette.muted
+                })
+                .hover(|style| style.bg(palette.selection))
+                .active(|style| style.bg(palette.pressed))
+        };
+        let reset = (!row.is_default).then(|| Box::new(ResetHotkey { hotkey }) as Box<dyn Action>);
+        rows = rows.child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(16.))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .child(div().child(hotkey.label()))
+                        .child(caption(note, palette).text_color(colour)),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(recorder)
+                        .child(button(("hotkey-reset", index), "Reset", reset, palette)),
+                ),
+        );
+    }
+    if !model.hotkeys_in_use {
+        rows = rows.child(caption(
+            "This run of the app is not using the system-wide shortcuts.",
+            palette,
+        ));
+    }
+    rows.into_any_element()
+}
+
 fn folder(model: &Model) -> AnyElement {
     let palette = &model.palette;
     let mut pane = div().flex().flex_col().gap(px(10.));

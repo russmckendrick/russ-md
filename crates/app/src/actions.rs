@@ -4,12 +4,13 @@
 use std::path::PathBuf;
 
 use gpui_kit::{Action, App, KeyBinding, PathPromptOptions, SharedString, actions};
-use russmd_core::settings::{GLASS_DEFAULT, ThemeSlot};
+use russmd_core::settings::{GLASS_DEFAULT, Hotkey, ThemeSlot};
+use russmd_core::shortcut::Shortcut;
 use russmd_core::theme::Accent;
 
 use crate::session::Session;
-use crate::settings_window;
 use crate::workspace;
+use crate::{capture, hotkeys, main_window, settings_window};
 
 actions!(
     russmd,
@@ -26,8 +27,34 @@ actions!(
         ResetGlass,
         /// Ask for a notes folder with the system's folder panel.
         ChooseNotesFolder,
-        /// Show today's daily note.
+        /// Show today's daily note, with the daily notes in the list.
         ShowToday,
+        /// Show the daily note of the day before the one on the sheet.
+        PreviousDay,
+        /// Show the daily note of the day after the one on the sheet.
+        NextDay,
+        /// Move the week strip back a week.
+        PreviousWeek,
+        /// Move the week strip on a week.
+        NextWeek,
+        /// Make the daily note for the day on the sheet, which has none, and start writing.
+        StartDayNote,
+        /// Bring the main window forward on today's note, with the caret at its end.
+        BringUpToday,
+        /// Open the capture panel, or close it if it is open.
+        ToggleCapture,
+        /// Add what is in the capture panel to today's note, and close the panel.
+        CaptureToToday,
+        /// Save what is in the capture panel as a new note in the Inbox, and close the panel.
+        CaptureToInbox,
+        /// Close the capture panel and keep what was typed for next time.
+        CloseCapture,
+        /// Close the main window. The app keeps running.
+        CloseWindow,
+        /// Show the main window, opening it if it was closed.
+        ShowMainWindow,
+        /// Stop waiting for a new shortcut to be pressed in Settings.
+        CancelHotkeyRecording,
         /// List every note.
         ShowAllNotes,
         /// List the notes in the Inbox folder.
@@ -166,8 +193,40 @@ actions!(
         /// Show one callout of each kind, to check them against the design. Driver builds
         /// only: nothing in the app asks for all four at once.
         ShowSampleCallouts,
+        /// Close the main window and, two seconds later, do what the capture shortcut
+        /// does. Driver builds only: it shows that the app is still there to answer.
+        CloseWindowThenCapture,
     ]
 );
+
+/// Show a day's daily note: a click on a day in the week strip.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ShowDay {
+    pub date: russmd_core::dates::Date,
+}
+
+/// Wait for the next keys pressed in Settings and make them a system-wide shortcut.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct RecordHotkey {
+    pub hotkey: Hotkey,
+}
+
+/// Give a system-wide shortcut new keys, or none to turn it off.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetHotkey {
+    pub hotkey: Hotkey,
+    pub shortcut: Option<Shortcut>,
+}
+
+/// Put a system-wide shortcut back to the one it started with.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ResetHotkey {
+    pub hotkey: Hotkey,
+}
 
 /// Show a note. The path is inside the notes folder.
 #[derive(Clone, Debug, PartialEq, Action)]
@@ -251,7 +310,52 @@ pub fn register(cx: &mut App) {
         Session::change(cx, |session| session.settings.spell_check = on);
     });
 
+    // The daily note and capture (the plan, sections 3.2 and 3.3). The two system-wide
+    // shortcuts send the first two; they are handled here because there may be no window.
+    cx.on_action(|_: &ToggleCapture, cx| capture::toggle(cx));
+    cx.on_action(|_: &BringUpToday, cx| {
+        main_window::show_and(cx, |workspace, window, cx| {
+            workspace.bring_up_today(window, cx);
+        });
+    });
+    // From the menu bar while the main window is closed, or from another window. With
+    // the main window in front its workspace answers first.
+    cx.on_action(|_: &ShowToday, cx| {
+        main_window::show_and(cx, |workspace, window, cx| {
+            workspace.show_today_note(window, cx);
+        });
+    });
+    cx.on_action(|_: &ShowMainWindow, cx| main_window::show(cx));
+    // From the menu bar. `⌘W` reaches each window as that window's own action.
+    cx.on_action(|_: &CloseWindow, cx| {
+        if settings_window::is_in_front(cx) {
+            settings_window::close(cx);
+        } else {
+            main_window::close(cx);
+        }
+    });
+    cx.on_action(|action: &RecordHotkey, cx| {
+        settings_window::record_hotkey(Some(action.hotkey), cx);
+    });
+    cx.on_action(|_: &CancelHotkeyRecording, cx| settings_window::record_hotkey(None, cx));
+    cx.on_action(|action: &SetHotkey, cx| {
+        set_hotkey(action.hotkey, action.shortcut.clone(), cx);
+    });
+    cx.on_action(|action: &ResetHotkey, cx| {
+        set_hotkey(
+            action.hotkey,
+            Shortcut::parse(action.hotkey.default_shortcut()),
+            cx,
+        );
+    });
+
     cx.bind_keys([
+        KeyBinding::new("cmd-t", ShowToday, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new("cmd-alt-left", PreviousDay, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new("cmd-alt-right", NextDay, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new("cmd-w", CloseWindow, Some(workspace::KEY_CONTEXT)),
+        // On a day with no note, where nothing else has the keyboard.
+        KeyBinding::new("enter", StartDayNote, Some(workspace::EMPTY_DAY_CONTEXT)),
         KeyBinding::new("cmd-q", Quit, None),
         KeyBinding::new("cmd-,", OpenSettings, None),
         KeyBinding::new("cmd-w", CloseSettings, Some(settings_window::KEY_CONTEXT)),
@@ -262,6 +366,48 @@ pub fn register(cx: &mut App) {
         KeyBinding::new("cmd-e", ToggleEditRead, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-backspace", TrashOpenNote, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("escape", CloseDiagram, Some(workspace::DIAGRAM_CONTEXT)),
+    ]);
+}
+
+/// Gives a system-wide shortcut new keys and takes them from the system at once. Keys
+/// the other shortcut has are refused; Settings says so before it asks.
+fn set_hotkey(hotkey: Hotkey, shortcut: Option<Shortcut>, cx: &mut App) {
+    let taken = shortcut.as_ref().is_some_and(|shortcut| {
+        Session::global(cx)
+            .settings
+            .hotkey_taken_by(hotkey, shortcut)
+            .is_some()
+    });
+    if !taken {
+        Session::change(cx, |session| {
+            session.settings.set_hotkey(hotkey, shortcut.as_ref());
+        });
+    }
+    // The shortcuts were let go while the new one was pressed.
+    settings_window::record_hotkey(None, cx);
+    hotkeys::apply(cx);
+}
+
+/// What stands in for the system-wide shortcuts in a driver build, which cannot press a
+/// key that the system holds: the same keys, sent to one of the app's windows, and one
+/// that closes the main window and then acts as the capture shortcut would with no
+/// window open.
+#[cfg(feature = "driver")]
+pub fn register_for_driver(cx: &mut App) {
+    cx.on_action(|_: &CloseWindowThenCapture, cx| {
+        main_window::close(cx);
+        cx.spawn(async move |cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_secs(2))
+                .await;
+            cx.update(|cx| cx.dispatch_action(&ToggleCapture));
+        })
+        .detach();
+    });
+    cx.bind_keys([
+        KeyBinding::new("ctrl-alt-space", ToggleCapture, None),
+        KeyBinding::new("ctrl-alt-t", BringUpToday, None),
+        KeyBinding::new("ctrl-alt-shift-w", CloseWindowThenCapture, None),
     ]);
 }
 

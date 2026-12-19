@@ -4,9 +4,12 @@
 //! Milestone 1 showed the notes folder and a note's text. Milestone 2 made the note
 //! editable: this file holds the window's state, the reading of the notes folder and the
 //! drawing; `editing` holds the open note (styling, saving, conflicts, spelling) and
-//! `organise` holds what is done to notes and folders (new, move, rename, Trash). The
-//! search field and the week strip's arrows and days are drawn but do nothing yet.
+//! `organise` holds what is done to notes and folders (new, move, rename, Trash).
+//! Milestone 4 added `daily`: today's note, the days either side of it, the week strip's
+//! days and arrows, and a capture arriving for today's note. The search field is drawn
+//! but does nothing yet.
 
+mod daily;
 mod editing;
 mod organise;
 mod reading;
@@ -19,10 +22,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::{
-    Action, AnyElement, AppContext, Context, Entity, FocusHandle, Focusable, FontWeight, Global,
-    Hsla, InteractiveElement, IntoElement, ListAlignment, ListState, MouseButton, MouseDownEvent,
-    ParentElement, Pixels, Point, Render, Role, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, WeakEntity, Window,
+    Action, AnyElement, AnyWindowHandle, App, AppContext, Context, Entity, FocusHandle, Focusable,
+    FontWeight, Global, Hsla, InteractiveElement, IntoElement, KeyContext, ListAlignment,
+    ListState, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Render, Role,
+    SharedString, StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window,
     base::text::{MarkdownExtensions, TextViewState},
     component::input::{Editor, EditorState, Escape, Input, InputState, TextDecorationCollection},
     div, list, px, relative, svg,
@@ -47,7 +50,25 @@ use crate::theme::{Palette, SANS, SERIF};
 
 /// The key context of the main window, for the keys that belong to it.
 pub const KEY_CONTEXT: &str = "Workspace";
+/// Added to the window's key context while the sheet shows a day that has no note, where
+/// `↩` starts one.
+pub const EMPTY_DAY_CONTEXT: &str = "DayWithoutNote";
 pub use reading::DIAGRAM_CONTEXT;
+
+/// The workspace of the main window, for what reaches it from outside the window: the
+/// system-wide shortcuts and the capture panel.
+#[derive(Default)]
+pub struct Current(Option<(AnyWindowHandle, WeakEntity<Workspace>)>);
+
+impl Global for Current {}
+
+impl Current {
+    /// The main window and its workspace, if the window is open and showing notes.
+    pub fn get(cx: &App) -> Option<(AnyWindowHandle, Entity<Workspace>)> {
+        let (window, workspace) = cx.try_global::<Current>()?.0.as_ref()?;
+        Some((*window, workspace.upgrade()?))
+    }
+}
 
 /// How much the notes folder holds, as of the last scan.
 pub struct LibraryCounts {
@@ -143,6 +164,8 @@ enum SheetState {
     /// The first scan has not finished.
     Loading,
     Empty(SharedString),
+    /// A day that has no daily note, with the offer to start one.
+    EmptyDay(Date),
     Note,
     Problem(SharedString),
 }
@@ -162,7 +185,19 @@ pub struct Workspace {
     sheet: SheetState,
     /// Days that have a daily note.
     daily: HashSet<Date>,
+    /// The date the window was last drawn with. `daily::date_now` keeps it current.
     today: Date,
+    /// The day on the sheet when it has no note. No note is open while this is set.
+    day: Option<Date>,
+    /// The day being gone to, while the disk is asked whether it has a note, and whether
+    /// the caret is to go to the end of the note.
+    going_to: Option<(Date, bool)>,
+    /// A day in the week the strip was moved to with its arrows. `None` when the strip
+    /// shows the week of what is on the sheet.
+    week: Option<Date>,
+    week_move: Option<daily::WeekMove>,
+    /// Captures for the open note, which is still being read.
+    waiting: Vec<daily::Waiting>,
     editor: Entity<EditorState>,
     focus: FocusHandle,
     /// The open note as the disk knows it. `None` while it is being read.
@@ -198,6 +233,9 @@ pub struct Workspace {
     zoom_showing: u64,
     /// What the app has to say about the note in front, newest last.
     callouts: Vec<Callout>,
+    /// The system-wide shortcuts that a callout has said could not be taken, and what it
+    /// said, so that putting the callout away is not answered with another.
+    hotkeys_told: Vec<(russmd_core::settings::Hotkey, SharedString)>,
     /// The number the last callout was given.
     last_callout: u64,
     renaming: Option<Renaming>,
@@ -231,12 +269,18 @@ impl Workspace {
         let subscriptions = vec![
             cx.subscribe_in(&editor, window, Self::on_editor_event),
             cx.observe_in(&editor, window, Self::on_editor_moved),
+            // The Mac may have slept through midnight with the window in the background.
+            cx.observe_window_activation(window, |this, _, cx| {
+                this.date_now(cx);
+            }),
             // The decorations hold colours, so they are made again when the theme changes.
             cx.observe_global_in::<Palette>(window, |this, _, cx| this.restyle(cx)),
             // The checker has answered, a word was learned or ignored, or spell checking
             // was switched in Settings.
             cx.observe_global_in::<Spelling>(window, Self::respell),
             cx.observe_global_in::<Session>(window, Self::respell),
+            // A system-wide shortcut was taken, or could not be.
+            cx.observe_global::<crate::hotkeys::Hotkeys>(Self::tell_of_hotkeys),
             // Nothing typed is lost when the app quits or the window goes. GPUI gives its
             // quit handlers 200 ms between them, and a save that syncs to the disk can
             // take longer than that, so the last save is waited for here, however long
@@ -254,7 +298,7 @@ impl Workspace {
             }),
         ];
 
-        let workspace = Workspace {
+        let mut workspace = Workspace {
             root: root.clone(),
             library: Arc::new(Library::default()),
             scanned: false,
@@ -265,7 +309,12 @@ impl Workspace {
             open: None,
             sheet: SheetState::Loading,
             daily: HashSet::new(),
-            today: dates::today(),
+            today: Session::global(cx).clock.today(),
+            day: None,
+            going_to: None,
+            week: None,
+            week_move: None,
+            waiting: Vec::new(),
             editor,
             focus,
             doc: None,
@@ -287,11 +336,16 @@ impl Workspace {
             zoom_showing: 0,
             callouts: Vec::new(),
             last_callout: 0,
+            hotkeys_told: Vec::new(),
             renaming: None,
             _watcher: None,
             _subscriptions: subscriptions,
         };
         workspace.keep_current(window, cx);
+        workspace.tell_of_hotkeys(cx);
+        Self::keep_the_date(window, cx);
+        let this = cx.weak_entity();
+        cx.set_global(Current(Some((window.window_handle(), this))));
         workspace
     }
 
@@ -357,7 +411,7 @@ impl Workspace {
         }
         let first = !self.scanned;
         self.scanned = true;
-        self.today = dates::today();
+        self.date_now(cx);
         self.daily = library
             .notes
             .iter()
@@ -391,9 +445,10 @@ impl Workspace {
                 // which.
                 _ => self.check_disk(window, cx),
             },
-            None if first => self.open_first_note(window, cx),
+            // The app opens on today's note (the plan, section 3.2).
+            None if first => self.open_today_at_launch(window, cx),
             None => {
-                if matches!(self.sheet, SheetState::Loading) {
+                if matches!(self.sheet, SheetState::Loading) && self.going_to.is_none() {
                     self.sheet = self.empty_state();
                 }
             }
@@ -434,9 +489,11 @@ impl Workspace {
     }
 
     fn empty_state(&self) -> SheetState {
+        if let Some(day) = self.day {
+            return SheetState::EmptyDay(day);
+        }
         SheetState::Empty(
             match (&self.selection, self.visible.is_empty()) {
-                (Selection::Today, _) => "No daily note for today yet",
                 (Selection::AllNotes, true) => "This folder has no notes yet",
                 (_, true) => "No notes here",
                 (_, false) => "No note selected",
@@ -452,6 +509,7 @@ impl Workspace {
             .and_then(|index| self.library.notes.get(*index))
         {
             Some(note) => {
+                self.day = None;
                 self.open = Some(note.rel.clone());
                 self.load_open_note(window, cx);
             }
@@ -477,32 +535,27 @@ impl Workspace {
         self.selection = selection;
         self.refresh_list(None);
         if self.selection == Selection::Today {
-            match self
-                .library
-                .daily_note(self.today)
-                .map(|note| note.rel.clone())
-            {
-                Some(today) => self.show_note(today, window, cx),
-                None => self.close_note(window, cx),
-            }
+            // Today's note, made now if this is the first time it is needed today.
+            let today = self.date_now(cx);
+            self.show_day(today, false, false, window, cx);
         }
         cx.notify();
     }
 
     fn show_note(&mut self, note: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        // The strip goes back to the week of what is on the sheet.
+        self.week = None;
+        self.going_to = None;
         if self.open.as_ref() == Some(&note) && matches!(self.sheet, SheetState::Note) {
             return;
         }
+        self.day = None;
         self.put_away_quietly(cx);
         self.open = Some(note);
         // A different note starts at its top, whatever the last one was scrolled to.
         self.sheet = SheetState::Loading;
         self.load_open_note(window, cx);
         cx.notify();
-    }
-
-    fn show_today(&mut self, _: &ShowToday, window: &mut Window, cx: &mut Context<Self>) {
-        self.select(Selection::Today, window, cx);
     }
 
     fn show_all(&mut self, _: &ShowAllNotes, window: &mut Window, cx: &mut Context<Self>) {
@@ -927,12 +980,8 @@ impl Workspace {
             .open
             .as_ref()
             .and_then(|open| self.library.note_at(open));
-        // The week of the open daily note; otherwise this week.
-        let anchor = open_note
-            .and_then(|note| note.daily_date())
-            .unwrap_or(self.today);
 
-        let mut strip = div()
+        div()
             .h(px(74.))
             .flex_none()
             .flex()
@@ -942,65 +991,9 @@ impl Workspace {
             .pr(px(16.))
             .border_b_1()
             .border_color(palette.hairline)
-            .child(week_arrow(Icon::ChevronLeft, palette));
-        for day in dates::week_of(anchor) {
-            let today = day == self.today;
-            let future = day > self.today;
-            let has_note = self.daily.contains(&day);
-            strip = strip.child(
-                div()
-                    .w(px(40.))
-                    // A long name beside the strip is cut short; the days keep their width.
-                    .flex_none()
-                    .relative()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .gap(px(3.))
-                    .pb(px(8.))
-                    .child(
-                        div()
-                            .text_size(px(10.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(if today { palette.fg } else { palette.muted })
-                            .child(dates::short_day_name(day)),
-                    )
-                    .child(
-                        div()
-                            .size(px(30.))
-                            .rounded_full()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .font_family(SERIF)
-                            .text_size(px(15.))
-                            .font_weight(if future {
-                                FontWeight::NORMAL
-                            } else {
-                                FontWeight::SEMIBOLD
-                            })
-                            .text_color(if today {
-                                palette.bg
-                            } else if future {
-                                palette.muted
-                            } else {
-                                palette.fg
-                            })
-                            .when_today(today, palette)
-                            .child(day.day().to_string()),
-                    )
-                    .children((has_note && !future).then(|| {
-                        div()
-                            .absolute()
-                            .bottom(px(1.))
-                            .size(px(3.5))
-                            .rounded_full()
-                            .bg(if today { palette.accent } else { palette.muted })
-                    })),
-            );
-        }
-        strip
-            .child(week_arrow(Icon::ChevronRight, palette))
+            .child(daily::week_arrow(false, palette))
+            .child(self.render_week(palette))
+            .child(daily::week_arrow(true, palette))
             .child(
                 div()
                     .ml_auto()
@@ -1088,6 +1081,9 @@ impl Workspace {
                 // pointer off it too.
                 .children((self.mode == Mode::Read).then(|| div().absolute().inset_0().occlude()))
                 .into_any_element(),
+            SheetState::EmptyDay(day) => self
+                .render_day_without_note(*day, palette)
+                .into_any_element(),
             state => div()
                 .flex_1()
                 .flex()
@@ -1100,7 +1096,7 @@ impl Workspace {
                     SheetState::Empty(message) | SheetState::Problem(message) => {
                         Some(message.clone())
                     }
-                    SheetState::Loading | SheetState::Note => None,
+                    SheetState::Loading | SheetState::Note | SheetState::EmptyDay(_) => None,
                 })
                 .into_any_element(),
         };
@@ -1128,9 +1124,14 @@ impl Workspace {
 impl Render for Workspace {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Palette::global(cx).clone();
+        let mut context = KeyContext::default();
+        context.add(KEY_CONTEXT);
+        if matches!(self.sheet, SheetState::EmptyDay(_)) {
+            context.add(EMPTY_DAY_CONTEXT);
+        }
         let root = div()
             .id("workspace")
-            .key_context(KEY_CONTEXT)
+            .key_context(context)
             .track_focus(&self.focus);
         #[cfg(feature = "driver")]
         let root = root
@@ -1159,6 +1160,12 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::toggle_task))
             .on_action(cx.listener(Self::open_link))
             .on_action(cx.listener(Self::enlarge_diagram))
+            .on_action(cx.listener(Self::previous_day))
+            .on_action(cx.listener(Self::next_day))
+            .on_action(cx.listener(Self::show_day_clicked))
+            .on_action(cx.listener(Self::start_day_note))
+            .on_action(cx.listener(Self::previous_week))
+            .on_action(cx.listener(Self::next_week))
             .relative()
             .size_full()
             .flex()
@@ -1226,18 +1233,6 @@ fn nav_row(
                 .child(count.to_string())
         }))
         .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
-}
-
-/// An arrow at either end of the week strip.
-fn week_arrow(glyph: Icon, palette: &Palette) -> impl IntoElement + use<> {
-    div()
-        .size(px(24.))
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded_full()
-        .child(icon(glyph, 13., palette.muted))
 }
 
 /// One half of the edit/read switch.
@@ -1322,12 +1317,3 @@ impl<E: InteractiveElement + Sized> DropTarget for E {}
 fn is_within(path: &Path, folder: &Path) -> bool {
     path.starts_with(folder)
 }
-
-/// Today in the week strip is filled with the accent.
-trait DayStyle: Styled + Sized {
-    fn when_today(self, today: bool, palette: &Palette) -> Self {
-        if today { self.bg(palette.accent) } else { self }
-    }
-}
-
-impl<E: Styled + Sized> DayStyle for E {}

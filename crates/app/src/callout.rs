@@ -14,6 +14,7 @@ use gpui_kit::{
     Action, FontWeight, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
     StatefulInteractiveElement, Styled, div, px, relative, svg,
 };
+use russmd_core::settings::Hotkey;
 use russmd_core::theme::Status;
 
 use crate::actions::{DismissCallout, OpenNote};
@@ -34,6 +35,9 @@ pub struct Callout {
     pub offer: Option<Offer>,
     /// Whether the next save that works answers it: it says that a save failed.
     pub until_saved: bool,
+    /// The system-wide shortcut it is about, if it says that one could not be taken. It
+    /// goes when the shortcut is taken after all, changed or turned off.
+    pub hotkey: Option<Hotkey>,
 }
 
 /// A note the callout offers to open.

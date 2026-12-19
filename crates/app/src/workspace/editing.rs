@@ -27,7 +27,7 @@ use russmd_core::theme::Status;
 use super::{Mode, SheetState, Workspace};
 use crate::actions::{DismissCallout, IgnoreSpelling, SetNoteMode, ToggleEditRead};
 use crate::callout::{self, Callout, Offer};
-use crate::document::{self, Document, PutAway};
+use crate::document::{self, Document, InFlight, PutAway, sentence};
 use crate::menus::Entry;
 use crate::session::Session;
 use crate::spelling::{Spelling, SystemChecker};
@@ -112,16 +112,6 @@ fn failure(error: &Error) -> (SharedString, SharedString) {
     }
 }
 
-/// A message from `core` as a sentence, for the sheet and for a callout.
-pub(super) fn sentence(error: &Error) -> SharedString {
-    let message = error.to_string();
-    let mut characters = message.chars();
-    match characters.next() {
-        Some(first) => format!("{}{}", first.to_uppercase(), characters.as_str()).into(),
-        None => message.into(),
-    }
-}
-
 impl Workspace {
     // ----- Reading ---------------------------------------------------------------------
 
@@ -131,12 +121,19 @@ impl Workspace {
             return;
         };
         let path = self.root.join(&open);
-        let read = cx.background_spawn(async move { library::read_note(&path) });
+        // A write to this file that is still under way (the note being put away a moment
+        // ago, or a capture) is let finish first, so that what is read is what it left.
+        let written = InFlight::settled(&path, cx);
+        let read = cx.background_spawn(async move {
+            written.await;
+            library::read_note(&path)
+        });
         cx.spawn_in(window, async move |this, cx| {
             let contents = read.await;
             let _ = this.update_in(cx, |this, window, cx| {
                 // The selection may have moved on while the file was being read.
                 if this.open.as_ref() != Some(&open) || this.doc.is_some() {
+                    this.place_waiting(true, window, cx);
                     return;
                 }
                 match contents {
@@ -157,10 +154,13 @@ impl Workspace {
                                 editor.focus(window, cx);
                             });
                         }
+                        // A capture made while the note was being read is typed in now.
+                        this.place_waiting(true, window, cx);
                     }
                     Err(error) => {
                         this.focus_on_load = false;
                         this.sheet = SheetState::Problem(sentence(&error));
+                        this.place_waiting(false, window, cx);
                     }
                 }
                 cx.notify();
@@ -677,7 +677,11 @@ impl Workspace {
             return None;
         }
         let root = self.root.clone();
+        // Listed, so that a capture for this note, or the note being opened again, waits
+        // for this to finish and is not met as a change from outside.
+        let write = InFlight::begin(root.join(&doc.rel), cx);
         Some(cx.background_spawn(async move {
+            let _write = write;
             let done = document::put_away(
                 &root,
                 &doc.disk,
@@ -776,6 +780,7 @@ impl Workspace {
             text: text.into(),
             offer,
             until_saved: false,
+            hotkey: None,
         });
         cx.notify();
     }
@@ -842,6 +847,7 @@ impl Workspace {
                     note: PathBuf::from("Inbox/Call with Sam.md"),
                 }),
                 until_saved: false,
+                hotkey: None,
             })
             .collect();
         self.last_callout = 4;
@@ -874,7 +880,7 @@ impl Workspace {
         self.set_mode(mode, window, cx);
     }
 
-    fn set_mode(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn set_mode(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
         if self.mode == mode {
             return;
         }
