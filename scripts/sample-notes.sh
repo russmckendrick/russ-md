@@ -121,7 +121,43 @@ EOF2
 note "Inbox/Call with Sam.md" 0 1100 <<'EOF2'
 # Call with Sam
 
-Budget approved. Start on the 6th.
+Budget approved. Start on the 6th. Next: [[Project kickoff#Workstreams|the three workstreams]].
+EOF2
+
+# Wiki links in every form (milestone 5): by file name, with shown text, to a heading,
+# with a folder, to a daily note by its date, to a note that does not exist yet, and
+# the places a link is only text. Two notes are called Ideas, in different folders.
+note "Work/Ideas.md" 5 1010 <<'EOF2'
+# Ideas
+
+Work ideas. The other note of this name is [[Personal/Ideas]].
+EOF2
+
+note "Personal/Ideas.md" 6 1010 <<'EOF2'
+# Ideas
+
+Personal ideas. See also [[Blog ideas]] and [[Home network]].
+EOF2
+
+note "Reading/Links tour.md" 0 1445 <<EOF2
+---
+related: "[[Northwind]]"
+---
+# Links tour
+
+A link by file name: [[Project kickoff]]. The same with other words: [[Project kickoff|the kickoff]].
+To a heading: [[Project kickoff#Workstreams]]. Whatever its case: [[northwind]].
+
+- With a folder, where two notes share a name: [[Work/Ideas]] and [[Personal/Ideas]]
+- To a daily note by its date: [[$(day 1)]]
+- To a note that is not there yet: [[Launch checklist]]
+- [ ] A task with a link: [[Reading list]]
+
+Not links: \`[[Project kickoff]]\` in code, and the one in the front matter above.
+
+\`\`\`
+[[Project kickoff]] in a code block
+\`\`\`
 EOF2
 
 note "Inbox/Renew the domain.md" 2 0815 <<'EOF2'
