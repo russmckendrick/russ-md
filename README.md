@@ -2,15 +2,23 @@
 
 A native macOS app for writing and reading markdown notes kept as plain `.md` files in a folder you choose. It is written in Rust on [GPUI](https://gpui.rs/) with the [GPUI Kit](https://gpui-kit.com) component library.
 
-The app is at an early stage: the workspace builds and opens a blank window, and nothing else works yet. What it is going to do, and in what order, is in the [development plan](docs/development/plan.md). How it will look is in the [design document](docs/development/design.md).
+The app is at an early stage. It asks where your notes should live, then shows the folder tree, the note list and the selected note's text, and keeps up with changes made to the folder by other programs. Notes cannot be edited yet. What it is going to do, and in what order, is in the [development plan](docs/development/plan.md). How it will look is in the [design document](docs/development/design.md).
 
 ## Building
 
 You need macOS 15 or later, the Xcode Command Line Tools and Rust 1.100 or later. Full Xcode is not needed.
 
+Do not run a development build against your real notes. Write a sample folder under `target/` and point the app at it, with its settings kept under `target/` as well:
+
 ```bash
-cargo run -p russmd-app
+scripts/sample-notes.sh
 ```
+
+```bash
+cargo run -p russmd-app -- --notes target/sample-notes --data-dir target/dev-data
+```
+
+`--theme paper-light` or `--theme paper-dark` picks a theme for that run, and `--glass 85` tries a different opacity for the window's glass. Without `--notes` the app shows the first-run folder choice, which offers the real iCloud Drive, OneDrive, Dropbox, Google Drive and Documents folders it finds, so leave that for a release build.
 
 ```bash
 cargo test
@@ -28,6 +36,7 @@ russ-md/
 │   ├── core/    everything that is not UI; no GPUI dependency
 │   ├── app/     the GPUI window (binary: russmd)
 │   └── mcp/     the MCP server for AI assistants (binary: russmd-mcp, a placeholder for now)
+├── scripts/     sample-notes.sh writes a sample notes folder under target/
 ├── spikes/      throwaway experiments from milestone 0, in their own Cargo workspace
 └── docs/development/
 ```
