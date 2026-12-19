@@ -69,6 +69,23 @@ html[data-mode=edit] .doc,html[data-mode=read] .src{display:none}
 
 .side{padding:16px 8px 12px 12px;display:flex;flex-direction:column;gap:2px}
 .side .lights{padding:2px 4px 22px}
+/* month calendar at the top of the sidebar: every day of the month, a dot under the days that have a daily note */
+.cal{padding:0 3px 14px}
+.cal header{display:flex;align-items:center;height:24px;padding:0 1px 5px 6px}
+.cal header b{flex:1;font:600 13.5px var(--serif)}
+.cal .nav{all:unset;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;color:var(--ink3)}
+.cal .nav .ic{width:11px;height:11px}
+.cal .nav.back .ic{transform:rotate(180deg)}
+.cal .grid{display:grid;grid-template-columns:repeat(7,1fr);justify-items:center;row-gap:1px}
+.cal small{height:18px;display:grid;place-items:center;font-size:9.5px;font-weight:600;letter-spacing:.06em;color:var(--ink3)}
+.cal i{font-style:normal;width:23px;height:23px;border-radius:50%;display:grid;place-items:center;position:relative;font-size:11.5px;font-variant-numeric:tabular-nums;color:var(--ink2)}
+.cal i.has{color:var(--ink);font-weight:600}
+.cal i.has::after{content:"";position:absolute;bottom:1.5px;width:3px;height:3px;border-radius:50%;background:var(--ink3)}
+.cal i.next{color:var(--ink3)}
+.cal i.out{color:var(--ink3);opacity:.5}
+.cal i.sel{background:var(--sel)}
+.cal i.on{background:var(--accent);color:var(--bg);font-weight:600}
+.cal i.on::after{display:none}
 .side a{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:7px;font-size:13px}
 .side a .ic{color:var(--ink2)}
 .side a.on{background:var(--sel);font-weight:600}
@@ -167,6 +184,10 @@ html[data-capture=on] .cap{display:flex}
   <div class="win">
     <aside class="side">
       <div class="lights"><i></i><i></i><i></i></div>
+      <div class="cal">
+        <header><b>December 2026</b><button class="nav back" title="Previous month"><svg class="ic"><use href="#i-ch"/></svg></button><button class="nav" title="Next month"><svg class="ic"><use href="#i-ch"/></svg></button></header>
+        <div class="grid"><small>M</small><small>T</small><small>W</small><small>T</small><small>F</small><small>S</small><small>S</small><i class="out">30</i><i class="has">1</i><i class="has">2</i><i class="has">3</i><i class="has">4</i><i>5</i><i>6</i><i class="has">7</i><i class="has">8</i><i class="has">9</i><i class="has">10</i><i class="has">11</i><i>12</i><i>13</i><i class="has">14</i><i class="has">15</i><i class="has">16</i><i class="has">17</i><i class="has">18</i><i class="has on">19</i><i class="next">20</i><i class="next">21</i><i class="next">22</i><i class="next">23</i><i class="next">24</i><i class="next">25</i><i class="next">26</i><i class="next">27</i><i class="next">28</i><i class="next">29</i><i class="next">30</i><i class="next">31</i><i class="out">1</i><i class="out">2</i><i class="out">3</i></div>
+      </div>
       <a><svg class="ic"><use href="#i-cal"/></svg>Today</a>
       <a class="on"><svg class="ic"><use href="#i-all"/></svg>All notes<span class="n">128</span></a>
       <a><svg class="ic"><use href="#i-in"/></svg>Inbox<span class="n">3</span></a>
@@ -255,7 +276,7 @@ html[data-capture=on] .cap{display:flex}
 
 <div class="about">
   <div><h3>The design</h3>Three columns and serif titles, with a week strip above the note. The whole window is frosted glass, the folders and note list sit on it, and only the note is a solid sheet. The selected note in the list is a soft, translucent tint of the same paper, so it reads as picked out without competing with the sheet.</div>
-  <div><h3>The Paper theme</h3><ul><li>Row selection and hover are a neutral warm grey, not a tint of the accent; selected text and find matches in the note are a wash of the accent</li><li>The accent is used in eight places only: the caret, links, ticked boxes, today in the week strip, that day's dot, the selected sidebar icon, and as a wash behind selected text and find matches in the note</li><li>Dates, counts and icons are neutral</li><li>All seven accents in the bar above are choices in Settings; ink blue is the default</li></ul></div>
+  <div><h3>The Paper theme</h3><ul><li>Row selection and hover are a neutral warm grey, not a tint of the accent; selected text and find matches in the note are a wash of the accent</li><li>The accent is used in eight places only: the caret, links, ticked boxes, today in the week strip and in the sidebar calendar, that day's dot, the selected sidebar icon, and as a wash behind selected text and find matches in the note</li><li>Dates, counts and icons are neutral</li><li>All seven accents in the bar above are choices in Settings; ink blue is the default</li></ul></div>
   <div><h3>Things to judge</h3><ul><li>The accent swatches only apply to Paper Light and Paper Dark; the IDE themes bring their own</li><li>The glass picks up whatever is behind the window, so it will look different over your wallpaper</li><li>The week strip stays visible on every note and jumps to that day's daily note</li></ul></div>
 </div>
 

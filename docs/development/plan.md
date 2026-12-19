@@ -56,6 +56,7 @@ Companion documents: the [design document](design.md) says how the app looks, [`
 | 25 | Glass opacity | The window's glass is the panel colour at 70% by default, up from the design's first value of 64%, and it is a setting: Settings → Appearance → Window → Glass, 50% to 100% in steps of 5, where 100% is a solid window. More appearance settings are expected, and go in the same group. macOS Reduce Transparency makes the window solid whatever the setting says (sections 3.12 and 7, "Glass legibility"). |
 | 26 | Images by URL | An image can be added to a note by pasting, by dropping or by URL. Adding by URL downloads the image once, when it is added, saves it in `assets/` like a pasted one and links to that file. The note then works offline and in other markdown tools, and nothing is fetched when a note is read. Chosen by the user on 19 December 2026 over keeping the web address and loading the image on every read. It is built in milestone 6 (section 3.7). |
 | 27 | Menu bar icon | Asked for by the user on 19 December 2026: "Add a menu bar icon to the plan, if you left click on it opens a quick entry box (with some options) that goies into the inbox ready to edit / file". It is a second way in to capture beside the hotkey panel, which is unchanged. The options were put to the user the same day and confirmed ("Use those"): an optional title field; Inbox as the destination, with today's note as the other choice; "Open in Russ.MD after saving", off by default; `⌘↩` saves and closes and `Esc` closes and keeps the text; a right-click menu with Open Russ.MD, Today's Note, New Capture, Settings… and Quit Russ.MD; and a setting that hides the icon. Built in milestone 4 (section 3.3). |
+| 28 | Calendar in the sidebar | Asked for by the user on 19 December 2026: "Add a calendar view for the daily notes too from within the side bar at the top". A month calendar sits at the top of the sidebar, above Today, with a dot under each day that has a daily note; a click on a day opens that day's note. The week strip stays. Section 3.2 says how it behaves and the design document's section 7.12 how it looks; it is drawn in the mockup. The details there are the coordinating session's proposal and the user has not confirmed them yet. Not built; when it is built is still to be settled with the user. |
 
 ## 3. How it behaves
 
@@ -80,7 +81,7 @@ flowchart LR
 The [mockup](mockups/paper-glass.html) shows the real thing.
 
 - **Window.** The whole window is frosted glass, using the macOS blurred window background. The sidebar and note list sit directly on it. The traffic lights are inset over the sidebar and there is no separate title bar.
-- **Sidebar.** Three fixed entries (Today, All notes, Inbox), then the folder tree as it is on disk. Folders can be created, renamed and deleted here, and notes dragged between them. Moving a folder is not built yet; milestone 8 has it.
+- **Sidebar.** A month calendar at the top (section 3.2, decision 28; not built yet), then three fixed entries (Today, All notes, Inbox), then the folder tree as it is on disk. Folders can be created, renamed and deleted here, and notes dragged between them. Moving a folder is not built yet; milestone 8 has it.
 - **Note list.** Notes in the selected folder and the folders inside it, newest edit first: title, a two-line snippet, a relative date. (Subfolders were added in milestone 1: a folder that holds only folders, such as `Work` in the mockup, would otherwise list nothing.) The selected note is picked out with a soft translucent tint, deliberately quieter than the sheet so that the note stays the only solid surface. A pinned group at the top was planned here; it is not built and is not in the mockup or the design document, so it is drawn first and then built, in milestone 8.
 - **Sheet.** The note sits on a solid, rounded sheet inset from the window edge, in a column with a comfortable maximum width.
 - **Week strip.** The top of the sheet shows the current week. Today is filled with the accent colour, and days that have a daily note carry a dot. Clicking a day opens that day's note; the arrows move a week at a time. The strip stays in place when a standalone note is open.
@@ -94,6 +95,13 @@ The [mockup](mockups/paper-glass.html) shows the real thing.
 - Daily notes are exempt from the title-to-filename rule, so the files always sort by date.
 - "Today" in the sidebar always points at the current date, including after midnight while the app is open.
 - `⌘⌥←` and `⌘⌥→` step to the previous and next day's note.
+- **A month calendar at the top of the sidebar** (decision 28; asked for by the user on 19 December 2026, not built yet). What follows is proposed and drawn in the mockup, and is still to be confirmed by the user.
+  - It shows every day of one month, Monday first, as the week strip does. A day that has a daily note is in full ink with a dot under it. Today is filled with the accent. The day whose note is on the sheet, when that is not today, has the neutral selection fill. Days after today, and the days of the months either side that fill out the first and last weeks, are muted.
+  - A click on a day does what a click on a day in the week strip does: it opens that day's note, or, where there is none, shows the empty day with the offer to start one. A day's note is not made by looking at it.
+  - Two arrows step a month back and forward, and a click on the month's name returns to the month that has today in it. The calendar follows the sheet: when a daily note is opened from anywhere, its month is shown. It follows midnight as the week strip does.
+  - The week strip stays where it is. The strip is for the days either side of the one being written; the calendar is for finding a day further off and seeing which days were written at all.
+  - Which days have a note comes from the list of files the app already keeps, so the calendar reads nothing from disk of its own and writes nothing.
+  - View → Show Calendar hides it and shows it again, and the choice is kept in the settings.
 
 As built in milestone 4:
 

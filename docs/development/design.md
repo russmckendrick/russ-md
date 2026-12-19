@@ -180,7 +180,7 @@ This list is complete. Adding to it is a design change, not a detail.
 - The text caret.
 - Links and wiki links, with an underline at 35% of the accent in the read view (40% as built; section 5.2).
 - Ticked checkboxes.
-- Today in the week strip, and the dot under it.
+- Today in the week strip, and the dot under it; and today in the sidebar's month calendar, filled the same way (added with the calendar, section 7.12, and still to be confirmed by the user with the rest of it).
 - The icon of the selected sidebar row.
 - Selected text in the note, as a wash of the accent at 22% (section 8).
 - Find-in-note matches, as a wash of the accent, with the current match at 35% (section 8).
@@ -511,6 +511,27 @@ Milestone 4 added a third warning, for a system-wide shortcut macOS would not gi
 Information has been used since milestone 3, in the read view: a link to a note that is not there says that the note is not in the notes folder, and a link that is neither a web address nor a note says so. Neither has a button. Success has no occasion yet; it is built and drawn so that the next thing that needs one has it.
 
 **For assistive tools.** A callout has the alert role and a label made of its status as a word and its title, so that the status is not carried by colour alone. Its buttons are buttons with their own labels.
+
+### 7.12 Sidebar calendar
+
+Asked for by the user on 19 December 2026 (decision 28 of the plan) and drawn in the mockup. Not built yet. The measurements are the mockup's, proposed by the coordinating session and still to be confirmed by the user. The plan's section 3.2 says how it behaves.
+
+| Part | Value |
+|------|-------|
+| Place | The top of the sidebar, under the window's buttons and above Today. It spans the sidebar's content width, 178 points, with 3 points of padding at each side and 14 below |
+| Header | 24 points high. The month and year, "December 2026", in the title serif at 13.5 points, semibold, in `fg`. At the right, two arrows in 20-point circles, the week strip's chevron at 11 points, in `muted` |
+| Weekday row | One letter for each day, Monday first: 9.5 points, semibold, tracked 0.06 em, in `muted`, in a row 18 points high |
+| Day | A 23-point circle in each of seven equal columns, with 1 point between rows. The number is 11.5 points with tabular figures, in the secondary text colour |
+| Day with a note | The number in `fg`, semibold, with a 3-point dot in `muted` 1.5 points above the bottom of the circle |
+| Today | The circle filled with the accent, the number in `bg`, semibold, and no dot. This is the week strip's treatment of today, at the calendar's size |
+| The day on the sheet, when it is not today | The neutral selection tint behind the number |
+| Days after today | The number in `muted` |
+| Days of the months either side | The number in `muted` at half strength |
+
+- The grid has as many rows as the month needs, four to six, and what is below it in the sidebar moves to fit. It does not scroll with the folder tree: when the tree is longer than the sidebar, the tree scrolls under it.
+- A change of month is immediate; no slide is proposed.
+- Every day is a button whose label for assistive tools is its long date, as in the week strip, and says whether the day has a note. The arrows are buttons labelled "Previous month" and "Next month".
+- With the calendar hidden (View → Show Calendar), Today is the first thing in the sidebar, as it was before.
 
 ## 8. States
 
