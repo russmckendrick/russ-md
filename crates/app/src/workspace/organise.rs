@@ -11,6 +11,7 @@ use gpui_kit::{
 use russmd_core::library::{Folder, INBOX_FOLDER, Scope};
 use russmd_core::{Result, vault};
 
+use super::linking::Moved;
 use super::{Renaming, Selection, Workspace, is_within};
 use crate::actions::{
     CancelFolderName, MoveNote, NewFolder, NewFolderIn, NewNote, NewNoteIn, RenameFolder,
@@ -23,7 +24,7 @@ impl Workspace {
     /// Runs `job` off the main thread and hands what it made to `done`. A failure is
     /// shown above the note. `holds_note` says that the job was given the open note's
     /// lock, and so the note was marked busy for it.
-    fn run<T: Send + 'static>(
+    pub(super) fn run<T: Send + 'static>(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -205,17 +206,20 @@ impl Workspace {
                 // The open note moves under its own lock, so a save goes to the new place.
                 doc.busy = true;
                 let disk = doc.disk.clone();
+                let from = note.clone();
                 self.run(
                     window,
                     cx,
                     true,
                     move || document::move_to(&root, &disk, &folder),
-                    |this, moved, window, cx| {
+                    move |this, moved, window, cx| {
                         if let Some(doc) = this.doc.as_mut() {
                             doc.busy = false;
                         }
                         if let Some(moved) = moved {
-                            this.moved_to(moved, cx);
+                            this.moved_to(moved.clone(), cx);
+                            // Links written with the note's folder follow it.
+                            this.relink(Moved::Note { from, to: moved }, window, cx);
                         }
                         this.after_job(window, cx);
                     },
@@ -238,12 +242,17 @@ impl Workspace {
                     .detach();
                     return;
                 }
+                let from = note.clone();
                 self.run(
                     window,
                     cx,
                     false,
                     move || vault::move_note(&root, &note, &folder),
-                    |_, _, _, _| {},
+                    move |this, moved, window, cx| {
+                        if let Some(moved) = moved {
+                            this.relink(Moved::Note { from, to: moved }, window, cx);
+                        }
+                    },
                 );
             }
         }
@@ -385,6 +394,12 @@ impl Workspace {
                 }
                 if let Some(renamed) = renamed {
                     this.folder_moved(&folder, &renamed, cx);
+                    // Links written with the folder's name follow it.
+                    let moved = Moved::Folder {
+                        from: folder,
+                        to: renamed,
+                    };
+                    this.relink(moved, window, cx);
                 }
                 this.after_job(window, cx);
             },
@@ -407,6 +422,7 @@ impl Workspace {
         if let Some(open) = self.doc.as_ref().and_then(|doc| moved(&doc.rel)) {
             self.moved_to(open, cx);
         } else if let Some(open) = self.open.as_deref().and_then(moved) {
+            self.linked.set_note(Some(open.clone()));
             self.open = Some(open);
         }
         cx.notify();

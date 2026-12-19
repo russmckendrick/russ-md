@@ -41,8 +41,9 @@ use russmd_core::dates::Clock;
 use russmd_core::settings::{self, Settings};
 
 use crate::actions::{
-    CloseWindow, NewFolder, NewNote, NextDay, OpenSettings, PreviousDay, Quit, ShowMainWindow,
-    ShowToday, ToggleCapture, ToggleEditRead, TrashOpenNote,
+    CloseWindow, FindInNote, FindNext, FindPrevious, FollowLink, NewFolder, NewNote, NextDay,
+    OpenPalette, OpenSettings, PreviousDay, Quit, SearchNotes, ShowMainWindow, ShowToday,
+    ToggleCapture, ToggleEditRead, TrashOpenNote,
 };
 use crate::session::{Session, ThemeOverride};
 
@@ -236,6 +237,12 @@ fn menu_bar() -> Vec<Menu> {
                 MenuItem::os_action("Copy", Copy, OsAction::Copy),
                 MenuItem::os_action("Paste", Paste, OsAction::Paste),
                 MenuItem::os_action("Select All", SelectAll, OsAction::SelectAll),
+                MenuItem::separator(),
+                MenuItem::action("Find in Note", FindInNote),
+                MenuItem::action("Find Next", FindNext),
+                MenuItem::action("Find Previous", FindPrevious),
+                MenuItem::separator(),
+                MenuItem::action("Search All Notes", SearchNotes),
             ],
             disabled: false,
         },
@@ -250,6 +257,9 @@ fn menu_bar() -> Vec<Menu> {
         Menu {
             name: "Go".into(),
             items: vec![
+                MenuItem::action("Go to Note or Command…", OpenPalette),
+                MenuItem::action("Follow Link", FollowLink),
+                MenuItem::separator(),
                 MenuItem::action("Today", ShowToday),
                 MenuItem::separator(),
                 MenuItem::action("Previous Day", PreviousDay),

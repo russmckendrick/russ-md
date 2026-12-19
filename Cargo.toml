@@ -34,6 +34,10 @@ markdown = "=1.0.0"
 # is renamed: it gives the byte range of every link and keeps out of code and front matter.
 # MIT. Already locked at this version through merman, with the same features off.
 pulldown-cmark = { version = "=0.13.6", default-features = false }
+# The types GPUI Kit's editor speaks to whatever offers it completions and somewhere to go
+# from a word: the list of notes after `[[`, and following a wiki link with a ⌘-click.
+# MIT. Already locked at this version by GPUI Kit, which re-exports only one of its types.
+lsp-types = "=0.97.0"
 # Mermaid diagrams, drawn in process. Default features plus `parity-svg` (plan, decision 20).
 # The ELK layout features bring in EPL-2.0 code and stay off.
 merman = { version = "=0.13.0", features = ["parity-svg"] }

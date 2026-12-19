@@ -48,6 +48,10 @@ pub struct Palette {
     pub pressed: Hsla,
     pub focus_ring: Hsla,
     pub text_selection: Hsla,
+    /// A place find-in-note found: a wash of the accent, at 12%.
+    pub accent_wash: Hsla,
+    /// The place find-in-note is on: the accent at 35%.
+    pub current_match: Hsla,
     pub selected_note: Hsla,
     pub selected_note_edge: Option<Hsla>,
     /// Behind code, in the edit view and the read view.
@@ -67,6 +71,7 @@ pub struct Palette {
     sheet_shadow_near: Hsla,
     sheet_shadow_far: Hsla,
     control_shadow: Hsla,
+    panel_shadow: Hsla,
 }
 
 impl Global for Palette {}
@@ -113,6 +118,8 @@ impl Palette {
             pressed: translucent(derived.pressed),
             focus_ring: translucent(derived.focus_ring),
             text_selection: translucent(derived.text_selection),
+            accent_wash: translucent(derived.accent_wash),
+            current_match: translucent(derived.link_underline),
             selected_note: translucent(derived.selected_note),
             selected_note_edge: derived.selected_note_edge.map(translucent),
             code_background: solid(derived.code_background),
@@ -131,6 +138,7 @@ impl Palette {
             sheet_shadow_near: translucent(derived.sheet_shadow_near),
             sheet_shadow_far: translucent(derived.sheet_shadow_far),
             control_shadow: translucent(derived.control_shadow),
+            panel_shadow: translucent(derived.panel_shadow),
         }
     }
 
@@ -169,6 +177,27 @@ impl Palette {
                 color: self.sheet_shadow_far,
                 offset: point(px(0.), px(8.)),
                 blur_radius: px(26.),
+                spread_radius: px(0.),
+                inset: false,
+            },
+        ]
+    }
+
+    /// The edge and shadow of a panel that floats over the window, as the design gives
+    /// the capture panel (section 7.8): a hairline, and `0 26 76` at 34% black.
+    pub fn panel_shadow(&self) -> Vec<BoxShadow> {
+        vec![
+            BoxShadow {
+                color: self.hairline,
+                offset: point(px(0.), px(0.)),
+                blur_radius: px(0.),
+                spread_radius: px(0.5),
+                inset: false,
+            },
+            BoxShadow {
+                color: self.panel_shadow,
+                offset: point(px(0.), px(26.)),
+                blur_radius: px(76.),
                 spread_radius: px(0.),
                 inset: false,
             },
@@ -263,6 +292,11 @@ pub fn apply(theme: &ThemeTokens, glass: f32, reduce_transparency: bool, cx: &mu
         kit.colors.primary_foreground = palette.bg;
         kit.colors.popover = palette.bg;
         kit.colors.popover_foreground = palette.fg;
+        // What GPUI Kit calls the accent is its highlighted row, in the palette and in
+        // the list of notes offered after `[[`. Here that is the selection tint; the
+        // theme's accent is kept for the places the design lists (section 5.5).
+        kit.colors.accent = palette.selection;
+        kit.colors.accent_foreground = palette.fg;
         // The Settings window is built from GPUI Kit's sidebar, group boxes and switch.
         kit.colors.sidebar = palette.bg;
         kit.colors.sidebar_foreground = palette.fg;

@@ -31,6 +31,7 @@ gpui-kit = { workspace = true, features = [
     "tree-sitter-yaml",
 ] }
 serde_json.workspace = true
+lsp-types.workspace = true
 async-channel.workspace = true
 objc2-app-kit.workspace = true
 objc2-foundation.workspace = true

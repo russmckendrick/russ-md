@@ -24,6 +24,7 @@ use russmd_core::{Error, library, markdown, note, spelling, text};
 
 use russmd_core::theme::Status;
 
+use super::linking::Moved;
 use super::{Mode, SheetState, Workspace};
 use crate::actions::{DismissCallout, IgnoreSpelling, SetNoteMode, ToggleEditRead};
 use crate::callout::{self, Callout, Offer};
@@ -156,6 +157,10 @@ impl Workspace {
                         }
                         // A capture made while the note was being read is typed in now.
                         this.place_waiting(true, window, cx);
+                        // So are the links a rename changed while it was being read,
+                        // and then the place that was asked for is gone to.
+                        this.relink_loaded(window, cx);
+                        this.take_jump(window, cx);
                     }
                     Err(error) => {
                         this.focus_on_load = false;
@@ -196,6 +201,7 @@ impl Workspace {
     /// text, and when the theme or the mode changes.
     pub(super) fn restyle(&mut self, cx: &mut Context<Self>) {
         let text = self.editor.read(cx).value();
+        let changed = text != self.text;
         let scan = markdown::scan(&text);
         // The styles are kept in read mode too: the editor stays on show for the moment it
         // takes to make the rendered view, and comes back as it was.
@@ -217,8 +223,16 @@ impl Workspace {
         };
         self.text = text;
         self.scan = Rc::new(scan);
+        self.linked.set_scan(self.scan.clone());
         self.check_spelling(cx);
         self.refresh_read(cx);
+        if changed {
+            // What was found in the text may not be where it was.
+            self.marks_are_stale(cx);
+        } else {
+            // The theme or the view changed: the marks are drawn in the new one.
+            self.draw_marks(cx);
+        }
         cx.notify();
     }
 
@@ -485,7 +499,15 @@ impl Workspace {
                 doc.title = Some(title);
                 doc.retitled = note::title(&this.text) != doc.title;
                 match renamed {
-                    Ok(Some(renamed)) => this.moved_to(renamed, cx),
+                    Ok(Some(renamed)) => {
+                        this.moved_to(renamed.clone(), cx);
+                        // Links to the old name now name the new one.
+                        let moved = Moved::Note {
+                            from: rel.clone(),
+                            to: renamed,
+                        };
+                        this.relink(moved, window, cx);
+                    }
                     Ok(None) => {}
                     Err(error) => {
                         if let Some(doc) = this.doc.as_mut() {
@@ -518,6 +540,7 @@ impl Workspace {
                 offer.note = rel.clone();
             }
         }
+        self.linked.set_note(Some(rel.clone()));
         self.open = Some(rel);
         cx.notify();
     }
@@ -703,24 +726,37 @@ impl Workspace {
     /// window closing, which have nowhere to show a callout.
     pub(super) fn put_away(&mut self, cx: &mut App) -> Option<Task<()>> {
         let job = self.put_away_job(cx)?;
+        let library = self.library.clone();
+        let index = self.indexed.then(|| self.index.clone());
         Some(cx.background_spawn(async move {
-            job.await;
+            // If the note was renamed on its way out, the links to it are changed
+            // here: there is no window left to do it from.
+            if let Some((rel, done)) = job.await
+                && let Some(renamed) = done.renamed
+            {
+                super::linking::relink_at_exit(&library, index.as_deref(), &rel, &renamed);
+            }
         }))
     }
 
     /// Puts the open note away as the workspace moves to another, and says so above the
     /// next note if the file had changed on disk and a copy was kept.
-    pub(super) fn put_away_quietly(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn put_away_quietly(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(job) = self.put_away_job(cx) else {
             return;
         };
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             let Some((rel, done)) = job.await else {
                 return;
             };
-            let _ = this.update(cx, |this, cx| {
+            let _ = this.update_in(cx, |this, window, cx| {
                 if let Some(renamed) = done.renamed {
                     Spelling::renamed(&rel, &renamed, cx);
+                    let moved = Moved::Note {
+                        from: rel.clone(),
+                        to: renamed,
+                    };
+                    this.relink(moved, window, cx);
                 }
                 if let Some(copy) = done.conflict_copy {
                     let name = rel

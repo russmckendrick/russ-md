@@ -6,8 +6,10 @@
 //!
 //! - [`prepare`] builds the text the read view is given. It is the note, with the text of
 //!   each done task wrapped in `~~` so that it is drawn struck through (the design
-//!   document, section 6.2), and a marker after the last line that the view turns into the
-//!   space below the note. The note itself is never changed by this.
+//!   document, section 6.2), each wiki link written as an ordinary link with an address
+//!   of its own ([`WIKI_SCHEME`]) so that the view draws it as a link and reports a click
+//!   on it, and a marker after the last line that the view turns into the space below the
+//!   note. The note itself is never changed by this.
 //! - [`ReadSource::to_note`] maps a place in that text back to the note, which is how a
 //!   click on a checkbox finds the character to change.
 //! - [`flip_task`] says which single character a checkbox click changes.
@@ -20,6 +22,8 @@ use std::path::{Component, Path, PathBuf};
 use markdown::ParseOptions;
 use markdown::mdast::Node;
 
+use crate::links::{self, Parts};
+
 /// The language of the fenced block [`prepare`] puts after the note. The read view draws
 /// it as empty space; it is never written to a file.
 pub const END_OF_NOTE: &str = "russmd-end-of-note";
@@ -28,6 +32,10 @@ pub const END_OF_NOTE: &str = "russmd-end-of-note";
 pub const MERMAID: &str = "mermaid";
 
 const STRIKE: &str = "~~";
+
+/// The scheme of the address a wiki link is given in the read view's text. What follows
+/// it is the link's target and heading, percent-encoded. It is never written to a file.
+pub const WIKI_SCHEME: &str = "russmd-wikilink";
 
 /// The parser options GPUI Kit's `TextView` uses when front matter is switched on.
 fn options() -> ParseOptions {
@@ -50,8 +58,10 @@ fn parse(text: &str) -> Option<Node> {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ReadSource {
     text: String,
-    /// Where characters were added, as places in `text`, in order, with their lengths.
-    added: Vec<(usize, usize)>,
+    /// Where the text differs from the note, in order: a place in `text`, how long the
+    /// piece there is, and how long the piece of the note it stands for is. Added marks
+    /// stand for nothing; a wiki link's link stands for the wiki link as written.
+    changed: Vec<(usize, usize, usize)>,
     /// The length of the note this was made from.
     note_len: usize,
     /// The source of each Mermaid block in the note, in order.
@@ -69,16 +79,60 @@ impl ReadSource {
         &self.diagrams
     }
 
-    /// The place in the note that `offset` in [`text`](Self::text) stands for.
+    /// The place in the note that `offset` in [`text`](Self::text) stands for. A place
+    /// inside a piece the note does not hold as written is the start of what it stands for.
     pub fn to_note(&self, offset: usize) -> usize {
-        let mut shift = 0;
-        for &(at, len) in &self.added {
+        // How much longer the text is than the note, up to the piece in hand.
+        let mut longer = 0isize;
+        for &(at, len, stands_for) in &self.changed {
             if at >= offset {
                 break;
             }
-            shift += len.min(offset - at);
+            if offset < at + len {
+                return (at as isize - longer).max(0) as usize;
+            }
+            longer += len as isize - stands_for as isize;
         }
-        (offset - shift).min(self.note_len)
+        ((offset as isize - longer).max(0) as usize).min(self.note_len)
+    }
+
+    /// The place in [`text`](Self::text) that stands for `offset` in the note. A place
+    /// inside a wiki link is the start of the link that stands for it.
+    pub fn from_note(&self, offset: usize) -> usize {
+        let offset = offset.min(self.note_len);
+        let mut longer = 0isize;
+        for &(at, len, stands_for) in &self.changed {
+            // Where this piece begins in the note.
+            let begins = (at as isize - longer).max(0) as usize;
+            if begins > offset || (begins == offset && stands_for > 0) {
+                break;
+            }
+            if offset < begins + stands_for {
+                return at;
+            }
+            longer += len as isize - stands_for as isize;
+        }
+        (offset as isize + longer).max(0) as usize
+    }
+
+    /// The range in [`text`](Self::text) that stands for `range` in the note. A range
+    /// that begins or ends inside a wiki link takes in the whole link that stands for
+    /// it, so a word found in a link's target marks the link in the view.
+    pub fn range_from_note(&self, range: Range<usize>) -> Range<usize> {
+        let start = self.from_note(range.start);
+        let end = range.end.min(self.note_len);
+        let mut longer = 0isize;
+        for &(at, len, stands_for) in &self.changed {
+            let begins = (at as isize - longer).max(0) as usize;
+            if begins >= end {
+                break;
+            }
+            if end < begins + stands_for {
+                return start..at + len;
+            }
+            longer += len as isize - stands_for as isize;
+        }
+        start..self.from_note(range.end).max(start)
     }
 
     /// The range in the note that `range` in [`text`](Self::text) stands for.
@@ -95,7 +149,7 @@ pub fn prepare(note: &str) -> ReadSource {
     let Some(root) = parse(&candidate) else {
         return ReadSource {
             text: note.to_owned(),
-            added: Vec::new(),
+            changed: Vec::new(),
             note_len: note.len(),
             diagrams: Vec::new(),
         };
@@ -113,22 +167,39 @@ pub fn prepare(note: &str) -> ReadSource {
 
     let mut found = Found::default();
     collect(&root, note, &mut found);
-    found.done.sort_by_key(|range| range.start);
 
-    let mut text = String::with_capacity(candidate.len() + found.done.len() * 4);
-    let mut added = Vec::with_capacity(found.done.len() * 2);
-    let mut copied = 0;
+    // What is put into the note's text, as ranges of the note and what stands there: the
+    // marks either side of a done task, which replace nothing, and each wiki link.
+    let mut pieces: Vec<(Range<usize>, String)> = Vec::new();
     for range in &found.done {
-        // Paragraphs do not overlap, but nothing here depends on the parser keeping to that.
+        pieces.push((range.start..range.start, STRIKE.to_owned()));
+        pieces.push((range.end..range.end, STRIKE.to_owned()));
+    }
+    for link in links::find(note) {
+        // Not where this parser, which is the view's, has code, a link or anything else
+        // that is not running text. The two parsers agree almost everywhere; where they
+        // do not, the link is left as written.
+        let in_text = !found
+            .opaque
+            .iter()
+            .any(|opaque| opaque.start < link.range.end && link.range.start < opaque.end);
+        if in_text && let Some(written) = wiki_link(&link.parts(note)) {
+            pieces.push((link.range.clone(), written));
+        }
+    }
+    pieces.sort_by_key(|(range, _)| (range.start, range.end));
+
+    let mut text = String::with_capacity(candidate.len() + pieces.len() * 16);
+    let mut changed = Vec::with_capacity(pieces.len());
+    let mut copied = 0;
+    for (range, with) in &pieces {
+        // Nothing overlaps, but nothing here depends on the parsers keeping to that.
         if range.start < copied {
             continue;
         }
         text.push_str(&note[copied..range.start]);
-        added.push((text.len(), STRIKE.len()));
-        text.push_str(STRIKE);
-        text.push_str(&note[range.clone()]);
-        added.push((text.len(), STRIKE.len()));
-        text.push_str(STRIKE);
+        changed.push((text.len(), with.len(), range.len()));
+        text.push_str(with);
         copied = range.end;
     }
     text.push_str(&note[copied..]);
@@ -137,10 +208,70 @@ pub fn prepare(note: &str) -> ReadSource {
     }
     ReadSource {
         text,
-        added,
+        changed,
         note_len: note.len(),
         diagrams: found.diagrams,
     }
+}
+
+/// A wiki link as the read view is given it: `[shown text](<russmd-wikilink:target>)`.
+/// `None` for a link to nothing.
+fn wiki_link(parts: &Parts<'_>) -> Option<String> {
+    if parts.target.is_empty() && parts.heading.is_none() {
+        return None;
+    }
+    let mut shown = String::new();
+    for character in parts.shown().chars() {
+        // Everything markdown could read as a mark is escaped, so the text is shown as
+        // it was typed.
+        if character.is_ascii_punctuation() {
+            shown.push('\\');
+        }
+        shown.push(character);
+    }
+    Some(format!(
+        "[{shown}]({})",
+        wiki_address(parts.target, parts.heading)
+    ))
+}
+
+/// The address a wiki link to `target`, and to a heading in it if one is given, is
+/// carried in. [`wiki_target`] reads it back.
+pub fn wiki_address(target: &str, heading: Option<&str>) -> String {
+    let mut address = String::from(target);
+    if let Some(heading) = heading {
+        address.push('#');
+        address.push_str(heading);
+    }
+    format!("{WIKI_SCHEME}:{}", percent_encode(&address))
+}
+
+/// The target and heading of a wiki link, from the address [`prepare`] gave it in the
+/// read view's text. `None` for any other address.
+pub fn wiki_target(address: &str) -> Option<(String, Option<String>)> {
+    let (scheme, rest) = address.trim().split_once(':')?;
+    if !scheme.eq_ignore_ascii_case(WIKI_SCHEME) {
+        return None;
+    }
+    let decoded = percent_decode(rest);
+    Some(match decoded.split_once('#') {
+        Some((target, heading)) => (target.to_owned(), Some(heading.to_owned())),
+        None => (decoded, None),
+    })
+}
+
+/// Everything but letters and digits as `%XX`, so that nothing in a link's target can
+/// end the address it is carried in.
+fn percent_encode(text: &str) -> String {
+    let mut encoded = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() {
+            encoded.push(byte as char);
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    encoded
 }
 
 #[derive(Default)]
@@ -148,6 +279,9 @@ struct Found {
     /// The text of each done task, as a range in the note.
     done: Vec<Range<usize>>,
     diagrams: Vec<String>,
+    /// What is not running text, as ranges in the note: code, links, images, HTML, maths
+    /// and the front matter.
+    opaque: Vec<Range<usize>>,
 }
 
 fn collect(node: &Node, note: &str, found: &mut Found) {
@@ -164,6 +298,27 @@ fn collect(node: &Node, note: &str, found: &mut Found) {
             found.diagrams.push(code.value.clone());
         }
         _ => {}
+    }
+    if matches!(
+        node,
+        Node::Code(_)
+            | Node::InlineCode(_)
+            | Node::Html(_)
+            | Node::Yaml(_)
+            | Node::Toml(_)
+            | Node::Math(_)
+            | Node::InlineMath(_)
+            | Node::Link(_)
+            | Node::LinkReference(_)
+            | Node::Image(_)
+            | Node::ImageReference(_)
+            | Node::Definition(_)
+            | Node::FootnoteReference(_)
+    ) && let Some(position) = node.position()
+    {
+        found
+            .opaque
+            .push(position.start.offset..position.end.offset);
     }
     if let Some(children) = node.children() {
         for child in children {
@@ -227,6 +382,12 @@ pub enum LinkTarget {
     Web(String),
     /// A file in the notes folder that looks like a note, as a path relative to the folder.
     Note(PathBuf),
+    /// A wiki link, as [`prepare`] wrote it for the view: the note is found by name
+    /// (`links::Names::resolve`), not by path.
+    Wiki {
+        target: String,
+        heading: Option<String>,
+    },
     /// A heading in the same note.
     Anchor,
     /// Anything else: another scheme, or a path outside the notes folder.
@@ -239,6 +400,9 @@ pub fn link_target(note: &Path, address: &str) -> LinkTarget {
     let address = address.trim();
     if address.starts_with('#') {
         return LinkTarget::Anchor;
+    }
+    if let Some((target, heading)) = wiki_target(address) {
+        return LinkTarget::Wiki { target, heading };
     }
     match scheme(address) {
         Some("http" | "https" | "mailto") => return LinkTarget::Web(address.to_owned()),
@@ -561,6 +725,161 @@ mod tests {
             changed,
             "---\ntitle: T\n---\n- [x] One\n- [x] Two\n- [x] Three\n"
         );
+    }
+
+    fn links_in(text: &str) -> Vec<(String, String)> {
+        fn walk(node: &Node, found: &mut Vec<(String, String)>) {
+            if let Node::Link(link) = node {
+                let shown: String = link
+                    .children
+                    .iter()
+                    .filter_map(|child| match child {
+                        Node::Text(text) => Some(text.value.as_str()),
+                        _ => None,
+                    })
+                    .collect();
+                found.push((shown, link.url.clone()));
+            }
+            for child in node.children().into_iter().flatten() {
+                walk(child, found);
+            }
+        }
+        let mut found = Vec::new();
+        if let Some(root) = parse(text) {
+            walk(&root, &mut found);
+        }
+        found
+    }
+
+    #[test]
+    fn a_wiki_link_is_given_to_the_view_as_a_link() {
+        let source = prepare("See [[Project kickoff]].\n");
+        assert_eq!(
+            source.text(),
+            format!(
+                "See [Project kickoff]({WIKI_SCHEME}:Project%20kickoff).\n{}",
+                end()
+            )
+        );
+        // The view's parser reads it as a link showing the target.
+        assert_eq!(
+            links_in(source.text()),
+            [(
+                "Project kickoff".to_owned(),
+                format!("{WIKI_SCHEME}:Project%20kickoff")
+            )]
+        );
+    }
+
+    #[test]
+    fn a_wiki_link_shows_its_label_and_carries_its_heading() {
+        let source = prepare("[[Kickoff#Agenda|the *agenda*]] and [[Budget: 2027 (v2)#Totals]]\n");
+        let links = links_in(source.text());
+        assert_eq!(links[0].0, "the *agenda*");
+        assert_eq!(
+            wiki_target(&links[0].1),
+            Some(("Kickoff".to_owned(), Some("Agenda".to_owned())))
+        );
+        assert_eq!(links[1].0, "Budget: 2027 (v2) › Totals");
+        assert_eq!(
+            wiki_target(&links[1].1),
+            Some(("Budget: 2027 (v2)".to_owned(), Some("Totals".to_owned())))
+        );
+        assert_eq!(
+            link_target(Path::new("Inbox/A.md"), &links[0].1),
+            LinkTarget::Wiki {
+                target: "Kickoff".to_owned(),
+                heading: Some("Agenda".to_owned())
+            }
+        );
+        assert_eq!(wiki_target("https://example.com"), None);
+        assert_eq!(wiki_target("Project kickoff.md"), None);
+    }
+
+    #[test]
+    fn a_wiki_link_in_code_or_front_matter_is_left_as_written() {
+        let note = "---\nlink: [[Front]]\n---\n\n`[[inline]]`\n\n```\n[[fenced]]\n```\n";
+        assert_eq!(prepare(note).text(), format!("{note}{}", end()));
+        assert!(links_in(prepare(note).text()).is_empty());
+    }
+
+    #[test]
+    fn a_wiki_link_in_a_done_task_is_struck_and_still_a_link() {
+        let source = prepare("- [x] Read [[Kickoff]]\n- [ ] Next\n");
+        assert_eq!(
+            source.text(),
+            format!(
+                "- [x] ~~Read [Kickoff]({WIKI_SCHEME}:Kickoff)~~\n- [ ] Next\n{}",
+                end()
+            )
+        );
+        assert_eq!(links_in(source.text()).len(), 1);
+    }
+
+    #[test]
+    fn a_box_after_a_wiki_link_still_maps_back_to_the_note() {
+        let note = "See [[Project kickoff|the kickoff]] first.\n\n- [x] Done [[A]]\n- [ ] Open\n";
+        let source = prepare(note);
+        let text = source.text();
+        for mark in ["[x]", "[ ]"] {
+            let at = text.find(mark).unwrap_or(usize::MAX);
+            let range = source.range_to_note(at..at + 3);
+            assert_eq!(&note[range], mark);
+        }
+        // A place inside a link is the start of the wiki link it stands for, and the
+        // places after it line up again.
+        let inside = text.find("the kickoff").map(|at| source.to_note(at));
+        assert!(inside.is_some());
+        assert_eq!(inside, note.find("[[Project"));
+        let after = text.find(" first.").map(|at| source.to_note(at));
+        assert!(after.is_some());
+        assert_eq!(after, note.find(" first."));
+    }
+
+    #[test]
+    fn a_place_in_the_note_is_found_in_the_view_s_text() {
+        let note =
+            "See [[Project kickoff|the kickoff]] first.\n\n- [x] Done [[A]] now\n- [ ] Open\n";
+        let source = prepare(note);
+        let text = source.text();
+        for word in ["See", " first.", "Done", "now", "Open", "- [ ]"] {
+            let in_note = note.find(word).unwrap_or(usize::MAX);
+            let in_text = source.from_note(in_note);
+            assert!(
+                text[in_text..].starts_with(word),
+                "{word}: {:?}",
+                &text[in_text..]
+            );
+            // And back again.
+            assert_eq!(source.to_note(in_text), in_note, "{word}");
+        }
+        // Inside a wiki link is the start of the link that stands for it.
+        let inside = note.find("kickoff|").unwrap_or(usize::MAX);
+        assert!(text[source.from_note(inside)..].starts_with("[the kickoff]("));
+        assert_eq!(source.from_note(usize::MAX), text.len() - end().len());
+    }
+
+    #[test]
+    fn a_range_inside_a_wiki_link_is_the_whole_link_in_the_view() {
+        let note = "See [[Project kickoff|the kickoff]] first, then [[A]].\n";
+        let source = prepare(note);
+        let text = source.text();
+        let of = |word: &str| {
+            let at = note.find(word).unwrap_or(usize::MAX);
+            &text[source.range_from_note(at..at + word.len())]
+        };
+        // Outside a link a word is itself.
+        assert_eq!(of("first"), "first");
+        assert_eq!(of("See"), "See");
+        // Inside one it is the link, whichever part of it the word is in.
+        let link = "[the kickoff](russmd-wikilink:Project%20kickoff)";
+        assert_eq!(of("Project"), link);
+        assert_eq!(of("the kick"), link);
+        assert_eq!(of("[[Project kickoff|the kickoff]]"), link);
+        // Across a link's edge it runs from the link's start, or to its end.
+        assert_eq!(of("See [[Proj"), format!("See {link}"));
+        assert_eq!(of("kickoff]] first"), format!("{link} first"));
+        assert!(of("[[A]]").starts_with("[A]("));
     }
 
     #[test]

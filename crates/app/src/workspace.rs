@@ -6,13 +6,19 @@
 //! drawing; `editing` holds the open note (styling, saving, conflicts, spelling) and
 //! `organise` holds what is done to notes and folders (new, move, rename, Trash).
 //! Milestone 4 added `daily`: today's note, the days either side of it, the week strip's
-//! days and arrows, and a capture arriving for today's note. The search field is drawn
-//! but does nothing yet.
+//! days and arrows, and a capture arriving for today's note. Milestone 5 added finding:
+//! `palette` (`⌘K`), `search` (the text of every note, in the list), `finding` (the find
+//! bar and going to a place in a note) and `linking` (wiki links, and the index of the
+//! notes' text that all of these read).
 
 mod daily;
 mod editing;
+mod finding;
+mod linking;
 mod organise;
+mod palette;
 mod reading;
+mod search;
 
 use std::collections::HashSet;
 use std::ops::Range;
@@ -26,18 +32,23 @@ use gpui_kit::{
     FontWeight, Global, Hsla, InteractiveElement, IntoElement, KeyContext, ListAlignment,
     ListState, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Render, Role,
     SharedString, StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window,
-    base::text::{MarkdownExtensions, TextViewState},
-    component::input::{Editor, EditorState, Escape, Input, InputState, TextDecorationCollection},
+    base::text::{MarkdownExtensions, RenderedText, TextViewState},
+    component::input::{
+        Editor, EditorState, Escape, Input, InputState, RangeDecorationCollection, Replace, Search,
+        TextDecorationCollection,
+    },
     div, list, px, relative, svg,
 };
 use russmd_core::dates::{self, Date};
+use russmd_core::index::Index;
 use russmd_core::library::{self, Folder, INBOX_FOLDER, Library, Scope};
+use russmd_core::links::Renames;
 use russmd_core::markdown::Scan;
 use russmd_core::watch::{self, FolderWatcher};
 
 use crate::actions::{
-    CancelFolderName, MoveNote, NewNote, OpenNote, SetNoteMode, ShowAllNotes, ShowFolder,
-    ShowInbox, ShowToday, ToggleFolder,
+    CancelFolderName, FindInNote, MoveNote, NewNote, OpenNote, SearchNotes, SetNoteMode,
+    ShowAllNotes, ShowFolder, ShowInbox, ShowToday, ToggleFolder,
 };
 use crate::assets::Icon;
 use crate::callout::Callout;
@@ -53,7 +64,9 @@ pub const KEY_CONTEXT: &str = "Workspace";
 /// Added to the window's key context while the sheet shows a day that has no note, where
 /// `↩` starts one.
 pub const EMPTY_DAY_CONTEXT: &str = "DayWithoutNote";
+pub use finding::FIND_FIELD_KEYS;
 pub use reading::DIAGRAM_CONTEXT;
+pub use search::SEARCH_FIELD_KEYS;
 
 /// The workspace of the main window, for what reaches it from outside the window: the
 /// system-wide shortcuts and the capture panel.
@@ -239,6 +252,35 @@ pub struct Workspace {
     /// The number the last callout was given.
     last_callout: u64,
     renaming: Option<Renaming>,
+    /// The text of every note, for the search, the links and the notes offered after
+    /// `[[`. Read off the main thread after each reading of the folder; empty until the
+    /// first has finished, which `indexed` says.
+    index: Arc<Index>,
+    indexed: bool,
+    /// What the editor's helpers for wiki links answer from.
+    linked: Rc<linking::Linked>,
+    /// Renames whose links are still to be changed in the note in front, which is
+    /// being read from the disk.
+    relinks: Vec<Renames>,
+    /// The palette, while it is open.
+    palette: Option<palette::JumpPalette>,
+    palette_showing: u64,
+    /// The search of every note's text, while it is on.
+    search: Option<search::NoteSearch>,
+    /// The find bar, while it is on the sheet.
+    find: Option<finding::Find>,
+    /// The places marked in the edit view: what the find bar found, or where a search
+    /// result led.
+    marks: RangeDecorationCollection,
+    /// Where to go in a note once it is on the sheet.
+    jump: Option<(PathBuf, finding::Jump)>,
+    /// The match a search result led to, marked until the text changes.
+    landed: Option<Range<usize>>,
+    /// A place the read view is still to scroll to.
+    reveal: Option<Range<usize>>,
+    /// Counts the changes to what is marked, and what the read view last drew.
+    marks_version: u64,
+    read_marks: Option<(RenderedText, u64)>,
     _watcher: Option<FolderWatcher>,
     _subscriptions: Vec<Subscription>,
 }
@@ -252,15 +294,29 @@ impl Workspace {
                 .auto_close(false)
                 .indent_guides(false)
                 .soft_wrap(true)
+                // GPUI Kit's own search panel is for the edit view alone and is not in
+                // the theme's colours. The find bar (`finding`) takes its place, and
+                // with this off the editor passes ⌘F up to it.
+                .searchable(false)
         });
-        let (underlines, styles, code_rows) = editor.update(cx, |editor, cx| {
+        let linked = Rc::new(linking::Linked::default());
+        let (underlines, styles, code_rows, marks) = editor.update(cx, |editor, cx| {
             // Where two collections set the same property the first wins, and no style
             // here sets an underline, so the order only matters if one ever does.
             let underlines = editor.create_decorations_collection(Vec::new(), cx);
             let styles = editor.create_decorations_collection(Vec::new(), cx);
             let code_rows = Rc::new(editing::CodeRows::default());
             editor.create_line_decorations_collection(code_rows.clone(), cx);
-            (underlines, styles, code_rows)
+            let marks = editor.create_range_decorations_collection(Vec::new(), cx);
+            // Wiki links: notes are offered after `[[`, and a link is followed with a
+            // ⌘-click. The list's own colour for what was typed is not one of the
+            // theme's, so nothing in a row is coloured.
+            let lsp = editor.lsp_mut();
+            lsp.completion_provider = Some(Rc::new(linking::Completions(linked.clone())));
+            lsp.definition_provider = Some(Rc::new(linking::Definitions(linked.clone())));
+            lsp.show_document = Some(Rc::new(linking::show_document));
+            lsp.set_completion_highlighter(Rc::new(|_, _| Vec::new()));
+            (underlines, styles, code_rows, marks)
         });
         let reader = cx.new(|cx| TextViewState::markdown("", cx));
         let read_extensions = reader::extensions(&Diagrams::painter(cx));
@@ -269,6 +325,9 @@ impl Workspace {
         let subscriptions = vec![
             cx.subscribe_in(&editor, window, Self::on_editor_event),
             cx.observe_in(&editor, window, Self::on_editor_moved),
+            // The read view parses its text a moment after it is given it; what is
+            // marked in it is drawn when it has.
+            cx.observe(&reader, |this, _, cx| this.draw_read_marks(cx)),
             // The Mac may have slept through midnight with the window in the background.
             cx.observe_window_activation(window, |this, _, cx| {
                 this.date_now(cx);
@@ -338,6 +397,20 @@ impl Workspace {
             last_callout: 0,
             hotkeys_told: Vec::new(),
             renaming: None,
+            index: Arc::new(Index::default()),
+            indexed: false,
+            linked,
+            relinks: Vec::new(),
+            palette: None,
+            palette_showing: 0,
+            search: None,
+            find: None,
+            marks,
+            jump: None,
+            landed: None,
+            reveal: None,
+            marks_version: 0,
+            read_marks: None,
             _watcher: None,
             _subscriptions: subscriptions,
         };
@@ -381,15 +454,35 @@ impl Workspace {
                     .background_spawn(async move { library::scan(&scan_root) })
                     .await;
                 let shown = this.update_in(cx, |this, window, cx| match scanned {
-                    Ok(library) => this.set_library(library, window, cx),
+                    Ok(library) => {
+                        this.set_library(library, window, cx);
+                        Some((this.library.clone(), this.index.clone()))
+                    }
                     Err(error) => {
                         eprintln!("russmd: {error}");
                         this.scanned = true;
                         this.sheet = SheetState::Problem(error.to_string().into());
                         cx.notify();
+                        None
                     }
                 });
-                if shown.is_err() || changes.recv().await.is_err() {
+                let Ok(read) = shown else {
+                    return;
+                };
+                // The text of the notes is read after the list is on show, and only
+                // for the notes that have changed, so a launch is not kept waiting.
+                if let Some((library, index)) = read {
+                    let index = cx
+                        .background_spawn(async move { index.updated(&library) })
+                        .await;
+                    let kept = this.update_in(cx, |this, window, cx| {
+                        this.set_index(index, window, cx);
+                    });
+                    if kept.is_err() {
+                        return;
+                    }
+                }
+                if changes.recv().await.is_err() {
                     return;
                 }
                 // Let the burst of events finish before reading again.
@@ -510,6 +603,7 @@ impl Workspace {
         {
             Some(note) => {
                 self.day = None;
+                self.linked.set_note(Some(note.rel.clone()));
                 self.open = Some(note.rel.clone());
                 self.load_open_note(window, cx);
             }
@@ -519,8 +613,9 @@ impl Workspace {
 
     /// Shows no note. What was open is saved first.
     fn close_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.put_away_quietly(cx);
+        self.leave_note(window, cx);
         self.open = None;
+        self.linked.set_note(None);
         self.sheet = self.empty_state();
         self.editor
             .update(cx, |editor, cx| editor.set_value("", window, cx));
@@ -550,12 +645,22 @@ impl Workspace {
             return;
         }
         self.day = None;
-        self.put_away_quietly(cx);
+        self.leave_note(window, cx);
+        self.linked.set_note(Some(note.clone()));
         self.open = Some(note);
         // A different note starts at its top, whatever the last one was scrolled to.
         self.sheet = SheetState::Loading;
         self.load_open_note(window, cx);
         cx.notify();
+    }
+
+    /// The sheet is about to show something else: what was on it is saved, and what
+    /// belonged to it goes.
+    fn leave_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.relink_unread(cx);
+        self.put_away_find(false, window, cx);
+        self.landed = None;
+        self.put_away_quietly(window, cx);
     }
 
     fn show_all(&mut self, _: &ShowAllNotes, window: &mut Window, cx: &mut Context<Self>) {
@@ -804,29 +909,19 @@ impl Workspace {
 
     // ----- Note list -------------------------------------------------------------------
 
-    fn render_list(&self, palette: &Palette, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn render_list(
+        &self,
+        palette: &Palette,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let header = div()
             .flex()
             .flex_none()
             .gap(px(8.))
             .px(px(4.))
             .pb(px(10.))
-            .child(
-                div()
-                    .flex_1()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .h(px(28.))
-                    .px(px(9.))
-                    .rounded(px(8.))
-                    .bg(palette.field)
-                    .text_color(palette.muted)
-                    .text_size(px(12.5))
-                    .child(icon(Icon::Search, 16., palette.muted))
-                    .child("Search")
-                    .child(div().ml_auto().text_size(px(11.)).child("⌘K")),
-            )
+            .child(self.render_search_field(palette, window, cx))
             .child({
                 let pressed = palette.pressed;
                 div()
@@ -845,7 +940,9 @@ impl Workspace {
                     .on_click(|_, window, cx| window.dispatch_action(NewNote.boxed_clone(), cx))
             });
 
-        let body = if self.visible.is_empty() {
+        let body = if let Some(found) = self.render_search_results(palette, cx) {
+            found
+        } else if self.visible.is_empty() {
             div()
                 .flex_1()
                 .flex()
@@ -1117,12 +1214,22 @@ impl Workspace {
             .text_color(palette.fg)
             .child(self.render_week_strip(palette))
             .children(self.render_callouts(palette))
-            .child(page)
+            .child(
+                // The find bar sits over the note, at its top right.
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .child(page)
+                    .children(self.render_find(palette, cx)),
+            )
     }
 }
 
 impl Render for Workspace {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Palette::global(cx).clone();
         let mut context = KeyContext::default();
         context.add(KEY_CONTEXT);
@@ -1166,6 +1273,28 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::start_day_note))
             .on_action(cx.listener(Self::previous_week))
             .on_action(cx.listener(Self::next_week))
+            .on_action(cx.listener(Self::open_palette))
+            .on_action(cx.listener(Self::close_palette))
+            .on_action(cx.listener(Self::search_notes))
+            .on_action(cx.listener(Self::close_search))
+            .on_action(cx.listener(Self::next_search_result))
+            .on_action(cx.listener(Self::previous_search_result))
+            .on_action(cx.listener(Self::open_search_result))
+            .on_action(cx.listener(Self::find_in_note))
+            .on_action(cx.listener(Self::find_next))
+            .on_action(cx.listener(Self::find_previous))
+            .on_action(cx.listener(Self::close_find))
+            .on_action(cx.listener(Self::follow_link))
+            .on_action(cx.listener(Self::open_wiki_link))
+            // In a text field ⌘F and ⇧⌘F are GPUI Kit's keys for a search panel of its
+            // own. No field here has one, so the field passes them up, and they mean
+            // what they mean anywhere else in the window.
+            .on_action(|_: &Search, window, cx| {
+                window.dispatch_action(Box::new(FindInNote), cx);
+            })
+            .on_action(|_: &Replace, window, cx| {
+                window.dispatch_action(Box::new(SearchNotes), cx);
+            })
             .relative()
             .size_full()
             .flex()
@@ -1175,9 +1304,10 @@ impl Render for Workspace {
             .line_height(relative(1.4))
             .text_color(palette.fg)
             .child(self.render_sidebar(&palette, cx))
-            .child(self.render_list(&palette, cx))
+            .child(self.render_list(&palette, window, cx))
             .child(self.render_sheet(&palette, cx))
             .children(self.render_zoom(&palette, cx))
+            .children(self.render_palette(&palette, cx))
     }
 }
 

@@ -20,8 +20,9 @@ use gpui_kit::{
 use russmd_core::reading::{self, LinkTarget, ReadSource};
 use russmd_core::theme::Status;
 
+use super::finding::Jump;
 use super::{Mode, NOTE_MEASURE, Workspace};
-use crate::actions::{CloseDiagram, EnlargeDiagram, OpenLink, ToggleTask};
+use crate::actions::{CloseDiagram, EnlargeDiagram, OpenLink, OpenWikiLink, ToggleTask};
 use crate::reader::{self, Diagrams};
 use crate::system;
 use crate::theme::{Palette, SANS};
@@ -76,6 +77,20 @@ pub(super) struct Zoom {
     showing: u64,
 }
 
+impl ReadCopy {
+    pub(super) fn note(&self) -> &std::path::Path {
+        &self.note
+    }
+
+    pub(super) fn text(&self) -> &SharedString {
+        &self.text
+    }
+
+    pub(super) fn source(&self) -> &ReadSource {
+        &self.source
+    }
+}
+
 impl Workspace {
     // ----- Making the view's text ------------------------------------------------------
 
@@ -101,6 +116,7 @@ impl Workspace {
         {
             if self.read_show != Show::Reader {
                 self.read_show = Show::Reader;
+                self.read_marks = None;
                 cx.notify();
             }
             return;
@@ -149,6 +165,9 @@ impl Workspace {
                     theme,
                 });
                 this.read_show = Show::Reader;
+                // What is marked is drawn once the view has parsed this text.
+                this.read_marks = None;
+                this.draw_read_marks(cx);
                 cx.notify();
             });
         })
@@ -218,8 +237,20 @@ impl Workspace {
                     );
                 }
             }
-            // Headings cannot be jumped to yet.
-            LinkTarget::Anchor => {}
+            LinkTarget::Wiki { target, heading } => {
+                self.callouts
+                    .retain(|callout| callout.title != NO_NOTE && callout.title != NO_WAY);
+                window.dispatch_action(Box::new(OpenWikiLink { target, heading }), cx);
+            }
+            // A heading in this note.
+            LinkTarget::Anchor => {
+                let heading = action
+                    .address
+                    .trim()
+                    .trim_start_matches('#')
+                    .replace('-', " ");
+                self.go_to_note(note, Some(Jump::Heading(heading)), window, cx);
+            }
             LinkTarget::Other => self.call_out(
                 Status::Info,
                 NO_WAY,

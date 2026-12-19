@@ -79,6 +79,28 @@ actions!(
         ToggleQuickEntry,
         /// Save what is in the quick entry box to the place chosen in it.
         SaveQuickEntry,
+        /// Open the palette: jump to a note by its title, or run a command.
+        OpenPalette,
+        /// Put the palette away.
+        ClosePalette,
+        /// Search the text of every note, with the results in the note list.
+        SearchNotes,
+        /// Leave the search and show the notes again.
+        CloseSearch,
+        /// Move to the next result of the search.
+        NextSearchResult,
+        /// Move to the result before.
+        PreviousSearchResult,
+        /// Find text in the open note.
+        FindInNote,
+        /// Go to the next place the text was found.
+        FindNext,
+        /// Go to the place before.
+        FindPrevious,
+        /// Put the find bar away.
+        CloseFind,
+        /// Follow the wiki link the caret is in.
+        FollowLink,
     ]
 );
 
@@ -124,6 +146,26 @@ pub struct RenameFolder {
 #[action(namespace = russmd, no_json)]
 pub struct TrashFolder {
     pub folder: PathBuf,
+}
+
+/// Follow a wiki link from the open note: open the note it names, at a heading if it
+/// names one, or make the note if there is none.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct OpenWikiLink {
+    pub target: String,
+    pub heading: Option<String>,
+}
+
+/// Open a note the search found, at a matching line. The line is counted from 1 and the
+/// match is in bytes from the start of the line; a line of 0 opens the note at its top.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct OpenSearchResult {
+    pub note: PathBuf,
+    pub line: usize,
+    pub start: usize,
+    pub end: usize,
 }
 
 /// Show the open note in the edit view or the read view.
@@ -407,7 +449,53 @@ pub fn register(cx: &mut App) {
         KeyBinding::new("cmd-e", ToggleEditRead, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-backspace", TrashOpenNote, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("escape", CloseDiagram, Some(workspace::DIAGRAM_CONTEXT)),
+        // Milestone 5: finding. In the editor ⌘F and ⇧⌘F are GPUI Kit's own keys for its
+        // search panel; the editor is not given one, so it passes them up and the window
+        // answers them the same way (see `Workspace::render`).
+        KeyBinding::new("cmd-k", OpenPalette, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new("cmd-shift-f", SearchNotes, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new("cmd-f", FindInNote, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new("cmd-g", FindNext, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new("cmd-shift-g", FindPrevious, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new("alt-enter", FollowLink, Some(workspace::KEY_CONTEXT)),
+        // In the search field, the arrows move through the results. These come after
+        // the field's own keys for the arrows, so these are the ones taken.
+        KeyBinding::new("down", NextSearchResult, Some(workspace::SEARCH_FIELD_KEYS)),
+        KeyBinding::new(
+            "up",
+            PreviousSearchResult,
+            Some(workspace::SEARCH_FIELD_KEYS),
+        ),
+        KeyBinding::new(
+            "shift-enter",
+            FindPrevious,
+            Some(workspace::FIND_FIELD_KEYS),
+        ),
     ]);
+}
+
+/// The commands the palette lists, in the order it shows them when nothing is typed.
+/// Each is the same action a menu item or a key sends.
+pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
+    vec![
+        ("New Note", Box::new(NewNote)),
+        ("New Folder", Box::new(NewFolder)),
+        ("Go to Today", Box::new(ShowToday)),
+        ("Previous Day", Box::new(PreviousDay)),
+        ("Next Day", Box::new(NextDay)),
+        ("Previous Week", Box::new(PreviousWeek)),
+        ("Next Week", Box::new(NextWeek)),
+        ("Show All Notes", Box::new(ShowAllNotes)),
+        ("Show Inbox", Box::new(ShowInbox)),
+        ("Search All Notes", Box::new(SearchNotes)),
+        ("Find in Note", Box::new(FindInNote)),
+        ("Switch Between Edit and Read", Box::new(ToggleEditRead)),
+        ("Quick Capture", Box::new(ToggleCapture)),
+        ("Move Note to Trash", Box::new(TrashOpenNote)),
+        ("Settings…", Box::new(OpenSettings)),
+        ("Close Window", Box::new(CloseWindow)),
+        ("Quit Russ.MD", Box::new(Quit)),
+    ]
 }
 
 /// Gives a system-wide shortcut new keys and takes them from the system at once. Keys
@@ -474,6 +562,14 @@ pub fn register_for_driver(cx: &mut App) {
         KeyBinding::new("ctrl-alt-shift-q", ToggleQuickEntry, None),
         KeyBinding::new("ctrl-alt-shift-m", PressMenuBarIcon, None),
         KeyBinding::new("ctrl-alt-shift-n", PrintMenuBarMenu, None),
+        // The driver cannot hold ⌘ while it moves the pointer, which is how the editor
+        // learns where a ⌘-click would lead. This asks the editor the same question for
+        // the place the caret is at, and follows the answer the same way.
+        KeyBinding::new(
+            "ctrl-alt-shift-j",
+            gpui_kit::component::input::GoToDefinition,
+            Some("Input"),
+        ),
     ]);
 }
 

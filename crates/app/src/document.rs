@@ -61,6 +61,18 @@ impl InFlight {
         cx.default_global::<InFlight>().list(path)
     }
 
+    /// Lists writes to several files that are about to begin, as one job. Keep what is
+    /// returned until all of them are over.
+    pub fn begin_many(paths: impl IntoIterator<Item = PathBuf>, cx: &mut App) -> Write {
+        let flight = cx.default_global::<InFlight>();
+        flight.writes.retain(|(_, over)| !over.is_closed());
+        let (sender, over) = async_channel::bounded(1);
+        flight
+            .writes
+            .extend(paths.into_iter().map(|path| (path, over.clone())));
+        Write { _over: sender }
+    }
+
     /// Ends when every write to the file at `path` that was listed before this call is
     /// over. Call it before [`InFlight::begin`] for the same file, or it waits for itself.
     pub fn settled(path: &Path, cx: &mut App) -> impl Future<Output = ()> + Send + use<> {
