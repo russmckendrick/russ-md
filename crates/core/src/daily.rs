@@ -34,6 +34,8 @@ const EXTENSION: &str = "md";
 /// How many times an entry is tried again when something else writes the note between
 /// reading it and writing it. Each try reads the note afresh, so nothing is overwritten.
 const TRIES: usize = 5;
+/// The most characters of an assistant's name an entry is signed with.
+const SIGNATURE_LENGTH: usize = 40;
 
 /// Where the daily note for `date` is, inside the notes folder: `Daily/2026-12-19.md`.
 pub fn rel(date: Date) -> PathBuf {
@@ -65,6 +67,38 @@ pub fn entry_heading(when: LocalTime) -> String {
     format!("## {:02}:{:02}", when.hour, when.minute)
 }
 
+/// The heading of an entry an assistant made: `## 14:32 · Claude`. Entries are signed, so
+/// that it is always clear who wrote what (the plan, section 3.10).
+pub fn signed_entry_heading(when: LocalTime, by: &str) -> String {
+    format!("{} · {by}", entry_heading(when))
+}
+
+/// A name fit to sign an entry with: one line, without the marks that would make it
+/// anything but text in a heading, and not too long. `None` when nothing is left.
+pub fn signature(name: &str) -> Option<String> {
+    // A line break or a tab becomes a space, so that it cannot join two words.
+    let kept: String = name
+        .chars()
+        .map(|character| {
+            if character.is_control() {
+                ' '
+            } else {
+                character
+            }
+        })
+        .filter(|character| {
+            !matches!(
+                character,
+                '#' | '[' | ']' | '`' | '*' | '_' | '<' | '>' | '\\' | '|'
+            )
+        })
+        .collect();
+    let kept = kept.split_whitespace().collect::<Vec<_>>().join(" ");
+    let cut: String = kept.chars().take(SIGNATURE_LENGTH).collect();
+    let cut = cut.trim_end();
+    (!cut.is_empty()).then(|| cut.to_owned())
+}
+
 /// What was typed into the capture panel, ready to be saved: line endings made plain, and
 /// the empty lines before it and the white space after it taken off. `None` when nothing
 /// but white space was typed, which is not saved anywhere.
@@ -86,6 +120,11 @@ pub fn captured(typed: &str) -> Option<String> {
 /// The entry's heading stands one empty line below what is there. The note ends in a line
 /// break afterwards only if it did before; an empty note is given one.
 pub fn entry(note: &str, when: LocalTime, typed: &str) -> Option<String> {
+    entry_by(note, when, typed, None)
+}
+
+/// As [`entry`], with the entry signed by whoever made it when that was not the user.
+pub fn entry_by(note: &str, when: LocalTime, typed: &str, by: Option<&str>) -> Option<String> {
     let body = captured(typed)?;
     let gap = if note.is_empty() || note.ends_with("\n\n") {
         ""
@@ -99,15 +138,29 @@ pub fn entry(note: &str, when: LocalTime, typed: &str) -> Option<String> {
     } else {
         ""
     };
-    Some(format!("{gap}{}\n\n{body}{end}", entry_heading(when)))
+    let heading = match by {
+        Some(by) => signed_entry_heading(when, by),
+        None => entry_heading(when),
+    };
+    Some(format!("{gap}{heading}\n\n{body}{end}"))
 }
 
 /// The contents of a note's file with an entry added. `contents` is what the file holds,
 /// byte order mark and line endings included, and so is what comes back. `None` when
 /// there is nothing to add.
 pub fn with_entry(contents: &str, when: LocalTime, typed: &str) -> Option<String> {
+    with_entry_by(contents, when, typed, None)
+}
+
+/// As [`with_entry`], with the entry signed.
+pub fn with_entry_by(
+    contents: &str,
+    when: LocalTime,
+    typed: &str,
+    by: Option<&str>,
+) -> Option<String> {
     let (mut note, format) = text::decode(contents);
-    note.push_str(&entry(&note, when, typed)?);
+    note.push_str(&entry_by(&note, when, typed, by)?);
     Some(text::encode(&note, format))
 }
 
@@ -119,6 +172,17 @@ pub fn with_entry(contents: &str, when: LocalTime, typed: &str) -> Option<String
 /// if the file still holds what was read. So an edit made by something else in between is
 /// never overwritten: the entry is added again to the newer text.
 pub fn capture(root: &Path, when: LocalTime, typed: &str) -> Result<Option<PathBuf>> {
+    capture_by(root, when, typed, None)
+}
+
+/// As [`capture`], with the entry signed by whoever made it: the MCP server's
+/// `append_to_daily` passes the assistant's name.
+pub fn capture_by(
+    root: &Path,
+    when: LocalTime,
+    typed: &str,
+    by: Option<&str>,
+) -> Result<Option<PathBuf>> {
     if captured(typed).is_none() {
         return Ok(None);
     }
@@ -127,7 +191,7 @@ pub fn capture(root: &Path, when: LocalTime, typed: &str) -> Result<Option<PathB
     for _ in 0..TRIES {
         ensure(root, when.date)?;
         let contents = library::read_note(&path)?;
-        let Some(added) = with_entry(&contents, when, typed) else {
+        let Some(added) = with_entry_by(&contents, when, typed, by) else {
             return Ok(None);
         };
         match vault::save_note(&path, &added, Some(&contents))? {
@@ -557,6 +621,59 @@ mod tests {
         let dir = temporary()?;
         let rel = capture_to_inbox(dir.path(), "://")?;
         assert_eq!(rel.as_deref(), Some(Path::new("Inbox/Untitled.md")));
+        Ok(())
+    }
+
+    #[test]
+    fn an_assistants_entry_is_signed_after_the_time() {
+        let when = afternoon();
+        assert_eq!(signed_entry_heading(when, "Claude"), "## 14:32 · Claude");
+        assert_eq!(
+            entry_by(
+                "# Saturday\n",
+                when,
+                "The start moved to the 8th",
+                Some("Claude")
+            )
+            .as_deref(),
+            Some("\n## 14:32 · Claude\n\nThe start moved to the 8th\n")
+        );
+        // Unsigned, it is the entry a capture makes.
+        assert_eq!(
+            entry_by("# Saturday\n", when, "Mine", None),
+            entry("# Saturday\n", when, "Mine")
+        );
+    }
+
+    #[test]
+    fn a_signature_is_one_plain_line() {
+        assert_eq!(signature("Claude").as_deref(), Some("Claude"));
+        assert_eq!(
+            signature("  Claude\n Code ").as_deref(),
+            Some("Claude Code")
+        );
+        assert_eq!(
+            signature("# [[Evil]] `name`\n## 09:00").as_deref(),
+            Some("Evil name 09:00")
+        );
+        assert_eq!(signature("\n\t "), None);
+        assert_eq!(signature("##"), None);
+        let long = signature(&"a".repeat(200));
+        assert_eq!(long.map(|name| name.chars().count()), Some(40));
+    }
+
+    #[test]
+    fn a_signed_capture_lands_in_the_daily_note() -> Result<()> {
+        let dir = temporary()?;
+        let when = at(date(2026, 12, 19), 9, 5);
+        let rel = capture_by(dir.path(), when, "Remembered", Some("Claude"))?;
+        let rel =
+            rel.ok_or_else(|| Error::io("add to", dir.path(), std::io::Error::other("nothing")))?;
+        let text = library::read_note(&dir.path().join(&rel))?;
+        assert!(
+            text.ends_with("\n## 09:05 · Claude\n\nRemembered\n"),
+            "{text}"
+        );
         Ok(())
     }
 }

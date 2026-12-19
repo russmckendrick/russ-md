@@ -25,7 +25,11 @@ async-channel = "=2.5.0"
 jiff = "=1.1.1"
 notify = "=9.0.1"
 serde = { version = "=1.0.230", features = ["derive"] }
-serde_json = "=1.0.157"
+# `preserve_order` keeps the keys of a JSON object in the order they were read, so that
+# Connect in Settings → AI access can add its entry to a client's configuration file
+# without shuffling the rest of it. GPUI Kit's tree already turns it on; it is named here
+# so that `core` behaves the same when it is built on its own.
+serde_json = { version = "=1.0.157", features = ["preserve_order"] }
 tempfile = "=3.27.0"
 # The parser GPUI Kit's TextView uses, at the version it locks. `core` reads the note with it
 # where it has to agree with the read view about what is a task or a heading.
@@ -73,6 +77,14 @@ kurbo = "=0.13.2"
 # MIT or Apache-2.0, from the Tauri project. Proved in spike 2. It registers with Carbon's
 # hot key API, which needs no Accessibility permission.
 global-hotkey = "=0.11.0"
+
+# The Model Context Protocol, for `russmd-mcp` alone (plan, sections 3.10 and 5.7).
+# Apache-2.0, the official Rust SDK. Only the server side and the standard input and
+# output transport are built: no HTTP, no client, no macros.
+rmcp = { version = "=3.16.0", default-features = false, features = ["server", "transport-io"] }
+# The runtime `rmcp` needs. MIT. `crates/mcp` is the only crate that names it (AGENTS.md);
+# the version is the one GPUI Kit's tree had already locked.
+tokio = { version = "=1.54.2", features = ["rt", "io-std", "sync", "time"] }
 
 [workspace.lints.rust]
 unsafe_code = "warn"

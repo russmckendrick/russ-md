@@ -19,8 +19,17 @@
 //! (`images`), the one fetch from the network that adding an image by its address makes
 //! (`fetch`), a note as a web page that stands alone (`export`), and the paper colour of
 //! a PDF printed from that page (`paper`); `links` learnt to fix ordinary links and images
-//! when a note moves.
+//! when a note moves. Milestone 7 brought what AI access needs that is not the protocol
+//! itself: how much an assistant may do and which paths it may name (`access`), the parts
+//! of a note and the changes an assistant may make to one (`passage`), the assistant's
+//! folder and its instructions note (`assistant`), the list of what assistants have
+//! changed (`activity`), and telling a client how to start the server (`clients`). The
+//! MCP server in `crates/mcp` is built from these and from what was already here.
 
+pub mod access;
+pub mod activity;
+pub mod assistant;
+pub mod clients;
 pub mod colour;
 pub mod daily;
 pub mod dates;
@@ -38,6 +47,7 @@ pub mod locations;
 pub mod markdown;
 pub mod note;
 pub mod paper;
+pub mod passage;
 pub mod rank;
 pub mod reading;
 pub mod settings;

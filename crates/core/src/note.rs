@@ -77,8 +77,11 @@ pub fn latest_entry(text: &str) -> Option<String> {
     Some(snippet_of(&lines[last..], None))
 }
 
-/// Whether a heading's text is a time of day, as an entry's is: `14:32`.
+/// Whether a heading's text is a time of day, as an entry's is: `14:32`, or `14:32 · Claude`
+/// for one an assistant made.
 fn is_time(text: &str) -> bool {
+    // An entry an assistant made is signed after the time: `14:32 · Claude`.
+    let text = text.split_once(" · ").map_or(text, |(time, _)| time);
     let Some((hour, minute)) = text.split_once(':') else {
         return false;
     };
@@ -529,5 +532,15 @@ mod tests {
         let summary = summarise("# 日本語のノート\n\n本文は**ここ**から。🦀\n", "file");
         assert_eq!(summary.title, "日本語のノート");
         assert_eq!(summary.snippet, "本文はここから。🦀");
+    }
+
+    #[test]
+    fn a_signed_entry_is_an_entry() {
+        assert!(is_time("14:32"));
+        assert!(is_time("14:32 · Claude"));
+        assert!(is_time("9:05 · Claude Code"));
+        assert!(!is_time("Claude · 14:32"));
+        assert!(!is_time("14:32 Claude"));
+        assert!(!is_time("25:00 · Claude"));
     }
 }

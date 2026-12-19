@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::access::AccessLevel;
 use crate::shortcut::Shortcut;
 use crate::theme::{self, Accent, Appearance, ThemeInfo};
 use crate::{Error, Result};
@@ -30,6 +31,8 @@ pub const GLASS_STEP: u8 = 5;
 pub const CAPTURE_HOTKEY_DEFAULT: &str = "ctrl+alt+space";
 /// The system-wide shortcut that brings the app forward on today's note.
 pub const TODAY_HOTKEY_DEFAULT: &str = "ctrl+alt+t";
+/// The assistant's folder, until the setting names another (the plan, section 3.10).
+pub const AI_FOLDER_DEFAULT: &str = "AI";
 
 /// One of the app's two system-wide shortcuts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -97,6 +100,18 @@ pub struct Settings {
     /// Whether a note is exported in the theme the app is showing. Off, an export is in
     /// Paper Light whatever the theme (the design document, section 11).
     pub export_in_current_theme: bool,
+    /// Whether AI assistants may use the notes folder at all (the plan, section 3.10).
+    /// Off until it is turned on in Settings. The MCP server reads this, the level and
+    /// the private folders, and enforces them itself on every call.
+    pub ai_access: bool,
+    /// How much an assistant may do while access is on.
+    pub ai_access_level: AccessLevel,
+    /// Folders an assistant never lists, searches or reads, as paths relative to the
+    /// notes folder.
+    pub ai_private_folders: Vec<PathBuf>,
+    /// The folder an assistant makes its notes in when it is not told where, and where
+    /// its instructions note lives. Read it with [`Settings::ai_folder`].
+    pub ai_folder: String,
 }
 
 impl Default for Settings {
@@ -115,6 +130,10 @@ impl Default for Settings {
             menu_bar_icon: true,
             open_after_quick_entry: false,
             export_in_current_theme: false,
+            ai_access: false,
+            ai_access_level: AccessLevel::default(),
+            ai_private_folders: Vec::new(),
+            ai_folder: AI_FOLDER_DEFAULT.to_owned(),
         }
     }
 }
@@ -135,6 +154,12 @@ pub fn data_dir(home: &Path) -> PathBuf {
     home.join("Library")
         .join("Application Support")
         .join(crate::APP_NAME)
+}
+
+/// Where the settings file is, in the folder the app keeps its state in. The MCP server
+/// watches it, to take up a change made in Settings without being started again.
+pub fn file(dir: &Path) -> PathBuf {
+    dir.join(FILE_NAME)
 }
 
 /// The folder a development build keeps its state in, so that it never reads or writes
@@ -238,6 +263,42 @@ impl Settings {
         Hotkey::ALL
             .into_iter()
             .find(|other| *other != hotkey && self.hotkey(*other).as_ref() == Some(shortcut))
+    }
+
+    /// The name of the assistant's folder. A setting that is not a plain folder name (an
+    /// empty one, a path, a hidden name) gives the default, and the file is left as it is.
+    pub fn ai_folder(&self) -> &str {
+        match crate::vault::folder_name(&self.ai_folder) {
+            Ok(name) if !name.starts_with('.') => name,
+            _ => AI_FOLDER_DEFAULT,
+        }
+    }
+
+    /// Whether a folder, as a path relative to the notes folder, is private or inside a
+    /// private folder.
+    pub fn is_private(&self, folder: &Path) -> bool {
+        self.ai_private_folders
+            .iter()
+            .any(|private| folder.starts_with(private))
+    }
+
+    /// Makes a folder private, or stops it being private. The list is kept in order and
+    /// without repeats. A folder inside one that is already private adds nothing.
+    pub fn set_private(&mut self, folder: &Path, private: bool) {
+        if folder.as_os_str().is_empty() {
+            return;
+        }
+        if private {
+            if !self.is_private(folder) {
+                // It now covers any folder inside it that was listed on its own.
+                self.ai_private_folders
+                    .retain(|listed| !listed.starts_with(folder));
+                self.ai_private_folders.push(folder.to_path_buf());
+                self.ai_private_folders.sort();
+            }
+        } else {
+            self.ai_private_folders.retain(|listed| listed != folder);
+        }
     }
 
     /// Reads the settings from `dir`. A missing file is not an error: it means a first
@@ -501,5 +562,102 @@ mod tests {
         settings.theme = "system".into();
         assert_eq!(settings.theme_in_use(Appearance::Dark).id, "paper-dark");
         assert_eq!(settings.theme_in_use(Appearance::Light).id, "paper-light");
+    }
+
+    #[test]
+    fn ai_access_is_off_until_it_is_turned_on() -> Result<()> {
+        let settings = Settings::default();
+        assert!(!settings.ai_access);
+        assert_eq!(settings.ai_access_level, AccessLevel::Add);
+        assert!(settings.ai_private_folders.is_empty());
+        assert_eq!(settings.ai_folder(), "AI");
+
+        // A file from before milestone 7 has none of these keys.
+        let dir =
+            tempfile::tempdir().map_err(|error| Error::io("create", Path::new("tmp"), error))?;
+        std::fs::write(file(dir.path()), "{\"notes_folder\": \"/tmp/notes\"}\n")
+            .map_err(|error| Error::io("write", dir.path(), error))?;
+        let loaded = Settings::load(dir.path())?;
+        assert!(!loaded.ai_access);
+        assert_eq!(loaded.ai_access_level, AccessLevel::Add);
+        Ok(())
+    }
+
+    #[test]
+    fn the_ai_settings_survive_a_save() -> Result<()> {
+        let dir =
+            tempfile::tempdir().map_err(|error| Error::io("create", Path::new("tmp"), error))?;
+        let mut settings = Settings {
+            ai_access: true,
+            ai_access_level: AccessLevel::Full,
+            ai_folder: "Assistant".to_owned(),
+            ..Settings::default()
+        };
+        settings.set_private(Path::new("Journal"), true);
+        settings.save(dir.path())?;
+        let text = std::fs::read_to_string(file(dir.path()))
+            .map_err(|error| Error::io("read", dir.path(), error))?;
+        assert!(text.contains("\"ai_access_level\": \"full\""), "{text}");
+        assert_eq!(Settings::load(dir.path())?, settings);
+        Ok(())
+    }
+
+    #[test]
+    fn a_level_the_app_does_not_know_fails_the_whole_file() -> Result<()> {
+        // The server takes a file it cannot read as access being off.
+        let dir =
+            tempfile::tempdir().map_err(|error| Error::io("create", Path::new("tmp"), error))?;
+        std::fs::write(
+            file(dir.path()),
+            "{\"ai_access\": true, \"ai_access_level\": \"everything\"}\n",
+        )
+        .map_err(|error| Error::io("write", dir.path(), error))?;
+        assert!(Settings::load(dir.path()).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn the_assistants_folder_is_one_plain_name() {
+        let mut settings = Settings::default();
+        for (set, read) in [
+            ("Assistant", "Assistant"),
+            ("  Memory  ", "Memory"),
+            ("", "AI"),
+            ("   ", "AI"),
+            (".hidden", "AI"),
+            ("Work/AI", "AI"),
+            ("../Elsewhere", "AI"),
+        ] {
+            settings.ai_folder = set.to_owned();
+            assert_eq!(settings.ai_folder(), read, "{set:?}");
+        }
+    }
+
+    #[test]
+    fn private_folders_are_kept_in_order_and_without_repeats() {
+        let mut settings = Settings::default();
+        settings.set_private(Path::new("Work/Clients"), true);
+        settings.set_private(Path::new("Journal"), true);
+        settings.set_private(Path::new("Journal"), true);
+        assert_eq!(
+            settings.ai_private_folders,
+            [PathBuf::from("Journal"), PathBuf::from("Work/Clients")]
+        );
+        assert!(settings.is_private(Path::new("Journal/2026")));
+        assert!(!settings.is_private(Path::new("Journal club")));
+        assert!(!settings.is_private(Path::new("Work")));
+
+        // A folder inside a private one adds nothing, and one that holds a private
+        // folder takes its place.
+        settings.set_private(Path::new("Journal/2026"), true);
+        settings.set_private(Path::new("Work"), true);
+        assert_eq!(
+            settings.ai_private_folders,
+            [PathBuf::from("Journal"), PathBuf::from("Work")]
+        );
+
+        settings.set_private(Path::new("Journal"), false);
+        settings.set_private(Path::new(""), true);
+        assert_eq!(settings.ai_private_folders, [PathBuf::from("Work")]);
     }
 }
