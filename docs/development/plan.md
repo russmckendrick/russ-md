@@ -166,14 +166,14 @@ Sync clients and other editors will modify the folder while the app is open.
 
 - The folder is watched. New, changed, moved and deleted files show up in the sidebar and list without a refresh.
 - If the open note changes on disk and has no unsaved edits, it reloads in place, keeping the cursor where possible.
-- If it changes on disk while there are unsaved edits, neither side is thrown away: the app's version is saved alongside as `Title (conflict 2026-12-19 14.32).md` and a banner says so. As built in milestone 2 the banner has two buttons, "Show My Version", which opens the copy, and "Dismiss". A side by side comparison is not built: the two versions are two ordinary notes, and nothing later in the plan depends on more than that.
+- If it changes on disk while there are unsaved edits, neither side is thrown away: the app's version is saved alongside as `Title (conflict 2026-12-19 14.32).md` and a callout above the note says so (the design document, section 7.11). As built in milestone 2 it is a warning with one button, "Show My Version", which opens the copy. A side by side comparison is not built: the two versions are two ordinary notes, and nothing later in the plan depends on more than that.
   ```mermaid
   flowchart TD
       change["A file changes on disk"] --> open{"Is it the open note?"}
       open -- No --> refresh["Update the sidebar and note list"]
       open -- Yes --> dirty{"Unsaved edits in the app?"}
       dirty -- No --> reload["Reload in place, keep the cursor"]
-      dirty -- Yes --> conflict["Keep the version on disk<br/>Save the app's version beside it as a conflict copy<br/>Show a banner that opens the copy"]
+      dirty -- Yes --> conflict["Keep the version on disk<br/>Save the app's version beside it as a conflict copy<br/>Show a callout that opens the copy"]
   ```
 
 - Files a sync client has not downloaded yet are shown as in the cloud; opening one fetches it. All file reading happens off the main thread so a slow download cannot freeze the window.
@@ -530,6 +530,7 @@ russ-md/
 │       ├── workspace      the three-column window; the sidebar and note list are in it for now (built)
 │       │   ├── editing    the open note: styles, autosave, title renames, outside changes, conflicts, spelling (built; later: inline view)
 │       │   └── organise   new, move and Trash for notes and folders, and their context menus (built)
+│       ├── callout        the card that says a save failed or a note changed underneath (built)
 │       ├── document       the open note's file, and the work on it that runs off the main thread (built)
 │       ├── menus          native context menus (built)
 │       ├── spelling       the macOS spell checker behind GPUI Kit's trait (built)
@@ -551,7 +552,7 @@ russ-md/
 - `core` has unit tests against temporary folders: filename sanitising and clashes, heading-to-filename renames, wiki link resolution and rewriting, daily entry appends, conflict detection, the checkbox toggle, front matter being left untouched.
 - The MCP server is tested through the protocol: tests start `russmd-mcp` against a temporary folder and call each tool as a client would, including the refusals (a path outside the folder, a private folder, a write above the access level, a replacement whose passage occurs twice).
 - Views are tested with GPUI's test context where it is practical (opening a note, toggling modes, the capture flow).
-- GPUI Kit's `driver` feature lets a debug build be clicked, typed into and screenshotted from the command line without taking over the screen. `crates/app` has an optional `driver` feature for this. Its screenshots are rendered off screen and do not show the window blur. It cannot open a native menu, so a driver build does not show context menus: it prints the entries of the menu that would have opened to standard error and binds `⌃⌥⇧1` to `⌃⌥⇧9`, then `⌃⌥⇧A` to `⌃⌥⇧I`, to pick one. That code is compiled only with the `driver` feature.
+- GPUI Kit's `driver` feature lets a debug build be clicked, typed into and screenshotted from the command line without taking over the screen. `crates/app` has an optional `driver` feature for this. Its screenshots are rendered off screen and do not show the window blur. It cannot open a native menu, so a driver build does not show context menus: it prints the entries of the menu that would have opened to standard error and binds `⌃⌥⇧1` to `⌃⌥⇧9`, then `⌃⌥⇧A` to `⌃⌥⇧I`, to pick one, and `⌃⌥⇧0` to show one callout of each status. That code is compiled only with the `driver` feature.
 - `scripts/sample-notes.sh` writes a sample notes folder under `target/`. The app takes `--notes`, `--data-dir`, `--theme`, `--glass` and `--settings` (open the Settings window at launch) for a single run. A development build keeps its settings in a folder of its own and refuses the installed app's (section 3.12), so it never touches real notes or the real settings file. The first-run choice is tried with `HOME` pointed at a folder under `target/`.
 - Every milestone ends with the app being launched and exercised by hand against a sample folder, with screenshots for the look-and-feel checks.
 
@@ -654,7 +655,7 @@ Each milestone leaves something that runs. Sizes are relative (S, M, L), not dat
 
 **Milestone 2 as built.** Checked by running a `driver` build against the sample folder under `target/`, in Paper Light and Paper Dark, reading the screenshots and comparing the files on disk. What was seen in which theme, and what was not seen at all, is listed at the end.
 
-- Built: the edit view with the styles of the design's section 6.3; saving by itself 0.7 seconds after the last change and whenever the note loses focus, another note is opened or the app quits; new note (`⌘N`, the plus button, and New Note on a folder), which goes in the selected folder, or in `Inbox` when none is selected; the file following its title; Move To on a note's context menu and dragging a note onto a folder; Move to Trash for the open note (`⌘⌫` when the editor does not have the keyboard, and the File menu) and for any note from its context menu; new folder (`⌘⇧N`), named in place in the sidebar, with Rename and Move to Trash on its context menu; reloading an open note that changed on disk; the conflict copy and its banner; spell checking, with its switch in Settings. The menu bar gained File and Edit menus and a View menu with the edit and read switch.
+- Built: the edit view with the styles of the design's section 6.3; saving by itself 0.7 seconds after the last change and whenever the note loses focus, another note is opened or the app quits; new note (`⌘N`, the plus button, and New Note on a folder), which goes in the selected folder, or in `Inbox` when none is selected; the file following its title; Move To on a note's context menu and dragging a note onto a folder; Move to Trash for the open note (`⌘⌫` when the editor does not have the keyboard, and the File menu) and for any note from its context menu; new folder (`⌘⇧N`), named in place in the sidebar, with Rename and Move to Trash on its context menu; reloading an open note that changed on disk; the conflict copy and the callout that announces it; spell checking, with its switch in Settings. The menu bar gained File and Edit menus and a View menu with the edit and read switch.
 - Saving never rewrites what it was not asked to. A note that began with a byte order mark, had YAML front matter and Windows line endings and no final line break came back from an edit with all four as they were, the only difference being the words typed.
 - Outside changes: a save first compares the file with what the app last read or wrote. If it differs, the file is left alone and the app's text goes to the conflict copy. An open note with no unsaved edits is reloaded in place with the caret and scroll position kept.
 - A note being renamed, moved or deleted while it is open carries on: the open note follows the file, including when the folder it is in is renamed, and closes when it or its folder goes to the Trash.
@@ -663,11 +664,13 @@ Each milestone leaves something that runs. Sizes are relative (S, M, L), not dat
 
 Departures from the plan, each small:
 
-- The conflict banner opens the copy; it does not offer a comparison (section 3.6).
+- The conflict callout opens the copy; it does not offer a comparison (section 3.6).
 - Fenced code in the edit view is a band the full width of the text with square corners, where the design asked for a radius of 9. GPUI Kit's editor can tint a whole row and cannot round it (the design document, section 6.3).
 - Font, size and line width are not in the Editor pane (section 3.12).
 - Wiki links are not rewritten when a note is renamed, because there are no wiki links to follow yet; milestone 5 has it (section 3.5).
 - Ignore Spelling holds for that note until the app quits, as section 3.11 says. The ignored words follow the note when the app renames or moves it; a rename made by another program loses them.
+
+Callouts. The first build told the user about a conflict or a failure in a strip across the sheet. At the user's request on 19 December 2026 that became a callout, with the four usual statuses (info, success, warning, error), each with its icon and colours from the theme (the design document, sections 5.2 and 7.11). A conflict is a warning and a failure is an error; info and success are built and have no occasion yet. GPUI Kit's `Alert` is the same idea and was not used, because it has no place for a button and brings its own icons and status colours. Two things changed with it: a failed save names the note and not the hidden temporary file, and the error goes away by itself when a later save works. Checked in both themes with all four drawn at once, and in Paper Light with a real conflict, the copy opened from its button, and a save made to fail and then to work.
 
 Things found on the way that a later milestone should know:
 
@@ -675,9 +678,9 @@ Things found on the way that a later milestone should know:
 - The temporary file of an atomic write is a hidden file beside the note (`.name.pid.tmp`), there for the length of the write. If the app is killed or the Mac loses power in that moment, the file stays. Nothing removes it yet (section 7).
 - Typing cost, in an optimised build driven through the test driver: 0.5 ms a character in an ordinary note and 7.5 ms in a 10,268-line, 560 KB note, of which the scan, the styles and the spelling lookup are about 5.5 ms. A debug build takes 144 ms a character in that long note and 4 ms in an ordinary one, so judge typing feel in a release build.
 - The system checker is asked about lines, never about the whole note on a key press, and GPUI Kit's own hook is given a checker that only reads the cache.
-- The new-note button, the two segments of the edit and read switch and the banner's buttons have a role and a label for assistive tools. The rows of the sidebar and the note list and the week strip still have none. Whether the labels are read out has not been tried: the test driver did not report them, and VoiceOver was not run.
+- The new-note button, the two segments of the edit and read switch and the callouts and their buttons have a role and a label for assistive tools. The rows of the sidebar and the note list and the week strip still have none. Whether the labels are read out has not been tried: the test driver did not report them, and VoiceOver was not run.
 
-Seen in both themes: the edit view's styles, the misspelling underline, the conflict banner, the field that names a folder, and a note being dragged over a folder. Seen in Paper Light only, because they do not depend on the theme: saving and the file comparisons, the title rename, the moves, the Trash, renaming and deleting a folder, the reload, Learn and Ignore, a correction from the menu, the Settings switch, and read mode. The Settings Editor pane was looked at in both.
+Seen in both themes: the edit view's styles, the misspelling underline, the callouts, the field that names a folder, and a note being dragged over a folder. Seen in Paper Light only, because they do not depend on the theme: saving and the file comparisons, the title rename, the moves, the Trash, renaming and deleting a folder, the reload, Learn and Ignore, a correction from the menu, the Settings switch, and read mode. The Settings Editor pane was looked at in both.
 
 Not checked, because each needs a person at the screen:
 

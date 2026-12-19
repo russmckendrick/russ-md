@@ -43,8 +43,6 @@ actions!(
         /// Leave the misspelt word the context menu was opened on alone, in this note,
         /// until the app quits.
         IgnoreSpelling,
-        /// Put away the banner above the note.
-        DismissBanner,
         /// Give up naming a folder.
         CancelFolderName,
     ]
@@ -128,6 +126,23 @@ pub struct ShowFolder {
 pub struct ToggleFolder {
     pub folder: PathBuf,
 }
+
+/// Put away one of the callouts above the note.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct DismissCallout {
+    pub id: u64,
+}
+
+#[cfg(feature = "driver")]
+actions!(
+    russmd,
+    [
+        /// Show one callout of each kind, to check them against the design. Driver builds
+        /// only: nothing in the app asks for all four at once.
+        ShowSampleCallouts,
+    ]
+);
 
 /// Show a note. The path is inside the notes folder.
 #[derive(Clone, Debug, PartialEq, Action)]

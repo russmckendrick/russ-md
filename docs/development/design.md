@@ -98,6 +98,9 @@ The app computes the rest. A theme cannot override them.
 | Link underline | `accent` at 35% |
 | Capture panel | `bg` at 82% |
 | Misspelling mark | The red accent's value for the theme's appearance (section 5.4: `#c4432e` light, `#f0705a` dark), whatever accent is chosen |
+| Status mark | One fixed accent value for each of the four statuses a callout can have (section 7.11), for the theme's appearance and whatever accent is chosen: info is ink blue, success is forest, warning is ochre, error is red |
+| Status wash | The status mark at 9% |
+| Status edge | The status mark at 28% |
 
 The glass opacity is the one derived value a user can change: Settings → Appearance → Window → Glass, from 50% to 100% in steps of 5, where 100% is a solid window (section 7.10). A theme still cannot change it, and nothing else in this table is a setting. The default was 64% until 19 December 2026 (section 13).
 
@@ -180,6 +183,8 @@ This list is complete. Adding to it is a design change, not a detail.
 - The icon of the selected sidebar row.
 
 Everything else is neutral: selection, hover, focus rings on rows, dates, counts, folder icons, headings, the new-note button.
+
+The status colours of a callout (sections 5.2 and 7.11) are not the accent, in the same way as the misspelling mark: they are fixed values borrowed from the accent table, they do not follow the accent the user chose, and they appear only on a callout.
 
 The list is about the window. The app icon is outside it, and is the one place the accent is a fill (section 14.3).
 
@@ -334,7 +339,7 @@ These are not in the mockup yet. They follow the same rules and are drawn when t
 | Jump-to palette (`⌘K`) | The capture panel's shape and tint; a search field above a list of rows styled like sidebar rows, with shortcut hints in `muted` |
 | Full-text search results | In the note list column: rows show the note title and the matching line, with the match in weight 600 |
 | Settings | Built in milestone 1 and specified in section 7.10 |
-| Conflict and error banners | A strip at the top of the sheet, below the week strip, in the accent wash, with plain text and one or two text buttons. Built in milestone 2: padded 8 × 18, 12.5-point text in `fg`, buttons in weight 600 padded 3 × 8 with radius 6 and the hover tint. A conflict has "Show My Version" and "Dismiss"; a save that failed says why in a sentence and has "Dismiss" |
+| Conflicts and failures | Callouts, specified in section 7.11. Until 19 December 2026 this was a strip across the sheet in the accent wash with plain text and text buttons |
 | Empty states | One line of `muted` text centred in the sheet, with the relevant shortcut. No illustrations. |
 | Context menus and menus | Native macOS menus |
 
@@ -389,6 +394,45 @@ Only panes that have something in them are listed. In milestone 1 those are Appe
 - The app's own folders are secondary, so each is one row: a label 56 points wide in secondary text ("Settings", "Cache"), the path filling the middle and wrapping, and Reveal in Finder at the right, aligned to the top of the row. A folder that does not exist yet has "Not created yet" as a caption under its path and its button drawn as unavailable.
 - The group ends with a caption: nothing of the app's is stored in the notes folder.
 - If a folder cannot be used or the settings cannot be saved, the reason is shown as plain 12-point text at the foot of the notes folder group. There is no alert.
+
+### 7.11 Callouts
+
+A callout is how the app tells the user something about the note in front of them: that a save failed, or that the note changed underneath them. It is not in the mockup; this section is its specification.
+
+**Where.** At the top of the sheet, below the week strip and above the note, 12 below the strip's hairline and 16 in from each side of the sheet. The note moves down to make room. More than one stack with 8 between them, newest last, and never more than three: a fourth takes the place of the oldest. Saying the same thing again replaces the first telling, so a save that keeps failing shows once.
+
+**The card.** Radius 10, a 1-point edge in the status edge and a fill in the status wash, padded 10 top and bottom, 12 at the left and 8 at the right, with 10 between its three parts.
+
+| Part | Specification |
+|------|---------------|
+| Icon | 16 points, in the status mark, level with the title |
+| Title | 13 points, weight 600, `fg`, line height 18. Says what happened in a few words, and can be read alone |
+| Text | Optional. 12.5 points, line height 1.45, secondary text, 2 below the title |
+| Button | Optional, and at most one. 9 below the text. The Settings window's button: 26 tall, 11 either side, radius 6, the field tint, 12.5-point weight 500 text in `fg`; hover is the selection tint and pressed the pressed tint |
+| Close | A 22-point square at the top right with a 12-point cross in secondary text, radius 6. Hover is the field tint. Every callout has one |
+
+**Statuses.** The status chooses the icon and the three colours (section 5.2) and nothing else.
+
+| Status | Icon | For |
+|--------|------|-----|
+| Info | An "i" in a circle | Something worth knowing, with nothing to do about it |
+| Success | A tick in a circle | Something asked for was done, where it would not otherwise be seen |
+| Warning | A triangle | Something happened that the user may want to act on. A conflict is one |
+| Error | A cross in a circle | Something asked for could not be done. A failed save is one |
+
+The icons are drawn like the rest (section 7.1): line icons, 1.4 stroke, round caps and joins, no fills.
+
+**Going away.** The close button puts a callout away. A callout whose button opens a note goes when that note is opened, by the button or otherwise. A callout that says a save failed goes when a later save of the note works. Nothing fades out on a timer.
+
+**What is said today.** Two warnings and one error. The titles are sentences without a full stop; the text is ordinary sentences.
+
+- A conflict in the open note: "This note was changed outside Russ.MD while you were editing it", then that the note now shows that version and the name of the copy that holds the user's, with a "Show My Version" button.
+- A conflict found as a note was being left: the same, naming the note in the title.
+- A failure: "Could not save" (or rename, move, create) and the file's name in quotes, then the system's reason and the full path.
+
+Info and success have no occasion yet. They are built and drawn so that the next thing that needs one has it.
+
+**For assistive tools.** A callout has the alert role and a label made of its status as a word and its title, so that the status is not carried by colour alone. Its buttons are buttons with their own labels.
 
 ## 8. States
 
@@ -452,7 +496,8 @@ HTML and PDF exports use the sheet alone: the theme's `bg`, `fg`, accent and syn
 - The selected note in the list was first drawn as a solid white card with a shadow. It competed with the sheet, so it became a translucent tint.
 - Fenced code in the edit view was first specified as monospaced at 13.5. Milestone 0 found that GPUI Kit's editor draws one font at one size, so on 19 December 2026 section 6.3 was changed to say what the first version does: the body font on the code background.
 - Spell checking was added on 19 December 2026 (the plan, decision 22). The misspelling mark is the one red in the window that is not the accent: it is the red accent's value, fixed in the derived set so that it reads as a spelling mark whatever accent is chosen, and so that no view holds a colour of its own. macOS draws a dotted line under a misspelled word; GPUI draws solid or wavy lines only, so the mark is wavy.
-- Milestone 2 built the edit view on 19 December 2026 and added what the mockup does not show: the field that names a folder (section 7.1), the chip that follows a dragged note (section 8), the banner's measurements and buttons (section 7.9) and the Editor pane in Settings (section 7.10). One thing was taken away: the rounded corners of fenced code in the edit view (section 6.3). The misspelling underline was built as specified.
+- Milestone 2 built the edit view on 19 December 2026 and added what the mockup does not show: the field that names a folder (section 7.1), the chip that follows a dragged note (section 8) and the Editor pane in Settings (section 7.10). One thing was taken away: the rounded corners of fenced code in the edit view (section 6.3). The misspelling underline was built as specified.
+- The first thing built for conflicts and failures, on 19 December 2026, was the strip section 7.9 described: plain text and text buttons on the accent wash. It read as a stripe of the accent, did not say how serious it was, and made every message one sentence. It was replaced the same day by callouts (section 7.11), with the four usual statuses and colours fixed from the accent table.
 - The Settings window was specified on 19 December 2026 (section 7.10), when its first two panes were built in milestone 1. Until then it was one row in section 7.9. The light and dark choices under "Follow the system" were first stacked, which pushed the swatch row below the fold of a 520-point window, so they were put side by side.
 - The glass was 64% of the panel colour until 19 December 2026. Tried on screen at 80%, the choice was 70% as the default, with the value made a setting from 50% to 100% (the plan, decision 25). The mockup was changed to 70% to match. The Settings window grew from 520 to 620 points tall to hold the Window group without scrolling.
 - The mark and the app icon were chosen on 19 December 2026 (section 14). Four directions were drawn first: Sheet, the window as a pane of glass with the sheet on it; Full stop, a serif R and the stop from the name; Today, the week strip; and Extension, `.md` on an ink blue tile. The choice was Sheet, and a second round brought two things across from Extension: its blue tile and its letters. The drafts are kept in `assets/brand/concepts/`, with their sheets in `mockups/logo-concepts.html` and `mockups/logo-concepts-round-2.html`.

@@ -10,6 +10,7 @@ extern crate gpui_kit as gpui;
 
 mod actions;
 mod assets;
+mod callout;
 mod document;
 mod first_run;
 mod folder_choice;

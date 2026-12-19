@@ -27,6 +27,11 @@ const ICONS: &[(&str, &[u8])] = icons![
     "chevron-right",
     "chevron-left",
     "chevron-down",
+    "info",
+    "success",
+    "warning",
+    "error",
+    "close",
 ];
 
 /// An icon's asset path.
@@ -41,6 +46,11 @@ pub enum Icon {
     ChevronRight,
     ChevronLeft,
     ChevronDown,
+    Info,
+    Success,
+    Warning,
+    Error,
+    Close,
 }
 
 impl Icon {
@@ -55,6 +65,11 @@ impl Icon {
             Icon::ChevronRight => "icons/chevron-right.svg",
             Icon::ChevronLeft => "icons/chevron-left.svg",
             Icon::ChevronDown => "icons/chevron-down.svg",
+            Icon::Info => "icons/info.svg",
+            Icon::Success => "icons/success.svg",
+            Icon::Warning => "icons/warning.svg",
+            Icon::Error => "icons/error.svg",
+            Icon::Close => "icons/close.svg",
         }
     }
 }
@@ -98,6 +113,11 @@ mod tests {
             Icon::ChevronRight,
             Icon::ChevronLeft,
             Icon::ChevronDown,
+            Icon::Info,
+            Icon::Success,
+            Icon::Warning,
+            Icon::Error,
+            Icon::Close,
         ] {
             let loaded = Assets.load(icon.path()).ok().flatten();
             assert!(

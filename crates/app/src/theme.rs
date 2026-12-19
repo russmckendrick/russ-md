@@ -9,7 +9,7 @@ use gpui_kit::{
     point, px,
 };
 use russmd_core::colour;
-use russmd_core::theme::{Accent, Appearance, ThemeTokens};
+use russmd_core::theme::{Accent, Appearance, Status, ThemeTokens};
 
 use crate::session::Session;
 use crate::system;
@@ -47,19 +47,27 @@ pub struct Palette {
     pub selected_note_edge: Option<Hsla>,
     /// Behind code, in the edit view and the read view.
     pub code_background: Hsla,
-    /// Behind a banner above the note.
-    pub accent_wash: Hsla,
     /// The wavy line under a misspelt word: the red accent for the theme's appearance,
     /// whatever accent is chosen.
     pub misspelling: Hsla,
     /// The ring round a folder that a dragged note is over: `fg` at 30%.
     pub drop_ring: Hsla,
+    /// The colours of the four kinds of callout, in the order of `Status::ALL`.
+    status: [Tint; 4],
     sheet_shadow_near: Hsla,
     sheet_shadow_far: Hsla,
     control_shadow: Hsla,
 }
 
 impl Global for Palette {}
+
+/// The colours a callout takes from its status: its icon, its fill and its edge.
+#[derive(Clone, Copy, Debug)]
+pub struct Tint {
+    pub mark: Hsla,
+    pub wash: Hsla,
+    pub edge: Hsla,
+}
 
 pub fn solid(colour: colour::Rgb) -> Hsla {
     translucent(colour.opaque())
@@ -98,9 +106,16 @@ impl Palette {
             selected_note: translucent(derived.selected_note),
             selected_note_edge: derived.selected_note_edge.map(translucent),
             code_background: solid(derived.code_background),
-            accent_wash: translucent(derived.accent_wash),
             misspelling: solid(Accent::Red.colour(theme.appearance)),
             drop_ring: translucent(theme.fg.alpha(0.3)),
+            status: Status::ALL.map(|status| {
+                let tint = status.tint(theme.appearance);
+                Tint {
+                    mark: solid(tint.mark),
+                    wash: translucent(tint.wash),
+                    edge: translucent(tint.edge),
+                }
+            }),
             sheet_shadow_near: translucent(derived.sheet_shadow_near),
             sheet_shadow_far: translucent(derived.sheet_shadow_far),
             control_shadow: translucent(derived.control_shadow),
@@ -109,6 +124,15 @@ impl Palette {
 
     pub fn global(cx: &App) -> &Palette {
         cx.global::<Palette>()
+    }
+
+    /// The colours of a callout with this status.
+    pub fn status(&self, status: Status) -> Tint {
+        let index = Status::ALL
+            .iter()
+            .position(|other| *other == status)
+            .unwrap_or_default();
+        self.status[index]
     }
 
     /// The sheet's edge and shadow: a half-point hairline, `0 2 4` at 5% black and

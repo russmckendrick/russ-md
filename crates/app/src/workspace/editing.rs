@@ -22,8 +22,11 @@ use russmd_core::dates::{self, LocalTime};
 use russmd_core::vault::{self, Saved};
 use russmd_core::{Error, library, markdown, note, spelling, text};
 
-use super::{Banner, Mode, SheetState, Workspace};
-use crate::actions::{DismissBanner, IgnoreSpelling, SetNoteMode, ToggleEditRead};
+use russmd_core::theme::Status;
+
+use super::{Mode, SheetState, Workspace};
+use crate::actions::{DismissCallout, IgnoreSpelling, SetNoteMode, ToggleEditRead};
+use crate::callout::{self, Callout, Offer};
 use crate::document::{self, Document, PutAway};
 use crate::menus::Entry;
 use crate::session::Session;
@@ -83,7 +86,33 @@ fn now() -> LocalTime {
     })
 }
 
-/// A message from `core` as a sentence for the banner.
+/// What could not be done, as a callout's title and the sentence under it.
+fn failure(error: &Error) -> (SharedString, SharedString) {
+    match error {
+        Error::Io {
+            action,
+            path,
+            source,
+        } => {
+            // `core` says "write"; to the person at the keyboard it is saving.
+            let action = match *action {
+                "write" | "replace" => "save",
+                other => other,
+            };
+            let name = path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_else(|| path.display().to_string());
+            (
+                format!("Could not {action} “{name}”").into(),
+                format!("{source}. It is at {}.", path.display()).into(),
+            )
+        }
+        other => ("Something went wrong".into(), sentence(other)),
+    }
+}
+
+/// A message from `core` as a sentence, for the sheet and for a callout.
 pub(super) fn sentence(error: &Error) -> SharedString {
     let message = error.to_string();
     let mut characters = message.chars();
@@ -353,6 +382,12 @@ impl Workspace {
                         if doc.revision == revision {
                             doc.dirty = false;
                         }
+                        // Whatever stopped an earlier save has gone.
+                        let before = this.callouts.len();
+                        this.callouts.retain(|callout| !callout.until_saved);
+                        if this.callouts.len() != before {
+                            cx.notify();
+                        }
                         this.after_job(window, cx);
                     }
                     Ok(Saved::Changed { on_disk }) => this.conflict(on_disk, window, cx),
@@ -360,6 +395,9 @@ impl Workspace {
                         // The text is still in the editor and still marked unsaved; the
                         // next edit tries again.
                         this.report(&error, cx);
+                        if let Some(callout) = this.callouts.last_mut() {
+                            callout.until_saved = true;
+                        }
                     }
                 }
             });
@@ -462,10 +500,15 @@ impl Workspace {
         let from = std::mem::replace(&mut doc.rel, rel.clone());
         Spelling::renamed(&from, &rel, cx);
         Spelling::set_current(Some(&rel), cx);
-        if let Some(banner) = self.banner.as_mut()
-            && banner.copy.as_ref() == Some(&from)
+        // A callout that offers this note goes on offering it.
+        for offer in self
+            .callouts
+            .iter_mut()
+            .filter_map(|callout| callout.offer.as_mut())
         {
-            banner.copy = Some(rel.clone());
+            if offer.note == from {
+                offer.note = rel.clone();
+            }
         }
         self.open = Some(rel);
         cx.notify();
@@ -594,14 +637,16 @@ impl Workspace {
                     .file_stem()
                     .map(|stem| stem.to_string_lossy().into_owned())
                     .unwrap_or_default();
-                this.banner = Some(Banner {
-                    text: format!(
-                        "This note was changed outside Russ.MD while you were editing it. \
-                         It now shows that version; yours is kept as “{name}”."
-                    )
-                    .into(),
-                    copy: Some(copy),
-                });
+                this.call_out(
+                    Status::Warning,
+                    "This note was changed outside Russ.MD while you were editing it",
+                    format!("It now shows that version. Yours is kept beside it as “{name}”."),
+                    Some(Offer {
+                        label: "Show My Version",
+                        note: copy,
+                    }),
+                    cx,
+                );
                 this.replace_text(text, window, cx);
                 this.after_job(window, cx);
             });
@@ -643,7 +688,7 @@ impl Workspace {
     }
 
     /// Puts the open note away and waits for nothing. For the app quitting and the
-    /// window closing, which have no banner to show.
+    /// window closing, which have nowhere to show a callout.
     pub(super) fn put_away(&mut self, cx: &mut App) -> Option<Task<()>> {
         let job = self.put_away_job(cx)?;
         Some(cx.background_spawn(async move {
@@ -670,15 +715,22 @@ impl Workspace {
                         .file_stem()
                         .map(|stem| stem.to_string_lossy().into_owned())
                         .unwrap_or_default();
-                    this.banner = Some(Banner {
-                        text: format!(
-                            "“{name}” was changed outside Russ.MD while you were editing \
-                             it. Your version is kept beside it."
-                        )
-                        .into(),
-                        copy: Some(copy),
-                    });
-                    cx.notify();
+                    let kept = copy
+                        .file_stem()
+                        .map(|stem| stem.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    this.call_out(
+                        Status::Warning,
+                        format!("“{name}” was changed outside Russ.MD while you were editing it"),
+                        format!(
+                            "That version is in the note. Yours is kept beside it as “{kept}”."
+                        ),
+                        Some(Offer {
+                            label: "Show My Version",
+                            note: copy,
+                        }),
+                        cx,
+                    );
                 }
             });
         })
@@ -688,22 +740,103 @@ impl Workspace {
     /// Says above the note that something could not be done.
     pub(super) fn report(&mut self, error: &Error, cx: &mut Context<Self>) {
         eprintln!("russmd: {error}");
-        self.banner = Some(Banner {
-            text: sentence(error),
-            copy: None,
+        let (title, text) = failure(error);
+        self.call_out(Status::Error, title, text, None, cx);
+    }
+
+    /// Shows a callout above the note. Saying the same thing again replaces the first
+    /// telling, so a save that keeps failing does not fill the sheet.
+    pub(super) fn call_out(
+        &mut self,
+        status: Status,
+        title: impl Into<SharedString>,
+        text: impl Into<SharedString>,
+        offer: Option<Offer>,
+        cx: &mut Context<Self>,
+    ) {
+        let title = title.into();
+        self.callouts
+            .retain(|callout| callout.status != status || callout.title != title);
+        if self.callouts.len() >= callout::MOST {
+            self.callouts.remove(0);
+        }
+        self.last_callout += 1;
+        self.callouts.push(Callout {
+            id: self.last_callout,
+            status,
+            title,
+            text: text.into(),
+            offer,
+            until_saved: false,
         });
         cx.notify();
     }
 
     // ----- Actions ---------------------------------------------------------------------
 
-    pub(super) fn dismiss_banner(
+    pub(super) fn dismiss_callout(
         &mut self,
-        _: &DismissBanner,
+        action: &DismissCallout,
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.banner = None;
+        self.callouts.retain(|callout| callout.id != action.id);
+        cx.notify();
+    }
+
+    /// One callout of each kind, to look at them beside the design.
+    #[cfg(feature = "driver")]
+    pub(super) fn show_sample_callouts(
+        &mut self,
+        _: &crate::actions::ShowSampleCallouts,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let samples = [
+            (
+                Status::Info,
+                "This note is also open in another window",
+                "Changes made there appear here as they are saved.",
+                false,
+            ),
+            (
+                Status::Success,
+                "Exported “Project kickoff” as a PDF",
+                "",
+                false,
+            ),
+            (
+                Status::Warning,
+                "This note was changed outside Russ.MD while you were editing it",
+                "It now shows that version. Yours is kept beside it as “Call with Sam \
+                 (conflict 2026-12-19 14.53)”.",
+                true,
+            ),
+            (
+                Status::Error,
+                "Could not save “Call with Sam.md”",
+                "Permission denied (os error 13). It is at \
+                 /Users/someone/Notes/Inbox/Call with Sam.md.",
+                false,
+            ),
+        ];
+        // All four at once, which is more than the app itself ever shows.
+        self.callouts = samples
+            .into_iter()
+            .zip(1..)
+            .map(|((status, title, text, offers), id)| Callout {
+                id,
+                status,
+                title: title.into(),
+                text: text.into(),
+                offer: offers.then(|| Offer {
+                    label: "Show My Version",
+                    note: PathBuf::from("Inbox/Call with Sam.md"),
+                }),
+                until_saved: false,
+            })
+            .collect();
+        self.last_callout = 4;
         cx.notify();
     }
 

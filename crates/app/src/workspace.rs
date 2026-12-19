@@ -31,10 +31,11 @@ use russmd_core::markdown::Scan;
 use russmd_core::watch::{self, FolderWatcher};
 
 use crate::actions::{
-    CancelFolderName, DismissBanner, MoveNote, NewNote, OpenNote, SetNoteMode, ShowAllNotes,
-    ShowFolder, ShowInbox, ShowToday, ToggleFolder,
+    CancelFolderName, MoveNote, NewNote, OpenNote, SetNoteMode, ShowAllNotes, ShowFolder,
+    ShowInbox, ShowToday, ToggleFolder,
 };
 use crate::assets::Icon;
+use crate::callout::Callout;
 use crate::document::Document;
 use crate::menus;
 use crate::session::Session;
@@ -87,14 +88,6 @@ impl Selection {
 enum Mode {
     Edit,
     Read,
-}
-
-/// A strip above the note that says something went wrong, or nearly did (the design
-/// document, section 7.9).
-struct Banner {
-    text: SharedString,
-    /// A note to offer: the copy that holds the app's version after a conflict.
-    copy: Option<PathBuf>,
 }
 
 /// A folder being named in the sidebar.
@@ -186,7 +179,10 @@ pub struct Workspace {
     seen_caret: Option<usize>,
     /// Put the caret in the note that is being read, at its end: it is new.
     focus_on_load: bool,
-    banner: Option<Banner>,
+    /// What the app has to say about the note in front, newest last.
+    callouts: Vec<Callout>,
+    /// The number the last callout was given.
+    last_callout: u64,
     renaming: Option<Renaming>,
     _watcher: Option<FolderWatcher>,
     _subscriptions: Vec<Subscription>,
@@ -263,7 +259,8 @@ impl Workspace {
             misspelt: Vec::new(),
             seen_caret: None,
             focus_on_load: false,
-            banner: None,
+            callouts: Vec::new(),
+            last_callout: 0,
             renaming: None,
             _watcher: None,
             _subscriptions: subscriptions,
@@ -502,14 +499,10 @@ impl Workspace {
     }
 
     fn open_note(&mut self, action: &OpenNote, window: &mut Window, cx: &mut Context<Self>) {
-        // Opening the kept version is the answer to the banner that offered it.
-        if self
-            .banner
-            .as_ref()
-            .is_some_and(|banner| banner.copy.as_ref() == Some(&action.note))
-        {
-            self.banner = None;
-        }
+        // Opening the kept version is the answer to the callout that offered it.
+        self.callouts.retain(|callout| {
+            callout.offer.as_ref().map(|offer| &offer.note) != Some(&action.note)
+        });
         self.show_note(action.note.clone(), window, cx);
     }
 
@@ -1004,44 +997,20 @@ impl Workspace {
             )
     }
 
-    /// The strip above the note that says a save went wrong or a conflict was kept.
-    fn render_banner(&self, palette: &Palette) -> Option<impl IntoElement + use<>> {
-        let banner = self.banner.as_ref()?;
-        let button = |id: &'static str, label: &'static str, action: Box<dyn Action>| {
-            let hover = palette.hover;
-            div()
-                .id(id)
-                .role(Role::Button)
-                .aria_label(label)
-                .flex_none()
-                .px(px(8.))
-                .py(px(3.))
-                .rounded(px(6.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .hover(move |style| style.bg(hover))
-                .child(label)
-                .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
-        };
+    /// The callouts above the note, if there are any.
+    fn render_callouts(&self, palette: &Palette) -> Option<impl IntoElement + use<>> {
+        if self.callouts.is_empty() {
+            return None;
+        }
         Some(
             div()
                 .flex_none()
                 .flex()
-                .items_center()
-                .gap(px(6.))
-                .px(px(18.))
-                .py(px(8.))
-                .bg(palette.accent_wash)
-                .text_size(px(12.5))
-                .text_color(palette.fg)
-                .child(div().flex_1().min_w_0().child(banner.text.clone()))
-                .children(banner.copy.clone().map(|copy| {
-                    button(
-                        "banner-show",
-                        "Show My Version",
-                        Box::new(OpenNote { note: copy }),
-                    )
-                }))
-                .child(button("banner-dismiss", "Dismiss", Box::new(DismissBanner))),
+                .flex_col()
+                .gap(px(8.))
+                .px(px(16.))
+                .pt(px(12.))
+                .children(self.callouts.iter().map(|callout| callout.render(palette))),
         )
     }
 
@@ -1107,7 +1076,7 @@ impl Workspace {
             .shadow(palette.sheet_shadow())
             .text_color(palette.fg)
             .child(self.render_week_strip(palette))
-            .children(self.render_banner(palette))
+            .children(self.render_callouts(palette))
             .child(page)
     }
 }
@@ -1120,7 +1089,9 @@ impl Render for Workspace {
             .key_context(KEY_CONTEXT)
             .track_focus(&self.focus);
         #[cfg(feature = "driver")]
-        let root = root.on_action(menus::pick);
+        let root = root
+            .on_action(menus::pick)
+            .on_action(cx.listener(Self::show_sample_callouts));
         root.on_action(cx.listener(Self::show_today))
             .on_action(cx.listener(Self::show_all))
             .on_action(cx.listener(Self::show_inbox))
@@ -1140,7 +1111,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::toggle_edit_read))
             .on_action(cx.listener(Self::set_note_mode))
             .on_action(cx.listener(Self::ignore_spelling))
-            .on_action(cx.listener(Self::dismiss_banner))
+            .on_action(cx.listener(Self::dismiss_callout))
             .size_full()
             .flex()
             .font_family(SANS)

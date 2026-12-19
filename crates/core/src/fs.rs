@@ -37,7 +37,9 @@ pub fn write_atomic(path: &Path, contents: &[u8]) -> Result<()> {
     })();
     if let Err(source) = written {
         let _ = fs::remove_file(&temporary);
-        return Err(Error::io("write", &temporary, source));
+        // The temporary file is our own business: the failure is said of the file that
+        // was to be written, which is the one the person asked for.
+        return Err(Error::io("write", path, source));
     }
     fs::rename(&temporary, path).map_err(|source| {
         let _ = fs::remove_file(&temporary);
@@ -48,6 +50,18 @@ pub fn write_atomic(path: &Path, contents: &[u8]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failure_names_the_file_that_was_to_be_written() -> Result<()> {
+        let dir = tempfile::tempdir().map_err(|e| Error::io("create", Path::new("tmp"), e))?;
+        // The folder is not there, so the temporary file cannot be made.
+        let path = dir.path().join("missing").join("note.md");
+        match write_atomic(&path, b"text") {
+            Err(Error::Io { path: named, .. }) => assert_eq!(named, path),
+            other => panic!("expected a failure to write, got {other:?}"),
+        }
+        Ok(())
+    }
 
     #[test]
     fn replaces_the_file_and_leaves_nothing_behind() -> Result<()> {

@@ -71,6 +71,62 @@ impl Accent {
     }
 }
 
+/// What a callout is telling the user (the design document, section 7.11).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    /// Something worth knowing, with nothing to do about it.
+    Info,
+    /// Something asked for was done.
+    Success,
+    /// Something happened that the user may want to act on.
+    Warning,
+    /// Something asked for could not be done.
+    Error,
+}
+
+impl Status {
+    /// Every status, in the order the design document lists them.
+    pub const ALL: [Status; 4] = [
+        Status::Info,
+        Status::Success,
+        Status::Warning,
+        Status::Error,
+    ];
+
+    /// The accent a status borrows its colour from. The colour is that accent's value
+    /// whatever accent the user has chosen, so a warning reads as a warning under every
+    /// one of them. A status colour is not a use of the accent.
+    pub fn accent(self) -> Accent {
+        match self {
+            Status::Info => Accent::InkBlue,
+            Status::Success => Accent::Forest,
+            Status::Warning => Accent::Ochre,
+            Status::Error => Accent::Red,
+        }
+    }
+
+    /// The colours of a callout with this status, against a light or a dark sheet.
+    pub fn tint(self, appearance: Appearance) -> StatusTint {
+        let mark = self.accent().colour(appearance);
+        StatusTint {
+            mark,
+            wash: mark.alpha(0.09),
+            edge: mark.alpha(0.28),
+        }
+    }
+}
+
+/// The three colours a callout takes from its status.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StatusTint {
+    /// The icon.
+    pub mark: Rgb,
+    /// The fill, over the sheet: the mark at 9%.
+    pub wash: Rgba,
+    /// The edge: the mark at 28%.
+    pub edge: Rgba,
+}
+
 /// How opaque the window's glass is unless the user says otherwise: the theme's `panel`
 /// colour at this much, over the blurred desktop (the design document, section 5.2). It is
 /// the one derived value a user can change, in Settings.
@@ -300,6 +356,26 @@ mod tests {
         }
         assert_eq!(Accent::Red.colour(Appearance::Light).to_string(), "#c4432e");
         assert_eq!(Accent::Red.colour(Appearance::Dark).to_string(), "#f0705a");
+    }
+
+    #[test]
+    fn a_status_takes_its_colours_from_a_fixed_accent() {
+        let warning = Status::Warning.tint(Appearance::Light);
+        assert_eq!(warning.mark.to_string(), "#a8690f");
+        assert_eq!(warning.wash, warning.mark.alpha(0.09));
+        assert_eq!(warning.edge, warning.mark.alpha(0.28));
+        assert_eq!(
+            Status::Error.tint(Appearance::Dark).mark.to_string(),
+            "#f0705a"
+        );
+        // No two statuses share a colour, in either appearance.
+        for appearance in [Appearance::Light, Appearance::Dark] {
+            for (index, status) in Status::ALL.iter().enumerate() {
+                for other in &Status::ALL[index + 1..] {
+                    assert_ne!(status.tint(appearance).mark, other.tint(appearance).mark);
+                }
+            }
+        }
     }
 
     #[test]

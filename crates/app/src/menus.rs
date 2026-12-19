@@ -193,6 +193,12 @@ mod driver {
                 .enumerate()
                 .map(|(index, key)| KeyBinding::new(key, PickMenuEntry { index: index + 1 }, None)),
         );
+        // Not a menu: the key that shows one callout of each kind.
+        cx.bind_keys([KeyBinding::new(
+            "ctrl-alt-shift-0",
+            crate::actions::ShowSampleCallouts,
+            None,
+        )]);
     }
 
     /// Does what the picked entry of the kept menu does.
