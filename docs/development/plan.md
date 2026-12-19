@@ -1,6 +1,6 @@
 # Russ.MD — development plan
 
-Status: milestone 0 (foundations and spikes) is finished, 19 December 2026. The workspace builds and opens a blank window, and the five spikes are answered in [`spikes.md`](spikes.md). The three questions the spikes raised were answered the same day and are decisions 19 to 21 in section 2. Milestone 1 is in progress.
+Status: milestones 0 (foundations and spikes) and 1 (folder and shell) are finished, 19 December 2026. The app asks where notes should live on first run, then opens the Paper Glass window: folder tree and note list read from disk and kept current by the file watcher, and the selected note's text shown read-only. Nothing can be edited yet. The spike findings are in [`spikes.md`](spikes.md), and what milestone 1 built and left for later is at the end of section 6. One question is waiting for an answer: how opaque the window's glass should be (section 9, question 3).
 
 Russ.MD is a native macOS app for writing and reading markdown notes kept as plain files in a folder you choose. The model is Bear, cut down: open it, type, and the note is saved. It is built in Rust on [GPUI](https://gpui.rs/), the GPU-accelerated UI framework behind Zed.
 
@@ -75,7 +75,7 @@ The [mockup](mockups/paper-glass.html) shows the real thing.
 
 - **Window.** The whole window is frosted glass, using the macOS blurred window background. The sidebar and note list sit directly on it. The traffic lights are inset over the sidebar and there is no separate title bar.
 - **Sidebar.** Three fixed entries (Today, All notes, Inbox), then the folder tree as it is on disk. Folders can be created, renamed, moved and deleted here, and notes dragged between them.
-- **Note list.** Notes in the selected folder, newest edit first: title, a two-line snippet, a relative date. The selected note is picked out with a soft translucent tint, deliberately quieter than the sheet so that the note stays the only solid surface. A pinned group sits at the top.
+- **Note list.** Notes in the selected folder and the folders inside it, newest edit first: title, a two-line snippet, a relative date. (Subfolders were added in milestone 1: a folder that holds only folders, such as `Work` in the mockup, would otherwise list nothing.) The selected note is picked out with a soft translucent tint, deliberately quieter than the sheet so that the note stays the only solid surface. A pinned group sits at the top.
 - **Sheet.** The note sits on a solid, rounded sheet inset from the window edge, in a column with a comfortable maximum width.
 - **Week strip.** The top of the sheet shows the current week. Today is filled with the accent colour, and days that have a daily note carry a dot. Clicking a day opens that day's note; the arrows move a week at a time. The strip stays in place when a standalone note is open.
 - Sidebar and note list each collapse. With both hidden the window is just the sheet (focus mode).
@@ -316,7 +316,7 @@ Performance targets, on this Mac, with 5,000 notes in the folder:
 - A theme is a small file: background, panel, text, muted text and accent colours, plus the syntax colours for code blocks and markdown marks. Every other colour in the interface (hairlines, selection, hover, the capture panel) is derived from those, so a theme cannot leave part of the window unstyled. The mockup works this way already, with nine colours per theme.
 - Themes are JSON files. Dropping one into the app's themes folder adds it to the picker, so a favourite theme that is not bundled can be ported in a few minutes.
 - The theme applies to the whole window, the capture panel and exported HTML and PDF.
-- GPUI Kit has a JSON theme system that can watch a folder. Milestone 0 found that the published crates bundle only a default light and a default dark theme, so every theme in the list above is ours to write, from the values in section 5.6 of the design document. Its format can carry the nine colours (a `colors` map and a `highlight.syntax` map), so the choice in milestone 1 is between writing GPUI Kit theme files and keeping a nine-colour file of our own that fills in GPUI Kit's theme. The second is closer to how the design derives everything from nine colours.
+- GPUI Kit has a JSON theme system that can watch a folder. Milestone 0 found that the published crates bundle only a default light and a default dark theme, so every theme in the list above is ours to write, from the values in section 5.6 of the design document. Its format can carry the nine colours (a `colors` map and a `highlight.syntax` map), so the choice in milestone 1 was between writing GPUI Kit theme files and keeping a nine-colour set of our own that fills in GPUI Kit's theme. Milestone 1 took the second, which is how the design derives everything from nine colours: `core` holds the nine colours and the arithmetic for the derived set, with no GPUI in it, and the app copies the result into GPUI Kit's theme so that the Kit components it uses (the editor, scrollbars) match. Paper Light and Paper Dark are built in. Reading themes from JSON files comes with the theme picker in milestone 8.
 
 ### 4.2 The design
 
@@ -339,13 +339,14 @@ Versions were checked on crates.io on 19 December 2026. Section 11 lists the sou
 | Language | Rust, latest stable (1.100 is installed) | GPUI tracks the latest stable compiler and promises no minimum version. |
 | UI framework | `gpui` 0.3.0 with `gpui_platform` 0.3.0 | Apache-2.0, from crates.io. GPUI now has its own repository (`zed-industries/gpui`), separate from Zed. Still pre-1.0, so minor versions can break. |
 | Components | `gpui-kit` 1.0.0 (Longbridge; formerly `gpui-component`) | Apache-2.0. Pins `gpui =0.3.0` and re-exports it, so one dependency brings the matched set. Reached 1.0 on 14 December 2026, so it is new. Used wherever it meets the bar; replaced piece by piece where it does not. |
-| Window shell | GPUI Kit `Sidebar`, `Tree`, `VirtualList`, `Resizable`, `TitleBar`, `Settings`, `Menu` | `TitleBar` keeps the native traffic lights. |
-| Theme | GPUI Kit `Theme` and `ThemeRegistry` | JSON themes loaded from a string or a watched folder, with `Theme::sync_system_appearance` to follow light and dark. GPUI Kit ships only its two defaults, so our own pair and the common IDE themes are written by us (section 4.1). |
+| Window shell | Plain GPUI elements and GPUI's `list` for the sidebar, folder tree and note list; GPUI Kit `Resizable`, `Settings` and `Menu` where they are needed later | Changed in milestone 1. The mockup fixes every row's padding, radius and indent, and GPUI Kit's `Sidebar` and `Tree` bring their own. The window has a transparent native title bar with the traffic lights moved over the sidebar, so `TitleBar` is not used either. The note list is virtualised by GPUI's `list`. |
+| Theme | Nine colours of our own in `core`, copied into GPUI Kit's `Theme` | Changed in milestone 1 (section 4.1). The app watches the window's appearance to follow macOS light and dark. GPUI Kit ships only its two defaults, so our own pair and the common IDE themes are written by us. |
 | Source editor | GPUI Kit `Editor`, styled with its text decorations | Confirmed in milestone 0: it soft-wraps prose and stays under half a millisecond a frame on a 10,000-line note. The `Textarea` fallback is not needed. See section 5.2. |
 | Read view | GPUI Kit `TextView::markdown`, the one in `gpui_kit::base::text` | Confirmed in milestone 0: headings, lists, block quotes, links, GitHub tables, task lists with a toggle callback, code blocks, front matter, strikethrough and footnotes. Local images are resolved through its `image_source` function, with no cache wrapper. A block plugin can replace a fenced code block with our own element. The `base` `TextView` is the one that takes a font family per heading level. |
 | Markdown parsing in `core` | `pulldown-cmark` | For titles, link rewriting, the search index and HTML export. Gives byte offsets for every element. |
 | Code highlighting | Tree-sitter, through GPUI Kit's opt-in `tree-sitter` feature | Languages are enabled one by one. |
-| File watching | `notify` (FSEvents on macOS) | GPUI Kit already depends on it. |
+| File watching | `notify` 9.0.1 (FSEvents on macOS) | CC0-1.0. GPUI Kit already depends on it. The app waits for 150 ms of quiet after a change, then reads the folder again off the main thread. |
+| Dates | `jiff` 1.1.1 | Unlicense or MIT. Already in the tree through GPUI Kit. Local dates for the week strip, the daily note names and the relative dates in the note list. |
 | Global hotkeys | `global-hotkey` 0.11.0 | MIT or Apache-2.0. GPUI has no hotkey or status item support of its own. In milestone 0 both default shortcuts registered from inside GPUI's `run` callback; events are passed through a channel to a GPUI foreground task. A physical key press still has to be tried by a person. |
 | Capture panel window | GPUI's `WindowKind::PopUp` | On macOS this is a non-activating `NSPanel` at pop-up level that joins all Spaces and can sit beside full-screen windows. Confirmed on the live window in milestone 0; no native shim was needed. GPUI cannot hide and re-show a window, so the panel is re-created each time (37 to 49 ms to the first frame in a debug build). |
 | Jump-to palette | GPUI Kit `Command` for the panel, `nucleo` for ranking | `Command` matches by substring only, so fuzzy ranking is ours. |
@@ -405,29 +406,34 @@ russ-md/
 ├── Cargo.toml
 ├── crates/
 │   ├── core/              no GPUI dependency
-│   │   ├── vault          folder scanning, watching, atomic writes, cloud folder detection
-│   │   ├── note           titles, filenames, rename rules
-│   │   ├── daily          today's note, appending entries
+│   │   ├── library        folder scanning: the folder tree and the note list (built)
+│   │   ├── watch          file watching (built)
+│   │   ├── locations      cloud folder detection for the first-run choice (built)
+│   │   ├── fs             atomic writes (built)
+│   │   ├── note           titles and snippets (built); filenames, rename rules
+│   │   ├── dates          weeks, daily note names, relative dates (built); appending entries
+│   │   ├── theme, colour  the nine colours and the derived set (built)
 │   │   ├── markdown       parsing, wiki links, task toggling, link rewriting
 │   │   ├── diagram        Mermaid rendering and its cache
 │   │   ├── index          titles, text cache, link graph, search
 │   │   ├── export         HTML, PDF
-│   │   └── settings       load, save, defaults
+│   │   └── settings       load, save, defaults (built)
 │   ├── mcp/               the `russmd-mcp` program: `core` plus `rmcp`, no GPUI
 │   │   ├── server         start-up, settings, access levels
 │   │   ├── tools          one module per tool
 │   │   └── activity       the log of changes made by assistants
 │   └── app/               GPUI
-│       ├── main           start-up, menus, actions, key bindings
-│       ├── workspace      the three-column window
-│       ├── sidebar        folder tree
-│       ├── note_list
+│       ├── main           start-up, menus, key bindings (built)
+│       ├── actions        every named action (built)
+│       ├── shell          first run or the workspace (built)
+│       ├── first_run      the folder choice (built)
+│       ├── workspace      the three-column window; the sidebar and note list are in it for now (built)
 │       ├── editor         source view (later: inline view)
 │       ├── reader         rendered view
 │       ├── capture        floating panel, global hotkeys
 │       ├── palette        jump-to and full-text search
 │       ├── settings_ui
-│       └── theme
+│       └── theme          the theme as GPUI colours (built)
 ├── assets/                icon, fonts, bundled themes
 └── docs/development/
 ```
@@ -442,6 +448,7 @@ russ-md/
 - The MCP server is tested through the protocol: tests start `russmd-mcp` against a temporary folder and call each tool as a client would, including the refusals (a path outside the folder, a private folder, a write above the access level, a replacement whose passage occurs twice).
 - Views are tested with GPUI's test context where it is practical (opening a note, toggling modes, the capture flow).
 - GPUI Kit's `driver` feature lets a debug build be clicked, typed into and screenshotted from the command line without taking over the screen. `crates/app` has an optional `driver` feature for this. Its screenshots are rendered off screen and do not show the window blur.
+- `scripts/sample-notes.sh` writes a sample notes folder under `target/`. The app takes `--notes`, `--data-dir`, `--theme` and `--glass` for a single run, so a development build never needs to touch real notes or the real settings file. The first-run choice is tried with `HOME` pointed at a folder under `target/`.
 - Every milestone ends with the app being launched and exercised by hand against a sample folder, with screenshots for the look-and-feel checks.
 
 ### 5.5 Existing apps to learn from
@@ -498,7 +505,7 @@ Each milestone leaves something that runs. Sizes are relative (S, M, L), not dat
 | # | Milestone | Size | Done when |
 |---|-----------|------|-----------|
 | 0 | **Foundations and spikes** (done, 19 December 2026; see [`spikes.md`](spikes.md)) | S | A blank GPUI Kit window builds and runs; dependency versions pinned in `Cargo.lock`. Five throwaway spikes answer: is `Editor` good enough for prose (soft wrap, typing feel, input methods, undo, long notes)? Does `global-hotkey` work alongside GPUI's event loop, and does a floating panel behave over other apps, including full-screen ones? Does `TextView` cover strikethrough, footnotes and local images, and can a plugin replace a code block with our own element? Can `merman` draw the common Mermaid diagrams in theme colours, and which way of painting them in GPUI works? What would the inline editor take? |
-| 1 | **Folder and shell** | M | First-run folder choice with detected defaults; the main window in the chosen design direction, drawn entirely from theme colours, with the app's own light and dark themes; folder tree and note list populated from disk and kept current by the watcher; selecting a note shows its text read-only. |
+| 1 | **Folder and shell** (done, 19 December 2026; notes below the table) | M | First-run folder choice with detected defaults; the main window in the chosen design direction, drawn entirely from theme colours, with the app's own light and dark themes; folder tree and note list populated from disk and kept current by the watcher; selecting a note shows its text read-only. |
 | 2 | **Writing** | L | Editing with styled source; autosave with atomic writes; new, delete (to Trash), move; folder create, rename, delete; title-to-filename renaming; reload and conflict handling for outside changes. |
 | 3 | **Reading** | M | `⌘E` toggle; full rendering including tables and highlighted code; clickable checkboxes; images displayed; links open; Mermaid diagrams drawn in theme colours, with the error state and the enlarged view. |
 | 4 | **Daily note and capture** | M | Today's note on launch; day navigation; global hotkeys; the capture panel appending to today or saving to Inbox; the app staying alive with no window. |
@@ -508,11 +515,22 @@ Each milestone leaves something that runs. Sizes are relative (S, M, L), not dat
 | 8 | **Polish and release** | L | Typography pass against section 4 and the design document; the full bundled theme set and the theme picker; the rest of the Settings window; menus; app icon; launch at login; a signed, notarised `Russ.MD.app` in a disk image, with `russmd-mcp` signed inside it; an update check; the MIT licence and a README in the repository. |
 | 9 | **Inline editor option** | L | The experimental inline style from section 5.2, selectable in Settings. Starts with a proof of one paragraph on GPUI Kit's `editor_host`. |
 
+**Milestone 1 as built.** Checked by launching the app against a sample folder under `target/` in Paper Light and Paper Dark, beside the mockup.
+
+- Built: the first-run choice, listing only the locations found on this Mac, then "Choose…"; the frosted window with the sidebar, folder tree, note list, sheet and week strip at the mockup's measurements; every colour from the theme; a file added, renamed or deleted in the folder shows up without a restart.
+- Drawn but not working yet: the search field (milestone 5), the new-note button and the edit and read switch (milestones 2 and 3), the week strip's days and arrows and creating today's note (milestone 4). "Today" lists the `Daily` folder and opens today's note if there is one.
+- The note is shown as plain source in GPUI Kit's `Editor`, read-only: it can be selected and copied, and shows a caret when clicked. Styling the source is milestone 2 and the rendered view is milestone 3.
+- The folder tree shows every visible folder on disk, including `assets`. Symbolic links are not followed, and names beginning with a full stop are ignored.
+- The daily note's line in the list shows the start of the note, where the mockup shows the latest entry. That belongs with the daily note in milestone 4.
+- Not built, and not yet given a milestone: resizing and collapsing the sidebar and note list (section 3.1). The columns are fixed at 198 and 280 points. Milestone 8's polish pass is the natural place unless it is wanted sooner.
+- Following macOS between light and dark is written but was not tried, because that means changing the system setting. Dragging the window by its top edge and the native folder panel behind "Choose…" need a person at the screen.
+- The window blur works, and raised a question about how opaque the glass should be (section 7, "Glass legibility"; section 9, question 3).
+
 ```mermaid
 flowchart LR
     subgraph daily["Usable for daily notes"]
         direction TB
-        m0["0 · Foundations and spikes (done)"] --> m1["1 · Folder and shell"]
+        m0["0 · Foundations and spikes (done)"] --> m1["1 · Folder and shell (done)"]
         m1 --> m2["2 · Writing"]
         m2 --> m3["3 · Reading"]
         m3 --> m4["4 · Daily note and capture"]
@@ -540,9 +558,10 @@ The app is usable for daily notes at the end of milestone 4, usable by AI client
 | No system spell check | macOS spell checking and autocorrect come with the system text view, which GPUI does not use. Out of the box there will be no red underlines. | Accept for the first version. GPUI Kit's `Editor` has a `SpellChecker` trait it asks for misspelled ranges and suggestions, so a bridge to `NSSpellChecker` has somewhere to plug in. It is listed as follow-up work. |
 | Inline styling | The hardest feature, and the one most likely to overrun. | Last milestone, behind a setting. Sized in milestone 0 at 6,000 to 10,000 lines on GPUI Kit's `editor_host`, which is new and has no known users, so the milestone begins by proving one paragraph. |
 | One font in the source editor | The design first asked for monospaced fenced code in the source view. `Editor` draws one font at one size. | Accepted for the first version: body font on the code background (decision 21). Fixed by the inline editor in milestone 9. |
+| Glass legibility | The window's glass is the panel colour at 64% over the system blur, and GPUI's blurred window is blur only, without the tint macOS adds to its own sidebars. So 36% of whatever is behind the window comes through. Measured on screen in milestone 1: Paper Dark over a white window turns the glass mid-grey, and muted text on it (dates, counts, the search field, the Folders label) drops to 1.15:1; Paper Light over a near-black window gives 1.04:1. Over a backdrop of its own brightness each theme looks like the mockup. | The 64% is the design's value and is unchanged. `--glass <percent>` tries another value for one run. Measured in the same two cases: 80% gives 2.1:1 and 1.5:1, 90% gives 2.9:1 and 1.9:1; a fully opaque panel gives 3.8:1 and 2.3:1. Section 9, question 3. |
 | Xcode | This Mac has only the Command Line Tools and no `metal` compiler. By default GPUI compiles its Metal shaders at build time, which needs full Xcode. | GPUI Kit turns on GPUI's `runtime_shaders` feature, which compiles them at start-up instead, and its install guide asks only for the Command Line Tools. So development can start without Xcode. Milestone 8 measures what runtime compilation costs at launch; if it threatens the half-second target, install Xcode and build releases with precompiled shaders. |
 | GPUI is pre-1.0, GPUI Kit is days old | GPUI's APIs change between minor releases, and GPUI Kit 1.0 was published five days before this plan. | Pin exact versions; upgrade deliberately, one milestone boundary at a time, using GPUI's migration guide. |
-| Cloud folders | Files that are not downloaded yet, sync conflicts, and macOS permission prompts for iCloud Drive and Documents. | Background file access, the conflict rule in section 3.6, clear usage descriptions in the app bundle, and testing against a real iCloud Drive folder from milestone 1. |
+| Cloud folders | Files that are not downloaded yet, sync conflicts, and macOS permission prompts for iCloud Drive and Documents. | Background file access, the conflict rule in section 3.6, clear usage descriptions in the app bundle, and testing against a real iCloud Drive folder. Milestone 1 tested the detection against temporary folders only, because a development build is never pointed at real notes; a sample folder in a real iCloud Drive is still to be tried, when asked for. |
 | Hotkeys and the floating panel | GPUI has no global hotkey support, and the `global-hotkey` crate has to be created on the main thread and fed into GPUI's event loop; nobody has published an example with GPUI 0.3. Showing a panel over a full-screen app and taking keyboard focus without pulling the main window forward depends on window-level details GPUI may not expose. | Spiked in milestone 0. The shortcuts register, and GPUI's pop-up window kind is already a non-activating panel that joins all Spaces; opening it left the main window where it was. Not yet seen by a person: a physical key press, typing into the panel from another app, and the panel over a full-screen app. These are the first things checked in milestone 4. Fallback, if one of them fails: a small native shim through `objc2`. |
 | Diagram rendering | `merman` is pre-1.0 and its 0.13.0 release is dated the day this plan was written. It is a reimplementation, so some diagrams will differ from what `mermaid.js` draws, and its theming may not stretch to nine arbitrary colours. | Spiked in milestone 0. The six common types draw in colours taken from the nine theme colours. Its default output is a subset of Mermaid; the `parity-svg` feature covers the rest and is on (section 5.6, decision 20). Pin the version. `mermaid.js` in a hidden web view remains the fallback. |
 | An assistant changing notes | An assistant with write access can be steered by text it reads, including text in a note that was pasted from elsewhere. A notes folder used as a memory is exactly where such text collects. | Off by default. The default level can only add. Nothing can be deleted. Private folders. Every change listed. The Settings pane recommends keeping the folder in a sync service with version history, or in git. |
@@ -562,7 +581,9 @@ The app is usable for daily notes at the end of milestone 4, usable by AI client
 1. **Apple Developer Program.** Signing and notarising need a paid membership. Is there one already? It is not needed until milestone 8.
 2. **Intel Macs.** Apple silicon only, or a universal build?
 
-Neither is needed before milestone 8, so nothing is blocking.
+3. **How opaque the glass should be.** The design sets the window's glass at 64% of the panel colour and says the value is tuned by eye in milestone 1. On screen it looks right over a backdrop of similar brightness and loses the muted text over an opposite one (section 7, "Glass legibility"). Raising it to between 85% and 90% keeps a visible tint from what is behind and roughly doubles the contrast of the muted text in the worst case. Run the app with `--glass 85` or `--glass 90` to compare. The value is still 64% until this is answered.
+
+The first two are not needed before milestone 8. The third does not block milestone 2, but it is better answered before much more is drawn on the glass.
 
 The three questions milestone 0 raised (MPL-2.0 dependencies, `merman`'s `parity-svg` feature, and monospaced code in the source view) were answered on 19 December 2026 and are decisions 19 to 21 in section 2.
 

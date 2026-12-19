@@ -377,7 +377,7 @@ HTML and PDF exports use the sheet alone: the theme's `bg`, `fg`, accent and syn
 
 - The window uses the macOS blurred background with a transparent title bar, and the traffic lights are repositioned over the sidebar. The sheet is an ordinary opaque element with rounded corners drawn over it.
 - The derived colours in section 5.2 are computed once when the theme or accent changes and stored alongside the nine tokens. Views read only from that set and never hold colour values of their own.
-- The mockup's blur and saturation are CSS approximations of the system material. The app takes whatever the system material gives; the 64% panel tint over it is the part we control, and it is tuned by eye over light, dark and colourful wallpapers in milestone 1.
+- The mockup's blur and saturation are CSS approximations of the system material. The app takes whatever the system material gives; the 64% panel tint over it is the part we control, and it is tuned by eye over light, dark and colourful wallpapers in milestone 1. Milestone 1 found that GPUI's blurred window is blur only, with no tint or saturation of its own, so at 64% the glass takes a third of its brightness from whatever is behind it, and muted text is lost over a backdrop of the opposite brightness. The value has not been changed; the measurements and the question are in the plan (section 7, "Glass legibility", and section 9, question 3).
 - Shadows, hairlines and tints are specified as black or text colour at a percentage so that they hold up across themes.
 - GPUI Kit components are restyled to these values, not used with their default look.
 
