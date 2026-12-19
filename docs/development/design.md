@@ -380,6 +380,18 @@ As built in milestone 4:
 - A right click or a control-click on the icon shows a native menu: Open Russ.MD, Today's Note, New Capture, a separator, Settings…, a separator, Quit Russ.MD.
 - The box closes on a click outside it, like the panel, and keeps what was typed.
 
+As built in milestone 4, the same day. Seen in Paper Light and Paper Dark; what could not be seen is in the plan's notes on milestone 4.
+
+- The icon is drawn from `assets/brand/mark.svg` itself, its 512-unit square scaled to the 18-point one. The mark has its own margin in that file, so it comes out 15.6 points across and centred, which is the 16 asked for. Its two paths are filled in a template image; the pane's inner edge cuts its outer one out.
+- The box opens 420 wide and 244 high: the title 54, the text 105, the options 47 and the footer 37, with their hairlines. It grows with the text to ten lines.
+- The title and the text start on the same line down the box, 20 from its edge. GPUI Kit's fields keep 10 of that themselves.
+- The checkbox is GPUI Kit's, as in section 7.5 as built: 16 square at this size, the accent fill and the border from the theme. Its label is drawn by the app, so that it can be 12-point secondary text.
+- With Today's note chosen the title and the hairline under it are drawn at 40%.
+- The failure reason in the footer wraps when it is longer than the line, and the box grows to hold it. The capture panel does the same.
+- The box has no title bar, so its corners, edge and shadow are the system's, as the panel's are.
+- The menu is AppKit's own and takes the system's look.
+- In Settings the Shortcuts pane has a second group, "Menu bar", with one row built as the others are (section 7.10): "Show Russ.MD in the menu bar", the line "A click opens a quick entry box. A right click shows a menu" under it, and a switch.
+
 ### 7.9 Other surfaces
 
 These are not in the mockup yet. They follow the same rules and are drawn when their milestone starts.
