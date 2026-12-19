@@ -104,6 +104,64 @@ fn main() {
         return;
     }
 
+    if arg == "docs" {
+        // Every mermaid block in the given markdown files: the project's own diagrams.
+        let route = match route("native-curved-filled", &PAPER_LIGHT) {
+            Ok(route) => route,
+            Err(error) => {
+                eprintln!("{error}");
+                return;
+            }
+        };
+        let (mut total, mut compact, mut other, mut failed) = (0, 0, 0, 0);
+        for path in std::env::args().skip(2) {
+            let Ok(text) = fs::read_to_string(&path) else {
+                eprintln!("could not read {path}");
+                continue;
+            };
+            // A fence inside a list item is indented, and so is its closing line.
+            let mut blocks: Vec<String> = Vec::new();
+            let mut open: Option<String> = None;
+            for line in text.lines() {
+                match &mut open {
+                    None if line.trim() == "```mermaid" => open = Some(String::new()),
+                    None => {}
+                    Some(block) if line.trim() == "```" => {
+                        blocks.push(std::mem::take(block));
+                        open = None;
+                    }
+                    Some(block) => {
+                        block.push_str(line);
+                        block.push('\n');
+                    }
+                }
+            }
+            for (index, source) in blocks.iter().enumerate() {
+                let kind = source.lines().next().unwrap_or_default().trim();
+                total += 1;
+                if render(source, &route, "d", true, true).is_ok() {
+                    compact += 1;
+                    println!("compact  {path} #{index} {kind}");
+                } else {
+                    match render(source, &route, "d", true, false) {
+                        Ok(_) => {
+                            other += 1;
+                            println!("parity   {path} #{index} {kind}");
+                        }
+                        Err(error) => {
+                            failed += 1;
+                            println!("FAILED   {path} #{index} {kind}: {error}");
+                        }
+                    }
+                }
+            }
+        }
+        println!(
+            "{total} blocks: {compact} compact, {other} through the other emitter, {failed} failed"
+        );
+        return;
+    }
+
     if arg == "probe" {
         let name = std::env::args()
             .nth(2)
