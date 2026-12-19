@@ -18,7 +18,7 @@ Russ.MD is a notebook on a pane of glass. The window itself is frosted and lets 
 
 ## 3. Window anatomy
 
-Reference size 1200 × 760 points. All three columns are to be resizable; these are the defaults. Resizing is not built and has no milestone yet, so the sidebar and the note list are fixed at these widths.
+Reference size 1200 × 760 points. All three columns are to be resizable; these are the defaults. Resizing is not built yet (milestone 8 of the plan), so the sidebar and the note list are fixed at these widths.
 
 ```mermaid
 flowchart LR
@@ -45,7 +45,7 @@ flowchart LR
 | Note column | Maximum 640 wide, centred; padding 30 top, 48 sides, 60 bottom | The measure never grows past 640 however wide the window is. |
 | Window corner radius | 14 in the mockup | In the app, macOS sets this. |
 
-Collapsing (not built, and without a milestone yet): the sidebar and the note list each slide away. With both hidden the sheet keeps its 10-point inset on all sides, so the glass still frames it.
+Collapsing (not built yet; milestone 8 of the plan): the sidebar and the note list each slide away. With both hidden the sheet keeps its 10-point inset on all sides, so the glass still frames it.
 
 ## 4. Surfaces
 
@@ -523,7 +523,7 @@ Information has been used since milestone 3, in the read view: a link to a note 
 | Misspelled word | A wavy underline, 1 point, in the misspelling mark colour (section 5.2). The word keeps its own colour and weight. Not shown under the word still being typed, in code, in link targets or in the read view |
 | Dragging a note over a folder | The folder row takes the selection tint and a 1.5 ring in `fg` at 30% |
 | A note being dragged | Its title follows the pointer as a chip, 10 right of it and 6 below: the sheet colour with the sheet's shadow, radius 8, padded 5 × 10, the title in the serif at 13 points, weight 600 |
-| Note not yet downloaded from the cloud (not built, and without a milestone yet) | A small cloud icon beside the date in `muted`; the title in secondary colour |
+| Note not yet downloaded from the cloud (not built yet; milestone 8 of the plan) | A small cloud icon beside the date in `muted`; the title in secondary colour |
 
 ## 9. Motion
 
@@ -531,7 +531,7 @@ Short and functional. Nothing moves for decoration.
 
 | Change | Motion |
 |--------|--------|
-| Sidebar or note list collapsing (not built yet) | 180 ms ease-out slide; the sheet resizes with it |
+| Sidebar or note list collapsing (not built yet; milestone 8 of the plan) | 180 ms ease-out slide; the sheet resizes with it |
 | Capture panel appearing | 120 ms fade with a 6-point rise; disappears in 80 ms |
 | Edit/read switch | The active segment slides, 120 ms; the note cross-fades, 100 ms |
 | Week strip moving a week | 160 ms slide in the direction of travel |
@@ -548,7 +548,7 @@ As built in milestone 4: the capture panel appears and disappears as the table s
 
 - **Contrast.** Body text against the sheet meets WCAG AA (4.5:1) in both Paper themes, and every accent value in section 5.4 was chosen to meet it for link text against its sheet. `muted` is for supporting information only and is never the only carrier of meaning. Bundled IDE themes keep their authors' colours, some of which are lower contrast by design (Solarized is the clearest case).
 - **Reduce Transparency.** The glass becomes the solid `panel` colour and the capture panel becomes solid `bg`. The layout does not change. This wins over the glass setting: the window is solid whatever the slider says, and the slider is shown as unavailable (section 7.10). macOS does not tell the app when the setting changes, so the app asks each time one of its windows comes to the front.
-- **Increase Contrast.** Hairlines rise from 10% to 30%, tints double, and secondary text moves to `fg`. Not built, and without a milestone yet; Reduce Transparency and Reduce Motion, either side of it, are built.
+- **Increase Contrast.** Hairlines rise from 10% to 30%, tints double, and secondary text moves to `fg`. Not built yet (milestone 8 of the plan); Reduce Transparency and Reduce Motion, either side of it, are built.
 - **Reduce Motion.** See section 9.
 - **Colour is never the only signal.** Done tasks are struck through as well as ticked. Today in the week strip is filled as well as coloured. Links are underlined in the read view.
 - **Keyboard.** Every action has a shortcut or is reachable from the palette. Focus is always visible.

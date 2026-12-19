@@ -80,11 +80,11 @@ flowchart LR
 The [mockup](mockups/paper-glass.html) shows the real thing.
 
 - **Window.** The whole window is frosted glass, using the macOS blurred window background. The sidebar and note list sit directly on it. The traffic lights are inset over the sidebar and there is no separate title bar.
-- **Sidebar.** Three fixed entries (Today, All notes, Inbox), then the folder tree as it is on disk. Folders can be created, renamed and deleted here, and notes dragged between them. Moving a folder is not built and has no milestone yet.
-- **Note list.** Notes in the selected folder and the folders inside it, newest edit first: title, a two-line snippet, a relative date. (Subfolders were added in milestone 1: a folder that holds only folders, such as `Work` in the mockup, would otherwise list nothing.) The selected note is picked out with a soft translucent tint, deliberately quieter than the sheet so that the note stays the only solid surface. A pinned group at the top was planned here; it is not built, is not in the mockup or the design document, and has no milestone yet.
+- **Sidebar.** Three fixed entries (Today, All notes, Inbox), then the folder tree as it is on disk. Folders can be created, renamed and deleted here, and notes dragged between them. Moving a folder is not built yet; milestone 8 has it.
+- **Note list.** Notes in the selected folder and the folders inside it, newest edit first: title, a two-line snippet, a relative date. (Subfolders were added in milestone 1: a folder that holds only folders, such as `Work` in the mockup, would otherwise list nothing.) The selected note is picked out with a soft translucent tint, deliberately quieter than the sheet so that the note stays the only solid surface. A pinned group at the top was planned here; it is not built and is not in the mockup or the design document, so it is drawn first and then built, in milestone 8.
 - **Sheet.** The note sits on a solid, rounded sheet inset from the window edge, in a column with a comfortable maximum width.
 - **Week strip.** The top of the sheet shows the current week. Today is filled with the accent colour, and days that have a daily note carry a dot. Clicking a day opens that day's note; the arrows move a week at a time. The strip stays in place when a standalone note is open.
-- Sidebar and note list each collapse. With both hidden the window is just the sheet (focus mode). Not built, and without a milestone yet (the note on milestone 1 in section 6).
+- Sidebar and note list each collapse. With both hidden the window is just the sheet (focus mode). Not built yet; milestone 8 has it.
 
 ### 3.2 Daily note
 
@@ -201,7 +201,7 @@ flowchart TB
 
   On this Mac today, iCloud Drive is present and nothing is mounted under `~/Library/CloudStorage`, so the list would be iCloud Drive, On this Mac and Choose.
 - The folder can be changed later in Settings. Changing it never moves or copies notes.
-- The app's own state (the settings and the capture panel's unsent text today; the window layout and a search cache if they are ever kept) lives in `~/Library/Application Support/Russ.MD/` and `~/Library/Caches/Russ.MD/`, never in the notes folder, so nothing of ours is synced or can conflict.
+- The app's own state (the settings and the capture panel's unsent text today; the window layout from milestone 8, and a search cache if one is ever kept) lives in `~/Library/Application Support/Russ.MD/` and `~/Library/Caches/Russ.MD/`, never in the notes folder, so nothing of ours is synced or can conflict.
 
 Layout inside the folder:
 
@@ -245,13 +245,13 @@ Sync clients and other editors will modify the folder while the app is open.
       dirty -- Yes --> conflict["Keep the version on disk<br/>Save the app's version beside it as a conflict copy<br/>Show a callout that opens the copy"]
   ```
 
-- Files a sync client has not downloaded yet are shown as in the cloud; opening one fetches it. All file reading happens off the main thread so a slow download cannot freeze the window. Reading off the main thread is built; showing a file as in the cloud is not, and has no milestone yet.
+- Files a sync client has not downloaded yet are shown as in the cloud; opening one fetches it. All file reading happens off the main thread so a slow download cannot freeze the window. Reading off the main thread is built; showing a file as in the cloud is not yet, and milestone 8 has it.
 
 ### 3.7 Markdown
 
 - CommonMark with the GitHub extensions: tables, task lists, strikethrough, autolinks, footnotes.
 - **Read view** renders headings, lists, block quotes, tables, links, images and fenced code blocks with syntax highlighting. Links open in the browser.
-- **Task checkboxes** are clickable in the read view. A click rewrites `[ ]` to `[x]` in the source. In the editor, `⌘L` toggles the task on the current line; that key is not built and has no milestone yet (the note on milestone 3 in section 6).
+- **Task checkboxes** are clickable in the read view. A click rewrites `[ ]` to `[x]` in the source. In the editor, `⌘L` toggles the task on the current line; that key is not built yet; milestone 8 has it.
 - **Wiki links.** `[[Note title]]` and `[[Note title|shown text]]`. Typing `[[` offers matching notes. The target is found by filename anywhere in the folder, which matches how Obsidian resolves them. Following a link to a note that does not exist creates it.
 - **Images.** Pasting or dropping an image saves it into `assets/` and inserts a standard `![](../assets/…png)` link, so other markdown tools show it too. Moving a note to another folder fixes its image links. An image can also be added by URL: the user asked for this on 19 December 2026 ("Don't forget we also need to support adding images (via pasting and also drag and drop + URL)"). Adding by URL downloads the image once, when it is added, saves it in `assets/` like a pasted one and inserts the same kind of link to that file (decision 26, the user's choice on 19 December 2026). The download is the only time the app goes to the network for an image, it happens because the user asked for that image, and it runs off the main thread; a download that fails leaves the note as it was and says so in a callout. All three ways belong to milestone 6. The read view shows only images that are files inside the notes folder. An image whose address is on the web, for instance in a note written by another tool, is not fetched and shows its alternative text; that is as built in milestone 3 and follows from the choice as it was put, which was that nothing is fetched when a note is read. It was not asked as a question of its own.
 - **Diagrams.** A fenced code block marked `mermaid` is drawn as a diagram in the read view, in the note's theme colours, in place of the code. In the editor it stays as source. A diagram that does not parse shows its source with the error beneath it. Clicking a diagram opens it larger. Rendering happens on this Mac with no browser and no network access (section 5.6).
@@ -277,11 +277,11 @@ Sync clients and other editors will modify the folder while the app is open.
 | `⌘K` | Jump to note or command |
 | `⌘⇧F` | Search all notes |
 | `⌘F` | Find in note |
-| `⌘L` | Toggle task on current line (not built yet) |
-| `⌘B` / `⌘I` | Bold / italic (not built yet) |
+| `⌘L` | Toggle task on current line (milestone 8) |
+| `⌘B` / `⌘I` | Bold / italic (milestone 8) |
 | `⌘⌥←` / `⌘⌥→` | Previous / next day |
-| `⌘\` | Show or hide sidebar (not built yet) |
-| `⌘⇧\` | Focus mode (not built yet) |
+| `⌘\` | Show or hide sidebar (milestone 8) |
+| `⌘⇧\` | Focus mode (milestone 8) |
 | `⌘,` | Settings |
 | Global, configurable | Open capture panel |
 | Global, configurable | Bring up today's note |
@@ -732,7 +732,7 @@ Each milestone leaves something that runs. Sizes are relative (S, M, L), not dat
 | 5 | **Search and links** | M | `⌘K` palette; full-text search; find in note; wiki links with completion, follow, create-on-follow, and rewriting on rename. |
 | 6 | **Images and export** | M | Paste and drop images into `assets/`; adding an image by URL, which downloads it into `assets/` (decision 26); links fixed when notes move; HTML export; PDF export; diagrams included in both. |
 | 7 | **AI access** | M | `russmd-mcp` built from `core` with the tools in section 3.10 and the three access levels; private folders; the `AI/` folder and instructions note; the AI access pane with Connect for Claude Desktop and Claude Code and a snippet for other clients; the activity list; protocol tests passing; checked by hand from Claude Desktop and Claude Code against a sample folder. |
-| 8 | **Polish and release** | L | Typography pass against section 4 and the design document; the full bundled theme set, which the theme picker lists as it is added; the Settings panes still to come that no earlier milestone has built (section 3.12); menus; app icon; launch at login; a signed, notarised `Russ.MD.app` in a disk image, with `russmd-mcp` signed inside it; the LanguageTool check from milestone 2 repeated by the user with that signed app, in the editor and the capture panel, and its result recorded; an update check. Also handed to this milestone by other sections: removing stray temporary files of the app's at start-up (section 7), the motion of the edit and read switch and of a tick (the design document, section 9), measuring what compiling shaders at launch costs (section 7), and finding the "Duplicate a11y node id" stop with VoiceOver running (the note on milestone 4). The MIT licence and the README, once listed here, are already in the repository. |
+| 8 | **Polish and release** | L | Typography pass against section 4 and the design document; the full bundled theme set, which the theme picker lists as it is added; the Settings panes still to come that no earlier milestone has built (section 3.12); menus; app icon; launch at login; a signed, notarised `Russ.MD.app` in a disk image, with `russmd-mcp` signed inside it; the LanguageTool check from milestone 2 repeated by the user with that signed app, in the editor and the capture panel, and its result recorded; an update check. Also handed to this milestone by other sections: removing stray temporary files of the app's at start-up (section 7), the motion of the edit and read switch and of a tick (the design document, section 9), measuring what compiling shaders at launch costs (section 7), and finding the "Duplicate a11y node id" stop with VoiceOver running (the note on milestone 4). Given to this milestone by the user on 19 December 2026, having been described in this plan with no milestone to build them: moving a folder; a pinned group at the top of the note list, drawn before it is built; resizing and collapsing the sidebar and the note list, with focus mode; `⌘L`, `⌘B` and `⌘I` in the editor; showing a note a sync client has not downloaded yet; Increase Contrast; and remembering the window's layout. The MIT licence and the README, once listed here, are already in the repository. |
 | 9 | **Inline editor option** | L | The experimental inline style from section 5.2, selectable in Settings. Starts with a proof of one paragraph on GPUI Kit's `editor_host`. |
 
 **Milestone 1 as built.** Checked by launching the app against a sample folder under `target/` in Paper Light and Paper Dark, beside the mockup.
@@ -742,7 +742,7 @@ Each milestone leaves something that runs. Sizes are relative (S, M, L), not dat
 - The note is shown as plain source in GPUI Kit's `Editor`, read-only: it can be selected and copied, and shows a caret when clicked. Styling the source is milestone 2 and the rendered view is milestone 3.
 - The folder tree shows every visible folder on disk, including `assets`. Symbolic links are not followed, and names beginning with a full stop are ignored.
 - The daily note's line in the list shows the start of the note, where the mockup shows the latest entry. That belongs with the daily note in milestone 4.
-- Not built, and not yet given a milestone: resizing and collapsing the sidebar and note list (section 3.1). The columns are fixed at 198 and 280 points. Milestone 8's polish pass is the natural place unless it is wanted sooner.
+- Not built, and not yet given a milestone: resizing and collapsing the sidebar and note list (section 3.1). The columns are fixed at 198 and 280 points. Milestone 8's polish pass is the natural place unless it is wanted sooner. (The user gave it to milestone 8 on 19 December 2026.)
 - Following macOS between light and dark, and the native folder panel behind "Choose…", could not be tried from the test driver: the first means changing the system setting and the second needs a person at the screen. The user tried both on their own screen on 19 December 2026 (see the Settings note below). Dragging the window by its top edge also needs a person at the screen and is still untried.
 - Settings: the window opens with `⌘,`, a second `⌘,` brings it forward and does not open another, and `⌘W` closes it. It is GPUI Kit's `Settings` component with the search field off and the sidebar at a fixed width; the title strip, the group boxes, the theme previews, the swatches and the buttons are drawn by the app, because the Kit's own titled groups are also listed under each pane in the sidebar. Checked by running it against a sample folder: choosing Paper Dark and then the forest accent changed the main window at once; after a quit and relaunch both were kept; changing the folder to a second sample folder switched the sidebar, the note list and the counts; a folder given with `--notes` was not written to the settings file; a development build refused the installed app's settings folder. The path can be selected by dragging.
 - Settings, checked by the user on their own screen on 19 December 2026. These five were left untried when the window was built, because each needs the real desktop: a Finder window, the clipboard, the menu bar, a system panel or a system setting.
@@ -813,7 +813,7 @@ The answer wanted is one of: nothing appears; underlines appear but in the wrong
 - Images: only a file inside the notes folder is read. An address on the web is not fetched (section 3.7 and decision 26), and neither is a `file:` or `data:` address or a path that leaves the folder; each shows the broken-image mark and the alternative text, as a missing file does. PNG and SVG were seen.
 - The enlarged diagram is as large as the window allows, up to three times its size, on a panel in the sheet's colour over the window dimmed by 16% black. A click anywhere or `Esc` closes it.
 - The editor is no longer made read-only in read mode. GPUI Kit clears an editor's undo history when it is, which lost every undo step on a visit to read mode. In read mode the editor is off the sheet, and for the moment it is still there the keyboard has left it and a cover keeps the pointer off.
-- Not built, and not given a milestone: `⌘L`, which toggles the task on the editor's current line (section 3.7), and `⌘B` and `⌘I`. The milestone's row asks for checkboxes that can be clicked, which is the read view. `core::reading` already finds the character to change for a task, so `⌘L` is a small addition whenever it is wanted.
+- Not built, and not given a milestone: `⌘L`, which toggles the task on the editor's current line (section 3.7), and `⌘B` and `⌘I`. The milestone's row asks for checkboxes that can be clicked, which is the read view. `core::reading` already finds the character to change for a task, so `⌘L` is a small addition whenever it is wanted. (The user gave all three keys to milestone 8 on 19 December 2026.)
 - New actions: `ToggleTask`, `OpenLink`, `EnlargeDiagram` and `CloseDiagram`. The first three are clicks and the fourth is `Esc` while a diagram is enlarged; none has a menu item, and the View menu's switch is unchanged.
 
 Departures from the plan and the design, each small. The design document records the visual ones (its sections 6.2, 7.5 to 7.7 and 9).
