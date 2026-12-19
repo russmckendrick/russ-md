@@ -69,9 +69,15 @@ html[data-mode=edit] .doc,html[data-mode=read] .src{display:none}
 
 .side{padding:16px 8px 12px 12px;display:flex;flex-direction:column;gap:2px}
 .side .lights{padding:2px 4px 22px}
-/* month calendar at the top of the sidebar: every day of the month, a dot under the days that have a daily note */
+/* month calendar at the top of the sidebar: every day of the month, a dot under the days that have a daily note.
+   The chevron beside the month minimises it to its header and expands it again. */
 .cal{padding:0 3px 14px}
-.cal header{display:flex;align-items:center;height:24px;padding:0 1px 5px 6px}
+.cal header{display:flex;align-items:center;height:24px;padding:0 1px 5px 1px}
+.cal .tog{all:unset;width:16px;height:20px;display:grid;place-items:center;color:var(--ink3);cursor:default}
+.cal .tog .ic{width:10px;height:10px;transform:rotate(90deg)}
+.cal.min{padding-bottom:6px}
+.cal.min .tog .ic{transform:none}
+.cal.min .grid,.cal.min .nav{display:none}
 .cal header b{flex:1;font:600 13.5px var(--serif)}
 .cal .nav{all:unset;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;color:var(--ink3)}
 .cal .nav .ic{width:11px;height:11px}
@@ -185,7 +191,7 @@ html[data-capture=on] .cap{display:flex}
     <aside class="side">
       <div class="lights"><i></i><i></i><i></i></div>
       <div class="cal">
-        <header><b>December 2026</b><button class="nav back" title="Previous month"><svg class="ic"><use href="#i-ch"/></svg></button><button class="nav" title="Next month"><svg class="ic"><use href="#i-ch"/></svg></button></header>
+        <header><button class="tog" title="Minimise or expand the calendar"><svg class="ic"><use href="#i-ch"/></svg></button><b>December 2026</b><button class="nav back" title="Previous month"><svg class="ic"><use href="#i-ch"/></svg></button><button class="nav" title="Next month"><svg class="ic"><use href="#i-ch"/></svg></button></header>
         <div class="grid"><small>M</small><small>T</small><small>W</small><small>T</small><small>F</small><small>S</small><small>S</small><i class="out">30</i><i class="has">1</i><i class="has">2</i><i class="has">3</i><i class="has">4</i><i>5</i><i>6</i><i class="has">7</i><i class="has">8</i><i class="has">9</i><i class="has">10</i><i class="has">11</i><i>12</i><i>13</i><i class="has">14</i><i class="has">15</i><i class="has">16</i><i class="has">17</i><i class="has">18</i><i class="has on">19</i><i class="next">20</i><i class="next">21</i><i class="next">22</i><i class="next">23</i><i class="next">24</i><i class="next">25</i><i class="next">26</i><i class="next">27</i><i class="next">28</i><i class="next">29</i><i class="next">30</i><i class="next">31</i><i class="out">1</i><i class="out">2</i><i class="out">3</i></div>
       </div>
       <a><svg class="ic"><use href="#i-cal"/></svg>Today</a>
@@ -333,6 +339,7 @@ addEventListener('hashchange',fromHash);addEventListener('resize',fit);
 document.addEventListener('click',e=>{
   const s=e.target.closest('[data-acc]');if(s){acc=s.dataset.acc;theme(cur);return;}
   const b=e.target.closest('[data-set]');if(b){set(b.dataset.set,b.dataset.val);return;}
+  const g=e.target.closest('.cal .tog');if(g){g.closest('.cal').classList.toggle('min');return;}
   const c=e.target.closest('.cb');if(c){c.classList.toggle('on');c.parentElement.classList.toggle('done');return;}
   if(e.target.closest('.cap-box'))return;
   if(e.target.closest('[data-capture]'))r.dataset.capture=r.dataset.capture==='on'?'off':'on';
