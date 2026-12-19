@@ -95,12 +95,13 @@ The app computes the rest. A theme cannot override them.
 | Field | `fg` at 7% |
 | Code block background | 50% `panel` mixed with 50% `bg` |
 | Accent wash | `accent` at 12% |
-| Link underline | `accent` at 35% |
+| Link underline | `accent` at 35%. As built in the read view it is 40%, one point thick: GPUI Kit's text view draws a link's underline at that strength and gives no way to change it (section 6.2) |
 | Capture panel | `bg` at 82% |
 | Misspelling mark | The red accent's value for the theme's appearance (section 5.4: `#c4432e` light, `#f0705a` dark), whatever accent is chosen |
 | Status mark | One fixed accent value for each of the four statuses a callout can have (section 7.11), for the theme's appearance and whatever accent is chosen: info is ink blue, success is forest, warning is ochre, error is red |
 | Status wash | The status mark at 9% |
 | Status edge | The status mark at 28% |
+| Scrim | Black at 16%, over the window behind an enlarged diagram (section 7.7). Added in milestone 3 |
 
 The glass opacity is the one derived value a user can change: Settings → Appearance → Window → Glass, from 50% to 100% in steps of 5, where 100% is a solid window (section 7.10). A theme still cannot change it, and nothing else in this table is a setting. The default was 64% until 19 December 2026 (section 13).
 
@@ -177,12 +178,14 @@ The accent setting applies to the Paper themes. Bundled IDE themes use their own
 This list is complete. Adding to it is a design change, not a detail.
 
 - The text caret.
-- Links and wiki links, with an underline at 35% of the accent in the read view.
+- Links and wiki links, with an underline at 35% of the accent in the read view (40% as built; section 5.2).
 - Ticked checkboxes.
 - Today in the week strip, and the dot under it.
 - The icon of the selected sidebar row.
 
 Everything else is neutral: selection, hover, focus rings on rows, dates, counts, folder icons, headings, the new-note button.
+
+In a diagram, emphasis is a wash of the accent (section 7.7). That is the diagram's own content, drawn as a picture, and is not an addition to this list.
 
 The status colours of a callout (sections 5.2 and 7.11) are not the accent, in the same way as the misspelling mark: they are fixed values borrowed from the accent table, they do not follow the accent the user chose, and they appear only on a callout.
 
@@ -228,6 +231,8 @@ All three ship with macOS, so the app bundles no fonts. Body font, size and line
 |---------|--------|--------------------|--------|-------|
 | Heading 1 | Serif | 32 / 1.18 | 700 | Letter spacing −0.012em; 4 below |
 | Heading 2 | Serif | 19 / 1.3 | 600 | 30 above, 6 below; followed by a hairline rule that fills the rest of the line |
+| Heading 3 | Serif | 17 | 600 | Added in milestone 3. No rule |
+| Headings 4 to 6 | Sans | 16, 14 and 13 | 600 | Added in milestone 3. The sixth is in `muted` |
 | Body | Sans | 16 / 1.72 | 400 | 6 above and below each paragraph |
 | Strong | Sans | 16 | 700 | |
 | Task item | Sans | 16 | 400 | Done items struck through in `muted` |
@@ -235,6 +240,17 @@ All three ship with macOS, so the app bundles no fonts. Body font, size and line
 | Code block | Mono | 13.5 / 1.65 | 400 | Code background, radius 10, padding 14 × 16, 16 above |
 
 Headings are in the text colour, never the accent.
+
+As built in milestone 3, the read view is GPUI Kit's text view with these values given to it, and a few things come out differently because of what it and GPUI allow:
+
+- The first-level heading has no letter spacing: GPUI 0.3.0 does not have it. The space below it is the 6 that separates any two blocks, not 4.
+- A link's underline is 40% of the accent and sits where GPUI puts an underline; the offset of 3 cannot be set.
+- Lists, block quotes, tables and rules are drawn as the Kit draws them, in the theme's colours: a quotation is in `muted` with a bar in the hairline colour at its left, and a table has hairline borders and a header row on a light tint.
+- A code block names no language and has no copy button.
+- Front matter is shown as a code block at the top of the note, above the title.
+- A footnote's text is gathered at the end of the note, after the space that ends it.
+- An image is shown at its own size and never wider than the column. One that cannot be shown (the file is missing, or the address is not a file in the notes folder) shows a broken-image mark and its alternative text.
+- The note ends with 54 of space, as the mockup's sheet does.
 
 ### 6.3 Edit view
 
@@ -251,7 +267,7 @@ The source view shows the markdown itself, lightly styled. Everything is one siz
 | Caret | Accent, 1.5 wide |
 | Front matter | As written, with no styling |
 
-In read mode, until the rendered view exists (the plan, milestone 3), the sheet shows the same source with none of this styling, and it cannot be edited.
+Read mode shows the rendered note (section 6.2), from milestone 3. For the moment that takes to make, which is too short to see in an ordinary note, the sheet still shows this view; it does not take the keyboard or the pointer then.
 
 ### 6.4 Interface
 
@@ -307,20 +323,24 @@ A two-segment control: track in the field tint, radius 8, 2 padding. Segments ar
 
 17 square, radius 5, 1.5 border in `muted`, 10 to the right before the label. Ticked: filled with the accent, tick drawn in `bg`. Clicking toggles the item in the read view.
 
+As built in milestone 3 the box is GPUI Kit's, which fixes some of this: 15 square, radius 4, 8 before the label, and a tick that is white in a light theme and black in a dark one, not `bg`. The border and the accent fill are from the theme. Clicking changes one character of the note and saves it. The text of a done item is in `muted` and struck through.
+
 ### 7.6 Code blocks
 
 Code background, radius 10, padding 14 × 16, no border. Syntax colours come from the theme's four syntax tokens; everything else is `fg`. No line numbers.
+
+As built in milestone 3: keywords take `keyword`, function and constructor names `function`, types and enums `type`, and strings `string`. Comments, numbers, punctuation and operators are `fg`, because the theme has no token for them. The languages highlighted are Bash, CSS, Go, HTML, JavaScript, JSON, Python, Rust, SQL, Swift, TOML, TypeScript and YAML; a block in another language, or in none, is all `fg`.
 
 ### 7.7 Diagrams
 
 Mermaid diagrams render in the read view in place of their code block.
 
 - Centred in the note column, never wider than it, with 16 above and below. No box or background: the diagram sits on the sheet.
-- Themed from the same tokens so a diagram never looks pasted in from another app: lines and text in `fg`, node fills in the code-block background, node borders as hairlines at higher strength, emphasis in the accent, and labels in the sans-serif body font.
+- Themed from the same tokens so a diagram never looks pasted in from another app: lines and text in `fg`, node fills in the code-block background, node borders as hairlines at higher strength, emphasis in the accent, and labels in the sans-serif body font. As built, the labels are in Helvetica Neue, the body font's fallback (section 6.1): the diagram is drawn as a picture by a renderer that cannot find the system font under its private name. Where a diagram needs more than one fill, as a pie chart and a Gantt chart do, the others are the syntax colours, washed over `bg`.
 - The diagram re-renders when the theme or accent changes.
-- A diagram that fails to parse shows its source as a normal code block with the error message beneath in `muted`. It never shows a blank space.
+- A diagram that fails to parse shows its source as a normal code block with the error message beneath in `muted`. It never shows a blank space. As built: the message is the parser's own, at 13 points, 6 below the block.
 - In the edit view the diagram stays as its source, styled like any other fenced code.
-- Clicking a diagram opens it larger in an overlay; `Esc` closes it.
+- Clicking a diagram opens it larger in an overlay; `Esc` closes it. As built in milestone 3: the pointer is a hand over a diagram. The overlay covers the whole window with the scrim (section 5.2). The diagram is on a panel in `bg` with the sheet's shadow, radius 12 and 24 of padding, centred, at the largest size that leaves 40 around the panel, and never more than three times the size it has in the note. A click anywhere closes it as well as `Esc`. Nothing behind it can be clicked while it is open.
 
 ### 7.8 Capture panel
 
@@ -466,6 +486,8 @@ Short and functional. Nothing moves for decoration.
 
 With Reduce Motion turned on in macOS, slides and scales become plain fades of 80 ms or less.
 
+As built in milestone 3: the diagram overlay opens as the table says, with the 80 ms fade under Reduce Motion, and closes at once. The edit and read switch and the checkbox change at once, with no slide, cross-fade or drawn tick; those two rows are still to build, and belong with the polish pass in milestone 8 of the plan.
+
 ## 10. Accessibility and system settings
 
 - **Contrast.** Body text against the sheet meets WCAG AA (4.5:1) in both Paper themes, and every accent value in section 5.4 was chosen to meet it for link text against its sheet. `muted` is for supporting information only and is never the only carrier of meaning. Bundled IDE themes keep their authors' colours, some of which are lower contrast by design (Solarized is the clearest case).
@@ -498,6 +520,7 @@ HTML and PDF exports use the sheet alone: the theme's `bg`, `fg`, accent and syn
 - Spell checking was added on 19 December 2026 (the plan, decision 22). The misspelling mark is the one red in the window that is not the accent: it is the red accent's value, fixed in the derived set so that it reads as a spelling mark whatever accent is chosen, and so that no view holds a colour of its own. macOS draws a dotted line under a misspelled word; GPUI draws solid or wavy lines only, so the mark is wavy.
 - Milestone 2 built the edit view on 19 December 2026 and added what the mockup does not show: the field that names a folder (section 7.1), the chip that follows a dragged note (section 8) and the Editor pane in Settings (section 7.10). One thing was taken away: the rounded corners of fenced code in the edit view (section 6.3). The misspelling underline was built as specified.
 - The first thing built for conflicts and failures, on 19 December 2026, was the strip section 7.9 described: plain text and text buttons on the accent wash. It read as a stripe of the accent, did not say how serious it was, and made every message one sentence. It was replaced the same day by callouts (section 7.11), with the four usual statuses and colours fixed from the accent table.
+- Milestone 3 built the read view on 19 December 2026 on GPUI Kit's text view. It added what the mockup does not show: headings below the second level (section 6.2), the enlarged diagram and its scrim (sections 5.2 and 7.7), and what a missing image and a broken diagram look like. It gave up, to what the Kit and GPUI allow: the size and tick colour of the checkbox (section 7.5), the strength and offset of the link underline, the title's letter spacing (section 6.2) and the system font in diagram labels (section 7.7).
 - The Settings window was specified on 19 December 2026 (section 7.10), when its first two panes were built in milestone 1. Until then it was one row in section 7.9. The light and dark choices under "Follow the system" were first stacked, which pushed the swatch row below the fold of a 520-point window, so they were put side by side.
 - The glass was 64% of the panel colour until 19 December 2026. Tried on screen at 80%, the choice was 70% as the default, with the value made a setting from 50% to 100% (the plan, decision 25). The mockup was changed to 70% to match. The Settings window grew from 520 to 620 points tall to hold the Window group without scrolling.
 - The mark and the app icon were chosen on 19 December 2026 (section 14). Four directions were drawn first: Sheet, the window as a pane of glass with the sheet on it; Full stop, a serif R and the stop from the name; Today, the week strip; and Extension, `.md` on an ink blue tile. The choice was Sheet, and a second round brought two things across from Extension: its blue tile and its letters. The drafts are kept in `assets/brand/concepts/`, with their sheets in `mockups/logo-concepts.html` and `mockups/logo-concepts-round-2.html`.
