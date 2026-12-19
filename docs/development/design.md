@@ -315,6 +315,13 @@ Read mode shows the rendered note (section 6.2), from milestone 3. For the momen
 - At the right of the strip: the note's path in `muted`, then the edit/read switch.
 - The strip stays in place for every note. On a standalone note no day is filled; clicking a day opens that day's note.
 
+As built in milestone 4, following the mockup where it and the list above differ:
+
+- A day that has a note carries the dot whether or not it is in the future. A future day keeps its number in `muted` at weight 400.
+- The day on the sheet is the filled one. When that day is today the fill is the accent, as above. When it is another day the fill is the selection tint, with the number in `fg`, and today keeps its day name in `fg` and its dot in the accent, so that today can always be found. With a standalone note open no day is filled and today is marked the same way.
+- The arrows move the strip a week and leave the note on the sheet alone. Opening a day's note, by a click, by `⌘⌥←` and `⌘⌥→` or by "Today", brings the strip to that day's week.
+- A day is a button for assistive tools, labelled with its full date.
+
 ### 7.4 Edit/read switch
 
 A two-segment control: track in the field tint, radius 8, 2 padding. Segments are padded 3 × 13, radius 6, 12-point text in secondary colour. The active segment is the sheet colour with a `0 1 2` shadow at 16% black and text in `fg`. `⌘E` toggles it.
@@ -350,6 +357,16 @@ Mermaid diagrams render in the read view in place of their code block.
 - Footer, above a hairline, 11.5-point text in secondary colour: `⌘↩ Add to today`, `⌥⌘↩ New note in Inbox`, and `esc Close` at the right. Key glyphs are in `muted`.
 - It appears over whatever app is in front and does not bring the main window forward.
 
+As built in milestone 4:
+
+- The corner radius, the edge and the shadow are the ones macOS gives a panel with no title bar, not the radius of 18 and the `0 26 76` shadow above. GPUI offers a window neither. On macOS 27 the corners are a little tighter than 18 and the shadow is the system's own for a floating panel.
+- It is placed on the main display, centred, with its top edge a fifth of the way down the visible area. It is 141 high when empty: the 104 of the text area and a 37-point footer.
+- The text area grows with its text from two lines to twelve, the panel growing downwards with it, and scrolls after that.
+- GPUI Kit's text area keeps 10 × 8 of padding of its own, so the padding around it is 16 × 14 to make the 26 × 22 above.
+- When a capture cannot be saved, the footer's two hints at the left give way to the reason in 11.5-point text in the error mark colour (section 5.2), cut short with an ellipsis if it is long; `esc Close` stays at the right. The text stays in the panel.
+- A misspelt word has the wavy underline of section 8, drawn by GPUI Kit's text area in the same colour.
+- A click outside the panel closes it and keeps the text.
+
 ### 7.9 Other surfaces
 
 These are not in the mockup yet. They follow the same rules and are drawn when their milestone starts.
@@ -360,7 +377,7 @@ These are not in the mockup yet. They follow the same rules and are drawn when t
 | Full-text search results | In the note list column: rows show the note title and the matching line, with the match in weight 600 |
 | Settings | Built in milestone 1 and specified in section 7.10 |
 | Conflicts and failures | Callouts, specified in section 7.11. Until 19 December 2026 this was a strip across the sheet in the accent wash with plain text and text buttons |
-| Empty states | One line of `muted` text centred in the sheet, with the relevant shortcut. No illustrations. |
+| Empty states | One line of `muted` text centred in the sheet, with the relevant shortcut. No illustrations. The first was built in milestone 4, for a day with no note: "No note for Sunday 20 December 2026" and, 14 to its right, "↩ Start it", all in 13-point `muted`. "↩ Start it" is a button as well as a key, and turns to the secondary text colour under the pointer |
 | Context menus and menus | Native macOS menus |
 
 ### 7.10 Settings window
@@ -380,6 +397,16 @@ A window of its own, on the sheet colour throughout. It is solid, not glass: it 
 | Button | 26 points tall, 11 points of padding either side, 6-point radius, the field tint, 12.5-point weight 500 text. Hover is the selection tint and pressed the pressed tint. A button with nothing to do keeps its place and is drawn in `muted` |
 
 Only panes that have something in them are listed. In milestone 1 those are Appearance and Notes folder. Milestone 2 added Editor between them, with a document icon and one group, "Spelling", holding one setting row: "Check spelling while typing", captioned "Uses the macOS spelling checker and its languages. Code, links and front matter are not checked", with a switch.
+
+**Shortcuts pane.** Added in milestone 4, third in the list, with a cog icon and one group, "Anywhere on this Mac". It is not in the mockup.
+
+- One setting row for each system-wide shortcut: "Quick capture", captioned "Opens the capture panel over any app", and "Show today's note", captioned "Brings up today's note, ready to type".
+- At the right of each row, a recorder and a Reset button, 8 apart. The recorder is the button of the table above at a fixed width of 104, so the row does not shift as its contents change, showing the shortcut in key glyphs in 12.5-point weight 500 `fg`, or "Off" in `muted` when the shortcut is turned off.
+- A click on the recorder starts recording. It then reads "Press keys…" in secondary text inside a 1-point ring in the focus ring's colour, `fg` at 30% (section 8), and the caption reads "Press the new shortcut. ⌫ turns it off, esc cancels".
+- A key press that cannot be used leaves the recorder recording and replaces the caption, in the warning mark colour (section 5.2): "A shortcut needs ⌃ or ⌥, or a function key", or "⌃⌥J is the shortcut for “Quick capture”" when the other row has it.
+- A shortcut macOS has refused has the caption "In use by another app, or by another copy of Russ.MD", in the same colour, until it is changed.
+- Reset is unavailable, drawn in `muted`, when the shortcut is already its default.
+- The warning colour is the only colour in the pane. The recorder does not use the accent.
 
 **Setting row.** A setting with one control is a row: its name in 13-point text with a one-line caption under it at the left, and its control at the right, centred on the row. Rows in a group are 14 points apart. "Follow the system" and Glass are both rows, and a new setting in a group is another row.
 
@@ -450,6 +477,8 @@ The icons are drawn like the rest (section 7.1): line icons, 1.4 stroke, round c
 - A conflict found as a note was being left: the same, naming the note in the title.
 - A failure: "Could not save" (or rename, move, create) and the file's name in quotes, then the system's reason and the full path.
 
+Milestone 4 added a third warning, for a system-wide shortcut macOS would not give the app: "The shortcut ⌃⌥Space is in use by another app" (or "could not be set" when macOS gives another reason), with the text "Choose another in Settings, under Shortcuts." It has no button. It is shown once for each shortcut, and again only if the trouble changes.
+
 Info and success have no occasion yet. They are built and drawn so that the next thing that needs one has it.
 
 **For assistive tools.** A callout has the alert role and a label made of its status as a word and its title, so that the status is not carried by colour alone. Its buttons are buttons with their own labels.
@@ -487,6 +516,8 @@ Short and functional. Nothing moves for decoration.
 With Reduce Motion turned on in macOS, slides and scales become plain fades of 80 ms or less.
 
 As built in milestone 3: the diagram overlay opens as the table says, with the 80 ms fade under Reduce Motion, and closes at once. The edit and read switch and the checkbox change at once, with no slide, cross-fade or drawn tick; those two rows are still to build, and belong with the polish pass in milestone 8 of the plan.
+
+As built in milestone 4: the capture panel appears and disappears as the table says, and under Reduce Motion fades in 80 ms without the rise. The week strip slides 28 points in the direction of travel over 160 ms, fading in as it goes, and under Reduce Motion fades in 80 ms without the slide. Neither was watched in motion: the test driver draws a frame only when asked, so the frames at each end were seen and nothing between.
 
 ## 10. Accessibility and system settings
 

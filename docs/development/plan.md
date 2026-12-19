@@ -1,6 +1,6 @@
 # Russ.MD — development plan
 
-Status: milestones 0 (foundations and spikes) and 1 (folder and shell) are finished, and milestones 2 (writing) and 3 (reading) are built, 19 December 2026, with one check from milestone 2 still open: whether LanguageTool for Desktop works in the editor. The user tried it that day with the bare program from `cargo run --release` and it did not work; their view is that it needs a proper signed app to be a fair test, so it is repeated once the app is bundled and signed in milestone 8 (the notes at the end of section 6). The app asks where notes should live on first run, then opens the Paper Glass window. A note can now be written in it: the markdown source is lightly styled, changes are saved by themselves with atomic writes, and notes and folders can be created, renamed, moved and sent to the Trash. A change made to the open note by another program is reloaded, or kept beside the app's version as a conflict copy. Misspelt words are underlined by the macOS checker, with guesses, Learn and Ignore on a right click. Read mode (`⌘E`) shows the note rendered: headings, lists, tables, highlighted code, images from the notes folder, checkboxes that can be ticked, links that open, and Mermaid diagrams drawn in the theme's colours, with a larger view on a click. A Settings window (`⌘,`) changes the theme, the accent, the glass, the notes folder and whether spelling is checked. The spike findings are in [`spikes.md`](spikes.md), and what each milestone built and left for later is at the end of section 6.
+Status: milestones 0 (foundations and spikes) and 1 (folder and shell) are finished, and milestones 2 (writing), 3 (reading) and 4 (daily note and capture) are built, 19 December 2026, with one check from milestone 2 still open: whether LanguageTool for Desktop works in the editor. The user tried it that day with the bare program from `cargo run --release` and it did not work; their view is that it needs a proper signed app to be a fair test, so it is repeated once the app is bundled and signed in milestone 8 (the notes at the end of section 6). The app asks where notes should live on first run, then opens the Paper Glass window. A note can now be written in it: the markdown source is lightly styled, changes are saved by themselves with atomic writes, and notes and folders can be created, renamed, moved and sent to the Trash. A change made to the open note by another program is reloaded, or kept beside the app's version as a conflict copy. Misspelt words are underlined by the macOS checker, with guesses, Learn and Ignore on a right click. Read mode (`⌘E`) shows the note rendered: headings, lists, tables, highlighted code, images from the notes folder, checkboxes that can be ticked, links that open, and Mermaid diagrams drawn in the theme's colours, with a larger view on a click. The app opens on today's note, which it makes the first time it is needed, and the week strip and `⌘⌥←` / `⌘⌥→` move between days. Two system-wide shortcuts work while the app is running, with or without its window: `⌃⌥Space` opens a small capture panel whose text is added to today's note under the time or saved as a note in `Inbox`, and `⌃⌥T` brings the window forward on today's note. Milestone 4 could not press a real key from another app or put the panel over a full-screen app; those checks, and the steps for them, are at the end of section 6. A Settings window (`⌘,`) changes the theme, the accent, the glass, the notes folder, whether spelling is checked and the two shortcuts. The spike findings are in [`spikes.md`](spikes.md), and what each milestone built and left for later is at the end of section 6.
 
 Russ.MD is a native macOS app for writing and reading markdown notes kept as plain files in a folder you choose. The model is Bear, cut down: open it, type, and the note is saved. It is built in Rust on [GPUI](https://gpui.rs/), the GPU-accelerated UI framework behind Zed.
 
@@ -94,6 +94,17 @@ The [mockup](mockups/paper-glass.html) shows the real thing.
 - "Today" in the sidebar always points at the current date, including after midnight while the app is open.
 - `⌘⌥←` and `⌘⌥→` step to the previous and next day's note.
 
+As built in milestone 4:
+
+- A new daily note holds its heading and one blank line, and nothing else. It is made by a write that fails if the file is already there, so a note that a sync client delivers at the same moment is never replaced.
+- Only today's note is made without being asked. Any other day that has no note is shown as one line on the sheet, "No note for Sunday 20 December 2026", with `↩` to start it; nothing is written until then. Looking back through a week therefore leaves no empty files behind.
+- The two keys step one calendar day from the day on the sheet, whether or not that day has a note. From a standalone note they step from today.
+- The week strip marks every day that has a note, steps a week at a time with its arrows without changing the note on the sheet, and opens a day on a click (the design document, section 7.3).
+- The app opens on today's note with "All notes" selected, as the mockup shows it. `⌘T` and "Today" in the sidebar show today's note in the list of daily notes.
+- Midnight: the app reads the date every ten seconds and each time its window comes forward. From then on "Today", the week strip, the relative dates in the list, both system-wide shortcuts and the capture panel go by the new date. The note on the sheet is not changed under the user: yesterday's stays open until they ask for today's.
+- In the note list a daily note's line shows its latest entry, the time and the text, as the mockup does.
+- The folder is `Daily` and cannot be changed yet, and the app always opens on today's note. The two settings in this section (the folder's name, and reopening the last note) are left for milestone 8 with the other settings still to come (section 3.12).
+
 ### 3.3 Quick capture
 
 ```mermaid
@@ -104,7 +115,7 @@ flowchart LR
     panel -- "Esc" --> kept["Panel closes, text kept for next time"]
 ```
 
-- A system-wide hotkey opens a small floating panel in the upper middle of the screen, over whatever app is in front. It has a text area and nothing else.
+- A system-wide hotkey opens a small floating panel in the upper middle of the screen, over whatever app is in front. It has a text area and, below it, one line naming the three keys (the design document, section 7.8).
 - `⌘↩` appends the text to today's note and closes the panel. `⌥⌘↩` saves it as a new standalone note in `Inbox/` instead. `Esc` closes; unsent text is kept and shown next time.
 - An appended entry looks like this:
 
@@ -117,6 +128,35 @@ flowchart LR
 - A second hotkey brings the main window forward on today's note with the cursor at the end.
 - The app keeps running when its last window is closed, so the hotkeys keep working. Quitting is explicit (`⌘Q`). A "launch at login" setting makes capture available from start-up.
 - Both hotkeys are configurable. The defaults are `⌃⌥Space` for the panel and `⌃⌥T` for today's note, which stay clear of Spotlight and of Quiet.md's `⌥Space`.
+
+As built in milestone 4.
+
+**What is written.** An entry is a blank line, the time heading, a blank line and the text, added at the end of today's note. The file's own line endings are used for the new lines. A note that ended without a final line break still ends without one, and one that ended with a line break still does. A byte order mark and YAML front matter are left exactly as they were. The time is the moment `⌘↩` was pressed, on the 24-hour clock. Two captures in the same minute make two headings with the same time. A note for `Inbox` holds the text as it was typed and a final line break, and is named from its first line, like any other note; no heading is added to it, and a name that is taken gets a number after it. Text that is only spaces is not saved anywhere.
+
+**How a capture reaches the note.** The rule is that the app has one writer for a file at a time, and that the open note's writer is the editor.
+
+```mermaid
+flowchart TB
+    sent["⌘↩ in the capture panel"] --> open{"Is today's note the open note?"}
+    open -- "yes" --> typed["Typed at the end of the editor's text<br/>caret and scroll position kept"]
+    typed --> save["The note's own save, at once"]
+    open -- "still loading" --> wait["Held until the note has loaded"]
+    wait --> typed
+    open -- "no" --> queue["Waits for any write of that file already under way"]
+    queue --> file["Background thread: read, add the entry,<br/>write only if the file is still as it was read"]
+    file -- "changed in between" --> file
+```
+
+- When today's note is the open note, the entry is typed into the editor, at the end, and saved by the note's own save. Edits that had not been saved yet go to disk in the same write, in the order they are in the editor. Nothing is written behind the editor's back, so the app never sees its own capture as a change made outside and never makes a conflict copy of it. The entry can be undone with `⌘Z` like anything else typed. This holds in read mode too; the rendered note is made again.
+- When today's note is not the open note, or the main window is closed, the entry is added to the file on a background thread: the file is read, the entry is added, and the result is written only if the file is still what was read. If something else wrote in between, it is read again. Today's note is made first if it is not there.
+- Leaving a note saves it on a background thread. A capture into that same file waits for that write to finish before it reads, and a note being opened waits for a capture into its file to finish before it reads. So a capture sent in the moment a daily note is being left or opened is neither lost nor written over.
+- The panel closes when the entry has been saved. If it cannot be saved, the panel stays open with the text in it and says why in its footer, in the error colour. The exception is the first case above: the panel closes once the entry is in the editor, and a save that then fails is reported by the editor's own callout, where the text now is.
+
+**The panel.** It is a pop-up window (section 5.1) on the Mac's main display, a fifth of the way down, and grows downwards from two lines of text to twelve before it scrolls. Unsent text is kept when the panel closes and across a quit, in `capture-draft.md` in the app's Application Support folder. The capture shortcut pressed again closes the panel. So does a click anywhere outside it: a panel left open behind other windows would take the next thing typed. If no notes folder has been chosen yet, the shortcut shows the main window with the first-run choice instead.
+
+**The shortcuts.** They are registered with macOS when the app starts, through Carbon's hot key call, which needs no Accessibility permission. A shortcut needs `⌃` or `⌥` in it, or to be a function key, so that one cannot be set that takes an ordinary typing key or a standard `⌘` shortcut away from every other app. Either can be turned off. If macOS refuses one, because another app or a second copy of Russ.MD has it, the app says so in three places and carries on: on standard error, in a warning callout on the sheet, and beside the shortcut in Settings. Keys are matched by their position on a US keyboard, which is how the crate names them; on another layout the key that works is the one in that position.
+
+**Staying alive.** The app no longer quits when its last window closes. `⌘W` closes the main window, both shortcuts go on working, and a click on the Dock icon, the `⌃⌥T` shortcut or Window → Russ.MD brings the window back. `⌘Q` quits. Launch at login needs a bundled app to register with macOS and is left for milestone 8.
 
 ### 3.4 Notes folder
 
@@ -203,6 +243,8 @@ Sync clients and other editors will modify the folder while the app is open.
 | `⌘⇧N` | New folder at the top of the notes folder. New Folder on a folder's context menu makes one inside it |
 | `⌘⌫` | Move the open note to the Trash, when the editor does not have the keyboard |
 | `⌘T` | Today's note |
+| `↩` | Start the note, on a day that has none |
+| `⌘W` | Close the window. The app keeps running |
 | `⌘E` | Toggle edit / read |
 | `⌘K` | Jump to note or command |
 | `⌘⇧F` | Search all notes |
@@ -319,6 +361,7 @@ flowchart LR
 - It checks prose only: not fenced or inline code, URLs, wiki link targets, front matter or the markdown marks themselves.
 - It can be turned off in Settings (Editor, "Check spelling while typing").
 - As built in milestone 2, in the editor. Three things about the macOS checker are worth knowing. It decides the language by itself when the user's Mac is set to identify languages automatically, so a misspelling that happens to be a word in another language it knows can pass. Learn Spelling adds the word to the user's own dictionary for every app, as the first point says. And it is asked about whole lines in the background, so an underline appears a moment after the caret leaves a word, not on the key press.
+- As built in milestone 4, in the capture panel. It is the same checker, the same cache of what it has said and the same rule about prose, behind the same setting. The panel's text area is GPUI Kit's `Textarea`, which draws the underlines itself from what the checker tells it; the app gives it the theme's misspelling colour. The right-click menu has the guesses, Learn Spelling and Ignore Spelling, then Cut, Copy, Paste and Select All. A word ignored in the panel is ignored there until the app quits, whichever capture it is in.
 - Not in the first version: autocorrect as you type, and the system's text replacements (System Settings, Keyboard, Text Replacements). Both come with the system text view, which GPUI does not use. The read view is not checked, since it cannot be edited.
 
 **Writing tools** are other people's apps, and working with them is a goal that is tested, not a promise (decision 23).
@@ -333,7 +376,7 @@ flowchart LR
 
 Settings is a window of its own, opened with `⌘,` or from the app menu (Russ.MD → Settings…) and closed with `⌘W`. Asking for it again brings the open one forward. Every change is applied at once to every open window and written at once to the settings file; nothing needs a restart and there is no Apply button (decision 24).
 
-Three panes are built. A pane is added when the thing it controls exists, so the window never shows an empty one.
+Four panes are built. A pane is added when the thing it controls exists, so the window never shows an empty one.
 
 **Appearance**
 
@@ -347,6 +390,15 @@ Three panes are built. A pane is added when the thing it controls exists, so the
 - Built in milestone 2 with one group, Spelling, and one setting in it: "Check spelling while typing", a switch, on by default. Off, the underlines go and the context menu loses its guesses, Learn Spelling and Ignore Spelling.
 - Font, size and line width (section 4.1) were listed for this pane in milestone 2 and were not built there: milestone 2's own row in section 6 does not ask for them, and the editor's measurements are the design's until they are. They move to milestone 8 with the other settings still to come.
 
+**Shortcuts**
+
+- Built in milestone 4 with one group, "Anywhere on this Mac", and a row for each system-wide shortcut: "Quick capture" and "Show today's note".
+- Each row shows the shortcut in key glyphs on a button. A click on it starts recording: the next key press with `⌃` or `⌥` in it, or a function key, becomes the shortcut. `⌫` turns the shortcut off, and `esc`, or the window losing the keyboard, leaves it as it was. While one is being recorded both shortcuts are released, so that pressing the present one is heard by Settings and not acted on.
+- A key press that cannot be used says why in the row and goes on recording: one without `⌃` or `⌥`, or the other row's shortcut.
+- Reset puts a shortcut back to its default and is unavailable when it is already there.
+- A shortcut macOS refused is marked in its row: "In use by another app, or by another copy of Russ.MD".
+- Launch at login was listed beside these in section 3.3. It needs the bundled app and stays with milestone 8.
+
 **Notes folder**
 
 - The folder's full path, which can be selected and copied, and how many notes and folders are in it. The count comes from the same reading of the folder as the sidebar, so it follows changes made outside the app.
@@ -359,9 +411,8 @@ Three panes are built. A pane is added when the thing it controls exists, so the
 | Pane | Holds | Arrives with |
 |------|-------|--------------|
 | Editor, the rest of it | Font, size and line width (section 4.1); later, the inline editing style | Milestone 8; the inline style in milestone 9 |
-| Shortcuts | The global hotkeys for the capture panel and for showing the app | Milestone 4 |
 | AI access | The switch, the access level, private folders, Connect, and the activity list (section 3.10) | Milestone 7 |
-| Whatever is left | Launch at login, the update check, and anything else that turns out to need a setting | Milestone 8 |
+| Whatever is left | Launch at login, the daily folder's name, reopening the last note at launch (both section 3.2), the update check, and anything else that turns out to need a setting | Milestone 8 |
 
 **The settings file** is `settings.json` in `~/Library/Application Support/Russ.MD/`: one flat JSON object, written atomically, read and written only through `core`. Keys a version does not know are ignored and missing keys take their defaults, so the file survives upgrades in both directions, and the MCP server can read the notes folder from it without any of the app's code (section 5.7).
 
@@ -374,13 +425,15 @@ Three panes are built. A pane is added when the thing it controls exists, so the
   "dark_theme": "paper-dark",
   "accent": "ink-blue",
   "glass_opacity": 70,
-  "spell_check": true
+  "spell_check": true,
+  "capture_hotkey": "ctrl+alt+space",
+  "today_hotkey": "ctrl+alt+t"
 }
 ```
 
-A setting that names a theme this version does not have falls back to the first theme of the right kind and is left as it is in the file. `glass_opacity` is a whole number of percent; a value outside 50 to 100, which only a hand-edited file can hold, is treated as the nearest end of the range.
+A shortcut is written as its modifiers and its key joined with `+`; an empty string means it is turned off, and one that cannot be read falls back to the default. A setting that names a theme this version does not have falls back to the first theme of the right kind and is left as it is in the file. `glass_opacity` is a whole number of percent; a value outside 50 to 100, which only a hand-edited file can hold, is treated as the nearest end of the range.
 
-**Development builds** keep their settings in `Russ.MD Dev`, beside the real folder, and refuse to be pointed at the real one. So a development build can neither read the installed app's notes folder nor write a sample folder into its settings. The options that apply to one run (`--notes`, `--theme`, `--glass`) are held apart from the settings and are never written to the file; choosing a folder or a theme in Settings replaces the option for the rest of that run and saves the choice, not the option.
+**Development builds** keep their settings in `Russ.MD Dev`, beside the real folder, and refuse to be pointed at the real one. So a development build can neither read the installed app's notes folder nor write a sample folder into its settings. The options that apply to one run (`--notes`, `--theme`, `--glass`, `--now`, `--no-hotkeys`) are held apart from the settings and are never written to the file; choosing a folder or a theme in Settings replaces the option for the rest of that run and saves the choice, not the option.
 
 ## 4. Look and feel
 
@@ -443,8 +496,8 @@ Versions were checked on crates.io on 19 December 2026. Section 11 lists the sou
 | Code highlighting | Tree-sitter, through GPUI Kit's opt-in `tree-sitter` feature | Languages are enabled one by one. Milestone 3 turned on Bash, CSS, Go, HTML, JavaScript, Python, Rust, SQL, Swift, TOML, TypeScript and YAML; JSON comes with the feature itself. The grammars are MIT or Apache-2.0. The colours are the theme's four syntax tokens, given to the Kit as a highlight theme; a block in any other language is shown in `fg`. |
 | File watching | `notify` 9.0.1 (FSEvents on macOS) | CC0-1.0. GPUI Kit already depends on it. The app waits for 150 ms of quiet after a change, then reads the folder again off the main thread. |
 | Dates | `jiff` 1.1.1 | Unlicense or MIT. Already in the tree through GPUI Kit. Local dates for the week strip, the daily note names and the relative dates in the note list. |
-| Global hotkeys | `global-hotkey` 0.11.0 | MIT or Apache-2.0. GPUI has no hotkey or status item support of its own. In milestone 0 both default shortcuts registered from inside GPUI's `run` callback; events are passed through a channel to a GPUI foreground task. A physical key press still has to be tried by a person. |
-| Capture panel window | GPUI's `WindowKind::PopUp` | On macOS this is a non-activating `NSPanel` at pop-up level that joins all Spaces and can sit beside full-screen windows. Confirmed on the live window in milestone 0; no native shim was needed. GPUI cannot hide and re-show a window, so the panel is re-created each time (37 to 49 ms to the first frame in a debug build). |
+| Global hotkeys | `global-hotkey` 0.11.0 | MIT or Apache-2.0. GPUI has no hotkey or status item support of its own. In milestone 0 both default shortcuts registered from inside GPUI's `run` callback; events are passed through a channel to a GPUI foreground task. Added to the app in milestone 4, pinned exactly, for the two system-wide shortcuts of section 3.3. It brought three crates into the lock file and upgraded none: itself, `keyboard-types` 0.8.3 and `crossbeam-channel` 0.5.17 (both MIT or Apache-2.0), with `windows-sys` 0.59.0 listed for Windows and not built here. It names keys by their position on a US keyboard. A physical key press still has to be tried by a person. |
+| Capture panel window | GPUI's `WindowKind::PopUp` | On macOS this is a non-activating `NSPanel` at pop-up level that joins all Spaces and can sit beside full-screen windows. Confirmed on the live window in milestone 0; no native shim was needed. GPUI cannot hide and re-show a window, so the panel is re-created each time (37 to 49 ms to the first frame in a debug build). Built in milestone 4 with no title bar, so its rounded corners, edge and shadow are the ones macOS gives such a panel (the design document, section 7.8). |
 | Jump-to palette | GPUI Kit `Command` for the panel, `nucleo` for ranking | `Command` matches by substring only, so fuzzy ranking is ours. |
 | Full-text search | In-memory, over a cache of note text | Notes are small; a scan of a few thousand should take milliseconds. Quiet.md (section 5.5) searches this way. `tantivy` 0.27 is the upgrade if it stops being enough. |
 | Diagrams | `merman` 0.13.0 | MIT or Apache-2.0. A Mermaid parser, layout engine and renderer in Rust that needs no browser or JavaScript. It follows Mermaid 13 and covers 35 diagram families. Zed moved its markdown preview to it in May 2026. It can return an SVG, a list of drawing commands for a native canvas, or a PNG. The ELK layout features bring in EPL-2.0 code and stay off. With default features alone it refuses some ordinary Mermaid syntax, so its optional `parity-svg` feature, which adds no crates, is turned on (decision 20). Three of its dependencies are MPL-2.0 (decision 19). Added to `core` in milestone 3; `cargo tree` shows no ELK crate, and every crate it brought is MIT, Apache-2.0 or both, apart from those three. See section 5.6. |
@@ -510,7 +563,10 @@ russ-md/
 │   │   ├── vault          saving, conflict copies, and making, renaming, moving and deleting notes and folders (built)
 │   │   ├── trash          the macOS Trash (built)
 │   │   ├── note           titles and snippets, filenames from titles (built)
-│   │   ├── dates          weeks, daily note names, relative dates (built); appending entries
+│   │   ├── dates          weeks, daily note names, relative dates, a clock that can be started elsewhere (built)
+│   │   ├── daily          the daily note's path and heading, making it once, adding a capture to it or to Inbox (built)
+│   │   ├── shortcut       a system-wide shortcut: reading one, its glyphs, which are allowed (built)
+│   │   ├── draft          the capture panel's unsent text, kept beside the settings (built)
 │   │   ├── theme, colour  the list of themes, the nine colours and the derived set (built)
 │   │   ├── markdown       the scan behind the edit view's styles, and which ranges are prose (built); wiki links, `⌘L` in the editor, link rewriting
 │   │   ├── reading        what the read view is given, the character a ticked checkbox changes, where a link or an image leads (built)
@@ -525,12 +581,14 @@ russ-md/
 │   │   └── activity       the log of changes made by assistants
 │   └── app/               GPUI
 │       ├── main           start-up, menus, key bindings (built)
+│       ├── main_window    the one main window: showing it, bringing it back, closing it (built)
 │       ├── actions        every named action, and the handlers of those that change the app as a whole (built)
 │       ├── session        the settings in use and the options for one run; saves each change (built)
 │       ├── shell          first run or the workspace (built)
 │       ├── first_run      the folder choice (built)
 │       ├── folder_choice  the rows of that choice, shared with Settings (built)
 │       ├── workspace      the three-column window; the sidebar and note list are in it for now (built)
+│       │   ├── daily      today's note, the days either side, the week strip, midnight, a capture into the open note (built)
 │       │   ├── editing    the open note: styles, autosave, title renames, outside changes, conflicts, spelling (built; later: inline view)
 │       │   ├── reading    the rendered note on the sheet: making it off the main thread, ticks, links, the enlarged diagram (built)
 │       │   └── organise   new, move and Trash for notes and folders, and their context menus (built)
@@ -539,9 +597,10 @@ russ-md/
 │       ├── menus          native context menus (built)
 │       ├── spelling       the macOS spell checker behind GPUI Kit's trait (built)
 │       ├── reader         the read view's type scale and its own blocks: diagrams, second-level headings (built)
-│       ├── capture        floating panel, global hotkeys
+│       ├── capture        the floating capture panel (built)
+│       ├── hotkeys        the system-wide shortcuts: registering them, and saying when one is taken (built)
 │       ├── palette        jump-to and full-text search
-│       ├── settings_window  the Settings window: Appearance and Notes folder (built)
+│       ├── settings_window  the Settings window: Appearance, Editor, Shortcuts and Notes folder (built)
 │       └── theme          the theme as GPUI colours (built)
 ├── assets/                icon, fonts, bundled themes
 └── docs/development/
@@ -557,7 +616,7 @@ russ-md/
 - The MCP server is tested through the protocol: tests start `russmd-mcp` against a temporary folder and call each tool as a client would, including the refusals (a path outside the folder, a private folder, a write above the access level, a replacement whose passage occurs twice).
 - Views are tested with GPUI's test context where it is practical (opening a note, toggling modes, the capture flow).
 - GPUI Kit's `driver` feature lets a debug build be clicked, typed into and screenshotted from the command line without taking over the screen. `crates/app` has an optional `driver` feature for this. Its screenshots are rendered off screen and do not show the window blur. It cannot open a native menu, so a driver build does not show context menus: it prints the entries of the menu that would have opened to standard error and binds `⌃⌥⇧1` to `⌃⌥⇧9`, then `⌃⌥⇧A` to `⌃⌥⇧I`, to pick one, and `⌃⌥⇧0` to show one callout of each status. That code is compiled only with the `driver` feature.
-- `scripts/sample-notes.sh` writes a sample notes folder under `target/`. The app takes `--notes`, `--data-dir`, `--theme`, `--glass` and `--settings` (open the Settings window at launch) for a single run. A development build keeps its settings in a folder of its own and refuses the installed app's (section 3.12), so it never touches real notes or the real settings file. The first-run choice is tried with `HOME` pointed at a folder under `target/`.
+- `scripts/sample-notes.sh` writes a sample notes folder under `target/`. The app takes `--notes`, `--data-dir`, `--theme`, `--glass` and `--settings` (open the Settings window at launch) for a single run. Two more arrived in milestone 4. `--now 2026-12-19T23:59:40` starts the app's clock at that moment and lets it run on from there, which is how midnight is tried without waiting for it. `--no-hotkeys` leaves the system-wide shortcuts unregistered for that run, so a test build does not take them from the installed app or from another copy. A driver cannot press a system-wide key, so a driver build also binds `⌃⌥Space` and `⌃⌥T` inside the app to the same two actions, and `⌃⌥⇧W` to closing the main window and opening the capture panel two seconds later. A development build keeps its settings in a folder of its own and refuses the installed app's (section 3.12), so it never touches real notes or the real settings file. The first-run choice is tried with `HOME` pointed at a folder under `target/`.
 - Every milestone ends with the app being launched and exercised by hand against a sample folder, with screenshots for the look-and-feel checks.
 
 ### 5.5 Existing apps to learn from
@@ -630,7 +689,7 @@ Each milestone leaves something that runs. Sizes are relative (S, M, L), not dat
 | 1 | **Folder and shell** (done, 19 December 2026; notes below the table) | M | First-run folder choice with detected defaults; the main window in the chosen design direction, drawn entirely from theme colours, with the app's own light and dark themes; folder tree and note list populated from disk and kept current by the watcher; selecting a note shows its text read-only; the Settings window with its Appearance and Notes folder panes (section 3.12): changing the theme or the accent there changes the main window at once, the choice is kept across a quit and relaunch, and changing the folder switches the sidebar and note list. |
 | 2 | **Writing** (built, 19 December 2026; the LanguageTool check did not work with the bare program and is repeated with the signed app in milestone 8; notes below the table) | L | Editing with styled source; autosave with atomic writes; new, delete (to Trash), move; folder create, rename, delete; title-to-filename renaming; reload and conflict handling for outside changes; spell checking with the macOS checker in the editor (section 3.11), prose only, with guesses, Learn and Ignore in the context menu. Checked by hand, with LanguageTool for Desktop switched on and granted Accessibility access by the user: do its underlines appear in the editor, and does accepting a correction change the text? The result is recorded whichever way it goes. The same two checks are made for the capture panel when it exists and there is a signed app to make them with. |
 | 3 | **Reading** (built, 19 December 2026; notes below the table) | M | `⌘E` toggle; full rendering including tables and highlighted code; clickable checkboxes; images displayed; links open; Mermaid diagrams drawn in theme colours, with the error state and the enlarged view. |
-| 4 | **Daily note and capture** | M | Today's note on launch; day navigation; global hotkeys; the capture panel appending to today or saving to Inbox; the app staying alive with no window; spell checking in the capture panel. The LanguageTool check for the panel waits, with the editor's, for the signed app in milestone 8. |
+| 4 | **Daily note and capture** (built, 19 December 2026; a physical key press from another app and the panel over a full-screen app are still to be tried by a person; notes below the table) | M | Today's note on launch; day navigation; global hotkeys; the capture panel appending to today or saving to Inbox; the app staying alive with no window; spell checking in the capture panel. The LanguageTool check for the panel waits, with the editor's, for the signed app in milestone 8. |
 | 5 | **Search and links** | M | `⌘K` palette; full-text search; find in note; wiki links with completion, follow, create-on-follow, and rewriting on rename. |
 | 6 | **Images and export** | M | Paste and drop images into `assets/`; adding an image by URL, which downloads it into `assets/` (decision 26); links fixed when notes move; HTML export; PDF export; diagrams included in both. |
 | 7 | **AI access** | M | `russmd-mcp` built from `core` with the tools in section 3.10 and the three access levels; private folders; the `AI/` folder and instructions note; the AI access pane with Connect for Claude Desktop and Claude Code and a snippet for other clients; the activity list; protocol tests passing; checked by hand from Claude Desktop and Claude Code against a sample folder. |
@@ -740,6 +799,70 @@ Not checked, because each needs a person at the screen or would have acted outsi
 
 Found on the way, outside this milestone: with the test driver's `appearance dark` command, and a window following the system, the editor's text turned light while the sheet stayed light. Whether a real change of the system appearance does the same was not tried; milestone 1 records that the user saw the app follow macOS correctly, so this is probably the driver's emulation.
 
+**Milestone 4 as built.** Checked by running a `driver` build against a sample folder under `target/`, written by `scripts/sample-notes.sh`, in Paper Light and Paper Dark, reading the screenshots beside the mockup and comparing the files on disk. The driver's windows are real windows on this Mac, so where the capture panel sits and what its window looks like were read from macOS as well. A driver cannot press a system-wide key. Most runs were therefore made with `--no-hotkeys`, with the two shortcuts bound as ordinary keys inside the app and sending the same two named actions a real press sends (section 5.4); three short runs registered the real shortcuts to see what macOS says. What that leaves unchecked is listed at the end, with steps.
+
+- Built: today's note made at launch and opened; the week strip with its dots, arrows and days; `⌘⌥←` and `⌘⌥→`; a day with no note offered and not made; the date followed past midnight; the two system-wide shortcuts and the Shortcuts pane that changes them; the capture panel with `⌘↩`, `⌥⌘↩` and `Esc`; unsent text kept, across a quit as well; the app alive with no window; spell checking in the panel. Sections 3.2, 3.3, 3.11 and 3.12 say how each behaves.
+- Everything that is not UI is in `core` and is tested there against temporary folders, with the date and time passed in: the daily note's path and heading for a date, making it once and never replacing one that is there, the text of an entry, where it goes when the note does not end in a line break, and front matter, Windows line endings, a byte order mark and a missing final line break all surviving a capture. `core` has 179 tests and the app 28.
+- A capture and the open note (section 3.3 has the diagram). Seen in a run: with today's note open and a line typed into it less than the autosave delay before, `⌘↩` in the panel left the file holding the typed line and then the entry, with no conflict copy in `Daily/` and no callout. The same with the note in read mode. With another note open, and with no main window at all, the entry was added to the file and the list followed. The cases a run cannot time, a capture sent while the same note is being saved on the way out or read on the way in, are tested at the level of the document: unsaved edits kept, line endings kept, no conflict, and the write listed as under way until it is over.
+- When a capture cannot be saved: with `Daily/` and today's note made read-only and another note open, `⌘↩` left the panel open with the text in it and "Could not create “2026-12-19.md”: Permission denied" in the footer; the same press after the permissions were put back saved it and closed the panel.
+- Midnight, with `--now 2026-12-19T23:59:35`: half a minute later the week strip showed Sunday as today, Saturday kept the neutral fill of the day on the sheet, the list's dates read "Yesterday", and Saturday's note was still the one open. "Today" then opened Sunday's note, and a capture went into it under `## 00:00`.
+- A shortcut that is taken. Two copies were run at once with the real shortcuts. The first registered both with nothing said. The second said on standard error that `⌃⌥Space` and `⌃⌥T` could not be set, showed a warning callout for each, marked both rows in Settings, and otherwise ran as usual. With one copy's capture shortcut then changed to `⌃⌥J` in Settings, a second copy was refused only `⌃⌥T`: the change releases the old shortcut and takes the new one without a restart. All copies were quit afterwards.
+- The app with no window: `⌘W` closed the main window and the process stayed. In another run the main window was closed, the process stayed, the capture panel opened two seconds later over nothing and its `⌘↩` reached today's note; `⌃⌥T` then opened a new main window on today's note with the caret at the end, where typing went.
+- The panel's window, asked of macOS: 580 wide and 141 high with up to two lines in it, centred on the main display a fifth of the way down, at pop-up level, and 255 high with five lines in it, having grown downwards. A capture of that one window shows rounded corners, a hairline edge and a shadow.
+- Spelling in the panel: misspelt words were underlined in the theme's red, "boilerr" in Paper Light and "thougt" and "plumbr" in Paper Dark. A right click on "plumbr" listed plumber, plumbs, plumb, plumb's, Learn Spelling, Ignore Spelling, Paste and Select All, and choosing the first changed the text.
+- New dependency: `global-hotkey` 0.11.0 (section 5.1). Nothing else in the lock file changed version.
+- New actions, each with a name so that menus, keys and later the palette share them: `PreviousDay`, `NextDay`, `PreviousWeek`, `NextWeek`, `ShowDay`, `StartDayNote`, `BringUpToday`, `ToggleCapture`, `CaptureToToday`, `CaptureToInbox`, `CloseCapture`, `CloseWindow`, `ShowMainWindow`, `RecordHotkey`, `CancelHotkeyRecording`, `SetHotkey` and `ResetHotkey`. The menu bar gained File → Quick Capture and Close Window, a Go menu with Today, Previous Day and Next Day, and Window → Russ.MD.
+
+Settled here without being asked, because the plan left each open. Any of them can be changed.
+
+- A new daily note is its heading and a blank line. An entry does not add a final line break to a note that had none.
+- A day other than today is not made by looking at it (section 3.2).
+- The app opens with "All notes" selected and today's note open, and does not select "Today".
+- At midnight the open note stays open.
+- A system-wide shortcut needs `⌃` or `⌥`, or to be a function key, and can be turned off.
+- The panel closes on a click outside it and on a second press of its shortcut, keeping the text. It stays open, saying why, when a capture cannot be saved.
+- Unsent text survives a quit, in the app's own folder.
+- The panel opens on the main display. Opening it on the display the pointer is on was not built.
+- A note saved to `Inbox` is the text as typed, with no heading added.
+- `⌘W` closes the main window and the app stays running, which is what the plan asks of the last window; there is no setting for it.
+
+Departures from the plan and the design. The design document records the visual ones (its sections 7.3, 7.8 to 7.10 and 9).
+
+- The daily folder's name and "reopen the last note" are settings in section 3.2 and were not built: section 3.12 gives milestone 4 the Shortcuts pane only, and leaves everything unlisted to milestone 8. Launch at login is also milestone 8's, since it needs the bundle.
+- The panel has no title bar, so its corner radius, edge and shadow are macOS's own and not the design's radius of 18 and `0 26 76` shadow. GPUI gives a window no way to set either.
+- A capture into the open note is reported as done once it is in the editor. If the save that follows fails, the editor's callout says so and the panel has already closed.
+- Two captures in the same minute are two entries under two identical time headings. Putting the second under the first's heading would mean reading the note's structure to decide where an entry belongs, and was not asked for.
+- On a day with no note the edit and read switch is still drawn and does nothing.
+
+Seen in both themes: the window at launch on today's note, with the week strip; the capture panel with text, with an underlined word and with the failure line; the Shortcuts pane at rest and while recording. Seen in Paper Light only, because they do not depend on the theme: stepping days, the empty day and starting its note, the week arrows, a click on a day, `Esc` and the kept text, the note saved to `Inbox`, the capture with no window, midnight, the panel growing, the second copy's callouts and its rows in Settings, and the capture of the panel's real window. Seen in Paper Dark only: the Shortcuts pane refusing a key the other shortcut has and a key with no `⌃` or `⌥`, a shortcut turned off and reset, `⌃⌥T` with the window closed, the capture in read mode, and a spelling guess accepted in the panel.
+
+Not checked, because each needs a person at the keyboard or the real desktop:
+
+- A physical press of either shortcut from another app. macOS accepted both registrations, and refused them to a second copy, so the registration is real; no key was pressed, so the path from the press to the action has not been seen, here or in milestone 0's spike.
+- Typing into the panel from the keyboard while another app is in front, and the panel over a full-screen app. Still as milestone 0 left them (section 7).
+- The panel closing on a click outside it. Three times during the checks, while someone was using this Mac, the panel closed by itself within a second or two of opening, with its text kept; with the Mac untouched for a minute it stayed open for the eight seconds it was watched. A click or a change of window elsewhere is the likely cause and is what the panel is built to do, but it was not proved. Step 6 below looks for it.
+- The Dock icon bringing the window back, the red close button, and the new menu items. The driver cannot click the Dock or open a native menu; `⌘W` and the actions behind the menu items were tried.
+- The motion: the panel's 120 ms rise and 80 ms fade, and the week strip's 160 ms slide. The driver draws a frame only when asked, so the first and last frames were seen and nothing between. Reduce Motion was not switched on.
+- How long the panel takes to appear after a press. The target is 100 ms (section 4); milestone 0 measured 37 to 49 ms for an empty panel, and this one was not timed.
+- A second display, and a keyboard layout other than a US one.
+- A shortcut that macOS itself uses, such as one set in System Settings. Whether macOS refuses it to the app, or lets both act, was not tried.
+- The native context menu in the panel. The driver prints its entries and picks one by key.
+- LanguageTool in the panel, which waits for the signed app in milestone 8 with the editor's check.
+
+Steps for the user, with a release build run against a sample folder (`scripts/sample-notes.sh`, then `cargo run --release -p russmd-app -- --notes target/sample-notes --data-dir target/dev-data`). Quit any other copy first, or the shortcuts will be reported as taken.
+
+1. Click on another app, then press `⌃⌥Space`. The panel should appear in the upper middle of the screen, over that app, with the caret in it, and the other app should stay in front behind it.
+2. Type a line with a misspelt word in it, such as "Ring the plumbr". The word should be underlined in red once the caret has left it. Right-click it: the guesses, Learn Spelling and Ignore Spelling should be there.
+3. Press `⌘↩`. The panel should go, and today's note in `target/sample-notes/Daily/` should end with the time as a heading and the line under it.
+4. Press `⌃⌥Space` again, type something, press `Esc`, then press `⌃⌥Space` once more: the text should still be there. Press `⌥⌘↩`: a note named after the text should appear in `Inbox`.
+5. Make another app full screen, press `⌃⌥Space` and type. The panel should appear over the full-screen app without leaving it.
+6. Press `⌃⌥Space` and touch nothing for ten seconds: the panel should stay. Then click on another window: the panel should close, and the text should be back the next time it opens.
+7. Click on another app and press `⌃⌥T`. The Russ.MD window should come forward on today's note with the caret at the end.
+8. Close the Russ.MD window with `⌘W` or the red button. The app should stay in the Dock. Press `⌃⌥Space`, type, press `⌘↩`: the entry should reach today's note with no window open. Click the Dock icon: the window should come back.
+9. In Settings (`⌘,`), under Shortcuts, click a shortcut, press a new one, and try it from another app. Reset puts it back.
+
+Found on the way, outside this milestone: nothing new. The linker's warning that the `__eh_frame` section is too large for compact unwinding is printed on every debug build of the app; it was there before this milestone and does not affect a run.
+
 ```mermaid
 flowchart LR
     subgraph daily["Usable for daily notes"]
@@ -747,7 +870,7 @@ flowchart LR
         m0["0 · Foundations and spikes (done)"] --> m1["1 · Folder and shell (done)"]
         m1 --> m2["2 · Writing (built; LanguageTool check repeats with the signed app)"]
         m2 --> m3["3 · Reading (built)"]
-        m3 --> m4["4 · Daily note and capture"]
+        m3 --> m4["4 · Daily note and capture (built; a real key press still to try)"]
     end
     subgraph full["Complete against the agreed scope"]
         direction TB
@@ -778,7 +901,7 @@ The app is usable for daily notes at the end of milestone 4, usable by AI client
 | Xcode | This Mac has only the Command Line Tools and no `metal` compiler. By default GPUI compiles its Metal shaders at build time, which needs full Xcode. | GPUI Kit turns on GPUI's `runtime_shaders` feature, which compiles them at start-up instead, and its install guide asks only for the Command Line Tools. So development can start without Xcode. Milestone 8 measures what runtime compilation costs at launch; if it threatens the half-second target, install Xcode and build releases with precompiled shaders. |
 | GPUI is pre-1.0, GPUI Kit is days old | GPUI's APIs change between minor releases, and GPUI Kit 1.0 was published five days before this plan. | Pin exact versions; upgrade deliberately, one milestone boundary at a time, using GPUI's migration guide. |
 | Cloud folders | Files that are not downloaded yet, sync conflicts, and macOS permission prompts for iCloud Drive and Documents. | Background file access, the conflict rule in section 3.6, clear usage descriptions in the app bundle, and testing against a real iCloud Drive folder. Milestone 1 tested the detection against temporary folders only, because a development build is never pointed at real notes; a sample folder in a real iCloud Drive is still to be tried, when asked for. |
-| Hotkeys and the floating panel | GPUI has no global hotkey support, and the `global-hotkey` crate has to be created on the main thread and fed into GPUI's event loop; nobody has published an example with GPUI 0.3. Showing a panel over a full-screen app and taking keyboard focus without pulling the main window forward depends on window-level details GPUI may not expose. | Spiked in milestone 0. The shortcuts register, and GPUI's pop-up window kind is already a non-activating panel that joins all Spaces; opening it left the main window where it was. Not yet seen by a person: a physical key press, typing into the panel from another app, and the panel over a full-screen app. These are the first things checked in milestone 4. Fallback, if one of them fails: a small native shim through `objc2`. |
+| Hotkeys and the floating panel | GPUI has no global hotkey support, and the `global-hotkey` crate has to be created on the main thread and fed into GPUI's event loop; nobody has published an example with GPUI 0.3. Showing a panel over a full-screen app and taking keyboard focus without pulling the main window forward depends on window-level details GPUI may not expose. | Spiked in milestone 0. The shortcuts register, and GPUI's pop-up window kind is already a non-activating panel that joins all Spaces; opening it left the main window where it was. Not yet seen by a person: a physical key press, typing into the panel from another app, and the panel over a full-screen app. Milestone 4 built both on the same two pieces, and could go no further than the spike on these three: macOS accepts the registrations and refuses them to a second copy, the panel is at pop-up level on the main display, and no person has yet pressed a key (the steps are in the milestone 4 note in section 6). Fallback, if one of them fails: a small native shim through `objc2`. |
 | Diagram rendering | `merman` is pre-1.0 and its 0.13.0 release is dated the day this plan was written. It is a reimplementation, so some diagrams will differ from what `mermaid.js` draws, and its theming may not stretch to nine arbitrary colours. | Spiked in milestone 0. The six common types draw in colours taken from the nine theme colours. Its default output is a subset of Mermaid; the `parity-svg` feature covers the rest and is on (section 5.6, decision 20). Pin the version. `mermaid.js` in a hidden web view remains the fallback. |
 | An assistant changing notes | An assistant with write access can be steered by text it reads, including text in a note that was pasted from elsewhere. A notes folder used as a memory is exactly where such text collects. | Off by default. The default level can only add. Nothing can be deleted. Private folders. Every change listed. The Settings pane recommends keeping the folder in a sync service with version history, or in git. |
 | Notes leaving the Mac | Whatever an assistant reads is sent to its provider. People will turn this on without thinking about what is in the folder. | Say so plainly at the point of turning it on, and make private folders part of that same step. |
