@@ -1,0 +1,531 @@
+//! What is done to notes and folders: new, move, rename and Trash (the plan, section
+//! 3.5). Every one is a named action, runs its disk work off the main thread, and leaves
+//! the sidebar and the list to the watcher, which reads the folder again when it changes.
+
+use std::path::{Path, PathBuf};
+
+use gpui_kit::{
+    AppContext, Context, Focusable, Window,
+    component::input::{InputEvent, InputState},
+};
+use russmd_core::library::{Folder, INBOX_FOLDER, Scope};
+use russmd_core::{Result, vault};
+
+use super::{Renaming, Selection, Workspace, is_within};
+use crate::actions::{
+    CancelFolderName, MoveNote, NewFolder, NewFolderIn, NewNote, NewNoteIn, RenameFolder,
+    RevealInFinder, TrashFolder, TrashNote, TrashOpenNote,
+};
+use crate::document;
+use crate::menus::Entry;
+
+impl Workspace {
+    /// Runs `job` off the main thread and hands what it made to `done`. A failure is
+    /// shown above the note. `holds_note` says that the job was given the open note's
+    /// lock, and so the note was marked busy for it.
+    fn run<T: Send + 'static>(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        holds_note: bool,
+        job: impl FnOnce() -> Result<T> + Send + 'static,
+        done: impl FnOnce(&mut Self, T, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let job = cx.background_spawn(async move { job() });
+        cx.spawn_in(window, async move |this, cx| {
+            let made = job.await;
+            let _ = this.update_in(cx, |this, window, cx| match made {
+                Ok(made) => done(this, made, window, cx),
+                Err(error) => {
+                    this.report(&error, cx);
+                    if holds_note {
+                        if let Some(doc) = this.doc.as_mut() {
+                            doc.busy = false;
+                        }
+                        this.after_job(window, cx);
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
+    // ----- Notes -----------------------------------------------------------------------
+
+    pub(super) fn new_note(&mut self, _: &NewNote, window: &mut Window, cx: &mut Context<Self>) {
+        // "The current folder" (the plan, section 3.8) is the folder on show. With no
+        // folder on show, a new note goes where unsorted notes go.
+        let folder = match &self.selection {
+            Selection::Folder(folder) => folder.clone(),
+            Selection::Today | Selection::AllNotes | Selection::Inbox => {
+                PathBuf::from(INBOX_FOLDER)
+            }
+        };
+        self.create_note(folder, window, cx);
+    }
+
+    pub(super) fn new_note_in(
+        &mut self,
+        action: &NewNoteIn,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.create_note(action.folder.clone(), window, cx);
+    }
+
+    fn create_note(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let root = self.root.clone();
+        let into = folder.clone();
+        self.run(
+            window,
+            cx,
+            false,
+            move || vault::create_note(&root, &into),
+            move |this, note, window, cx| {
+                // Show the folder the note is in, if the list is showing another.
+                let listed = match this.selection.scope() {
+                    Scope::All => true,
+                    Scope::Folder(shown) => is_within(&note, &shown),
+                };
+                if !listed {
+                    this.selection = if folder == Path::new(INBOX_FOLDER) {
+                        Selection::Inbox
+                    } else {
+                        Selection::Folder(folder)
+                    };
+                    this.refresh_list(None);
+                }
+                // The caret goes after the heading mark, ready for the title.
+                this.focus_on_load = true;
+                this.show_note(note, window, cx);
+            },
+        );
+    }
+
+    pub(super) fn trash_open_note(
+        &mut self,
+        _: &TrashOpenNote,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(note) = self.open.clone() {
+            self.delete_note(note, window, cx);
+        }
+    }
+
+    pub(super) fn trash_note(
+        &mut self,
+        action: &TrashNote,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.delete_note(action.note.clone(), window, cx);
+    }
+
+    fn delete_note(&mut self, note: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let root = self.root.clone();
+        if self.open.as_ref() != Some(&note) {
+            self.run(
+                window,
+                cx,
+                false,
+                move || vault::delete_note(&root, &note),
+                |_, (), _, _| {},
+            );
+            return;
+        }
+        // The note after it in the list is shown next, or the one before.
+        let at = self.visible.iter().position(|index| {
+            self.library
+                .notes
+                .get(*index)
+                .is_some_and(|listed| listed.rel == note)
+        });
+        let next = at.and_then(|at| {
+            let neighbour = if at + 1 < self.visible.len() {
+                Some(at + 1)
+            } else {
+                at.checked_sub(1)
+            };
+            neighbour
+                .and_then(|at| self.visible.get(at))
+                .and_then(|index| self.library.notes.get(*index))
+                .map(|listed| listed.rel.clone())
+        });
+        // The note goes to the Trash as it is on disk plus whatever was saved; what is
+        // being typed this instant is not saved first, since the note is being deleted.
+        // The job waits for a save that is already running, so that the save cannot put
+        // the file back after it has gone.
+        let disk = self.doc.take().map(|doc| doc.disk);
+        self.close_note(window, cx);
+        self.run(
+            window,
+            cx,
+            false,
+            move || match disk {
+                Some(disk) => document::trash(&root, &disk),
+                None => vault::delete_note(&root, &note),
+            },
+            move |this, (), window, cx| {
+                if let (Some(next), None) = (next, this.open.as_ref()) {
+                    this.show_note(next, window, cx);
+                }
+            },
+        );
+    }
+
+    pub(super) fn move_note(
+        &mut self,
+        action: &MoveNote,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let root = self.root.clone();
+        let note = action.note.clone();
+        let folder = action.folder.clone();
+        let open = self.doc.as_mut().filter(|doc| doc.rel == note && !doc.busy);
+        match open {
+            Some(doc) => {
+                // The open note moves under its own lock, so a save goes to the new place.
+                doc.busy = true;
+                let disk = doc.disk.clone();
+                self.run(
+                    window,
+                    cx,
+                    true,
+                    move || document::move_to(&root, &disk, &folder),
+                    |this, moved, window, cx| {
+                        if let Some(doc) = this.doc.as_mut() {
+                            doc.busy = false;
+                        }
+                        if let Some(moved) = moved {
+                            this.moved_to(moved, cx);
+                        }
+                        this.after_job(window, cx);
+                    },
+                );
+            }
+            None => {
+                // If the open note is mid-save, its `Disk` would not learn the new path;
+                // the move waits for the save by trying again when it ends. In practice a
+                // save lasts milliseconds and a drag does not.
+                if self.doc.as_ref().is_some_and(|doc| doc.rel == note) {
+                    let action = action.clone();
+                    cx.spawn_in(window, async move |this, cx| {
+                        cx.background_executor()
+                            .timer(std::time::Duration::from_millis(100))
+                            .await;
+                        let _ = this.update_in(cx, |this, window, cx| {
+                            this.move_note(&action, window, cx);
+                        });
+                    })
+                    .detach();
+                    return;
+                }
+                self.run(
+                    window,
+                    cx,
+                    false,
+                    move || vault::move_note(&root, &note, &folder),
+                    |_, _, _, _| {},
+                );
+            }
+        }
+    }
+
+    // ----- Folders ---------------------------------------------------------------------
+
+    pub(super) fn new_folder(
+        &mut self,
+        _: &NewFolder,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.create_folder(PathBuf::new(), window, cx);
+    }
+
+    pub(super) fn new_folder_in(
+        &mut self,
+        action: &NewFolderIn,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.create_folder(action.parent.clone(), window, cx);
+    }
+
+    fn create_folder(&mut self, parent: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let root = self.root.clone();
+        let inside = parent.clone();
+        self.run(
+            window,
+            cx,
+            false,
+            move || vault::create_folder(&root, &inside),
+            move |this, folder, window, cx| {
+                if !parent.as_os_str().is_empty() {
+                    this.expanded.insert(parent);
+                }
+                // As in Finder: the new folder is there, with its name ready to type over.
+                this.name_folder(folder, window, cx);
+            },
+        );
+    }
+
+    pub(super) fn rename_folder(
+        &mut self,
+        action: &RenameFolder,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.name_folder(action.folder.clone(), window, cx);
+    }
+
+    /// Puts a field in place of the folder's name in the sidebar. Return or leaving the
+    /// field takes the new name; Escape leaves the old one.
+    fn name_folder(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let name = folder
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let input = cx.new(|cx| InputState::new(window, cx).default_value(name));
+        input.update(cx, |input, cx| {
+            input.select_all(window, cx);
+            input.focus(window, cx);
+        });
+        let subscription = cx.subscribe_in(
+            &input,
+            window,
+            |this, _, event: &InputEvent, window, cx| match event {
+                InputEvent::PressEnter { .. } | InputEvent::Blur => {
+                    this.take_folder_name(window, cx);
+                }
+                InputEvent::Change | InputEvent::Focus => {}
+            },
+        );
+        self.renaming = Some(Renaming {
+            folder,
+            input,
+            _subscriptions: vec![subscription],
+        });
+        cx.notify();
+    }
+
+    pub(super) fn cancel_folder_name(
+        &mut self,
+        _: &CancelFolderName,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.renaming.take().is_some() {
+            self.focus.focus(window, cx);
+            cx.notify();
+        }
+    }
+
+    fn take_folder_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(renaming) = self.renaming.take() else {
+            return;
+        };
+        if renaming.input.focus_handle(cx).is_focused(window) {
+            self.focus.focus(window, cx);
+        }
+        cx.notify();
+        let name = renaming.input.read(cx).value().to_string();
+        let folder = renaming.folder;
+        let unchanged = folder
+            .file_name()
+            .is_some_and(|current| current.to_string_lossy() == name.trim());
+        if name.trim().is_empty() || unchanged {
+            return;
+        }
+
+        let root = self.root.clone();
+        let from = folder.clone();
+        // If the open note is inside the folder, the rename takes its lock: the note's
+        // path changes with the folder's, and a save must not land in between.
+        let disk = self
+            .doc
+            .as_mut()
+            .filter(|doc| is_within(&doc.rel, &folder))
+            .map(|doc| {
+                doc.busy = true;
+                doc.disk.clone()
+            });
+        let holds_note = disk.is_some();
+        self.run(
+            window,
+            cx,
+            holds_note,
+            move || {
+                let rename = || vault::rename_folder(&root, &from, &name);
+                match &disk {
+                    Some(disk) => document::with_folder(disk, &from, rename),
+                    None => rename(),
+                }
+            },
+            move |this, renamed, window, cx| {
+                if let Some(doc) = this.doc.as_mut() {
+                    doc.busy = false;
+                }
+                if let Some(renamed) = renamed {
+                    this.folder_moved(&folder, &renamed, cx);
+                }
+                this.after_job(window, cx);
+            },
+        );
+    }
+
+    /// A folder has a new path; everything that named it or something in it follows.
+    fn folder_moved(&mut self, from: &Path, to: &Path, cx: &mut Context<Self>) {
+        let moved = |path: &Path| path.strip_prefix(from).ok().map(|inside| to.join(inside));
+        if let Selection::Folder(selected) = &self.selection
+            && let Some(selected) = moved(selected)
+        {
+            self.selection = Selection::Folder(selected);
+        }
+        self.expanded = self
+            .expanded
+            .drain()
+            .map(|folder| moved(&folder).unwrap_or(folder))
+            .collect();
+        if let Some(open) = self.doc.as_ref().and_then(|doc| moved(&doc.rel)) {
+            self.moved_to(open, cx);
+        } else if let Some(open) = self.open.as_deref().and_then(moved) {
+            self.open = Some(open);
+        }
+        cx.notify();
+    }
+
+    pub(super) fn trash_folder(
+        &mut self,
+        action: &TrashFolder,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let root = self.root.clone();
+        let folder = action.folder.clone();
+        // As with a note: the open note goes with its folder, after any save in hand.
+        let disk = if self
+            .open
+            .as_ref()
+            .is_some_and(|open| is_within(open, &folder))
+        {
+            let disk = self.doc.take().map(|doc| doc.disk);
+            self.close_note(window, cx);
+            disk
+        } else {
+            None
+        };
+        if let Selection::Folder(selected) = &self.selection
+            && is_within(selected, &folder)
+        {
+            self.selection = Selection::AllNotes;
+            self.refresh_list(None);
+        }
+        self.run(
+            window,
+            cx,
+            false,
+            move || {
+                let delete = || vault::delete_folder(&root, &folder).map(|()| None);
+                match &disk {
+                    Some(disk) => document::with_folder(disk, &folder, delete).map(|_| ()),
+                    None => delete().map(|_| ()),
+                }
+            },
+            |_, (), _, _| {},
+        );
+    }
+
+    // ----- Context menus ---------------------------------------------------------------
+
+    /// The menu of a note in the list.
+    pub(super) fn note_menu(&self, note: &Path) -> Vec<Entry> {
+        let here = note.parent().unwrap_or(Path::new(""));
+        let mut folders = Vec::new();
+        if !here.as_os_str().is_empty() {
+            folders.push(Entry::item(
+                "Notes Folder",
+                MoveNote {
+                    note: note.to_path_buf(),
+                    folder: PathBuf::new(),
+                },
+            ));
+        }
+        fn list(folders: &[Folder], depth: usize, note: &Path, here: &Path, into: &mut Vec<Entry>) {
+            for folder in folders {
+                if folder.rel != here {
+                    into.push(Entry::item(
+                        format!("{}{}", "    ".repeat(depth), folder.name),
+                        MoveNote {
+                            note: note.to_path_buf(),
+                            folder: folder.rel.clone(),
+                        },
+                    ));
+                }
+                list(&folder.children, depth + 1, note, here, into);
+            }
+        }
+        list(&self.library.folders, 0, note, here, &mut folders);
+        vec![
+            Entry::submenu("Move To", folders),
+            Entry::Separator,
+            Entry::item(
+                "Reveal in Finder",
+                RevealInFinder {
+                    path: self.root.join(note),
+                },
+            ),
+            Entry::Separator,
+            Entry::item(
+                "Move to Trash",
+                TrashNote {
+                    note: note.to_path_buf(),
+                },
+            ),
+        ]
+    }
+
+    /// The menu of a folder in the sidebar.
+    pub(super) fn folder_menu(&self, folder: &Path) -> Vec<Entry> {
+        vec![
+            Entry::item(
+                "New Note",
+                NewNoteIn {
+                    folder: folder.to_path_buf(),
+                },
+            ),
+            Entry::item(
+                "New Folder",
+                NewFolderIn {
+                    parent: folder.to_path_buf(),
+                },
+            ),
+            Entry::Separator,
+            Entry::item(
+                "Rename",
+                RenameFolder {
+                    folder: folder.to_path_buf(),
+                },
+            ),
+            Entry::item(
+                "Reveal in Finder",
+                RevealInFinder {
+                    path: self.root.join(folder),
+                },
+            ),
+            Entry::Separator,
+            Entry::item(
+                "Move to Trash",
+                TrashFolder {
+                    folder: folder.to_path_buf(),
+                },
+            ),
+        ]
+    }
+
+    /// The menu of the sidebar itself, away from any row.
+    pub(super) fn sidebar_menu(&self) -> Vec<Entry> {
+        vec![Entry::item("New Folder", NewFolder)]
+    }
+}

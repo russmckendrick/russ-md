@@ -46,6 +46,8 @@ pub struct Settings {
     /// How opaque the window's glass is, in percent: 50 to 100, where 100 is a solid
     /// window. Read it with [`Settings::glass`], which keeps it in range.
     pub glass_opacity: u8,
+    /// Whether spelling is checked in the editor (the plan, section 3.11).
+    pub spell_check: bool,
 }
 
 impl Default for Settings {
@@ -58,6 +60,7 @@ impl Default for Settings {
             dark_theme: theme::PAPER_DARK.to_owned(),
             accent: Accent::default(),
             glass_opacity: GLASS_DEFAULT,
+            spell_check: true,
         }
     }
 }
@@ -196,6 +199,7 @@ mod tests {
             theme: "paper-dark".into(),
             accent: Accent::Forest,
             glass_opacity: 85,
+            spell_check: false,
             ..Settings::default()
         };
         settings.save(&state)?;
@@ -215,6 +219,7 @@ mod tests {
         assert_eq!(settings.theme, "paper-dark");
         assert!(settings.follow_system);
         assert_eq!(settings.accent, Accent::InkBlue);
+        assert!(settings.spell_check);
         Ok(())
     }
 

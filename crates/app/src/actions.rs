@@ -9,6 +9,7 @@ use russmd_core::theme::Accent;
 
 use crate::session::Session;
 use crate::settings_window;
+use crate::workspace;
 
 actions!(
     russmd,
@@ -31,8 +32,81 @@ actions!(
         ShowAllNotes,
         /// List the notes in the Inbox folder.
         ShowInbox,
+        /// Make a new note in the folder on show, or in the Inbox.
+        NewNote,
+        /// Make a new folder at the top of the notes folder.
+        NewFolder,
+        /// Move the open note to the Trash.
+        TrashOpenNote,
+        /// Switch the open note between the edit view and the read view.
+        ToggleEditRead,
+        /// Leave the misspelt word the context menu was opened on alone, in this note,
+        /// until the app quits.
+        IgnoreSpelling,
+        /// Put away the banner above the note.
+        DismissBanner,
+        /// Give up naming a folder.
+        CancelFolderName,
     ]
 );
+
+/// Make a new note in a folder. The path is inside the notes folder.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct NewNoteIn {
+    pub folder: PathBuf,
+}
+
+/// Make a new folder inside another. The path is inside the notes folder.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct NewFolderIn {
+    pub parent: PathBuf,
+}
+
+/// Move a note to the Trash.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct TrashNote {
+    pub note: PathBuf,
+}
+
+/// Move a note into a folder. Both paths are inside the notes folder; the folder is
+/// empty for the top of it.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct MoveNote {
+    pub note: PathBuf,
+    pub folder: PathBuf,
+}
+
+/// Start typing a new name for a folder, in the sidebar.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct RenameFolder {
+    pub folder: PathBuf,
+}
+
+/// Move a folder, with everything in it, to the Trash.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct TrashFolder {
+    pub folder: PathBuf,
+}
+
+/// Show the open note in the edit view or the read view.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetNoteMode {
+    pub read: bool,
+}
+
+/// Check spelling in the editor, or stop.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetSpellChecking {
+    pub on: bool,
+}
 
 /// Use one of the detected first-run locations as the notes folder.
 #[derive(Clone, Debug, PartialEq, Action)]
@@ -132,11 +206,21 @@ pub fn register(cx: &mut App) {
     cx.on_action(|action: &SetGlass, cx| set_glass(action.percent, cx));
     cx.on_action(|_: &ResetGlass, cx| set_glass(GLASS_DEFAULT, cx));
     cx.on_action(|action: &RevealInFinder, cx| cx.reveal_path(&action.path));
+    cx.on_action(|action: &SetSpellChecking, cx| {
+        let on = action.on;
+        Session::change(cx, |session| session.settings.spell_check = on);
+    });
 
     cx.bind_keys([
         KeyBinding::new("cmd-q", Quit, None),
         KeyBinding::new("cmd-,", OpenSettings, None),
         KeyBinding::new("cmd-w", CloseSettings, Some(settings_window::KEY_CONTEXT)),
+        // The plan, section 3.8. They belong to the main window; in the editor, the
+        // editor's own keys come first, so ⌘⌫ there deletes to the start of the line.
+        KeyBinding::new("cmd-n", NewNote, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new("cmd-shift-n", NewFolder, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new("cmd-e", ToggleEditRead, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new("cmd-backspace", TrashOpenNote, Some(workspace::KEY_CONTEXT)),
     ]);
 }
 

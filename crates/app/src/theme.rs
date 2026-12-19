@@ -9,7 +9,7 @@ use gpui_kit::{
     point, px,
 };
 use russmd_core::colour;
-use russmd_core::theme::{Appearance, ThemeTokens};
+use russmd_core::theme::{Accent, Appearance, ThemeTokens};
 
 use crate::session::Session;
 use crate::system;
@@ -45,6 +45,15 @@ pub struct Palette {
     pub text_selection: Hsla,
     pub selected_note: Hsla,
     pub selected_note_edge: Option<Hsla>,
+    /// Behind code, in the edit view and the read view.
+    pub code_background: Hsla,
+    /// Behind a banner above the note.
+    pub accent_wash: Hsla,
+    /// The wavy line under a misspelt word: the red accent for the theme's appearance,
+    /// whatever accent is chosen.
+    pub misspelling: Hsla,
+    /// The ring round a folder that a dragged note is over: `fg` at 30%.
+    pub drop_ring: Hsla,
     sheet_shadow_near: Hsla,
     sheet_shadow_far: Hsla,
     control_shadow: Hsla,
@@ -88,6 +97,10 @@ impl Palette {
             text_selection: translucent(derived.text_selection),
             selected_note: translucent(derived.selected_note),
             selected_note_edge: derived.selected_note_edge.map(translucent),
+            code_background: solid(derived.code_background),
+            accent_wash: translucent(derived.accent_wash),
+            misspelling: solid(Accent::Red.colour(theme.appearance)),
+            drop_ring: translucent(theme.fg.alpha(0.3)),
             sheet_shadow_near: translucent(derived.sheet_shadow_near),
             sheet_shadow_far: translucent(derived.sheet_shadow_far),
             control_shadow: translucent(derived.control_shadow),
@@ -134,6 +147,17 @@ impl Palette {
             blur_radius: px(2.),
             spread_radius: px(0.),
             inset: false,
+        }]
+    }
+
+    /// The ring round a folder that a dragged note is over: 1.5 wide.
+    pub fn drop_ring_shadow(&self) -> Vec<BoxShadow> {
+        vec![BoxShadow {
+            color: self.drop_ring,
+            offset: point(px(0.), px(0.)),
+            blur_radius: px(0.),
+            spread_radius: px(1.5),
+            inset: true,
         }]
     }
 

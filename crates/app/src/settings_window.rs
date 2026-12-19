@@ -26,7 +26,8 @@ use russmd_core::settings::{GLASS_DEFAULT, GLASS_MAX, GLASS_MIN, GLASS_STEP, The
 use russmd_core::theme::{self as themes, Accent, Appearance, ThemeInfo, ThemeTokens};
 
 use crate::actions::{
-    ChangeNotesFolder, ResetGlass, RevealInFinder, SetAccent, SetFollowSystem, SetGlass, SetTheme,
+    ChangeNotesFolder, ResetGlass, RevealInFinder, SetAccent, SetFollowSystem, SetGlass,
+    SetSpellChecking, SetTheme,
 };
 use crate::folder_choice;
 use crate::session::Session;
@@ -263,6 +264,7 @@ impl SettingsView {
             glass: self.glass.clone(),
             glass_percent: session_glass(cx),
             reduce_transparency: Palette::global(cx).reduce_transparency,
+            spell_check: session.settings.spell_check,
             home: session.home.clone(),
             folder,
             counts,
@@ -292,6 +294,7 @@ struct Model {
     glass_percent: u8,
     /// macOS Reduce Transparency is on, so the glass is solid whatever the setting.
     reduce_transparency: bool,
+    spell_check: bool,
     home: PathBuf,
     folder: Option<PathBuf>,
     /// Notes and folders, once the notes folder has been read.
@@ -324,6 +327,10 @@ impl Render for SettingsView {
             .group(group("Theme".into(), theme_picker))
             .group(group("Accent".into(), accent_row))
             .group(group("Window".into(), window_controls));
+        let editor = SettingPage::new("Editor")
+            .icon(IconName::FileText)
+            .resettable(false)
+            .group(group("Spelling".into(), spelling));
         let notes_folder = SettingPage::new("Notes folder")
             .icon(IconName::Folder)
             .resettable(false)
@@ -368,6 +375,7 @@ impl Render for SettingsView {
                         .sidebar_size_range(px(SIDEBAR_WIDTH)..px(SIDEBAR_WIDTH))
                         .with_group_variant(GroupBoxVariant::Normal)
                         .page(appearance)
+                        .page(editor)
                         .page(notes_folder),
                 ),
             )
@@ -656,6 +664,24 @@ fn window_controls(model: &Model) -> AnyElement {
         .gap(px(14.))
         .child(setting_row("Glass", explanation, control, palette))
         .into_any_element()
+}
+
+/// Spell checking in the note editor (the plan, section 3.11).
+fn spelling(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let switch = Switch::new("spell-check")
+        .checked(model.spell_check)
+        .color(palette.secondary)
+        .on_click(|on, window, cx| {
+            window.dispatch_action(Box::new(SetSpellChecking { on: *on }), cx);
+        });
+    setting_row(
+        "Check spelling while typing",
+        "Uses the macOS spelling checker and its languages. Code, links and front matter are not checked",
+        switch,
+        palette,
+    )
+    .into_any_element()
 }
 
 /// The notes folder: where it is, what it holds, and the way to change it.

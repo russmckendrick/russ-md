@@ -1,29 +1,48 @@
 //! The main window: sidebar and note list on the glass, the note on a solid sheet
 //! (the design document, sections 3, 4 and 7; the mockup is the reference).
 //!
-//! Milestone 1 shows the notes folder and a note's text, read-only. The search field, the
-//! new-note button, the week strip's arrows and days and the edit/read switch are drawn
-//! but do nothing yet.
+//! Milestone 1 showed the notes folder and a note's text. Milestone 2 made the note
+//! editable: this file holds the window's state, the reading of the notes folder and the
+//! drawing; `editing` holds the open note (styling, saving, conflicts, spelling) and
+//! `organise` holds what is done to notes and folders (new, move, rename, Trash). The
+//! search field and the week strip's arrows and days are drawn but do nothing yet.
+
+mod editing;
+mod organise;
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::{
-    Action, AnyElement, AppContext, Context, Entity, FocusHandle, FontWeight, Global, Hsla,
-    InteractiveElement, IntoElement, ListAlignment, ListState, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, Window,
-    component::input::{Editor, EditorState},
+    Action, AnyElement, AppContext, Context, Entity, FocusHandle, Focusable, FontWeight, Global,
+    Hsla, InteractiveElement, IntoElement, ListAlignment, ListState, MouseButton, MouseDownEvent,
+    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription,
+    WeakEntity, Window,
+    component::input::{Editor, EditorState, Escape, Input, InputState, TextDecorationCollection},
     div, list, px, relative, svg,
 };
 use russmd_core::dates::{self, Date};
-use russmd_core::library::{self, Folder, Library, Scope};
+use russmd_core::library::{self, Folder, INBOX_FOLDER, Library, Scope};
+use russmd_core::markdown::Scan;
 use russmd_core::watch::{self, FolderWatcher};
 
-use crate::actions::{OpenNote, ShowAllNotes, ShowFolder, ShowInbox, ShowToday, ToggleFolder};
+use crate::actions::{
+    CancelFolderName, DismissBanner, MoveNote, NewNote, OpenNote, SetNoteMode, ShowAllNotes,
+    ShowFolder, ShowInbox, ShowToday, ToggleFolder,
+};
 use crate::assets::Icon;
+use crate::document::Document;
+use crate::menus;
+use crate::session::Session;
+use crate::spelling::Spelling;
 use crate::theme::{Palette, SANS, SERIF};
+
+/// The key context of the main window, for the keys that belong to it.
+pub const KEY_CONTEXT: &str = "Workspace";
 
 /// How much the notes folder holds, as of the last scan.
 pub struct LibraryCounts {
@@ -62,6 +81,58 @@ impl Selection {
     }
 }
 
+/// How the open note is shown. Reading shows the same source, plain and locked, until
+/// the rendered read view arrives in milestone 3.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Mode {
+    Edit,
+    Read,
+}
+
+/// A strip above the note that says something went wrong, or nearly did (the design
+/// document, section 7.9).
+struct Banner {
+    text: SharedString,
+    /// A note to offer: the copy that holds the app's version after a conflict.
+    copy: Option<PathBuf>,
+}
+
+/// A folder being named in the sidebar.
+struct Renaming {
+    folder: PathBuf,
+    input: Entity<InputState>,
+    _subscriptions: Vec<Subscription>,
+}
+
+/// A note being dragged from the list to a folder.
+#[derive(Clone)]
+struct DraggedNote {
+    rel: PathBuf,
+    title: SharedString,
+}
+
+/// What follows the pointer while a note is dragged.
+struct DragPreview {
+    title: SharedString,
+}
+
+impl Render for DragPreview {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let palette = Palette::global(cx);
+        div()
+            .px(px(10.))
+            .py(px(5.))
+            .rounded(px(8.))
+            .bg(palette.bg)
+            .shadow(palette.sheet_shadow())
+            .font_family(SERIF)
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_size(px(13.))
+            .text_color(palette.fg)
+            .child(self.title.clone())
+    }
+}
+
 /// What the sheet is showing in place of a note.
 enum SheetState {
     /// The first scan has not finished.
@@ -89,7 +160,28 @@ pub struct Workspace {
     today: Date,
     editor: Entity<EditorState>,
     focus: FocusHandle,
+    /// The open note as the disk knows it. `None` while it is being read.
+    doc: Option<Document>,
+    mode: Mode,
+    /// The editor's text and its scan, as of the last edit.
+    text: SharedString,
+    scan: Rc<Scan>,
+    /// The colours and weights of the styled source.
+    styles: TextDecorationCollection,
+    /// The wavy lines under misspelt words.
+    underlines: TextDecorationCollection,
+    /// The lines of the fenced code blocks, which the editor paints a band behind.
+    code_rows: Rc<editing::CodeRows>,
+    /// The misspelt words known now, as byte ranges of the text.
+    misspelt: Vec<Range<usize>>,
+    /// Where the caret was when the underlines were last drawn.
+    seen_caret: Option<usize>,
+    /// Put the caret in the note that is being read, at its end: it is new.
+    focus_on_load: bool,
+    banner: Option<Banner>,
+    renaming: Option<Renaming>,
     _watcher: Option<FolderWatcher>,
+    _subscriptions: Vec<Subscription>,
 }
 
 impl Workspace {
@@ -102,8 +194,42 @@ impl Workspace {
                 .indent_guides(false)
                 .soft_wrap(true)
         });
+        let (underlines, styles, code_rows) = editor.update(cx, |editor, cx| {
+            // Where two collections set the same property the first wins, and no style
+            // here sets an underline, so the order only matters if one ever does.
+            let underlines = editor.create_decorations_collection(Vec::new(), cx);
+            let styles = editor.create_decorations_collection(Vec::new(), cx);
+            let code_rows = Rc::new(editing::CodeRows::default());
+            editor.create_line_decorations_collection(code_rows.clone(), cx);
+            (underlines, styles, code_rows)
+        });
         let focus = cx.focus_handle();
         focus.focus(window, cx);
+        let subscriptions = vec![
+            cx.subscribe_in(&editor, window, Self::on_editor_event),
+            cx.observe_in(&editor, window, Self::on_editor_moved),
+            // The decorations hold colours, so they are made again when the theme changes.
+            cx.observe_global_in::<Palette>(window, |this, _, cx| this.restyle(cx)),
+            // The checker has answered, a word was learned or ignored, or spell checking
+            // was switched in Settings.
+            cx.observe_global_in::<Spelling>(window, Self::respell),
+            cx.observe_global_in::<Session>(window, Self::respell),
+            // Nothing typed is lost when the app quits or the window goes. GPUI gives its
+            // quit handlers 200 ms between them, and a save that syncs to the disk can
+            // take longer than that, so the last save is waited for here, however long
+            // it takes. It still runs on a background thread, under the note's lock.
+            cx.on_app_quit(|this, cx| {
+                if let Some(saving) = this.put_away(cx) {
+                    cx.foreground_executor().block_on(saving);
+                }
+                async {}
+            }),
+            cx.on_release(|this, cx| {
+                if let Some(saving) = this.put_away(cx) {
+                    saving.detach();
+                }
+            }),
+        ];
 
         let workspace = Workspace {
             root: root.clone(),
@@ -119,7 +245,20 @@ impl Workspace {
             today: dates::today(),
             editor,
             focus,
+            doc: None,
+            mode: Mode::Edit,
+            text: SharedString::default(),
+            scan: Rc::new(Scan::default()),
+            styles,
+            underlines,
+            code_rows,
+            misspelt: Vec::new(),
+            seen_caret: None,
+            focus_on_load: false,
+            banner: None,
+            renaming: None,
             _watcher: None,
+            _subscriptions: subscriptions,
         };
         workspace.keep_current(window, cx);
         workspace
@@ -213,11 +352,13 @@ impl Workspace {
 
         match self.open.clone() {
             Some(open) => match (previous.note_at(&open), self.library.note_at(&open)) {
-                // Still there: read it again only if it has been written since.
+                // Still there, and not written since.
                 (Some(before), Some(now)) if before.modified == now.modified => {}
-                (_, Some(_)) => self.load_open_note(window, cx),
-                // Renamed, moved or deleted from outside the app.
-                (_, None) => self.close_note(window, cx),
+                // Written since (by the app's own save, as a rule), or not in this
+                // reading of the folder: renamed, moved or deleted from outside, or made
+                // or renamed by the app after the reading began. The file itself says
+                // which.
+                _ => self.check_disk(window, cx),
             },
             None if first => self.open_first_note(window, cx),
             None => {
@@ -287,45 +428,18 @@ impl Workspace {
         }
     }
 
+    /// Shows no note. What was open is saved first.
     fn close_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.put_away_quietly(cx);
         self.open = None;
         self.sheet = self.empty_state();
         self.editor
             .update(cx, |editor, cx| editor.set_value("", window, cx));
+        self.restyle(cx);
+        if self.editor.focus_handle(cx).is_focused(window) {
+            self.focus.focus(window, cx);
+        }
         cx.notify();
-    }
-
-    /// Reads the open note off the main thread and shows it.
-    fn load_open_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(open) = self.open.clone() else {
-            return;
-        };
-        let path = self.root.join(&open);
-        let read = cx.background_spawn(async move { library::read_note(&path) });
-        cx.spawn_in(window, async move |this, cx| {
-            let text = read.await;
-            let _ = this.update_in(cx, |this, window, cx| {
-                // The selection may have moved on while the file was being read.
-                if this.open.as_ref() != Some(&open) {
-                    return;
-                }
-                match text {
-                    Ok(text) => {
-                        // Setting the text scrolls to the top, so leave an unchanged note be.
-                        if !matches!(this.sheet, SheetState::Note)
-                            || this.editor.read(cx).value().as_ref() != text
-                        {
-                            this.editor
-                                .update(cx, |editor, cx| editor.set_value(text, window, cx));
-                        }
-                        this.sheet = SheetState::Note;
-                    }
-                    Err(error) => this.sheet = SheetState::Problem(error.to_string().into()),
-                }
-                cx.notify();
-            });
-        })
-        .detach();
     }
 
     fn select(&mut self, selection: Selection, window: &mut Window, cx: &mut Context<Self>) {
@@ -348,6 +462,7 @@ impl Workspace {
         if self.open.as_ref() == Some(&note) && matches!(self.sheet, SheetState::Note) {
             return;
         }
+        self.put_away_quietly(cx);
         self.open = Some(note);
         // A different note starts at its top, whatever the last one was scrolled to.
         self.sheet = SheetState::Loading;
@@ -384,7 +499,12 @@ impl Workspace {
 
     // ----- Sidebar ---------------------------------------------------------------------
 
-    fn render_sidebar(&self, palette: &Palette) -> impl IntoElement + use<> {
+    fn render_sidebar(
+        &self,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let weak = cx.weak_entity();
         let all = self.library.count(&Scope::All);
         let inbox = self.library.count(&Scope::inbox());
 
@@ -414,15 +534,18 @@ impl Workspace {
                 Box::new(ShowAllNotes),
                 palette,
             ))
-            .child(nav_row(
-                "inbox",
-                Icon::Inbox,
-                "Inbox",
-                (inbox > 0).then_some(inbox),
-                self.selection == Selection::Inbox,
-                Box::new(ShowInbox),
-                palette,
-            ))
+            .child(
+                nav_row(
+                    "inbox",
+                    Icon::Inbox,
+                    "Inbox",
+                    (inbox > 0).then_some(inbox),
+                    self.selection == Selection::Inbox,
+                    Box::new(ShowInbox),
+                    palette,
+                )
+                .accepts_notes(PathBuf::from(INBOX_FOLDER), palette),
+            )
             .child(
                 div()
                     .pt(px(20.))
@@ -435,8 +558,15 @@ impl Workspace {
             );
         let mut index = 0;
         for folder in &self.library.folders {
-            rows = self.folder_rows(rows, folder, 0, &mut index, palette);
+            rows = self.folder_rows(rows, folder, 0, &mut index, palette, &weak);
         }
+        // A right-click below the rows, or on the heading, is about the folders as a whole.
+        let rows = rows.on_mouse_down(
+            MouseButton::Right,
+            cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                menus::show(this.sidebar_menu(), event.position, window, cx);
+            }),
+        );
 
         div()
             .w(px(SIDEBAR_WIDTH))
@@ -460,6 +590,7 @@ impl Workspace {
         depth: usize,
         index: &mut usize,
         palette: &Palette,
+        weak: &WeakEntity<Self>,
     ) -> E {
         let open = self.expanded.contains(&folder.rel);
         let selected = self.selection == Selection::Folder(folder.rel.clone());
@@ -530,18 +661,44 @@ impl Workspace {
                         palette.secondary
                     },
                 ))
-                .child(
-                    div()
+                .child(match self.renaming.as_ref() {
+                    // The name is being typed: a field in place of the label.
+                    Some(renaming) if renaming.folder == folder.rel => div()
+                        .flex_1()
+                        .min_w_0()
+                        .on_action(|_: &Escape, window, cx| {
+                            window.dispatch_action(CancelFolderName.boxed_clone(), cx);
+                        })
+                        .child(
+                            Input::new(&renaming.input)
+                                .appearance(false)
+                                .bordered(false)
+                                .text_size(px(13.)),
+                        ),
+                    _ => div()
                         .flex_1()
                         .min_w_0()
                         .truncate()
                         .child(folder.name.clone()),
-                )
+                })
+                .accepts_notes(folder.rel.clone(), palette)
+                .on_mouse_down(MouseButton::Right, {
+                    let weak = weak.clone();
+                    let folder = folder.rel.clone();
+                    move |event, window, cx| {
+                        // This row's menu, not the sidebar's.
+                        cx.stop_propagation();
+                        let entries = weak
+                            .update(cx, |this, _| this.folder_menu(&folder))
+                            .unwrap_or_default();
+                        menus::show(entries, event.position, window, cx);
+                    }
+                })
                 .on_click(move |_, window, cx| window.dispatch_action(show.boxed_clone(), cx)),
         );
         if open {
             for child in &folder.children {
-                parent = self.folder_rows(parent, child, depth + 1, index, palette);
+                parent = self.folder_rows(parent, child, depth + 1, index, palette, weak);
             }
         }
         parent
@@ -572,8 +729,10 @@ impl Workspace {
                     .child("Search")
                     .child(div().ml_auto().text_size(px(11.)).child("⌘K")),
             )
-            .child(
+            .child({
+                let pressed = palette.pressed;
                 div()
+                    .id("new-note")
                     .size(px(28.))
                     .flex_none()
                     .flex()
@@ -581,8 +740,10 @@ impl Workspace {
                     .justify_center()
                     .rounded(px(8.))
                     .bg(palette.field)
-                    .child(icon(Icon::Plus, 16., palette.secondary)),
-            );
+                    .hover(move |style| style.bg(pressed))
+                    .child(icon(Icon::Plus, 16., palette.secondary))
+                    .on_click(|_, window, cx| window.dispatch_action(NewNote.boxed_clone(), cx))
+            });
 
         let body = if self.visible.is_empty() {
             div()
@@ -690,6 +851,23 @@ impl Workspace {
                     .h(px(1.))
                     .bg(palette.hairline)
             }))
+            .on_drag(
+                DraggedNote {
+                    rel: note.rel.clone(),
+                    title: note.title.clone().into(),
+                },
+                |dragged, _, _, cx| {
+                    cx.new(|_| DragPreview {
+                        title: dragged.title.clone(),
+                    })
+                },
+            )
+            .on_mouse_down(MouseButton::Right, {
+                let note = note.rel.clone();
+                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                    menus::show(this.note_menu(&note), event.position, window, cx);
+                })
+            })
             .on_click(move |_, window, cx| window.dispatch_action(open.boxed_clone(), cx))
             .into_any_element()
     }
@@ -790,12 +968,52 @@ impl Workspace {
                     .p(px(2.))
                     .rounded(px(8.))
                     .bg(palette.field)
-                    .child(segment("Edit", false, palette))
-                    .child(segment("Read", true, palette)),
+                    .child(segment("Edit", false, self.mode == Mode::Edit, palette))
+                    .child(segment("Read", true, self.mode == Mode::Read, palette)),
             )
     }
 
-    fn render_sheet(&self, palette: &Palette) -> impl IntoElement + use<> {
+    /// The strip above the note that says a save went wrong or a conflict was kept.
+    fn render_banner(&self, palette: &Palette) -> Option<impl IntoElement + use<>> {
+        let banner = self.banner.as_ref()?;
+        let button = |id: &'static str, label: &'static str, action: Box<dyn Action>| {
+            let hover = palette.hover;
+            div()
+                .id(id)
+                .flex_none()
+                .px(px(8.))
+                .py(px(3.))
+                .rounded(px(6.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .hover(move |style| style.bg(hover))
+                .child(label)
+                .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
+        };
+        Some(
+            div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .px(px(18.))
+                .py(px(8.))
+                .bg(palette.accent_wash)
+                .text_size(px(12.5))
+                .text_color(palette.fg)
+                .child(div().flex_1().min_w_0().child(banner.text.clone()))
+                .children(banner.copy.clone().map(|copy| {
+                    button(
+                        "banner-show",
+                        "Show My Version",
+                        Box::new(OpenNote { note: copy }),
+                    )
+                }))
+                .child(button("banner-dismiss", "Dismiss", Box::new(DismissBanner))),
+        )
+    }
+
+    fn render_sheet(&self, palette: &Palette, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let weak = cx.weak_entity();
         let page = match &self.sheet {
             SheetState::Note => div()
                 .flex_1()
@@ -807,7 +1025,16 @@ impl Workspace {
                 .child(
                     div().w_full().max_w(px(NOTE_MEASURE)).h_full().child(
                         Editor::new(&self.editor)
-                            .readonly(true)
+                            .readonly(self.mode == Mode::Read)
+                            .context_menu({
+                                let weak = weak.clone();
+                                move |menu, _, cx| {
+                                    let entries = weak
+                                        .read_with(cx, |this, cx| this.editor_menu(cx))
+                                        .unwrap_or_default();
+                                    menus::for_editor(menu, entries, cx)
+                                }
+                            })
                             .appearance(false)
                             .bordered(false)
                             .font_family(SANS)
@@ -847,6 +1074,7 @@ impl Workspace {
             .shadow(palette.sheet_shadow())
             .text_color(palette.fg)
             .child(self.render_week_strip(palette))
+            .children(self.render_banner(palette))
             .child(page)
     }
 }
@@ -854,16 +1082,32 @@ impl Workspace {
 impl Render for Workspace {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Palette::global(cx).clone();
-        div()
+        let root = div()
             .id("workspace")
-            .key_context("Workspace")
-            .track_focus(&self.focus)
-            .on_action(cx.listener(Self::show_today))
+            .key_context(KEY_CONTEXT)
+            .track_focus(&self.focus);
+        #[cfg(feature = "driver")]
+        let root = root.on_action(menus::pick);
+        root.on_action(cx.listener(Self::show_today))
             .on_action(cx.listener(Self::show_all))
             .on_action(cx.listener(Self::show_inbox))
             .on_action(cx.listener(Self::show_folder))
             .on_action(cx.listener(Self::toggle_folder))
             .on_action(cx.listener(Self::open_note))
+            .on_action(cx.listener(Self::new_note))
+            .on_action(cx.listener(Self::new_note_in))
+            .on_action(cx.listener(Self::new_folder))
+            .on_action(cx.listener(Self::new_folder_in))
+            .on_action(cx.listener(Self::trash_open_note))
+            .on_action(cx.listener(Self::trash_note))
+            .on_action(cx.listener(Self::move_note))
+            .on_action(cx.listener(Self::rename_folder))
+            .on_action(cx.listener(Self::cancel_folder_name))
+            .on_action(cx.listener(Self::trash_folder))
+            .on_action(cx.listener(Self::toggle_edit_read))
+            .on_action(cx.listener(Self::set_note_mode))
+            .on_action(cx.listener(Self::ignore_spelling))
+            .on_action(cx.listener(Self::dismiss_banner))
             .size_full()
             .flex()
             .font_family(SANS)
@@ -871,9 +1115,9 @@ impl Render for Workspace {
             // The mockup's body line height; rows and labels inherit it.
             .line_height(relative(1.4))
             .text_color(palette.fg)
-            .child(self.render_sidebar(&palette))
+            .child(self.render_sidebar(&palette, cx))
             .child(self.render_list(&palette, cx))
-            .child(self.render_sheet(&palette))
+            .child(self.render_sheet(&palette, cx))
     }
 }
 
@@ -897,7 +1141,7 @@ fn nav_row(
     selected: bool,
     action: Box<dyn Action>,
     palette: &Palette,
-) -> impl IntoElement + use<> {
+) -> gpui_kit::Stateful<gpui_kit::Div> {
     div()
         .id(id)
         .flex()
@@ -944,13 +1188,22 @@ fn week_arrow(glyph: Icon, palette: &Palette) -> impl IntoElement + use<> {
 }
 
 /// One half of the edit/read switch.
-fn segment(label: &'static str, active: bool, palette: &Palette) -> impl IntoElement + use<> {
+fn segment(
+    label: &'static str,
+    read: bool,
+    active: bool,
+    palette: &Palette,
+) -> impl IntoElement + use<> {
     let segment = div()
+        .id(label)
         .px(px(13.))
         .py(px(3.))
         .rounded(px(6.))
         .text_size(px(12.))
-        .child(label);
+        .child(label)
+        .on_click(move |_, window, cx| {
+            window.dispatch_action(SetNoteMode { read }.boxed_clone(), cx);
+        });
     if active {
         segment
             .bg(palette.bg)
@@ -987,6 +1240,31 @@ trait RowStyle: Styled + StatefulInteractiveElement + Sized {
 }
 
 impl<E: Styled + StatefulInteractiveElement + Sized> RowStyle for E {}
+
+/// A sidebar row that a note can be dropped on.
+trait DropTarget: InteractiveElement + Sized {
+    /// Takes a dragged note into `folder`. While one is over the row it has the selection
+    /// tint and a ring (the design document, section 8).
+    fn accepts_notes(self, folder: PathBuf, palette: &Palette) -> Self {
+        let tint = palette.selection;
+        let ring = palette.drop_ring_shadow();
+        self.drag_over::<DraggedNote>(move |style, _, _, _| style.bg(tint).shadow(ring.clone()))
+            .on_drop(move |dragged: &DraggedNote, window, cx| {
+                let action = MoveNote {
+                    note: dragged.rel.clone(),
+                    folder: folder.clone(),
+                };
+                window.dispatch_action(action.boxed_clone(), cx);
+            })
+    }
+}
+
+impl<E: InteractiveElement + Sized> DropTarget for E {}
+
+/// Whether `path` is `folder` or inside it.
+fn is_within(path: &Path, folder: &Path) -> bool {
+    path.starts_with(folder)
+}
 
 /// Today in the week strip is filled with the accent.
 trait DayStyle: Styled + Sized {

@@ -29,8 +29,11 @@ serde_json = "=1.0.157"
 tempfile = "=3.27.0"
 # For what GPUI does not report about macOS: whether Reduce Transparency is on.
 objc2-app-kit = "=0.3.2"
-# For the Trash (NSFileManager). Already locked by objc2-app-kit.
+# For the Trash (NSFileManager) and for the strings and ranges the spell checker takes.
+# Already locked by objc2-app-kit, as are objc2 and block2 below.
 objc2-foundation = "=0.3.2"
+# The block the spell checker calls back with its answer (NSSpellChecker).
+block2 = "=0.6.2"
 
 [workspace.lints.rust]
 unsafe_code = "warn"

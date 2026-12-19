@@ -1,18 +1,23 @@
 //! Russ.MD: a native macOS markdown notes app.
 //!
-//! Milestone 1: the first-run folder choice and the main window in the Paper Glass design,
-//! showing the notes folder and a note's text, read-only.
+//! Milestone 1 brought the first-run folder choice and the main window in the Paper Glass
+//! design. Milestone 2 made it a place to write: an edit view with styled source that
+//! saves as it is typed, notes and folders that can be made, moved, renamed and deleted,
+//! and spell checking.
 
 // GPUI's `Action` derive names the `gpui` crate; GPUI Kit re-exports it.
 extern crate gpui_kit as gpui;
 
 mod actions;
 mod assets;
+mod document;
 mod first_run;
 mod folder_choice;
+mod menus;
 mod session;
 mod settings_window;
 mod shell;
+mod spelling;
 mod system;
 mod theme;
 mod workspace;
@@ -21,12 +26,14 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use gpui_kit::{
-    App, AppContext, Bounds, Menu, MenuItem, TaskExt, TitlebarOptions, WindowBackgroundAppearance,
-    WindowBounds, WindowOptions, point, px, size,
+    App, AppContext, Bounds, Menu, MenuItem, OsAction, TaskExt, TitlebarOptions,
+    WindowBackgroundAppearance, WindowBounds, WindowOptions,
+    component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo},
+    point, px, size,
 };
 use russmd_core::settings::{self, Settings};
 
-use crate::actions::{OpenSettings, Quit};
+use crate::actions::{NewFolder, NewNote, OpenSettings, Quit, ToggleEditRead, TrashOpenNote};
 use crate::session::{Session, ThemeOverride};
 use crate::shell::Shell;
 
@@ -150,15 +157,51 @@ fn main() -> ExitCode {
             // Before any window, so that each one is drawn in the theme from its first frame.
             theme::refresh(cx);
             actions::register(cx);
-            cx.set_menus([Menu {
-                name: russmd_core::APP_NAME.into(),
-                items: vec![
-                    MenuItem::action("Settings…", OpenSettings),
-                    MenuItem::separator(),
-                    MenuItem::action(format!("Quit {}", russmd_core::APP_NAME), Quit),
-                ],
-                disabled: false,
-            }]);
+            spelling::Spelling::init(cx);
+            #[cfg(feature = "driver")]
+            menus::register(cx);
+            cx.set_menus([
+                Menu {
+                    name: russmd_core::APP_NAME.into(),
+                    items: vec![
+                        MenuItem::action("Settings…", OpenSettings),
+                        MenuItem::separator(),
+                        MenuItem::action(format!("Quit {}", russmd_core::APP_NAME), Quit),
+                    ],
+                    disabled: false,
+                },
+                Menu {
+                    name: "File".into(),
+                    items: vec![
+                        MenuItem::action("New Note", NewNote),
+                        MenuItem::action("New Folder", NewFolder),
+                        MenuItem::separator(),
+                        MenuItem::action("Move to Trash", TrashOpenNote),
+                    ],
+                    disabled: false,
+                },
+                Menu {
+                    name: "Edit".into(),
+                    items: vec![
+                        MenuItem::os_action("Undo", Undo, OsAction::Undo),
+                        MenuItem::os_action("Redo", Redo, OsAction::Redo),
+                        MenuItem::separator(),
+                        MenuItem::os_action("Cut", Cut, OsAction::Cut),
+                        MenuItem::os_action("Copy", Copy, OsAction::Copy),
+                        MenuItem::os_action("Paste", Paste, OsAction::Paste),
+                        MenuItem::os_action("Select All", SelectAll, OsAction::SelectAll),
+                    ],
+                    disabled: false,
+                },
+                Menu {
+                    name: "View".into(),
+                    items: vec![MenuItem::action(
+                        "Switch Between Edit and Read",
+                        ToggleEditRead,
+                    )],
+                    disabled: false,
+                },
+            ]);
             cx.activate(true);
 
             let bounds =

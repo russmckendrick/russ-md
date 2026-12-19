@@ -1,0 +1,804 @@
+//! The open note: reading it, styling its source, saving it as it is typed, keeping the
+//! file name in step with the title, and what happens when the file changes on disk
+//! underneath the app (the plan, sections 3.5, 3.6 and 3.11).
+
+use std::cell::RefCell;
+use std::io::ErrorKind;
+use std::ops::Range;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::time::{Duration, SystemTime};
+
+use gpui_kit::{
+    App, AppContext, Context, Entity, Focusable, FontStyle, FontWeight, HighlightStyle,
+    SharedString, StrikethroughStyle, Task, UnderlineStyle, Window,
+    component::input::{
+        Copy, Cut, EditorState, InputEvent, LineDecoration, LineDecorationProvider, Paste,
+        SelectAll, SpellChecker, TextDecoration,
+    },
+    px,
+};
+use russmd_core::dates::{self, LocalTime};
+use russmd_core::vault::{self, Saved};
+use russmd_core::{Error, library, markdown, note, spelling, text};
+
+use super::{Banner, Mode, SheetState, Workspace};
+use crate::actions::{DismissBanner, IgnoreSpelling, SetNoteMode, ToggleEditRead};
+use crate::document::{self, Document, PutAway};
+use crate::menus::Entry;
+use crate::session::Session;
+use crate::spelling::{Spelling, SystemChecker};
+use crate::theme::Palette;
+
+/// How long after the last key press the note is saved.
+const AUTOSAVE: Duration = Duration::from_millis(700);
+/// How long after a save the file name follows a title the caret is still on.
+const TITLE_PAUSE: Duration = Duration::from_secs(2);
+
+/// The lines of the fenced code blocks, for the band the editor paints behind them.
+#[derive(Default)]
+pub(super) struct CodeRows {
+    blocks: RefCell<Vec<Range<usize>>>,
+}
+
+impl LineDecorationProvider for CodeRows {
+    fn line_decorations(&self, rows: Range<usize>, cx: &App) -> Vec<LineDecoration> {
+        let colour = Palette::global(cx).code_background;
+        self.blocks
+            .borrow()
+            .iter()
+            .flat_map(|block| block.start.max(rows.start)..block.end.min(rows.end))
+            .map(|row| LineDecoration::new(row).with_background(colour))
+            .collect()
+    }
+}
+
+/// How a styled stretch of the source is drawn (the design document, section 6.3).
+fn highlight(style: markdown::Style, palette: &Palette) -> HighlightStyle {
+    HighlightStyle {
+        // A mark inside a wiki link is a mark first.
+        color: if style.muted {
+            Some(palette.muted)
+        } else if style.link {
+            Some(palette.accent)
+        } else {
+            None
+        },
+        font_weight: style.bold.then_some(FontWeight::BOLD),
+        font_style: style.italic.then_some(FontStyle::Italic),
+        background_color: style.code.then_some(palette.code_background),
+        strikethrough: style.strike.then_some(StrikethroughStyle {
+            thickness: px(1.),
+            color: None,
+        }),
+        ..Default::default()
+    }
+}
+
+fn now() -> LocalTime {
+    dates::local(SystemTime::now()).unwrap_or(LocalTime {
+        date: dates::today(),
+        hour: 0,
+        minute: 0,
+    })
+}
+
+/// A message from `core` as a sentence for the banner.
+pub(super) fn sentence(error: &Error) -> SharedString {
+    let message = error.to_string();
+    let mut characters = message.chars();
+    match characters.next() {
+        Some(first) => format!("{}{}", first.to_uppercase(), characters.as_str()).into(),
+        None => message.into(),
+    }
+}
+
+impl Workspace {
+    // ----- Reading ---------------------------------------------------------------------
+
+    /// Reads the open note off the main thread and shows it.
+    pub(super) fn load_open_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(open) = self.open.clone() else {
+            return;
+        };
+        let path = self.root.join(&open);
+        let read = cx.background_spawn(async move { library::read_note(&path) });
+        cx.spawn_in(window, async move |this, cx| {
+            let contents = read.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                // The selection may have moved on while the file was being read.
+                if this.open.as_ref() != Some(&open) || this.doc.is_some() {
+                    return;
+                }
+                match contents {
+                    Ok(contents) => {
+                        let (text, format) = text::decode(&contents);
+                        this.doc = Some(Document::new(open.clone(), contents, format, &text));
+                        Spelling::set_current(Some(&open), cx);
+                        let end = text.len();
+                        this.editor
+                            .update(cx, |editor, cx| editor.set_value(text, window, cx));
+                        this.sheet = SheetState::Note;
+                        this.restyle(cx);
+                        if std::mem::take(&mut this.focus_on_load) {
+                            this.mode = Mode::Edit;
+                            this.editor.update(cx, |editor, cx| {
+                                editor.set_selected_range(end..end, cx);
+                                editor.focus(window, cx);
+                            });
+                        }
+                    }
+                    Err(error) => {
+                        this.focus_on_load = false;
+                        this.sheet = SheetState::Problem(sentence(&error));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Puts new text in the editor without moving the caret or the page, as far as the
+    /// new text allows.
+    fn replace_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.editor.update(cx, |editor, cx| {
+            let selection = editor.selected_range();
+            let scroll = editor.scroll_y_f64();
+            let clamp = |offset: usize| {
+                let mut offset = offset.min(text.len());
+                while !text.is_char_boundary(offset) {
+                    offset -= 1;
+                }
+                offset
+            };
+            let selection = clamp(selection.start)..clamp(selection.end);
+            editor.set_value(text, window, cx);
+            editor.set_selected_range(selection, cx);
+            editor.set_scroll_y_f64(scroll, cx);
+        });
+        self.restyle(cx);
+    }
+
+    // ----- Styling and spelling --------------------------------------------------------
+
+    /// Scans the text again and redraws its styles. Called after every change to the
+    /// text, and when the theme or the mode changes.
+    pub(super) fn restyle(&mut self, cx: &mut Context<Self>) {
+        let text = self.editor.read(cx).value();
+        let scan = markdown::scan(&text);
+        let styled = self.doc.is_some() && self.mode == Mode::Edit;
+        let decorations = if styled {
+            let palette = Palette::global(cx);
+            scan.spans
+                .iter()
+                .map(|span| TextDecoration::new(span.range.clone(), highlight(span.style, palette)))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        self.styles.set(decorations, cx);
+        *self.code_rows.blocks.borrow_mut() = if styled {
+            scan.code_blocks.clone()
+        } else {
+            Vec::new()
+        };
+        self.text = text;
+        self.scan = Rc::new(scan);
+        self.check_spelling(cx);
+        cx.notify();
+    }
+
+    /// Looks up the misspelt words again: the checker has answered, a word was learned
+    /// or ignored, or spell checking was switched.
+    pub(super) fn respell(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.check_spelling(cx);
+        self.underline(window, cx);
+    }
+
+    fn check_spelling(&mut self, cx: &mut Context<Self>) {
+        let on = Session::global(cx).settings.spell_check && self.mode == Mode::Edit;
+        self.misspelt = match &self.doc {
+            Some(doc) if on => Spelling::check(&doc.rel, &self.text, &self.scan, cx),
+            _ => Vec::new(),
+        };
+        // GPUI Kit keeps what its checker last said about this text, and uses it for the
+        // context menu. Giving it the checker again makes it ask again.
+        let checker = on.then(|| Rc::new(SystemChecker) as Rc<dyn SpellChecker>);
+        self.editor
+            .update(cx, |editor, cx| editor.set_spell_checker(checker, cx));
+        // Drawn without the window: where the caret is was noted when it last moved.
+        self.draw_underlines(cx);
+    }
+
+    /// Draws the wavy lines, leaving out the word still being typed.
+    fn underline(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let editor = self.editor.read(cx);
+        let selection = editor.selected_range();
+        let typing = selection.is_empty() && editor.focus_handle(cx).is_focused(window);
+        self.seen_caret = typing.then_some(selection.start);
+        self.draw_underlines(cx);
+    }
+
+    fn draw_underlines(&mut self, cx: &mut Context<Self>) {
+        let colour = Palette::global(cx).misspelling;
+        let style = HighlightStyle {
+            underline: Some(UnderlineStyle {
+                thickness: px(1.),
+                color: Some(colour),
+                wavy: true,
+            }),
+            ..Default::default()
+        };
+        let decorations = spelling::to_underline(&self.misspelt, self.seen_caret)
+            .into_iter()
+            .map(|range| TextDecoration::new(range, style))
+            .collect();
+        self.underlines.set(decorations, cx);
+    }
+
+    // ----- Typing ----------------------------------------------------------------------
+
+    pub(super) fn on_editor_event(
+        &mut self,
+        _: &Entity<EditorState>,
+        event: &InputEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            InputEvent::Change => {
+                let text = self.editor.read(cx).value();
+                let Some(doc) = self.doc.as_mut() else {
+                    return;
+                };
+                doc.revision += 1;
+                doc.dirty = true;
+                // The file name follows the title only once the title is edited here.
+                doc.retitled = note::title(&text) != doc.title;
+                let revision = doc.revision;
+                self.restyle(cx);
+                self.underline(window, cx);
+                self.save_after(AUTOSAVE, revision, window, cx);
+            }
+            // Leaving the note saves it at once, and the title has settled.
+            InputEvent::Blur => {
+                self.underline(window, cx);
+                self.save(window, cx);
+            }
+            InputEvent::Focus => self.underline(window, cx),
+            InputEvent::PressEnter { .. } => {}
+        }
+    }
+
+    /// The editor drew again. If the caret moved, the word it left may now be underlined
+    /// and the title it left may now name the file.
+    pub(super) fn on_editor_moved(
+        &mut self,
+        _: Entity<EditorState>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let editor = self.editor.read(cx);
+        let selection = editor.selected_range();
+        let typing = selection.is_empty() && editor.focus_handle(cx).is_focused(window);
+        if typing.then_some(selection.start) == self.seen_caret {
+            return;
+        }
+        self.underline(window, cx);
+        if self.doc.as_ref().is_some_and(|doc| doc.retitled) {
+            self.settle_title(false, window, cx);
+        }
+    }
+
+    // ----- Saving ----------------------------------------------------------------------
+
+    fn save_after(
+        &mut self,
+        pause: Duration,
+        revision: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(pause).await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                // Typing went on: a later timer will save.
+                if this
+                    .doc
+                    .as_ref()
+                    .is_some_and(|doc| doc.revision == revision && doc.dirty)
+                {
+                    this.save(window, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Saves the open note if it has unsaved edits, off the main thread. If a job for the
+    /// note is running, the save follows it.
+    pub(super) fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let text = self.editor.read(cx).value();
+        let Some(doc) = self.doc.as_mut() else {
+            return;
+        };
+        if doc.busy {
+            // `after_job` looks at `dirty` when the running job ends.
+            return;
+        }
+        if !doc.dirty {
+            self.settle_title(false, window, cx);
+            return;
+        }
+        doc.busy = true;
+        let rel = doc.rel.clone();
+        let revision = doc.revision;
+        let contents = text::encode(&text, doc.format);
+        let disk = doc.disk.clone();
+        let root = self.root.clone();
+        let written = contents.clone();
+        let job = cx.background_spawn(async move { document::save(&root, &disk, &written) });
+        cx.spawn_in(window, async move |this, cx| {
+            let saved = job.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                // The workspace moved on to another note; putting this one away saved it.
+                let Some(doc) = this.doc.as_mut().filter(|doc| doc.rel == rel) else {
+                    return;
+                };
+                doc.busy = false;
+                match saved {
+                    Ok(Saved::Written) => {
+                        doc.on_disk = contents;
+                        if doc.revision == revision {
+                            doc.dirty = false;
+                        }
+                        this.after_job(window, cx);
+                    }
+                    Ok(Saved::Changed { on_disk }) => this.conflict(on_disk, window, cx),
+                    Err(error) => {
+                        // The text is still in the editor and still marked unsaved; the
+                        // next edit tries again.
+                        this.report(&error, cx);
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// A job for the open note has ended: do what was waiting for it.
+    pub(super) fn after_job(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc.as_mut() else {
+            return;
+        };
+        if std::mem::take(&mut doc.check_disk) {
+            self.check_disk(window, cx);
+        } else if doc.dirty {
+            let revision = doc.revision;
+            self.save_after(AUTOSAVE, revision, window, cx);
+        } else {
+            self.settle_title(false, window, cx);
+        }
+    }
+
+    /// Renames the note's file to follow its title, once the title has settled: the caret
+    /// has left the title line, the note has lost the focus, or there has been a pause.
+    fn settle_title(&mut self, paused: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc.as_ref() else {
+            return;
+        };
+        // After the save, so that the renamed file holds the title that named it.
+        if doc.busy || doc.dirty {
+            return;
+        }
+        let Some(title) = doc.title_to_follow(&self.text) else {
+            return;
+        };
+        if !paused {
+            let editor = self.editor.read(cx);
+            let caret = editor.cursor();
+            let on_title = note::title_line(&self.text)
+                .is_some_and(|line| line.start <= caret && caret <= line.end);
+            if on_title && editor.focus_handle(cx).is_focused(window) {
+                let revision = doc.revision;
+                cx.spawn_in(window, async move |this, cx| {
+                    cx.background_executor().timer(TITLE_PAUSE).await;
+                    let _ = this.update_in(cx, |this, window, cx| {
+                        if this
+                            .doc
+                            .as_ref()
+                            .is_some_and(|doc| doc.revision == revision)
+                        {
+                            this.settle_title(true, window, cx);
+                        }
+                    });
+                })
+                .detach();
+                return;
+            }
+        }
+
+        let Some(doc) = self.doc.as_mut() else {
+            return;
+        };
+        doc.busy = true;
+        let rel = doc.rel.clone();
+        let disk = doc.disk.clone();
+        let root = self.root.clone();
+        let wanted = title.clone();
+        let job = cx.background_spawn(async move { document::rename(&root, &disk, &wanted) });
+        cx.spawn_in(window, async move |this, cx| {
+            let renamed = job.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                let Some(doc) = this.doc.as_mut().filter(|doc| doc.rel == rel) else {
+                    return;
+                };
+                doc.busy = false;
+                // Whatever happened, this title has been dealt with.
+                doc.title = Some(title);
+                doc.retitled = note::title(&this.text) != doc.title;
+                match renamed {
+                    Ok(Some(renamed)) => this.moved_to(renamed, cx),
+                    Ok(None) => {}
+                    Err(error) => {
+                        if let Some(doc) = this.doc.as_mut() {
+                            doc.retitled = false;
+                        }
+                        this.report(&error, cx);
+                    }
+                }
+                this.after_job(window, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// The open note has a new path inside the notes folder.
+    pub(super) fn moved_to(&mut self, rel: PathBuf, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc.as_mut() else {
+            return;
+        };
+        let from = std::mem::replace(&mut doc.rel, rel.clone());
+        Spelling::renamed(&from, &rel, cx);
+        Spelling::set_current(Some(&rel), cx);
+        if let Some(banner) = self.banner.as_mut()
+            && banner.copy.as_ref() == Some(&from)
+        {
+            banner.copy = Some(rel.clone());
+        }
+        self.open = Some(rel);
+        cx.notify();
+    }
+
+    // ----- Changes from outside --------------------------------------------------------
+
+    /// The open note's file may have changed, or gone. Reads it and decides (the plan,
+    /// section 3.6).
+    pub(super) fn check_disk(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc.as_mut() else {
+            // Still being read for the first time: that reading is as fresh as this.
+            return;
+        };
+        if doc.busy {
+            doc.check_disk = true;
+            return;
+        }
+        let rel = doc.rel.clone();
+        let path = self.root.join(&rel);
+        let read = cx.background_spawn(async move { library::read_note(&path) });
+        cx.spawn_in(window, async move |this, cx| {
+            let contents = read.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                let Some(doc) = this.doc.as_mut().filter(|doc| doc.rel == rel) else {
+                    return;
+                };
+                if doc.busy {
+                    // A save began while the file was being read; look again after it.
+                    doc.check_disk = true;
+                    return;
+                }
+                match contents {
+                    Ok(contents) => this.disk_holds(contents, window, cx),
+                    Err(Error::Io { source, .. }) if source.kind() == ErrorKind::NotFound => {
+                        // Renamed, moved or deleted from outside. Unsaved edits are saved
+                        // where the note was; otherwise there is nothing left to show.
+                        if doc.dirty {
+                            this.save(window, cx);
+                        } else {
+                            this.doc = None;
+                            this.close_note(window, cx);
+                        }
+                    }
+                    Err(error) => this.report(&error, cx),
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// The file holds `contents`, and no job for the note is running.
+    fn disk_holds(&mut self, contents: String, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc.as_mut() else {
+            return;
+        };
+        if contents == doc.on_disk {
+            // The app's own save, seen by the watcher.
+            return;
+        }
+        if !doc.dirty {
+            // Unchanged in the app: take the new version in place.
+            let (text, format) = text::decode(&contents);
+            doc.disk.read_again(contents.clone());
+            doc.on_disk = contents;
+            doc.format = format;
+            doc.title = note::title(&text);
+            doc.retitled = false;
+            self.replace_text(text, window, cx);
+            return;
+        }
+        if contents == text::encode(&self.text, doc.format) {
+            // Changed to exactly what is in the editor.
+            doc.disk.read_again(contents.clone());
+            doc.on_disk = contents;
+            doc.dirty = false;
+            return;
+        }
+        self.conflict(contents, window, cx);
+    }
+
+    /// The file changed on disk while the note had unsaved edits. Both versions are kept:
+    /// the app's goes into a copy beside the note, then the note shows the disk's.
+    fn conflict(&mut self, on_disk: String, window: &mut Window, cx: &mut Context<Self>) {
+        let text = self.editor.read(cx).value();
+        let Some(doc) = self.doc.as_mut() else {
+            return;
+        };
+        doc.busy = true;
+        let rel = doc.rel.clone();
+        let revision = doc.revision;
+        let mine = text::encode(&text, doc.format);
+        let root = self.root.clone();
+        let from = rel.clone();
+        let job = cx
+            .background_spawn(async move { vault::save_conflict_copy(&root, &from, &mine, now()) });
+        cx.spawn_in(window, async move |this, cx| {
+            let copied = job.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                let Some(doc) = this.doc.as_mut().filter(|doc| doc.rel == rel) else {
+                    return;
+                };
+                doc.busy = false;
+                let copy = match copied {
+                    Ok(copy) => copy,
+                    Err(error) => {
+                        // The app's version is still in the editor, unsaved. The next
+                        // save meets the same conflict and tries the copy again.
+                        this.report(&error, cx);
+                        return;
+                    }
+                };
+                if doc.revision != revision {
+                    // More was typed while the copy was written; keep that too.
+                    this.conflict(on_disk, window, cx);
+                    return;
+                }
+                let (text, format) = text::decode(&on_disk);
+                doc.disk.read_again(on_disk.clone());
+                doc.on_disk = on_disk;
+                doc.format = format;
+                doc.dirty = false;
+                doc.title = note::title(&text);
+                doc.retitled = false;
+                let name = copy
+                    .file_stem()
+                    .map(|stem| stem.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                this.banner = Some(Banner {
+                    text: format!(
+                        "This note was changed outside Russ.MD while you were editing it. \
+                         It now shows that version; yours is kept as “{name}”."
+                    )
+                    .into(),
+                    copy: Some(copy),
+                });
+                this.replace_text(text, window, cx);
+                this.after_job(window, cx);
+            });
+        })
+        .detach();
+    }
+
+    // ----- Moving on -------------------------------------------------------------------
+
+    /// Lets go of the open note: saves it if it has unsaved edits and renames it if its
+    /// title was edited, off the main thread. Returns the job, if there is one, with what
+    /// became of the note.
+    fn put_away_job(&mut self, cx: &mut App) -> Option<Task<Option<(PathBuf, PutAway)>>> {
+        let doc = self.doc.take()?;
+        Spelling::set_current(None, cx);
+        let text = self.editor.read(cx).value();
+        let contents = doc.dirty.then(|| text::encode(&text, doc.format));
+        let title = doc.title_to_follow(&text);
+        if contents.is_none() && title.is_none() {
+            return None;
+        }
+        let root = self.root.clone();
+        Some(cx.background_spawn(async move {
+            let done = document::put_away(
+                &root,
+                &doc.disk,
+                contents.as_deref(),
+                title.as_deref(),
+                now(),
+            );
+            match done {
+                Ok(done) => Some((doc.rel, done)),
+                Err(error) => {
+                    eprintln!("russmd: {error}");
+                    None
+                }
+            }
+        }))
+    }
+
+    /// Puts the open note away and waits for nothing. For the app quitting and the
+    /// window closing, which have no banner to show.
+    pub(super) fn put_away(&mut self, cx: &mut App) -> Option<Task<()>> {
+        let job = self.put_away_job(cx)?;
+        Some(cx.background_spawn(async move {
+            job.await;
+        }))
+    }
+
+    /// Puts the open note away as the workspace moves to another, and says so above the
+    /// next note if the file had changed on disk and a copy was kept.
+    pub(super) fn put_away_quietly(&mut self, cx: &mut Context<Self>) {
+        let Some(job) = self.put_away_job(cx) else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let Some((rel, done)) = job.await else {
+                return;
+            };
+            let _ = this.update(cx, |this, cx| {
+                if let Some(renamed) = done.renamed {
+                    Spelling::renamed(&rel, &renamed, cx);
+                }
+                if let Some(copy) = done.conflict_copy {
+                    let name = rel
+                        .file_stem()
+                        .map(|stem| stem.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    this.banner = Some(Banner {
+                        text: format!(
+                            "“{name}” was changed outside Russ.MD while you were editing \
+                             it. Your version is kept beside it."
+                        )
+                        .into(),
+                        copy: Some(copy),
+                    });
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Says above the note that something could not be done.
+    pub(super) fn report(&mut self, error: &Error, cx: &mut Context<Self>) {
+        eprintln!("russmd: {error}");
+        self.banner = Some(Banner {
+            text: sentence(error),
+            copy: None,
+        });
+        cx.notify();
+    }
+
+    // ----- Actions ---------------------------------------------------------------------
+
+    pub(super) fn dismiss_banner(
+        &mut self,
+        _: &DismissBanner,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.banner = None;
+        cx.notify();
+    }
+
+    pub(super) fn toggle_edit_read(
+        &mut self,
+        _: &ToggleEditRead,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.set_mode(
+            match self.mode {
+                Mode::Edit => Mode::Read,
+                Mode::Read => Mode::Edit,
+            },
+            window,
+            cx,
+        );
+    }
+
+    pub(super) fn set_note_mode(
+        &mut self,
+        action: &SetNoteMode,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mode = if action.read { Mode::Read } else { Mode::Edit };
+        self.set_mode(mode, window, cx);
+    }
+
+    fn set_mode(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
+        if self.mode == mode {
+            return;
+        }
+        self.mode = mode;
+        if mode == Mode::Read {
+            self.save(window, cx);
+        }
+        self.restyle(cx);
+        self.underline(window, cx);
+    }
+
+    pub(super) fn ignore_spelling(
+        &mut self,
+        _: &IgnoreSpelling,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(doc) = self.doc.as_ref() else {
+            return;
+        };
+        if let Some(misspelling) = self.editor.read(cx).context_menu_misspelling(cx) {
+            Spelling::ignore(&doc.rel, &misspelling.word, cx);
+        }
+    }
+
+    /// The editor's context menu: what can be done about a misspelt word, then the usual
+    /// editing items.
+    pub(super) fn editor_menu(&self, cx: &App) -> Vec<Entry> {
+        let editor = self.editor.read(cx);
+        let mut entries = Vec::new();
+        if self.mode == Mode::Edit
+            && let Some(misspelling) = editor.context_menu_misspelling(cx)
+        {
+            if misspelling.guesses.is_empty() {
+                entries.push(Entry::disabled("No Guesses Found", IgnoreSpelling));
+            }
+            for guess in &misspelling.guesses {
+                entries.push(Entry::item(
+                    guess.clone(),
+                    gpui_kit::component::input::CorrectSpelling {
+                        replacement: guess.clone(),
+                    },
+                ));
+            }
+            entries.push(Entry::Separator);
+            entries.push(Entry::item(
+                "Learn Spelling",
+                gpui_kit::component::input::LearnSpelling,
+            ));
+            entries.push(Entry::item("Ignore Spelling", IgnoreSpelling));
+            entries.push(Entry::Separator);
+        }
+        let selected = !editor.selected_range().is_empty();
+        let editable = self.mode == Mode::Edit;
+        let item =
+            |label: &'static str, enabled: bool, action: Box<dyn gpui_kit::Action>| Entry::Item {
+                label: label.into(),
+                action,
+                disabled: !enabled,
+            };
+        entries.push(item("Cut", editable && selected, Box::new(Cut)));
+        entries.push(item("Copy", selected, Box::new(Copy)));
+        entries.push(item("Paste", editable, Box::new(Paste)));
+        entries.push(Entry::Separator);
+        entries.push(item("Select All", true, Box::new(SelectAll)));
+        entries
+    }
+}
