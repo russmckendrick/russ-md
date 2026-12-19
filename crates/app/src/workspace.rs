@@ -20,8 +20,8 @@ use std::time::Duration;
 use gpui_kit::{
     Action, AnyElement, AppContext, Context, Entity, FocusHandle, Focusable, FontWeight, Global,
     Hsla, InteractiveElement, IntoElement, ListAlignment, ListState, MouseButton, MouseDownEvent,
-    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription,
-    WeakEntity, Window,
+    ParentElement, Pixels, Point, Render, Role, SharedString, StatefulInteractiveElement, Styled,
+    Subscription, WeakEntity, Window,
     component::input::{Editor, EditorState, Escape, Input, InputState, TextDecorationCollection},
     div, list, px, relative, svg,
 };
@@ -114,22 +114,30 @@ struct DraggedNote {
 /// What follows the pointer while a note is dragged.
 struct DragPreview {
     title: SharedString,
+    /// Where in its row the note was picked up. GPUI draws this view that far up and
+    /// left of the pointer, as if it were the row; the chip is pushed back to the pointer.
+    picked_up: Point<Pixels>,
 }
 
 impl Render for DragPreview {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Palette::global(cx);
         div()
-            .px(px(10.))
-            .py(px(5.))
-            .rounded(px(8.))
-            .bg(palette.bg)
-            .shadow(palette.sheet_shadow())
-            .font_family(SERIF)
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_size(px(13.))
-            .text_color(palette.fg)
-            .child(self.title.clone())
+            .pl(self.picked_up.x + px(10.))
+            .pt(self.picked_up.y + px(6.))
+            .child(
+                div()
+                    .px(px(10.))
+                    .py(px(5.))
+                    .rounded(px(8.))
+                    .bg(palette.bg)
+                    .shadow(palette.sheet_shadow())
+                    .font_family(SERIF)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(px(13.))
+                    .text_color(palette.fg)
+                    .child(self.title.clone()),
+            )
     }
 }
 
@@ -494,6 +502,14 @@ impl Workspace {
     }
 
     fn open_note(&mut self, action: &OpenNote, window: &mut Window, cx: &mut Context<Self>) {
+        // Opening the kept version is the answer to the banner that offered it.
+        if self
+            .banner
+            .as_ref()
+            .is_some_and(|banner| banner.copy.as_ref() == Some(&action.note))
+        {
+            self.banner = None;
+        }
         self.show_note(action.note.clone(), window, cx);
     }
 
@@ -666,13 +682,23 @@ impl Workspace {
                     Some(renaming) if renaming.folder == folder.rel => div()
                         .flex_1()
                         .min_w_0()
+                        // A field's fill, drawn out past the text so the text stays put.
+                        .mx(px(-5.))
+                        .px(px(5.))
+                        .rounded(px(5.))
+                        .bg(palette.field)
                         .on_action(|_: &Escape, window, cx| {
                             window.dispatch_action(CancelFolderName.boxed_clone(), cx);
                         })
                         .child(
+                            // No padding and one line high, so the row does not move
+                            // when the field takes the label's place.
                             Input::new(&renaming.input)
                                 .appearance(false)
                                 .bordered(false)
+                                .px_0()
+                                .py_0()
+                                .h_5()
                                 .text_size(px(13.)),
                         ),
                     _ => div()
@@ -733,6 +759,8 @@ impl Workspace {
                 let pressed = palette.pressed;
                 div()
                     .id("new-note")
+                    .role(Role::Button)
+                    .aria_label("New note")
                     .size(px(28.))
                     .flex_none()
                     .flex()
@@ -856,9 +884,10 @@ impl Workspace {
                     rel: note.rel.clone(),
                     title: note.title.clone().into(),
                 },
-                |dragged, _, _, cx| {
+                |dragged, picked_up, _, cx| {
                     cx.new(|_| DragPreview {
                         title: dragged.title.clone(),
+                        picked_up,
                     })
                 },
             )
@@ -902,6 +931,8 @@ impl Workspace {
             strip = strip.child(
                 div()
                     .w(px(40.))
+                    // A long name beside the strip is cut short; the days keep their width.
+                    .flex_none()
                     .relative()
                     .flex()
                     .flex_col()
@@ -980,6 +1011,8 @@ impl Workspace {
             let hover = palette.hover;
             div()
                 .id(id)
+                .role(Role::Button)
+                .aria_label(label)
                 .flex_none()
                 .px(px(8.))
                 .py(px(3.))
@@ -1196,6 +1229,10 @@ fn segment(
 ) -> impl IntoElement + use<> {
     let segment = div()
         .id(label)
+        // One of a pair: which is in force is its selected state.
+        .role(Role::RadioButton)
+        .aria_label(label)
+        .aria_selected(active)
         .px(px(13.))
         .py(px(3.))
         .rounded(px(6.))

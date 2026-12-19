@@ -167,7 +167,8 @@ mod driver {
 
     pub fn register(cx: &mut App) {
         cx.set_global(Pending::default());
-        const KEYS: [&str; 9] = [
+        // Entries 1 to 9, then a for 10, b for 11 and so on.
+        const KEYS: [&str; 18] = [
             "ctrl-alt-shift-1",
             "ctrl-alt-shift-2",
             "ctrl-alt-shift-3",
@@ -177,6 +178,15 @@ mod driver {
             "ctrl-alt-shift-7",
             "ctrl-alt-shift-8",
             "ctrl-alt-shift-9",
+            "ctrl-alt-shift-a",
+            "ctrl-alt-shift-b",
+            "ctrl-alt-shift-c",
+            "ctrl-alt-shift-d",
+            "ctrl-alt-shift-e",
+            "ctrl-alt-shift-f",
+            "ctrl-alt-shift-g",
+            "ctrl-alt-shift-h",
+            "ctrl-alt-shift-i",
         ];
         cx.bind_keys(
             KEYS.iter()
