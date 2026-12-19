@@ -1,0 +1,215 @@
+//! The colours every view paints with.
+//!
+//! `core` holds a theme's nine colours and the arithmetic that derives the rest. This
+//! module turns them into GPUI colours once, when the theme changes, and keeps them in a
+//! global. Views read the global and hold no colour of their own.
+
+use gpui_kit::{
+    App, BoxShadow, Global, Hsla, Rgba, Window, WindowAppearance, base::Root, component::Theme,
+    component::ThemeMode, point, px,
+};
+use russmd_core::colour;
+use russmd_core::settings::ThemeChoice;
+use russmd_core::theme::{Accent, Appearance, ThemeTokens};
+
+/// The system serif, New York. GPUI does not resolve it by its public name.
+pub const SERIF: &str = ".AppleSystemUIFontSerif";
+/// The system sans-serif, SF Pro.
+pub const SANS: &str = ".SystemUIFont";
+
+/// The theme in use, as GPUI colours.
+#[derive(Clone, Debug)]
+pub struct Palette {
+    pub dark: bool,
+    /// The sheet.
+    pub bg: Hsla,
+    pub fg: Hsla,
+    pub muted: Hsla,
+    pub accent: Hsla,
+    /// Secondary text.
+    pub secondary: Hsla,
+    /// The window's own background, over the blurred desktop.
+    pub glass: Hsla,
+    pub hairline: Hsla,
+    pub selection: Hsla,
+    pub hover: Hsla,
+    pub field: Hsla,
+    pub pressed: Hsla,
+    pub focus_ring: Hsla,
+    pub text_selection: Hsla,
+    pub selected_note: Hsla,
+    pub selected_note_edge: Option<Hsla>,
+    sheet_shadow_near: Hsla,
+    sheet_shadow_far: Hsla,
+    control_shadow: Hsla,
+}
+
+impl Global for Palette {}
+
+fn solid(colour: colour::Rgb) -> Hsla {
+    translucent(colour.opaque())
+}
+
+fn translucent(colour: colour::Rgba) -> Hsla {
+    Rgba {
+        r: f32::from(colour.rgb.r) / 255.,
+        g: f32::from(colour.rgb.g) / 255.,
+        b: f32::from(colour.rgb.b) / 255.,
+        a: colour.alpha,
+    }
+    .into()
+}
+
+impl Palette {
+    pub fn new(theme: &ThemeTokens) -> Self {
+        let derived = theme.derived();
+        Palette {
+            dark: theme.appearance == Appearance::Dark,
+            bg: solid(theme.bg),
+            fg: solid(theme.fg),
+            muted: solid(theme.muted),
+            accent: solid(theme.accent),
+            secondary: solid(derived.secondary),
+            glass: translucent(derived.glass),
+            hairline: translucent(derived.hairline),
+            selection: translucent(derived.selection),
+            hover: translucent(derived.hover),
+            field: translucent(derived.field),
+            pressed: translucent(derived.pressed),
+            focus_ring: translucent(derived.focus_ring),
+            text_selection: translucent(derived.text_selection),
+            selected_note: translucent(derived.selected_note),
+            selected_note_edge: derived.selected_note_edge.map(translucent),
+            sheet_shadow_near: translucent(derived.sheet_shadow_near),
+            sheet_shadow_far: translucent(derived.sheet_shadow_far),
+            control_shadow: translucent(derived.control_shadow),
+        }
+    }
+
+    pub fn global(cx: &App) -> &Palette {
+        cx.global::<Palette>()
+    }
+
+    /// The sheet's edge and shadow: a half-point hairline, `0 2 4` at 5% black and
+    /// `0 8 26` at 11% black (the design document, section 4).
+    pub fn sheet_shadow(&self) -> Vec<BoxShadow> {
+        vec![
+            BoxShadow {
+                color: self.hairline,
+                offset: point(px(0.), px(0.)),
+                blur_radius: px(0.),
+                spread_radius: px(0.5),
+                inset: false,
+            },
+            BoxShadow {
+                color: self.sheet_shadow_near,
+                offset: point(px(0.), px(2.)),
+                blur_radius: px(4.),
+                spread_radius: px(0.),
+                inset: false,
+            },
+            BoxShadow {
+                color: self.sheet_shadow_far,
+                offset: point(px(0.), px(8.)),
+                blur_radius: px(26.),
+                spread_radius: px(0.),
+                inset: false,
+            },
+        ]
+    }
+
+    /// The shadow under the active segment of a switch: `0 1 2` at 16% black.
+    pub fn control_shadow(&self) -> Vec<BoxShadow> {
+        vec![BoxShadow {
+            color: self.control_shadow,
+            offset: point(px(0.), px(1.)),
+            blur_radius: px(2.),
+            spread_radius: px(0.),
+            inset: false,
+        }]
+    }
+
+    /// The hairline inset edge of the selected note, in light themes.
+    pub fn selected_note_shadow(&self) -> Vec<BoxShadow> {
+        self.selected_note_edge
+            .map(|color| BoxShadow {
+                color,
+                offset: point(px(0.), px(0.)),
+                blur_radius: px(0.),
+                spread_radius: px(0.5),
+                inset: true,
+            })
+            .into_iter()
+            .collect()
+    }
+}
+
+/// The theme a choice stands for, given how macOS is set.
+pub fn resolve(choice: ThemeChoice, accent: Accent, system: WindowAppearance) -> ThemeTokens {
+    let dark = match choice {
+        ThemeChoice::PaperLight => false,
+        ThemeChoice::PaperDark => true,
+        ThemeChoice::System => matches!(
+            system,
+            WindowAppearance::Dark | WindowAppearance::VibrantDark
+        ),
+    };
+    if dark {
+        ThemeTokens::paper_dark(accent)
+    } else {
+        ThemeTokens::paper_light(accent)
+    }
+}
+
+/// Makes `theme` the theme of the whole app: our own palette, and GPUI Kit's theme, so
+/// that the Kit components we use (the editor, scrollbars) take the same colours.
+///
+/// `glass` replaces the opacity of the window's glass, for tuning it by eye (`--glass`).
+pub fn apply(theme: &ThemeTokens, glass: Option<f32>, cx: &mut App) {
+    let mut palette = Palette::new(theme);
+    if let Some(opacity) = glass {
+        palette.glass = translucent(theme.panel.alpha(opacity));
+    }
+    let mode = if palette.dark {
+        ThemeMode::Dark
+    } else {
+        ThemeMode::Light
+    };
+    // Switching mode loads GPUI Kit's own colours for it, so it comes first.
+    Theme::change(mode, None, cx);
+    Theme::update(cx, |kit| {
+        kit.font_family = SANS.into();
+        kit.colors.background = palette.bg;
+        kit.colors.foreground = palette.fg;
+        kit.colors.muted_foreground = palette.muted;
+        kit.colors.border = palette.hairline;
+        kit.colors.input = palette.hairline;
+        kit.colors.caret = palette.accent;
+        kit.colors.link = palette.accent;
+        kit.colors.ring = palette.focus_ring;
+        kit.colors.selection = palette.text_selection;
+        kit.colors.primary = palette.accent;
+        kit.colors.primary_foreground = palette.bg;
+        kit.colors.popover = palette.bg;
+        kit.colors.popover_foreground = palette.fg;
+        kit.colors.scrollbar = palette.glass.opacity(0.);
+        kit.colors.scrollbar_thumb = palette.focus_ring;
+        kit.colors.scrollbar_thumb_hover = palette.muted;
+    });
+    cx.set_global(palette);
+    cx.refresh_windows();
+}
+
+/// Paints the window itself with the glass tint. GPUI Kit's root view would otherwise
+/// fill the window with the opaque background colour and hide the blur.
+pub fn tint_window(window: &mut Window, cx: &mut App) {
+    use gpui_kit::Styled as _;
+    let glass = Palette::global(cx).glass;
+    // The root is not there yet while the window is still being built.
+    if let Some(Some(root)) = window.root::<Root>() {
+        root.update(cx, |root, cx| {
+            root.style().background = Some(glass.into());
+            cx.notify();
+        });
+    }
+}

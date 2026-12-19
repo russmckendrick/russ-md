@@ -21,6 +21,7 @@ gpui-kit = "=1.0.0"
 
 # The versions below are the ones GPUI Kit's own dependencies already lock, so adding them
 # brings no second copy of anything.
+async-channel = "=2.5.0"
 jiff = "=1.1.1"
 notify = "=9.0.1"
 serde = { version = "=1.0.230", features = ["derive"] }

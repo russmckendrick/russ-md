@@ -1,0 +1,110 @@
+//! The app's own icons, with GPUI Kit's assets behind them.
+//!
+//! The icons are the mockup's: 16-point line icons with a 1.4 stroke, round caps and
+//! joins and no fills (the design document, section 7.1). GPUI paints an SVG as a mask in
+//! the element's text colour, so an icon takes its colour from the theme like any text.
+
+use std::borrow::Cow;
+
+use gpui_kit::{AssetSource, Result, SharedString};
+
+macro_rules! icons {
+    ($($name:literal),+ $(,)?) => {
+        &[$((
+            concat!("icons/", $name, ".svg"),
+            include_bytes!(concat!("../assets/icons/", $name, ".svg")).as_slice(),
+        )),+]
+    };
+}
+
+const ICONS: &[(&str, &[u8])] = icons![
+    "calendar",
+    "notes",
+    "inbox",
+    "folder",
+    "search",
+    "plus",
+    "chevron-right",
+    "chevron-left",
+    "chevron-down",
+];
+
+/// An icon's asset path.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Icon {
+    Calendar,
+    Notes,
+    Inbox,
+    Folder,
+    Search,
+    Plus,
+    ChevronRight,
+    ChevronLeft,
+    ChevronDown,
+}
+
+impl Icon {
+    pub fn path(self) -> &'static str {
+        match self {
+            Icon::Calendar => "icons/calendar.svg",
+            Icon::Notes => "icons/notes.svg",
+            Icon::Inbox => "icons/inbox.svg",
+            Icon::Folder => "icons/folder.svg",
+            Icon::Search => "icons/search.svg",
+            Icon::Plus => "icons/plus.svg",
+            Icon::ChevronRight => "icons/chevron-right.svg",
+            Icon::ChevronLeft => "icons/chevron-left.svg",
+            Icon::ChevronDown => "icons/chevron-down.svg",
+        }
+    }
+}
+
+/// Serves the app's icons, and anything else from GPUI Kit's bundled assets.
+pub struct Assets;
+
+impl AssetSource for Assets {
+    fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        if let Some((_, bytes)) = ICONS.iter().find(|(name, _)| *name == path) {
+            return Ok(Some(Cow::Borrowed(bytes)));
+        }
+        gpui_kit::assets::Assets.load(path)
+    }
+
+    fn list(&self, path: &str) -> Result<Vec<SharedString>> {
+        let mut names = gpui_kit::assets::Assets.list(path)?;
+        names.extend(
+            ICONS
+                .iter()
+                .filter(|(name, _)| name.starts_with(path))
+                .map(|(name, _)| SharedString::from(*name)),
+        );
+        Ok(names)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_icon_is_bundled() {
+        for icon in [
+            Icon::Calendar,
+            Icon::Notes,
+            Icon::Inbox,
+            Icon::Folder,
+            Icon::Search,
+            Icon::Plus,
+            Icon::ChevronRight,
+            Icon::ChevronLeft,
+            Icon::ChevronDown,
+        ] {
+            let loaded = Assets.load(icon.path()).ok().flatten();
+            assert!(
+                loaded.is_some_and(|bytes| bytes.starts_with(b"<svg")),
+                "{}",
+                icon.path()
+            );
+        }
+    }
+}

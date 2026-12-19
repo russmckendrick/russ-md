@@ -6145,6 +6145,7 @@ dependencies = [
 name = "russmd-app"
 version = "0.0.0"
 dependencies = [
+ "async-channel",
  "gpui-kit",
  "russmd-core",
 ]
