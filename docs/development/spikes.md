@@ -317,7 +317,7 @@ These need a person, or were out of reach:
 
 ## Decisions needed
 
-These are recorded as questions 3 to 5 in section 9 of the plan.
+These were put to the user as questions 3 to 5 in section 9 of the plan, and answered on 19 December 2026. The answers are decisions 19 to 21 in section 2 of the plan: MPL-2.0 dependencies are accepted unmodified, `parity-svg` is on with ELK off, and the first version shows fenced code in the body font on the code background. The questions as they were asked:
 
 - **MPL-2.0 crates in the tree** (question 3). Four, all pulled in by dependencies already chosen. See spike 4. Needed before milestone 3.
 - **`merman`'s `parity-svg` feature** (question 4). Recommended: on, with ELK still off. See spike 4. Needed before milestone 3. If the answer is yes, the line about default features in `AGENTS.md` changes with it.

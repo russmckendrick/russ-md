@@ -237,7 +237,7 @@ The source view shows the markdown itself, lightly styled. Everything is one siz
 | Heading lines | Weight 700 |
 | Done tasks | `muted`, struck through |
 | Wiki links | Accent |
-| Fenced code | Mono 13.5 / 1.75 on the code background, radius 9 at the top of the first line and bottom of the last |
+| Fenced code | In the first version: the body font at the same size as the rest, on the code background, radius 9 at the top of the first line and bottom of the last. The source editor draws one font, so the monospaced 13.5 / 1.75 this row first asked for arrives with the inline editor (the plan, section 5.2 and decision 21) |
 | Caret | Accent, 1.5 wide |
 
 ### 6.4 Interface
@@ -387,3 +387,4 @@ HTML and PDF exports use the sheet alone: the theme's `bg`, `fg`, accent and syn
 - The chosen design, Paper Glass, takes Paper's three columns and serif titles, Daylight's week strip, and Daylight's idea of a frosted window with the content on a solid sheet.
 - The original Paper accent was red and was used for selection, dates, icons and headings. It was the loudest thing in the window. Paper Glass makes selection neutral, restricts the accent to the list in section 5.5, changes the default to ink blue, and turns the accent into a setting.
 - The selected note in the list was first drawn as a solid white card with a shadow. It competed with the sheet, so it became a translucent tint.
+- Fenced code in the edit view was first specified as monospaced at 13.5. Milestone 0 found that GPUI Kit's editor draws one font at one size, so on 19 December 2026 section 6.3 was changed to say what the first version does: the body font on the code background.
