@@ -17,11 +17,12 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-use pulldown_cmark::{Event, LinkType, Options, Parser, Tag};
+use pulldown_cmark::{Event, LinkType, Options, Parser, Tag, TagEnd};
 
+use crate::dates::{self, Date};
 use crate::library::Library;
 use crate::vault::{self, Saved};
-use crate::{Error, Result, note};
+use crate::{Error, Result, daily, note};
 
 /// How many times a rewrite is tried again when something else writes the note between
 /// reading it and writing it. Each try reads the note afresh, so nothing is overwritten.
@@ -183,6 +184,79 @@ pub fn find(text: &str) -> Vec<WikiLink> {
         });
     }
     links
+}
+
+/// The wiki link on one line of a note that the position `column`, in bytes from the
+/// start of the line, is inside or at the edge of: where it is on the line, brackets
+/// included, and what is between the brackets.
+///
+/// This looks at the line alone, which is what a pointer moving over the editor can
+/// afford; it does not know whether the line is code. [`at`] reads the whole note and
+/// does.
+pub fn on_line(line: &str, column: usize) -> Option<(Range<usize>, &str)> {
+    let mut from = 0;
+    while let Some(open) = line[from..].find("[[") {
+        let open = from + open;
+        if open > column {
+            return None;
+        }
+        let inner = open + 2;
+        let close = inner + line[inner..].find("]]")?;
+        // A second `[[` before the `]]` starts the link afresh.
+        if let Some(again) = line[inner..close].rfind("[[") {
+            from = inner + again;
+            continue;
+        }
+        if column <= close + 2 {
+            let between = &line[inner..close];
+            return (!between.trim().is_empty()).then_some((open..close + 2, between));
+        }
+        from = close + 2;
+    }
+    None
+}
+
+/// Every place `typed` is in `text`, whatever its case, in order and without overlaps:
+/// what find-in-note marks. Nothing typed finds nothing.
+pub fn occurrences(text: &str, typed: &str) -> Vec<Range<usize>> {
+    crate::index::occurrences(text, typed)
+}
+
+/// Where the heading a link names is in a note: the range of the heading's line, without
+/// its line break. Headings are compared as note names are, without regard to case or to
+/// how much space is between the words. `None` when the note has no such heading.
+pub fn heading(text: &str, wanted: &str) -> Option<Range<usize>> {
+    let shift = if text.starts_with('\u{feff}') {
+        '\u{feff}'.len_utf8()
+    } else {
+        0
+    };
+    let body = &text[shift..];
+    let wanted = fold(wanted);
+    if wanted.is_empty() {
+        return None;
+    }
+    let mut inside: Option<(Range<usize>, String)> = None;
+    for (event, range) in Parser::new_ext(body, options()).into_offset_iter() {
+        match event {
+            Event::Start(Tag::Heading { .. }) => inside = Some((range, String::new())),
+            Event::Text(piece) | Event::Code(piece) => {
+                if let Some((_, said)) = inside.as_mut() {
+                    said.push_str(&piece);
+                }
+            }
+            Event::End(TagEnd::Heading(_)) => {
+                if let Some((range, said)) = inside.take()
+                    && fold(&said) == wanted
+                {
+                    let line = body[range.clone()].trim_end_matches(['\n', '\r']);
+                    return Some(range.start + shift..range.start + shift + line.len());
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 /// The wiki link the position `offset` is inside or at the edge of, if any.
@@ -466,14 +540,17 @@ pub struct NewNote {
     pub folder: PathBuf,
     /// The title the note is given; its file name follows from it.
     pub title: String,
+    /// The day, when the target is a date: the note made is that day's daily note.
+    pub day: Option<Date>,
 }
 
 /// The note that following `target` from the note at `from` would make, or `None` when
 /// the target names nothing that can be a file.
 ///
-/// A target with folders is made in those folders, from the top of the notes folder. Any
-/// other is made beside the note the link is in; a link in a daily note makes its note in
-/// the Inbox, because the daily folder holds only the days.
+/// A target that is a date as daily notes are named (`2026-12-25`) is that day's daily
+/// note. A target with folders is made in those folders, from the top of the notes
+/// folder. Any other is made beside the note the link is in; a link in a daily note makes
+/// its note in the Inbox, because the daily folder holds only the days.
 pub fn new_note(from: &Path, target: &str) -> Option<NewNote> {
     let mut pieces: Vec<&str> = target
         .split('/')
@@ -489,6 +566,15 @@ pub fn new_note(from: &Path, target: &str) -> Option<NewNote> {
     };
     let title = title.trim();
     note::file_stem(title)?;
+    let daily_folder = pieces.is_empty()
+        || (pieces.len() == 1 && pieces[0].eq_ignore_ascii_case(dates::DAILY_FOLDER));
+    if daily_folder && let Some(day) = dates::parse_daily_stem(title) {
+        return Some(NewNote {
+            folder: PathBuf::from(dates::DAILY_FOLDER),
+            title: title.to_owned(),
+            day: Some(day),
+        });
+    }
     let folder = if pieces.is_empty() {
         if crate::library::daily_date(from).is_some() {
             PathBuf::from(crate::library::INBOX_FOLDER)
@@ -504,7 +590,31 @@ pub fn new_note(from: &Path, target: &str) -> Option<NewNote> {
     Some(NewNote {
         folder,
         title: title.to_owned(),
+        day: None,
     })
+}
+
+/// Makes the note a followed link asked for and returns its path inside the notes
+/// folder. The note holds its title as a heading and an empty line to write on; a daily
+/// note is made as daily notes are. If a file of that name is already there it is left
+/// exactly as it is, and its path is returned: the link was to that file all along.
+pub fn create(root: &Path, new: &NewNote) -> Result<PathBuf> {
+    if let Some(day) = new.day {
+        daily::ensure(root, day)?;
+        return Ok(daily::rel(day));
+    }
+    let stem = note::file_stem(&new.title).ok_or_else(|| Error::Format {
+        what: "the link",
+        path: new.folder.join(&new.title),
+        detail: "it names nothing a file can be called".into(),
+    })?;
+    let rel = new.folder.join(format!("{stem}.md"));
+    let path = vault::resolve(root, &rel)?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| Error::io("create", parent, error))?;
+    }
+    crate::fs::create_atomic(&path, format!("# {}\n\n", new.title).as_bytes())?;
+    Ok(rel)
 }
 
 // ----- Rewriting ---------------------------------------------------------------------------
@@ -519,10 +629,22 @@ pub struct Renames {
 }
 
 impl Renames {
-    /// The change from `before`, when the notes in `moved` went from the first path of
-    /// each pair to the second.
-    pub fn new(before: Names, moved: Vec<(PathBuf, PathBuf)>) -> Self {
+    /// The change when the notes in `moved` went from the first path of each pair to the
+    /// second.
+    ///
+    /// `names` may have been read before the move or after it. The app learns of a move
+    /// when the job that made it ends, and the watcher may or may not have read the
+    /// folder again by then, so both are taken: a name that is a note's new path is put
+    /// back to its old one before anything is worked out.
+    pub fn new(names: Names, moved: Vec<(PathBuf, PathBuf)>) -> Self {
         let moved: Vec<_> = moved.into_iter().filter(|(from, to)| from != to).collect();
+        let before = Names::new(
+            names
+                .rels()
+                .filter(|rel| !moved.iter().any(|(_, to)| to == rel))
+                .map(Path::to_path_buf)
+                .chain(moved.iter().map(|(from, _)| from.clone())),
+        );
         let after = before.after(&moved);
         Self {
             before,
@@ -532,20 +654,28 @@ impl Renames {
     }
 
     /// One note renamed or moved.
-    pub fn one(before: Names, from: &Path, to: &Path) -> Self {
-        Self::new(before, vec![(from.to_path_buf(), to.to_path_buf())])
+    pub fn one(names: Names, from: &Path, to: &Path) -> Self {
+        Self::new(names, vec![(from.to_path_buf(), to.to_path_buf())])
     }
 
-    /// A folder renamed or moved: every note under `from` is now under `to`.
-    pub fn folder(before: Names, from: &Path, to: &Path) -> Self {
-        let moved = before
+    /// A folder renamed or moved: every note under `from` is now under `to`. As with
+    /// [`Renames::new`], `names` may be from before the move or after it.
+    pub fn folder(names: Names, from: &Path, to: &Path) -> Self {
+        let mut moved: Vec<(PathBuf, PathBuf)> = names
             .rels()
             .filter_map(|rel| {
-                let rest = rel.strip_prefix(from).ok()?;
-                Some((rel.to_path_buf(), to.join(rest)))
+                if let Ok(rest) = rel.strip_prefix(from) {
+                    Some((rel.to_path_buf(), to.join(rest)))
+                } else if let Ok(rest) = rel.strip_prefix(to) {
+                    Some((from.join(rest), rel.to_path_buf()))
+                } else {
+                    None
+                }
             })
             .collect();
-        Self::new(before, moved)
+        moved.sort();
+        moved.dedup();
+        Self::new(names, moved)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -574,20 +704,19 @@ impl Renames {
     }
 }
 
-/// The text of the note now at `rel` with its wiki links brought up to date, or `None`
-/// when none of them needs to change.
+/// The changes that bring the wiki links in the note now at `rel` up to date: each is a
+/// range of `text` and what goes in its place, in order. Empty when nothing needs to
+/// change.
 ///
 /// A link is rewritten when the note it pointed at before the change is not the note it
-/// would point at now. Only the target is replaced: a heading and the shown text stay,
-/// and so does everything else in the note, byte for byte. A link that pointed at nothing
-/// is left as it is.
-pub fn rewrite(text: &str, rel: &Path, renames: &Renames) -> Option<String> {
+/// would point at now. Only the target is replaced: a heading and the shown text stay.
+/// A link that pointed at nothing is left as it is.
+pub fn edits(text: &str, rel: &Path, renames: &Renames) -> Vec<(Range<usize>, String)> {
     if renames.is_empty() {
-        return None;
+        return Vec::new();
     }
     let was = renames.was(rel);
-    let mut out = String::new();
-    let mut copied = 0;
+    let mut edits = Vec::new();
     for link in find(text) {
         let target = &text[link.target.clone()];
         if target.is_empty() {
@@ -604,15 +733,30 @@ pub fn rewrite(text: &str, rel: &Path, renames: &Renames) -> Option<String> {
         let replacement = renames
             .after
             .target_for(rel, wanted, with_folders, with_extension);
-        out.push_str(&text[copied..link.target.start]);
-        out.push_str(&replacement);
-        copied = link.target.end;
+        if replacement != target {
+            edits.push((link.target, replacement));
+        }
     }
-    if copied == 0 {
+    edits
+}
+
+/// The text of the note now at `rel` with its wiki links brought up to date, or `None`
+/// when none of them needs to change. Everything but the targets of the links that
+/// change is kept byte for byte. See [`edits`].
+pub fn rewrite(text: &str, rel: &Path, renames: &Renames) -> Option<String> {
+    let edits = edits(text, rel, renames);
+    if edits.is_empty() {
         return None;
     }
+    let mut out = String::with_capacity(text.len());
+    let mut copied = 0;
+    for (range, replacement) in edits {
+        out.push_str(&text[copied..range.start]);
+        out.push_str(&replacement);
+        copied = range.end;
+    }
     out.push_str(&text[copied..]);
-    (out != text).then_some(out)
+    Some(out)
 }
 
 /// What became of rewriting the links in the notes folder.
@@ -996,37 +1140,150 @@ mod tests {
     }
 
     #[test]
-    fn where_following_a_missing_link_makes_its_note() {
+    fn the_link_under_the_pointer_is_found_on_its_line() {
+        let line = "See [[Kickoff|the plan]] and [[Budget 2027#Totals]].";
+        let first = line.find("[[").unwrap_or_default();
+        let found =
+            |column: usize| on_line(line, column).map(|(range, inner)| (&line[range], inner));
         assert_eq!(
-            new_note(Path::new("Work/Projects/Kickoff.md"), "Retrospective"),
-            Some(NewNote {
-                folder: PathBuf::from("Work/Projects"),
-                title: "Retrospective".into()
-            })
+            found(first),
+            Some(("[[Kickoff|the plan]]", "Kickoff|the plan"))
+        );
+        assert_eq!(
+            found(first + 10),
+            Some(("[[Kickoff|the plan]]", "Kickoff|the plan"))
+        );
+        // The edge after the closing brackets still counts; the space after does not.
+        assert_eq!(
+            found(first + 20),
+            Some(("[[Kickoff|the plan]]", "Kickoff|the plan"))
+        );
+        assert_eq!(found(first + 21), None);
+        assert_eq!(found(0), None);
+        assert_eq!(
+            found(line.len() - 3),
+            Some(("[[Budget 2027#Totals]]", "Budget 2027#Totals"))
+        );
+        assert_eq!(on_line("[[ ]] and [[open", 2), None);
+        assert_eq!(on_line("[[ ]] and [[open", 14), None);
+        assert_eq!(
+            on_line("a [[b [[c]] d", 9).map(|(_, inner)| inner),
+            Some("c")
+        );
+    }
+
+    #[test]
+    fn a_heading_is_found_by_what_it_says() {
+        let text = "# Kickoff\r\n\r\n## The  *Agenda*\r\n\r\n```\n## agenda\n```\n\nRisks\n-----\n";
+        let found = heading(text, "the agenda");
+        assert_eq!(
+            found.clone().map(|range| &text[range]),
+            Some("## The  *Agenda*")
+        );
+        assert_eq!(
+            heading(text, "RISKS").map(|range| &text[range]),
+            Some("Risks\n-----")
+        );
+        assert_eq!(heading(text, "Budget"), None);
+        assert_eq!(heading(text, ""), None);
+        // A heading inside a code block is not one.
+        assert_eq!(heading("```\n## agenda\n```\n", "agenda"), None);
+    }
+
+    #[test]
+    fn where_following_a_missing_link_makes_its_note() {
+        let made = |from: &str, target: &str| {
+            new_note(Path::new(from), target).map(|new| (new.folder, new.title))
+        };
+        assert_eq!(
+            made("Work/Projects/Kickoff.md", "Retrospective"),
+            Some((PathBuf::from("Work/Projects"), "Retrospective".into()))
         );
         // The daily folder holds only the days.
         assert_eq!(
-            new_note(Path::new("Daily/2026-12-19.md"), "Retrospective"),
-            Some(NewNote {
-                folder: PathBuf::from("Inbox"),
-                title: "Retrospective".into()
-            })
+            made("Daily/2026-12-19.md", "Retrospective"),
+            Some((PathBuf::from("Inbox"), "Retrospective".into()))
         );
         assert_eq!(
-            new_note(Path::new("Top.md"), "Retrospective").map(|new| new.folder),
-            Some(PathBuf::new())
+            made("Top.md", "Retrospective"),
+            Some((PathBuf::new(), "Retrospective".into()))
         );
         // Folders in the target are from the top of the notes folder, and cannot climb
         // out of it.
         assert_eq!(
-            new_note(Path::new("Work/A.md"), "../Home/Ideas/Garden.md"),
-            Some(NewNote {
-                folder: PathBuf::from("Home/Ideas"),
-                title: "Garden".into()
-            })
+            made("Work/A.md", "../Home/Ideas/Garden.md"),
+            Some((PathBuf::from("Home/Ideas"), "Garden".into()))
         );
-        assert_eq!(new_note(Path::new("Work/A.md"), " / "), None);
-        assert_eq!(new_note(Path::new("Work/A.md"), "::"), None);
+        assert_eq!(made("Work/A.md", " / "), None);
+        assert_eq!(made("Work/A.md", "::"), None);
+    }
+
+    #[test]
+    fn a_link_to_a_date_makes_that_day_s_daily_note() {
+        let day = Date::new(2026, 12, 25).unwrap();
+        for target in ["2026-12-25", "Daily/2026-12-25", "daily/2026-12-25.md"] {
+            let new = new_note(Path::new("Work/A.md"), target).unwrap();
+            assert_eq!(new.day, Some(day), "{target}");
+            assert_eq!(new.folder, PathBuf::from("Daily"));
+        }
+        // In any other folder a date is just a title.
+        assert_eq!(
+            new_note(Path::new("Work/A.md"), "Trips/2026-12-25")
+                .unwrap()
+                .day,
+            None
+        );
+
+        let dir = tempfile::tempdir().unwrap();
+        let new = new_note(Path::new("Work/A.md"), "2026-12-25").unwrap();
+        let rel = create(dir.path(), &new).unwrap();
+        assert_eq!(rel, PathBuf::from("Daily/2026-12-25.md"));
+        assert_eq!(
+            fs::read_to_string(dir.path().join(&rel)).unwrap(),
+            daily::new_text(day)
+        );
+        // And the link now resolves to it.
+        let names = names(&["Work/A.md", "Daily/2026-12-25.md"]);
+        assert_eq!(
+            names.resolve(Path::new("Work/A.md"), "2026-12-25"),
+            Some(rel.as_path())
+        );
+    }
+
+    #[test]
+    fn following_a_missing_link_makes_a_note_with_its_title() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let new = new_note(Path::new("Work/Projects/Kickoff.md"), "Budget: 2027").unwrap();
+        let rel = create(root, &new).unwrap();
+        assert_eq!(rel, PathBuf::from("Work/Projects/Budget 2027.md"));
+        assert_eq!(
+            fs::read_to_string(root.join(&rel)).unwrap(),
+            "# Budget: 2027\n\n"
+        );
+        // The link that made it finds it, and so does its title.
+        let names = names(&["Work/Projects/Kickoff.md", "Work/Projects/Budget 2027.md"]);
+        assert_eq!(
+            names.resolve(Path::new("Work/Projects/Kickoff.md"), "Budget: 2027"),
+            Some(rel.as_path())
+        );
+        assert_eq!(
+            note::title(&fs::read_to_string(root.join(&rel)).unwrap()).as_deref(),
+            Some("Budget: 2027")
+        );
+
+        // A file that is already there is never replaced.
+        fs::write(root.join(&rel), "kept").unwrap();
+        assert_eq!(create(root, &new).unwrap(), rel);
+        assert_eq!(fs::read_to_string(root.join(&rel)).unwrap(), "kept");
+
+        // Nor can a link make a note outside the notes folder or a hidden one.
+        let hidden = NewNote {
+            folder: PathBuf::from(".git"),
+            title: "x".into(),
+            day: None,
+        };
+        assert!(create(root, &hidden).is_err());
     }
 
     #[test]
@@ -1113,6 +1370,41 @@ mod tests {
         assert_eq!(
             rewrite("[[Plan]]", Path::new("Work/Active/Kickoff.md"), &renames),
             None
+        );
+    }
+
+    #[test]
+    fn the_names_may_have_been_read_after_the_move() {
+        // The watcher read the folder again before the app heard the rename was done.
+        let after = names(&["Work/Project kickoff.md", "Inbox/A.md"]);
+        let renames = Renames::one(
+            after,
+            Path::new("Work/Kickoff.md"),
+            Path::new("Work/Project kickoff.md"),
+        );
+        assert_eq!(
+            rewrite("[[Kickoff]]", Path::new("Inbox/A.md"), &renames).as_deref(),
+            Some("[[Project kickoff]]")
+        );
+        let after = names(&["Work/Active/Kickoff.md", "A.md"]);
+        let renames = Renames::folder(after, Path::new("Work/Projects"), Path::new("Work/Active"));
+        assert_eq!(
+            rewrite("[[Projects/Kickoff]]", Path::new("A.md"), &renames).as_deref(),
+            Some("[[Work/Active/Kickoff]]")
+        );
+    }
+
+    #[test]
+    fn the_changes_are_given_as_ranges_for_an_editor() {
+        let renames = Renames::one(
+            names(&["Kickoff.md", "A.md"]),
+            Path::new("Kickoff.md"),
+            Path::new("Start.md"),
+        );
+        let text = "One [[Kickoff]] two [[Kickoff|k]] [[Other]]";
+        assert_eq!(
+            edits(text, Path::new("A.md"), &renames),
+            [(6..13, "Start".to_owned()), (22..29, "Start".to_owned())]
         );
     }
 

@@ -97,6 +97,10 @@ pub struct Line {
     pub number: usize,
     /// Where the first match on the line starts and ends, in bytes of the note's text.
     pub at: Range<usize>,
+    /// The same match as bytes from the start of its line, which is where it is in an
+    /// editor whatever the file's line endings; a byte order mark at the start of the
+    /// file is not counted.
+    pub column: Range<usize>,
     /// The line as shown: trimmed, and cut down around the match if it is long.
     pub text: String,
     /// Where the matches are, in bytes of `text`.
@@ -393,6 +397,21 @@ impl Entry {
     }
 }
 
+/// Every place `typed` is in `text`, whatever its case, in order and without overlaps.
+/// Nothing typed finds nothing.
+pub(crate) fn occurrences(text: &str, typed: &str) -> Vec<Range<usize>> {
+    let wanted = fold(typed);
+    if wanted.is_empty() {
+        return Vec::new();
+    }
+    // Folding keeps every position, so a place in the folded text is the same place in
+    // the text.
+    fold(text)
+        .match_indices(wanted.as_str())
+        .map(|(at, found)| at..at + found.len())
+        .collect()
+}
+
 /// The words of a search, in lower case. A part in double quotes is one word.
 fn words(typed: &str) -> Vec<String> {
     let mut words = Vec::new();
@@ -506,8 +525,15 @@ fn shown(text: &str, number: usize, line: Range<usize>, hits: &[Range<usize>]) -
         .filter(|hit| hit.start >= start && hit.end <= end)
         .map(|hit| hit.start - start + lead.len()..hit.end - start + lead.len())
         .collect();
+    let mark = if line.start == 0 && text.starts_with('\u{feff}') {
+        '\u{feff}'.len_utf8()
+    } else {
+        0
+    };
+    let from = line.start + mark;
     Line {
         number,
+        column: first.start.saturating_sub(from)..first.end.saturating_sub(from),
         at: first,
         text: shown,
         ranges,
@@ -596,6 +622,42 @@ mod tests {
         let text = index.text(Path::new("Work/Budget 2027.md")).unwrap();
         assert_eq!(&text[line.at.clone()], "tight");
         assert_eq!(line.number, 6);
+    }
+
+    #[test]
+    fn find_in_note_marks_every_place_whatever_its_case() {
+        let text = "Café notes. The CAFÉ was shut; the café opens at aaa.";
+        let found = occurrences(text, "café");
+        assert_eq!(found.len(), 3);
+        assert!(
+            found
+                .iter()
+                .all(|range| fold(&text[range.clone()]) == "café")
+        );
+        // Matches do not overlap, and spaces typed are part of what is looked for.
+        assert_eq!(occurrences(text, "aa").len(), 1);
+        assert_eq!(occurrences(text, "the café").len(), 2);
+        assert!(occurrences(text, "").is_empty());
+        assert!(occurrences(text, "tea").is_empty());
+    }
+
+    #[test]
+    fn a_match_is_also_placed_within_its_line() {
+        // With a byte order mark and Windows line endings, which an editor does not hold.
+        let index = Index::of_texts([("A.md", "\u{feff}# A\r\n\r\nOne\r\n  a needle here\r\n")]);
+        let results = index.search("needle", Limits::default());
+        let line = |rel: &str| {
+            results
+                .found
+                .iter()
+                .find(|found| found.rel == Path::new(rel))
+                .and_then(|found| found.lines.first())
+                .map(|line| (line.number, line.column.clone()))
+        };
+        assert_eq!(line("A.md"), Some((4, 4..10)));
+        // On the first line the mark is not counted.
+        let first = "\u{feff}needle first";
+        assert_eq!(shown(first, 1, 0..first.len(), &[3..9]).column, 0..6);
     }
 
     #[test]

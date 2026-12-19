@@ -277,6 +277,7 @@ impl ThemeTokens {
             sheet_shadow_near: Rgb::BLACK.alpha(0.05),
             sheet_shadow_far: Rgb::BLACK.alpha(0.11),
             control_shadow: Rgb::BLACK.alpha(0.16),
+            panel_shadow: Rgb::BLACK.alpha(0.34),
             scrim: Rgb::BLACK.alpha(0.16),
         }
     }
@@ -322,6 +323,9 @@ pub struct Derived {
     pub sheet_shadow_far: Rgba,
     /// The shadow under the active segment of a switch: `0 1 2` at 16% black.
     pub control_shadow: Rgba,
+    /// The shadow under a panel that floats over the window, as the capture panel's:
+    /// `0 26 76` at 34% black.
+    pub panel_shadow: Rgba,
     /// What dims the window behind something shown over it: 16% black, as the mockup
     /// puts behind the capture panel.
     pub scrim: Rgba,

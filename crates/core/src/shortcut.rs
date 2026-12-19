@@ -154,23 +154,32 @@ impl Shortcut {
     /// The shortcut as macOS shows one: the modifiers in the system's order, then the
     /// key. `⌃⌥Space`, `⌃⌥T`, `⇧F5`.
     pub fn glyphs(&self) -> String {
-        let mut shown = String::new();
-        for (held, glyph) in [
-            (self.control, '⌃'),
-            (self.option, '⌥'),
-            (self.shift, '⇧'),
-            (self.command, '⌘'),
-        ] {
-            if held {
-                shown.push(glyph);
-            }
-        }
-        match NAMED_KEYS.iter().find(|(name, _)| *name == self.key) {
-            Some((_, label)) => shown.push_str(label),
-            None => shown.push_str(&self.key.to_uppercase()),
-        }
-        shown
+        glyphs(
+            self.control,
+            self.option,
+            self.shift,
+            self.command,
+            &self.key,
+        )
     }
+}
+
+/// Any keys as macOS shows them, whether or not they could be a system-wide shortcut:
+/// the modifiers in the system's order, then the key. `⌘K`, `⇧⌘F`, `⌥↩`. The palette
+/// shows the keys of its commands with this.
+pub fn glyphs(control: bool, option: bool, shift: bool, command: bool, key_name: &str) -> String {
+    let mut shown = String::new();
+    for (held, glyph) in [(control, '⌃'), (option, '⌥'), (shift, '⇧'), (command, '⌘')] {
+        if held {
+            shown.push(glyph);
+        }
+    }
+    let name = key_name.to_lowercase();
+    match NAMED_KEYS.iter().find(|(known, _)| *known == name) {
+        Some((_, label)) => shown.push_str(label),
+        None => shown.push_str(&name.to_uppercase()),
+    }
+    shown
 }
 
 /// The shortcut as the settings file holds it: `ctrl+alt+space`.
