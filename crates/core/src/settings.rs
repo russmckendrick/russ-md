@@ -14,6 +14,16 @@ use crate::{Error, Result};
 
 const FILE_NAME: &str = "settings.json";
 
+/// The glass opacity a new settings file starts with, in percent.
+pub const GLASS_DEFAULT: u8 = 70;
+/// The least opaque the glass may be. Below this the sidebar's text is lost over a
+/// backdrop of the opposite brightness.
+pub const GLASS_MIN: u8 = 50;
+/// A solid window.
+pub const GLASS_MAX: u8 = 100;
+/// The step of the slider in Settings. The file may hold any whole number in the range.
+pub const GLASS_STEP: u8 = 5;
+
 /// Everything the app remembers between launches.
 ///
 /// The file is plain JSON with one flat object, so that the MCP server can read the notes
@@ -33,6 +43,9 @@ pub struct Settings {
     /// The theme while macOS is dark, when following it.
     pub dark_theme: String,
     pub accent: Accent,
+    /// How opaque the window's glass is, in percent: 50 to 100, where 100 is a solid
+    /// window. Read it with [`Settings::glass`], which keeps it in range.
+    pub glass_opacity: u8,
 }
 
 impl Default for Settings {
@@ -44,6 +57,7 @@ impl Default for Settings {
             light_theme: theme::PAPER_LIGHT.to_owned(),
             dark_theme: theme::PAPER_DARK.to_owned(),
             accent: Accent::default(),
+            glass_opacity: GLASS_DEFAULT,
         }
     }
 }
@@ -97,6 +111,17 @@ impl Settings {
             (true, Appearance::Dark) => (&self.dark_theme, Appearance::Dark),
         };
         theme::find(id).unwrap_or_else(|| theme::fallback(appearance))
+    }
+
+    /// How opaque the window's glass is, from 0.5 to 1. A value outside the range, which
+    /// only a hand-edited file can hold, is brought into it.
+    pub fn glass(&self) -> f32 {
+        f32::from(self.glass_opacity.clamp(GLASS_MIN, GLASS_MAX)) / 100.
+    }
+
+    /// Sets the glass opacity in percent, kept within the range.
+    pub fn set_glass(&mut self, percent: u8) {
+        self.glass_opacity = percent.clamp(GLASS_MIN, GLASS_MAX);
     }
 
     /// Records a choice made in the theme picker.
@@ -157,6 +182,7 @@ mod tests {
         assert_eq!(settings.light_theme, "paper-light");
         assert_eq!(settings.dark_theme, "paper-dark");
         assert_eq!(settings.accent, Accent::InkBlue);
+        assert_eq!(settings.glass_opacity, 70);
         Ok(())
     }
 
@@ -169,6 +195,7 @@ mod tests {
             follow_system: false,
             theme: "paper-dark".into(),
             accent: Accent::Forest,
+            glass_opacity: 85,
             ..Settings::default()
         };
         settings.save(&state)?;
@@ -209,6 +236,39 @@ mod tests {
             data_dir(Path::new("/Users/someone")),
             PathBuf::from("/Users/someone/Library/Application Support/Russ.MD")
         );
+    }
+
+    #[test]
+    fn the_default_glass_is_the_one_the_themes_are_derived_with() {
+        let settings = Settings::default();
+        assert_eq!(settings.glass(), theme::DEFAULT_GLASS_OPACITY);
+        assert_eq!(GLASS_DEFAULT % GLASS_STEP, 0);
+    }
+
+    #[test]
+    fn the_glass_stays_within_its_range() -> Result<()> {
+        let mut settings = Settings::default();
+        settings.set_glass(20);
+        assert_eq!(settings.glass_opacity, 50);
+        settings.set_glass(255);
+        assert_eq!(settings.glass_opacity, 100);
+        assert_eq!(settings.glass(), 1.);
+        settings.set_glass(85);
+        assert_eq!(settings.glass(), 0.85);
+
+        // A hand-edited file is read as it is and brought into range when used.
+        let dir = temporary()?;
+        fs::write(dir.path().join(FILE_NAME), r#"{"glass_opacity": 10}"#)
+            .map_err(|e| Error::io("write", dir.path(), e))?;
+        let edited = Settings::load(dir.path())?;
+        assert_eq!(edited.glass_opacity, 10);
+        assert_eq!(edited.glass(), 0.5);
+
+        // A file from before the setting existed takes the default.
+        fs::write(dir.path().join(FILE_NAME), r#"{"accent": "plum"}"#)
+            .map_err(|e| Error::io("write", dir.path(), e))?;
+        assert_eq!(Settings::load(dir.path())?.glass_opacity, GLASS_DEFAULT);
+        Ok(())
     }
 
     #[test]

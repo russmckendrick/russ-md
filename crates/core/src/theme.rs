@@ -71,6 +71,11 @@ impl Accent {
     }
 }
 
+/// How opaque the window's glass is unless the user says otherwise: the theme's `panel`
+/// colour at this much, over the blurred desktop (the design document, section 5.2). It is
+/// the one derived value a user can change, in Settings.
+pub const DEFAULT_GLASS_OPACITY: f32 = 0.70;
+
 /// A theme the app has, as the theme picker lists it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ThemeInfo {
@@ -192,7 +197,7 @@ impl ThemeTokens {
     pub fn derived(&self) -> Derived {
         let selection = self.fg.alpha(0.08);
         Derived {
-            glass: self.panel.alpha(0.64),
+            glass: self.panel.alpha(DEFAULT_GLASS_OPACITY),
             secondary: self.fg.mix(self.bg, 0.64),
             hairline: self.fg.alpha(0.10),
             selection,
@@ -301,7 +306,7 @@ mod tests {
     fn derived_colours_follow_the_formulas() {
         let theme = ThemeTokens::paper_light(Accent::default());
         let derived = theme.derived();
-        assert_eq!(derived.glass, theme.panel.alpha(0.64));
+        assert_eq!(derived.glass, theme.panel.alpha(0.70));
         assert_eq!(derived.hairline, theme.fg.alpha(0.10));
         assert_eq!(derived.selection, theme.fg.alpha(0.08));
         assert_eq!(derived.field, theme.fg.alpha(0.07));

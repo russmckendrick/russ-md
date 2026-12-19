@@ -16,6 +16,7 @@ path = "src/main.rs"
 russmd-core.workspace = true
 gpui-kit.workspace = true
 async-channel.workspace = true
+objc2-app-kit.workspace = true
 
 [lints]
 workspace = true

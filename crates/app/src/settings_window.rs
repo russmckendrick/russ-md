@@ -9,22 +9,25 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use gpui_kit::{
-    Action, AnyElement, AnyWindowHandle, App, AppContext, Bounds, Context, Div, ElementId,
+    Action, AnyElement, AnyWindowHandle, App, AppContext, Bounds, Context, Div, ElementId, Entity,
     FocusHandle, FontWeight, Global, InteractiveElement, IntoElement, ParentElement, Render,
     SharedString, Stateful, StatefulInteractiveElement, Styled, Subscription, TaskExt,
     TitlebarOptions, WeakEntity, Window, WindowAppearance, WindowBounds, WindowOptions,
     component::IconName,
     component::group_box::GroupBoxVariant,
     component::setting::{SettingGroup, SettingItem, SettingPage, Settings},
+    component::slider::{Slider, SliderEvent, SliderState},
     component::switch::Switch,
     component::text::TextView,
     div, point, px, relative, size,
 };
 use russmd_core::locations::{self, Location};
-use russmd_core::settings::ThemeSlot;
+use russmd_core::settings::{GLASS_DEFAULT, GLASS_MAX, GLASS_MIN, GLASS_STEP, ThemeSlot};
 use russmd_core::theme::{self as themes, Accent, Appearance, ThemeInfo, ThemeTokens};
 
-use crate::actions::{ChangeNotesFolder, RevealInFinder, SetAccent, SetFollowSystem, SetTheme};
+use crate::actions::{
+    ChangeNotesFolder, ResetGlass, RevealInFinder, SetAccent, SetFollowSystem, SetGlass, SetTheme,
+};
 use crate::folder_choice;
 use crate::session::Session;
 use crate::theme::{self, Palette, SANS};
@@ -34,13 +37,14 @@ use crate::workspace::LibraryCounts;
 pub const KEY_CONTEXT: &str = "SettingsWindow";
 
 const WIDTH: f32 = 720.;
-const HEIGHT: f32 = 520.;
+const HEIGHT: f32 = 620.;
 const SIDEBAR_WIDTH: f32 = 190.;
 /// The strip across the top with the traffic lights and the window's title.
 const TITLE_BAR: f32 = 38.;
 const PREVIEW_WIDTH: f32 = 132.;
 const PREVIEW_HEIGHT: f32 = 84.;
 const SWATCH: f32 = 20.;
+const SLIDER_WIDTH: f32 = 150.;
 
 /// The Settings window, while there is one.
 #[derive(Default)]
@@ -147,6 +151,8 @@ pub struct SettingsView {
     /// Which of the app's own folders exist yet, so that Reveal in Finder is only
     /// offered for one that does.
     existing: Vec<PathBuf>,
+    /// The glass slider. It holds the position of its thumb; the setting is the session's.
+    glass: Entity<SliderState>,
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
 }
@@ -175,15 +181,50 @@ impl SettingsView {
         })
         .detach();
 
+        let percent = session_glass(cx);
+        let glass = cx.new(|_| {
+            SliderState::new()
+                .min(f32::from(GLASS_MIN))
+                .max(f32::from(GLASS_MAX))
+                .step(f32::from(GLASS_STEP))
+                .default_value(f32::from(percent))
+        });
+        let glass_moved =
+            cx.subscribe_in(&glass, window, |_, _, event: &SliderEvent, window, cx| {
+                // Applied while the thumb is dragged, so the window is its own preview.
+                if let SliderEvent::Change(value) = event {
+                    let percent = value.start().round().clamp(0., 255.) as u8;
+                    if percent != session_glass(cx) {
+                        window.dispatch_action(Box::new(SetGlass { percent }), cx);
+                    }
+                }
+            });
+
         SettingsView {
             choosing: false,
             locations: None,
             existing: Vec::new(),
+            glass,
             focus,
             _subscriptions: vec![
                 // The main window does this too, but it may have been closed.
                 cx.observe_window_appearance(window, |_, _, cx| theme::refresh(cx)),
-                cx.observe_global::<Session>(|_, cx| cx.notify()),
+                cx.observe_window_activation(window, |_, window, cx| {
+                    if window.is_window_active() {
+                        theme::refresh_if_system_changed(cx);
+                    }
+                }),
+                glass_moved,
+                cx.observe_global_in::<Session>(window, |this, window, cx| {
+                    // Reset, or a change from elsewhere, moves the thumb to match.
+                    let percent = f32::from(session_glass(cx));
+                    if this.glass.read(cx).value().start() != percent {
+                        this.glass.update(cx, |glass, cx| {
+                            glass.set_value(percent, window, cx);
+                        });
+                    }
+                    cx.notify();
+                }),
                 cx.observe_global::<Palette>(|_, cx| cx.notify()),
                 cx.observe_global::<LibraryCounts>(|_, cx| cx.notify()),
             ],
@@ -219,6 +260,9 @@ impl SettingsView {
             accent: session.settings.accent,
             accent_applies: in_use.uses_accent,
             appearance: in_use.appearance,
+            glass: self.glass.clone(),
+            glass_percent: session_glass(cx),
+            reduce_transparency: Palette::global(cx).reduce_transparency,
             home: session.home.clone(),
             folder,
             counts,
@@ -243,6 +287,11 @@ struct Model {
     accent_applies: bool,
     /// Of the theme in use: the swatches show the accents as that theme would.
     appearance: Appearance,
+    glass: Entity<SliderState>,
+    /// The glass setting, in percent.
+    glass_percent: u8,
+    /// macOS Reduce Transparency is on, so the glass is solid whatever the setting.
+    reduce_transparency: bool,
     home: PathBuf,
     folder: Option<PathBuf>,
     /// Notes and folders, once the notes folder has been read.
@@ -273,7 +322,8 @@ impl Render for SettingsView {
             .icon(IconName::Palette)
             .resettable(false)
             .group(group("Theme".into(), theme_picker))
-            .group(group("Accent".into(), accent_row));
+            .group(group("Accent".into(), accent_row))
+            .group(group("Window".into(), window_controls));
         let notes_folder = SettingPage::new("Notes folder")
             .icon(IconName::Folder)
             .resettable(false)
@@ -358,23 +408,12 @@ fn theme_picker(model: &Model) -> AnyElement {
         .on_click(|follow, window, cx| {
             window.dispatch_action(Box::new(SetFollowSystem { follow: *follow }), cx);
         });
-    let heading = div()
-        .flex()
-        .items_center()
-        .justify_between()
-        .gap(px(16.))
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(2.))
-                .child(div().child("Follow the system"))
-                .child(caption(
-                    "Use one theme while macOS is light and another while it is dark",
-                    palette,
-                )),
-        )
-        .child(switch);
+    let heading = setting_row(
+        "Follow the system",
+        "Use one theme while macOS is light and another while it is dark",
+        switch,
+        palette,
+    );
 
     let row = |slot: ThemeSlot, chosen: &'static str, only: Option<Appearance>| {
         div().flex().flex_wrap().gap(px(10.)).children(
@@ -574,6 +613,51 @@ fn accent_row(model: &Model) -> AnyElement {
     }
 }
 
+/// What the window itself is made of. One row per setting, so that the next one is
+/// another row.
+fn window_controls(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let solid = model.reduce_transparency;
+    let at_default = model.glass_percent == GLASS_DEFAULT;
+    let control = div()
+        .flex()
+        .items_center()
+        .gap(px(10.))
+        // Dimmed while macOS keeps the window solid: the setting is kept, not in use.
+        .opacity(if solid { 0.5 } else { 1. })
+        .child(
+            div()
+                .w(px(SLIDER_WIDTH))
+                .child(Slider::new(&model.glass).disabled(solid)),
+        )
+        .child(
+            div()
+                .w(px(36.))
+                .flex()
+                .justify_end()
+                .text_size(px(12.5))
+                .text_color(palette.secondary)
+                .child(format!("{}%", model.glass_percent)),
+        )
+        .child(button(
+            "reset-glass",
+            "Reset",
+            (!at_default && !solid).then(|| Box::new(ResetGlass) as Box<dyn Action>),
+            palette,
+        ));
+    let explanation = if solid {
+        "Reduce Transparency is on"
+    } else {
+        "100% is a solid window"
+    };
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(14.))
+        .child(setting_row("Glass", explanation, control, palette))
+        .into_any_element()
+}
+
 /// The notes folder: where it is, what it holds, and the way to change it.
 fn folder(model: &Model) -> AnyElement {
     let palette = &model.palette;
@@ -699,6 +783,39 @@ fn own_files(model: &Model) -> AnyElement {
             palette,
         ))
         .into_any_element()
+}
+
+/// One setting: its name and a line about it at the left, its control at the right.
+fn setting_row(
+    label: &'static str,
+    explanation: &'static str,
+    control: impl IntoElement,
+    palette: &Palette,
+) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(px(16.))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .child(div().child(label))
+                .child(caption(explanation, palette)),
+        )
+        .child(div().flex_none().child(control))
+}
+
+/// The glass setting, in percent and in range.
+fn session_glass(cx: &App) -> u8 {
+    Session::global(cx)
+        .settings
+        .glass_opacity
+        .clamp(GLASS_MIN, GLASS_MAX)
 }
 
 /// A path the user can select and copy. It is drawn by GPUI Kit's text view, which reads

@@ -12,6 +12,7 @@ use russmd_core::colour;
 use russmd_core::theme::{Appearance, ThemeTokens};
 
 use crate::session::Session;
+use crate::system;
 
 /// The system serif, New York. GPUI does not resolve it by its public name.
 pub const SERIF: &str = ".AppleSystemUIFontSerif";
@@ -33,6 +34,8 @@ pub struct Palette {
     pub glass: Hsla,
     /// The glass tint with nothing behind it, for the theme previews in Settings.
     pub panel: Hsla,
+    /// Whether macOS Reduce Transparency has made the glass solid.
+    pub reduce_transparency: bool,
     pub hairline: Hsla,
     pub selection: Hsla,
     pub hover: Hsla,
@@ -75,6 +78,7 @@ impl Palette {
             secondary: solid(derived.secondary),
             glass: translucent(derived.glass),
             panel: solid(theme.panel),
+            reduce_transparency: false,
             hairline: translucent(derived.hairline),
             selection: translucent(derived.selection),
             hover: translucent(derived.hover),
@@ -151,21 +155,29 @@ impl Palette {
 /// Applies the theme the session calls for, given how macOS is set now. Called at launch,
 /// when a setting changes and when macOS switches between light and dark.
 pub fn refresh(cx: &mut App) {
+    let reduce_transparency = system::reduce_transparency();
     let session = Session::global(cx);
     let tokens = session.tokens(cx.window_appearance());
-    let glass = session.glass_override;
-    apply(&tokens, glass, cx);
+    let glass = session.glass(reduce_transparency);
+    apply(&tokens, glass, reduce_transparency, cx);
+}
+
+/// Applies the theme again if Reduce Transparency has been switched since it was last
+/// applied. macOS does not tell GPUI, so each window asks when it comes to the front.
+pub fn refresh_if_system_changed(cx: &mut App) {
+    if system::reduce_transparency() != Palette::global(cx).reduce_transparency {
+        refresh(cx);
+    }
 }
 
 /// Makes `theme` the theme of the whole app: our own palette, and GPUI Kit's theme, so
 /// that the Kit components we use (the editor, scrollbars) take the same colours.
 ///
-/// `glass` replaces the opacity of the window's glass, for tuning it by eye (`--glass`).
-pub fn apply(theme: &ThemeTokens, glass: Option<f32>, cx: &mut App) {
+/// `glass` is how opaque the window's glass is, from 0 to 1.
+pub fn apply(theme: &ThemeTokens, glass: f32, reduce_transparency: bool, cx: &mut App) {
     let mut palette = Palette::new(theme);
-    if let Some(opacity) = glass {
-        palette.glass = translucent(theme.panel.alpha(opacity));
-    }
+    palette.glass = translucent(theme.panel.alpha(glass));
+    palette.reduce_transparency = reduce_transparency;
     let mode = if palette.dark {
         ThemeMode::Dark
     } else {
@@ -198,6 +210,8 @@ pub fn apply(theme: &ThemeTokens, glass: Option<f32>, cx: &mut App) {
         kit.colors.group_box_foreground = palette.fg;
         kit.colors.switch = palette.pressed;
         kit.colors.switch_thumb = palette.bg;
+        kit.colors.slider_bar = palette.secondary;
+        kit.colors.slider_thumb = palette.bg;
         kit.colors.scrollbar = palette.glass.opacity(0.);
         kit.colors.scrollbar_thumb = palette.focus_ring;
         kit.colors.scrollbar_thumb_hover = palette.muted;

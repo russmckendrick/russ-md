@@ -18,7 +18,7 @@ scripts/sample-notes.sh
 cargo run -p russmd-app -- --notes target/sample-notes --data-dir target/dev-data
 ```
 
-`--theme paper-light` or `--theme paper-dark` picks a theme for that run, `--glass 85` tries a different opacity for the window's glass, and `--settings` opens the Settings window at launch. None of these is written to the settings file. A development build keeps its settings apart from an installed copy's: without `--data-dir` they go in `~/Library/Application Support/Russ.MD Dev/`, and it refuses to use the installed app's folder. Without `--notes` the app shows the first-run folder choice, which offers the real iCloud Drive, OneDrive, Dropbox, Google Drive and Documents folders it finds, so leave that for a release build.
+`--theme paper-light` or `--theme paper-dark` picks a theme for that run, `--glass 85` tries a different opacity for the window's glass for that run (the saved value, 70% unless it has been changed, is in Settings → Appearance), and `--settings` opens the Settings window at launch. None of these is written to the settings file. A development build keeps its settings apart from an installed copy's: without `--data-dir` they go in `~/Library/Application Support/Russ.MD Dev/`, and it refuses to use the installed app's folder. Without `--notes` the app shows the first-run folder choice, which offers the real iCloud Drive, OneDrive, Dropbox, Google Drive and Documents folders it finds, so leave that for a release build.
 
 ```bash
 cargo test

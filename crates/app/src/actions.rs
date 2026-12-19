@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use gpui_kit::{Action, App, KeyBinding, PathPromptOptions, SharedString, actions};
-use russmd_core::settings::ThemeSlot;
+use russmd_core::settings::{GLASS_DEFAULT, ThemeSlot};
 use russmd_core::theme::Accent;
 
 use crate::session::Session;
@@ -21,6 +21,8 @@ actions!(
         CloseSettings,
         /// Show or hide the choice of notes folder in Settings.
         ChangeNotesFolder,
+        /// Put the window's glass back to its default opacity.
+        ResetGlass,
         /// Ask for a notes folder with the system's folder panel.
         ChooseNotesFolder,
         /// Show today's daily note.
@@ -82,6 +84,13 @@ pub struct SetAccent {
     pub accent: Accent,
 }
 
+/// Set how opaque the window's glass is, in percent.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetGlass {
+    pub percent: u8,
+}
+
 /// Show a file or folder in Finder.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
@@ -120,6 +129,8 @@ pub fn register(cx: &mut App) {
         let accent = action.accent;
         Session::change(cx, |session| session.settings.accent = accent);
     });
+    cx.on_action(|action: &SetGlass, cx| set_glass(action.percent, cx));
+    cx.on_action(|_: &ResetGlass, cx| set_glass(GLASS_DEFAULT, cx));
     cx.on_action(|action: &RevealInFinder, cx| cx.reveal_path(&action.path));
 
     cx.bind_keys([
@@ -127,6 +138,14 @@ pub fn register(cx: &mut App) {
         KeyBinding::new("cmd-,", OpenSettings, None),
         KeyBinding::new("cmd-w", CloseSettings, Some(settings_window::KEY_CONTEXT)),
     ]);
+}
+
+fn set_glass(percent: u8, cx: &mut App) {
+    Session::change(cx, |session| {
+        session.settings.set_glass(percent);
+        // As with the theme: a choice made in Settings replaces the option for this run.
+        session.glass_override = None;
+    });
 }
 
 /// Asks for a notes folder with the system's folder panel.

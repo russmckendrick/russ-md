@@ -32,6 +32,12 @@ impl Shell {
         let subscriptions = vec![
             // Follow macOS between light and dark.
             cx.observe_window_appearance(window, |_, _, cx| theme::refresh(cx)),
+            // Reduce Transparency may have been switched while the app was in the background.
+            cx.observe_window_activation(window, |_, window, cx| {
+                if window.is_window_active() {
+                    theme::refresh_if_system_changed(cx);
+                }
+            }),
             // The glass tint is the window's own, so it is repainted when the theme changes.
             cx.observe_global_in::<Palette>(window, |_, window, cx| {
                 theme::tint_window(window, cx);

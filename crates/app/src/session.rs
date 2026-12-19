@@ -44,7 +44,7 @@ pub struct Session {
     pub notes_override: Option<PathBuf>,
     /// A theme for this run only (`--theme`). It is never saved.
     pub theme_override: Option<ThemeOverride>,
-    /// The opacity of the glass for this run only (`--glass`), for tuning it by eye.
+    /// The opacity of the glass for this run only (`--glass`). It is never saved.
     pub glass_override: Option<f32>,
     /// Why the last change could not be carried out or saved, for the views to show.
     pub problem: Option<SharedString>,
@@ -95,6 +95,16 @@ impl Session {
                 settings.theme_in_use(system)
             }
             None => self.settings.theme_in_use(system),
+        }
+    }
+
+    /// How opaque the window's glass is, from 0 to 1. Reduce Transparency makes it solid
+    /// whatever the setting or the option for this run says.
+    pub fn glass(&self, reduce_transparency: bool) -> f32 {
+        if reduce_transparency {
+            1.
+        } else {
+            self.glass_override.unwrap_or_else(|| self.settings.glass())
         }
     }
 
@@ -165,5 +175,40 @@ impl Session {
             });
         })
         .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn session() -> Session {
+        Session::new(
+            PathBuf::from("/Users/someone"),
+            PathBuf::from("/Users/someone/data"),
+            PathBuf::from("/Users/someone/cache"),
+            Settings::default(),
+        )
+    }
+
+    #[test]
+    fn the_glass_comes_from_the_setting_unless_this_run_says_otherwise() {
+        let mut session = session();
+        assert_eq!(session.glass(false), 0.7);
+        session.settings.set_glass(85);
+        assert_eq!(session.glass(false), 0.85);
+        session.glass_override = Some(0.4);
+        assert_eq!(session.glass(false), 0.4);
+        // The option for one run does not touch the setting that is saved.
+        assert_eq!(session.settings.glass_opacity, 85);
+    }
+
+    #[test]
+    fn reduce_transparency_makes_the_glass_solid_whatever_else_is_set() {
+        let mut session = session();
+        assert_eq!(session.glass(true), 1.);
+        session.settings.set_glass(50);
+        session.glass_override = Some(0.3);
+        assert_eq!(session.glass(true), 1.);
     }
 }

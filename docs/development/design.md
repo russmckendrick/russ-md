@@ -53,7 +53,7 @@ There are three, and only three.
 
 | Surface | What it is | Used for |
 |---------|------------|----------|
-| **Glass** | The window background: the theme's panel colour at 64% opacity over a blurred, saturated view of whatever is behind the window (blur radius 44, saturation 1.7 in the mockup; the macOS blurred window material in the app) | Sidebar, note list, the gaps around the sheet |
+| **Glass** | The window background: the theme's panel colour at 70% opacity by default, a value the user can change in Settings (sections 5.2 and 7.10), over a blurred, saturated view of whatever is behind the window (blur radius 44, saturation 1.7 in the mockup; the macOS blurred window material in the app) | Sidebar, note list, the gaps around the sheet |
 | **Sheet** | The theme's background colour, fully opaque, with a hairline edge and a soft shadow (`0 2 4` at 5% black and `0 8 26` at 11% black) | The note, and nothing else |
 | **Tint** | A translucent wash over glass | Selected and hovered rows, input fields, the capture panel |
 
@@ -88,7 +88,7 @@ The app computes the rest. A theme cannot override them.
 
 | Derived | Formula |
 |---------|---------|
-| Glass | `panel` at 64% opacity |
+| Glass | `panel` at 70% opacity by default |
 | Secondary text | 64% `fg` mixed with 36% `bg` |
 | Hairline | `fg` at 10% |
 | Selection | `fg` at 8% |
@@ -98,6 +98,8 @@ The app computes the rest. A theme cannot override them.
 | Link underline | `accent` at 35% |
 | Capture panel | `bg` at 82% |
 | Misspelling mark | The red accent's value for the theme's appearance (section 5.4: `#c4432e` light, `#f0705a` dark), whatever accent is chosen |
+
+The glass opacity is the one derived value a user can change: Settings → Appearance → Window → Glass, from 50% to 100% in steps of 5, where 100% is a solid window (section 7.10). A theme still cannot change it, and nothing else in this table is a setting. The default was 64% until 19 December 2026 (section 13).
 
 ```mermaid
 flowchart LR
@@ -334,7 +336,7 @@ These are not in the mockup yet. They follow the same rules and are drawn when t
 
 A window of its own, on the sheet colour throughout. It is solid, not glass: it is a place to read paths and compare themes, and nothing shows through it. It is not in the mockup; this section is its specification.
 
-**Window.** 720 by 520 points, not resizable and not minimisable, centred on the screen when it opens. The native title bar is transparent, as in the main window. In its place is a strip 38 points tall with the traffic lights at the left, 13 points in, and the title "Settings" centred in 13-point weight 600 in the secondary text colour. A hairline closes the strip.
+**Window.** 720 by 620 points, not resizable and not minimisable, centred on the screen when it opens. The native title bar is transparent, as in the main window. In its place is a strip 38 points tall with the traffic lights at the left, 13 points in, and the title "Settings" centred in 13-point weight 600 in the secondary text colour. A hairline closes the strip.
 
 **Layout.** Below the strip, two columns divided by a hairline.
 
@@ -347,6 +349,8 @@ A window of its own, on the sheet colour throughout. It is solid, not glass: it 
 | Button | 26 points tall, 11 points of padding either side, 6-point radius, the field tint, 12.5-point weight 500 text. Hover is the selection tint and pressed the pressed tint. A button with nothing to do keeps its place and is drawn in `muted` |
 
 Only panes that have something in them are listed. In milestone 1 those are Appearance and Notes folder.
+
+**Setting row.** A setting with one control is a row: its name in 13-point text with a one-line caption under it at the left, and its control at the right, centred on the row. Rows in a group are 14 points apart. "Follow the system" and Glass are both rows, and a new setting in a group is another row.
 
 **Theme picker.** The first group of Appearance.
 
@@ -362,6 +366,14 @@ Only panes that have something in them are listed. In milestone 1 those are Appe
 - The chosen swatch has the same 2-point ring in `fg`. The chosen accent's name follows the row in 12-point secondary text.
 - Under a theme that brings its own accent the row is drawn at 40%, does nothing when clicked, and has a caption saying that the theme has an accent of its own.
 - The swatches show the accents as samples of the setting. That is not a use of the accent, and the list in section 5.5 is unchanged: the rings, the switch, the selected pane and the buttons are all neutral.
+
+**Window group.** The third group of Appearance, headed "Window". It holds the settings for what the window is made of, one row each. It has one row today and is where the next ones go.
+
+- Glass: a slider 150 points wide, then its value as a percentage in 12.5-point secondary text, right-aligned in a 36-point space so the row does not shift as the number changes, then a Reset button. The caption reads "100% is a solid window".
+- The slider runs from 50% to 100% in steps of 5. Its filled part is the secondary text colour and its thumb is `bg` with a hairline edge; like the switch, it does not use the accent.
+- Dragging the thumb changes the main window's glass as it moves, so the window is the preview. The value is saved as it changes.
+- Reset puts the glass back to 70%. At 70% it has nothing to do, and is drawn as unavailable.
+- With Reduce Transparency on (section 10) the window is solid, the slider, its value and Reset are drawn at half strength and do nothing, and the caption reads "Reduce Transparency is on". The saved value is kept, still shown, and comes back into use when Reduce Transparency is turned off.
 
 **Paths and their actions.**
 
@@ -406,7 +418,7 @@ With Reduce Motion turned on in macOS, slides and scales become plain fades of 8
 ## 10. Accessibility and system settings
 
 - **Contrast.** Body text against the sheet meets WCAG AA (4.5:1) in both Paper themes, and every accent value in section 5.4 was chosen to meet it for link text against its sheet. `muted` is for supporting information only and is never the only carrier of meaning. Bundled IDE themes keep their authors' colours, some of which are lower contrast by design (Solarized is the clearest case).
-- **Reduce Transparency.** The glass becomes the solid `panel` colour and the capture panel becomes solid `bg`. The layout does not change.
+- **Reduce Transparency.** The glass becomes the solid `panel` colour and the capture panel becomes solid `bg`. The layout does not change. This wins over the glass setting: the window is solid whatever the slider says, and the slider is shown as unavailable (section 7.10). macOS does not tell the app when the setting changes, so the app asks each time one of its windows comes to the front.
 - **Increase Contrast.** Hairlines rise from 10% to 30%, tints double, and secondary text moves to `fg`.
 - **Reduce Motion.** See section 9.
 - **Colour is never the only signal.** Done tasks are struck through as well as ticked. Today in the week strip is filled as well as coloured. Links are underlined in the read view.
@@ -421,7 +433,7 @@ HTML and PDF exports use the sheet alone: the theme's `bg`, `fg`, accent and syn
 
 - The window uses the macOS blurred background with a transparent title bar, and the traffic lights are repositioned over the sidebar. The sheet is an ordinary opaque element with rounded corners drawn over it.
 - The derived colours in section 5.2 are computed once when the theme or accent changes and stored alongside the nine tokens. Views read only from that set and never hold colour values of their own.
-- The mockup's blur and saturation are CSS approximations of the system material. The app takes whatever the system material gives; the 64% panel tint over it is the part we control, and it is tuned by eye over light, dark and colourful wallpapers in milestone 1. Milestone 1 found that GPUI's blurred window is blur only, with no tint or saturation of its own, so at 64% the glass takes a third of its brightness from whatever is behind it, and muted text is lost over a backdrop of the opposite brightness. The value has not been changed; the measurements and the question are in the plan (section 7, "Glass legibility", and section 9, question 3).
+- The mockup's blur and saturation are CSS approximations of the system material. The app takes whatever the system material gives; the panel tint over it is the part we control. Milestone 1 found that GPUI's blurred window is blur only, with no tint or saturation of its own, so at the original 64% the glass took a third of its brightness from whatever is behind it, and muted text was lost over a backdrop of the opposite brightness. After trying it on screen the default became 70% and the value became a setting (section 5.2). The measurements are in the plan (section 7, "Glass legibility").
 - Shadows, hairlines and tints are specified as black or text colour at a percentage so that they hold up across themes.
 - GPUI Kit components are restyled to these values, not used with their default look.
 
@@ -434,3 +446,4 @@ HTML and PDF exports use the sheet alone: the theme's `bg`, `fg`, accent and syn
 - Fenced code in the edit view was first specified as monospaced at 13.5. Milestone 0 found that GPUI Kit's editor draws one font at one size, so on 19 December 2026 section 6.3 was changed to say what the first version does: the body font on the code background.
 - Spell checking was added on 19 December 2026 (the plan, decision 22). The misspelling mark is the one red in the window that is not the accent: it is the red accent's value, fixed in the derived set so that it reads as a spelling mark whatever accent is chosen, and so that no view holds a colour of its own. macOS draws a dotted line under a misspelled word; GPUI draws solid or wavy lines only, so the mark is wavy.
 - The Settings window was specified on 19 December 2026 (section 7.10), when its first two panes were built in milestone 1. Until then it was one row in section 7.9. The light and dark choices under "Follow the system" were first stacked, which pushed the swatch row below the fold of a 520-point window, so they were put side by side.
+- The glass was 64% of the panel colour until 19 December 2026. Tried on screen at 80%, the choice was 70% as the default, with the value made a setting from 50% to 100% (the plan, decision 25). The mockup was changed to 70% to match. The Settings window grew from 520 to 620 points tall to hold the Window group without scrolling.

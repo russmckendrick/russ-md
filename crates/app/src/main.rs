@@ -13,6 +13,7 @@ mod folder_choice;
 mod session;
 mod settings_window;
 mod shell;
+mod system;
 mod theme;
 mod workspace;
 
