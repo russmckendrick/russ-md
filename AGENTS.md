@@ -49,8 +49,9 @@ The decisions in section 2 of the plan and the design are locked. Do not reopen 
 
 ## Commits
 
-- Commit locally as you go, at each coherent step, with a message that says what changed and why.
-- Do not push, add a remote or publish anything without being asked.
+- Commit as you go, at each coherent step, with a message that says what changed and why.
+- Push to `origin` after committing. The user set up a private GitHub repository on 19 December 2026 and asked for work to be pushed from then on. Push `main` as it is: never force-push, and if a push is refused, say so; do not rewrite history to get it through.
+- Do not add or change a remote, change the repository's visibility or publish anything anywhere else without being asked.
 - Nothing in `.claude/` is committed.
 
 ## Style
