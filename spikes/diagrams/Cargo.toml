@@ -5,5 +5,23 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[[bin]]
+name = "spike-diagrams"
+path = "src/main.rs"
+
+[[bin]]
+name = "render"
+path = "src/bin/render.rs"
+
+[lib]
+path = "src/lib.rs"
+
 [dependencies]
 gpui-kit.workspace = true
+# Default features only: the optional ELK layout features bring in EPL-2.0 code.
+merman = "=0.13.0"
+serde_json = "1"
+
+[features]
+# Not a default feature of merman. Adds the emitter that imitates mermaid.js output.
+parity = ["merman/parity-svg"]
