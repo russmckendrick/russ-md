@@ -18,7 +18,7 @@ Russ.MD is a notebook on a pane of glass. The window itself is frosted and lets 
 
 ## 3. Window anatomy
 
-Reference size 1200 × 760 points. All three columns are resizable; these are the defaults.
+Reference size 1200 × 760 points. All three columns are to be resizable; these are the defaults. Resizing is not built and has no milestone yet, so the sidebar and the note list are fixed at these widths.
 
 ```mermaid
 flowchart LR
@@ -45,7 +45,7 @@ flowchart LR
 | Note column | Maximum 640 wide, centred; padding 30 top, 48 sides, 60 bottom | The measure never grows past 640 however wide the window is. |
 | Window corner radius | 14 in the mockup | In the app, macOS sets this. |
 
-Collapsing: the sidebar and the note list each slide away. With both hidden the sheet keeps its 10-point inset on all sides, so the glass still frames it.
+Collapsing (not built, and without a milestone yet): the sidebar and the note list each slide away. With both hidden the sheet keeps its 10-point inset on all sides, so the glass still frames it.
 
 ## 4. Surfaces
 
@@ -223,7 +223,7 @@ These values were chosen from each theme's published palette for the mockup. Bef
 | Body and interface | SF Pro Text (the system sans-serif) | Helvetica Neue |
 | Code | SF Mono (the system monospace) | Menlo |
 
-All three ship with macOS, so the app bundles no fonts. Body font, size and line width are settings; the values below are the defaults.
+All three ship with macOS, so the app bundles no fonts. Body font, size and line width are to be settings, in milestone 8 of the plan; the values below are the defaults, and until then the only values.
 
 ### 6.2 Read view
 
@@ -363,7 +363,7 @@ As built in milestone 4:
 - It is placed on the main display, centred, with its top edge a fifth of the way down the visible area. It is 141 high when empty: the 104 of the text area and a 37-point footer.
 - The text area grows with its text from two lines to twelve, the panel growing downwards with it, and scrolls after that.
 - GPUI Kit's text area keeps 10 × 8 of padding of its own, so the padding around it is 16 × 14 to make the 26 × 22 above.
-- When a capture cannot be saved, the footer's two hints at the left give way to the reason in 11.5-point text in the error mark colour (section 5.2), cut short with an ellipsis if it is long; `esc Close` stays at the right. The text stays in the panel.
+- When a capture cannot be saved, the footer's two hints at the left give way to the reason in 11.5-point text in the error mark colour (section 5.2); a reason longer than the line wraps and the panel grows to hold it, as built with the menu bar's quick entry box (it was first cut short with an ellipsis); `esc Close` stays at the right. The text stays in the panel.
 - A misspelt word has the wavy underline of section 8, drawn by GPUI Kit's text area in the same colour.
 - A click outside the panel closes it and keeps the text.
 
@@ -394,7 +394,7 @@ As built in milestone 4, the same day. Seen in Paper Light and Paper Dark; what 
 
 ### 7.9 Other surfaces
 
-These are not in the mockup yet. They follow the same rules and are drawn when their milestone starts.
+These are not in the mockup. They follow the same rules and are drawn when their milestone starts; each row says whether it is built.
 
 | Surface | Direction |
 |---------|-----------|
@@ -423,7 +423,7 @@ A window of its own, on the sheet colour throughout. It is solid, not glass: it 
 
 Only panes that have something in them are listed. In milestone 1 those are Appearance and Notes folder. Milestone 2 added Editor between them, with a document icon and one group, "Spelling", holding one setting row: "Check spelling while typing", captioned "Uses the macOS spelling checker and its languages. Code, links and front matter are not checked", with a switch.
 
-**Shortcuts pane.** Added in milestone 4, third in the list, with a cog icon and one group, "Anywhere on this Mac". It is not in the mockup.
+**Shortcuts pane.** Added in milestone 4, third in the list, with a cog icon and a group, "Anywhere on this Mac". A second group, "Menu bar", came with the menu bar icon (section 7.8). It is not in the mockup.
 
 - One setting row for each system-wide shortcut: "Quick capture", captioned "Opens the capture panel over any app", and "Show today's note", captioned "Brings up today's note, ready to type".
 - At the right of each row, a recorder and a Reset button, 8 apart. The recorder is the button of the table above at a fixed width of 104, so the row does not shift as its contents change, showing the shortcut in key glyphs in 12.5-point weight 500 `fg`, or "Off" in `muted` when the shortcut is turned off.
@@ -496,7 +496,7 @@ The icons are drawn like the rest (section 7.1): line icons, 1.4 stroke, round c
 
 **Going away.** The close button puts a callout away. A callout whose button opens a note goes when that note is opened, by the button or otherwise. A callout that says a save failed goes when a later save of the note works. Nothing fades out on a timer.
 
-**What is said today.** Two warnings and one error. The titles are sentences without a full stop; the text is ordinary sentences.
+**What is said today.** Three warnings, one error and two pieces of information. The titles are sentences without a full stop; the text is ordinary sentences.
 
 - A conflict in the open note: "This note was changed outside Russ.MD while you were editing it", then that the note now shows that version and the name of the copy that holds the user's, with a "Show My Version" button.
 - A conflict found as a note was being left: the same, naming the note in the title.
@@ -504,7 +504,7 @@ The icons are drawn like the rest (section 7.1): line icons, 1.4 stroke, round c
 
 Milestone 4 added a third warning, for a system-wide shortcut macOS would not give the app: "The shortcut ⌃⌥Space is in use by another app" (or "could not be set" when macOS gives another reason), with the text "Choose another in Settings, under Shortcuts." It has no button. It is shown once for each shortcut, and again only if the trouble changes.
 
-Info and success have no occasion yet. They are built and drawn so that the next thing that needs one has it.
+Information has been used since milestone 3, in the read view: a link to a note that is not there says that the note is not in the notes folder, and a link that is neither a web address nor a note says so. Neither has a button. Success has no occasion yet; it is built and drawn so that the next thing that needs one has it.
 
 **For assistive tools.** A callout has the alert role and a label made of its status as a word and its title, so that the status is not carried by colour alone. Its buttons are buttons with their own labels.
 
@@ -523,7 +523,7 @@ Info and success have no occasion yet. They are built and drawn so that the next
 | Misspelled word | A wavy underline, 1 point, in the misspelling mark colour (section 5.2). The word keeps its own colour and weight. Not shown under the word still being typed, in code, in link targets or in the read view |
 | Dragging a note over a folder | The folder row takes the selection tint and a 1.5 ring in `fg` at 30% |
 | A note being dragged | Its title follows the pointer as a chip, 10 right of it and 6 below: the sheet colour with the sheet's shadow, radius 8, padded 5 × 10, the title in the serif at 13 points, weight 600 |
-| Note not yet downloaded from the cloud | A small cloud icon beside the date in `muted`; the title in secondary colour |
+| Note not yet downloaded from the cloud (not built, and without a milestone yet) | A small cloud icon beside the date in `muted`; the title in secondary colour |
 
 ## 9. Motion
 
@@ -531,7 +531,7 @@ Short and functional. Nothing moves for decoration.
 
 | Change | Motion |
 |--------|--------|
-| Sidebar or note list collapsing | 180 ms ease-out slide; the sheet resizes with it |
+| Sidebar or note list collapsing (not built yet) | 180 ms ease-out slide; the sheet resizes with it |
 | Capture panel appearing | 120 ms fade with a 6-point rise; disappears in 80 ms |
 | Edit/read switch | The active segment slides, 120 ms; the note cross-fades, 100 ms |
 | Week strip moving a week | 160 ms slide in the direction of travel |
@@ -548,11 +548,11 @@ As built in milestone 4: the capture panel appears and disappears as the table s
 
 - **Contrast.** Body text against the sheet meets WCAG AA (4.5:1) in both Paper themes, and every accent value in section 5.4 was chosen to meet it for link text against its sheet. `muted` is for supporting information only and is never the only carrier of meaning. Bundled IDE themes keep their authors' colours, some of which are lower contrast by design (Solarized is the clearest case).
 - **Reduce Transparency.** The glass becomes the solid `panel` colour and the capture panel becomes solid `bg`. The layout does not change. This wins over the glass setting: the window is solid whatever the slider says, and the slider is shown as unavailable (section 7.10). macOS does not tell the app when the setting changes, so the app asks each time one of its windows comes to the front.
-- **Increase Contrast.** Hairlines rise from 10% to 30%, tints double, and secondary text moves to `fg`.
+- **Increase Contrast.** Hairlines rise from 10% to 30%, tints double, and secondary text moves to `fg`. Not built, and without a milestone yet; Reduce Transparency and Reduce Motion, either side of it, are built.
 - **Reduce Motion.** See section 9.
 - **Colour is never the only signal.** Done tasks are struck through as well as ticked. Today in the week strip is filled as well as coloured. Links are underlined in the read view.
 - **Keyboard.** Every action has a shortcut or is reachable from the palette. Focus is always visible.
-- **VoiceOver and writing tools.** GPUI builds an accessibility tree and GPUI Kit's inputs expose their text, caret and selection; the plan's section 5.8 has the details and the gaps. Every control carries a role and a label. How the app reads in VoiceOver, and whether tools such as LanguageTool can work with the editor, are tested, not assumed.
+- **VoiceOver and writing tools.** GPUI builds an accessibility tree and GPUI Kit's inputs expose their text, caret and selection; the plan's section 5.8 has the details and the gaps. Every control is to carry a role and a label: the buttons, the switch, the callouts and the week strip's days and arrows do, and the rows of the sidebar and the note list do not yet. How the app reads in VoiceOver, and whether tools such as LanguageTool can work with the editor, are tested, not assumed.
 
 ## 11. Exported documents
 

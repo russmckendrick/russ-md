@@ -80,11 +80,11 @@ flowchart LR
 The [mockup](mockups/paper-glass.html) shows the real thing.
 
 - **Window.** The whole window is frosted glass, using the macOS blurred window background. The sidebar and note list sit directly on it. The traffic lights are inset over the sidebar and there is no separate title bar.
-- **Sidebar.** Three fixed entries (Today, All notes, Inbox), then the folder tree as it is on disk. Folders can be created, renamed, moved and deleted here, and notes dragged between them.
-- **Note list.** Notes in the selected folder and the folders inside it, newest edit first: title, a two-line snippet, a relative date. (Subfolders were added in milestone 1: a folder that holds only folders, such as `Work` in the mockup, would otherwise list nothing.) The selected note is picked out with a soft translucent tint, deliberately quieter than the sheet so that the note stays the only solid surface. A pinned group sits at the top.
+- **Sidebar.** Three fixed entries (Today, All notes, Inbox), then the folder tree as it is on disk. Folders can be created, renamed and deleted here, and notes dragged between them. Moving a folder is not built and has no milestone yet.
+- **Note list.** Notes in the selected folder and the folders inside it, newest edit first: title, a two-line snippet, a relative date. (Subfolders were added in milestone 1: a folder that holds only folders, such as `Work` in the mockup, would otherwise list nothing.) The selected note is picked out with a soft translucent tint, deliberately quieter than the sheet so that the note stays the only solid surface. A pinned group at the top was planned here; it is not built, is not in the mockup or the design document, and has no milestone yet.
 - **Sheet.** The note sits on a solid, rounded sheet inset from the window edge, in a column with a comfortable maximum width.
 - **Week strip.** The top of the sheet shows the current week. Today is filled with the accent colour, and days that have a daily note carry a dot. Clicking a day opens that day's note; the arrows move a week at a time. The strip stays in place when a standalone note is open.
-- Sidebar and note list each collapse. With both hidden the window is just the sheet (focus mode).
+- Sidebar and note list each collapse. With both hidden the window is just the sheet (focus mode). Not built, and without a milestone yet (the note on milestone 1 in section 6).
 
 ### 3.2 Daily note
 
@@ -201,7 +201,7 @@ flowchart TB
 
   On this Mac today, iCloud Drive is present and nothing is mounted under `~/Library/CloudStorage`, so the list would be iCloud Drive, On this Mac and Choose.
 - The folder can be changed later in Settings. Changing it never moves or copies notes.
-- The app's own state (settings, window layout, search cache) lives in `~/Library/Application Support/Russ.MD/` and `~/Library/Caches/Russ.MD/`, never in the notes folder, so nothing of ours is synced or can conflict.
+- The app's own state (the settings and the capture panel's unsent text today; the window layout and a search cache if they are ever kept) lives in `~/Library/Application Support/Russ.MD/` and `~/Library/Caches/Russ.MD/`, never in the notes folder, so nothing of ours is synced or can conflict.
 
 Layout inside the folder:
 
@@ -245,13 +245,13 @@ Sync clients and other editors will modify the folder while the app is open.
       dirty -- Yes --> conflict["Keep the version on disk<br/>Save the app's version beside it as a conflict copy<br/>Show a callout that opens the copy"]
   ```
 
-- Files a sync client has not downloaded yet are shown as in the cloud; opening one fetches it. All file reading happens off the main thread so a slow download cannot freeze the window.
+- Files a sync client has not downloaded yet are shown as in the cloud; opening one fetches it. All file reading happens off the main thread so a slow download cannot freeze the window. Reading off the main thread is built; showing a file as in the cloud is not, and has no milestone yet.
 
 ### 3.7 Markdown
 
 - CommonMark with the GitHub extensions: tables, task lists, strikethrough, autolinks, footnotes.
 - **Read view** renders headings, lists, block quotes, tables, links, images and fenced code blocks with syntax highlighting. Links open in the browser.
-- **Task checkboxes** are clickable in the read view. A click rewrites `[ ]` to `[x]` in the source. In the editor, `⌘L` toggles the task on the current line.
+- **Task checkboxes** are clickable in the read view. A click rewrites `[ ]` to `[x]` in the source. In the editor, `⌘L` toggles the task on the current line; that key is not built and has no milestone yet (the note on milestone 3 in section 6).
 - **Wiki links.** `[[Note title]]` and `[[Note title|shown text]]`. Typing `[[` offers matching notes. The target is found by filename anywhere in the folder, which matches how Obsidian resolves them. Following a link to a note that does not exist creates it.
 - **Images.** Pasting or dropping an image saves it into `assets/` and inserts a standard `![](../assets/…png)` link, so other markdown tools show it too. Moving a note to another folder fixes its image links. An image can also be added by URL: the user asked for this on 19 December 2026 ("Don't forget we also need to support adding images (via pasting and also drag and drop + URL)"). Adding by URL downloads the image once, when it is added, saves it in `assets/` like a pasted one and inserts the same kind of link to that file (decision 26, the user's choice on 19 December 2026). The download is the only time the app goes to the network for an image, it happens because the user asked for that image, and it runs off the main thread; a download that fails leaves the note as it was and says so in a callout. All three ways belong to milestone 6. The read view shows only images that are files inside the notes folder. An image whose address is on the web, for instance in a note written by another tool, is not fetched and shows its alternative text; that is as built in milestone 3 and follows from the choice as it was put, which was that nothing is fetched when a note is read. It was not asked as a question of its own.
 - **Diagrams.** A fenced code block marked `mermaid` is drawn as a diagram in the read view, in the note's theme colours, in place of the code. In the editor it stays as source. A diagram that does not parse shows its source with the error beneath it. Clicking a diagram opens it larger. Rendering happens on this Mac with no browser and no network access (section 5.6).
@@ -277,11 +277,11 @@ Sync clients and other editors will modify the folder while the app is open.
 | `⌘K` | Jump to note or command |
 | `⌘⇧F` | Search all notes |
 | `⌘F` | Find in note |
-| `⌘L` | Toggle task on current line |
-| `⌘B` / `⌘I` | Bold / italic |
+| `⌘L` | Toggle task on current line (not built yet) |
+| `⌘B` / `⌘I` | Bold / italic (not built yet) |
 | `⌘⌥←` / `⌘⌥→` | Previous / next day |
-| `⌘\` | Show or hide sidebar |
-| `⌘⇧\` | Focus mode |
+| `⌘\` | Show or hide sidebar (not built yet) |
+| `⌘⇧\` | Focus mode (not built yet) |
 | `⌘,` | Settings |
 | Global, configurable | Open capture panel |
 | Global, configurable | Bring up today's note |
@@ -340,7 +340,7 @@ sequenceDiagram
 | `get_daily_note` | Read | A day's note by date, or a range of days. |
 | `get_backlinks` | Read | Notes that link to a given note, and the notes it links to. |
 | `list_tasks` | Read | Open or done checkbox items, across the folder or within a note. |
-| `append_to_daily` | Add | Adds a timestamped entry to today's note, in the same form as quick capture. |
+| `append_to_daily` | Add | Adds a timestamped entry to today's note, in the form of a quick capture entry with the assistant's name after the time ("Entries are signed", below). |
 | `create_note` | Add | A new note with a title and text, in a named folder or the assistant's own folder. |
 | `append_to_note` | Add | Adds text to the end of a note or of one heading's section. |
 | `replace_text` | Full | Replaces one exact passage with another. The passage must occur exactly once, and the note must not have changed since the assistant read it. Can be asked for a preview of the change without making it. |
@@ -442,6 +442,7 @@ Four panes are built. A pane is added when the thing it controls exists, so the 
 | Editor, the rest of it | Font, size and line width (section 4.1); later, the inline editing style | Milestone 8; the inline style in milestone 9 |
 | AI access | The switch, the access level, private folders, Connect, and the activity list (section 3.10) | Milestone 7 |
 | Whatever is left | Launch at login, the daily folder's name, reopening the last note at launch (both section 3.2), the update check, and anything else that turns out to need a setting | Milestone 8 |
+| Not yet given a pane | Exporting in the current theme and not in Paper Light (the design document, section 11), which belongs with export in milestone 6; the name of the `AI/` folder (section 3.10), which belongs with AI access in milestone 7 | With those milestones |
 
 **The settings file** is `settings.json` in `~/Library/Application Support/Russ.MD/`: one flat JSON object, written atomically, read and written only through `core`. Keys a version does not know are ignored and missing keys take their defaults, so the file survives upgrades in both directions, and the MCP server can read the notes folder from it without any of the app's code (section 5.7).
 
@@ -474,7 +475,7 @@ A shortcut is written as its modifiers and its key joined with `+`; an empty str
 - A frosted window with one solid surface, the note. Glass is for navigation; paper is for content.
 - Restrained accent. Selection, hover and the active row are a neutral tint of the text colour. The accent appears only on the caret, links, ticked checkboxes, today in the week strip and the selected sidebar icon. Dates, counts and other icons are neutral.
 - Serif titles and headings (New York, the system serif) over a sans-serif body.
-- A proportional font for prose (the system font by default) and a monospaced font for code. Font, size and line width are settings.
+- A proportional font for prose (the system font by default) and a monospaced font for code. Font, size and line width are to be settings, in milestone 8 (section 3.12); until then they are the design's values.
 - Generous line height and paragraph spacing; a reading column capped at 640 points.
 - Short, subtle animations only where they explain a change: panels collapsing, the capture panel appearing. Nothing decorative.
 - No toolbar of formatting buttons. Formatting is by typing markdown or by shortcut.
@@ -492,9 +493,9 @@ Performance targets, on this Mac, with 5,000 notes in the folder:
 - Settings has a theme picker that shows each theme as a small drawing in its own colours; choosing one changes the open windows at once, which is the preview. "Follow the system" pairs one light theme with one dark theme and switches between them with macOS (section 3.12).
 - Settings also has an accent picker for the Paper themes, shown as a row of swatches: ink blue (default), petrol, forest, ochre, plum, graphite (no colour) and red. Each accent has a light and a dark value so it keeps its contrast in both. The IDE themes use their own accent.
 - A theme is a small file: background, panel, text, muted text and accent colours, plus the syntax colours for code blocks and markdown marks. Every other colour in the interface (hairlines, selection, hover, the capture panel) is derived from those, so a theme cannot leave part of the window unstyled. The mockup works this way already, with nine colours per theme.
-- Themes are JSON files. Dropping one into the app's themes folder adds it to the picker, so a favourite theme that is not bundled can be ported in a few minutes.
-- The theme applies to the whole window, the capture panel and exported HTML and PDF.
-- GPUI Kit has a JSON theme system that can watch a folder. Milestone 0 found that the published crates bundle only a default light and a default dark theme, so every theme in the list above is ours to write, from the values in section 5.6 of the design document. Its format can carry the nine colours (a `colors` map and a `highlight.syntax` map), so the choice in milestone 1 was between writing GPUI Kit theme files and keeping a nine-colour set of our own that fills in GPUI Kit's theme. Milestone 1 took the second, which is how the design derives everything from nine colours: `core` holds the nine colours and the arithmetic for the derived set, with no GPUI in it, and the app copies the result into GPUI Kit's theme so that the Kit components it uses (the editor, scrollbars) match. Paper Light and Paper Dark are built in. Reading themes from JSON files comes with the theme picker in milestone 8.
+- Themes are to be JSON files: dropping one into the app's themes folder adds it to the picker, so a favourite theme that is not bundled can be ported in a few minutes. That is milestone 8's; until then the two Paper themes are built in.
+- The theme applies to the whole window, the capture panel and the menu bar's quick entry box. Exported HTML and PDF use Paper Light whatever theme is in use, with a setting to export in the current theme (the design document, section 11). This line said until 19 December 2026 that the theme applied to exports as well; the design document is the more specific of the two and is followed.
+- GPUI Kit has a JSON theme system that can watch a folder. Milestone 0 found that the published crates bundle only a default light and a default dark theme, so every theme in the list above is ours to write, from the values in section 5.6 of the design document. Its format can carry the nine colours (a `colors` map and a `highlight.syntax` map), so the choice in milestone 1 was between writing GPUI Kit theme files and keeping a nine-colour set of our own that fills in GPUI Kit's theme. Milestone 1 took the second, which is how the design derives everything from nine colours: `core` holds the nine colours and the arithmetic for the derived set, with no GPUI in it, and the app copies the result into GPUI Kit's theme so that the Kit components it uses (the editor, scrollbars) match. Paper Light and Paper Dark are built in. Reading themes from JSON files comes in milestone 8, with the rest of the bundled set; the picker itself was built in milestone 1.
 
 ### 4.2 The design
 
@@ -534,7 +535,7 @@ Versions were checked on crates.io on 19 December 2026. Section 11 lists the sou
 | Full-text search | In-memory, over a cache of note text | Notes are small; a scan of a few thousand should take milliseconds. Quiet.md (section 5.5) searches this way. `tantivy` 0.27 is the upgrade if it stops being enough. |
 | Diagrams | `merman` 0.13.0 | MIT or Apache-2.0. A Mermaid parser, layout engine and renderer in Rust that needs no browser or JavaScript. It follows Mermaid 13 and covers 35 diagram families. Zed moved its markdown preview to it in May 2026. It can return an SVG, a list of drawing commands for a native canvas, or a PNG. The ELK layout features bring in EPL-2.0 code and stay off. With default features alone it refuses some ordinary Mermaid syntax, so its optional `parity-svg` feature, which adds no crates, is turned on (decision 20). Three of its dependencies are MPL-2.0 (decision 19). Added to `core` in milestone 3; `cargo tree` shows no ELK crate, and every crate it brought is MIT, Apache-2.0 or both, apart from those three. See section 5.6. |
 | Fonts | The system families by their private names | GPUI does not resolve "New York". The system serif is `.AppleSystemUIFontSerif` and the system sans-serif is `.SystemUIFont`. Found in milestone 0. The system monospace is `.AppleSystemUIFontMonospaced`, used for code in the read view from milestone 3. Diagram labels are the exception: they are set by `resvg`, which finds fonts by family name and does not know the private names, so they are in Helvetica Neue, the body font's fallback in the design. |
-| MCP server | `rmcp` 3.16.0, the official Rust MCP SDK | Apache-2.0. Implements the current MCP specification (2026-07-28) and stays compatible with clients on 2025-11-25. It runs on Tokio, which is one reason the server is its own program and not part of the app. See section 5.7. |
+| MCP server | `rmcp` 3.16.0, the official Rust MCP SDK | Apache-2.0. Implements the current MCP specification (2026-07-28) and stays compatible with clients on 2025-11-25. It runs on Tokio, which is one reason the server is its own program and not part of the app. See section 5.7. Not a dependency yet: `crates/mcp` is a placeholder until milestone 7. |
 | PDF export | Render the exported HTML in an off-screen `WKWebView` and ask it for a PDF | Uses what macOS already ships. |
 | Packaging | A hand-built `.app` bundle and `Info.plist`, following GPUI Kit's packaging guide | Signing and notarising use the standard `codesign`, `notarytool` and `stapler` steps if needed (section 10). |
 
@@ -606,15 +607,16 @@ russ-md/
 │   │   ├── diagram        Mermaid rendering in the theme's colours, and its cache (built)
 │   │   ├── index          titles, text cache, link graph, search
 │   │   ├── export         HTML, PDF
+│   │   ├── error          the error type, which carries the path that failed (built)
 │   │   └── settings       load, save, defaults, which theme is in use (built)
 │   ├── mcp/               the `russmd-mcp` program: `core` plus `rmcp`, no GPUI
 │   │   ├── server         start-up, settings, access levels
 │   │   ├── tools          one module per tool
 │   │   └── activity       the log of changes made by assistants
 │   └── app/               GPUI
-│       ├── main           start-up, menus, key bindings (built)
+│       ├── main           start-up and the menu bar's menus (built)
 │       ├── main_window    the one main window: showing it, bringing it back, closing it (built)
-│       ├── actions        every named action, and the handlers of those that change the app as a whole (built)
+│       ├── actions        every named action and its key binding, and the handlers of those that change the app as a whole (built)
 │       ├── session        the settings in use and the options for one run; saves each change (built)
 │       ├── shell          first run or the workspace (built)
 │       ├── first_run      the folder choice (built)
@@ -629,12 +631,17 @@ russ-md/
 │       ├── menus          native context menus (built)
 │       ├── spelling       the macOS spell checker behind GPUI Kit's trait (built)
 │       ├── reader         the read view's type scale and its own blocks: diagrams, second-level headings (built)
-│       ├── capture        the floating capture panel (built)
+│       ├── capture        the floating capture panel, and the menu bar's quick entry box, which is the same view in a second form (built)
+│       ├── status_item    the menu bar icon and its menu, made with AppKit's `NSStatusItem` (built)
+│       ├── system         what macOS says about Reduce Transparency and Reduce Motion (built)
+│       ├── assets         the app's own icons, compiled in (built)
 │       ├── hotkeys        the system-wide shortcuts: registering them, and saying when one is taken (built)
 │       ├── palette        jump-to and full-text search
 │       ├── settings_window  the Settings window: Appearance, Editor, Shortcuts and Notes folder (built)
 │       └── theme          the theme as GPUI colours (built)
-├── assets/                icon, fonts, bundled themes
+├── assets/                the mark and the app icon artwork, in `brand/`; bundled themes later. No fonts: the app uses the system's
+├── scripts/               `sample-notes.sh`, which writes a sample notes folder under `target/`
+├── spikes/                milestone 0's throwaway experiments, in a workspace of their own
 └── docs/development/
 ```
 
@@ -646,7 +653,7 @@ russ-md/
 
 - `core` has unit tests against temporary folders: filename sanitising and clashes, heading-to-filename renames, wiki link resolution and rewriting, daily entry appends, conflict detection, the checkbox toggle, front matter being left untouched.
 - The MCP server is tested through the protocol: tests start `russmd-mcp` against a temporary folder and call each tool as a client would, including the refusals (a path outside the folder, a private folder, a write above the access level, a replacement whose passage occurs twice).
-- Views are tested with GPUI's test context where it is practical (opening a note, toggling modes, the capture flow).
+- Views were to be tested with GPUI's test context where practical. None is so far: the app's own tests cover its logic, and the views are checked by running a `driver` build and reading its screenshots (the next point).
 - GPUI Kit's `driver` feature lets a debug build be clicked, typed into and screenshotted from the command line without taking over the screen. `crates/app` has an optional `driver` feature for this. Its screenshots are rendered off screen and do not show the window blur. It cannot open a native menu, so a driver build does not show context menus: it prints the entries of the menu that would have opened to standard error and binds `⌃⌥⇧1` to `⌃⌥⇧9`, then `⌃⌥⇧A` to `⌃⌥⇧I`, to pick one, and `⌃⌥⇧0` to show one callout of each status. That code is compiled only with the `driver` feature.
 - `scripts/sample-notes.sh` writes a sample notes folder under `target/`. The app takes `--notes`, `--data-dir`, `--theme`, `--glass` and `--settings` (open the Settings window at launch) for a single run. Two more arrived in milestone 4. `--now 2026-12-19T23:59:40` starts the app's clock at that moment and lets it run on from there, which is how midnight is tried without waiting for it. `--no-hotkeys` leaves the system-wide shortcuts unregistered for that run, so a test build does not take them from the installed app or from another copy. A driver cannot press a system-wide key, so a driver build also binds `⌃⌥Space` and `⌃⌥T` inside the app to the same two actions, and `⌃⌥⇧W` to closing the main window and opening the capture panel two seconds later. A development build keeps its settings in a folder of its own and refuses the installed app's (section 3.12), so it never touches real notes or the real settings file. The first-run choice is tried with `HOME` pointed at a folder under `target/`. Nor can a driver click in the menu bar, so three more keys stand in for the icon: `⌃⌥⇧M` presses the real icon through the object that hears its clicks, `⌃⌥⇧Q` sends the action a click ends in, and `⌃⌥⇧N` prints the icon's menu for its entries to be picked like any other printed menu's. A driver run keeps the app from becoming the active app unless `GPUI_KIT_DRIVER_FOREGROUND` is set, so it does not take the keyboard from whoever is using the Mac, though its windows are on their screen.
 - Every milestone ends with the app being launched and exercised by hand against a sample folder, with screenshots for the look-and-feel checks.
@@ -725,7 +732,7 @@ Each milestone leaves something that runs. Sizes are relative (S, M, L), not dat
 | 5 | **Search and links** | M | `⌘K` palette; full-text search; find in note; wiki links with completion, follow, create-on-follow, and rewriting on rename. |
 | 6 | **Images and export** | M | Paste and drop images into `assets/`; adding an image by URL, which downloads it into `assets/` (decision 26); links fixed when notes move; HTML export; PDF export; diagrams included in both. |
 | 7 | **AI access** | M | `russmd-mcp` built from `core` with the tools in section 3.10 and the three access levels; private folders; the `AI/` folder and instructions note; the AI access pane with Connect for Claude Desktop and Claude Code and a snippet for other clients; the activity list; protocol tests passing; checked by hand from Claude Desktop and Claude Code against a sample folder. |
-| 8 | **Polish and release** | L | Typography pass against section 4 and the design document; the full bundled theme set, which the theme picker lists as it is added; the Settings panes still to come that no earlier milestone has built (section 3.12); menus; app icon; launch at login; a signed, notarised `Russ.MD.app` in a disk image, with `russmd-mcp` signed inside it; the LanguageTool check from milestone 2 repeated by the user with that signed app, in the editor and the capture panel, and its result recorded; an update check; the MIT licence and a README in the repository. |
+| 8 | **Polish and release** | L | Typography pass against section 4 and the design document; the full bundled theme set, which the theme picker lists as it is added; the Settings panes still to come that no earlier milestone has built (section 3.12); menus; app icon; launch at login; a signed, notarised `Russ.MD.app` in a disk image, with `russmd-mcp` signed inside it; the LanguageTool check from milestone 2 repeated by the user with that signed app, in the editor and the capture panel, and its result recorded; an update check. Also handed to this milestone by other sections: removing stray temporary files of the app's at start-up (section 7), the motion of the edit and read switch and of a tick (the design document, section 9), measuring what compiling shaders at launch costs (section 7), and finding the "Duplicate a11y node id" stop with VoiceOver running (the note on milestone 4). The MIT licence and the README, once listed here, are already in the repository. |
 | 9 | **Inline editor option** | L | The experimental inline style from section 5.2, selectable in Settings. Starts with a proof of one paragraph on GPUI Kit's `editor_host`. |
 
 **Milestone 1 as built.** Checked by launching the app against a sample folder under `target/` in Paper Light and Paper Dark, beside the mockup.
@@ -983,19 +990,21 @@ The app is usable for daily notes at the end of milestone 4, usable by AI client
 | Xcode | This Mac has only the Command Line Tools and no `metal` compiler. By default GPUI compiles its Metal shaders at build time, which needs full Xcode. | GPUI Kit turns on GPUI's `runtime_shaders` feature, which compiles them at start-up instead, and its install guide asks only for the Command Line Tools. So development can start without Xcode. Milestone 8 measures what runtime compilation costs at launch; if it threatens the half-second target, install Xcode and build releases with precompiled shaders. |
 | GPUI is pre-1.0, GPUI Kit is days old | GPUI's APIs change between minor releases, and GPUI Kit 1.0 was published five days before this plan. | Pin exact versions; upgrade deliberately, one milestone boundary at a time, using GPUI's migration guide. |
 | Cloud folders | Files that are not downloaded yet, sync conflicts, and macOS permission prompts for iCloud Drive and Documents. | Background file access, the conflict rule in section 3.6, clear usage descriptions in the app bundle, and testing against a real iCloud Drive folder. Milestone 1 tested the detection against temporary folders only, because a development build is never pointed at real notes; a sample folder in a real iCloud Drive is still to be tried, when asked for. |
-| Hotkeys and the floating panel | GPUI has no global hotkey support, and the `global-hotkey` crate has to be created on the main thread and fed into GPUI's event loop; nobody has published an example with GPUI 0.3. Showing a panel over a full-screen app and taking keyboard focus without pulling the main window forward depends on window-level details GPUI may not expose. | Spiked in milestone 0. The shortcuts register, and GPUI's pop-up window kind is already a non-activating panel that joins all Spaces; opening it left the main window where it was. Not yet seen by a person: a physical key press, typing into the panel from another app, and the panel over a full-screen app. Milestone 4 built both on the same two pieces, and could go no further than the spike on these three: macOS accepts the registrations and refuses them to a second copy, the panel is at pop-up level on the main display, and no person has yet pressed a key (the steps are in the milestone 4 note in section 6). Fallback, if one of them fails: a small native shim through `objc2`. |
-| Diagram rendering | `merman` is pre-1.0 and its 0.13.0 release is dated the day this plan was written. It is a reimplementation, so some diagrams will differ from what `mermaid.js` draws, and its theming may not stretch to nine arbitrary colours. | Spiked in milestone 0. The six common types draw in colours taken from the nine theme colours. Its default output is a subset of Mermaid; the `parity-svg` feature covers the rest and is on (section 5.6, decision 20). Pin the version. `mermaid.js` in a hidden web view remains the fallback. |
+| Hotkeys and the floating panel | GPUI has no global hotkey support, and the `global-hotkey` crate has to be created on the main thread and fed into GPUI's event loop; nobody has published an example with GPUI 0.3. Showing a panel over a full-screen app and taking keyboard focus without pulling the main window forward depends on window-level details GPUI may not expose. | Spiked in milestone 0. The shortcuts register, and GPUI's pop-up window kind is already a non-activating panel that joins all Spaces; opening it left the main window where it was. Not yet seen by a person: a physical key press, typing into the panel from another app, and the panel over a full-screen app. Milestone 4 built both on the same two pieces, and could go no further than the spike on these three: macOS accepts the registrations and refuses them to a second copy, the panel is at pop-up level on the main display, and no person has yet pressed a key (the steps are in the milestone 4 note in section 6). The menu bar icon is in the same position: it is made and drawn, and a real click on it has not been tried. Fallback, if one of them fails: a small native shim through `objc2`. |
+| Diagram rendering | `merman` is pre-1.0 and its 0.13.0 release is dated the day this plan was written. It is a reimplementation, so some diagrams will differ from what `mermaid.js` draws, and its theming may not stretch to nine arbitrary colours. | Spiked in milestone 0. The six common types draw in colours taken from the nine theme colours. Its default output is a subset of Mermaid; the `parity-svg` feature covers the rest and is on (section 5.6, decision 20). Pin the version. `mermaid.js` in a hidden web view remains the fallback. Built in milestone 3, with a test in `core` that draws every sample diagram in both Paper themes and fails on any colour that is not the theme's. |
 | An assistant changing notes | An assistant with write access can be steered by text it reads, including text in a note that was pasted from elsewhere. A notes folder used as a memory is exactly where such text collects. | Off by default. The default level can only add. Nothing can be deleted. Private folders. Every change listed. The Settings pane recommends keeping the folder in a sync service with version history, or in git. |
 | Notes leaving the Mac | Whatever an assistant reads is sent to its provider. People will turn this on without thinking about what is in the folder. | Say so plainly at the point of turning it on, and make private folders part of that same step. |
 | MCP is still moving | The specification was revised in July 2026, changing how a connection starts and deprecating several features, and `rmcp` is on its third major version. Clients are at different points in adopting it, and their configuration formats differ and change. | Pin `rmcp`. Keep to tools and instructions, the oldest and most widely supported parts of the protocol. Re-check client setup when the milestone starts. |
 | PDF export | Relies on bridging to WebKit from Rust. | Fallback: export HTML and open it in the browser to print. |
-| Accessibility | This row first said GPUI's VoiceOver support was limited, before the code was read. GPUI 0.3.0 builds an AccessKit tree with a macOS adapter, and GPUI Kit's inputs expose their text, caret and selection (section 5.8). What is not known is how the app reads in VoiceOver: nobody has tried it, and our own rows, buttons and the week strip carry no labels yet. | Give every control a role and a label as it is built. Try the app with VoiceOver, now that there is something to edit, and record what does not work. Milestone 2 gave the controls it made live a role and a label and did not run VoiceOver, which needs a person listening; the rows and the week strip are still unlabelled. |
+| Accessibility | This row first said GPUI's VoiceOver support was limited, before the code was read. GPUI 0.3.0 builds an AccessKit tree with a macOS adapter, and GPUI Kit's inputs expose their text, caret and selection (section 5.8). What is not known is how the app reads in VoiceOver: nobody has tried it, and the rows of the sidebar and the note list carry no labels yet (the buttons, the switch, the callouts and, since milestone 4, the week strip's days and arrows do). | Give every control a role and a label as it is built. Try the app with VoiceOver, now that there is something to edit, and record what does not work. Milestone 2 gave the controls it made live a role and a label and did not run VoiceOver, which needs a person listening; the rows and the week strip are still unlabelled. |
 
 ## 8. Before work starts
 
+Written before the build began and kept as a record. Milestones 0 to 4 have been built since.
+
 - Nothing needs installing. GPUI Kit asks for macOS 15 or later, the Command Line Tools and Rust 1.100 or later; this Mac has macOS 27.3, the Command Line Tools and Rust 1.100. Milestone 0 built and ran the workspace this way.
 - Full Xcode is optional for now (see the Xcode row in section 7).
-- Worth doing first: install Quiet.md and use it for a day (section 5.5). It will sharpen what Russ.MD should do differently, and it may change some answers in section 2.
+- Suggested before the build began, and still worth doing: install Quiet.md and use it for a day (section 5.5). It will sharpen what Russ.MD should do differently. The decisions in section 2 are locked now, so anything it prompts is a change for the user to ask for.
 
 ## 9. Open questions
 

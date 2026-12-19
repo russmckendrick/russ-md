@@ -36,6 +36,7 @@ cargo clippy --all-targets
 
 ```
 russ-md/
+├── assets/      the mark and the app icon artwork (brand/)
 ├── crates/
 │   ├── core/    everything that is not UI; no GPUI dependency
 │   ├── app/     the GPUI window (binary: russmd)

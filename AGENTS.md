@@ -1,6 +1,6 @@
 # Russ.MD — notes for agents
 
-Russ.MD is a native macOS markdown notes app written in Rust on [GPUI](https://gpui.rs/) with the [GPUI Kit](https://gpui-kit.com) component library. Notes are plain `.md` files in a folder the user chooses. It has a daily note, a global-hotkey capture panel, a rendered read view, and a bundled MCP server so AI clients can use the notes folder.
+Russ.MD is a native macOS markdown notes app written in Rust on [GPUI](https://gpui.rs/) with the [GPUI Kit](https://gpui-kit.com) component library. Notes are plain `.md` files in a folder the user chooses. It has a daily note, a global-hotkey capture panel, a menu bar icon with a quick entry box and a rendered read view. A bundled MCP server, so AI clients can use the notes folder, is planned for milestone 7; `crates/mcp` is a placeholder until then.
 
 ## Read these first
 
@@ -31,14 +31,14 @@ The decisions in section 2 of the plan and the design are locked. Do not reopen 
 - **The accent appears only in the places listed in section 5.5 of the design document.**
 - **Disk access and indexing run off the main thread.**
 - **Every user action is a named GPUI action,** so menus, key bindings and the palette share one code path.
-- **Permissive licences only.** The project is MIT. Do not add GPL, AGPL or EPL dependencies. Zed's own `editor` and `markdown` crates are GPL and must not be used or copied from. `merman` is used with its default features; its ELK layout features are EPL and stay off. `basic-memory` is AGPL: read it for ideas, copy nothing.
+- **Permissive licences only.** The project is MIT. Do not add GPL, AGPL or EPL dependencies. Zed's own `editor` and `markdown` crates are GPL and must not be used or copied from. `merman` is used with its default features and `parity-svg` (decision 20 in the plan); its ELK layout features are EPL and stay off. `basic-memory` is AGPL: read it for ideas, copy nothing.
 
 ## Working with GPUI and GPUI Kit
 
 - Both are new: `gpui` 0.3.0 is pre-1.0 and `gpui-kit` reached 1.0 on 14 December 2026. Do not write their APIs from memory. Read the docs, the crate source in `~/.cargo/registry`, or the examples in the repositories before using a component.
 - Versions are pinned exactly. Do not upgrade a dependency as a side effect of other work.
 - This Mac has the Command Line Tools, not full Xcode. GPUI Kit enables `runtime_shaders`, so the build does not need the `metal` compiler. Do not add a step that needs Xcode without saying so.
-- Reference apps to read for how a problem was solved: Quiet.md (MIT), Velotype (Apache-2.0), MarkForge (MIT). Attribute anything borrowed.
+- Reference apps to read for how a problem was solved: Quiet.md (MIT), Velotype (Apache-2.0), MarkForge (MIT according to its README; the repository has no licence file). Attribute anything borrowed.
 
 ## Checking work
 
