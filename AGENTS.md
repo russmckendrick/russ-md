@@ -1,6 +1,6 @@
 # Russ.MD — notes for agents
 
-Russ.MD is a native macOS markdown notes app written in Rust on [GPUI](https://gpui.rs/) with the [GPUI Kit](https://gpui-kit.com) component library. Notes are plain `.md` files in a folder the user chooses. It has a daily note, a global-hotkey capture panel, a menu bar icon with a quick entry box and a rendered read view. A bundled MCP server, so AI clients can use the notes folder, is planned for milestone 7; `crates/mcp` is a placeholder until then.
+Russ.MD is a native macOS markdown notes app written in Rust on [GPUI](https://gpui.rs/) with the [GPUI Kit](https://gpui-kit.com) component library. Notes are plain `.md` files in a folder the user chooses. It has a daily note, a global-hotkey capture panel, a menu bar icon with a quick entry box and a rendered read view. A second program, `russmd-mcp` in `crates/mcp`, is an MCP server that lets AI clients use the notes folder, within the limits the user sets in Settings → AI access; it was built in milestone 7.
 
 ## Read these first
 
