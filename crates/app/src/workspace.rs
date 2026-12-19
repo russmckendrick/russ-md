@@ -1062,8 +1062,10 @@ impl Workspace {
                 .px(px(48.))
                 .child(
                     div().w_full().max_w(px(NOTE_MEASURE)).h_full().child(
+                        // Never made read-only: GPUI Kit clears an editor's undo history
+                        // when it is, and a tick made in the read view is an edit that
+                        // `⌘Z` should take back. See the cover below.
                         Editor::new(&self.editor)
-                            .readonly(self.mode == Mode::Read)
                             .context_menu({
                                 let weak = weak.clone();
                                 move |menu, _, cx| {
@@ -1081,6 +1083,10 @@ impl Workspace {
                             .h_full(),
                     ),
                 )
+                // In read mode the editor is on show only for the moment the rendered
+                // note takes to make. The keyboard has already left it; this keeps the
+                // pointer off it too.
+                .children((self.mode == Mode::Read).then(|| div().absolute().inset_0().occlude()))
                 .into_any_element(),
             state => div()
                 .flex_1()
