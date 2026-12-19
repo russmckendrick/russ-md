@@ -550,6 +550,124 @@ mod tests {
     use super::*;
     use std::fs;
 
+    /// Not a check: prints how long the index, the search and the ranking take over a
+    /// real folder, for the numbers the plan records. Make the folder with
+    /// `scripts/many-notes.sh`, then:
+    ///
+    /// `RUSSMD_TIMING_NOTES=target/many-notes cargo test --release -p russmd-core -- --ignored timings --nocapture`
+    #[test]
+    #[ignore = "prints timings for the folder named by RUSSMD_TIMING_NOTES"]
+    fn timings() {
+        use std::time::Instant;
+
+        let Some(root) = std::env::var_os("RUSSMD_TIMING_NOTES") else {
+            eprintln!("set RUSSMD_TIMING_NOTES to a notes folder");
+            return;
+        };
+        // Relative to where the command was run, which is the workspace's folder.
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(root);
+        let ms = |since: Instant| since.elapsed().as_secs_f64() * 1000.0;
+        // The best of several runs, after the first has warmed the caches.
+        fn best<T>(runs: usize, mut job: impl FnMut() -> T) -> (f64, T) {
+            let mut least = f64::MAX;
+            let mut last = job();
+            for _ in 0..runs {
+                let since = Instant::now();
+                last = job();
+                least = least.min(since.elapsed().as_secs_f64() * 1000.0);
+            }
+            (least, last)
+        }
+
+        let since = Instant::now();
+        let library = match crate::library::scan(&root) {
+            Ok(library) => library,
+            Err(error) => {
+                eprintln!("{error}");
+                return;
+            }
+        };
+        eprintln!(
+            "{:9.2} ms  read the folder: {} notes",
+            ms(since),
+            library.notes.len()
+        );
+
+        let since = Instant::now();
+        let index = Index::build(&library);
+        let bytes: usize = index.entries.iter().map(|entry| entry.text.len()).sum();
+        eprintln!(
+            "{:9.2} ms  build the index: {} notes, {:.1} MB of text",
+            ms(since),
+            index.len(),
+            bytes as f64 / 1_048_576.0
+        );
+        let (took, _) = best(5, || index.updated(&library));
+        eprintln!("{took:9.2} ms  bring the index up to date when nothing has changed");
+
+        for typed in [
+            "budget",
+            "kickoff workstream",
+            "paragraph 300 fluke",
+            "zzzz",
+            "e",
+        ] {
+            let (took, results) = best(5, || index.search(typed, Limits::default()));
+            eprintln!(
+                "{took:9.2} ms  search for {typed:?}: {} notes, {} shown",
+                results.notes,
+                results.found.len()
+            );
+        }
+
+        for typed in ["bud", "kickoff 12", "lgnt", "zzzz"] {
+            let (took, ranked) = best(20, || {
+                crate::rank::rank(
+                    typed,
+                    library.notes.iter().map(|note| (note, note.title.as_str())),
+                    8,
+                )
+            });
+            eprintln!(
+                "{took:9.2} ms  rank the titles against {typed:?}: best {:?}",
+                ranked.first().map(|(note, _)| note.title.as_str())
+            );
+        }
+
+        // A rename of a note that others link to, as the app does it but for the writing:
+        // every note that may hold a link is read from the disk and its links worked out.
+        let names = Names::of(&library);
+        let linked = index.entries.iter().find_map(|entry| {
+            let link = crate::links::find(&entry.text).into_iter().next()?;
+            names
+                .resolve(&entry.rel, &entry.text[link.target])
+                .map(Path::to_path_buf)
+        });
+        if let Some(from) = linked {
+            let to = from.with_file_name("Renamed for timing.md");
+            let (took, (read, changed)) = best(3, || {
+                let renames = Renames::one(names.clone(), &from, &to);
+                let linking = index.linking(&renames);
+                let changed = linking
+                    .iter()
+                    .filter(|rel| {
+                        crate::library::read_note(&root.join(rel))
+                            .ok()
+                            .is_some_and(|text| {
+                                crate::links::rewrite(&text, rel, &renames).is_some()
+                            })
+                    })
+                    .count();
+                (linking.len(), changed)
+            });
+            eprintln!(
+                "{took:9.2} ms  work out a rename's links: {read} notes read from the disk, {changed} to change"
+            );
+        }
+    }
+
     fn sample() -> Index {
         Index::of_texts([
             (
