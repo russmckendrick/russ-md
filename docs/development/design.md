@@ -181,6 +181,8 @@ This list is complete. Adding to it is a design change, not a detail.
 
 Everything else is neutral: selection, hover, focus rings on rows, dates, counts, folder icons, headings, the new-note button.
 
+The list is about the window. The app icon is outside it, and is the one place the accent is a fill (section 14.3).
+
 ### 5.6 Bundled themes
 
 Each is expressed in the same nine tokens.
@@ -447,3 +449,54 @@ HTML and PDF exports use the sheet alone: the theme's `bg`, `fg`, accent and syn
 - Spell checking was added on 19 December 2026 (the plan, decision 22). The misspelling mark is the one red in the window that is not the accent: it is the red accent's value, fixed in the derived set so that it reads as a spelling mark whatever accent is chosen, and so that no view holds a colour of its own. macOS draws a dotted line under a misspelled word; GPUI draws solid or wavy lines only, so the mark is wavy.
 - The Settings window was specified on 19 December 2026 (section 7.10), when its first two panes were built in milestone 1. Until then it was one row in section 7.9. The light and dark choices under "Follow the system" were first stacked, which pushed the swatch row below the fold of a 520-point window, so they were put side by side.
 - The glass was 64% of the panel colour until 19 December 2026. Tried on screen at 80%, the choice was 70% as the default, with the value made a setting from 50% to 100% (the plan, decision 25). The mockup was changed to 70% to match. The Settings window grew from 520 to 620 points tall to hold the Window group without scrolling.
+- The mark and the app icon were chosen on 19 December 2026 (section 14). Four directions were drawn first: Sheet, the window as a pane of glass with the sheet on it; Full stop, a serif R and the stop from the name; Today, the week strip; and Extension, `.md` on an ink blue tile. The choice was Sheet, and a second round brought two things across from Extension: its blue tile and its letters. The drafts are kept in `assets/brand/concepts/`, with their sheets in `mockups/logo-concepts.html` and `mockups/logo-concepts-round-2.html`.
+
+## 14. Mark and app icon
+
+Added on 19 December 2026, after the sections above were numbered, which is why it follows the history. The finished artwork is in `assets/brand/` and is shown in [`mockups/brand.html`](mockups/brand.html).
+
+### 14.1 The idea
+
+The mark is the window reduced to two shapes: a pane of glass, drawn as an outline, and the one solid thing on it, the sheet. The icon is the same picture with more in it: rows of the sidebar on the glass, the week strip across the top of the sheet with today filled in, and `.md` on the sheet, for the files, the end of the name and the domain.
+
+### 14.2 The mark
+
+- One colour, always `fg`: `#26221e` on a light ground and `#ebe5dd` on a dark one. It is never drawn in the accent, in a tint or with an effect.
+- The smallest size is 16 points. Keep clear space of one eighth of its width on every side.
+- The sheet stays on the right. The mark is not redrawn, stretched, rotated or mirrored.
+- There is no wordmark artwork. Where the name sits beside the mark it is set as text, "Russ.MD", in the title serif.
+
+### 14.3 The app icon
+
+| Part | Default | Dark |
+|------|---------|------|
+| Tile | Ink blue, `#486db2` at the top to `#2f5aa8` | `#294882` at the top to `#253e6c` |
+| Sidebar rows | Light `bg` at 34%; the current row at 80% on a pill at 20% | Dark `fg` at the same strengths |
+| Sheet | Light `bg` | Dark `bg` |
+| Days in the week strip | `muted` | `muted` |
+| Today, and the stop before `md` | `accent` | `accent` |
+| Letters | `fg` | `fg` |
+
+- The tile is the accent used as a fill. This is the only place that happens; in the window the accent stays a mark (principle 2 and section 5.5).
+- The icon is always ink blue. It does not follow the accent setting.
+- Three colours on the tile are not theme tokens, and each is a mix of two that are. The top of the default tile is the light ink blue with 12% of light `bg` mixed in. The dark tile is the light ink blue mixed into dark `panel`, 75% at the top and 60% at the bottom, so the icon keeps its blue on a dark Dock.
+- The letters were drawn for the icon as plain shapes. No font was outlined.
+- macOS has four more appearances, clear and tinted, each light and dark, and makes them itself from a mono version of the icon. In the mono version the sheet is white and everything else is a tone of grey.
+
+### 14.4 Files and what is left
+
+```
+assets/brand/
+├── mark.svg               ink, for light grounds
+├── mark-reversed.svg      for dark grounds
+├── icon/
+│   ├── icon-default.svg   the icon as it should look, shape cut
+│   ├── icon-dark.svg
+│   ├── icon-mono.svg      the values clear and tinted are made from
+│   ├── preview-*.svg      approximations of clear and tinted
+│   ├── layers/            nine flat layers in four groups, for Icon Composer
+│   └── README.md          the colour of every layer in every appearance
+└── concepts/              the drafts the choice was made from
+```
+
+The Icon Composer file is not made yet, and the clear and tinted appearances have not been seen as macOS renders them: Icon Composer is not on the Mac this was drawn on. That, and the icon for versions of macOS before 26, belong to packaging in milestone 8 of the plan. Apple does not publish the corner radius or margin of the icon shape; the shape in the files that show it was traced from the system icons on macOS 27.3, and the layers do not depend on it.

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="t">
+  <title id="t">Russ.MD mark, reversed</title>
+  <g fill="#ebe5dd">
+    <path id="glass" fill-rule="evenodd" d="M158 34H354C440 34 478 72 478 158V354C478 440 440 478 354 478H158C72 478 34 440 34 354V158C34 72 72 34 158 34ZM158 78H354C410 78 434 102 434 158V354C434 410 410 434 354 434H158C102 434 78 410 78 354V158C78 102 102 78 158 78Z"/>
+    <path id="sheet" d="M250 108H360A44 44 0 0 1 404 152V360A44 44 0 0 1 360 404H250A44 44 0 0 1 206 360V152A44 44 0 0 1 250 108Z"/>
+  </g>
+</svg>
