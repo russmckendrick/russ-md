@@ -97,6 +97,7 @@ The app computes the rest. A theme cannot override them.
 | Accent wash | `accent` at 12% |
 | Link underline | `accent` at 35% |
 | Capture panel | `bg` at 82% |
+| Misspelling mark | The red accent's value for the theme's appearance (section 5.4: `#c4432e` light, `#f0705a` dark), whatever accent is chosen |
 
 ```mermaid
 flowchart LR
@@ -341,6 +342,7 @@ These are not in the mockup yet. They follow the same rules and are drawn when t
 | Disabled | 40% opacity |
 | Text selection in the note | Accent at 22% |
 | Find-in-note matches | Accent wash; the current match at accent 35% |
+| Misspelled word | A wavy underline, 1 point, in the misspelling mark colour (section 5.2). The word keeps its own colour and weight. Not shown under the word still being typed, in code, in link targets or in the read view |
 | Dragging a note over a folder | The folder row takes the selection tint and a 1.5 ring in `fg` at 30% |
 | Note not yet downloaded from the cloud | A small cloud icon beside the date in `muted`; the title in secondary colour |
 
@@ -367,7 +369,7 @@ With Reduce Motion turned on in macOS, slides and scales become plain fades of 8
 - **Reduce Motion.** See section 9.
 - **Colour is never the only signal.** Done tasks are struck through as well as ticked. Today in the week strip is filled as well as coloured. Links are underlined in the read view.
 - **Keyboard.** Every action has a shortcut or is reachable from the palette. Focus is always visible.
-- **VoiceOver.** GPUI's support is limited today. Every control carries a label so that the app benefits as the framework improves. This is tracked as a risk in the plan.
+- **VoiceOver and writing tools.** GPUI builds an accessibility tree and GPUI Kit's inputs expose their text, caret and selection; the plan's section 5.8 has the details and the gaps. Every control carries a role and a label. How the app reads in VoiceOver, and whether tools such as LanguageTool can work with the editor, are tested, not assumed.
 
 ## 11. Exported documents
 
@@ -388,3 +390,4 @@ HTML and PDF exports use the sheet alone: the theme's `bg`, `fg`, accent and syn
 - The original Paper accent was red and was used for selection, dates, icons and headings. It was the loudest thing in the window. Paper Glass makes selection neutral, restricts the accent to the list in section 5.5, changes the default to ink blue, and turns the accent into a setting.
 - The selected note in the list was first drawn as a solid white card with a shadow. It competed with the sheet, so it became a translucent tint.
 - Fenced code in the edit view was first specified as monospaced at 13.5. Milestone 0 found that GPUI Kit's editor draws one font at one size, so on 19 December 2026 section 6.3 was changed to say what the first version does: the body font on the code background.
+- Spell checking was added on 19 December 2026 (the plan, decision 22). The misspelling mark is the one red in the window that is not the accent: it is the red accent's value, fixed in the derived set so that it reads as a spelling mark whatever accent is chosen, and so that no view holds a colour of its own. macOS draws a dotted line under a misspelled word; GPUI draws solid or wavy lines only, so the mark is wavy.

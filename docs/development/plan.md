@@ -50,6 +50,8 @@ Companion documents: the [design document](design.md) says how the app looks, [`
 | 19 | MPL-2.0 dependencies | Accepted where a chosen dependency brings them in (`cssparser`, `cssparser-macros` and `dtoa-short` through `merman`; `option-ext` through GPUI Kit). They are used unmodified, and their notices go in the third-party licence list at release. GPL, AGPL and EPL stay excluded. |
 | 20 | `merman` features | The `parity-svg` feature is on, with labels set to SVG text, so that ordinary Mermaid syntax the default output refuses still draws. The ELK layout features stay off (section 5.6). |
 | 21 | Code in the edit view | In the first version, fenced code in the source view is in the body font on the code background, because the stock editor draws one font. Monospaced code in the edit view arrives with the inline editor in milestone 9 (section 5.2). |
+| 22 | Spell checking | In the first version, using macOS's own spell checker, in the editor and the capture panel (section 3.11). Autocorrect and system text replacements are not in the first version. |
+| 23 | Writing tools | Working with LanguageTool for Desktop and similar tools (Grammarly is the other common one) is a goal. It depends on things outside the app, so it is checked by test in milestone 2 and is not promised (sections 3.11 and 5.8). |
 
 ## 3. How it behaves
 
@@ -288,6 +290,38 @@ sequenceDiagram
 - Results are capped in size and paged, so one call cannot pull the whole folder.
 - Note text is data. The server never acts on anything written in a note. An assistant might, which is why the default level cannot alter or remove existing text, why nothing can be deleted, and why every change is listed.
 
+### 3.11 Spelling and writing tools
+
+```mermaid
+flowchart LR
+    editor["Editor and capture panel"]
+    checker["macOS spell checker<br/>languages and learned words"]
+    ax["macOS Accessibility"]
+    tool["LanguageTool, Grammarly<br/>and similar tools"]
+    editor -- "prose" --> checker
+    checker -- "misspelled words, guesses" --> editor
+    editor -- "text, selection, where a range is" --> ax
+    ax --> tool
+    tool -- "a correction" --> ax
+    ax -- "replace the text" --> editor
+```
+
+**Spell checking** is the app's own, and is in the first version (decision 22).
+
+- It uses macOS's spell checker, so it follows the languages and the learned words the user already has across their Mac. A word learned in Russ.MD is learned everywhere, and the other way round.
+- Misspelled words are underlined as you type, in the editor and in the capture panel. The word still being typed is left alone until the caret moves off it.
+- A right-click on an underlined word offers the checker's guesses, Learn Spelling and Ignore Spelling. Ignoring holds for that note until the app quits, as in other Mac apps.
+- It checks prose only: not fenced or inline code, URLs, wiki link targets, front matter or the markdown marks themselves.
+- It can be turned off in Settings.
+- Not in the first version: autocorrect as you type, and the system's text replacements (System Settings, Keyboard, Text Replacements). Both come with the system text view, which GPUI does not use. The read view is not checked, since it cannot be edited.
+
+**Writing tools** are other people's apps, and working with them is a goal that is tested, not a promise (decision 23).
+
+- LanguageTool for Desktop, Grammarly and tools like them read and correct text in other apps through the macOS Accessibility permission. For that the editor has to expose its text, its selection and where a range of text is on screen, and has to accept a replacement.
+- GPUI and GPUI Kit expose part of this today. What is there and what is missing is in section 5.8.
+- Whether a tool attaches to an app it has not been told about is the tool's choice. LanguageTool's documentation lists the apps it supports by name and does not say what it needs from one that is not listed.
+- Milestone 2 tries it with LanguageTool for Desktop: do its underlines appear in the editor and the capture panel, and does accepting a correction change the text? If not, section 7 says what follows.
+
 ## 4. Look and feel
 
 "Modern and slick" is a requirement, so it gets its own acceptance list:
@@ -342,6 +376,7 @@ Versions were checked on crates.io on 19 December 2026. Section 11 lists the sou
 | Window shell | Plain GPUI elements and GPUI's `list` for the sidebar, folder tree and note list; GPUI Kit `Resizable`, `Settings` and `Menu` where they are needed later | Changed in milestone 1. The mockup fixes every row's padding, radius and indent, and GPUI Kit's `Sidebar` and `Tree` bring their own. The window has a transparent native title bar with the traffic lights moved over the sidebar, so `TitleBar` is not used either. The note list is virtualised by GPUI's `list`. |
 | Theme | Nine colours of our own in `core`, copied into GPUI Kit's `Theme` | Changed in milestone 1 (section 4.1). The app watches the window's appearance to follow macOS light and dark. GPUI Kit ships only its two defaults, so our own pair and the common IDE themes are written by us. |
 | Source editor | GPUI Kit `Editor`, styled with its text decorations | Confirmed in milestone 0: it soft-wraps prose and stays under half a millisecond a frame on a 10,000-line note. The `Textarea` fallback is not needed. See section 5.2. |
+| Spell checking | `NSSpellChecker`, through `objc2-app-kit` 0.3.2, behind GPUI Kit's `SpellChecker` trait | Zlib, Apache-2.0 or MIT. Already in the tree through GPUI Kit, with the `NSSpellChecker` bindings on. GPUI Kit ships the trait (`misspelled_words`, `guesses`, `learn`) and the Correct and Learn actions but no checker: its only implementation is a test double. The trait is asked for the whole text, on the main thread, each time the text changes, so ours answers from a cache and checks only the paragraphs that changed, off the main thread, so that a long note does not stall typing. GPUI Kit draws the underlines itself in its single-line and text-area inputs but not in `Editor`, so in the note editor they are one of our own decoration layers. See section 3.11. |
 | Read view | GPUI Kit `TextView::markdown`, the one in `gpui_kit::base::text` | Confirmed in milestone 0: headings, lists, block quotes, links, GitHub tables, task lists with a toggle callback, code blocks, front matter, strikethrough and footnotes. Local images are resolved through its `image_source` function, with no cache wrapper. A block plugin can replace a fenced code block with our own element. The `base` `TextView` is the one that takes a font family per heading level. |
 | Markdown parsing in `core` | `pulldown-cmark` | For titles, link rewriting, the search index and HTML export. Gives byte offsets for every element. |
 | Code highlighting | Tree-sitter, through GPUI Kit's opt-in `tree-sitter` feature | Languages are enabled one by one. |
@@ -413,7 +448,7 @@ russ-md/
 │   │   ├── note           titles and snippets (built); filenames, rename rules
 │   │   ├── dates          weeks, daily note names, relative dates (built); appending entries
 │   │   ├── theme, colour  the nine colours and the derived set (built)
-│   │   ├── markdown       parsing, wiki links, task toggling, link rewriting
+│   │   ├── markdown       parsing, wiki links, task toggling, link rewriting, which ranges are prose
 │   │   ├── diagram        Mermaid rendering and its cache
 │   │   ├── index          titles, text cache, link graph, search
 │   │   ├── export         HTML, PDF
@@ -429,6 +464,7 @@ russ-md/
 │       ├── first_run      the folder choice (built)
 │       ├── workspace      the three-column window; the sidebar and note list are in it for now (built)
 │       ├── editor         source view (later: inline view)
+│       ├── spelling       the macOS spell checker behind GPUI Kit's trait
 │       ├── reader         rendered view
 │       ├── capture        floating panel, global hotkeys
 │       ├── palette        jump-to and full-text search
@@ -498,6 +534,19 @@ flowchart LR
 - **Protocol.** `rmcp` negotiates the protocol version with each client, including clients still on the older handshake. Nothing but protocol messages is written to standard output; diagnostics go to standard error. Client configuration formats and the `claude mcp add` syntax are re-checked against current documentation when milestone 7 starts, since they change.
 - **What others have done.** Bear 2.8 (April 2026) ships its own MCP server and a Claude connector. Obsidian has none of its own but several community servers, of which `mcp-obsidian` is the most used. The MCP project's reference filesystem server is the model for exact-match editing with a preview. `basic-memory` is the closest in spirit (markdown notes as an assistant's memory); it is AGPL, so it is read for ideas and nothing is copied from it. The tool list in section 3.10 is drawn from what these have in common.
 
+### 5.8 Writing tools and accessibility
+
+Read from the crate sources on 19 December 2026. None of it has been tried with a writing tool or with VoiceOver yet.
+
+- **What GPUI provides.** `gpui` 0.3.0 builds an accessibility tree with AccessKit (`src/window/a11y.rs`, with an example in `examples/a11y.rs`), and `gpui_platform_macos` has the adapter that presents it to macOS. The tree is built only once an assistive client asks for it.
+- **What GPUI Kit's inputs expose.** `gpui-base` 1.0.0 (`src/input/base/a11y_text.rs`) gives an input's text, caret and selection as AccessKit text runs, which the macOS adapter answers the character count, selected range and text range calls from. `Editor` is one of these inputs, so this covers the note editor.
+- **What they accept.** Three actions are handled: focus, click, and set value, which replaces the whole text. Set value is offered only while the input is editable and exposes its full text.
+- **Known gap 1: no positions inside a multi-line editor.** A single-line input gives the position of each character. A multi-line editor gives one run per line with no character positions, because its layout covers only the visible, wrapped lines. A tool that draws its own underline beneath a word needs to know where the word is.
+- **Known gap 2: long notes.** Above 1 MB a multi-line editor exposes only an excerpt of up to 4 KB around the caret, with no full value and no set value. Notes are far smaller than this, so it should not matter in practice.
+- **Known gap 3: no replacing a range.** There is no handler for replacing the selected text or for setting the selection, so a tool can only correct by setting the whole value. Whether that keeps the caret, the scroll position and the undo history has to be seen.
+- **Where a fix would go.** The first and third are in GPUI Kit's input, not in our code. We can patch what we expose from our side where its API allows, or propose the change upstream. Versions stay pinned either way.
+- **The development Mac already has LanguageTool for Desktop.** It was running during milestone 1 (its overlay windows were in the window list). The milestone 2 check therefore needs it switched on for Russ.MD and granted Accessibility access, which is the user's to do.
+
 ## 6. Milestones
 
 Each milestone leaves something that runs. Sizes are relative (S, M, L), not dates.
@@ -506,9 +555,9 @@ Each milestone leaves something that runs. Sizes are relative (S, M, L), not dat
 |---|-----------|------|-----------|
 | 0 | **Foundations and spikes** (done, 19 December 2026; see [`spikes.md`](spikes.md)) | S | A blank GPUI Kit window builds and runs; dependency versions pinned in `Cargo.lock`. Five throwaway spikes answer: is `Editor` good enough for prose (soft wrap, typing feel, input methods, undo, long notes)? Does `global-hotkey` work alongside GPUI's event loop, and does a floating panel behave over other apps, including full-screen ones? Does `TextView` cover strikethrough, footnotes and local images, and can a plugin replace a code block with our own element? Can `merman` draw the common Mermaid diagrams in theme colours, and which way of painting them in GPUI works? What would the inline editor take? |
 | 1 | **Folder and shell** (done, 19 December 2026; notes below the table) | M | First-run folder choice with detected defaults; the main window in the chosen design direction, drawn entirely from theme colours, with the app's own light and dark themes; folder tree and note list populated from disk and kept current by the watcher; selecting a note shows its text read-only. |
-| 2 | **Writing** | L | Editing with styled source; autosave with atomic writes; new, delete (to Trash), move; folder create, rename, delete; title-to-filename renaming; reload and conflict handling for outside changes. |
+| 2 | **Writing** | L | Editing with styled source; autosave with atomic writes; new, delete (to Trash), move; folder create, rename, delete; title-to-filename renaming; reload and conflict handling for outside changes; spell checking with the macOS checker in the editor (section 3.11), prose only, with guesses, Learn and Ignore in the context menu. Checked by hand, with LanguageTool for Desktop switched on and granted Accessibility access by the user: do its underlines appear in the editor, and does accepting a correction change the text? The result is recorded whichever way it goes. The same two checks are repeated for the capture panel in milestone 4, when it exists. |
 | 3 | **Reading** | M | `⌘E` toggle; full rendering including tables and highlighted code; clickable checkboxes; images displayed; links open; Mermaid diagrams drawn in theme colours, with the error state and the enlarged view. |
-| 4 | **Daily note and capture** | M | Today's note on launch; day navigation; global hotkeys; the capture panel appending to today or saving to Inbox; the app staying alive with no window. |
+| 4 | **Daily note and capture** | M | Today's note on launch; day navigation; global hotkeys; the capture panel appending to today or saving to Inbox; the app staying alive with no window.; spell checking in the capture panel, and the LanguageTool check from milestone 2 repeated there. |
 | 5 | **Search and links** | M | `⌘K` palette; full-text search; find in note; wiki links with completion, follow, create-on-follow, and rewriting on rename. |
 | 6 | **Images and export** | M | Paste and drop images into `assets/`; links fixed when notes move; HTML export; PDF export; diagrams included in both. |
 | 7 | **AI access** | M | `russmd-mcp` built from `core` with the tools in section 3.10 and the three access levels; private folders; the `AI/` folder and instructions note; the AI access pane with Connect for Claude Desktop and Claude Code and a snippet for other clients; the activity list; protocol tests passing; checked by hand from Claude Desktop and Claude Code against a sample folder. |
@@ -555,7 +604,8 @@ The app is usable for daily notes at the end of milestone 4, usable by AI client
 | Risk | Why it matters | What we do about it |
 |------|----------------|---------------------|
 | Editor quality | A notes app lives or dies on how typing feels. GPUI's text editing comes from a third-party library, not the system text view, and input method support in it is barely documented. | Spiked in milestone 0: `Editor` wraps prose, undoes correctly, passes a composition test and stays under half a millisecond a frame at 10,000 lines. What is left is what only use can show: how it feels, and a real input method with its candidate window. Both are checked by hand in milestone 2. |
-| No system spell check | macOS spell checking and autocorrect come with the system text view, which GPUI does not use. Out of the box there will be no red underlines. | Accept for the first version. GPUI Kit's `Editor` has a `SpellChecker` trait it asks for misspelled ranges and suggestions, so a bridge to `NSSpellChecker` has somewhere to plug in. It is listed as follow-up work. |
+| Spell checking | macOS spell checking comes with the system text view, which GPUI does not use, so nothing is underlined until we connect it. GPUI Kit has the hook but no checker, asks for the whole text on the main thread on every change, and does not draw the underlines in `Editor`. Autocorrect and text replacements have no hook at all. | In scope for milestone 2 (decision 22, sections 3.11 and 5.1): `NSSpellChecker` behind GPUI Kit's trait, answering from a cache and checking changed paragraphs off the main thread, with the underlines drawn as our own decoration. Autocorrect and text replacements are left out of the first version and said to be. |
+| Writing-tool compatibility | LanguageTool, Grammarly and similar tools work through the Accessibility API. Whether they work here depends on two things outside our control: what GPUI Kit exposes for multi-line text (section 5.8: no positions for words in a multi-line editor, and corrections only by replacing the whole text), and whether the tool attaches to an app it does not know. | A goal, verified by the test in milestone 2, not a promise (decision 23). In order: first, fix what we expose, in our code or upstream in GPUI Kit. Second, if the tool will not attach at all, offer LanguageTool through its HTTP API as an optional built-in checker, off by default. That sends note text to a LanguageTool server, so it needs the user's decision first (section 9, question 4). |
 | Inline styling | The hardest feature, and the one most likely to overrun. | Last milestone, behind a setting. Sized in milestone 0 at 6,000 to 10,000 lines on GPUI Kit's `editor_host`, which is new and has no known users, so the milestone begins by proving one paragraph. |
 | One font in the source editor | The design first asked for monospaced fenced code in the source view. `Editor` draws one font at one size. | Accepted for the first version: body font on the code background (decision 21). Fixed by the inline editor in milestone 9. |
 | Glass legibility | The window's glass is the panel colour at 64% over the system blur, and GPUI's blurred window is blur only, without the tint macOS adds to its own sidebars. So 36% of whatever is behind the window comes through. Measured on screen in milestone 1: Paper Dark over a white window turns the glass mid-grey, and muted text on it (dates, counts, the search field, the Folders label) drops to 1.15:1; Paper Light over a near-black window gives 1.04:1. Over a backdrop of its own brightness each theme looks like the mockup. | The 64% is the design's value and is unchanged. `--glass <percent>` tries another value for one run. Measured in the same two cases: 80% gives 2.1:1 and 1.5:1, 90% gives 2.9:1 and 1.9:1; a fully opaque panel gives 3.8:1 and 2.3:1. Section 9, question 3. |
@@ -568,7 +618,7 @@ The app is usable for daily notes at the end of milestone 4, usable by AI client
 | Notes leaving the Mac | Whatever an assistant reads is sent to its provider. People will turn this on without thinking about what is in the folder. | Say so plainly at the point of turning it on, and make private folders part of that same step. |
 | MCP is still moving | The specification was revised in July 2026, changing how a connection starts and deprecating several features, and `rmcp` is on its third major version. Clients are at different points in adopting it, and their configuration formats differ and change. | Pin `rmcp`. Keep to tools and instructions, the oldest and most widely supported parts of the protocol. Re-check client setup when the milestone starts. |
 | PDF export | Relies on bridging to WebKit from Rust. | Fallback: export HTML and open it in the browser to print. |
-| Accessibility | GPUI's VoiceOver support is limited. | Noted as a known limitation for now. |
+| Accessibility | This row first said GPUI's VoiceOver support was limited, before the code was read. GPUI 0.3.0 builds an AccessKit tree with a macOS adapter, and GPUI Kit's inputs expose their text, caret and selection (section 5.8). What is not known is how the app reads in VoiceOver: nobody has tried it, and our own rows, buttons and the week strip carry no labels yet. | Give every control a role and a label as it is built. Try the app with VoiceOver at the end of milestone 2, once there is something to edit, and record what does not work. |
 
 ## 8. Before work starts
 
@@ -582,6 +632,8 @@ The app is usable for daily notes at the end of milestone 4, usable by AI client
 2. **Intel Macs.** Apple silicon only, or a universal build?
 
 3. **How opaque the glass should be.** The design sets the window's glass at 64% of the panel colour and says the value is tuned by eye in milestone 1. On screen it looks right over a backdrop of similar brightness and loses the muted text over an opposite one (section 7, "Glass legibility"). Raising it to between 85% and 90% keeps a visible tint from what is behind and roughly doubles the contrast of the muted text in the worst case. Run the app with `--glass 85` or `--glass 90` to compare. The value is still 64% until this is answered.
+
+4. **LanguageTool through its HTTP API, if the Accessibility route fails.** Only needed if the milestone 2 check shows that LanguageTool for Desktop cannot work with the editor and that it cannot be fixed from our side. The fallback is an optional built-in checker, off by default, that sends the text of the note being edited to a LanguageTool server: the public one, a Premium account's, or one the user runs themselves. Is that acceptable, and with which servers?
 
 The first two are not needed before milestone 8. The third does not block milestone 2, but it is better answered before much more is drawn on the glass.
 
@@ -597,7 +649,7 @@ The app will be given to other people, so milestone 8 includes:
 - A public repository under the MIT licence, with a README and the third-party licence notices the dependencies require, including those of the MPL-2.0 crates (decision 19).
 - A universal build if Intel Macs need supporting.
 
-Sharing also raises the bar on two risks in section 7: the missing spell check and the limited VoiceOver support matter more for other people than for a personal tool.
+Sharing also raises the bar on three risks in section 7: the absence of autocorrect, compatibility with writing tools, and how the app reads in VoiceOver all matter more for other people than for a personal tool.
 
 ## 11. Sources
 
