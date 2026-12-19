@@ -9,7 +9,9 @@ extern crate gpui_kit as gpui;
 mod actions;
 mod assets;
 mod first_run;
+mod folder_choice;
 mod session;
+mod settings_window;
 mod shell;
 mod theme;
 mod workspace;
@@ -18,13 +20,13 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use gpui_kit::{
-    App, AppContext, Bounds, KeyBinding, Menu, MenuItem, TaskExt, TitlebarOptions,
-    WindowBackgroundAppearance, WindowBounds, WindowOptions, point, px, size,
+    App, AppContext, Bounds, Menu, MenuItem, TaskExt, TitlebarOptions, WindowBackgroundAppearance,
+    WindowBounds, WindowOptions, point, px, size,
 };
-use russmd_core::settings::{self, Settings, ThemeChoice};
+use russmd_core::settings::{self, Settings};
 
-use crate::actions::Quit;
-use crate::session::Session;
+use crate::actions::{OpenSettings, Quit};
+use crate::session::{Session, ThemeOverride};
 use crate::shell::Shell;
 
 /// The reference window size from the design document, section 3.
@@ -39,9 +41,10 @@ Usage: russmd [options]
 
 Options for development and testing. None of them is saved.
   --notes <folder>     Use this notes folder for this run, skipping the first-run choice
-  --data-dir <folder>  Keep the settings file here, not in Application Support
-  --theme <name>       system, paper-light or paper-dark, for this run
+  --data-dir <folder>  Keep the settings file in this folder
+  --theme <name>       system or a theme such as paper-dark, for this run
   --glass <percent>    How opaque the window's glass is, 0 to 100, for this run
+  --settings           Open the Settings window at launch
   --help               Show this text
 ";
 
@@ -50,8 +53,9 @@ Options for development and testing. None of them is saved.
 struct Launch {
     notes: Option<PathBuf>,
     data_dir: Option<PathBuf>,
-    theme: Option<ThemeChoice>,
+    theme: Option<ThemeOverride>,
     glass: Option<f32>,
+    settings: bool,
     help: bool,
 }
 
@@ -70,7 +74,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = String>) -> Result<Launch
             "--theme" => {
                 let name = value("--theme")?;
                 launch.theme = Some(
-                    ThemeChoice::parse(&name)
+                    ThemeOverride::parse(&name)
                         .ok_or_else(|| format!("{name} is not a theme this build knows"))?,
                 );
             }
@@ -81,6 +85,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = String>) -> Result<Launch
                     _ => return Err(format!("{percent} is not a percentage from 0 to 100")),
                 };
             }
+            "--settings" => launch.settings = true,
             "--help" | "-h" => launch.help = true,
             other => return Err(format!("{other} is not an option")),
         }
@@ -105,38 +110,52 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     };
     let absolute = |path: PathBuf| std::path::absolute(&path).unwrap_or(path);
-    let data_dir = launch
-        .data_dir
-        .map(absolute)
-        .unwrap_or_else(|| settings::data_dir(&home));
-    // A damaged settings file is reported and the defaults are used. It is only replaced
-    // if a setting is then changed.
+
+    // A development build keeps its settings apart from an installed copy's, so it can
+    // never open that copy's notes folder or write a sample folder into its settings.
+    let development = cfg!(debug_assertions);
+    let installed_data_dir = settings::data_dir(&home);
+    let (default_data_dir, cache_dir) = if development {
+        (
+            settings::dev_data_dir(&home),
+            settings::dev_cache_dir(&home),
+        )
+    } else {
+        (installed_data_dir.clone(), settings::cache_dir(&home))
+    };
+    let data_dir = launch.data_dir.map(absolute).unwrap_or(default_data_dir);
+    if development && data_dir == installed_data_dir {
+        eprintln!(
+            "russmd: a development build does not use the installed app's settings in {}",
+            installed_data_dir.display()
+        );
+        return ExitCode::FAILURE;
+    }
     let settings = Settings::load(&data_dir).unwrap_or_else(|error| {
         eprintln!("russmd: {error}");
         Settings::default()
     });
-    let session = Session {
-        home,
-        data_dir,
-        settings,
-        notes_override: launch.notes.map(absolute),
-        theme_override: launch.theme,
-        glass_override: launch.glass,
-    };
+    let mut session = Session::new(home, data_dir, cache_dir, settings);
+    session.notes_override = launch.notes.map(absolute);
+    session.theme_override = launch.theme;
+    session.glass_override = launch.glass;
+    let open_settings = launch.settings;
 
     gpui_kit::application()
         .with_assets(assets::Assets)
         .run(move |cx: &mut App| {
             gpui_kit::init(cx);
             cx.set_global(session);
-            cx.on_action(|_: &Quit, cx| cx.quit());
-            cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+            // Before any window, so that each one is drawn in the theme from its first frame.
+            theme::refresh(cx);
+            actions::register(cx);
             cx.set_menus([Menu {
                 name: russmd_core::APP_NAME.into(),
-                items: vec![MenuItem::action(
-                    format!("Quit {}", russmd_core::APP_NAME),
-                    Quit,
-                )],
+                items: vec![
+                    MenuItem::action("Settings…", OpenSettings),
+                    MenuItem::separator(),
+                    MenuItem::action(format!("Quit {}", russmd_core::APP_NAME), Quit),
+                ],
                 disabled: false,
             }]);
             cx.activate(true);
@@ -164,6 +183,9 @@ fn main() -> ExitCode {
             });
             cx.spawn(async move |cx| {
                 let (window, _) = opened.await?;
+                if open_settings {
+                    cx.update(settings_window::open);
+                }
                 window.update(cx, |_, window, cx| theme::tint_window(window, cx))
             })
             .detach_and_log_err(cx);
@@ -173,6 +195,8 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+    use russmd_core::theme as themes;
+
     use super::*;
 
     fn parse(arguments: &[&str]) -> Result<Launch, String> {
@@ -199,10 +223,29 @@ mod tests {
             Ok(Launch {
                 notes: Some(PathBuf::from("target/sample-notes")),
                 data_dir: Some(PathBuf::from("target/dev-data")),
-                theme: Some(ThemeChoice::PaperDark),
+                theme: themes::find("paper-dark").map(ThemeOverride::Theme),
                 glass: None,
+                settings: false,
                 help: false,
             })
+        );
+    }
+
+    #[test]
+    fn a_theme_for_one_run_is_a_theme_the_app_has_or_the_system() {
+        assert_eq!(
+            parse(&["--theme", "system"]).map(|launch| launch.theme),
+            Ok(Some(ThemeOverride::System))
+        );
+        for theme in themes::built_in() {
+            assert_eq!(
+                parse(&["--theme", theme.id]).map(|launch| launch.theme),
+                Ok(Some(ThemeOverride::Theme(theme)))
+            );
+        }
+        assert_eq!(
+            parse(&["--settings"]).map(|launch| launch.settings),
+            Ok(true)
         );
     }
 

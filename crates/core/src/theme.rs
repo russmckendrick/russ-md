@@ -71,6 +71,57 @@ impl Accent {
     }
 }
 
+/// A theme the app has, as the theme picker lists it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ThemeInfo {
+    /// The name in the settings file: `paper-light`.
+    pub id: &'static str,
+    /// The name in the picker: `Paper Light`.
+    pub name: &'static str,
+    pub appearance: Appearance,
+    /// Whether the accent setting applies. The Paper themes take it; a bundled IDE theme
+    /// brings its own accent (the design document, section 5.4).
+    pub uses_accent: bool,
+}
+
+pub const PAPER_LIGHT: &str = "paper-light";
+pub const PAPER_DARK: &str = "paper-dark";
+
+const BUILT_IN: [ThemeInfo; 2] = [
+    ThemeInfo {
+        id: PAPER_LIGHT,
+        name: "Paper Light",
+        appearance: Appearance::Light,
+        uses_accent: true,
+    },
+    ThemeInfo {
+        id: PAPER_DARK,
+        name: "Paper Dark",
+        appearance: Appearance::Dark,
+        uses_accent: true,
+    },
+];
+
+/// Every theme the app has, in the order the picker shows them. A theme added here, with
+/// its colours in [`ThemeTokens::built_in`], appears in Settings with nothing else to do.
+pub fn built_in() -> &'static [ThemeInfo] {
+    &BUILT_IN
+}
+
+/// The theme with this id, if the app has one.
+pub fn find(id: &str) -> Option<&'static ThemeInfo> {
+    BUILT_IN.iter().find(|theme| theme.id == id)
+}
+
+/// The theme used when a setting names one the app does not have: the first of that
+/// appearance.
+pub fn fallback(appearance: Appearance) -> &'static ThemeInfo {
+    BUILT_IN
+        .iter()
+        .find(|theme| theme.appearance == appearance)
+        .unwrap_or(&BUILT_IN[0])
+}
+
 /// The nine colours a theme supplies (the design document, section 5.1).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ThemeTokens {
@@ -93,6 +144,16 @@ pub struct ThemeTokens {
 }
 
 impl ThemeTokens {
+    /// The colours of the theme with this id. The accent is used only by themes that
+    /// take one.
+    pub fn built_in(id: &str, accent: Accent) -> Option<Self> {
+        match id {
+            PAPER_LIGHT => Some(Self::paper_light(accent)),
+            PAPER_DARK => Some(Self::paper_dark(accent)),
+            _ => None,
+        }
+    }
+
     /// Paper Light, the app's own light theme.
     pub fn paper_light(accent: Accent) -> Self {
         ThemeTokens {
@@ -272,5 +333,29 @@ mod tests {
             serde_json::from_str::<Accent>("\"graphite\"").ok(),
             Some(Accent::Graphite)
         );
+    }
+
+    #[test]
+    fn every_listed_theme_has_colours_of_its_own_appearance() {
+        assert!(!built_in().is_empty());
+        for theme in built_in() {
+            let tokens = ThemeTokens::built_in(theme.id, Accent::default());
+            assert_eq!(
+                tokens.as_ref().map(|tokens| tokens.appearance),
+                Some(theme.appearance),
+                "{}",
+                theme.id
+            );
+            assert_eq!(tokens.map(|tokens| tokens.name), Some(theme.name));
+            assert_eq!(find(theme.id), Some(theme));
+        }
+        assert_eq!(find("dracula"), None);
+        assert_eq!(ThemeTokens::built_in("dracula", Accent::default()), None);
+    }
+
+    #[test]
+    fn there_is_a_fallback_for_each_appearance() {
+        assert_eq!(fallback(Appearance::Light).appearance, Appearance::Light);
+        assert_eq!(fallback(Appearance::Dark).appearance, Appearance::Dark);
     }
 }

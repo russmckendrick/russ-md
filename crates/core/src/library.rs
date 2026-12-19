@@ -122,6 +122,17 @@ impl Library {
             .find(|note| note.daily_date() == Some(date))
     }
 
+    /// How many folders the notes folder holds, at every depth.
+    pub fn folder_count(&self) -> usize {
+        fn count(folders: &[Folder]) -> usize {
+            folders
+                .iter()
+                .map(|folder| 1 + count(&folder.children))
+                .sum()
+        }
+        count(&self.folders)
+    }
+
     /// Whether a folder with this path is still in the tree.
     pub fn has_folder(&self, rel: &Path) -> bool {
         fn find(folders: &[Folder], rel: &Path) -> bool {
@@ -348,6 +359,7 @@ mod tests {
         let library = scan(sample.root())?;
         let names: Vec<_> = library.folders.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, ["assets", "Daily", "personal", "Work"]);
+        assert_eq!(library.folder_count(), 6);
         let work = &library.folders[3];
         let children: Vec<_> = work.children.iter().map(|f| f.rel.clone()).collect();
         assert_eq!(

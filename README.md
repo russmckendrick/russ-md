@@ -2,7 +2,7 @@
 
 A native macOS app for writing and reading markdown notes kept as plain `.md` files in a folder you choose. It is written in Rust on [GPUI](https://gpui.rs/) with the [GPUI Kit](https://gpui-kit.com) component library.
 
-The app is at an early stage. It asks where your notes should live, then shows the folder tree, the note list and the selected note's text, and keeps up with changes made to the folder by other programs. Notes cannot be edited yet. What it is going to do, and in what order, is in the [development plan](docs/development/plan.md). How it will look is in the [design document](docs/development/design.md).
+The app is at an early stage. It asks where your notes should live, then shows the folder tree, the note list and the selected note's text, and keeps up with changes made to the folder by other programs. Settings (`⌘,`) changes the theme, the accent and the notes folder. Notes cannot be edited yet. What it is going to do, and in what order, is in the [development plan](docs/development/plan.md). How it will look is in the [design document](docs/development/design.md).
 
 ## Building
 
@@ -18,7 +18,7 @@ scripts/sample-notes.sh
 cargo run -p russmd-app -- --notes target/sample-notes --data-dir target/dev-data
 ```
 
-`--theme paper-light` or `--theme paper-dark` picks a theme for that run, and `--glass 85` tries a different opacity for the window's glass. Without `--notes` the app shows the first-run folder choice, which offers the real iCloud Drive, OneDrive, Dropbox, Google Drive and Documents folders it finds, so leave that for a release build.
+`--theme paper-light` or `--theme paper-dark` picks a theme for that run, `--glass 85` tries a different opacity for the window's glass, and `--settings` opens the Settings window at launch. None of these is written to the settings file. A development build keeps its settings apart from an installed copy's: without `--data-dir` they go in `~/Library/Application Support/Russ.MD Dev/`, and it refuses to use the installed app's folder. Without `--notes` the app shows the first-run folder choice, which offers the real iCloud Drive, OneDrive, Dropbox, Google Drive and Documents folders it finds, so leave that for a release build.
 
 ```bash
 cargo test

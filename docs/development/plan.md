@@ -1,6 +1,6 @@
 # Russ.MD — development plan
 
-Status: milestones 0 (foundations and spikes) and 1 (folder and shell) are finished, 19 December 2026. The app asks where notes should live on first run, then opens the Paper Glass window: folder tree and note list read from disk and kept current by the file watcher, and the selected note's text shown read-only. Nothing can be edited yet. The spike findings are in [`spikes.md`](spikes.md), and what milestone 1 built and left for later is at the end of section 6. One question is waiting for an answer: how opaque the window's glass should be (section 9, question 3).
+Status: milestones 0 (foundations and spikes) and 1 (folder and shell) are finished, 19 December 2026. The app asks where notes should live on first run, then opens the Paper Glass window: folder tree and note list read from disk and kept current by the file watcher, and the selected note's text shown read-only. A Settings window (`⌘,`) changes the theme, the accent and the notes folder. Nothing can be edited yet. The spike findings are in [`spikes.md`](spikes.md), and what milestone 1 built and left for later is at the end of section 6. One question is waiting for an answer: how opaque the window's glass should be (section 9, question 3).
 
 Russ.MD is a native macOS app for writing and reading markdown notes kept as plain files in a folder you choose. The model is Bear, cut down: open it, type, and the note is saved. It is built in Rust on [GPUI](https://gpui.rs/), the GPU-accelerated UI framework behind Zed.
 
@@ -52,6 +52,7 @@ Companion documents: the [design document](design.md) says how the app looks, [`
 | 21 | Code in the edit view | In the first version, fenced code in the source view is in the body font on the code background, because the stock editor draws one font. Monospaced code in the edit view arrives with the inline editor in milestone 9 (section 5.2). |
 | 22 | Spell checking | In the first version, using macOS's own spell checker, in the editor and the capture panel (section 3.11). Autocorrect and system text replacements are not in the first version. |
 | 23 | Writing tools | Working with LanguageTool for Desktop and similar tools (Grammarly is the other common one) is a goal. It depends on things outside the app, so it is checked by test in milestone 2 and is not promised (sections 3.11 and 5.8). |
+| 24 | Settings window | Built in milestone 1 with two panes, Appearance and Notes folder, because both sit on the theme and folder work done there. The other panes arrive with the milestones that need them, and no pane is shown empty. A change takes effect at once in every window and is saved at once: there is no Apply button and no restart (section 3.12). |
 
 ## 3. How it behaves
 
@@ -322,6 +323,51 @@ flowchart LR
 - Whether a tool attaches to an app it has not been told about is the tool's choice. LanguageTool's documentation lists the apps it supports by name and does not say what it needs from one that is not listed.
 - Milestone 2 tries it with LanguageTool for Desktop: do its underlines appear in the editor and the capture panel, and does accepting a correction change the text? If not, section 7 says what follows.
 
+### 3.12 Settings
+
+Settings is a window of its own, opened with `⌘,` or from the app menu (Russ.MD → Settings…) and closed with `⌘W`. Asking for it again brings the open one forward. Every change is applied at once to every open window and written at once to the settings file; nothing needs a restart and there is no Apply button (decision 24).
+
+Two panes are built. A pane is added when the thing it controls exists, so the window never shows an empty one.
+
+**Appearance**
+
+- The theme picker shows every theme the app has as a small drawing in that theme's own colours. It is built from the app's list of themes, so a theme added to the list appears in the picker with nothing else to do. Today the list is Paper Light and Paper Dark; the rest of the set in section 4.1 arrives in milestone 8.
+- "Follow the system" is a switch, on by default. On, there are two choices, a theme for when macOS is light and one for when it is dark, each offering the themes of that kind. Off, there is one choice from all of them.
+- The accent is a row of the seven swatches (section 4.1), shown as the theme in use draws them. It applies to the Paper themes. Under a theme that brings its own accent the row is dimmed and says so.
+
+**Notes folder**
+
+- The folder's full path, which can be selected and copied, and how many notes and folders are in it. The count comes from the same reading of the folder as the sidebar, so it follows changes made outside the app.
+- Reveal in Finder, and Change…, which offers the same choice as first run: the locations found on this Mac, then "Choose…" for any folder (section 3.4). The main window switches to the new folder at once.
+- Changing the folder never moves or copies notes, and the pane says so. The notes in the old folder stay where they are.
+- Where the app keeps its own files: the settings in Application Support and the cache in Caches, each with its path and Reveal in Finder, and a line saying that nothing of the app's is stored in the notes folder. A folder that has not been created yet says so, and has nothing to reveal.
+
+**Panes still to come**
+
+| Pane | Holds | Arrives with |
+|------|-------|--------------|
+| Editor | Font, size and line width (section 4.1); spell checking on or off (section 3.11); later, the inline editing style | Milestone 2; the inline style in milestone 9 |
+| Shortcuts | The global hotkeys for the capture panel and for showing the app | Milestone 4 |
+| AI access | The switch, the access level, private folders, Connect, and the activity list (section 3.10) | Milestone 7 |
+| Whatever is left | Launch at login, the update check, and anything else that turns out to need a setting | Milestone 8 |
+
+**The settings file** is `settings.json` in `~/Library/Application Support/Russ.MD/`: one flat JSON object, written atomically, read and written only through `core`. Keys a version does not know are ignored and missing keys take their defaults, so the file survives upgrades in both directions, and the MCP server can read the notes folder from it without any of the app's code (section 5.7).
+
+```json
+{
+  "notes_folder": "/Users/someone/Documents/Russ.MD",
+  "follow_system": true,
+  "theme": "paper-light",
+  "light_theme": "paper-light",
+  "dark_theme": "paper-dark",
+  "accent": "ink-blue"
+}
+```
+
+A setting that names a theme this version does not have falls back to the first theme of the right kind and is left as it is in the file.
+
+**Development builds** keep their settings in `Russ.MD Dev`, beside the real folder, and refuse to be pointed at the real one. So a development build can neither read the installed app's notes folder nor write a sample folder into its settings. The options that apply to one run (`--notes`, `--theme`, `--glass`) are held apart from the settings and are never written to the file; choosing a folder or a theme in Settings replaces the option for the rest of that run and saves the choice, not the option.
+
 ## 4. Look and feel
 
 "Modern and slick" is a requirement, so it gets its own acceptance list:
@@ -345,7 +391,7 @@ Performance targets, on this Mac, with 5,000 notes in the folder:
 ### 4.1 Colour themes
 
 - The app ships its own light and dark theme, designed for the chosen direction, plus the themes people already use in their editor and terminal: Dracula, Nord, Tokyo Night, One Dark, Catppuccin (Mocha and Latte), Gruvbox (dark and light), Solarized (dark and light), Monokai, and GitHub (dark and light).
-- Settings has a theme picker with a live preview. "Follow the system" pairs one light theme with one dark theme and switches between them with macOS.
+- Settings has a theme picker that shows each theme as a small drawing in its own colours; choosing one changes the open windows at once, which is the preview. "Follow the system" pairs one light theme with one dark theme and switches between them with macOS (section 3.12).
 - Settings also has an accent picker for the Paper themes, shown as a row of swatches: ink blue (default), petrol, forest, ochre, plum, graphite (no colour) and red. Each accent has a light and a dark value so it keeps its contrast in both. The IDE themes use their own accent.
 - A theme is a small file: background, panel, text, muted text and accent colours, plus the syntax colours for code blocks and markdown marks. Every other colour in the interface (hairlines, selection, hover, the capture panel) is derived from those, so a theme cannot leave part of the window unstyled. The mockup works this way already, with nine colours per theme.
 - Themes are JSON files. Dropping one into the app's themes folder adds it to the picker, so a favourite theme that is not bundled can be ported in a few minutes.
@@ -373,7 +419,7 @@ Versions were checked on crates.io on 19 December 2026. Section 11 lists the sou
 | Language | Rust, latest stable (1.100 is installed) | GPUI tracks the latest stable compiler and promises no minimum version. |
 | UI framework | `gpui` 0.3.0 with `gpui_platform` 0.3.0 | Apache-2.0, from crates.io. GPUI now has its own repository (`zed-industries/gpui`), separate from Zed. Still pre-1.0, so minor versions can break. |
 | Components | `gpui-kit` 1.0.0 (Longbridge; formerly `gpui-component`) | Apache-2.0. Pins `gpui =0.3.0` and re-exports it, so one dependency brings the matched set. Reached 1.0 on 14 December 2026, so it is new. Used wherever it meets the bar; replaced piece by piece where it does not. |
-| Window shell | Plain GPUI elements and GPUI's `list` for the sidebar, folder tree and note list; GPUI Kit `Resizable`, `Settings` and `Menu` where they are needed later | Changed in milestone 1. The mockup fixes every row's padding, radius and indent, and GPUI Kit's `Sidebar` and `Tree` bring their own. The window has a transparent native title bar with the traffic lights moved over the sidebar, so `TitleBar` is not used either. The note list is virtualised by GPUI's `list`. |
+| Window shell | Plain GPUI elements and GPUI's `list` for the sidebar, folder tree and note list; GPUI Kit `Settings` for the Settings window (section 3.12); `Resizable` and `Menu` where they are needed later | Changed in milestone 1. The mockup fixes every row's padding, radius and indent, and GPUI Kit's `Sidebar` and `Tree` bring their own. The window has a transparent native title bar with the traffic lights moved over the sidebar, so `TitleBar` is not used either. The note list is virtualised by GPUI's `list`. |
 | Theme | Nine colours of our own in `core`, copied into GPUI Kit's `Theme` | Changed in milestone 1 (section 4.1). The app watches the window's appearance to follow macOS light and dark. GPUI Kit ships only its two defaults, so our own pair and the common IDE themes are written by us. |
 | Source editor | GPUI Kit `Editor`, styled with its text decorations | Confirmed in milestone 0: it soft-wraps prose and stays under half a millisecond a frame on a 10,000-line note. The `Textarea` fallback is not needed. See section 5.2. |
 | Spell checking | `NSSpellChecker`, through `objc2-app-kit` 0.3.2, behind GPUI Kit's `SpellChecker` trait | Zlib, Apache-2.0 or MIT. Already in the tree through GPUI Kit, with the `NSSpellChecker` bindings on. GPUI Kit ships the trait (`misspelled_words`, `guesses`, `learn`) and the Correct and Learn actions but no checker: its only implementation is a test double. The trait is asked for the whole text, on the main thread, each time the text changes, so ours answers from a cache and checks only the paragraphs that changed, off the main thread, so that a long note does not stall typing. GPUI Kit draws the underlines itself in its single-line and text-area inputs but not in `Editor`, so in the note editor they are one of our own decoration layers. See section 3.11. |
@@ -447,28 +493,30 @@ russ-md/
 │   │   ├── fs             atomic writes (built)
 │   │   ├── note           titles and snippets (built); filenames, rename rules
 │   │   ├── dates          weeks, daily note names, relative dates (built); appending entries
-│   │   ├── theme, colour  the nine colours and the derived set (built)
+│   │   ├── theme, colour  the list of themes, the nine colours and the derived set (built)
 │   │   ├── markdown       parsing, wiki links, task toggling, link rewriting, which ranges are prose
 │   │   ├── diagram        Mermaid rendering and its cache
 │   │   ├── index          titles, text cache, link graph, search
 │   │   ├── export         HTML, PDF
-│   │   └── settings       load, save, defaults (built)
+│   │   └── settings       load, save, defaults, which theme is in use (built)
 │   ├── mcp/               the `russmd-mcp` program: `core` plus `rmcp`, no GPUI
 │   │   ├── server         start-up, settings, access levels
 │   │   ├── tools          one module per tool
 │   │   └── activity       the log of changes made by assistants
 │   └── app/               GPUI
 │       ├── main           start-up, menus, key bindings (built)
-│       ├── actions        every named action (built)
+│       ├── actions        every named action, and the handlers of those that change the app as a whole (built)
+│       ├── session        the settings in use and the options for one run; saves each change (built)
 │       ├── shell          first run or the workspace (built)
 │       ├── first_run      the folder choice (built)
+│       ├── folder_choice  the rows of that choice, shared with Settings (built)
 │       ├── workspace      the three-column window; the sidebar and note list are in it for now (built)
 │       ├── editor         source view (later: inline view)
 │       ├── spelling       the macOS spell checker behind GPUI Kit's trait
 │       ├── reader         rendered view
 │       ├── capture        floating panel, global hotkeys
 │       ├── palette        jump-to and full-text search
-│       ├── settings_ui
+│       ├── settings_window  the Settings window: Appearance and Notes folder (built)
 │       └── theme          the theme as GPUI colours (built)
 ├── assets/                icon, fonts, bundled themes
 └── docs/development/
@@ -484,7 +532,7 @@ russ-md/
 - The MCP server is tested through the protocol: tests start `russmd-mcp` against a temporary folder and call each tool as a client would, including the refusals (a path outside the folder, a private folder, a write above the access level, a replacement whose passage occurs twice).
 - Views are tested with GPUI's test context where it is practical (opening a note, toggling modes, the capture flow).
 - GPUI Kit's `driver` feature lets a debug build be clicked, typed into and screenshotted from the command line without taking over the screen. `crates/app` has an optional `driver` feature for this. Its screenshots are rendered off screen and do not show the window blur.
-- `scripts/sample-notes.sh` writes a sample notes folder under `target/`. The app takes `--notes`, `--data-dir`, `--theme` and `--glass` for a single run, so a development build never needs to touch real notes or the real settings file. The first-run choice is tried with `HOME` pointed at a folder under `target/`.
+- `scripts/sample-notes.sh` writes a sample notes folder under `target/`. The app takes `--notes`, `--data-dir`, `--theme`, `--glass` and `--settings` (open the Settings window at launch) for a single run. A development build keeps its settings in a folder of its own and refuses the installed app's (section 3.12), so it never touches real notes or the real settings file. The first-run choice is tried with `HOME` pointed at a folder under `target/`.
 - Every milestone ends with the app being launched and exercised by hand against a sample folder, with screenshots for the look-and-feel checks.
 
 ### 5.5 Existing apps to learn from
@@ -525,7 +573,7 @@ flowchart LR
 
 - **Its own program.** `russmd-mcp` is a separate binary built from `core`. It has no GPUI in it and the app has no Tokio in it. It is copied into the app bundle and signed with it.
 - **Transport.** Standard input and output only. There is no HTTP server and no port.
-- **Finding the folder.** The current MCP specification has deprecated the mechanism by which a client tells a server which folders to use, so the server finds the folder itself. It reads the same settings file as the app (`~/Library/Application Support/Russ.MD/`) for the notes folder, the access level and the private folders, and re-reads it when it changes, so a change in Settings takes effect without reconnecting anything. With AI access off it starts, reports that access is off, and offers no tools.
+- **Finding the folder.** The current MCP specification has deprecated the mechanism by which a client tells a server which folders to use, so the server finds the folder itself. It reads the same settings file as the app (`settings.json` in `~/Library/Application Support/Russ.MD/`, one flat JSON object with the notes folder under `notes_folder`; section 3.12) for the notes folder, the access level and the private folders, and re-reads it when it changes, so a change in Settings takes effect without reconnecting anything. With AI access off it starts, reports that access is off, and offers no tools.
 - **Index.** It builds its own in-memory index at start, using the same code as the app, and keeps it current with a file watcher. For a few thousand notes this takes milliseconds, so the app and the server do not need to share a cache.
 - **Working alongside the app.** Both write atomically and both watch the folder, so each sees the other's changes as it would a sync client's. `replace_text` checks that the note is unchanged since it was read before writing.
 - **Instructions.** The text of `AI/Instructions.md`, with a short fixed preface describing the folder layout and the tools, is returned as the server's instructions when a client connects.
@@ -554,14 +602,14 @@ Each milestone leaves something that runs. Sizes are relative (S, M, L), not dat
 | # | Milestone | Size | Done when |
 |---|-----------|------|-----------|
 | 0 | **Foundations and spikes** (done, 19 December 2026; see [`spikes.md`](spikes.md)) | S | A blank GPUI Kit window builds and runs; dependency versions pinned in `Cargo.lock`. Five throwaway spikes answer: is `Editor` good enough for prose (soft wrap, typing feel, input methods, undo, long notes)? Does `global-hotkey` work alongside GPUI's event loop, and does a floating panel behave over other apps, including full-screen ones? Does `TextView` cover strikethrough, footnotes and local images, and can a plugin replace a code block with our own element? Can `merman` draw the common Mermaid diagrams in theme colours, and which way of painting them in GPUI works? What would the inline editor take? |
-| 1 | **Folder and shell** (done, 19 December 2026; notes below the table) | M | First-run folder choice with detected defaults; the main window in the chosen design direction, drawn entirely from theme colours, with the app's own light and dark themes; folder tree and note list populated from disk and kept current by the watcher; selecting a note shows its text read-only. |
+| 1 | **Folder and shell** (done, 19 December 2026; notes below the table) | M | First-run folder choice with detected defaults; the main window in the chosen design direction, drawn entirely from theme colours, with the app's own light and dark themes; folder tree and note list populated from disk and kept current by the watcher; selecting a note shows its text read-only; the Settings window with its Appearance and Notes folder panes (section 3.12): changing the theme or the accent there changes the main window at once, the choice is kept across a quit and relaunch, and changing the folder switches the sidebar and note list. |
 | 2 | **Writing** | L | Editing with styled source; autosave with atomic writes; new, delete (to Trash), move; folder create, rename, delete; title-to-filename renaming; reload and conflict handling for outside changes; spell checking with the macOS checker in the editor (section 3.11), prose only, with guesses, Learn and Ignore in the context menu. Checked by hand, with LanguageTool for Desktop switched on and granted Accessibility access by the user: do its underlines appear in the editor, and does accepting a correction change the text? The result is recorded whichever way it goes. The same two checks are repeated for the capture panel in milestone 4, when it exists. |
 | 3 | **Reading** | M | `⌘E` toggle; full rendering including tables and highlighted code; clickable checkboxes; images displayed; links open; Mermaid diagrams drawn in theme colours, with the error state and the enlarged view. |
 | 4 | **Daily note and capture** | M | Today's note on launch; day navigation; global hotkeys; the capture panel appending to today or saving to Inbox; the app staying alive with no window.; spell checking in the capture panel, and the LanguageTool check from milestone 2 repeated there. |
 | 5 | **Search and links** | M | `⌘K` palette; full-text search; find in note; wiki links with completion, follow, create-on-follow, and rewriting on rename. |
 | 6 | **Images and export** | M | Paste and drop images into `assets/`; links fixed when notes move; HTML export; PDF export; diagrams included in both. |
 | 7 | **AI access** | M | `russmd-mcp` built from `core` with the tools in section 3.10 and the three access levels; private folders; the `AI/` folder and instructions note; the AI access pane with Connect for Claude Desktop and Claude Code and a snippet for other clients; the activity list; protocol tests passing; checked by hand from Claude Desktop and Claude Code against a sample folder. |
-| 8 | **Polish and release** | L | Typography pass against section 4 and the design document; the full bundled theme set and the theme picker; the rest of the Settings window; menus; app icon; launch at login; a signed, notarised `Russ.MD.app` in a disk image, with `russmd-mcp` signed inside it; an update check; the MIT licence and a README in the repository. |
+| 8 | **Polish and release** | L | Typography pass against section 4 and the design document; the full bundled theme set, which the theme picker lists as it is added; the Settings panes still to come that no earlier milestone has built (section 3.12); menus; app icon; launch at login; a signed, notarised `Russ.MD.app` in a disk image, with `russmd-mcp` signed inside it; an update check; the MIT licence and a README in the repository. |
 | 9 | **Inline editor option** | L | The experimental inline style from section 5.2, selectable in Settings. Starts with a proof of one paragraph on GPUI Kit's `editor_host`. |
 
 **Milestone 1 as built.** Checked by launching the app against a sample folder under `target/` in Paper Light and Paper Dark, beside the mockup.
@@ -573,6 +621,8 @@ Each milestone leaves something that runs. Sizes are relative (S, M, L), not dat
 - The daily note's line in the list shows the start of the note, where the mockup shows the latest entry. That belongs with the daily note in milestone 4.
 - Not built, and not yet given a milestone: resizing and collapsing the sidebar and note list (section 3.1). The columns are fixed at 198 and 280 points. Milestone 8's polish pass is the natural place unless it is wanted sooner.
 - Following macOS between light and dark is written but was not tried, because that means changing the system setting. Dragging the window by its top edge and the native folder panel behind "Choose…" need a person at the screen.
+- Settings: the window opens with `⌘,`, a second `⌘,` brings it forward and does not open another, and `⌘W` closes it. It is GPUI Kit's `Settings` component with the search field off and the sidebar at a fixed width; the title strip, the group boxes, the theme previews, the swatches and the buttons are drawn by the app, because the Kit's own titled groups are also listed under each pane in the sidebar. Checked by running it against a sample folder: choosing Paper Dark and then the forest accent changed the main window at once; after a quit and relaunch both were kept; changing the folder to a second sample folder switched the sidebar, the note list and the counts; a folder given with `--notes` was not written to the settings file; a development build refused the installed app's settings folder. The path can be selected by dragging.
+- Settings, not tried: Reveal in Finder (it opens a Finder window on the desktop), copying the selected path (it would overwrite the clipboard), the Settings… menu item (the test driver cannot reach the menu bar) and following macOS between light and dark. Each is one call to GPUI or the same code path as something that was tried.
 - The window blur works, and raised a question about how opaque the glass should be (section 7, "Glass legibility"; section 9, question 3).
 
 ```mermaid

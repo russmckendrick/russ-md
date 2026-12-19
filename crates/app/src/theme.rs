@@ -5,12 +5,13 @@
 //! global. Views read the global and hold no colour of their own.
 
 use gpui_kit::{
-    App, BoxShadow, Global, Hsla, Rgba, Window, WindowAppearance, base::Root, component::Theme,
-    component::ThemeMode, point, px,
+    App, BoxShadow, Global, Hsla, Rgba, Window, base::Root, component::Theme, component::ThemeMode,
+    point, px,
 };
 use russmd_core::colour;
-use russmd_core::settings::ThemeChoice;
-use russmd_core::theme::{Accent, Appearance, ThemeTokens};
+use russmd_core::theme::{Appearance, ThemeTokens};
+
+use crate::session::Session;
 
 /// The system serif, New York. GPUI does not resolve it by its public name.
 pub const SERIF: &str = ".AppleSystemUIFontSerif";
@@ -30,6 +31,8 @@ pub struct Palette {
     pub secondary: Hsla,
     /// The window's own background, over the blurred desktop.
     pub glass: Hsla,
+    /// The glass tint with nothing behind it, for the theme previews in Settings.
+    pub panel: Hsla,
     pub hairline: Hsla,
     pub selection: Hsla,
     pub hover: Hsla,
@@ -46,7 +49,7 @@ pub struct Palette {
 
 impl Global for Palette {}
 
-fn solid(colour: colour::Rgb) -> Hsla {
+pub fn solid(colour: colour::Rgb) -> Hsla {
     translucent(colour.opaque())
 }
 
@@ -71,6 +74,7 @@ impl Palette {
             accent: solid(theme.accent),
             secondary: solid(derived.secondary),
             glass: translucent(derived.glass),
+            panel: solid(theme.panel),
             hairline: translucent(derived.hairline),
             selection: translucent(derived.selection),
             hover: translucent(derived.hover),
@@ -144,21 +148,13 @@ impl Palette {
     }
 }
 
-/// The theme a choice stands for, given how macOS is set.
-pub fn resolve(choice: ThemeChoice, accent: Accent, system: WindowAppearance) -> ThemeTokens {
-    let dark = match choice {
-        ThemeChoice::PaperLight => false,
-        ThemeChoice::PaperDark => true,
-        ThemeChoice::System => matches!(
-            system,
-            WindowAppearance::Dark | WindowAppearance::VibrantDark
-        ),
-    };
-    if dark {
-        ThemeTokens::paper_dark(accent)
-    } else {
-        ThemeTokens::paper_light(accent)
-    }
+/// Applies the theme the session calls for, given how macOS is set now. Called at launch,
+/// when a setting changes and when macOS switches between light and dark.
+pub fn refresh(cx: &mut App) {
+    let session = Session::global(cx);
+    let tokens = session.tokens(cx.window_appearance());
+    let glass = session.glass_override;
+    apply(&tokens, glass, cx);
 }
 
 /// Makes `theme` the theme of the whole app: our own palette, and GPUI Kit's theme, so
@@ -192,6 +188,16 @@ pub fn apply(theme: &ThemeTokens, glass: Option<f32>, cx: &mut App) {
         kit.colors.primary_foreground = palette.bg;
         kit.colors.popover = palette.bg;
         kit.colors.popover_foreground = palette.fg;
+        // The Settings window is built from GPUI Kit's sidebar, group boxes and switch.
+        kit.colors.sidebar = palette.bg;
+        kit.colors.sidebar_foreground = palette.fg;
+        kit.colors.sidebar_border = palette.hairline;
+        kit.colors.sidebar_accent = palette.selection;
+        kit.colors.sidebar_accent_foreground = palette.fg;
+        kit.colors.group_box = palette.field;
+        kit.colors.group_box_foreground = palette.fg;
+        kit.colors.switch = palette.pressed;
+        kit.colors.switch_thumb = palette.bg;
         kit.colors.scrollbar = palette.glass.opacity(0.);
         kit.colors.scrollbar_thumb = palette.focus_ring;
         kit.colors.scrollbar_thumb_hover = palette.muted;

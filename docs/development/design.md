@@ -325,10 +325,52 @@ These are not in the mockup yet. They follow the same rules and are drawn when t
 |---------|-----------|
 | Jump-to palette (`⌘K`) | The capture panel's shape and tint; a search field above a list of rows styled like sidebar rows, with shortcut hints in `muted` |
 | Full-text search results | In the note list column: rows show the note title and the matching line, with the match in weight 600 |
-| Settings | A standard macOS settings window on the sheet colour: Appearance (theme, accent swatches, fonts), Notes folder, Shortcuts, AI access |
+| Settings | Built in milestone 1 and specified in section 7.10 |
 | Conflict and error banners | A strip at the top of the sheet, below the week strip, in the accent wash, with plain text and one or two text buttons |
 | Empty states | One line of `muted` text centred in the sheet, with the relevant shortcut. No illustrations. |
 | Context menus and menus | Native macOS menus |
+
+### 7.10 Settings window
+
+A window of its own, on the sheet colour throughout. It is solid, not glass: it is a place to read paths and compare themes, and nothing shows through it. It is not in the mockup; this section is its specification.
+
+**Window.** 720 by 520 points, not resizable and not minimisable, centred on the screen when it opens. The native title bar is transparent, as in the main window. In its place is a strip 38 points tall with the traffic lights at the left, 13 points in, and the title "Settings" centred in 13-point weight 600 in the secondary text colour. A hairline closes the strip.
+
+**Layout.** Below the strip, two columns divided by a hairline.
+
+| Part | Specification |
+|------|---------------|
+| Pane list | 190 points wide, fixed. One row per pane: an icon and the pane's name. The selected row has the neutral selection tint and a 6-point radius, as in the sidebar. The icons stay neutral, selected or not: the accent on a selected row's icon belongs to the main window's sidebar (section 5.5) |
+| Pane | The pane's name at the top with a hairline under it, then its groups, scrolling if they do not fit |
+| Group | A heading in 12-point weight 600 secondary text, 7 points above a box. The box is the field tint on the sheet, 8-point radius, 14-point padding. Groups are 24 points apart |
+| Caption | 12 points, line height 1.45, secondary text. Used for explanations and counts |
+| Button | 26 points tall, 11 points of padding either side, 6-point radius, the field tint, 12.5-point weight 500 text. Hover is the selection tint and pressed the pressed tint. A button with nothing to do keeps its place and is drawn in `muted` |
+
+Only panes that have something in them are listed. In milestone 1 those are Appearance and Notes folder.
+
+**Theme picker.** The first group of Appearance.
+
+- At the top, "Follow the system" with a one-line caption under it and a switch at the right. The switch is neutral: its on state is the secondary text colour, not the accent.
+- Each theme is a preview with its name under it. The preview is 132 by 84 points with a 7-point radius and a hairline edge, and is drawn in the colours of the theme it stands for, not the theme in use: the theme's `panel` as the background, three short bars at the left for the sidebar, and at the right its sheet in `bg`, inset 9 points from the top, with one bar in `fg` for a title and three in the secondary text colour for lines of text. The previews do not show the accent.
+- The chosen theme has a 2-point ring in `fg`, 2 points clear of the preview, and its name in weight 600. The others have no ring and their names in the secondary text colour. Names are 12 points.
+- With the switch off there is one row of previews holding every theme, wrapping when there are more than fit. With it on there are two columns side by side, captioned "When macOS is light" and "When macOS is dark", each holding the themes of that kind with its own chosen one.
+- There is no separate preview area. Choosing a theme repaints every open window at once, the Settings window included, and that is the preview.
+
+**Swatch row.** The second group of Appearance.
+
+- Seven circles 20 points across, 6 points apart, in the order of section 5.4, each in the value that accent has under the theme in use (its light value on a light theme, its dark value on a dark one).
+- The chosen swatch has the same 2-point ring in `fg`. The chosen accent's name follows the row in 12-point secondary text.
+- Under a theme that brings its own accent the row is drawn at 40%, does nothing when clicked, and has a caption saying that the theme has an accent of its own.
+- The swatches show the accents as samples of the setting. That is not a use of the accent, and the list in section 5.5 is unchanged: the rings, the switch, the selected pane and the buttons are all neutral.
+
+**Paths and their actions.**
+
+- A path is shown whole, from the root, in 12.5-point text at line height 1.45, and wraps where it has to. It is never shortened with an ellipsis or a tilde, because it is there to be read and copied. It can be selected with the pointer; the selection uses the text selection colour.
+- The notes folder is the main thing in its pane, so it is laid out top to bottom: the path, a caption with the counts ("15 notes in 8 folders"), then a row of buttons, Reveal in Finder and Change…, then a caption saying that changing the folder never moves or copies notes.
+- Change… opens the choice of folder in place, under that caption: the same rows as first run, a name in 13-point weight 600 over the path in 11.5-point `muted`, ending with "Choose…". While it is open the button reads Cancel. Choosing a row closes it.
+- The app's own folders are secondary, so each is one row: a label 56 points wide in secondary text ("Settings", "Cache"), the path filling the middle and wrapping, and Reveal in Finder at the right, aligned to the top of the row. A folder that does not exist yet has "Not created yet" as a caption under its path and its button drawn as unavailable.
+- The group ends with a caption: nothing of the app's is stored in the notes folder.
+- If a folder cannot be used or the settings cannot be saved, the reason is shown as plain 12-point text at the foot of the notes folder group. There is no alert.
 
 ## 8. States
 
@@ -391,3 +433,4 @@ HTML and PDF exports use the sheet alone: the theme's `bg`, `fg`, accent and syn
 - The selected note in the list was first drawn as a solid white card with a shadow. It competed with the sheet, so it became a translucent tint.
 - Fenced code in the edit view was first specified as monospaced at 13.5. Milestone 0 found that GPUI Kit's editor draws one font at one size, so on 19 December 2026 section 6.3 was changed to say what the first version does: the body font on the code background.
 - Spell checking was added on 19 December 2026 (the plan, decision 22). The misspelling mark is the one red in the window that is not the accent: it is the red accent's value, fixed in the derived set so that it reads as a spelling mark whatever accent is chosen, and so that no view holds a colour of its own. macOS draws a dotted line under a misspelled word; GPUI draws solid or wavy lines only, so the mark is wavy.
+- The Settings window was specified on 19 December 2026 (section 7.10), when its first two panes were built in milestone 1. Until then it was one row in section 7.9. The light and dark choices under "Follow the system" were first stacked, which pushed the swatch row below the fold of a 520-point window, so they were put side by side.

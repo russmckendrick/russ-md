@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::{
-    Action, AnyElement, AppContext, Context, Entity, FocusHandle, FontWeight, Hsla,
+    Action, AnyElement, AppContext, Context, Entity, FocusHandle, FontWeight, Global, Hsla,
     InteractiveElement, IntoElement, ListAlignment, ListState, ParentElement, Render, SharedString,
     StatefulInteractiveElement, Styled, Window,
     component::input::{Editor, EditorState},
@@ -24,6 +24,15 @@ use russmd_core::watch::{self, FolderWatcher};
 use crate::actions::{OpenNote, ShowAllNotes, ShowFolder, ShowInbox, ShowToday, ToggleFolder};
 use crate::assets::Icon;
 use crate::theme::{Palette, SANS, SERIF};
+
+/// How much the notes folder holds, as of the last scan.
+pub struct LibraryCounts {
+    pub root: PathBuf,
+    pub notes: usize,
+    pub folders: usize,
+}
+
+impl Global for LibraryCounts {}
 
 /// Column widths from the design document, section 3. They become resizable later.
 const SIDEBAR_WIDTH: f32 = 198.;
@@ -185,6 +194,12 @@ impl Workspace {
             .filter_map(|note| note.daily_date())
             .collect();
         let previous = std::mem::replace(&mut self.library, Arc::new(library));
+        // The Settings window shows these.
+        cx.set_global(LibraryCounts {
+            root: self.root.clone(),
+            notes: self.library.notes.len(),
+            folders: self.library.folder_count(),
+        });
 
         // A selected or open folder may have gone.
         if let Selection::Folder(folder) = &self.selection

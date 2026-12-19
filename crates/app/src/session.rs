@@ -1,31 +1,75 @@
 //! What the running app knows about itself: where it keeps its state, the settings, and
 //! anything given on the command line for this run only.
+//!
+//! Every change to the settings goes through [`Session::change`], which saves the file
+//! off the main thread and re-applies the theme, so that a change made in the Settings
+//! window shows in every window at once.
 
 use std::path::{Path, PathBuf};
 
-use gpui_kit::{App, Global, WindowAppearance};
-use russmd_core::settings::{Settings, ThemeChoice};
-use russmd_core::theme::ThemeTokens;
+use gpui_kit::{App, AppContext, Global, SharedString, Task, WindowAppearance};
+use russmd_core::locations;
+use russmd_core::settings::Settings;
+use russmd_core::theme::{self as themes, Appearance, ThemeInfo, ThemeTokens};
 
 use crate::theme;
+
+/// A theme for this run only (`--theme`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ThemeOverride {
+    /// Follow macOS, whatever the settings say.
+    System,
+    Theme(&'static ThemeInfo),
+}
+
+impl ThemeOverride {
+    /// Parses the value of `--theme`: `system` or a theme id.
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "system" => Some(ThemeOverride::System),
+            id => themes::find(id).map(ThemeOverride::Theme),
+        }
+    }
+}
 
 pub struct Session {
     /// The user's home folder.
     pub home: PathBuf,
     /// Where the settings file lives.
     pub data_dir: PathBuf,
+    /// Where anything the app can rebuild will live.
+    pub cache_dir: PathBuf,
     pub settings: Settings,
     /// A notes folder for this run only (`--notes`). It is never saved.
     pub notes_override: Option<PathBuf>,
     /// A theme for this run only (`--theme`). It is never saved.
-    pub theme_override: Option<ThemeChoice>,
+    pub theme_override: Option<ThemeOverride>,
     /// The opacity of the glass for this run only (`--glass`), for tuning it by eye.
     pub glass_override: Option<f32>,
+    /// Why the last change could not be carried out or saved, for the views to show.
+    pub problem: Option<SharedString>,
+    /// The save in progress. The next one waits for it, so the file always ends up
+    /// holding the latest settings.
+    saving: Option<Task<()>>,
 }
 
 impl Global for Session {}
 
 impl Session {
+    pub fn new(home: PathBuf, data_dir: PathBuf, cache_dir: PathBuf, settings: Settings) -> Self {
+        Session {
+            home,
+            data_dir,
+            cache_dir,
+            settings,
+            notes_override: None,
+            theme_override: None,
+            glass_override: None,
+            problem: None,
+            saving: None,
+        }
+    }
+
     pub fn global(cx: &App) -> &Session {
         cx.global::<Session>()
     }
@@ -38,11 +82,88 @@ impl Session {
     }
 
     /// The theme in use, given how macOS is set.
-    pub fn theme(&self, system: WindowAppearance) -> ThemeTokens {
-        theme::resolve(
-            self.theme_override.unwrap_or(self.settings.theme),
-            self.settings.accent,
-            system,
-        )
+    pub fn theme_in_use(&self, system: WindowAppearance) -> &'static ThemeInfo {
+        let system = match system {
+            WindowAppearance::Dark | WindowAppearance::VibrantDark => Appearance::Dark,
+            WindowAppearance::Light | WindowAppearance::VibrantLight => Appearance::Light,
+        };
+        match self.theme_override {
+            Some(ThemeOverride::Theme(theme)) => theme,
+            Some(ThemeOverride::System) => {
+                let mut settings = self.settings.clone();
+                settings.follow_system = true;
+                settings.theme_in_use(system)
+            }
+            None => self.settings.theme_in_use(system),
+        }
+    }
+
+    /// The colours of the theme in use.
+    pub fn tokens(&self, system: WindowAppearance) -> ThemeTokens {
+        let theme = self.theme_in_use(system);
+        ThemeTokens::built_in(theme.id, self.settings.accent).unwrap_or_else(|| {
+            match theme.appearance {
+                Appearance::Light => ThemeTokens::paper_light(self.settings.accent),
+                Appearance::Dark => ThemeTokens::paper_dark(self.settings.accent),
+            }
+        })
+    }
+
+    /// Changes the session, saves the settings and shows the result at once.
+    ///
+    /// Only `settings` is written to the file. The overrides from the command line stay
+    /// out of it, so a sample folder given with `--notes` can never become the saved
+    /// notes folder.
+    pub fn change(cx: &mut App, change: impl FnOnce(&mut Session)) {
+        let session = cx.global_mut::<Session>();
+        change(session);
+        let settings = session.settings.clone();
+        let data_dir = session.data_dir.clone();
+        let previous = session.saving.take();
+        let saving = cx.spawn(async move |cx| {
+            if let Some(previous) = previous {
+                previous.await;
+            }
+            let saved = cx
+                .background_spawn(async move { settings.save(&data_dir) })
+                .await;
+            cx.update(|cx| match saved {
+                Ok(()) => {
+                    // Only when there is something to clear: writing to the session tells
+                    // every view that shows it to draw again.
+                    if Session::global(cx).problem.is_some() {
+                        cx.global_mut::<Session>().problem = None;
+                    }
+                }
+                Err(error) => {
+                    eprintln!("russmd: {error}");
+                    cx.global_mut::<Session>().problem = Some(error.to_string().into());
+                }
+            });
+        });
+        cx.global_mut::<Session>().saving = Some(saving);
+        theme::refresh(cx);
+    }
+
+    /// Makes `folder` the notes folder: creates it if it is not there, then remembers it.
+    /// Nothing is moved or copied. The disk work runs off the main thread.
+    pub fn use_folder(folder: PathBuf, cx: &mut App) {
+        let target = folder.clone();
+        let prepared = cx.background_spawn(async move { locations::prepare(&target) });
+        cx.spawn(async move |cx| {
+            let prepared = prepared.await;
+            cx.update(|cx| match prepared {
+                Ok(()) => Session::change(cx, |session| {
+                    session.settings.notes_folder = Some(folder);
+                    // Choosing a folder is a decision for this run too.
+                    session.notes_override = None;
+                    session.problem = None;
+                }),
+                Err(error) => {
+                    cx.global_mut::<Session>().problem = Some(error.to_string().into());
+                }
+            });
+        })
+        .detach();
     }
 }
