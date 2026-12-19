@@ -1392,8 +1392,11 @@ fn ai_level(model: &Model) -> AnyElement {
                 }),
         );
     }
+    // The plan's section 7: an assistant can be steered by what it reads, so a way back
+    // is recommended at the place the level is chosen.
     rows.child(caption(
-        "No level lets an assistant delete a note.",
+        "No level lets an assistant delete a note. Whatever the level, a notes folder kept \
+         in a sync service with version history, or in git, lets a change be undone.",
         palette,
     ))
     .into_any_element()
