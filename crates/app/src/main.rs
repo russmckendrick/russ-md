@@ -11,6 +11,7 @@
 extern crate gpui_kit as gpui;
 
 mod actions;
+mod ai_access;
 mod assets;
 mod callout;
 mod capture;
@@ -39,6 +40,7 @@ use gpui_kit::{
     App, Menu, MenuItem, OsAction, QuitMode,
     component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo},
 };
+use russmd_core::clients::Places;
 use russmd_core::dates::Clock;
 use russmd_core::settings::{self, Settings};
 
@@ -60,6 +62,8 @@ Options for development and testing. None of them is saved.
   --settings             Open the Settings window at launch
   --now <date and time>  Start the clock at this local time, such as 2026-12-19T23:59:30
   --no-hotkeys           Leave the system-wide shortcuts alone
+  --clients-home <folder>  Look for AI clients' configuration under this folder, in
+                         place of your home folder
   --help                 Show this text
 ";
 
@@ -74,6 +78,8 @@ struct Launch {
     /// The clock for this run, when it does not start at the time it is.
     now: Option<Clock>,
     no_hotkeys: bool,
+    /// A folder that stands in for the home folder when AI clients are looked for.
+    clients_home: Option<PathBuf>,
     help: bool,
 }
 
@@ -111,6 +117,9 @@ fn parse_arguments(arguments: impl IntoIterator<Item = String>) -> Result<Launch
                 })?);
             }
             "--no-hotkeys" => launch.no_hotkeys = true,
+            "--clients-home" => {
+                launch.clients_home = Some(PathBuf::from(value("--clients-home")?));
+            }
             "--help" | "-h" => launch.help = true,
             other => return Err(format!("{other} is not an option")),
         }
@@ -148,6 +157,7 @@ fn main() -> ExitCode {
     } else {
         (installed_data_dir.clone(), settings::cache_dir(&home))
     };
+    let data_dir_given = launch.data_dir.is_some();
     let data_dir = launch.data_dir.map(absolute).unwrap_or(default_data_dir);
     if development && data_dir == installed_data_dir {
         eprintln!(
@@ -160,8 +170,30 @@ fn main() -> ExitCode {
         eprintln!("russmd: {error}");
         Settings::default()
     });
+    // Where AI clients are looked for. A development build looks under a folder of its
+    // own unless it is told where, so that trying Connect can never change the
+    // configuration of the clients the user really has.
+    let clients = match launch.clients_home.map(absolute) {
+        Some(folder) => Places::under(&folder),
+        None if development => Places::under(&data_dir.join("clients")),
+        None => Places::of_this_mac(&home, std::env::var("PATH").ok().as_deref()),
+    };
+    // A client starts the MCP server with the folders this run was given, so that a run
+    // against a sample folder connects a server that uses the same sample folder.
+    let notes = launch.notes.map(absolute);
+    let mut server_args = Vec::new();
+    if data_dir_given {
+        server_args.push("--data-dir".to_owned());
+        server_args.push(data_dir.to_string_lossy().into_owned());
+    }
+    if let Some(notes) = &notes {
+        server_args.push("--notes".to_owned());
+        server_args.push(notes.to_string_lossy().into_owned());
+    }
     let mut session = Session::new(home, data_dir, cache_dir, settings);
-    session.notes_override = launch.notes.map(absolute);
+    session.clients = clients;
+    session.server_args = server_args;
+    session.notes_override = notes;
     session.theme_override = launch.theme;
     session.glass_override = launch.glass;
     session.clock = launch.now.unwrap_or_default();
@@ -183,6 +215,7 @@ fn main() -> ExitCode {
         actions::register(cx);
         spelling::Spelling::init(cx);
         capture::init(cx);
+        ai_access::init(cx);
         #[cfg(feature = "driver")]
         {
             menus::register(cx);
@@ -318,6 +351,7 @@ mod tests {
                 settings: false,
                 now: None,
                 no_hotkeys: false,
+                clients_home: None,
                 help: false,
             })
         );
@@ -352,6 +386,19 @@ mod tests {
             Err("tomorrow is not a date and time such as 2026-12-19T23:59:30".into())
         );
         assert_eq!(parse(&[]).map(|launch| launch.no_hotkeys), Ok(false));
+    }
+
+    #[test]
+    fn ai_clients_can_be_looked_for_under_a_stand_in_home() {
+        assert_eq!(
+            parse(&["--clients-home", "target/clients"]).map(|launch| launch.clients_home),
+            Ok(Some(PathBuf::from("target/clients")))
+        );
+        assert_eq!(
+            parse(&["--clients-home"]),
+            Err("--clients-home needs a value".into())
+        );
+        assert_eq!(parse(&[]).map(|launch| launch.clients_home), Ok(None));
     }
 
     #[test]

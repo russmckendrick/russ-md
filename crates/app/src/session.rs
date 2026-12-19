@@ -8,6 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use gpui_kit::{App, AppContext, Global, SharedString, Task, WindowAppearance};
+use russmd_core::clients::Places;
 use russmd_core::dates::Clock;
 use russmd_core::locations;
 use russmd_core::settings::Settings;
@@ -53,6 +54,15 @@ pub struct Session {
     /// Whether this run takes the system-wide shortcuts. A run made to look at the
     /// windows leaves them alone (`--no-hotkeys`).
     pub hotkeys: bool,
+    /// Where AI clients keep their configuration (the plan, section 3.10). An installed
+    /// copy looks in the user's home folder. A development build, and anything made with
+    /// [`Session::new`], looks under a folder of its own, so it cannot change the
+    /// configuration of the clients the user really has unless it is told to
+    /// (`--clients-home`).
+    pub clients: Places,
+    /// What a client is to pass the MCP server when it starts it: the folders this run
+    /// was itself given (`--data-dir`, `--notes`), and nothing for an ordinary run.
+    pub server_args: Vec<String>,
     /// Why the last change could not be carried out or saved, for the views to show.
     pub problem: Option<SharedString>,
     /// The save in progress. The next one waits for it, so the file always ends up
@@ -64,6 +74,7 @@ impl Global for Session {}
 
 impl Session {
     pub fn new(home: PathBuf, data_dir: PathBuf, cache_dir: PathBuf, settings: Settings) -> Self {
+        let clients = Places::under(&data_dir.join("clients"));
         Session {
             home,
             data_dir,
@@ -74,6 +85,8 @@ impl Session {
             glass_override: None,
             clock: Clock::default(),
             hotkeys: true,
+            clients,
+            server_args: Vec::new(),
             problem: None,
             saving: None,
         }

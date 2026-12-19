@@ -124,6 +124,27 @@ pub fn recent(data_dir: &Path, most: usize) -> Result<Vec<Entry>> {
         .collect())
 }
 
+/// When a change was made, as the list shows it: "Today, 14:32", "Yesterday, 09:05",
+/// "Tuesday, 16:40", "12 December, 08:00". `at` is in seconds since the start of 1970.
+pub fn when_label(at: i64, today: crate::dates::Date) -> String {
+    let moment = u64::try_from(at)
+        .ok()
+        .and_then(|seconds| {
+            std::time::UNIX_EPOCH.checked_add(std::time::Duration::from_secs(seconds))
+        })
+        .and_then(crate::dates::local);
+    let Some(when) = moment else {
+        return String::new();
+    };
+    let day = crate::dates::relative_label(when, today);
+    if when.date == today {
+        // Already carries the time.
+        day
+    } else {
+        format!("{day}, {:02}:{:02}", when.hour, when.minute)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -140,6 +161,21 @@ mod tests {
             note: PathBuf::from(note),
             from: None,
         }
+    }
+
+    #[test]
+    fn a_time_is_shown_with_its_day() {
+        let Some(clock) = crate::dates::Clock::starting_at("2026-12-19T14:32:00") else {
+            panic!("the clock could not be set");
+        };
+        let today = clock.today();
+        let now = clock.seconds();
+        assert_eq!(when_label(now, today), "Today, 14:32");
+        assert_eq!(when_label(now - 86_400, today), "Yesterday, 14:32");
+        assert_eq!(when_label(now - 3 * 86_400, today), "Wednesday, 14:32");
+        assert_eq!(when_label(now - 14 * 86_400, today), "5 December, 14:32");
+        // A time that cannot be one is shown as nothing, not as a wrong day.
+        assert_eq!(when_label(-1, today), "");
     }
 
     #[test]

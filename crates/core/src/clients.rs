@@ -67,6 +67,48 @@ pub fn find_claude_code(home: &Path, search_path: Option<&str>) -> Option<PathBu
         .find(|program| program.is_file())
 }
 
+/// Where the clients the app can connect keep their configuration, and the program that
+/// changes Claude Code's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Places {
+    /// Claude Desktop's configuration file.
+    pub claude_desktop: PathBuf,
+    /// The file Claude Code keeps its user-scope servers in. It is only read.
+    pub claude_code: PathBuf,
+    /// The Claude Code command, if it was found.
+    pub claude_code_program: Option<PathBuf>,
+}
+
+impl Places {
+    /// The real places on this Mac, for the user whose home folder this is.
+    pub fn of_this_mac(home: &Path, search_path: Option<&str>) -> Places {
+        Places {
+            claude_desktop: claude_desktop_config(home),
+            claude_code: claude_code_config(home),
+            claude_code_program: find_claude_code(home, search_path),
+        }
+    }
+
+    /// The same layout under a folder that stands in for a home folder, for a test or a
+    /// development run. Nothing outside the folder is looked at: the Claude Code command
+    /// is the one at `.local/bin/claude` inside it or none, never the one that is
+    /// installed, so such a run cannot change the user's own configuration.
+    pub fn under(folder: &Path) -> Places {
+        let program = folder.join(".local").join("bin").join("claude");
+        Places {
+            claude_desktop: claude_desktop_config(folder),
+            claude_code: claude_code_config(folder),
+            claude_code_program: program.is_file().then_some(program),
+        }
+    }
+}
+
+/// Whether Claude Code is on this Mac at all: its command was found, or it has left its
+/// file behind.
+pub fn claude_code_found(places: &Places) -> bool {
+    places.claude_code_program.is_some() || places.claude_code.is_file()
+}
+
 /// How a client is to start the server: the program and what to pass it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Server {
@@ -123,12 +165,18 @@ impl Server {
 
     /// The same as a line to paste into a terminal.
     pub fn claude_code_line(&self) -> String {
-        std::iter::once("claude".to_owned())
-            .chain(self.claude_code_add())
-            .map(|word| quoted(&word))
-            .collect::<Vec<_>>()
-            .join(" ")
+        command_line(&self.claude_code_add())
     }
+}
+
+/// The Claude Code command with what is passed to it, as a line to read or to paste
+/// into a terminal.
+pub fn command_line(args: &[String]) -> String {
+    std::iter::once("claude")
+        .chain(args.iter().map(String::as_str))
+        .map(quoted)
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// What to pass the Claude Code command to take the server out again.
@@ -414,6 +462,33 @@ mod tests {
             fs::create_dir_all(parent).map_err(|error| Error::io("create", parent, error))?;
         }
         fs::write(path, text).map_err(|error| Error::io("write", path, error))
+    }
+
+    #[test]
+    fn a_stand_in_home_never_reaches_the_real_clients() -> Result<()> {
+        let dir = temporary()?;
+        let places = Places::under(dir.path());
+        assert!(places.claude_desktop.starts_with(dir.path()));
+        assert!(places.claude_code.starts_with(dir.path()));
+        // Whatever is installed on this Mac, the command is not looked for outside.
+        assert_eq!(places.claude_code_program, None);
+        assert!(!claude_code_found(&places));
+
+        let program = dir.path().join(".local/bin/claude");
+        write(&program, "#!/bin/sh\n")?;
+        let places = Places::under(dir.path());
+        assert_eq!(places.claude_code_program, Some(program));
+        assert!(claude_code_found(&places));
+
+        let real = Places::of_this_mac(Path::new("/Users/someone"), None);
+        assert_eq!(
+            real.claude_desktop,
+            Path::new(
+                "/Users/someone/Library/Application Support/Claude/claude_desktop_config.json"
+            )
+        );
+        assert_eq!(real.claude_code, Path::new("/Users/someone/.claude.json"));
+        Ok(())
     }
 
     fn read_back(path: &Path) -> Result<String> {

@@ -1,40 +1,51 @@
 //! The Settings window (the plan, section 3.12; the design document, section 7.10).
 //!
 //! It is GPUI Kit's `Settings` component, a sidebar of panes beside the pane on show,
-//! wearing the theme. Four panes exist so far, Appearance, Editor, Shortcuts and Notes
-//! folder; the others arrive with the milestones that need them. Nothing here changes a setting itself:
+//! wearing the theme. Five panes exist so far, Appearance, Editor, Shortcuts, Notes
+//! folder and AI access; the others arrive with the milestones that need them. Nothing
+//! here changes a setting itself:
 //! every control dispatches a named action, and `actions::register` holds the handlers.
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Duration;
 
 use gpui_kit::{
     Action, AnyElement, AnyWindowHandle, App, AppContext, Bounds, Context, Div, ElementId, Entity,
     FocusHandle, FontWeight, Global, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
-    Render, SharedString, Stateful, StatefulInteractiveElement, Styled, Subscription, TaskExt,
-    TitlebarOptions, WeakEntity, Window, WindowAppearance, WindowBounds, WindowOptions,
+    Render, SharedString, Stateful, StatefulInteractiveElement, Styled, Subscription, Task,
+    TaskExt, TitlebarOptions, WeakEntity, Window, WindowAppearance, WindowBounds, WindowOptions,
+    component::Disableable,
     component::IconName,
     component::group_box::GroupBoxVariant,
+    component::input::{Input, InputEvent, InputState},
     component::setting::{SettingGroup, SettingItem, SettingPage, Settings},
     component::slider::{Slider, SliderEvent, SliderState},
     component::switch::Switch,
     component::text::TextView,
     div, point, px, relative, size,
 };
+use russmd_core::access::AccessLevel;
+use russmd_core::activity;
+use russmd_core::assistant;
+use russmd_core::clients::{self, Server, State};
 use russmd_core::locations::{self, Location};
 use russmd_core::settings::{GLASS_DEFAULT, GLASS_MAX, GLASS_MIN, GLASS_STEP, Hotkey, ThemeSlot};
 use russmd_core::shortcut::{Refused, Shortcut};
 use russmd_core::theme::{self as themes, Accent, Appearance, Status, ThemeInfo, ThemeTokens};
 
 use crate::actions::{
-    CancelHotkeyRecording, ChangeNotesFolder, RecordHotkey, ResetGlass, ResetHotkey,
-    RevealInFinder, SetAccent, SetExportInCurrentTheme, SetFollowSystem, SetGlass, SetHotkey,
-    SetMenuBarIcon, SetSpellChecking, SetTheme,
+    CancelClientChange, CancelHotkeyRecording, ChangeNotesFolder, ConfirmClientChange,
+    ConnectClient, CopyClientSnippet, DisconnectClient, OpenAssistantInstructions, RecordHotkey,
+    ResetGlass, ResetHotkey, RevealInFinder, SetAccent, SetAiAccess, SetAiAccessLevel,
+    SetAssistantFolder, SetExportInCurrentTheme, SetFolderPrivate, SetFollowSystem, SetGlass,
+    SetHotkey, SetMenuBarIcon, SetSpellChecking, SetTheme, ShowNote,
 };
+use crate::ai_access::{self, AiAccess, Client, Pending, Said, Step};
 use crate::folder_choice;
 use crate::hotkeys::{self, Hotkeys};
 use crate::session::Session;
-use crate::theme::{self, Palette, SANS};
+use crate::theme::{self, MONO, Palette, SANS};
 use crate::workspace::LibraryCounts;
 
 /// The key context of the window, for the keys that belong to it alone.
@@ -49,6 +60,13 @@ const PREVIEW_WIDTH: f32 = 132.;
 const PREVIEW_HEIGHT: f32 = 84.;
 const SWATCH: f32 = 20.;
 const SLIDER_WIDTH: f32 = 150.;
+/// The field that names the assistant's folder.
+const NAME_WIDTH: f32 = 150.;
+/// The column that says when an assistant made a change.
+const WHEN_WIDTH: f32 = 128.;
+/// How often the list of what assistants have changed is looked at while the window is
+/// open.
+const LOOK_EVERY: Duration = Duration::from_secs(2);
 
 /// The Settings window, while there is one.
 #[derive(Default)]
@@ -182,8 +200,14 @@ pub struct SettingsView {
     recording: Option<Hotkey>,
     /// Why the keys last pressed for it were not taken.
     refused: Option<SharedString>,
+    /// The name of the assistant's folder, as it is typed.
+    assistant_folder: Entity<InputState>,
+    /// Why the name last typed for it was not taken.
+    folder_refused: Option<SharedString>,
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
+    /// Looks, while the window is open, for what an assistant has changed.
+    _looking: Task<()>,
 }
 
 impl SettingsView {
@@ -229,6 +253,28 @@ impl SettingsView {
                 }
             });
 
+        let name = Session::global(cx).settings.ai_folder().to_owned();
+        let assistant_folder = cx.new(|cx| InputState::new(window, cx).default_value(name));
+        let folder_typed = cx.subscribe_in(
+            &assistant_folder,
+            window,
+            |this, _, event: &InputEvent, window, cx| {
+                // The name is taken when it is finished with, not at every letter.
+                if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                    this.name_assistant_folder(window, cx);
+                }
+            },
+        );
+        // The clients' configuration and the list of changes are read off the main
+        // thread, now and whenever they change while the window is open.
+        ai_access::look(false, cx);
+        let looking = cx.spawn(async move |_, cx| {
+            loop {
+                cx.background_executor().timer(LOOK_EVERY).await;
+                cx.update(|cx| ai_access::look(true, cx));
+            }
+        });
+
         SettingsView {
             choosing: false,
             locations: None,
@@ -236,13 +282,20 @@ impl SettingsView {
             glass,
             recording: None,
             refused: None,
+            assistant_folder,
+            folder_refused: None,
             focus,
+            _looking: looking,
             _subscriptions: vec![
+                folder_typed,
+                cx.observe_global::<AiAccess>(|_, cx| cx.notify()),
                 // The main window does this too, but it may have been closed.
                 cx.observe_window_appearance(window, |_, _, cx| theme::refresh(cx)),
                 cx.observe_window_activation(window, |this, window, cx| {
                     if window.is_window_active() {
                         theme::refresh_if_system_changed(cx);
+                        // A client may have been set up, or taken away, meanwhile.
+                        ai_access::look(false, cx);
                     } else if this.recording.is_some() {
                         // The shortcuts are not left let go behind another app.
                         window.dispatch_action(Box::new(CancelHotkeyRecording), cx);
@@ -337,6 +390,103 @@ impl SettingsView {
         }
     }
 
+    /// Takes the name typed for the assistant's folder, or says why it cannot be one.
+    fn name_assistant_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let typed = self.assistant_folder.read(cx).value().to_string();
+        let now = Session::global(cx).settings.ai_folder().to_owned();
+        self.folder_refused = match russmd_core::vault::folder_name(&typed) {
+            Ok(name) => {
+                if name != now {
+                    let name = name.to_owned().into();
+                    window.dispatch_action(Box::new(SetAssistantFolder { name }), cx);
+                }
+                None
+            }
+            Err(why) => Some(sentence(why).into()),
+        };
+        cx.notify();
+    }
+
+    /// What the AI access pane shows.
+    fn ai_model(&self, cx: &App) -> AiModel {
+        let session = Session::global(cx);
+        let settings = &session.settings;
+        let folder = session.notes_folder();
+        let own = Path::new(settings.ai_folder());
+        let tree = cx
+            .try_global::<LibraryCounts>()
+            .filter(|counts| Some(counts.root.as_path()) == folder)
+            .map(|counts| counts.tree.as_slice())
+            .unwrap_or_default();
+        // The assistant's own folder is left out: kept from assistants, it would be no
+        // use to them.
+        let mut folders: Vec<FolderRow> = tree
+            .iter()
+            .filter(|rel| !rel.starts_with(own))
+            .map(|rel| {
+                let private = settings.ai_private_folders.contains(rel);
+                FolderRow {
+                    rel: rel.clone(),
+                    depth: rel.components().count().saturating_sub(1),
+                    private,
+                    covered: !private && settings.is_private(rel),
+                    gone: false,
+                }
+            })
+            .collect();
+        // A folder that was made private and has since gone can still be let go of.
+        for listed in &settings.ai_private_folders {
+            if !tree.contains(listed) {
+                folders.push(FolderRow {
+                    rel: listed.clone(),
+                    depth: 0,
+                    private: true,
+                    covered: false,
+                    gone: true,
+                });
+            }
+        }
+
+        let state = cx.global::<AiAccess>();
+        let today = session.clock.today();
+        AiModel {
+            on: settings.ai_access,
+            level: settings.ai_access_level,
+            folders,
+            has_folder: folder.is_some(),
+            assistant_folder: settings.ai_folder().to_owned(),
+            folder_input: self.assistant_folder.clone(),
+            folder_refused: self.folder_refused.clone(),
+            instructions: state.instructions,
+            server: state.server.clone(),
+            clients: Client::ALL
+                .into_iter()
+                .map(|client| {
+                    let state = match client {
+                        Client::ClaudeDesktop => state.desktop.clone(),
+                        Client::ClaudeCode => state.code.clone(),
+                    };
+                    (client, state)
+                })
+                .collect(),
+            code_program: state.code_program,
+            pending: state.pending.clone(),
+            working: state.working,
+            said: state.said.clone(),
+            activity: state
+                .activity
+                .iter()
+                .map(|entry| ActivityRow {
+                    when: activity::when_label(entry.at, today).into(),
+                    who: entry.assistant.clone().into(),
+                    what: entry.change.label(),
+                    note: entry.note.clone(),
+                    from: entry.from.as_deref().map(|from| note_name(from).into()),
+                })
+                .collect(),
+        }
+    }
+
     /// Everything the panes show, gathered once a frame so that the pieces GPUI Kit
     /// draws later all see the same state.
     fn model(&self, cx: &App) -> Model {
@@ -399,6 +549,7 @@ impl SettingsView {
             cache_dir: session.cache_dir.clone(),
             existing: self.existing.clone(),
             problem: session.problem.clone(),
+            ai: self.ai_model(cx),
         }
     }
 }
@@ -435,6 +586,56 @@ struct Model {
     cache_dir: PathBuf,
     existing: Vec<PathBuf>,
     problem: Option<SharedString>,
+    ai: AiModel,
+}
+
+/// What the AI access pane shows.
+struct AiModel {
+    on: bool,
+    level: AccessLevel,
+    /// Every folder but the assistant's own, with whether it is kept from assistants.
+    folders: Vec<FolderRow>,
+    /// Whether a notes folder has been chosen.
+    has_folder: bool,
+    /// The name of the assistant's folder, as the settings have it.
+    assistant_folder: String,
+    folder_input: Entity<InputState>,
+    folder_refused: Option<SharedString>,
+    /// Whether the instructions note is there.
+    instructions: bool,
+    /// How a client starts the server, if the server is beside the app.
+    server: Option<Server>,
+    /// Each client the app can connect, and whether it is. `None` until it is known.
+    clients: Vec<(Client, Option<State>)>,
+    /// Whether the Claude Code command was found.
+    code_program: bool,
+    pending: Option<Pending>,
+    working: bool,
+    said: Option<Said>,
+    activity: Vec<ActivityRow>,
+}
+
+/// One folder, as the list of private folders shows it.
+struct FolderRow {
+    rel: PathBuf,
+    /// How far inside the notes folder it is: 0 for a folder at the top.
+    depth: usize,
+    /// It is itself kept from assistants.
+    private: bool,
+    /// A folder it is inside is.
+    covered: bool,
+    /// It is listed as private and is no longer in the notes folder.
+    gone: bool,
+}
+
+/// One change an assistant made.
+struct ActivityRow {
+    when: SharedString,
+    who: SharedString,
+    what: &'static str,
+    note: PathBuf,
+    /// Where the note was, when it was moved.
+    from: Option<SharedString>,
 }
 
 /// One system-wide shortcut, as the Shortcuts pane shows it.
@@ -489,6 +690,15 @@ impl Render for SettingsView {
                 format!("{}’s own files", russmd_core::APP_NAME).into(),
                 own_files,
             ));
+        let ai_access = SettingPage::new("AI access")
+            .icon(IconName::Bot)
+            .resettable(false)
+            .group(group("Assistants".into(), ai_switch))
+            .group(group("What an assistant can do".into(), ai_level))
+            .group(group("Private folders".into(), ai_private))
+            .group(group("The assistant’s folder".into(), ai_folder))
+            .group(group("Connect".into(), ai_connect))
+            .group(group("Changes made by assistants".into(), ai_activity));
 
         // The window's own title bar is transparent, so the title is drawn here, over
         // the sheet colour, with the traffic lights at its left.
@@ -528,7 +738,8 @@ impl Render for SettingsView {
                         .page(appearance)
                         .page(editor)
                         .page(shortcuts)
-                        .page(notes_folder),
+                        .page(notes_folder)
+                        .page(ai_access),
                 ),
             )
     }
@@ -1105,6 +1316,554 @@ fn own_files(model: &Model) -> AnyElement {
         .into_any_element()
 }
 
+// ----- AI access (the plan, section 3.10) ------------------------------------------------
+
+/// The switch, and what turning it on means.
+fn ai_switch(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let switch = Switch::new("ai-access")
+        .checked(model.ai.on)
+        .color(palette.secondary)
+        .on_click(|on, window, cx| {
+            window.dispatch_action(Box::new(SetAiAccess { on: *on }), cx);
+        });
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(12.))
+        .child(setting_row(
+            "Let AI assistants use your notes",
+            "Off until you turn it on. While it is off an assistant is offered nothing",
+            switch,
+            palette,
+        ))
+        .child(caption(
+            format!(
+                "Anything an assistant reads from your notes is sent to that assistant’s \
+                 provider. {} itself sends nothing anywhere.",
+                russmd_core::APP_NAME
+            ),
+            palette,
+        ))
+        .into_any_element()
+}
+
+/// The three levels, one of which is chosen.
+fn ai_level(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let mut rows = div().flex().flex_col().gap(px(12.));
+    for (index, level) in AccessLevel::ALL.into_iter().enumerate() {
+        let chosen = model.ai.level == level;
+        // A ring with a dot in it when chosen, in the neutral colours of the switch.
+        let mark = div()
+            .flex_none()
+            .mt(px(2.))
+            .size(px(14.))
+            .rounded_full()
+            .border_1()
+            .border_color(if chosen {
+                palette.secondary
+            } else {
+                palette.muted
+            })
+            .flex()
+            .items_center()
+            .justify_center()
+            .children(chosen.then(|| div().size(px(6.)).rounded_full().bg(palette.secondary)));
+        rows = rows.child(
+            div()
+                .id(("ai-level", index))
+                .flex()
+                .items_start()
+                .gap(px(10.))
+                .child(mark)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .child(div().child(level.label()).when_chosen(chosen))
+                        .child(caption(level.explanation(), palette)),
+                )
+                .on_click(move |_, window, cx| {
+                    window.dispatch_action(Box::new(SetAiAccessLevel { level }), cx);
+                }),
+        );
+    }
+    rows.child(caption(
+        "No level lets an assistant delete a note.",
+        palette,
+    ))
+    .into_any_element()
+}
+
+/// Every folder, with a switch that keeps it from assistants.
+fn ai_private(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let mut rows = div().flex().flex_col().gap(px(10.)).child(caption(
+        "An assistant never lists, searches or reads a private folder, whatever it is \
+         allowed to do elsewhere.",
+        palette,
+    ));
+    if !model.ai.has_folder {
+        return rows
+            .child(caption("No notes folder has been chosen yet", palette))
+            .into_any_element();
+    }
+    if model.ai.folders.is_empty() {
+        return rows
+            .child(caption("There are no folders to keep private yet", palette))
+            .into_any_element();
+    }
+    for (index, row) in model.ai.folders.iter().enumerate() {
+        let folder = row.rel.clone();
+        let name = row
+            .rel
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let note = if row.gone {
+            Some("Not in the notes folder now")
+        } else if row.covered {
+            Some("Inside a private folder")
+        } else {
+            None
+        };
+        let switch = Switch::new(("ai-private", index))
+            .checked(row.private || row.covered)
+            .color(palette.secondary)
+            // A folder inside a private one is private with it, and is changed there.
+            .disabled(row.covered)
+            .on_click(move |on, window, cx| {
+                let private = SetFolderPrivate {
+                    folder: folder.clone(),
+                    private: *on,
+                };
+                window.dispatch_action(Box::new(private), cx);
+            });
+        rows = rows.child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(16.))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .pl(px(16. * row.depth as f32))
+                        .flex()
+                        .items_baseline()
+                        .gap(px(8.))
+                        .child(div().truncate().child(if row.gone {
+                            row.rel.to_string_lossy().into_owned()
+                        } else {
+                            name
+                        }))
+                        .children(note.map(|note| caption(note, palette).flex_none())),
+                )
+                .child(div().flex_none().child(switch)),
+        );
+    }
+    rows.into_any_element()
+}
+
+/// The folder an assistant keeps its own notes in, and the note that tells it how the
+/// notes are to be used.
+fn ai_folder(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let warning = palette.status(Status::Warning).mark;
+    let field = div()
+        .w(px(NAME_WIDTH))
+        .h(px(26.))
+        .px(px(8.))
+        .flex()
+        .items_center()
+        .rounded(px(6.))
+        .bg(palette.field)
+        .child(
+            Input::new(&model.ai.folder_input)
+                .appearance(false)
+                .bordered(false)
+                .px_0()
+                .py_0()
+                .h_5()
+                .text_size(px(13.)),
+        );
+    let (about, colour): (SharedString, _) = match &model.ai.folder_refused {
+        Some(refused) => (refused.clone(), warning),
+        None => (
+            "Where an assistant puts a note when it is not told where. A new name does not \
+             rename a folder that is already there"
+                .into(),
+            palette.secondary,
+        ),
+    };
+    let instructions = assistant::instructions_rel(&model.ai.assistant_folder);
+    let open = model
+        .ai
+        .has_folder
+        .then(|| Box::new(OpenAssistantInstructions) as Box<dyn Action>);
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(14.))
+        .child(labelled_row(
+            "Folder name",
+            caption(about, palette).text_color(colour),
+            field,
+        ))
+        .child(labelled_row(
+            "Instructions",
+            caption(
+                if model.ai.instructions {
+                    format!(
+                        "{} is handed to every assistant when it connects. Say in it how \
+                         your notes are organised and how you want them used",
+                        note_path(&instructions)
+                    )
+                } else {
+                    format!(
+                        "{} is not there yet. Once made, it is handed to every assistant \
+                         when it connects",
+                        note_path(&instructions)
+                    )
+                },
+                palette,
+            ),
+            button(
+                "open-instructions",
+                if model.ai.instructions {
+                    "Open"
+                } else {
+                    "Create"
+                },
+                open,
+                palette,
+            ),
+        ))
+        .into_any_element()
+}
+
+/// A row for each client the app can connect itself, the change on show if there is one,
+/// and the configuration for any other client.
+fn ai_connect(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let warning = palette.status(Status::Warning).mark;
+    let mut pane = div().flex().flex_col().gap(px(14.));
+    let Some(server) = &model.ai.server else {
+        return pane
+            .child(caption(
+                format!(
+                    "The server, {}, was not found beside the app, so there is nothing to \
+                     connect an assistant to.",
+                    clients::SERVER_PROGRAM
+                ),
+                palette,
+            ))
+            .into_any_element();
+    };
+    // While a change is on show or being made, nothing else is started.
+    let idle = model.ai.pending.is_none() && !model.ai.working;
+    for (index, (client, state)) in model.ai.clients.iter().enumerate() {
+        let client = *client;
+        let connect = || Box::new(ConnectClient { client }) as Box<dyn Action>;
+        let disconnect = || Box::new(DisconnectClient { client }) as Box<dyn Action>;
+        // Claude Code is changed with its own command, which has to be there.
+        let able = idle && (client != Client::ClaudeCode || model.ai.code_program);
+        let (about, colour, first, second): (SharedString, _, _, _) = match state {
+            None => ("Looking…".into(), palette.secondary, None, None),
+            Some(State::Absent) => (
+                "Not found on this Mac".into(),
+                palette.secondary,
+                Some(("Connect", None)),
+                None,
+            ),
+            Some(State::NotConnected) => (
+                "Not connected".into(),
+                palette.secondary,
+                Some(("Connect", able.then(connect))),
+                None,
+            ),
+            Some(State::Connected) => (
+                "Connected".into(),
+                palette.secondary,
+                Some(("Disconnect", able.then(disconnect))),
+                None,
+            ),
+            Some(State::Elsewhere { command }) => (
+                format!("Set up to start another copy of the server: {command}").into(),
+                warning,
+                Some(("Repair", able.then(connect))),
+                Some(("Disconnect", able.then(disconnect))),
+            ),
+            Some(State::Unreadable(why)) => (why.clone().into(), warning, None, None),
+        };
+        let mut buttons = div().flex_none().flex().items_center().gap(px(8.));
+        if let Some((label, action)) = first {
+            buttons = buttons.child(button(("client", index), label, action, palette));
+        }
+        if let Some((label, action)) = second {
+            buttons = buttons.child(button(("client-second", index), label, action, palette));
+        }
+        pane = pane.child(labelled_row(
+            client.name(),
+            caption(about, palette).text_color(colour),
+            buttons,
+        ));
+        // Without its command the app cannot change Claude Code, and says what would.
+        let by_hand = client == Client::ClaudeCode
+            && !model.ai.code_program
+            && matches!(state, Some(State::NotConnected | State::Elsewhere { .. }));
+        if by_hand {
+            pane = pane.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .child(caption(
+                        "The claude command was not found. To connect it, run this in a \
+                         terminal:",
+                        palette,
+                    ))
+                    .child(code_box(
+                        "claude-code-line",
+                        server.claude_code_line(),
+                        palette,
+                    )),
+            );
+        }
+        if let Some(pending) = model.ai.pending.as_ref().filter(|p| p.client == client) {
+            pane = pane.child(pending_change(pending, server, palette));
+        }
+        if let Some(said) = model.ai.said.as_ref().filter(|s| s.client == Some(client)) {
+            pane = pane.child(
+                caption(said.text.clone(), palette).text_color(if said.problem {
+                    warning
+                } else {
+                    palette.secondary
+                }),
+            );
+        }
+    }
+
+    let copied = model
+        .ai
+        .said
+        .as_ref()
+        .filter(|said| said.client.is_none())
+        .map(|said| said.text.clone());
+    pane.child(div().h(px(1.)).bg(palette.hairline))
+        .child(labelled_row(
+            "Another assistant",
+            caption(
+                copied.unwrap_or_else(|| {
+                    "Cursor, VS Code and most others take this in their own configuration".into()
+                }),
+                palette,
+            ),
+            button(
+                "copy-snippet",
+                "Copy",
+                Some(Box::new(CopyClientSnippet)),
+                palette,
+            ),
+        ))
+        .child(code_box(
+            "client-snippet",
+            server.snippet().trim_end().to_owned(),
+            palette,
+        ))
+        .into_any_element()
+}
+
+/// A change to a client, shown before it is made, with the buttons that make it or put
+/// it away.
+fn pending_change(
+    pending: &Pending,
+    server: &Server,
+    palette: &Palette,
+) -> impl IntoElement + use<> {
+    let kept = format!(
+        "The rest of the file is kept, and a copy of the file as it is now is kept with {}’s \
+         settings.",
+        russmd_core::APP_NAME
+    );
+    let (about, shown): (String, Option<String>) = match &pending.step {
+        Step::Write(change) if pending.connect && change.before.is_some() => (
+            format!("This will be merged into {}. {kept}", change.path.display()),
+            Some(server.snippet().trim_end().to_owned()),
+        ),
+        Step::Write(change) if pending.connect => (
+            format!("{} will be made, holding this.", change.path.display()),
+            Some(server.snippet().trim_end().to_owned()),
+        ),
+        Step::Write(change) => (
+            format!(
+                "The entry “{}” will be taken out of {}. {kept}",
+                clients::SERVER_NAME,
+                change.path.display()
+            ),
+            None,
+        ),
+        Step::Run { commands, .. } => (
+            "This will be run:".to_owned(),
+            Some(
+                commands
+                    .iter()
+                    .map(|command| clients::command_line(command))
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            ),
+        ),
+    };
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(8.))
+        .child(caption(about, palette))
+        .children(shown.map(|shown| code_box("pending-change", shown, palette)))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(button(
+                    "confirm-client-change",
+                    if pending.connect {
+                        "Connect"
+                    } else {
+                        "Disconnect"
+                    },
+                    Some(Box::new(ConfirmClientChange)),
+                    palette,
+                ))
+                .child(button(
+                    "cancel-client-change",
+                    "Cancel",
+                    Some(Box::new(CancelClientChange)),
+                    palette,
+                )),
+        )
+}
+
+/// What assistants have changed, newest first, each with a way to the note.
+fn ai_activity(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    if model.ai.activity.is_empty() {
+        return caption("No assistant has changed anything yet", palette).into_any_element();
+    }
+    let mut rows = div().flex().flex_col().gap(px(8.));
+    for (index, row) in model.ai.activity.iter().enumerate() {
+        let note = row.note.clone();
+        let link = div()
+            .id(("activity", index))
+            .font_weight(FontWeight::MEDIUM)
+            .rounded(px(4.))
+            .px(px(4.))
+            .mx(px(-4.))
+            .hover(|style| style.bg(palette.selection))
+            .active(|style| style.bg(palette.pressed))
+            .child(note_name(&row.note))
+            .on_click(move |_, window, cx| {
+                window.dispatch_action(Box::new(ShowNote { note: note.clone() }), cx);
+            });
+        rows = rows.child(
+            div()
+                .flex()
+                .items_start()
+                .gap(px(10.))
+                .text_size(px(12.5))
+                .line_height(relative(1.45))
+                .child(
+                    div()
+                        .w(px(WHEN_WIDTH))
+                        .flex_none()
+                        .text_color(palette.secondary)
+                        .child(row.when.clone()),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_wrap()
+                        .gap_x(px(5.))
+                        .child(
+                            div()
+                                .text_color(palette.secondary)
+                                .child(format!("{} · {}", row.who, row.what)),
+                        )
+                        .child(link)
+                        .children(row.from.clone().map(|from| {
+                            div()
+                                .text_color(palette.secondary)
+                                .child(format!("from {from}"))
+                        })),
+                ),
+        );
+    }
+    rows.into_any_element()
+}
+
+/// A note as the list names it: its path inside the notes folder, without the `.md`.
+fn note_name(rel: &Path) -> String {
+    note_path(&rel.with_extension(""))
+}
+
+/// A path inside the notes folder, written with `/` whatever the system uses.
+fn note_path(rel: &Path) -> String {
+    rel.components()
+        .map(|part| part.as_os_str().to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+/// A reason as `core` gives it, which starts in lower case, as a sentence of its own.
+fn sentence(reason: &str) -> String {
+    let mut letters = reason.chars();
+    match letters.next() {
+        Some(first) => first.to_uppercase().chain(letters).collect(),
+        None => String::new(),
+    }
+}
+
+/// Text to be read exactly: a configuration, or a line for a terminal.
+fn code_box(id: &'static str, text: impl Into<SharedString>, palette: &Palette) -> Stateful<Div> {
+    div()
+        .id(id)
+        .p(px(10.))
+        .rounded(px(6.))
+        .bg(palette.code_background)
+        .font_family(MONO)
+        .text_size(px(11.5))
+        .line_height(relative(1.5))
+        .child(text.into())
+}
+
+/// A row whose caption changes: a name with a line under it at the left, a control at
+/// the right.
+fn labelled_row(label: &'static str, about: Div, control: impl IntoElement) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(px(16.))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .child(div().child(label))
+                .child(about),
+        )
+        .child(div().flex_none().child(control))
+}
+
 /// One setting: its name and a line about it at the left, its control at the right.
 fn setting_row(
     label: &'static str,
@@ -1215,6 +1974,25 @@ impl<T: Styled> ChosenStyle for T {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_note_is_named_by_its_path_without_the_extension() {
+        assert_eq!(
+            note_name(Path::new("Daily/2026-12-19.md")),
+            "Daily/2026-12-19"
+        );
+        assert_eq!(note_name(Path::new("Plan.md")), "Plan");
+        assert_eq!(
+            note_path(Path::new("AI/Instructions.md")),
+            "AI/Instructions.md"
+        );
+    }
+
+    #[test]
+    fn a_reason_starts_with_a_capital() {
+        assert_eq!(sentence("a folder needs a name"), "A folder needs a name");
+        assert_eq!(sentence(""), "");
+    }
 
     #[test]
     fn counts_read_naturally() {

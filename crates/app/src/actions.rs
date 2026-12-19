@@ -4,10 +4,12 @@
 use std::path::PathBuf;
 
 use gpui_kit::{Action, App, KeyBinding, PathPromptOptions, SharedString, actions};
+use russmd_core::access::AccessLevel;
 use russmd_core::settings::{GLASS_DEFAULT, Hotkey, ThemeSlot};
 use russmd_core::shortcut::Shortcut;
 use russmd_core::theme::Accent;
 
+use crate::ai_access::{self, Client};
 use crate::session::Session;
 use crate::workspace;
 use crate::{capture, hotkeys, main_window, settings_window};
@@ -109,8 +111,68 @@ actions!(
         AddImageFromUrl,
         /// Put away the bar that asks for an image's address.
         CloseImageBar,
+        /// Make the change to an AI client that Settings is showing.
+        ConfirmClientChange,
+        /// Put away the change to an AI client that Settings is showing, unmade.
+        CancelClientChange,
+        /// Copy the configuration that lets any other AI client start the server.
+        CopyClientSnippet,
+        /// Open the note that is handed to every assistant, making it if it is not there.
+        OpenAssistantInstructions,
     ]
 );
+
+/// Let AI assistants use the notes folder, or stop (the plan, section 3.10).
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetAiAccess {
+    pub on: bool,
+}
+
+/// Choose what an assistant can do: read, read and add, or edit.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetAiAccessLevel {
+    pub level: AccessLevel,
+}
+
+/// Keep a folder from assistants, or stop keeping it from them. The path is inside the
+/// notes folder.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetFolderPrivate {
+    pub folder: PathBuf,
+    pub private: bool,
+}
+
+/// Name the folder an assistant puts its own notes in.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetAssistantFolder {
+    pub name: SharedString,
+}
+
+/// Work out and show the change that sets an AI client up to start the server.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ConnectClient {
+    pub client: Client,
+}
+
+/// Work out and show the change that takes the server out of an AI client.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct DisconnectClient {
+    pub client: Client,
+}
+
+/// Show a note in the main window, from another window. The path is inside the notes
+/// folder.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ShowNote {
+    pub note: PathBuf,
+}
 
 /// Make a new note in a folder. The path is inside the notes folder.
 #[derive(Clone, Debug, PartialEq, Action)]
@@ -408,6 +470,52 @@ pub fn register(cx: &mut App) {
     cx.on_action(|action: &SetExportInCurrentTheme, cx| {
         let on = action.on;
         Session::change(cx, |session| session.settings.export_in_current_theme = on);
+    });
+
+    // AI access (the plan, section 3.10). The settings are read by the MCP server each
+    // time an assistant asks it for something, so a change here needs nothing more.
+    cx.on_action(|action: &SetAiAccess, cx| {
+        let on = action.on;
+        Session::change(cx, |session| session.settings.ai_access = on);
+        if on {
+            // The note that tells an assistant how the notes are to be used.
+            ai_access::ensure_instructions(cx, |_, _| {});
+        }
+    });
+    cx.on_action(|action: &SetAiAccessLevel, cx| {
+        let level = action.level;
+        Session::change(cx, |session| session.settings.ai_access_level = level);
+    });
+    cx.on_action(|action: &SetFolderPrivate, cx| {
+        let action = action.clone();
+        Session::change(cx, |session| {
+            session.settings.set_private(&action.folder, action.private);
+        });
+    });
+    cx.on_action(|action: &SetAssistantFolder, cx| {
+        // Checked where it was typed as well, which is where a refusal is explained.
+        let Ok(name) = russmd_core::vault::folder_name(&action.name).map(str::to_owned) else {
+            return;
+        };
+        // Only the setting changes. No folder is renamed and no note is made: the pane
+        // offers to make the instructions note under the new name, so that the one the
+        // user has written under the old name is not quietly replaced by a fresh one.
+        Session::change(cx, |session| session.settings.ai_folder = name);
+        ai_access::look(false, cx);
+    });
+    cx.on_action(|action: &ConnectClient, cx| ai_access::propose(action.client, true, cx));
+    cx.on_action(|action: &DisconnectClient, cx| ai_access::propose(action.client, false, cx));
+    cx.on_action(|_: &ConfirmClientChange, cx| ai_access::confirm(cx));
+    cx.on_action(|_: &CancelClientChange, cx| ai_access::cancel(cx));
+    cx.on_action(|_: &CopyClientSnippet, cx| ai_access::copy_snippet(cx));
+    cx.on_action(|_: &OpenAssistantInstructions, cx| {
+        ai_access::ensure_instructions(cx, |note, cx| cx.dispatch_action(&ShowNote { note }));
+    });
+    cx.on_action(|action: &ShowNote, cx| {
+        let note = action.note.clone();
+        main_window::show_and(cx, move |workspace, window, cx| {
+            workspace.show_note_from_outside(note, window, cx);
+        });
     });
 
     // The daily note and capture (the plan, sections 3.2 and 3.3). The two system-wide

@@ -92,9 +92,22 @@ pub struct LibraryCounts {
     pub root: PathBuf,
     pub notes: usize,
     pub folders: usize,
+    /// Every folder, as a path inside the notes folder, in the order of the sidebar's
+    /// tree. Settings lists them to choose the ones kept from assistants.
+    pub tree: Vec<PathBuf>,
 }
 
 impl Global for LibraryCounts {}
+
+/// Every folder in a tree, parents before their children.
+fn folder_paths(folders: &[russmd_core::library::Folder]) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    for folder in folders {
+        paths.push(folder.rel.clone());
+        paths.extend(folder_paths(&folder.children));
+    }
+    paths
+}
 
 /// Column widths from the design document, section 3. They become resizable later.
 const SIDEBAR_WIDTH: f32 = 198.;
@@ -529,6 +542,7 @@ impl Workspace {
             root: self.root.clone(),
             notes: self.library.notes.len(),
             folders: self.library.folder_count(),
+            tree: folder_paths(&self.library.folders),
         });
 
         // A selected or open folder may have gone.
@@ -648,6 +662,17 @@ impl Workspace {
             self.show_day(today, false, false, window, cx);
         }
         cx.notify();
+    }
+
+    /// Shows a note asked for from another window: the list in Settings of what
+    /// assistants have changed, and the note of instructions for them.
+    pub fn show_note_from_outside(
+        &mut self,
+        note: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_note(note, window, cx);
     }
 
     fn show_note(&mut self, note: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
