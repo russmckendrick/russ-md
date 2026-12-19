@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en" data-dark="0" data-mode="read" data-capture="off">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Russ.MD mockup D: Paper Glass</title>
+<style>
+/* A theme sets nine colours; everything else is derived from them. */
+:root{
+  --bg:#fcfbf8; --panel:#ece4d8; --fg:#26221e; --muted:#a0968a; --accent:#2f5aa8;
+  --k:#8f3f8c; --f:#2f5aa8; --t:#9a5f14; --s:#3c7a45;
+
+  --win:var(--bg);
+  --glass:color-mix(in srgb,var(--panel) 64%,transparent);
+  --line:color-mix(in srgb,var(--fg) 10%,transparent);
+  --ink:var(--fg);
+  --ink2:color-mix(in srgb,var(--fg) 64%,var(--bg));
+  --ink3:var(--muted);
+  --accent-soft:color-mix(in srgb,var(--accent) 12%,transparent);
+  --sel:color-mix(in srgb,var(--fg) 8%,transparent);       /* selection is neutral, not accent */
+  --field:color-mix(in srgb,var(--fg) 7%,transparent);
+  --code:color-mix(in srgb,var(--panel) 50%,var(--bg));
+  --capbg:color-mix(in srgb,var(--bg) 82%,transparent);
+  --desk:linear-gradient(135deg,color-mix(in srgb,var(--t) 40%,#fff),color-mix(in srgb,var(--k) 28%,#fff) 48%,color-mix(in srgb,var(--f) 40%,#fff));
+  --shadow:0 32px 80px rgba(0,0,0,.28),0 0 0 .5px rgba(0,0,0,.2);
+  --serif:ui-serif,"New York","Iowan Old Style",Georgia,serif;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+}
+html[data-dark="1"]{
+  --desk:linear-gradient(135deg,color-mix(in srgb,var(--t) 26%,#000),color-mix(in srgb,var(--k) 24%,#000) 48%,color-mix(in srgb,var(--f) 32%,#000));
+  --shadow:0 32px 80px rgba(0,0,0,.62),0 0 0 .5px rgba(255,255,255,.16);
+}
+*{box-sizing:border-box;margin:0}
+body{font:13px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;background:var(--desk);color:var(--ink);min-height:100vh;display:flex;flex-direction:column;align-items:center;gap:18px;padding:18px 20px 36px;-webkit-font-smoothing:antialiased}
+.bar{display:flex;align-items:center;gap:12px;width:100%;max-width:1200px}
+.bar b{font-size:14px;margin-right:auto}
+.bar a{color:inherit;opacity:.7;text-decoration:none}
+.bar select{font:12px inherit;color:var(--ink);background:var(--capbg);border:0;border-radius:8px;padding:5px 8px}
+.ctl{display:inline-flex;align-items:center;background:var(--capbg);border-radius:8px;padding:2px}
+.ctl button{all:unset;padding:4px 11px;border-radius:6px;font-size:12px;cursor:pointer}
+.ctl button.on{background:var(--bg);box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.sw{gap:7px;padding:5px 9px}
+.sw small{font-size:12px;opacity:.7;margin-right:2px}
+.sw button{padding:0;width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.25)}
+.sw button.on{box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--ink)}
+.sw.off{opacity:.35;pointer-events:none}
+.stage{width:1200px;height:760px;position:relative;flex:none}
+.about{max-width:1200px;width:100%;display:grid;grid-template-columns:repeat(3,1fr);gap:24px;font-size:13px;line-height:1.55}
+.about h3{font-size:12px;text-transform:uppercase;letter-spacing:.05em;opacity:.65;margin-bottom:6px}
+.about ul{padding-left:16px}
+html.embed .bar,html.embed .about{display:none}
+html.embed body{padding:0;display:block}
+.ic{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+kbd{font:inherit}
+.lights{display:flex;gap:8px}
+.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.18)}
+.lights i:nth-child(2){background:#febc2e}
+.lights i:nth-child(3){background:#28c840}
+html[data-mode=edit] .doc,html[data-mode=read] .src{display:none}
+.caret{display:inline-block;width:1.5px;height:1.15em;background:var(--accent);vertical-align:text-bottom;margin-left:1px;animation:blink 1.1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.cb{display:inline-block;width:17px;height:17px;border-radius:5px;border:1.5px solid var(--ink3);vertical-align:-3px;margin-right:10px;cursor:pointer}
+.cb.on{background:var(--accent);border-color:var(--accent)}
+.cb.on::after{content:"";display:block;width:4px;height:8px;border:solid var(--bg);border-width:0 2px 2px 0;transform:translate(5px,1.5px) rotate(45deg)}
+.k{color:var(--k)}.f{color:var(--f)}.t{color:var(--t)}.s{color:var(--s)}
+
+/* window: the whole window is glass; only the note is solid */
+.win{position:absolute;inset:0;border-radius:14px;overflow:hidden;box-shadow:var(--shadow);display:grid;grid-template-columns:198px 280px 1fr;background:var(--glass);-webkit-backdrop-filter:blur(44px) saturate(1.7);backdrop-filter:blur(44px) saturate(1.7)}
+
+.side{padding:16px 8px 12px 12px;display:flex;flex-direction:column;gap:2px}
+.side .lights{padding:2px 4px 22px}
+.side a{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:7px;font-size:13px}
+.side a .ic{color:var(--ink2)}
+.side a.on{background:var(--sel);font-weight:600}
+.side a.on .ic{color:var(--accent)}
+.side a .n{margin-left:auto;color:var(--ink3);font-size:11px;font-weight:400}
+.side a.sub{padding-left:30px}
+.side a .chev{color:var(--ink3);width:10px;height:10px;margin-right:-3px}
+.side a.open .chev{transform:rotate(90deg)}
+.side h6{font-size:11px;font-weight:600;color:var(--ink3);letter-spacing:.05em;text-transform:uppercase;padding:20px 8px 6px}
+
+.list{border-left:1px solid var(--line);padding:12px 8px;display:flex;flex-direction:column;overflow:hidden}
+.list header{display:flex;gap:8px;padding:0 4px 10px}
+.search{flex:1;display:flex;align-items:center;gap:6px;height:28px;padding:0 9px;border-radius:8px;background:var(--field);color:var(--ink3);font-size:12.5px}
+.search kbd{margin-left:auto;font-size:11px}
+.new{all:unset;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;color:var(--ink2);background:var(--field);cursor:pointer}
+.list article{padding:10px 12px 11px;border-radius:10px;position:relative}
+.list article::after{content:"";position:absolute;left:12px;right:12px;bottom:0;height:1px;background:var(--line)}
+.list article.on{background:color-mix(in srgb,var(--bg) 38%,transparent);box-shadow:inset 0 0 0 .5px var(--line)}
+html[data-dark="1"] .list article.on{background:var(--sel)}
+.list article.on::after,.list article:has(+ .on)::after{display:none}
+.list h4{font:600 14.5px/1.3 var(--serif);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.list p{font-size:12.5px;line-height:1.45;color:var(--ink2);margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.list time{display:block;font-size:11px;color:var(--ink3);margin-top:6px}
+
+.sheet{margin:10px 10px 10px 2px;background:var(--win);border-radius:12px;box-shadow:0 0 0 .5px var(--line),0 2px 4px rgba(0,0,0,.05),0 8px 26px rgba(0,0,0,.11);display:flex;flex-direction:column;overflow:hidden;min-width:0}
+.week{height:74px;flex:none;display:flex;align-items:center;gap:4px;padding:0 16px 0 18px;border-bottom:1px solid var(--line)}
+.week .nav{all:unset;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;color:var(--ink3)}
+.week .nav.back .ic{transform:rotate(180deg)}
+.week .ic{width:13px;height:13px}
+.day{width:40px;display:flex;flex-direction:column;align-items:center;gap:3px;position:relative;padding-bottom:8px}
+.day small{font-size:10px;font-weight:600;letter-spacing:.07em;color:var(--ink3)}
+.day b{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font:600 15px var(--serif)}
+.day.has::after{content:"";position:absolute;bottom:1px;width:3.5px;height:3.5px;border-radius:50%;background:var(--ink3)}
+.day.on b{background:var(--accent);color:var(--bg)}
+.day.on small{color:var(--ink)}
+.day.on::after{background:var(--accent)}
+.day.next b{color:var(--ink3);font-weight:400}
+.crumb{margin-left:auto;font-size:12px;color:var(--ink3);padding-right:12px}
+.seg{display:inline-flex;background:var(--field);border-radius:8px;padding:2px}
+.seg button{all:unset;padding:3px 13px;border-radius:6px;font-size:12px;color:var(--ink2);cursor:pointer}
+.seg button.on{background:var(--win);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.16)}
+.page{flex:1;overflow:auto;padding:30px 48px 60px}
+.page>div{max-width:640px;margin:0 auto}
+
+.src{font-size:15.5px;line-height:1.75}
+.src p{min-height:1.75em;white-space:pre-wrap}
+.src .mk{color:var(--ink3)}
+.src .h1,.src .h2{font-weight:700}
+.src .h2{margin-top:1.3em}
+.src .done{color:var(--ink3);text-decoration:line-through}
+.src .wl{color:var(--accent)}
+.src .code{font:13.5px/1.75 var(--mono);background:var(--code);padding:0 14px}
+.src .code.first{margin-top:1.1em;border-radius:9px 9px 0 0;padding-top:5px}
+.src .code.last{border-radius:0 0 9px 9px;padding-bottom:5px}
+
+.doc{font-size:16px;line-height:1.72}
+.doc h1{font:700 32px/1.18 var(--serif);letter-spacing:-.012em;margin-bottom:4px}
+.doc h2{font:600 19px/1.3 var(--serif);margin:30px 0 6px;display:flex;align-items:center;gap:12px}
+.doc h2::after{content:"";flex:1;height:1px;background:var(--line)}
+.doc p{margin:6px 0}
+.doc ul{list-style:none;padding:0;margin:8px 0}
+.doc li{padding:3px 0}
+.doc li.done{color:var(--ink3);text-decoration:line-through}
+.doc a{color:var(--accent);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--accent) 35%,transparent);text-underline-offset:3px}
+.doc pre{font:13.5px/1.65 var(--mono);background:var(--code);padding:14px 16px;border-radius:10px;margin-top:16px;overflow:auto}
+
+.cap{position:absolute;inset:0;display:none;justify-content:center;align-items:flex-start;padding-top:128px;background:rgba(0,0,0,.16);border-radius:14px}
+html[data-capture=on] .cap{display:flex}
+.cap-box{width:580px;border-radius:18px;background:var(--capbg);-webkit-backdrop-filter:blur(44px) saturate(1.7);backdrop-filter:blur(44px) saturate(1.7);box-shadow:0 26px 76px rgba(0,0,0,.34),0 0 0 .5px var(--line)}
+.cap-text{padding:22px 26px;min-height:104px;font:19px/1.5 var(--serif)}
+.cap footer{display:flex;gap:18px;padding:10px 20px;border-top:1px solid var(--line);font-size:11.5px;color:var(--ink2)}
+.cap footer kbd{color:var(--ink3);margin-right:5px}
+.cap footer .r{margin-left:auto}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="i-cal" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="11" rx="2.5"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></symbol>
+<symbol id="i-all" viewBox="0 0 16 16"><rect x="3" y="2" width="10" height="12" rx="2"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3"/></symbol>
+<symbol id="i-in" viewBox="0 0 16 16"><path d="M2 9.5l2-6h8l2 6v3a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12.5z"/><path d="M2 9.5h3.5a2.5 2.5 0 0 0 5 0H14"/></symbol>
+<symbol id="i-fo" viewBox="0 0 16 16"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.5 1.5h4.5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/></symbol>
+<symbol id="i-se" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></symbol>
+<symbol id="i-pl" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+<symbol id="i-ch" viewBox="0 0 16 16"><path d="M6 3.5l4.5 4.5L6 12.5"/></symbol>
+</defs></svg>
+
+<div class="bar">
+  <b>D · Paper Glass</b>
+  <a href="index.html">All mockups</a>
+  <span class="ctl sw" id="sw"><small>Accent</small></span>
+  <select id="theme" aria-label="Theme" autocomplete="off"></select>
+  <span class="ctl"><button data-set="mode" data-val="edit">Edit</button><button data-set="mode" data-val="read">Read</button></span>
+  <span class="ctl"><button data-capture>Capture panel</button></span>
+</div>
+
+<div class="stage" id="stage">
+  <div class="win">
+    <aside class="side">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <a><svg class="ic"><use href="#i-cal"/></svg>Today</a>
+      <a class="on"><svg class="ic"><use href="#i-all"/></svg>All notes<span class="n">128</span></a>
+      <a><svg class="ic"><use href="#i-in"/></svg>Inbox<span class="n">3</span></a>
+      <h6>Folders</h6>
+      <a><svg class="ic chev"><use href="#i-ch"/></svg><svg class="ic"><use href="#i-fo"/></svg>Daily</a>
+      <a class="open"><svg class="ic chev"><use href="#i-ch"/></svg><svg class="ic"><use href="#i-fo"/></svg>Work</a>
+      <a class="sub"><svg class="ic"><use href="#i-fo"/></svg>Clients</a>
+      <a class="sub"><svg class="ic"><use href="#i-fo"/></svg>Projects</a>
+      <a><svg class="ic chev"><use href="#i-ch"/></svg><svg class="ic"><use href="#i-fo"/></svg>Personal</a>
+      <a><svg class="ic chev"><use href="#i-ch"/></svg><svg class="ic"><use href="#i-fo"/></svg>Reading</a>
+    </aside>
+
+    <section class="list">
+      <header>
+        <div class="search"><svg class="ic"><use href="#i-se"/></svg>Search<kbd>⌘K</kbd></div>
+        <button class="new" title="New note"><svg class="ic"><use href="#i-pl"/></svg></button>
+      </header>
+      <article class="on"><h4>Saturday 19 December 2026</h4><p>14:32 Call with Sam: budget approved, start on the 6th. See Project kickoff.</p><time>Today, 14:32</time></article>
+      <article><h4>Project kickoff</h4><p>Agreed the scope with Sam. Three workstreams, one owner each, weekly check-in on Thursdays.</p><time>Today, 14:02</time></article>
+      <article><h4>Reading list</h4><p>Three books to get through before the end of January, and two that can wait.</p><time>Yesterday</time></article>
+      <article><h4>Friday 18 December 2026</h4><p>16:10 Retro notes: the release went out a day late but nothing broke.</p><time>Yesterday</time></article>
+      <article><h4>Blog ideas</h4><p>First impressions of GPUI. Why notes should be plain files. A year of daily notes.</p><time>Tuesday</time></article>
+      <article><h4>Home network</h4><p>VLAN plan for the office, and what to do about the garage access point.</p><time>12 December</time></article>
+    </section>
+
+    <main class="sheet">
+      <header class="week">
+        <button class="nav back" title="Previous week"><svg class="ic"><use href="#i-ch"/></svg></button>
+        <div class="day has"><small>MON</small><b>14</b></div>
+        <div class="day has"><small>TUE</small><b>15</b></div>
+        <div class="day has"><small>WED</small><b>16</b></div>
+        <div class="day has"><small>THU</small><b>17</b></div>
+        <div class="day has"><small>FRI</small><b>18</b></div>
+        <div class="day has on"><small>SAT</small><b>19</b></div>
+        <div class="day next"><small>SUN</small><b>20</b></div>
+        <button class="nav" title="Next week"><svg class="ic"><use href="#i-ch"/></svg></button>
+        <span class="crumb">Daily / 2026-12-19</span>
+        <div class="seg"><button data-set="mode" data-val="edit">Edit</button><button data-set="mode" data-val="read">Read</button></div>
+      </header>
+      <div class="page">
+        <div class="src">
+<p class="h1"><span class="mk"># </span>Saturday 19 December 2026</p>
+<p class="h2"><span class="mk">## </span>09:15</p>
+<p>Sketched the capture panel on paper. One text box, nothing else.</p>
+<p class="h2"><span class="mk">## </span>11:40</p>
+<p>Capture panel, first pass:</p>
+<p><span class="mk">- [x] </span><span class="done">Global hotkey</span></p>
+<p><span class="mk">- [x] </span><span class="done">Append to today's note</span></p>
+<p><span class="mk">- [ ] </span>Remember unsent text<span class="caret"></span></p>
+<p class="h2"><span class="mk">## </span>14:32</p>
+<p>Call with Sam: <span class="mk">**</span><b>budget approved</b><span class="mk">**</span>, start on the 6th. See <span class="wl"><span class="mk">[[</span>Project kickoff<span class="mk">]]</span></span>.</p>
+<p class="code first"><span class="mk">```rust</span></p>
+<p class="code"><span class="k">fn</span> <span class="f">today</span>(vault: &amp;<span class="t">Path</span>) -&gt; <span class="t">PathBuf</span> {</p>
+<p class="code">    vault.join(<span class="s">"Daily"</span>).join(<span class="f">format!</span>(<span class="s">"{}.md"</span>, date()))</p>
+<p class="code">}</p>
+<p class="code last"><span class="mk">```</span></p>
+        </div>
+        <div class="doc">
+<h1>Saturday 19 December 2026</h1>
+<h2>09:15</h2>
+<p>Sketched the capture panel on paper. One text box, nothing else.</p>
+<h2>11:40</h2>
+<p>Capture panel, first pass:</p>
+<ul>
+<li class="done"><span class="cb on"></span>Global hotkey</li>
+<li class="done"><span class="cb on"></span>Append to today's note</li>
+<li><span class="cb"></span>Remember unsent text</li>
+</ul>
+<h2>14:32</h2>
+<p>Call with Sam: <b>budget approved</b>, start on the 6th. See <a>Project kickoff</a>.</p>
+<pre><span class="k">fn</span> <span class="f">today</span>(vault: &amp;<span class="t">Path</span>) -&gt; <span class="t">PathBuf</span> {
+    vault.join(<span class="s">"Daily"</span>).join(<span class="f">format!</span>(<span class="s">"{}.md"</span>, date()))
+}</pre>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div class="cap" data-capture>
+    <div class="cap-box">
+      <div class="cap-text">Renew the russ.md domain before Friday<span class="caret"></span></div>
+      <footer><span><kbd>⌘↩</kbd>Add to today</span><span><kbd>⌥⌘↩</kbd>New note in Inbox</span><span class="r"><kbd>esc</kbd>Close</span></footer>
+    </div>
+  </div>
+</div>
+
+<div class="about">
+  <div><h3>The mix</h3>Paper's three columns and serif titles, Daylight's week strip, and Daylight's glass: the whole window is frosted, the folders and note list sit on it, and only the note is a solid sheet. The selected note in the list is a soft, translucent tint of the same paper, so it reads as picked out without competing with the sheet.</div>
+  <div><h3>What changed in the Paper theme</h3><ul><li>Selection and hover are a neutral warm grey, not a tint of the accent</li><li>The accent is used in six places only: the caret, links, ticked boxes, today in the week strip, the selected sidebar icon and that day's dot</li><li>Dates, counts and icons are neutral</li><li>All seven accents in the bar above will be choices in Settings; ink blue is the default</li></ul></div>
+  <div><h3>Things to judge</h3><ul><li>The accent swatches only apply to Paper Light and Paper Dark; the IDE themes bring their own</li><li>The glass picks up whatever is behind the window, so it will look different over your wallpaper</li><li>The week strip stays visible on every note and jumps to that day's daily note</li></ul></div>
+</div>
+
+<script>
+// name, dark?, bg, panel, fg, muted, accent, keyword, function, type, string
+const DEF='own-light';
+const T={
+'own-light':['Paper Light',0,'#fcfbf8','#ece4d8','#26221e','#a0968a','#2f5aa8','#8f3f8c','#2f5aa8','#9a5f14','#3c7a45'],
+'own-dark':['Paper Dark',1,'#211f1d','#161412','#ebe5dd','#7a7168','#8fb0f0','#dd98d4','#8fb4ee','#dfb074','#93cc98'],
+'dracula':['Dracula',1,'#282a36','#21222c','#f8f8f2','#6272a4','#bd93f9','#ff79c6','#50fa7b','#8be9fd','#f1fa8c'],
+'nord':['Nord',1,'#2e3440','#272c36','#d8dee9','#616e88','#88c0d0','#81a1c1','#88c0d0','#8fbcbb','#a3be8c'],
+'tokyo-night':['Tokyo Night',1,'#1a1b26','#16161e','#c0caf5','#565f89','#7aa2f7','#bb9af7','#7aa2f7','#2ac3de','#9ece6a'],
+'one-dark':['One Dark',1,'#282c34','#21252b','#abb2bf','#5c6370','#61afef','#c678dd','#61afef','#e5c07b','#98c379'],
+'catppuccin-mocha':['Catppuccin Mocha',1,'#1e1e2e','#181825','#cdd6f4','#6c7086','#cba6f7','#cba6f7','#89b4fa','#f9e2af','#a6e3a1'],
+'gruvbox-dark':['Gruvbox Dark',1,'#282828','#1d2021','#ebdbb2','#928374','#fe8019','#fb4934','#8ec07c','#fabd2f','#b8bb26'],
+'solarized-dark':['Solarized Dark',1,'#002b36','#073642','#93a1a1','#586e75','#268bd2','#859900','#268bd2','#b58900','#2aa198'],
+'monokai':['Monokai',1,'#272822','#1e1f1c','#f8f8f2','#75715e','#a6e22e','#f92672','#a6e22e','#66d9ef','#e6db74'],
+'github-dark':['GitHub Dark',1,'#0d1117','#161b22','#e6edf3','#7d8590','#2f81f7','#ff7b72','#d2a8ff','#ffa657','#a5d6ff'],
+'github-light':['GitHub Light',0,'#ffffff','#f6f8fa','#1f2328','#8c959f','#0969da','#cf222e','#8250df','#953800','#0a3069'],
+'solarized-light':['Solarized Light',0,'#fdf6e3','#eee8d5','#586e75','#93a1a1','#268bd2','#859900','#268bd2','#b58900','#2aa198'],
+'catppuccin-latte':['Catppuccin Latte',0,'#eff1f5','#e6e9ef','#4c4f69','#9ca0b0','#8839ef','#8839ef','#1e66f5','#df8e1d','#40a02b'],
+'gruvbox-light':['Gruvbox Light',0,'#fbf1c7','#f2e5bc','#3c3836','#928374','#af3a03','#9d0006','#427b58','#b57614','#79740e']
+};
+// accent options for the Paper themes: name, light value, dark value
+const ACC={
+ink:['Ink blue','#2f5aa8','#8fb0f0'],
+petrol:['Petrol','#1c6e78','#6fc7cf'],
+forest:['Forest','#2f6f4f','#86c9a3'],
+ochre:['Ochre','#a8690f','#e3b262'],
+plum:['Plum','#7b4a94','#c9a2e0'],
+graphite:['Graphite (no colour)','#3d3833','#d9d2c8'],
+red:['Red (the original)','#c4432e','#f0705a']
+};
+const K=['bg','panel','fg','muted','accent','k','f','t','s'];
+const r=document.documentElement,stage=document.getElementById('stage'),sel=document.getElementById('theme'),sw=document.getElementById('sw');
+let cur=DEF,acc='ink';
+const G={'This direction':[],'Dark themes':[],'Light themes':[]};
+for(const id in T)(id.startsWith('own')?G['This direction']:T[id][1]?G['Dark themes']:G['Light themes']).push(id);
+for(const g in G){const o=document.createElement('optgroup');o.label=g;G[g].forEach(id=>o.append(new Option(T[id][0],id)));sel.append(o);}
+for(const a in ACC){const b=document.createElement('button');b.dataset.acc=a;b.title=ACC[a][0];b.setAttribute('aria-label',ACC[a][0]);sw.append(b);}
+function theme(id){
+  if(!T[id])id=DEF;cur=id;const own=id.startsWith('own'),dark=T[id][1];
+  K.forEach((k,i)=>r.style.setProperty('--'+k,T[id][i+2]));
+  if(own)r.style.setProperty('--accent',ACC[acc][dark?2:1]);
+  r.dataset.dark=dark;sel.value=id;sw.classList.toggle('off',!own);
+  sw.querySelectorAll('button').forEach(b=>{b.style.background=ACC[b.dataset.acc][dark?2:1];b.classList.toggle('on',b.dataset.acc===acc);});
+}
+function set(k,v){r.dataset[k]=v;document.querySelectorAll('[data-set="'+k+'"]').forEach(b=>b.classList.toggle('on',b.dataset.val===v));}
+function fit(){stage.style.zoom=Math.min(1,(innerWidth-(r.classList.contains('embed')?0:40))/1200);}
+function fromHash(){const h=location.hash.slice(1).split(',');r.classList.toggle('embed',h.includes('embed'));const a=h.find(x=>x.startsWith('accent='));if(a&&ACC[a.slice(7)])acc=a.slice(7);const t=h.find(x=>x.startsWith('theme='));theme(t?t.slice(6):DEF);fit();}
+sel.onchange=()=>theme(sel.value);
+set('mode',r.dataset.mode);fromHash();
+addEventListener('hashchange',fromHash);addEventListener('resize',fit);
+document.addEventListener('click',e=>{
+  const s=e.target.closest('[data-acc]');if(s){acc=s.dataset.acc;theme(cur);return;}
+  const b=e.target.closest('[data-set]');if(b){set(b.dataset.set,b.dataset.val);return;}
+  const c=e.target.closest('.cb');if(c){c.classList.toggle('on');c.parentElement.classList.toggle('done');return;}
+  if(e.target.closest('.cap-box'))return;
+  if(e.target.closest('[data-capture]'))r.dataset.capture=r.dataset.capture==='on'?'off':'on';
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape')r.dataset.capture='off';
+  if((e.metaKey||e.ctrlKey)&&e.key==='e'){e.preventDefault();set('mode',r.dataset.mode==='read'?'edit':'read');}
+});
+</script>
+</body>
+</html>
