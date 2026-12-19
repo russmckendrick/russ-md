@@ -200,7 +200,7 @@ body {
   overflow-wrap: break-word;
 }
 main { max-width: var(--measure); margin: 0 auto; padding: 56px 32px 60px; }
-main > :first-child { margin-top: 0; }
+main > :first-child, main > .keep:first-child > :first-child { margin-top: 0; }
 h1, h2, h3 { font-family: ui-serif, "New York", "Iowan Old Style", Georgia, serif; }
 h1 { font-size: 32px; line-height: 1.18; font-weight: 700; letter-spacing: -0.012em; margin: 24px 0 4px; }
 h2 { font-size: 19px; line-height: 1.3; font-weight: 600; margin: 30px 0 6px; display: flex; align-items: center; gap: 12px; }
@@ -251,8 +251,7 @@ sup.fn a { text-decoration: none; }
 @media print {
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   main { max-width: none; margin: 0; padding: 0; }
-  p:has(+ figure), p:has(+ pre), p:has(+ .table) { break-after: avoid; }
-  li, .footnotes { break-inside: avoid; }
+  li, .footnotes, .keep { break-inside: avoid; }
   pre { white-space: pre-wrap; overflow: visible; }
   .table { overflow: visible; }
   pre, table, img, figure, blockquote { break-inside: avoid; }
@@ -262,6 +261,17 @@ sup.fn a { text-decoration: none; }
 
 // ----- The walk over the note ----------------------------------------------------------------
 
+/// A heading, a short paragraph such as "The plan:", or both, written and waiting to see
+/// whether a block that is not split across pages follows.
+struct Lead {
+    at: usize,
+    has_paragraph: bool,
+}
+
+/// The longest paragraph, as written, that is kept on a page with the block after it.
+/// Longer ones are ordinary text, and holding them to a block would leave gaps in pages.
+const LEAD_PARAGRAPH: usize = 240;
+
 struct Writer<'a> {
     options: &'a Options<'a>,
     out: String,
@@ -269,6 +279,11 @@ struct Writer<'a> {
     heading: Option<(usize, String)>,
     /// How many times each heading id has been given, so that each is given once.
     ids: HashMap<String, usize>,
+    /// What leads in to the block that comes next, to be kept on one printed page with
+    /// it: where in `out` the headings and the short paragraph begin.
+    lead: Option<Lead>,
+    /// Where the paragraph being written starts in `out`.
+    paragraph: Option<usize>,
     /// Where each open list item starts in `out`, so that a task can be marked as one.
     items: Vec<usize>,
     /// Whether the text of a task is being written: the part that is struck when done.
@@ -319,6 +334,8 @@ impl<'a> Writer<'a> {
             heading: None,
             ids: HashMap::new(),
             items: Vec::new(),
+            lead: None,
+            paragraph: None,
             label_open: false,
             code: None,
             held: Vec::new(),
@@ -377,6 +394,7 @@ impl<'a> Writer<'a> {
                     }
                 }
                 Event::DisplayMath(math) => {
+                    self.lead = None;
                     let _ = writeln!(
                         self.out,
                         "<pre class=\"math\"><code>{}</code></pre>",
@@ -407,6 +425,7 @@ impl<'a> Writer<'a> {
                 }
                 Event::Rule => {
                     self.close_label();
+                    self.lead = None;
                     self.out.push_str("<hr>\n");
                 }
                 Event::TaskListMarker(done) => self.task(done),
@@ -511,14 +530,23 @@ impl<'a> Writer<'a> {
         match tag {
             Tag::Paragraph => {
                 self.close_label();
+                self.paragraph = Some(self.out.len());
                 self.out.push_str("<p>");
             }
             Tag::Heading { .. } => {
                 self.close_label();
+                // A heading under a heading joins it; after a paragraph it starts anew.
+                if !matches!(&self.lead, Some(lead) if !lead.has_paragraph) {
+                    self.lead = Some(Lead {
+                        at: self.out.len(),
+                        has_paragraph: false,
+                    });
+                }
                 self.heading = Some((self.out.len(), String::new()));
             }
             Tag::BlockQuote(_) => {
                 self.close_label();
+                self.lead = None;
                 self.out.push_str("<blockquote>\n");
             }
             Tag::CodeBlock(kind) => {
@@ -533,9 +561,13 @@ impl<'a> Writer<'a> {
                 };
                 self.code = Some((language, String::new()));
             }
-            Tag::HtmlBlock => self.close_label(),
+            Tag::HtmlBlock => {
+                self.close_label();
+                self.lead = None;
+            }
             Tag::List(start) => {
                 self.close_label();
+                self.lead = None;
                 match start {
                     Some(1) => self.out.push_str("<ol>\n"),
                     Some(start) => {
@@ -545,18 +577,23 @@ impl<'a> Writer<'a> {
                 }
             }
             Tag::Item => {
+                self.lead = None;
                 self.items.push(self.out.len());
                 self.out.push_str("<li>");
             }
             Tag::FootnoteDefinition(name) => {
                 self.close_label();
+                self.lead = None;
                 self.footnote_number(&name);
                 self.footnotes.push((name.to_string(), String::new()));
                 if self.parked.is_none() {
                     self.parked = Some(std::mem::take(&mut self.out));
                 }
             }
-            Tag::DefinitionList => self.out.push_str("<dl>\n"),
+            Tag::DefinitionList => {
+                self.lead = None;
+                self.out.push_str("<dl>\n");
+            }
             Tag::DefinitionListTitle => self.out.push_str("<dt>"),
             Tag::DefinitionListDefinition => self.out.push_str("<dd>"),
             Tag::Table(alignments) => {
@@ -668,24 +705,33 @@ impl<'a> Writer<'a> {
                 if self.label_open {
                     self.close_label();
                     self.out.push('\n');
+                    self.paragraph = None;
+                    self.lead = None;
                 } else {
                     self.out.push_str("</p>\n");
+                    self.end_paragraph();
                 }
             }
             TagEnd::Heading(level) => self.end_heading(level),
-            TagEnd::BlockQuote(_) => self.out.push_str("</blockquote>\n"),
+            TagEnd::BlockQuote(_) => {
+                self.lead = None;
+                self.out.push_str("</blockquote>\n");
+            }
             TagEnd::CodeBlock | TagEnd::HtmlBlock => {}
             TagEnd::List(ordered) => {
+                self.lead = None;
                 self.out
                     .push_str(if ordered { "</ol>\n" } else { "</ul>\n" });
             }
             TagEnd::Item => {
                 self.close_label();
+                self.lead = None;
                 self.items.pop();
                 self.out.push_str("</li>\n");
             }
             TagEnd::FootnoteDefinition => {
                 self.close_label();
+                self.lead = None;
                 if let Some(parked) = self.parked.take() {
                     let body = std::mem::replace(&mut self.out, parked);
                     if let Some((_, text)) = self.footnotes.last_mut() {
@@ -693,10 +739,16 @@ impl<'a> Writer<'a> {
                     }
                 }
             }
-            TagEnd::DefinitionList => self.out.push_str("</dl>\n"),
+            TagEnd::DefinitionList => {
+                self.lead = None;
+                self.out.push_str("</dl>\n");
+            }
             TagEnd::DefinitionListTitle => self.out.push_str("</dt>\n"),
             TagEnd::DefinitionListDefinition => self.out.push_str("</dd>\n"),
-            TagEnd::Table => self.out.push_str("</tbody></table></div>\n"),
+            TagEnd::Table => {
+                self.out.push_str("</tbody></table></div>\n");
+                self.keep_with_lead();
+            }
             TagEnd::TableHead => {
                 self.in_table_head = false;
                 self.out.push_str("</tr></thead>\n<tbody>\n");
@@ -727,6 +779,43 @@ impl<'a> Writer<'a> {
                 }
             },
             TagEnd::MetadataBlock(_) => {}
+        }
+    }
+
+    /// A paragraph has been written. One that is only an image is a block that is not
+    /// split, so what led in to it is kept with it; a short one may lead in to the block
+    /// after it; anything longer is ordinary text.
+    fn end_paragraph(&mut self) {
+        let Some(at) = self.paragraph.take() else {
+            self.lead = None;
+            return;
+        };
+        let written = &self.out[at..];
+        let only_an_image = written.starts_with("<p><img ")
+            && written.ends_with("></p>\n")
+            && written.matches('<').count() == 3;
+        if only_an_image {
+            self.keep_with_lead();
+        } else if written.len() > LEAD_PARAGRAPH {
+            self.lead = None;
+        } else if let Some(lead) = self.lead.as_mut().filter(|lead| !lead.has_paragraph) {
+            lead.has_paragraph = true;
+        } else {
+            self.lead = Some(Lead {
+                at,
+                has_paragraph: true,
+            });
+        }
+    }
+
+    /// A block that is not split across printed pages has just been written. What led
+    /// in to it, if anything did, is wrapped with it so that the two stay on one page:
+    /// WebKit does not keep a heading with what follows it when asked to in the style
+    /// sheet alone.
+    fn keep_with_lead(&mut self) {
+        if let Some(lead) = self.lead.take() {
+            self.out.insert_str(lead.at, "<div class=\"keep\">\n");
+            self.out.push_str("</div>\n");
         }
     }
 
@@ -789,6 +878,7 @@ impl<'a> Writer<'a> {
         }
         self.out.push_str(&escape(&code[written..]));
         self.out.push_str("</code></pre>\n");
+        self.keep_with_lead();
     }
 
     fn diagram(&mut self, source: &str) {
@@ -811,6 +901,7 @@ impl<'a> Writer<'a> {
                     None => svg,
                 };
                 let _ = writeln!(self.out, "<figure class=\"diagram\">{svg}</figure>");
+                self.keep_with_lead();
             }
             Err(reason) => {
                 self.failed_diagrams += 1;
@@ -820,6 +911,7 @@ impl<'a> Writer<'a> {
                     escape(source.strip_suffix('\n').unwrap_or(source)),
                     escape(&reason)
                 );
+                self.keep_with_lead();
             }
         }
     }
@@ -1090,6 +1182,81 @@ mod tests {
         let start = html.find("<main>\n").unwrap() + 7;
         let end = html.rfind("</main>").unwrap();
         html[start..end].to_owned()
+    }
+
+    #[test]
+    fn what_leads_in_to_a_block_is_kept_on_a_page_with_it() {
+        // A heading, a short line under it, and the code they introduce.
+        let kept = body("Before.\n\n## Code\n\nIn Rust:\n\n```\nlet a = 1;\n```\n\nAfter.\n");
+        assert_eq!(
+            kept,
+            "<p>Before.</p>\n<div class=\"keep\">\n<h2 id=\"code\">Code</h2>\n<p>In Rust:</p>\n\
+             <pre><code>let a = 1;</code></pre>\n</div>\n<p>After.</p>\n"
+        );
+        // A table and a diagram are kept with their heading too.
+        let table = body("### Sizes\n\n| a |\n|---|\n| b |\n");
+        assert!(table.starts_with("<div class=\"keep\">\n<h3"), "{table}");
+        assert!(table.ends_with("</table></div>\n</div>\n"), "{table}");
+        let diagram = body("A chart:\n\n```mermaid\nflowchart LR\n  a --> b\n```\n");
+        assert!(diagram.starts_with("<div class=\"keep\">\n<p>A chart:</p>\n<figure"));
+        assert!(diagram.ends_with("</figure>\n</div>\n"));
+        // The print rules are what act on it.
+        assert!(
+            page("x")
+                .html
+                .contains("li, .footnotes, .keep { break-inside: avoid; }")
+        );
+    }
+
+    #[test]
+    fn ordinary_text_is_not_held_to_the_block_after_it() {
+        // A long paragraph is text, not a lead-in.
+        let long = "word ".repeat(80);
+        let text = body(&format!("## Heading\n\n{long}\n\n```\ncode\n```\n"));
+        assert!(!text.contains("class=\"keep\""), "{text}");
+        // Only the last short paragraph leads in.
+        let two = body("One.\n\nTwo:\n\n```\ncode\n```\n");
+        assert!(
+            two.starts_with("<p>One.</p>\n<div class=\"keep\">\n<p>Two:</p>\n<pre>"),
+            "{two}"
+        );
+        // A heading followed by a list, a quote or text is left alone, and nothing is
+        // kept across the edge of a list or a quote.
+        for note in [
+            "## Heading\n\n- one\n- two\n\n```\ncode\n```\n",
+            "## Heading\n\n> quoted\n\n```\ncode\n```\n",
+            "## Heading\n\nText.\n\nMore text.\n",
+            "Short:\n\n---\n\n```\ncode\n```\n",
+        ] {
+            let written = body(note);
+            assert!(!written.contains("class=\"keep\""), "{written}");
+        }
+        // Inside a list item the pair is kept inside the item.
+        let item = body("- Step:\n\n  ```\n  code\n  ```\n\n- Next\n");
+        assert!(
+            item.contains("<li><div class=\"keep\">\n<p>Step:</p>\n<pre><code>code</code></pre>\n</div>\n</li>"),
+            "{item}"
+        );
+    }
+
+    #[test]
+    fn an_image_on_a_line_of_its_own_is_kept_with_its_heading() {
+        let folder = tempfile::tempdir().unwrap();
+        fs::create_dir_all(folder.path().join("assets")).unwrap();
+        fs::write(folder.path().join("assets/a.png"), PNG).unwrap();
+        let tokens = ThemeTokens::paper_light(Accent::InkBlue);
+        let html = page_in(
+            folder.path(),
+            "Note.md",
+            "## Picture\n\n![A](assets/a.png)\n\nText with ![A](assets/a.png) in it.\n",
+            &tokens,
+        )
+        .html;
+        assert_eq!(html.matches("<div class=\"keep\">").count(), 1);
+        let at = html
+            .find("<div class=\"keep\">\n<h2 id=\"picture\">Picture</h2>\n<p><img ")
+            .unwrap();
+        assert!(html[at..].contains("></p>\n</div>\n<p>Text with <img "));
     }
 
     #[test]

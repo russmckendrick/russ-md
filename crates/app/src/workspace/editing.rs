@@ -88,6 +88,9 @@ fn now() -> LocalTime {
 }
 
 /// What could not be done, as a callout's title and the sentence under it.
+/// What the callout for an image that could not be fetched is headed.
+pub(super) const FETCH_FAILED: &str = "Could not fetch the image";
+
 fn failure(error: &Error) -> (SharedString, SharedString) {
     match error {
         Error::Io {
@@ -112,7 +115,7 @@ fn failure(error: &Error) -> (SharedString, SharedString) {
         // An image that could not be fetched (the plan, section 3.7): the note is as it
         // was.
         Error::Fetch { address, detail } => (
-            "Could not fetch the image".into(),
+            FETCH_FAILED.into(),
             format!(
                 "{}. Nothing was added to the note. The address was {address}",
                 capitalised(detail)

@@ -373,6 +373,9 @@ impl Workspace {
             let _ = this.update_in(cx, |this, window, cx| match made {
                 Ok(added) => {
                     this.put_away_image_bar(window, cx);
+                    // An earlier try that failed is no longer news.
+                    this.callouts
+                        .retain(|callout| callout.title.as_ref() != super::editing::FETCH_FAILED);
                     let linked = [Linked {
                         alt: images::alt_for(&added.rel),
                         rel: added.rel,
