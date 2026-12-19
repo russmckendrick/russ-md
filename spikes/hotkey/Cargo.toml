@@ -1,0 +1,13 @@
+[package]
+name = "spike-hotkey"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui-kit.workspace = true
+global-hotkey = "=0.11.0"
+async-channel = "2"
+objc2 = "0.6"
+raw-window-handle = "0.6"

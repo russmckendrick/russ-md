@@ -1,0 +1,3 @@
+# Share the main workspace's build directory so GPUI is compiled once.
+[build]
+target-dir = "../target"

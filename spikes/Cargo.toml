@@ -1,0 +1,14 @@
+# Milestone 0 spikes: throwaway code. Nothing here is used by the app, and none of it is
+# held to the rules in AGENTS.md beyond licensing. Findings are in docs/development/spikes.md.
+[workspace]
+resolver = "3"
+members = ["editor", "hotkey", "textview", "diagrams"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+gpui-kit = { version = "=1.0.0", features = ["driver"] }
