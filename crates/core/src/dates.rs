@@ -21,6 +21,69 @@ pub fn today() -> Date {
     jiff::ZonedDateTime::now().date()
 }
 
+/// The clock the app reads the date and the time from.
+///
+/// It is the system's clock, moved by a fixed amount. In ordinary use the amount is
+/// nothing. A development run can start the clock at a time of its choosing (`--now`), so
+/// that what happens at midnight can be seen without waiting for midnight.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Clock {
+    /// Seconds ahead of the system's clock; negative for behind.
+    offset: i64,
+}
+
+impl Clock {
+    /// A clock that reads `start` now and runs on from there. `start` is a local date and
+    /// time such as `2026-12-19T23:59:40`. `None` if it cannot be read as one.
+    pub fn starting_at(start: &str) -> Option<Clock> {
+        let start: jiff::civil::DateTime = start.parse().ok()?;
+        let start = start
+            .to_zoned_datetime(TimeZone::system())
+            .ok()?
+            .timestamp();
+        let offset = start.as_second() - jiff::Timestamp::now().as_second();
+        Some(Clock { offset })
+    }
+
+    fn zoned(self) -> jiff::ZonedDateTime {
+        let now = jiff::ZonedDateTime::now();
+        now.checked_add(self.offset.seconds())
+            .unwrap_or_else(|_| jiff::ZonedDateTime::now())
+    }
+
+    /// The moment it is now, to the minute.
+    pub fn now(self) -> LocalTime {
+        let now = self.zoned();
+        LocalTime {
+            date: now.date(),
+            hour: now.hour(),
+            minute: now.minute(),
+        }
+    }
+
+    /// The date it is now.
+    pub fn today(self) -> Date {
+        self.zoned().date()
+    }
+}
+
+/// The day `days` after `date`, or before it when `days` is negative. A day that the
+/// calendar cannot hold gives `date` back.
+pub fn add_days(date: Date, days: i64) -> Date {
+    date.checked_add(days.days()).unwrap_or(date)
+}
+
+/// A date written out in full, as a daily note is headed: `Saturday 19 December 2026`.
+pub fn long_date(date: Date) -> String {
+    format!(
+        "{} {} {} {}",
+        day_name(date),
+        date.day(),
+        month_name(date),
+        date.year()
+    )
+}
+
 /// A file time in the user's time zone. `None` if the time cannot be represented.
 pub fn local(time: SystemTime) -> Option<LocalTime> {
     let zoned = jiff::Timestamp::try_from(time)
@@ -213,6 +276,33 @@ mod tests {
             parse_daily_stem(&daily_stem(date(2026, 3, 7))),
             Some(date(2026, 3, 7))
         );
+    }
+
+    #[test]
+    fn a_date_is_written_out_in_full() {
+        assert_eq!(long_date(date(2026, 12, 19)), "Saturday 19 December 2026");
+        assert_eq!(long_date(date(2027, 1, 1)), "Friday 1 January 2027");
+    }
+
+    #[test]
+    fn days_are_stepped_across_months_and_years() {
+        assert_eq!(add_days(date(2026, 12, 31), 1), date(2027, 1, 1));
+        assert_eq!(add_days(date(2027, 1, 1), -1), date(2026, 12, 31));
+        assert_eq!(add_days(date(2028, 2, 28), 1), date(2028, 2, 29));
+        assert_eq!(add_days(date(2026, 12, 19), 0), date(2026, 12, 19));
+        assert_eq!(add_days(Date::MAX, 1), Date::MAX);
+    }
+
+    #[test]
+    fn the_clock_is_the_system_s_unless_it_was_started_elsewhere() {
+        assert_eq!(Clock::default().today(), today());
+        // Started ten seconds before a midnight, it reads the day before.
+        let clock = Clock::starting_at("2026-12-19T23:59:50");
+        assert_eq!(clock.map(Clock::today), Some(date(2026, 12, 19)));
+        let now = clock.map(Clock::now);
+        assert_eq!(now.map(|now| (now.hour, now.minute)), Some((23, 59)));
+        assert_eq!(Clock::starting_at("tomorrow"), None);
+        assert_eq!(Clock::starting_at("2026-02-30T10:00:00"), None);
     }
 
     #[test]

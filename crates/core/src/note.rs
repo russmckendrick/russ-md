@@ -47,6 +47,52 @@ pub fn summarise(text: &str, fallback: &str) -> Summary {
     }
     let title_line = heading.or(first_text);
 
+    let snippet = snippet_of(&lines, title_line);
+    let title = title_line
+        .map(|index| clean(lines[index]))
+        .filter(|title| !title.is_empty())
+        .unwrap_or_else(|| fallback.to_string());
+    Summary { title, snippet }
+}
+
+/// The latest entry of a daily note, for the note list: the time of its last `## 14:32`
+/// heading and the text under it, as `14:32 Call with Sam`. `None` when the note has no
+/// such heading.
+///
+/// `text` may be the end of a long note and start in the middle of a line.
+pub fn latest_entry(text: &str) -> Option<String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut in_fence = false;
+    let mut last = None;
+    for (index, line) in lines.iter().enumerate() {
+        if is_fence(line) {
+            in_fence = !in_fence;
+            continue;
+        }
+        if !in_fence && heading_level(line) == Some(2) && is_time(&clean(line)) {
+            last = Some(index);
+        }
+    }
+    let last = last?;
+    Some(snippet_of(&lines[last..], None))
+}
+
+/// Whether a heading's text is a time of day, as an entry's is: `14:32`.
+fn is_time(text: &str) -> bool {
+    let Some((hour, minute)) = text.split_once(':') else {
+        return false;
+    };
+    let number = |part: &str, most: u8| {
+        (1..=2).contains(&part.len())
+            && part.bytes().all(|byte| byte.is_ascii_digit())
+            && part.parse::<u8>().is_ok_and(|value| value <= most)
+    };
+    number(hour, 23) && minute.len() == 2 && number(minute, 59)
+}
+
+/// The lines as one run of plain text, without the line at `skip`, cut to the length the
+/// note list can use.
+fn snippet_of(lines: &[&str], skip: Option<usize>) -> String {
     let mut snippet = String::new();
     let mut length = 0;
     let mut in_fence = false;
@@ -55,7 +101,7 @@ pub fn summarise(text: &str, fallback: &str) -> Summary {
             in_fence = !in_fence;
             continue;
         }
-        if Some(index) == title_line {
+        if Some(index) == skip {
             continue;
         }
         // Code is shown as it is written: a `#` in it is not a heading mark.
@@ -82,12 +128,7 @@ pub fn summarise(text: &str, fallback: &str) -> Summary {
             break;
         }
     }
-
-    let title = title_line
-        .map(|index| clean(lines[index]))
-        .filter(|title| !title.is_empty())
-        .unwrap_or_else(|| fallback.to_string());
-    Summary { title, snippet }
+    snippet
 }
 
 /// The line that holds the note's title, as a byte range of `text` without its line end:
@@ -287,6 +328,37 @@ mod tests {
         assert_eq!(
             summary.snippet,
             "Agreed the scope with Sam. Three workstreams."
+        );
+    }
+
+    #[test]
+    fn the_latest_entry_of_a_daily_note_is_its_last_time_heading() {
+        let note = "# Saturday 19 December 2026\n\n## 09:15\n\nStand-up.\n\n## 14:32\n\n\
+                    Call with **Sam**: budget approved.\nSee [[Project kickoff]].\n";
+        assert_eq!(
+            latest_entry(note).as_deref(),
+            Some("14:32 Call with Sam: budget approved. See Project kickoff.")
+        );
+        // The end of a long note may start in the middle of a line.
+        assert_eq!(
+            latest_entry("f a sentence.\n\n## 7:05\n\nEarly.").as_deref(),
+            Some("7:05 Early.")
+        );
+    }
+
+    #[test]
+    fn a_heading_that_is_not_a_time_is_not_an_entry() {
+        assert_eq!(latest_entry("# Saturday\n\nNothing yet.\n"), None);
+        assert_eq!(
+            latest_entry("## Plans\n\n## 25:00\n\n## 14:3\n\n### 14:32\n"),
+            None
+        );
+        // A time heading inside a code block is code.
+        assert_eq!(latest_entry("```\n## 14:32\n```\n"), None);
+        // An entry with nothing under it yet is still the latest.
+        assert_eq!(
+            latest_entry("## 09:00\n\nOne.\n\n## 10:00\n").as_deref(),
+            Some("10:00")
         );
     }
 

@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::shortcut::Shortcut;
 use crate::theme::{self, Accent, Appearance, ThemeInfo};
 use crate::{Error, Result};
 
@@ -23,6 +24,41 @@ pub const GLASS_MIN: u8 = 50;
 pub const GLASS_MAX: u8 = 100;
 /// The step of the slider in Settings. The file may hold any whole number in the range.
 pub const GLASS_STEP: u8 = 5;
+
+/// The system-wide shortcut that opens the capture panel, until the user chooses another
+/// (the plan, section 3.3).
+pub const CAPTURE_HOTKEY_DEFAULT: &str = "ctrl+alt+space";
+/// The system-wide shortcut that brings the app forward on today's note.
+pub const TODAY_HOTKEY_DEFAULT: &str = "ctrl+alt+t";
+
+/// One of the app's two system-wide shortcuts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Hotkey {
+    /// Opens the capture panel over whatever app is in front.
+    Capture,
+    /// Brings the main window forward on today's note.
+    Today,
+}
+
+impl Hotkey {
+    pub const ALL: [Hotkey; 2] = [Hotkey::Capture, Hotkey::Today];
+
+    /// The shortcut a new settings file starts with.
+    pub fn default_shortcut(self) -> &'static str {
+        match self {
+            Hotkey::Capture => CAPTURE_HOTKEY_DEFAULT,
+            Hotkey::Today => TODAY_HOTKEY_DEFAULT,
+        }
+    }
+
+    /// What the shortcut does, as the Shortcuts pane names it.
+    pub fn label(self) -> &'static str {
+        match self {
+            Hotkey::Capture => "Quick capture",
+            Hotkey::Today => "Show today’s note",
+        }
+    }
+}
 
 /// Everything the app remembers between launches.
 ///
@@ -48,6 +84,11 @@ pub struct Settings {
     pub glass_opacity: u8,
     /// Whether spelling is checked in the editor (the plan, section 3.11).
     pub spell_check: bool,
+    /// The system-wide shortcut for the capture panel, written as `ctrl+alt+space`. Empty
+    /// for none. Read it with [`Settings::hotkey`].
+    pub capture_hotkey: String,
+    /// The system-wide shortcut that shows today's note, in the same form.
+    pub today_hotkey: String,
 }
 
 impl Default for Settings {
@@ -61,6 +102,8 @@ impl Default for Settings {
             accent: Accent::default(),
             glass_opacity: GLASS_DEFAULT,
             spell_check: true,
+            capture_hotkey: CAPTURE_HOTKEY_DEFAULT.to_owned(),
+            today_hotkey: TODAY_HOTKEY_DEFAULT.to_owned(),
         }
     }
 }
@@ -135,6 +178,45 @@ impl Settings {
             ThemeSlot::Light => self.light_theme = id,
             ThemeSlot::Dark => self.dark_theme = id,
         }
+    }
+
+    fn hotkey_text(&self, hotkey: Hotkey) -> &str {
+        match hotkey {
+            Hotkey::Capture => &self.capture_hotkey,
+            Hotkey::Today => &self.today_hotkey,
+        }
+    }
+
+    /// The shortcut set for `hotkey`, or `None` if the user has turned it off. A setting
+    /// that cannot be read as a shortcut, which only a hand-edited file can hold, gives
+    /// the default, and the file is left as it is.
+    pub fn hotkey(&self, hotkey: Hotkey) -> Option<Shortcut> {
+        let written = self.hotkey_text(hotkey).trim();
+        if written.is_empty() {
+            return None;
+        }
+        Shortcut::parse(written).or_else(|| Shortcut::parse(hotkey.default_shortcut()))
+    }
+
+    /// Sets the shortcut for `hotkey`; `None` turns it off.
+    pub fn set_hotkey(&mut self, hotkey: Hotkey, shortcut: Option<&Shortcut>) {
+        let written = shortcut.map(Shortcut::to_string).unwrap_or_default();
+        match hotkey {
+            Hotkey::Capture => self.capture_hotkey = written,
+            Hotkey::Today => self.today_hotkey = written,
+        }
+    }
+
+    /// Whether `hotkey` is set to the shortcut it started with.
+    pub fn hotkey_is_default(&self, hotkey: Hotkey) -> bool {
+        self.hotkey(hotkey) == Shortcut::parse(hotkey.default_shortcut())
+    }
+
+    /// The other hotkey, if it is set to `shortcut` already: one shortcut cannot do both.
+    pub fn hotkey_taken_by(&self, hotkey: Hotkey, shortcut: &Shortcut) -> Option<Hotkey> {
+        Hotkey::ALL
+            .into_iter()
+            .find(|other| *other != hotkey && self.hotkey(*other).as_ref() == Some(shortcut))
     }
 
     /// Reads the settings from `dir`. A missing file is not an error: it means a first
@@ -274,6 +356,69 @@ mod tests {
             .map_err(|e| Error::io("write", dir.path(), e))?;
         assert_eq!(Settings::load(dir.path())?.glass_opacity, GLASS_DEFAULT);
         Ok(())
+    }
+
+    #[test]
+    fn the_hotkeys_start_as_the_plan_has_them() {
+        let settings = Settings::default();
+        let shown = |hotkey| settings.hotkey(hotkey).map(|shortcut| shortcut.glyphs());
+        assert_eq!(shown(Hotkey::Capture).as_deref(), Some("⌃⌥Space"));
+        assert_eq!(shown(Hotkey::Today).as_deref(), Some("⌃⌥T"));
+        assert!(settings.hotkey_is_default(Hotkey::Capture));
+        assert!(settings.hotkey_is_default(Hotkey::Today));
+    }
+
+    #[test]
+    fn a_hotkey_can_be_changed_turned_off_and_is_kept() -> Result<()> {
+        let dir = temporary()?;
+        let mut settings = Settings::default();
+        let chosen = Shortcut::parse("ctrl+shift+n");
+        settings.set_hotkey(Hotkey::Capture, chosen.as_ref());
+        settings.set_hotkey(Hotkey::Today, None);
+        assert_eq!(settings.capture_hotkey, "ctrl+shift+n");
+        assert_eq!(settings.today_hotkey, "");
+        assert!(!settings.hotkey_is_default(Hotkey::Capture));
+        settings.save(dir.path())?;
+
+        let loaded = Settings::load(dir.path())?;
+        assert_eq!(loaded.hotkey(Hotkey::Capture), chosen);
+        assert_eq!(loaded.hotkey(Hotkey::Today), None);
+        Ok(())
+    }
+
+    #[test]
+    fn a_hotkey_that_cannot_be_read_gives_the_default() -> Result<()> {
+        let dir = temporary()?;
+        fs::write(
+            dir.path().join(FILE_NAME),
+            r#"{"capture_hotkey": "cmd+q", "theme": "paper-dark"}"#,
+        )
+        .map_err(|e| Error::io("write", dir.path(), e))?;
+        let settings = Settings::load(dir.path())?;
+        assert_eq!(settings.capture_hotkey, "cmd+q");
+        assert_eq!(
+            settings.hotkey(Hotkey::Capture),
+            Shortcut::parse(CAPTURE_HOTKEY_DEFAULT)
+        );
+        // A file from before the setting existed takes the default.
+        assert_eq!(settings.today_hotkey, TODAY_HOTKEY_DEFAULT);
+        Ok(())
+    }
+
+    #[test]
+    fn one_shortcut_cannot_do_both_things() {
+        let settings = Settings::default();
+        let capture = settings.hotkey(Hotkey::Capture);
+        let today = settings.hotkey(Hotkey::Today);
+        let taken = |hotkey, shortcut: &Option<Shortcut>| {
+            shortcut
+                .as_ref()
+                .and_then(|shortcut| settings.hotkey_taken_by(hotkey, shortcut))
+        };
+        assert_eq!(taken(Hotkey::Today, &capture), Some(Hotkey::Capture));
+        assert_eq!(taken(Hotkey::Capture, &today), Some(Hotkey::Today));
+        // Choosing the shortcut a hotkey already has is not a clash.
+        assert_eq!(taken(Hotkey::Capture, &capture), None);
     }
 
     #[test]

@@ -9,9 +9,13 @@
 //! the settings file, the scan of the notes folder, dates and the file watcher. Milestone 2
 //! brought saving, the note and folder operations, the Trash, the line scan behind the
 //! styled source, and the spelling cache. Milestone 3 brought what the read view needs
-//! from a note (`reading`) and the drawing of Mermaid diagrams (`diagram`).
+//! from a note (`reading`) and the drawing of Mermaid diagrams (`diagram`). Milestone 4
+//! brought the daily note and the two ways a capture is saved (`daily`), the clock the
+//! app reads the date from, and system-wide shortcuts as the settings hold them
+//! (`shortcut`).
 
 pub mod colour;
+pub mod daily;
 pub mod dates;
 pub mod diagram;
 pub mod error;
@@ -22,6 +26,7 @@ pub mod markdown;
 pub mod note;
 pub mod reading;
 pub mod settings;
+pub mod shortcut;
 pub mod spelling;
 pub mod text;
 pub mod theme;

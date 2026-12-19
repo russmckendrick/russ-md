@@ -202,12 +202,7 @@ pub fn create_note(root: &Path, folder: &Path) -> Result<PathBuf> {
 /// Whether the note at `rel` takes its file name from its title. A daily note does not:
 /// its name is its date (the plan, section 3.2).
 pub fn follows_title(rel: &Path) -> bool {
-    let in_daily = rel.parent() == Some(Path::new(crate::dates::DAILY_FOLDER));
-    let dated = rel
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .is_some_and(|stem| crate::dates::parse_daily_stem(stem).is_some());
-    !(in_daily && dated)
+    crate::library::daily_date(rel).is_none()
 }
 
 /// Renames the note at `rel` to the name its title asks for, and returns its new path

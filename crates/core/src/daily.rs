@@ -1,0 +1,467 @@
+//! The daily note, and the two things the capture panel does with what was typed into it
+//! (the plan, sections 3.2 and 3.3).
+//!
+//! Nothing here reads a clock. The date and the time are arguments, so that a note made
+//! just before midnight and an entry added just after it can be tested without waiting.
+//!
+//! A daily note is `Daily/2026-12-19.md`. It is made the first time it is needed, with its
+//! date as its heading, and never made twice. An entry is added to the end of it under a
+//! heading that gives the time:
+//!
+//! ```markdown
+//! ## 14:32
+//!
+//! Call with Sam: budget approved, start on the 6th.
+//! ```
+//!
+//! Adding an entry changes nothing that is already in the note. Front matter, a byte order
+//! mark and Windows line endings are kept, and a note that did not end in a line break
+//! still does not.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use jiff::civil::Date;
+
+use crate::dates::{self, LocalTime};
+use crate::library::{self, INBOX_FOLDER};
+use crate::vault::{self, Saved};
+use crate::{Error, Result, note, text};
+
+/// The extension of a note the app creates.
+const EXTENSION: &str = "md";
+
+/// How many times an entry is tried again when something else writes the note between
+/// reading it and writing it. Each try reads the note afresh, so nothing is overwritten.
+const TRIES: usize = 5;
+
+/// Where the daily note for `date` is, inside the notes folder: `Daily/2026-12-19.md`.
+pub fn rel(date: Date) -> PathBuf {
+    Path::new(dates::DAILY_FOLDER).join(format!("{}.{EXTENSION}", dates::daily_stem(date)))
+}
+
+/// The heading a daily note is made with: `# Saturday 19 December 2026`.
+pub fn heading(date: Date) -> String {
+    format!("# {}", dates::long_date(date))
+}
+
+/// What a new daily note holds: its heading, and an empty line to write on.
+pub fn new_text(date: Date) -> String {
+    format!("{}\n\n", heading(date))
+}
+
+/// Makes the daily note for `date` if there is none, and says whether it made one. A note
+/// that is already there is left exactly as it is, whatever it holds.
+pub fn ensure(root: &Path, date: Date) -> Result<bool> {
+    let path = vault::resolve(root, &rel(date))?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|error| Error::io("create", parent, error))?;
+    }
+    crate::fs::create_atomic(&path, new_text(date).as_bytes())
+}
+
+/// The heading of an entry: `## 14:32`.
+pub fn entry_heading(when: LocalTime) -> String {
+    format!("## {:02}:{:02}", when.hour, when.minute)
+}
+
+/// What was typed into the capture panel, ready to be saved: line endings made plain, and
+/// the empty lines before it and the white space after it taken off. `None` when nothing
+/// but white space was typed, which is not saved anywhere.
+pub fn captured(typed: &str) -> Option<String> {
+    let typed = typed.replace("\r\n", "\n").replace('\r', "\n");
+    let mut lines: Vec<&str> = typed.split('\n').collect();
+    while lines.first().is_some_and(|line| line.trim().is_empty()) {
+        lines.remove(0);
+    }
+    let body = lines.join("\n");
+    let body = body.trim_end();
+    (!body.is_empty()).then(|| body.to_owned())
+}
+
+/// What to add to the end of a note to give it an entry made at `when`. `note` is the
+/// note's text as the editor holds it, with `\n` line ends. `None` when there is nothing
+/// to add.
+///
+/// The entry's heading stands one empty line below what is there. The note ends in a line
+/// break afterwards only if it did before; an empty note is given one.
+pub fn entry(note: &str, when: LocalTime, typed: &str) -> Option<String> {
+    let body = captured(typed)?;
+    let gap = if note.is_empty() || note.ends_with("\n\n") {
+        ""
+    } else if note.ends_with('\n') {
+        "\n"
+    } else {
+        "\n\n"
+    };
+    let end = if note.is_empty() || note.ends_with('\n') {
+        "\n"
+    } else {
+        ""
+    };
+    Some(format!("{gap}{}\n\n{body}{end}", entry_heading(when)))
+}
+
+/// The contents of a note's file with an entry added. `contents` is what the file holds,
+/// byte order mark and line endings included, and so is what comes back. `None` when
+/// there is nothing to add.
+pub fn with_entry(contents: &str, when: LocalTime, typed: &str) -> Option<String> {
+    let (mut note, format) = text::decode(contents);
+    note.push_str(&entry(&note, when, typed)?);
+    Some(text::encode(&note, format))
+}
+
+/// Adds an entry to the daily note for the day of `when`, making the note first if there
+/// is none, and returns the note's path inside the notes folder. `None` when nothing but
+/// white space was typed; nothing is made or written then.
+///
+/// The note is read, the entry is added to what was read, and the result is written only
+/// if the file still holds what was read. So an edit made by something else in between is
+/// never overwritten: the entry is added again to the newer text.
+pub fn capture(root: &Path, when: LocalTime, typed: &str) -> Result<Option<PathBuf>> {
+    if captured(typed).is_none() {
+        return Ok(None);
+    }
+    let rel = rel(when.date);
+    let path = vault::resolve(root, &rel)?;
+    for _ in 0..TRIES {
+        ensure(root, when.date)?;
+        let contents = library::read_note(&path)?;
+        let Some(added) = with_entry(&contents, when, typed) else {
+            return Ok(None);
+        };
+        match vault::save_note(&path, &added, Some(&contents))? {
+            Saved::Written => return Ok(Some(rel)),
+            Saved::Changed { .. } => {}
+        }
+    }
+    Err(Error::io(
+        "add to",
+        &path,
+        std::io::Error::other("the note kept changing while it was being written"),
+    ))
+}
+
+/// Saves what was typed as a new note in `Inbox/` and returns its path inside the notes
+/// folder. `None` when nothing but white space was typed.
+///
+/// The note holds what was typed and a final line break, nothing else. It is named after
+/// its first line, as any note is after its title (section 3.5); a name that is taken
+/// gets ` 2`, ` 3` and so on, so no note is ever replaced.
+pub fn capture_to_inbox(root: &Path, typed: &str) -> Result<Option<PathBuf>> {
+    let Some(body) = captured(typed) else {
+        return Ok(None);
+    };
+    let stem = note::title(&body)
+        .and_then(|title| note::file_stem(&title))
+        .unwrap_or_else(|| vault::UNTITLED.to_owned());
+    let folder = Path::new(INBOX_FOLDER);
+    let dir = vault::resolve(root, folder)?;
+    fs::create_dir_all(&dir).map_err(|error| Error::io("create", &dir, error))?;
+    let contents = format!("{body}\n");
+    let mut number = 1u32;
+    loop {
+        let name = if number == 1 {
+            format!("{stem}.{EXTENSION}")
+        } else {
+            format!("{stem} {number}.{EXTENSION}")
+        };
+        if crate::fs::create_atomic(&dir.join(&name), contents.as_bytes())? {
+            return Ok(Some(folder.join(name)));
+        }
+        number += 1;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn date(year: i16, month: i8, day: i8) -> Date {
+        jiff::civil::date(year, month, day)
+    }
+
+    fn at(date: Date, hour: i8, minute: i8) -> LocalTime {
+        LocalTime { date, hour, minute }
+    }
+
+    fn afternoon() -> LocalTime {
+        at(date(2026, 12, 19), 14, 32)
+    }
+
+    fn temporary() -> Result<tempfile::TempDir> {
+        tempfile::tempdir().map_err(|e| Error::io("create", Path::new("a temporary folder"), e))
+    }
+
+    fn read(path: &Path) -> Result<String> {
+        fs::read_to_string(path).map_err(|e| Error::io("read", path, e))
+    }
+
+    fn write(path: &Path, contents: &str) -> Result<()> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|e| Error::io("create", parent, e))?;
+        }
+        fs::write(path, contents).map_err(|e| Error::io("write", path, e))
+    }
+
+    #[test]
+    fn a_daily_note_is_named_for_its_date_and_headed_with_it() {
+        let day = date(2026, 12, 19);
+        assert_eq!(rel(day), Path::new("Daily/2026-12-19.md"));
+        assert_eq!(heading(day), "# Saturday 19 December 2026");
+        assert_eq!(new_text(day), "# Saturday 19 December 2026\n\n");
+        assert_eq!(rel(date(2027, 1, 3)), Path::new("Daily/2027-01-03.md"));
+        assert_eq!(heading(date(2027, 1, 3)), "# Sunday 3 January 2027");
+    }
+
+    #[test]
+    fn a_daily_note_is_not_renamed_after_its_heading() {
+        assert!(!vault::follows_title(&rel(date(2026, 12, 19))));
+    }
+
+    #[test]
+    fn the_daily_note_is_made_once() -> Result<()> {
+        let dir = temporary()?;
+        let day = date(2026, 12, 19);
+        let path = dir.path().join("Daily/2026-12-19.md");
+
+        assert!(ensure(dir.path(), day)?);
+        assert_eq!(read(&path)?, "# Saturday 19 December 2026\n\n");
+
+        // Written in since: asking again changes nothing.
+        write(&path, "# Saturday 19 December 2026\n\nMine.\n")?;
+        assert!(!ensure(dir.path(), day)?);
+        assert_eq!(read(&path)?, "# Saturday 19 December 2026\n\nMine.\n");
+
+        // Emptied by the user: still theirs, still not made again.
+        write(&path, "")?;
+        assert!(!ensure(dir.path(), day)?);
+        assert_eq!(read(&path)?, "");
+        Ok(())
+    }
+
+    #[test]
+    fn only_the_daily_folder_and_the_note_are_made() -> Result<()> {
+        let dir = temporary()?;
+        ensure(dir.path(), date(2026, 12, 19))?;
+        let mut found = Vec::new();
+        for entry in fs::read_dir(dir.path()).map_err(|e| Error::io("list", dir.path(), e))? {
+            let entry = entry.map_err(|e| Error::io("list", dir.path(), e))?;
+            found.push(entry.file_name().to_string_lossy().into_owned());
+        }
+        assert_eq!(found, ["Daily"]);
+        let daily = dir.path().join("Daily");
+        let mut found = Vec::new();
+        for entry in fs::read_dir(&daily).map_err(|e| Error::io("list", &daily, e))? {
+            let entry = entry.map_err(|e| Error::io("list", &daily, e))?;
+            found.push(entry.file_name().to_string_lossy().into_owned());
+        }
+        assert_eq!(found, ["2026-12-19.md"]);
+        Ok(())
+    }
+
+    #[test]
+    fn an_entry_is_a_time_heading_an_empty_line_and_the_text() {
+        assert_eq!(entry_heading(at(date(2026, 12, 19), 9, 5)), "## 09:05");
+        assert_eq!(entry_heading(at(date(2026, 12, 19), 0, 0)), "## 00:00");
+        assert_eq!(
+            entry(
+                "# Saturday 19 December 2026\n\n",
+                afternoon(),
+                "Call with Sam: budget approved, start on the 6th."
+            )
+            .as_deref(),
+            Some("## 14:32\n\nCall with Sam: budget approved, start on the 6th.\n")
+        );
+    }
+
+    #[test]
+    fn an_entry_stands_one_empty_line_below_what_is_there() {
+        let cases = [
+            // Ends in an empty line already: nothing more is needed.
+            ("# Day\n\n", "## 14:32\n\nText\n"),
+            // Ends in a line break: one empty line is added.
+            ("# Day\n\nEarlier.\n", "\n## 14:32\n\nText\n"),
+            // Does not end in a line break: the line is ended first, and the note still
+            // does not end in a line break afterwards.
+            ("# Day\n\nEarlier.", "\n\n## 14:32\n\nText"),
+            ("# Day", "\n\n## 14:32\n\nText"),
+            // More empty lines than one are the user's own and are left.
+            ("# Day\n\n\n\n", "## 14:32\n\nText\n"),
+            // An empty note gets the entry and a final line break.
+            ("", "## 14:32\n\nText\n"),
+        ];
+        for (note, added) in cases {
+            assert_eq!(
+                entry(note, afternoon(), "Text").as_deref(),
+                Some(added),
+                "{note:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn what_was_typed_is_tidied_at_its_ends_only() {
+        assert_eq!(
+            captured("\n  \nFirst line\n\n  indented\nlast  \n\n").as_deref(),
+            Some("First line\n\n  indented\nlast")
+        );
+        // An indented first line keeps its indent: it may be code or a nested list.
+        assert_eq!(captured("    code\n").as_deref(), Some("    code"));
+        assert_eq!(captured("one\r\ntwo\r\n").as_deref(), Some("one\ntwo"));
+        assert_eq!(captured(""), None);
+        assert_eq!(captured(" \n\t\n"), None);
+        assert_eq!(entry("# Day\n", afternoon(), "  \n"), None);
+    }
+
+    #[test]
+    fn front_matter_line_endings_and_a_byte_order_mark_are_kept() {
+        let front = "---\ntags: [daily]\ntitle: \"Saturday\"\n---\n# Saturday 19 December 2026\n";
+        let added = with_entry(front, afternoon(), "Text").unwrap_or_default();
+        assert_eq!(added, format!("{front}\n## 14:32\n\nText\n"));
+
+        let windows = "# Day\r\n\r\nEarlier.\r\n";
+        let added = with_entry(windows, afternoon(), "One\nTwo").unwrap_or_default();
+        assert_eq!(
+            added,
+            "# Day\r\n\r\nEarlier.\r\n\r\n## 14:32\r\n\r\nOne\r\nTwo\r\n"
+        );
+
+        let marked = "\u{feff}# Day\n";
+        let added = with_entry(marked, afternoon(), "Text").unwrap_or_default();
+        assert_eq!(added, "\u{feff}# Day\n\n## 14:32\n\nText\n");
+
+        let both = "\u{feff}---\r\na: 1\r\n---\r\n# Day\r\n\r\nEarlier.";
+        let added = with_entry(both, afternoon(), "Text").unwrap_or_default();
+        assert_eq!(added, format!("{both}\r\n\r\n## 14:32\r\n\r\nText"));
+    }
+
+    #[test]
+    fn a_capture_makes_the_note_and_adds_to_it() -> Result<()> {
+        let dir = temporary()?;
+        let path = dir.path().join("Daily/2026-12-19.md");
+
+        let first = capture(dir.path(), afternoon(), "Call with Sam.")?;
+        assert_eq!(first.as_deref(), Some(Path::new("Daily/2026-12-19.md")));
+        assert_eq!(
+            read(&path)?,
+            "# Saturday 19 December 2026\n\n## 14:32\n\nCall with Sam.\n"
+        );
+
+        capture(dir.path(), at(date(2026, 12, 19), 16, 10), "Retro notes.")?;
+        assert_eq!(
+            read(&path)?,
+            "# Saturday 19 December 2026\n\n## 14:32\n\nCall with Sam.\n\n## 16:10\n\nRetro notes.\n"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_capture_after_midnight_goes_to_the_new_day() -> Result<()> {
+        let dir = temporary()?;
+        capture(dir.path(), at(date(2026, 12, 31), 23, 59), "Last thing.")?;
+        capture(dir.path(), at(date(2027, 1, 1), 0, 0), "First thing.")?;
+        assert_eq!(
+            read(&dir.path().join("Daily/2026-12-31.md"))?,
+            "# Thursday 31 December 2026\n\n## 23:59\n\nLast thing.\n"
+        );
+        assert_eq!(
+            read(&dir.path().join("Daily/2027-01-01.md"))?,
+            "# Friday 1 January 2027\n\n## 00:00\n\nFirst thing.\n"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_capture_keeps_what_the_note_already_holds() -> Result<()> {
+        let dir = temporary()?;
+        let path = dir.path().join("Daily/2026-12-19.md");
+        let before = "\u{feff}---\r\nmood: good\r\n---\r\n# Saturday\r\n\r\nNo final line break";
+        write(&path, before)?;
+        capture(dir.path(), afternoon(), "Added.")?;
+        assert_eq!(
+            read(&path)?,
+            format!("{before}\r\n\r\n## 14:32\r\n\r\nAdded.")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn an_empty_capture_writes_nothing() -> Result<()> {
+        let dir = temporary()?;
+        assert_eq!(capture(dir.path(), afternoon(), " \n ")?, None);
+        assert_eq!(capture_to_inbox(dir.path(), "")?, None);
+        assert!(!dir.path().join("Daily").exists());
+        assert!(!dir.path().join("Inbox").exists());
+        Ok(())
+    }
+
+    #[test]
+    fn a_capture_leaves_no_temporary_file_behind() -> Result<()> {
+        let dir = temporary()?;
+        capture(dir.path(), afternoon(), "One.")?;
+        capture(dir.path(), afternoon(), "Two.")?;
+        let daily = dir.path().join("Daily");
+        let count = fs::read_dir(&daily)
+            .map_err(|e| Error::io("list", &daily, e))?
+            .count();
+        assert_eq!(count, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn an_inbox_note_is_named_after_its_first_line() -> Result<()> {
+        let dir = temporary()?;
+        let rel = capture_to_inbox(
+            dir.path(),
+            "\nBook: The Dispossessed\n\nRecommended by Sam.\n",
+        )?;
+        assert_eq!(
+            rel.as_deref(),
+            Some(Path::new("Inbox/Book The Dispossessed.md"))
+        );
+        assert_eq!(
+            read(&dir.path().join("Inbox/Book The Dispossessed.md"))?,
+            "Book: The Dispossessed\n\nRecommended by Sam.\n"
+        );
+
+        // A heading the user typed is the title, without its mark.
+        let rel = capture_to_inbox(dir.path(), "# Ideas for the talk\n\n- one")?;
+        assert_eq!(
+            rel.as_deref(),
+            Some(Path::new("Inbox/Ideas for the talk.md"))
+        );
+        // The name it was saved under is the one its title asks for, so opening the note
+        // does not rename it.
+        assert_eq!(
+            vault::rename_for_title(
+                dir.path(),
+                Path::new("Inbox/Ideas for the talk.md"),
+                "Ideas for the talk"
+            )?,
+            None
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn an_inbox_note_never_replaces_another() -> Result<()> {
+        let dir = temporary()?;
+        write(&dir.path().join("Inbox/Milk.md"), "The first.\n")?;
+        let second = capture_to_inbox(dir.path(), "Milk")?;
+        let third = capture_to_inbox(dir.path(), "Milk")?;
+        assert_eq!(second.as_deref(), Some(Path::new("Inbox/Milk 2.md")));
+        assert_eq!(third.as_deref(), Some(Path::new("Inbox/Milk 3.md")));
+        assert_eq!(read(&dir.path().join("Inbox/Milk.md"))?, "The first.\n");
+        assert_eq!(read(&dir.path().join("Inbox/Milk 2.md"))?, "Milk\n");
+        Ok(())
+    }
+
+    #[test]
+    fn an_inbox_note_with_no_usable_name_is_untitled() -> Result<()> {
+        let dir = temporary()?;
+        let rel = capture_to_inbox(dir.path(), "://")?;
+        assert_eq!(rel.as_deref(), Some(Path::new("Inbox/Untitled.md")));
+        Ok(())
+    }
+}

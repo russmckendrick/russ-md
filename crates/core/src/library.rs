@@ -4,7 +4,7 @@
 //! links, and never looks inside hidden files or folders (the plan, sections 3.4 and 3.5).
 
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -51,11 +51,7 @@ impl Note {
 
     /// The day this note is the daily note for, if it is one: `Daily/2026-12-19.md`.
     pub fn daily_date(&self) -> Option<Date> {
-        let parent = self.rel.parent()?;
-        if parent != Path::new(dates::DAILY_FOLDER) {
-            return None;
-        }
-        dates::parse_daily_stem(self.rel.file_stem()?.to_str()?)
+        daily_date(&self.rel)
     }
 }
 
@@ -223,7 +219,7 @@ fn scan_folder(
                 Err(error) => problems.push(error.to_string()),
             }
         } else if kind.is_file() && is_note_name(name) {
-            match read_summary(&path, name) {
+            match read_summary(&path, name, daily_date(&child_rel).is_some()) {
                 Ok((summary, modified)) => notes.push(Note {
                     path,
                     rel: child_rel,
@@ -254,14 +250,27 @@ fn is_note_name(name: &str) -> bool {
         })
 }
 
-fn read_summary(path: &Path, name: &str) -> Result<(note::Summary, SystemTime)> {
-    let file = File::open(path).map_err(|error| Error::io("open", path, error))?;
-    let modified = file
+/// The day the note at `rel` is the daily note for, if it is one: `Daily/2026-12-19.md`.
+pub fn daily_date(rel: &Path) -> Option<Date> {
+    if rel.parent()? != Path::new(dates::DAILY_FOLDER) {
+        return None;
+    }
+    dates::parse_daily_stem(rel.file_stem()?.to_str()?)
+}
+
+/// Reads a note's title and snippet. A daily note's snippet is its latest entry, as the
+/// note list shows it, when it has one; a long one's is looked for at the end of the file.
+fn read_summary(path: &Path, name: &str, daily: bool) -> Result<(note::Summary, SystemTime)> {
+    let mut file = File::open(path).map_err(|error| Error::io("open", path, error))?;
+    let metadata = file
         .metadata()
-        .and_then(|metadata| metadata.modified())
+        .map_err(|error| Error::io("read the date of", path, error))?;
+    let modified = metadata
+        .modified()
         .map_err(|error| Error::io("read the date of", path, error))?;
     let mut bytes = Vec::new();
-    file.take(SUMMARY_BYTES)
+    (&mut file)
+        .take(SUMMARY_BYTES)
         .read_to_end(&mut bytes)
         .map_err(|error| Error::io("read", path, error))?;
     // The read may stop in the middle of a character; the damaged end is dropped.
@@ -271,7 +280,23 @@ fn read_summary(path: &Path, name: &str) -> Result<(note::Summary, SystemTime)> 
         .file_stem()
         .and_then(|stem| stem.to_str())
         .unwrap_or(name);
-    Ok((note::summarise(text, stem), modified))
+    let mut summary = note::summarise(text, stem);
+    if daily {
+        let latest = if metadata.len() > SUMMARY_BYTES {
+            let mut end = Vec::new();
+            file.seek(SeekFrom::Start(metadata.len() - SUMMARY_BYTES))
+                .and_then(|_| file.read_to_end(&mut end))
+                .map_err(|error| Error::io("read", path, error))?;
+            // The read may start in the middle of a character, too.
+            note::latest_entry(String::from_utf8_lossy(&end).trim_start_matches('\u{fffd}'))
+        } else {
+            note::latest_entry(text)
+        };
+        if let Some(latest) = latest {
+            summary.snippet = latest;
+        }
+    }
+    Ok((summary, modified))
 }
 
 #[cfg(test)]
@@ -490,6 +515,58 @@ mod tests {
         assert_eq!(
             library.daily_note(saturday).map(|n| n.crumb()),
             Some("Daily / 2026-12-19".to_string())
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_daily_note_shows_its_latest_entry() -> Result<()> {
+        let sample = Sample::new()?;
+        sample.note(
+            "Daily/2026-12-19.md",
+            "# Saturday 19 December 2026\n\n## 09:15\n\nStand-up.\n\n## 14:32\n\nCall with Sam.\n",
+            0,
+        )?;
+        // With no entry yet it shows its start, as any note does.
+        sample.note(
+            "Daily/2026-12-18.md",
+            "# Friday 18 December 2026\n\nA plain day.\n",
+            10,
+        )?;
+        // A time heading means nothing special in any other note.
+        sample.note(
+            "Minutes.md",
+            "# Minutes\n\n## 09:15\n\nStand-up.\n\n## 14:32\n\nCall.\n",
+            20,
+        )?;
+        // The latest entry of a long daily note is past what is read for its title.
+        let mut long = String::from("# Thursday 17 December 2026\n\n## 08:00\n\n");
+        long.push_str(&"A long morning. ".repeat(3000));
+        long.push_str("\n\n## 17:45\n\nThe last thing.\n");
+        sample.note("Daily/2026-12-17.md", &long, 30)?;
+
+        let library = scan(sample.root())?;
+        let snippet = |rel: &str| {
+            library
+                .note_at(Path::new(rel))
+                .map(|note| (note.title.clone(), note.snippet.clone()))
+                .unwrap_or_default()
+        };
+        assert_eq!(
+            snippet("Daily/2026-12-19.md"),
+            (
+                "Saturday 19 December 2026".into(),
+                "14:32 Call with Sam.".into()
+            )
+        );
+        assert_eq!(snippet("Daily/2026-12-18.md").1, "A plain day.");
+        assert_eq!(snippet("Minutes.md").1, "09:15 Stand-up. 14:32 Call.");
+        assert_eq!(
+            snippet("Daily/2026-12-17.md"),
+            (
+                "Thursday 17 December 2026".into(),
+                "17:45 The last thing.".into()
+            )
         );
         Ok(())
     }

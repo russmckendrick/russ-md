@@ -47,9 +47,75 @@ pub fn write_atomic(path: &Path, contents: &[u8]) -> Result<()> {
     })
 }
 
+/// Creates the file at `path` holding `contents`, unless something is already there.
+/// Returns whether it made the file.
+///
+/// The file appears whole or not at all, and a file that is already there is never
+/// replaced: the contents are written to a temporary file beside it, which is then given
+/// the name with a hard link, and a hard link fails if the name is taken. On a file system
+/// without hard links the file is created in place instead, which still cannot replace
+/// one that is there.
+///
+/// The parent folder must already exist.
+pub fn create_atomic(path: &Path, contents: &[u8]) -> Result<bool> {
+    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+        return Err(Error::io(
+            "find the folder of",
+            path,
+            std::io::Error::other("the path has no parent folder or no file name"),
+        ));
+    };
+    let mut temporary_name = std::ffi::OsString::from(".");
+    temporary_name.push(name);
+    temporary_name.push(format!(".{}.new", std::process::id()));
+    let temporary = parent.join(temporary_name);
+
+    let written = (|| {
+        let mut file = File::create(&temporary)?;
+        file.write_all(contents)?;
+        file.sync_all()
+    })();
+    if let Err(source) = written {
+        let _ = fs::remove_file(&temporary);
+        return Err(Error::io("create", path, source));
+    }
+    let linked = fs::hard_link(&temporary, path);
+    let _ = fs::remove_file(&temporary);
+    match linked {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+        // No hard links here (some network and FAT volumes): create it in place.
+        Err(_) => match File::options().write(true).create_new(true).open(path) {
+            Ok(mut file) => file
+                .write_all(contents)
+                .and_then(|()| file.sync_all())
+                .map(|()| true)
+                .map_err(|error| Error::io("write", path, error)),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+            Err(error) => Err(Error::io("create", path, error)),
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_file_is_made_once_and_never_replaced() -> Result<()> {
+        let dir = tempfile::tempdir().map_err(|e| Error::io("create", Path::new("tmp"), e))?;
+        let path = dir.path().join("2026-12-19.md");
+        assert!(create_atomic(&path, b"first")?);
+        assert!(!create_atomic(&path, b"second")?);
+        assert_eq!(fs::read(&path).ok().as_deref(), Some(&b"first"[..]));
+        let names: Vec<_> = fs::read_dir(dir.path())
+            .map_err(|e| Error::io("list", dir.path(), e))?
+            .filter_map(|entry| entry.ok())
+            .map(|entry| entry.file_name())
+            .collect();
+        assert_eq!(names, vec![std::ffi::OsString::from("2026-12-19.md")]);
+        Ok(())
+    }
 
     #[test]
     fn a_failure_names_the_file_that_was_to_be_written() -> Result<()> {
