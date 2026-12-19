@@ -25,6 +25,8 @@ pub enum Error {
     },
     /// The file watcher could not be started.
     Watch { path: PathBuf, detail: String },
+    /// An image could not be fetched from the address the user gave.
+    Fetch { address: String, detail: String },
 }
 
 impl Error {
@@ -59,6 +61,9 @@ impl fmt::Display for Error {
                     path.display()
                 )
             }
+            Error::Fetch { address, detail } => {
+                write!(f, "could not fetch {address}: {detail}")
+            }
         }
     }
 }
@@ -67,7 +72,7 @@ impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Error::Io { source, .. } => Some(source),
-            Error::Format { .. } | Error::Watch { .. } => None,
+            Error::Format { .. } | Error::Watch { .. } | Error::Fetch { .. } => None,
         }
     }
 }

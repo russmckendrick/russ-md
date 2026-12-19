@@ -1,0 +1,557 @@
+//! Images added to a note: pasted, dropped, or fetched once from an address (the plan,
+//! sections 3.4 and 3.7, and decision 26).
+//!
+//! Every image a note shows is a file in `assets/` at the top of the notes folder, linked
+//! from the note with an ordinary markdown image whose address is relative to the note.
+//! Nothing here reads the network; [`crate::fetch`] does that, once, when the user adds
+//! an image by its address, and hands the bytes to [`save`].
+//!
+//! - A pasted image has no name, so it is named for the moment it was pasted:
+//!   `2026-12-19-143212.png`.
+//! - A dropped file and a fetched one keep their own name, made safe for a file.
+//! - A file is never replaced. A name that is taken gets a number (`chart 2.png`), unless
+//!   the file of that name already holds exactly these bytes, in which case it is used as
+//!   it is and nothing is written.
+
+use std::path::{Component, Path, PathBuf};
+
+use crate::{Error, Result, vault};
+
+/// The folder in the notes folder that holds the images notes show.
+pub const ASSETS_FOLDER: &str = "assets";
+
+/// The kinds of image a note can show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Png,
+    Jpeg,
+    Gif,
+    Webp,
+    Svg,
+    Bmp,
+    Tiff,
+    Ico,
+}
+
+impl Kind {
+    /// The extension a file of this kind is saved with.
+    pub fn extension(self) -> &'static str {
+        match self {
+            Kind::Png => "png",
+            Kind::Jpeg => "jpg",
+            Kind::Gif => "gif",
+            Kind::Webp => "webp",
+            Kind::Svg => "svg",
+            Kind::Bmp => "bmp",
+            Kind::Tiff => "tiff",
+            Kind::Ico => "ico",
+        }
+    }
+
+    /// The media type, as an exported page names an image it carries.
+    pub fn mime(self) -> &'static str {
+        match self {
+            Kind::Png => "image/png",
+            Kind::Jpeg => "image/jpeg",
+            Kind::Gif => "image/gif",
+            Kind::Webp => "image/webp",
+            Kind::Svg => "image/svg+xml",
+            Kind::Bmp => "image/bmp",
+            Kind::Tiff => "image/tiff",
+            Kind::Ico => "image/x-icon",
+        }
+    }
+
+    /// The kind a file name's extension claims, whatever its case.
+    pub fn of_name(name: &str) -> Option<Kind> {
+        let (_, extension) = name.rsplit_once('.')?;
+        Some(match extension.to_ascii_lowercase().as_str() {
+            "png" => Kind::Png,
+            "jpg" | "jpeg" => Kind::Jpeg,
+            "gif" => Kind::Gif,
+            "webp" => Kind::Webp,
+            "svg" => Kind::Svg,
+            "bmp" => Kind::Bmp,
+            "tif" | "tiff" => Kind::Tiff,
+            "ico" => Kind::Ico,
+            _ => return None,
+        })
+    }
+
+    /// The kind of image these bytes are, read from how they begin. A file's name and
+    /// what a server says about it are not believed: this is.
+    pub fn sniff(bytes: &[u8]) -> Option<Kind> {
+        if bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]) {
+            return Some(Kind::Png);
+        }
+        if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+            return Some(Kind::Jpeg);
+        }
+        if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+            return Some(Kind::Gif);
+        }
+        if bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
+            return Some(Kind::Webp);
+        }
+        if bytes.starts_with(b"II*\0") || bytes.starts_with(b"MM\0*") {
+            return Some(Kind::Tiff);
+        }
+        // A bitmap begins `BM`, its size, and four bytes that are always nothing.
+        if bytes.len() >= 26 && bytes.starts_with(b"BM") && bytes[6..10] == [0, 0, 0, 0] {
+            return Some(Kind::Bmp);
+        }
+        if bytes.len() >= 22 && bytes.starts_with(&[0, 0, 1, 0]) && bytes[4] != 0 && bytes[5] == 0 {
+            return Some(Kind::Ico);
+        }
+        if is_svg(bytes) {
+            return Some(Kind::Svg);
+        }
+        None
+    }
+}
+
+/// Whether the bytes are an SVG drawing: text whose first element is `<svg`.
+fn is_svg(bytes: &[u8]) -> bool {
+    let head = &bytes[..bytes.len().min(4096)];
+    let head = String::from_utf8_lossy(head);
+    let mut rest = head.trim_start_matches('\u{feff}').trim_start();
+    loop {
+        if rest.starts_with("<svg") {
+            return true;
+        }
+        // An XML declaration, a document type and comments may come first.
+        let skipped = if rest.starts_with("<?") {
+            rest.find("?>").map(|end| end + 2)
+        } else if rest.starts_with("<!--") {
+            rest.find("-->").map(|end| end + 3)
+        } else if rest.starts_with("<!") {
+            rest.find('>').map(|end| end + 1)
+        } else {
+            None
+        };
+        match skipped {
+            Some(skipped) => rest = rest[skipped..].trim_start(),
+            None => return false,
+        }
+    }
+}
+
+/// An image that is now a file in the notes folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Added {
+    /// Where it is, as a path inside the notes folder: `assets/chart.png`.
+    pub rel: PathBuf,
+    /// Whether a file was written. `false` when a file holding exactly these bytes was
+    /// there already, or the image was in the notes folder to begin with.
+    pub written: bool,
+}
+
+/// The name a pasted image is given: the moment it was pasted, as [`crate::dates::Clock::stamp`]
+/// writes it, and the extension of its kind.
+pub fn pasted_name(stamp: &str, kind: Kind) -> String {
+    format!("{stamp}.{}", kind.extension())
+}
+
+/// Saves an image into `assets/` under `name`, or a name close to it, and says where.
+///
+/// The bytes must be an image; anything else is refused, whatever it is called. The
+/// name is made safe for a file and given the extension of what the bytes are, so a PNG
+/// called `photo.jpg` is saved as `photo.png`. The file appears whole or not at all, and
+/// no file is ever replaced.
+pub fn save(root: &Path, name: &str, bytes: &[u8]) -> Result<Added> {
+    let kind = Kind::sniff(bytes).ok_or_else(|| Error::Format {
+        what: "the image",
+        path: PathBuf::from(name),
+        detail: "it is not an image Russ.MD can show (PNG, JPEG, GIF, WebP, SVG, BMP, TIFF or ICO)"
+            .into(),
+    })?;
+    let stem = safe_stem(name);
+    let dir = root.join(ASSETS_FOLDER);
+    std::fs::create_dir_all(&dir).map_err(|error| Error::io("create", &dir, error))?;
+    let mut number = 1u32;
+    loop {
+        let file = if number == 1 {
+            format!("{stem}.{}", kind.extension())
+        } else {
+            format!("{stem} {number}.{}", kind.extension())
+        };
+        let rel = Path::new(ASSETS_FOLDER).join(&file);
+        let path = vault::resolve(root, &rel)?;
+        if crate::fs::create_atomic(&path, bytes)? {
+            return Ok(Added { rel, written: true });
+        }
+        // The name is taken. If it is this very image, there is nothing to add.
+        if std::fs::read(&path).is_ok_and(|there| there == bytes) {
+            return Ok(Added {
+                rel,
+                written: false,
+            });
+        }
+        number += 1;
+        if number > 10_000 {
+            return Err(Error::Format {
+                what: "the image",
+                path,
+                detail: "no free name could be found for it in assets".into(),
+            });
+        }
+    }
+}
+
+/// Adds the image file at `source`, which may be anywhere on the disk, to the notes
+/// folder. A file that is already inside the notes folder is used where it is, and
+/// nothing is copied. Anything that is not an image is refused.
+pub fn add_file(root: &Path, source: &Path) -> Result<Added> {
+    let bytes = std::fs::read(source).map_err(|error| Error::io("read", source, error))?;
+    if Kind::sniff(&bytes).is_none() {
+        return Err(Error::Format {
+            what: "the file",
+            path: source.to_path_buf(),
+            detail:
+                "it is not an image Russ.MD can show (PNG, JPEG, GIF, WebP, SVG, BMP, TIFF or ICO)"
+                    .into(),
+        });
+    }
+    if let Some(rel) = inside(root, source) {
+        return Ok(Added {
+            rel,
+            written: false,
+        });
+    }
+    let name = source
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    save(root, &name, &bytes)
+}
+
+/// The path of `path` inside the notes folder, when it is in it and not hidden.
+fn inside(root: &Path, path: &Path) -> Option<PathBuf> {
+    let root = std::fs::canonicalize(root).ok()?;
+    let path = std::fs::canonicalize(path).ok()?;
+    let rel = path.strip_prefix(&root).ok()?;
+    vault::resolve(&root, rel).ok()?;
+    Some(rel.to_path_buf())
+}
+
+/// A file name's stem made safe to save under: no folders, no characters a file system
+/// or a sync client objects to, no leading dot, and not empty.
+fn safe_stem(name: &str) -> String {
+    // Only the last piece of a path is a name; an address may have handed over more.
+    let name = name.rsplit(['/', '\\']).next().unwrap_or(name);
+    let stem = match name.rsplit_once('.') {
+        Some((stem, extension))
+            if !stem.is_empty() && extension.len() <= 5 && !extension.contains(' ') =>
+        {
+            stem
+        }
+        _ => name,
+    };
+    let cleaned: String = stem
+        .chars()
+        .map(|c| match c {
+            ':' | '*' | '?' | '"' | '<' | '>' | '|' | '#' | '%' | '[' | ']' | '(' | ')' => ' ',
+            c if c.is_control() => ' ',
+            c => c,
+        })
+        .collect();
+    let cleaned = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+    let cleaned = cleaned.trim_matches(['.', ' ']).to_owned();
+    let cleaned: String = cleaned.chars().take(80).collect();
+    let cleaned = cleaned.trim_end().to_owned();
+    if cleaned.is_empty() {
+        "image".to_owned()
+    } else {
+        cleaned
+    }
+}
+
+/// The address that, written in the note at `from`, names the file at `to`. Both are
+/// paths inside the notes folder. The address is relative to the note's own folder
+/// (`../assets/chart.png`), with `/` between its pieces and anything a markdown address
+/// cannot hold written as `%XX`.
+pub fn address(from: &Path, to: &Path) -> String {
+    let names = |path: &Path| -> Vec<String> {
+        path.components()
+            .filter_map(|piece| match piece {
+                Component::Normal(name) => Some(name.to_string_lossy().into_owned()),
+                _ => None,
+            })
+            .collect()
+    };
+    let mut folder = names(from);
+    folder.pop();
+    let target = names(to);
+    let shared = folder
+        .iter()
+        .zip(target.iter().take(target.len().saturating_sub(1)))
+        .take_while(|(a, b)| a == b)
+        .count();
+    let mut pieces: Vec<String> = vec!["..".to_owned(); folder.len() - shared];
+    pieces.extend(target[shared..].iter().map(|piece| encode(piece)));
+    pieces.join("/")
+}
+
+/// One piece of a path as an address holds it. Letters, digits and the marks that mean
+/// nothing to markdown or to an address stay; a space and everything else become `%XX`.
+fn encode(piece: &str) -> String {
+    let mut encoded = String::with_capacity(piece.len());
+    for c in piece.chars() {
+        let plain = c.is_alphanumeric()
+            || matches!(
+                c,
+                '-' | '_' | '.' | '~' | '!' | '$' | '&' | '\'' | '+' | ',' | ';' | '=' | '@'
+            );
+        if plain {
+            encoded.push(c);
+        } else {
+            let mut buffer = [0u8; 4];
+            for byte in c.encode_utf8(&mut buffer).bytes() {
+                encoded.push_str(&format!("%{byte:02X}"));
+            }
+        }
+    }
+    encoded
+}
+
+/// The markdown that shows the image at `image` in the note at `note`, both paths inside
+/// the notes folder: `![alt](../assets/chart.png)`.
+pub fn markdown(note: &Path, image: &Path, alt: &str) -> String {
+    let alt: String = alt
+        .chars()
+        .map(|c| match c {
+            '[' | ']' | '\n' | '\r' => ' ',
+            c => c,
+        })
+        .collect();
+    format!("![{}]({})", alt.trim(), address(note, image))
+}
+
+/// The text shown in place of an image when it cannot be seen: the file's name without
+/// its extension.
+pub fn alt_for(image: &Path) -> String {
+    image
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+pub(crate) mod tests {
+    use super::*;
+    use std::fs;
+
+    /// The smallest PNG there is: one transparent pixel.
+    pub(crate) const PNG: &[u8] = &[
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
+        0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f,
+        0x15, 0xc4, 0x89, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x00,
+        0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00, 0x00, 0x00, 0x00, 0x49,
+        0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+    ];
+
+    #[test]
+    fn the_kind_of_an_image_is_read_from_its_bytes() {
+        assert_eq!(Kind::sniff(PNG), Some(Kind::Png));
+        assert_eq!(
+            Kind::sniff(&[0xff, 0xd8, 0xff, 0xe0, 0, 0]),
+            Some(Kind::Jpeg)
+        );
+        assert_eq!(Kind::sniff(b"GIF89a...."), Some(Kind::Gif));
+        assert_eq!(Kind::sniff(b"RIFF\x10\0\0\0WEBPVP8 "), Some(Kind::Webp));
+        assert_eq!(Kind::sniff(b"II*\0rest"), Some(Kind::Tiff));
+        assert_eq!(
+            Kind::sniff(b"<?xml version=\"1.0\"?>\n<!-- drawn -->\n<svg xmlns=\"x\"></svg>"),
+            Some(Kind::Svg)
+        );
+        assert_eq!(Kind::sniff(b"<svg viewBox=\"0 0 1 1\"/>"), Some(Kind::Svg));
+        // A page that mentions a drawing is not one, and neither is plain text.
+        assert_eq!(Kind::sniff(b"<html><body><svg></svg></body></html>"), None);
+        assert_eq!(Kind::sniff(b"# A note\n"), None);
+        assert_eq!(Kind::sniff(b""), None);
+    }
+
+    #[test]
+    fn the_kind_a_name_claims() {
+        assert_eq!(Kind::of_name("Photo.JPEG"), Some(Kind::Jpeg));
+        assert_eq!(Kind::of_name("a.b.png"), Some(Kind::Png));
+        assert_eq!(Kind::of_name("notes.md"), None);
+        assert_eq!(Kind::of_name("png"), None);
+    }
+
+    #[test]
+    fn an_image_is_saved_into_assets_whole() {
+        let folder = tempfile::tempdir().unwrap();
+        let added = save(folder.path(), "chart.png", PNG).unwrap();
+        assert_eq!(added.rel, Path::new("assets/chart.png"));
+        assert!(added.written);
+        assert_eq!(
+            fs::read(folder.path().join("assets/chart.png")).unwrap(),
+            PNG
+        );
+        // Nothing else is left in the folder: no temporary file, no hidden file.
+        let left: Vec<_> = fs::read_dir(folder.path().join("assets"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(left, ["chart.png"]);
+    }
+
+    #[test]
+    fn the_same_image_twice_is_one_file_and_another_of_the_name_gets_a_number() {
+        let folder = tempfile::tempdir().unwrap();
+        save(folder.path(), "chart.png", PNG).unwrap();
+        let again = save(folder.path(), "chart.png", PNG).unwrap();
+        assert_eq!(again.rel, Path::new("assets/chart.png"));
+        assert!(!again.written);
+
+        let mut other = PNG.to_vec();
+        other.push(0);
+        let second = save(folder.path(), "chart.png", &other).unwrap();
+        assert_eq!(second.rel, Path::new("assets/chart 2.png"));
+        assert!(second.written);
+        // The first is exactly as it was.
+        assert_eq!(
+            fs::read(folder.path().join("assets/chart.png")).unwrap(),
+            PNG
+        );
+        let third = save(folder.path(), "chart.png", &other).unwrap();
+        assert_eq!(third.rel, Path::new("assets/chart 2.png"));
+        assert!(!third.written);
+    }
+
+    #[test]
+    fn the_extension_follows_what_the_bytes_are() {
+        let folder = tempfile::tempdir().unwrap();
+        let added = save(folder.path(), "photo.jpg", PNG).unwrap();
+        assert_eq!(added.rel, Path::new("assets/photo.png"));
+        let added = save(folder.path(), "download", PNG).unwrap();
+        assert_eq!(added.rel, Path::new("assets/download.png"));
+    }
+
+    #[test]
+    fn what_is_not_an_image_is_refused_and_nothing_is_written() {
+        let folder = tempfile::tempdir().unwrap();
+        let error = save(folder.path(), "page.png", b"<html></html>").unwrap_err();
+        assert!(error.to_string().contains("not an image"), "{error}");
+        assert!(!folder.path().join("assets/page.png").exists());
+    }
+
+    #[test]
+    fn a_name_is_made_safe_for_a_file() {
+        assert_eq!(safe_stem("chart.png"), "chart");
+        assert_eq!(safe_stem("../../etc/passwd"), "passwd");
+        assert_eq!(safe_stem(".hidden.png"), "hidden");
+        assert_eq!(safe_stem("a:b*c?.png"), "a b c");
+        assert_eq!(
+            safe_stem("Screenshot 2026-12-19 at 14.32.12.png"),
+            "Screenshot 2026-12-19 at 14.32.12"
+        );
+        assert_eq!(safe_stem("v1.2 release notes"), "v1.2 release notes");
+        assert_eq!(safe_stem("...."), "image");
+        assert_eq!(safe_stem(""), "image");
+        assert_eq!(safe_stem("100%[done](x).png"), "100 done x");
+    }
+
+    #[test]
+    fn a_pasted_image_is_named_for_the_moment() {
+        assert_eq!(
+            pasted_name("2026-12-19-143212", Kind::Png),
+            "2026-12-19-143212.png"
+        );
+    }
+
+    #[test]
+    fn a_dropped_file_is_copied_and_the_original_is_left() {
+        let folder = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let source = elsewhere.path().join("Team photo.png");
+        fs::write(&source, PNG).unwrap();
+        let added = add_file(folder.path(), &source).unwrap();
+        assert_eq!(added.rel, Path::new("assets/Team photo.png"));
+        assert!(added.written);
+        assert_eq!(fs::read(&source).unwrap(), PNG);
+
+        let text = elsewhere.path().join("notes.txt");
+        fs::write(&text, "hello").unwrap();
+        assert!(add_file(folder.path(), &text).is_err());
+        assert!(add_file(folder.path(), &elsewhere.path().join("gone.png")).is_err());
+    }
+
+    #[test]
+    fn a_file_already_in_the_notes_folder_is_used_where_it_is() {
+        let folder = tempfile::tempdir().unwrap();
+        fs::create_dir_all(folder.path().join("Work/pictures")).unwrap();
+        let source = folder.path().join("Work/pictures/plan.png");
+        fs::write(&source, PNG).unwrap();
+        let added = add_file(folder.path(), &source).unwrap();
+        assert_eq!(added.rel, Path::new("Work/pictures/plan.png"));
+        assert!(!added.written);
+        assert!(!folder.path().join("assets").exists());
+    }
+
+    #[test]
+    fn the_address_is_relative_to_the_note() {
+        let image = Path::new("assets/chart.png");
+        assert_eq!(address(Path::new("Note.md"), image), "assets/chart.png");
+        assert_eq!(
+            address(Path::new("Work/Note.md"), image),
+            "../assets/chart.png"
+        );
+        assert_eq!(
+            address(Path::new("Work/2026/Note.md"), image),
+            "../../assets/chart.png"
+        );
+        assert_eq!(address(Path::new("assets/Note.md"), image), "chart.png");
+        assert_eq!(
+            address(
+                Path::new("Work/Note.md"),
+                Path::new("Work/pictures/a b.png")
+            ),
+            "pictures/a%20b.png"
+        );
+        assert_eq!(
+            address(Path::new("Note.md"), Path::new("assets/café (1).png")),
+            "assets/café%20%281%29.png"
+        );
+    }
+
+    #[test]
+    fn the_markdown_for_an_image() {
+        assert_eq!(
+            markdown(
+                Path::new("Work/Note.md"),
+                Path::new("assets/Team photo.png"),
+                "Team photo"
+            ),
+            "![Team photo](../assets/Team%20photo.png)"
+        );
+        assert_eq!(
+            markdown(Path::new("Note.md"), Path::new("assets/a.png"), ""),
+            "![](assets/a.png)"
+        );
+        assert_eq!(
+            markdown(Path::new("Note.md"), Path::new("assets/a.png"), "a [b]\nc"),
+            "![a  b  c](assets/a.png)"
+        );
+        assert_eq!(alt_for(Path::new("assets/Team photo.png")), "Team photo");
+    }
+
+    #[test]
+    fn the_address_written_is_one_the_read_view_resolves_back() {
+        use crate::reading::{ImageTarget, image_target};
+        for (note, image) in [
+            ("Note.md", "assets/chart.png"),
+            ("Work/2026/Note.md", "assets/Team photo (1).png"),
+            ("Work/Note.md", "Work/pictures/café.png"),
+        ] {
+            let written = address(Path::new(note), Path::new(image));
+            assert_eq!(
+                image_target(Path::new(note), &written),
+                ImageTarget::File(PathBuf::from(image)),
+                "{written}"
+            );
+        }
+    }
+}

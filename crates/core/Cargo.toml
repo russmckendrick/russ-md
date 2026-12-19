@@ -18,9 +18,12 @@ markdown.workspace = true
 pulldown-cmark.workspace = true
 merman.workspace = true
 
-# Deleting moves to the Trash, which only the system can do properly.
+# Deleting moves to the Trash, which only the system can do properly, and an image added
+# by its address is fetched by the system's own loader (decision 26).
 [target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
 objc2-foundation.workspace = true
+block2.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

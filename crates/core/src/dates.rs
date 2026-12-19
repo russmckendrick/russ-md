@@ -65,6 +65,21 @@ impl Clock {
     pub fn today(self) -> Date {
         self.zoned().date()
     }
+
+    /// The moment it is now to the second, as a pasted image is named for it:
+    /// `2026-12-19-143212`.
+    pub fn stamp(self) -> String {
+        let now = self.zoned();
+        format!(
+            "{:04}-{:02}-{:02}-{:02}{:02}{:02}",
+            now.year(),
+            now.month(),
+            now.day(),
+            now.hour(),
+            now.minute(),
+            now.second()
+        )
+    }
 }
 
 /// The day `days` after `date`, or before it when `days` is negative. A day that the
@@ -301,6 +316,10 @@ mod tests {
         assert_eq!(clock.map(Clock::today), Some(date(2026, 12, 19)));
         let now = clock.map(Clock::now);
         assert_eq!(now.map(|now| (now.hour, now.minute)), Some((23, 59)));
+        // A pasted image is named for the moment, to the second.
+        let stamp = clock.map(Clock::stamp).unwrap_or_default();
+        assert!(stamp.starts_with("2026-12-19-2359"), "{stamp}");
+        assert_eq!(stamp.len(), "2026-12-19-235950".len());
         assert_eq!(Clock::starting_at("tomorrow"), None);
         assert_eq!(Clock::starting_at("2026-02-30T10:00:00"), None);
     }
