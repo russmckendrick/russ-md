@@ -414,6 +414,7 @@ These are not in the mockup. They follow the same rules and are drawn when their
 | Full-text search results | In the note list column: rows show the note title and the matching line, with the match in weight 600. Built in milestone 5; see below |
 | Find in note (`⌘F`) | Not in the first list. Built in milestone 5 as a small bar over the top right of the sheet; see below |
 | Notes offered after `[[` | Not in the first list. Built in milestone 5 with the editor's own list; see below |
+| Image address bar | Not in the first list. Built in milestone 6 as the find bar's twin; see below |
 | Settings | Built in milestone 1 and specified in section 7.10 |
 | Conflicts and failures | Callouts, specified in section 7.11. Until 19 December 2026 this was a strip across the sheet in the accent wash with plain text and text buttons |
 | Empty states | One line of `muted` text centred in the sheet, with the relevant shortcut. No illustrations. The first was built in milestone 4, for a day with no note: "No note for Sunday 20 December 2026" and, 14 to its right, "↩ Start it", all in 13-point `muted`. "↩ Start it" is a button as well as a key, and turns to the secondary text colour under the pointer |
@@ -427,6 +428,10 @@ As built in milestone 5:
 - **Notes offered after `[[`.** GPUI Kit's own completion list, under the caret, in the theme's colours: the sheet colour, a hairline edge, the selected row in the selection tint. Each row is what would be written, with the note's folder, or its title where that differs from its file name, at the right in italic `muted`. Its sizes and its italic are the Kit's and were not restyled.
 - GPUI Kit draws the selected row of its `Command` list and its completion list in its own "accent" colours. The theme gives it the selection tint and `fg` for those, so that neither shows the accent (section 5.5).
 - In the read view a wiki link is a link like any other (section 6.2). One that names a heading shows as "Note › Heading" unless it has shown text.
+
+As built in milestone 6:
+
+- **Image address bar.** Opened by Add Image from Address…. It is the find bar again, in the same place and with the same height, radius, fill and shadow, so the two never show together: opening one puts the other away. From the left: an image icon, 14 points, in `muted`; a field 300 wide with 13-point text and the placeholder "Address of an image"; a hint in 11.5-point `muted`, "↩ to add", which reads "Fetching…" while the image is on its way; and the find bar's close button. It has no accent and no button to press: `↩` adds and `esc` closes.
 
 ### 7.10 Settings window
 
@@ -481,6 +486,8 @@ Only panes that have something in them are listed. In milestone 1 those are Appe
 - Reset puts the glass back to 70%. At 70% it has nothing to do, and is drawn as unavailable.
 - With Reduce Transparency on (section 10) the window is solid, the slider, its value and Reset are drawn at half strength and do nothing, and the caption reads "Reduce Transparency is on". The saved value is kept, still shown, and comes back into use when Reduce Transparency is turned off.
 
+**Exports group.** The fourth group of Appearance, headed "Exports", added in milestone 6. One setting row: "Export in the current theme", captioned "When this is off, a web page or a PDF is exported in Paper Light, whatever theme the app is in", with the neutral switch at the right. With it the pane is taller than the window and scrolls.
+
 **Paths and their actions.**
 
 - A path is shown whole, from the root, in 12.5-point text at line height 1.45, and wraps where it has to. It is never shortened with an ellipsis or a tilde, because it is there to be read and copied. It can be selected with the pointer; the selection uses the text selection colour.
@@ -503,7 +510,7 @@ A callout is how the app tells the user something about the note in front of the
 | Icon | 16 points, in the status mark, level with the title |
 | Title | 13 points, weight 600, `fg`, line height 18. Says what happened in a few words, and can be read alone |
 | Text | Optional. 12.5 points, line height 1.45, secondary text, 2 below the title |
-| Button | Optional, and at most one. 9 below the text. The Settings window's button: 26 tall, 11 either side, radius 6, the field tint, 12.5-point weight 500 text in `fg`; hover is the selection tint and pressed the pressed tint |
+| Button | Optional, and at most one. It opens a note or, since milestone 6, shows a file in Finder. 9 below the text. The Settings window's button: 26 tall, 11 either side, radius 6, the field tint, 12.5-point weight 500 text in `fg`; hover is the selection tint and pressed the pressed tint |
 | Close | A 22-point square at the top right with a 12-point cross in secondary text, radius 6. Hover is the field tint. Every callout has one |
 
 **Statuses.** The status chooses the icon and the three colours (section 5.2) and nothing else.
@@ -527,7 +534,14 @@ The icons are drawn like the rest (section 7.1): line icons, 1.4 stroke, round c
 
 Milestone 4 added a third warning, for a system-wide shortcut macOS would not give the app: "The shortcut ⌃⌥Space is in use by another app" (or "could not be set" when macOS gives another reason), with the text "Choose another in Settings, under Shortcuts." It has no button. It is shown once for each shortcut, and again only if the trouble changes.
 
-Information has been used since milestone 3, in the read view: a link to a note that is not there says that the note is not in the notes folder, and a link that is neither a web address nor a note says so. Neither has a button. Success has no occasion yet; it is built and drawn so that the next thing that needs one has it.
+Information has been used since milestone 3, in the read view: a link to a note that is not there says that the note is not in the notes folder, and a link that is neither a web address nor a note says so. Neither has a button. Success had no occasion until milestone 6.
+
+Milestone 6 added what is said about images and exports.
+
+- After an export, success: "Exported “Kitchen sink” as a PDF" (or "as a web page"), then "It is at ~/Downloads/Kitchen sink.pdf.", with a "Show in Finder" button. The path is shortened with a tilde here, unlike in Settings, because it is there to be recognised and the button is how it is reached. When the export could not carry everything it is a warning with the same title and button, and the text goes on to say what was left out, each kind once with its count.
+- A PDF that could not be made is an error: "Could not export “Kitchen sink” as a PDF", then the reason and "Nothing was saved." A web page that could not be written is the usual failure, "Could not save" with the file's name.
+- An image that could not be fetched is an error: "Could not fetch the image", then the reason, that nothing was added to the note, and the address. It goes when a later fetch works.
+- A file that is not an image is information: "“notes.txt” is not an image", "Only images can be added to a note this way." So is an image offered in the read view: "Images are added in the edit view", "Press ⌘E to edit the note, then add the image where the caret is."
 
 **For assistive tools.** A callout has the alert role and a label made of its status as a word and its title, so that the status is not carried by colour alone. Its buttons are buttons with their own labels.
 
@@ -568,6 +582,7 @@ Asked for by the user on 19 December 2026 (decision 28 of the plan) and drawn in
 | Find-in-note matches | Accent wash; the current match at accent 35%. Built in milestone 5, in both views. In the read view a match inside a link marks the whole link |
 | Misspelled word | A wavy underline, 1 point, in the misspelling mark colour (section 5.2). The word keeps its own colour and weight. Not shown under the word still being typed, in code, in link targets or in the read view |
 | Dragging a note over a folder | The folder row takes the selection tint and a 1.5 ring in `fg` at 30% |
+| Dragging image files over the note | The sheet takes a 1.5 ring in `fg` at 30%, inside its edge, with its own shadow kept. Built in milestone 6; in the edit view only |
 | A note being dragged | Its title follows the pointer as a chip, 10 right of it and 6 below: the sheet colour with the sheet's shadow, radius 8, padded 5 × 10, the title in the serif at 13 points, weight 600 |
 | Note not yet downloaded from the cloud (not built yet; milestone 8 of the plan) | A small cloud icon beside the date in `muted`; the title in secondary colour |
 
@@ -606,6 +621,14 @@ As built in milestone 4: the capture panel appears and disappears as the table s
 
 HTML and PDF exports use the sheet alone: the theme's `bg`, `fg`, accent and syntax colours, the same type scale, and the same 640-point measure. There is no glass in an export. The default export theme is Paper Light regardless of the theme in use, with a setting to export in the current theme.
 
+As built in milestone 6:
+
+- **The setting** is "Export in the current theme" in Settings → Appearance → Exports (section 7.10). On, an export takes the theme in use and its accent.
+- **The web page.** The note is a column 640 wide, centred, with 56 above it, 60 below and 32 at each side, and 32, 40 and 20 on a screen narrower than 720. The page behind it is the theme's `bg` from edge to edge: there is no sheet edge, shadow or panel colour, because there is nothing for the sheet to lie on. Type, spacing and colours are the read view's (section 6.2), written as a style sheet inside the page: the serif for the first three heading levels, the hairline after a second-level heading, the code background and the four syntax colours, the accent for links and ticked boxes. The fonts are asked for by their public names (`ui-serif`, `-apple-system`, `ui-monospace`), so the page is in New York and San Francisco on a Mac and in the nearest serif, sans-serif and monospace elsewhere.
+- **What differs from the read view.** A code block wider than the column scrolls sideways on screen and wraps in print. A table wider than the column scrolls sideways. An image that is not in the page shows its description in `muted` inside a dashed hairline, where the read view shows a broken-image mark. Footnotes are gathered at the end under a hairline, in 14-point secondary text. A link to another note is plain text.
+- **The PDF** is the same page on paper: the default paper size, 48-point margins, the page at 78% so that the 640-point measure fills A4 between the margins. Every page is the theme's `bg` to its edges. There is no header, footer or page number. A heading stays with what it introduces, and a code block, table, image, diagram, quote or list item is not cut by a page end unless it is taller than a page.
+- **Diagrams** are the read view's drawings (section 7.7), in the export theme's colours, as vectors in both files.
+
 ## 12. Notes for building it in GPUI
 
 - The window uses the macOS blurred background with a transparent title bar, and the traffic lights are repositioned over the sidebar. The sheet is an ordinary opaque element with rounded corners drawn over it.
@@ -626,6 +649,7 @@ HTML and PDF exports use the sheet alone: the theme's `bg`, `fg`, accent and syn
 - The first thing built for conflicts and failures, on 19 December 2026, was the strip section 7.9 described: plain text and text buttons on the accent wash. It read as a stripe of the accent, did not say how serious it was, and made every message one sentence. It was replaced the same day by callouts (section 7.11), with the four usual statuses and colours fixed from the accent table.
 - Milestone 3 built the read view on 19 December 2026 on GPUI Kit's text view. It added what the mockup does not show: headings below the second level (section 6.2), the enlarged diagram and its scrim (sections 5.2 and 7.7), and what a missing image and a broken diagram look like. It gave up, to what the Kit and GPUI allow: the size and tick colour of the checkbox (section 7.5), the strength and offset of the link underline, the title's letter spacing (section 6.2) and the system font in diagram labels (section 7.7).
 - Milestone 5 built the palette, search and find on 19 December 2026 (sections 7.2 and 7.9). It added what the mockup and this document did not show: the search field's second state, the find bar, the list of notes after `[[`, and two derived colours, the panel shadow and the current match (section 5.2). It gave up the capture panel's tint over blur for the palette, which is solid, because GPUI cannot blur behind an element.
+- Milestone 6 built images and export on 19 December 2026. It added what the mockup and this document did not show: the image address bar (section 7.9), the ring on the sheet while image files are dragged over it (section 8), the Exports group in Settings (section 7.10), a callout button that shows a file in Finder and the first uses of the success status (section 7.11), and the detail of an exported page (section 11). A PDF's paper colour reaches the edges of the page only because the app paints it there after WebKit has printed the page; WebKit leaves the margins white.
 - The Settings window was specified on 19 December 2026 (section 7.10), when its first two panes were built in milestone 1. Until then it was one row in section 7.9. The light and dark choices under "Follow the system" were first stacked, which pushed the swatch row below the fold of a 520-point window, so they were put side by side.
 - The glass was 64% of the panel colour until 19 December 2026. Tried on screen at 80%, the choice was 70% as the default, with the value made a setting from 50% to 100% (the plan, decision 25). The mockup was changed to 70% to match. The Settings window grew from 520 to 620 points tall to hold the Window group without scrolling.
 - The mark and the app icon were chosen on 19 December 2026 (section 14). Four directions were drawn first: Sheet, the window as a pane of glass with the sheet on it; Full stop, a serif R and the stop from the name; Today, the week strip; and Extension, `.md` on an ink blue tile. The choice was Sheet, and a second round brought two things across from Extension: its blue tile and its letters. The drafts are kept in `assets/brand/concepts/`, with their sheets in `mockups/logo-concepts.html` and `mockups/logo-concepts-round-2.html`.

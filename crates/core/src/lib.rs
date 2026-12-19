@@ -15,7 +15,11 @@
 //! (`shortcut`), and the capture panel's unsent text (`draft`). Milestone 5 brought wiki
 //! links (`links`: finding them, resolving them, and rewriting them when a note is renamed),
 //! the index of every note's text that search reads (`index`), and the fuzzy ranking
-//! behind the jump-to palette (`rank`).
+//! behind the jump-to palette (`rank`). Milestone 6 brought images added to a note
+//! (`images`), the one fetch from the network that adding an image by its address makes
+//! (`fetch`), a note as a web page that stands alone (`export`), and the paper colour of
+//! a PDF printed from that page (`paper`); `links` learnt to fix ordinary links and images
+//! when a note moves.
 
 pub mod colour;
 pub mod daily;
