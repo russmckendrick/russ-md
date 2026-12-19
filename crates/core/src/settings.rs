@@ -89,6 +89,11 @@ pub struct Settings {
     pub capture_hotkey: String,
     /// The system-wide shortcut that shows today's note, in the same form.
     pub today_hotkey: String,
+    /// Whether the app's icon is in the menu bar (the plan, decision 27).
+    pub menu_bar_icon: bool,
+    /// Whether a note saved from the menu bar's quick entry box is then opened in the
+    /// main window.
+    pub open_after_quick_entry: bool,
 }
 
 impl Default for Settings {
@@ -104,6 +109,8 @@ impl Default for Settings {
             spell_check: true,
             capture_hotkey: CAPTURE_HOTKEY_DEFAULT.to_owned(),
             today_hotkey: TODAY_HOTKEY_DEFAULT.to_owned(),
+            menu_bar_icon: true,
+            open_after_quick_entry: false,
         }
     }
 }
@@ -282,6 +289,8 @@ mod tests {
             accent: Accent::Forest,
             glass_opacity: 85,
             spell_check: false,
+            menu_bar_icon: false,
+            open_after_quick_entry: true,
             ..Settings::default()
         };
         settings.save(&state)?;
@@ -302,6 +311,9 @@ mod tests {
         assert!(settings.follow_system);
         assert_eq!(settings.accent, Accent::InkBlue);
         assert!(settings.spell_check);
+        // The menu bar icon is there, and a saved note is not opened, until asked.
+        assert!(settings.menu_bar_icon);
+        assert!(!settings.open_after_quick_entry);
         Ok(())
     }
 

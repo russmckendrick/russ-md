@@ -149,16 +149,44 @@ pub fn capture(root: &Path, when: LocalTime, typed: &str) -> Result<Option<PathB
 /// its first line, as any note is after its title (section 3.5); a name that is taken
 /// gets ` 2`, ` 3` and so on, so no note is ever replaced.
 pub fn capture_to_inbox(root: &Path, typed: &str) -> Result<Option<PathBuf>> {
-    let Some(body) = captured(typed) else {
+    capture_to_inbox_titled(root, "", typed)
+}
+
+/// A title typed into the quick entry box's title field, as one line of plain words: line
+/// breaks become spaces, and the marks of a heading typed out of habit are taken off, so
+/// that the note does not begin `# # Title`. `None` when nothing was typed.
+pub fn typed_title(title: &str) -> Option<String> {
+    let line = title.split_whitespace().collect::<Vec<_>>().join(" ");
+    let line = line.trim_start_matches('#').trim();
+    (!line.is_empty()).then(|| line.to_owned())
+}
+
+/// The text of a note made from a title and what was typed under it. With a title the
+/// note begins with it as its heading, then a blank line, then the text; with none it is
+/// the text alone. `None` when there is neither.
+pub fn inbox_text(title: &str, typed: &str) -> Option<String> {
+    match (typed_title(title), captured(typed)) {
+        (Some(title), Some(body)) => Some(format!("# {title}\n\n{body}\n")),
+        (Some(title), None) => Some(format!("# {title}\n")),
+        (None, Some(body)) => Some(format!("{body}\n")),
+        (None, None) => None,
+    }
+}
+
+/// Saves a title and what was typed under it as a new note in `Inbox/`, as
+/// [`capture_to_inbox`] does. The note is named after the title when there is one, which
+/// is the name its heading asks for (section 3.5), and after its first line when not.
+/// `None` when there is neither a title nor any text.
+pub fn capture_to_inbox_titled(root: &Path, title: &str, typed: &str) -> Result<Option<PathBuf>> {
+    let Some(contents) = inbox_text(title, typed) else {
         return Ok(None);
     };
-    let stem = note::title(&body)
+    let stem = note::title(&contents)
         .and_then(|title| note::file_stem(&title))
         .unwrap_or_else(|| vault::UNTITLED.to_owned());
     let folder = Path::new(INBOX_FOLDER);
     let dir = vault::resolve(root, folder)?;
     fs::create_dir_all(&dir).map_err(|error| Error::io("create", &dir, error))?;
-    let contents = format!("{body}\n");
     let mut number = 1u32;
     loop {
         let name = if number == 1 {
@@ -442,6 +470,73 @@ mod tests {
             None
         );
         Ok(())
+    }
+
+    #[test]
+    fn a_titled_inbox_note_begins_with_its_title_and_is_named_after_it() -> Result<()> {
+        let dir = temporary()?;
+        let rel = capture_to_inbox_titled(
+            dir.path(),
+            "  Ideas for\nthe talk ",
+            "\n- start with the demo\n- then the plan\n\n",
+        )?;
+        assert_eq!(
+            rel.as_deref(),
+            Some(Path::new("Inbox/Ideas for the talk.md"))
+        );
+        let saved = read(&dir.path().join("Inbox/Ideas for the talk.md"))?;
+        assert_eq!(
+            saved,
+            "# Ideas for the talk\n\n- start with the demo\n- then the plan\n"
+        );
+        // The name is the one the heading asks for, so opening the note does not rename it.
+        assert_eq!(
+            note::title(&saved)
+                .and_then(|title| note::file_stem(&title))
+                .as_deref(),
+            Some("Ideas for the talk")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_title_alone_is_a_note_and_nothing_at_all_is_not() -> Result<()> {
+        let dir = temporary()?;
+        let rel = capture_to_inbox_titled(dir.path(), "Call the surveyor", "  \n ")?;
+        assert_eq!(
+            rel.as_deref(),
+            Some(Path::new("Inbox/Call the surveyor.md"))
+        );
+        assert_eq!(
+            read(&dir.path().join("Inbox/Call the surveyor.md"))?,
+            "# Call the surveyor\n"
+        );
+
+        assert_eq!(capture_to_inbox_titled(dir.path(), " \n", "\n  ")?, None);
+        assert_eq!(inbox_text("", ""), None);
+        Ok(())
+    }
+
+    #[test]
+    fn a_heading_mark_typed_into_the_title_is_not_doubled() {
+        assert_eq!(
+            typed_title("## Reading list").as_deref(),
+            Some("Reading list")
+        );
+        assert_eq!(typed_title("#"), None);
+        assert_eq!(typed_title("C# notes").as_deref(), Some("C# notes"));
+        assert_eq!(
+            inbox_text("# Reading list", "One book").as_deref(),
+            Some("# Reading list\n\nOne book\n")
+        );
+    }
+
+    #[test]
+    fn with_no_title_the_note_is_what_was_typed() {
+        assert_eq!(
+            inbox_text("  ", "First line\n\nSecond").as_deref(),
+            Some("First line\n\nSecond\n")
+        );
     }
 
     #[test]

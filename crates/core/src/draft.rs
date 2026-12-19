@@ -11,21 +11,40 @@ use std::path::Path;
 use crate::{Error, Result};
 
 const FILE_NAME: &str = "capture-draft.md";
+/// The title typed into the quick entry box and not sent, kept beside the text.
+const TITLE_FILE_NAME: &str = "capture-draft-title.txt";
 
 /// Reads the unsent text from `dir`. No file means there is none.
 pub fn load(dir: &Path) -> Result<String> {
-    let path = dir.join(FILE_NAME);
-    match fs::read_to_string(&path) {
-        Ok(text) => Ok(text),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(String::new()),
-        Err(error) => Err(Error::io("read", &path, error)),
-    }
+    read(&dir.join(FILE_NAME))
 }
 
 /// Keeps `text` in `dir` as the unsent text, creating the folder if it is not there.
 /// Nothing but white space is nothing to keep: the file is removed.
 pub fn save(dir: &Path, text: &str) -> Result<()> {
-    let path = dir.join(FILE_NAME);
+    keep(dir, FILE_NAME, text)
+}
+
+/// Reads the unsent title from `dir`. No file means there is none.
+pub fn load_title(dir: &Path) -> Result<String> {
+    read(&dir.join(TITLE_FILE_NAME))
+}
+
+/// Keeps `title` in `dir` as the unsent title, as [`save`] keeps the text.
+pub fn save_title(dir: &Path, title: &str) -> Result<()> {
+    keep(dir, TITLE_FILE_NAME, title)
+}
+
+fn read(path: &Path) -> Result<String> {
+    match fs::read_to_string(path) {
+        Ok(text) => Ok(text),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(String::new()),
+        Err(error) => Err(Error::io("read", path, error)),
+    }
+}
+
+fn keep(dir: &Path, name: &str, text: &str) -> Result<()> {
+    let path = dir.join(name);
     if text.trim().is_empty() {
         return match fs::remove_file(&path) {
             Ok(()) => Ok(()),
@@ -73,6 +92,21 @@ mod tests {
         assert!(!dir.path().join(FILE_NAME).exists());
         // Clearing what is not there is not an error.
         save(dir.path(), "")?;
+        Ok(())
+    }
+
+    #[test]
+    fn the_title_is_kept_apart_from_the_text() -> Result<()> {
+        let dir = temporary()?;
+        save(dir.path(), "The text")?;
+        save_title(dir.path(), "The title")?;
+        assert_eq!(load(dir.path())?, "The text");
+        assert_eq!(load_title(dir.path())?, "The title");
+        // Sending one does not lose the other.
+        save_title(dir.path(), "")?;
+        assert_eq!(load_title(dir.path())?, "");
+        assert!(!dir.path().join(TITLE_FILE_NAME).exists());
+        assert_eq!(load(dir.path())?, "The text");
         Ok(())
     }
 }
