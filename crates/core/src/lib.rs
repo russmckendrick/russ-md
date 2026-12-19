@@ -12,12 +12,13 @@
 //! from a note (`reading`) and the drawing of Mermaid diagrams (`diagram`). Milestone 4
 //! brought the daily note and the two ways a capture is saved (`daily`), the clock the
 //! app reads the date from, and system-wide shortcuts as the settings hold them
-//! (`shortcut`).
+//! (`shortcut`), and the capture panel's unsent text (`draft`).
 
 pub mod colour;
 pub mod daily;
 pub mod dates;
 pub mod diagram;
+pub mod draft;
 pub mod error;
 pub mod fs;
 pub mod library;
