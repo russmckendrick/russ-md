@@ -4,13 +4,16 @@
 //! module turns them into GPUI colours once, when the theme changes, and keeps them in a
 //! global. Views read the global and hold no colour of their own.
 
+use std::sync::Arc;
+
 use gpui_kit::{
     App, BoxShadow, Global, Hsla, Rgba, Window, base::Root, component::Theme, component::ThemeMode,
-    point, px,
+    component::highlighter::HighlightTheme, point, px,
 };
 use russmd_core::colour;
 use russmd_core::theme::{Accent, Appearance, Status, ThemeTokens};
 
+use crate::reader::Diagrams;
 use crate::session::Session;
 use crate::system;
 
@@ -18,6 +21,8 @@ use crate::system;
 pub const SERIF: &str = ".AppleSystemUIFontSerif";
 /// The system sans-serif, SF Pro.
 pub const SANS: &str = ".SystemUIFont";
+/// The system monospace, SF Mono.
+pub const MONO: &str = ".AppleSystemUIFontMonospaced";
 
 /// The theme in use, as GPUI colours.
 #[derive(Clone, Debug)]
@@ -52,6 +57,8 @@ pub struct Palette {
     pub misspelling: Hsla,
     /// The ring round a folder that a dragged note is over: `fg` at 30%.
     pub drop_ring: Hsla,
+    /// What dims the window behind an enlarged diagram: black at 16%.
+    pub scrim: Hsla,
     /// The colours of the four kinds of callout, in the order of `Status::ALL`.
     status: [Tint; 4],
     sheet_shadow_near: Hsla,
@@ -108,6 +115,7 @@ impl Palette {
             code_background: solid(derived.code_background),
             misspelling: solid(Accent::Red.colour(theme.appearance)),
             drop_ring: translucent(theme.fg.alpha(0.3)),
+            scrim: translucent(derived.scrim),
             status: Status::ALL.map(|status| {
                 let tint = status.tint(theme.appearance);
                 Tint {
@@ -263,9 +271,52 @@ pub fn apply(theme: &ThemeTokens, glass: f32, reduce_transparency: bool, cx: &mu
         kit.colors.scrollbar = palette.glass.opacity(0.);
         kit.colors.scrollbar_thumb = palette.focus_ring;
         kit.colors.scrollbar_thumb_hover = palette.muted;
+        if let Some(syntax) = syntax_colours(theme) {
+            kit.highlight_theme = syntax;
+        }
     });
+    Diagrams::set_theme(theme, cx);
     cx.set_global(palette);
     cx.refresh_windows();
+}
+
+/// The colours of highlighted code in the read view: the theme's four syntax colours, and
+/// nothing else, so that everything the four do not name stays in the text colour (the
+/// design document, section 7.6).
+///
+/// GPUI Kit's highlight theme cannot be built field by field from outside the Kit, so it
+/// is read from the same JSON a theme file would hold.
+fn syntax_colours(theme: &ThemeTokens) -> Option<Arc<HighlightTheme>> {
+    let colour = |colour: colour::Rgb| serde_json::json!({ "color": colour.to_string() });
+    let appearance = match theme.appearance {
+        Appearance::Light => "light",
+        Appearance::Dark => "dark",
+    };
+    let syntax = serde_json::json!({
+        "name": theme.name,
+        "appearance": appearance,
+        "style": {
+            "syntax": {
+                "keyword": colour(theme.keyword),
+                "function": colour(theme.function),
+                "constructor": colour(theme.function),
+                "type": colour(theme.type_),
+                "enum": colour(theme.type_),
+                "string": colour(theme.string),
+                "string.escape": colour(theme.string),
+                "string.regex": colour(theme.string),
+                "string.special": colour(theme.string),
+                "string.special.symbol": colour(theme.string)
+            }
+        }
+    });
+    match serde_json::from_value::<HighlightTheme>(syntax) {
+        Ok(syntax) => Some(Arc::new(syntax)),
+        Err(error) => {
+            eprintln!("russmd: the code colours could not be set: {error}");
+            None
+        }
+    }
 }
 
 /// Paints the window itself with the glass tint. GPUI Kit's root view would otherwise
@@ -279,5 +330,22 @@ pub fn tint_window(window: &mut Window, cx: &mut App) {
             root.style().background = Some(glass.into());
             cx.notify();
         });
+    }
+}
+
+#[cfg(test)]
+mod syntax_tests {
+    use super::*;
+
+    #[test]
+    fn the_code_colours_are_read_for_every_built_in_theme() {
+        for info in russmd_core::theme::built_in() {
+            let theme = ThemeTokens::built_in(info.id, Default::default());
+            assert!(
+                theme.as_ref().and_then(syntax_colours).is_some(),
+                "{}",
+                info.id
+            );
+        }
     }
 }

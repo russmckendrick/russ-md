@@ -151,6 +151,7 @@ impl Workspace {
                         this.restyle(cx);
                         if std::mem::take(&mut this.focus_on_load) {
                             this.mode = Mode::Edit;
+                            this.read_show = super::reading::Show::Editor;
                             this.editor.update(cx, |editor, cx| {
                                 editor.set_selected_range(end..end, cx);
                                 editor.focus(window, cx);
@@ -196,7 +197,9 @@ impl Workspace {
     pub(super) fn restyle(&mut self, cx: &mut Context<Self>) {
         let text = self.editor.read(cx).value();
         let scan = markdown::scan(&text);
-        let styled = self.doc.is_some() && self.mode == Mode::Edit;
+        // The styles are kept in read mode too: the editor stays on show for the moment it
+        // takes to make the rendered view, and comes back as it was.
+        let styled = self.doc.is_some();
         let decorations = if styled {
             let palette = Palette::global(cx);
             scan.spans
@@ -215,6 +218,7 @@ impl Workspace {
         self.text = text;
         self.scan = Rc::new(scan);
         self.check_spelling(cx);
+        self.refresh_read(cx);
         cx.notify();
     }
 
@@ -276,20 +280,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         match event {
-            InputEvent::Change => {
-                let text = self.editor.read(cx).value();
-                let Some(doc) = self.doc.as_mut() else {
-                    return;
-                };
-                doc.revision += 1;
-                doc.dirty = true;
-                // The file name follows the title only once the title is edited here.
-                doc.retitled = note::title(&text) != doc.title;
-                let revision = doc.revision;
-                self.restyle(cx);
-                self.underline(window, cx);
-                self.save_after(AUTOSAVE, revision, window, cx);
-            }
+            InputEvent::Change => self.text_changed(window, cx),
             // Leaving the note saves it at once, and the title has settled.
             InputEvent::Blur => {
                 self.underline(window, cx);
@@ -298,6 +289,23 @@ impl Workspace {
             InputEvent::Focus => self.underline(window, cx),
             InputEvent::PressEnter { .. } => {}
         }
+    }
+
+    /// The note's text has been edited, by typing or by a click on a checkbox in the read
+    /// view: it is unsaved, its styles are stale, and it is saved after a pause.
+    pub(super) fn text_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let text = self.editor.read(cx).value();
+        let Some(doc) = self.doc.as_mut() else {
+            return;
+        };
+        doc.revision += 1;
+        doc.dirty = true;
+        // The file name follows the title only once the title is edited here.
+        doc.retitled = note::title(&text) != doc.title;
+        let revision = doc.revision;
+        self.restyle(cx);
+        self.underline(window, cx);
+        self.save_after(AUTOSAVE, revision, window, cx);
     }
 
     /// The editor drew again. If the caret moved, the word it left may now be underlined
@@ -871,8 +879,25 @@ impl Workspace {
             return;
         }
         self.mode = mode;
-        if mode == Mode::Read {
-            self.save(window, cx);
+        // The editor stays on show until the rendered note is ready.
+        self.read_show = super::reading::Show::Editor;
+        self.put_away_diagram(window, cx);
+        // The keyboard follows the view. Only one of the two is on the sheet at a time, and
+        // a key pressed with neither in focus would not reach the workspace's bindings.
+        match mode {
+            Mode::Read => {
+                if self.editor.focus_handle(cx).is_focused(window) {
+                    self.focus.focus(window, cx);
+                }
+                self.save(window, cx);
+            }
+            Mode::Edit => {
+                let reading = self.reader.read(cx).focus_handle().is_focused(window);
+                if self.doc.is_some() && (reading || self.focus.is_focused(window)) {
+                    self.editor
+                        .update(cx, |editor, cx| editor.focus(window, cx));
+                }
+            }
         }
         self.restyle(cx);
         self.underline(window, cx);

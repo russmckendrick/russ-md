@@ -15,6 +15,7 @@ mod document;
 mod first_run;
 mod folder_choice;
 mod menus;
+mod reader;
 mod session;
 mod settings_window;
 mod shell;

@@ -9,6 +9,7 @@
 
 mod editing;
 mod organise;
+mod reading;
 
 use std::collections::HashSet;
 use std::ops::Range;
@@ -22,6 +23,7 @@ use gpui_kit::{
     Hsla, InteractiveElement, IntoElement, ListAlignment, ListState, MouseButton, MouseDownEvent,
     ParentElement, Pixels, Point, Render, Role, SharedString, StatefulInteractiveElement, Styled,
     Subscription, WeakEntity, Window,
+    base::text::{MarkdownExtensions, TextViewState},
     component::input::{Editor, EditorState, Escape, Input, InputState, TextDecorationCollection},
     div, list, px, relative, svg,
 };
@@ -38,12 +40,14 @@ use crate::assets::Icon;
 use crate::callout::Callout;
 use crate::document::Document;
 use crate::menus;
+use crate::reader::{self, Diagrams};
 use crate::session::Session;
 use crate::spelling::Spelling;
 use crate::theme::{Palette, SANS, SERIF};
 
 /// The key context of the main window, for the keys that belong to it.
 pub const KEY_CONTEXT: &str = "Workspace";
+pub use reading::DIAGRAM_CONTEXT;
 
 /// How much the notes folder holds, as of the last scan.
 pub struct LibraryCounts {
@@ -179,6 +183,19 @@ pub struct Workspace {
     seen_caret: Option<usize>,
     /// Put the caret in the note that is being read, at its end: it is new.
     focus_on_load: bool,
+    /// The rendered note. It holds a copy made from the editor's text; see `reading`.
+    reader: Entity<TextViewState>,
+    /// The markdown the read view understands, with the theme its diagrams are drawn in.
+    read_extensions: MarkdownExtensions,
+    /// What the read view was last given, and the note it was made from.
+    read: Option<reading::ReadCopy>,
+    /// What stands on the sheet while the read view is being made ready.
+    read_show: reading::Show,
+    /// The number of the last request to make the read view's text.
+    read_job: u64,
+    /// The diagram shown larger, over the window.
+    zoom: Option<reading::Zoom>,
+    zoom_showing: u64,
     /// What the app has to say about the note in front, newest last.
     callouts: Vec<Callout>,
     /// The number the last callout was given.
@@ -207,6 +224,8 @@ impl Workspace {
             editor.create_line_decorations_collection(code_rows.clone(), cx);
             (underlines, styles, code_rows)
         });
+        let reader = cx.new(|cx| TextViewState::markdown("", cx));
+        let read_extensions = reader::extensions(&Diagrams::painter(cx));
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         let subscriptions = vec![
@@ -259,6 +278,13 @@ impl Workspace {
             misspelt: Vec::new(),
             seen_caret: None,
             focus_on_load: false,
+            reader,
+            read_extensions,
+            read: None,
+            read_show: reading::Show::Editor,
+            read_job: 0,
+            zoom: None,
+            zoom_showing: 0,
             callouts: Vec::new(),
             last_callout: 0,
             renaming: None,
@@ -1017,7 +1043,17 @@ impl Workspace {
     fn render_sheet(&self, palette: &Palette, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let weak = cx.weak_entity();
         let page = match &self.sheet {
+            SheetState::Note if self.read_show == reading::Show::Reader => {
+                self.render_read_page(palette, cx).into_any_element()
+            }
+            SheetState::Note if self.read_show == reading::Show::Nothing => div()
+                .relative()
+                .flex_1()
+                .child(self.render_reader_unseen(palette, cx))
+                .into_any_element(),
             SheetState::Note => div()
+                .relative()
+                .child(self.render_reader_unseen(palette, cx))
                 .flex_1()
                 .min_h_0()
                 .flex()
@@ -1044,7 +1080,8 @@ impl Workspace {
                             .line_height(relative(1.75))
                             .h_full(),
                     ),
-                ),
+                )
+                .into_any_element(),
             state => div()
                 .flex_1()
                 .flex()
@@ -1058,7 +1095,8 @@ impl Workspace {
                         Some(message.clone())
                     }
                     SheetState::Loading | SheetState::Note => None,
-                }),
+                })
+                .into_any_element(),
         };
 
         div()
@@ -1112,6 +1150,10 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::set_note_mode))
             .on_action(cx.listener(Self::ignore_spelling))
             .on_action(cx.listener(Self::dismiss_callout))
+            .on_action(cx.listener(Self::toggle_task))
+            .on_action(cx.listener(Self::open_link))
+            .on_action(cx.listener(Self::enlarge_diagram))
+            .relative()
             .size_full()
             .flex()
             .font_family(SANS)
@@ -1122,6 +1164,7 @@ impl Render for Workspace {
             .child(self.render_sidebar(&palette, cx))
             .child(self.render_list(&palette, cx))
             .child(self.render_sheet(&palette, cx))
+            .children(self.render_zoom(&palette, cx))
     }
 }
 

@@ -1,0 +1,453 @@
+//! Reading the note in front: the rendered view, and what a click in it does.
+//!
+//! The view never holds the note. The editor does, whichever view is on show, so a ticked
+//! checkbox is an edit to the editor's text followed by the same save as typing gets: the
+//! same atomic write, the same check for a change on disk, the same line endings.
+//!
+//! What the view is given is made from the note off the main thread (`core::reading`),
+//! and the note's diagrams are drawn there too, before the view is asked to show them.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use gpui_kit::{
+    Animation, AnimationExt, App, AppContext, Context, FocusHandle, ImageSource,
+    InteractiveElement, IntoElement, ListOffset, ParentElement, Pixels, RenderImage, ScrollEvent,
+    SharedString, StatefulInteractiveElement, Styled, Window, base::text::TextView, div,
+    ease_out_quint, img, px, relative,
+};
+use russmd_core::reading::{self, LinkTarget, ReadSource};
+use russmd_core::theme::Status;
+
+use super::{Mode, NOTE_MEASURE, Workspace};
+use crate::actions::{CloseDiagram, EnlargeDiagram, OpenLink, ToggleTask};
+use crate::reader::{self, Diagrams};
+use crate::system;
+use crate::theme::{Palette, SANS};
+
+/// The key context of the enlarged diagram, where `Esc` puts it away.
+pub const DIAGRAM_CONTEXT: &str = "EnlargedDiagram";
+
+/// The room left round an enlarged diagram, and inside its panel.
+const DIAGRAM_MARGIN: f32 = 40.;
+const DIAGRAM_PADDING: f32 = 24.;
+/// An enlarged diagram is at most this many times its natural size, and its picture at
+/// most this many pixels on a side.
+const LARGEST: f32 = 3.;
+
+/// What the callouts about links that lead nowhere are called. They go when a link is
+/// followed.
+const NO_NOTE: &str = "There is no note at this link";
+const NO_WAY: &str = "This link cannot be opened from a note";
+const MOST_PIXELS: f32 = 4096.;
+
+/// What the sheet shows of the note in front.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Show {
+    /// The editor: in edit mode, and in read mode for the moment after the switch while
+    /// the rendered note is made, so the switch never passes through an empty sheet.
+    Editor,
+    /// Nothing: in read mode, for the moment after a different note is opened. The last
+    /// note's rendering is not left standing under the new note's name.
+    Nothing,
+    /// The rendered note.
+    Reader,
+}
+
+/// The note as the read view was last given it.
+pub(super) struct ReadCopy {
+    /// Inside the notes folder.
+    note: PathBuf,
+    /// The editor's text it was made from.
+    text: SharedString,
+    source: ReadSource,
+    /// The diagram theme it was drawn in.
+    theme: u64,
+}
+
+/// A diagram shown larger, over the window.
+pub(super) struct Zoom {
+    image: Arc<RenderImage>,
+    width: Pixels,
+    height: Pixels,
+    focus: FocusHandle,
+    /// Which showing this is, so that each one fades in.
+    showing: u64,
+}
+
+impl Workspace {
+    // ----- Making the view's text ------------------------------------------------------
+
+    /// Makes the read view show the note as it is now. Called after every change to the
+    /// text, the mode and the theme; it does nothing unless the read view is wanted.
+    pub(super) fn refresh_read(&mut self, cx: &mut Context<Self>) {
+        if self.mode != Mode::Read {
+            self.read_show = Show::Editor;
+            return;
+        }
+        // While a note is being read from the disk, the last one stays on show.
+        let Some(doc) = &self.doc else {
+            return;
+        };
+        let note = doc.rel.clone();
+        let text = self.text.clone();
+        let painter = Diagrams::painter(cx);
+        let theme = painter.key();
+        if self
+            .read
+            .as_ref()
+            .is_some_and(|read| read.note == note && read.text == text && read.theme == theme)
+        {
+            if self.read_show != Show::Reader {
+                self.read_show = Show::Reader;
+                cx.notify();
+            }
+            return;
+        }
+        if self.read_show == Show::Reader
+            && self.read.as_ref().is_some_and(|read| read.note != note)
+        {
+            self.read_show = Show::Nothing;
+        }
+        self.read_job += 1;
+        let job = self.read_job;
+        let prepared = cx.background_spawn({
+            let text = text.clone();
+            let painter = painter.clone();
+            async move {
+                let source = reading::prepare(&text);
+                for diagram in source.diagrams() {
+                    painter.draw(diagram);
+                }
+                source
+            }
+        });
+        cx.spawn(async move |this, cx| {
+            let source = prepared.await;
+            let _ = this.update(cx, |this, cx| {
+                // The text, the theme or the mode has changed again since.
+                if this.read_job != job || this.mode != Mode::Read {
+                    return;
+                }
+                let moved = this.read.as_ref().is_none_or(|read| read.note != note);
+                this.read_extensions = reader::extensions(&painter);
+                this.reader.update(cx, |reader, cx| {
+                    reader.set_text(source.text(), cx);
+                    if moved {
+                        // A different note starts at its top.
+                        reader.list_state().scroll_to(ListOffset {
+                            item_ix: 0,
+                            offset_in_item: px(0.),
+                        });
+                    }
+                });
+                this.read = Some(ReadCopy {
+                    note,
+                    text,
+                    source,
+                    theme,
+                });
+                this.read_show = Show::Reader;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    // ----- Clicks ----------------------------------------------------------------------
+
+    /// Ticks or clears a task: one character of the note changes, and the note is saved.
+    pub(super) fn toggle_task(
+        &mut self,
+        action: &ToggleTask,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.mode != Mode::Read {
+            return;
+        }
+        let text = self.editor.read(cx).value();
+        // The view may be a moment behind the note: another note is being read, or the
+        // file changed on disk. A click on a stale view changes nothing.
+        let Some(read) = self.read.as_ref().filter(|read| {
+            self.doc.as_ref().is_some_and(|doc| doc.rel == read.note) && read.text == text
+        }) else {
+            return;
+        };
+        let marker = read.source.range_to_note(action.start..action.end);
+        let Some(flip) = reading::flip_task(&text, marker) else {
+            return;
+        };
+        self.editor.update(cx, |editor, cx| {
+            let selection = editor.selected_range();
+            editor.set_selected_range(flip.range.clone(), cx);
+            // Recorded in the editor's history, so it can be undone in the edit view.
+            editor.replace(flip.with, window, cx);
+            editor.set_selected_range(selection, cx);
+        });
+        self.text_changed(window, cx);
+        // A click is a finished edit: there is no pause in typing to wait for.
+        self.save(window, cx);
+    }
+
+    /// Follows a link: a web or mail address goes to the system, a note opens here.
+    pub(super) fn open_link(
+        &mut self,
+        action: &OpenLink,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(note) = self.open.clone() else {
+            return;
+        };
+        match reading::link_target(&note, &action.address) {
+            LinkTarget::Web(address) => cx.open_url(&address),
+            LinkTarget::Note(path) => {
+                if self.library.notes.iter().any(|note| note.rel == path) {
+                    self.callouts
+                        .retain(|callout| callout.title != NO_NOTE && callout.title != NO_WAY);
+                    self.show_note(path, window, cx);
+                } else {
+                    self.call_out(
+                        Status::Info,
+                        NO_NOTE,
+                        format!("“{}” is not in the notes folder.", path.display()),
+                        None,
+                        cx,
+                    );
+                }
+            }
+            // Headings cannot be jumped to yet.
+            LinkTarget::Anchor => {}
+            LinkTarget::Other => self.call_out(
+                Status::Info,
+                NO_WAY,
+                format!(
+                    "“{}” is not a web address or a note in the notes folder.",
+                    action.address
+                ),
+                None,
+                cx,
+            ),
+        }
+    }
+
+    // ----- The enlarged diagram --------------------------------------------------------
+
+    /// Shows a diagram as large as the window allows. Its picture is made off the main
+    /// thread, at the size and the display scale it will be shown at.
+    pub(super) fn enlarge_diagram(
+        &mut self,
+        action: &EnlargeDiagram,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let painter = Diagrams::painter(cx);
+        let source = action.source.clone();
+        let viewport = window.viewport_size();
+        let display_scale = window.scale_factor();
+        let renderer = cx.svg_renderer();
+        let picture = cx.background_spawn(async move {
+            let drawn = painter.draw(&source);
+            let diagram = drawn.as_ref().as_ref().ok()?;
+            let room = 2. * (DIAGRAM_MARGIN + DIAGRAM_PADDING);
+            let fit_width = (f32::from(viewport.width) - room) / diagram.width;
+            let fit_height = (f32::from(viewport.height) - room) / diagram.height;
+            let zoom = fit_width.min(fit_height).clamp(0.1, LARGEST);
+            let longest = diagram.width.max(diagram.height) * zoom;
+            let scale = (zoom * display_scale).min(zoom * MOST_PIXELS / longest);
+            let image = renderer
+                .render_single_frame(diagram.svg.as_bytes(), scale)
+                .ok()?;
+            Some((image, diagram.width * zoom, diagram.height * zoom))
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let Some((image, width, height)) = picture.await else {
+                return;
+            };
+            let _ = this.update_in(cx, |this, window, cx| {
+                let focus = cx.focus_handle();
+                focus.focus(window, cx);
+                this.zoom_showing += 1;
+                this.zoom = Some(Zoom {
+                    image,
+                    width: px(width),
+                    height: px(height),
+                    focus,
+                    showing: this.zoom_showing,
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn close_diagram(
+        &mut self,
+        _: &CloseDiagram,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.put_away_diagram(window, cx);
+    }
+
+    /// Takes the enlarged diagram off the window, if one is on it.
+    pub(super) fn put_away_diagram(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(zoom) = self.zoom.take() {
+            window.drop_image(zoom.image).ok();
+            if zoom.focus.is_focused(window) {
+                self.focus.focus(window, cx);
+            }
+            cx.notify();
+        }
+    }
+
+    /// The enlarged diagram: a panel in the sheet's colour over a dimmed window. A click
+    /// anywhere, or `Esc`, puts it away.
+    pub(super) fn render_zoom(
+        &self,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        let zoom = self.zoom.as_ref()?;
+        // The design document, section 9: 140 ms, fading in and growing from 96%; with
+        // Reduce Motion, a plain fade of 80 ms.
+        let still = system::reduce_motion();
+        let duration = Duration::from_millis(if still { 80 } else { 140 });
+        let (width, height) = (zoom.width, zoom.height);
+        let image = zoom.image.clone();
+        let panel = div()
+            .p(px(DIAGRAM_PADDING))
+            .rounded(px(12.))
+            .bg(palette.bg)
+            .shadow(palette.sheet_shadow())
+            .child(
+                img(ImageSource::Render(image))
+                    .w(width)
+                    .h(height)
+                    .with_animation(
+                        ("diagram-size", zoom.showing),
+                        Animation::new(duration).with_easing(ease_out_quint()),
+                        move |picture, delta| {
+                            let grown = if still { 1. } else { 0.96 + 0.04 * delta };
+                            picture.w(width * grown).h(height * grown)
+                        },
+                    ),
+            );
+        Some(
+            div()
+                .id("enlarged-diagram")
+                .key_context(DIAGRAM_CONTEXT)
+                .track_focus(&zoom.focus)
+                .on_action(cx.listener(Self::close_diagram))
+                .absolute()
+                .inset_0()
+                .occlude()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(palette.scrim)
+                .cursor_pointer()
+                .on_click(|_, window, cx| window.dispatch_action(Box::new(CloseDiagram), cx))
+                .child(panel)
+                .with_animation(
+                    ("diagram-fade", zoom.showing),
+                    Animation::new(duration).with_easing(ease_out_quint()),
+                    |overlay, delta| overlay.opacity(delta),
+                ),
+        )
+    }
+
+    // ----- The view --------------------------------------------------------------------
+
+    /// The rendered note. It scrolls itself, a block at a time, so a long note costs no
+    /// more to draw than a short one.
+    pub(super) fn render_reader(&self, palette: &Palette, cx: &App) -> impl IntoElement + use<> {
+        let root = self.root.clone();
+        let note = self
+            .read
+            .as_ref()
+            .map(|read| read.note.clone())
+            .unwrap_or_default();
+        TextView::new(&self.reader)
+            .style(reader::style(palette, cx))
+            .markdown_extensions(self.read_extensions.clone())
+            .selectable(true)
+            .scrollable(true)
+            .image_source(move |address| reader::image(&root, &note, address))
+            // Returning nothing here is what takes the language label off a code block
+            // (the design document, section 7.6).
+            .code_block_actions(|_, _, _| div())
+            .on_link_click(|address, _, window, cx| {
+                window.dispatch_action(
+                    Box::new(OpenLink {
+                        address: address.clone(),
+                    }),
+                    cx,
+                );
+            })
+            .on_task_toggle(|event, window, cx| {
+                let marker = event.marker_range();
+                window.dispatch_action(
+                    Box::new(ToggleTask {
+                        start: marker.start,
+                        end: marker.end,
+                    }),
+                    cx,
+                );
+            })
+            .font_family(SANS)
+            .text_size(px(16.))
+            .line_height(relative(1.72))
+    }
+
+    /// The page the rendered note sits on: the same column as the editor.
+    pub(super) fn render_read_page(
+        &self,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        div()
+            .id("read-page")
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .justify_center()
+            .pt(px(30.))
+            .px(px(48.))
+            // The view scrolls under the pointer; the margins beside it scroll it too.
+            .on_scroll(cx.listener(|this, event: &ScrollEvent, window, cx| {
+                let list = this.reader.read(cx).list_state().clone();
+                if list.viewport_bounds().contains(&event.position) {
+                    return;
+                }
+                let delta = event.delta.pixel_delta(window.line_height());
+                list.scroll_by(-delta.y);
+                cx.notify();
+            }))
+            .child(
+                div()
+                    .w_full()
+                    .max_w(px(NOTE_MEASURE))
+                    .h_full()
+                    .child(self.render_reader(palette, cx)),
+            )
+    }
+
+    /// The view, in the tree but out of sight. It is kept there whenever a note is open
+    /// and the editor is on show, so that the view knows its plugins and its theme before
+    /// it is first given a note to parse.
+    pub(super) fn render_reader_unseen(
+        &self,
+        palette: &Palette,
+        cx: &App,
+    ) -> impl IntoElement + use<> {
+        div()
+            .absolute()
+            .size_0()
+            .overflow_hidden()
+            .invisible()
+            .child(self.render_reader(palette, cx))
+    }
+}

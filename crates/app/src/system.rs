@@ -8,3 +8,9 @@ use objc2_app_kit::NSWorkspace;
 pub fn reduce_transparency() -> bool {
     NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceTransparency()
 }
+
+/// Whether Reduce Motion is on (System Settings → Accessibility → Motion). With it on,
+/// slides and scales become short plain fades (the design document, section 9).
+pub fn reduce_motion() -> bool {
+    NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
+}

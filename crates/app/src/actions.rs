@@ -45,6 +45,8 @@ actions!(
         IgnoreSpelling,
         /// Give up naming a folder.
         CancelFolderName,
+        /// Put away the enlarged diagram.
+        CloseDiagram,
     ]
 );
 
@@ -97,6 +99,29 @@ pub struct TrashFolder {
 #[action(namespace = russmd, no_json)]
 pub struct SetNoteMode {
     pub read: bool,
+}
+
+/// Tick or clear a task in the read view. The range is the task's box, `[ ]` or `[x]`,
+/// in the text the read view was given.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ToggleTask {
+    pub start: usize,
+    pub end: usize,
+}
+
+/// Follow a link in the read view: a web address goes to the browser, a note opens here.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct OpenLink {
+    pub address: SharedString,
+}
+
+/// Show a diagram from the read view larger, over the window. `source` is its Mermaid text.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct EnlargeDiagram {
+    pub source: SharedString,
 }
 
 /// Check spelling in the editor, or stop.
@@ -236,6 +261,7 @@ pub fn register(cx: &mut App) {
         KeyBinding::new("cmd-shift-n", NewFolder, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-e", ToggleEditRead, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-backspace", TrashOpenNote, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new("escape", CloseDiagram, Some(workspace::DIAGRAM_CONTEXT)),
     ]);
 }
 
