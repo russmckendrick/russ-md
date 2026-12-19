@@ -10,3 +10,15 @@
 /.idea/
 /.vscode/
 *.swp
+
+# Secrets and local environment files: never committed
+.env
+.env.*
+!.env.example
+
+# Release artefacts, should one be built outside target/
+*.app/
+*.dmg
+*.pkg
+*.dSYM/
+*.xcarchive/
