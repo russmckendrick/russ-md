@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="t">
+  <title id="t">Russ.MD logo mark, concept D (Extension), reversed</title>
+  <g fill="#ebe5dd">
+    <circle cx="50" cy="410" r="30"/>
+    <path d="M102 190H150V440H102ZM102 256A66 66 0 0 1 234 256V440H186V256A18 18 0 0 0 150 256ZM186 256A66 66 0 0 1 318 256V440H270V256A18 18 0 0 0 234 256Z"/>
+    <path fill-rule="evenodd" d="M444 70H492V440H416A76 76 0 0 1 340 364V266A76 76 0 0 1 416 190H444ZM416 238A28 28 0 0 0 388 266V364A28 28 0 0 0 416 392H444V238Z"/>
+  </g>
+</svg>

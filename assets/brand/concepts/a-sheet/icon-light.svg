@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-labelledby="t">
+  <title id="t">Russ.MD app icon draft, concept A (Sheet), light</title>
+  <defs>
+    <clipPath id="tile"><path d="M330 100H694C854 100 924 170 924 330V694C924 854 854 924 694 924H330C170 924 100 854 100 694V330C100 170 170 100 330 100Z"/></clipPath>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f4f0e8"/>
+      <stop offset="1" stop-color="#ece4d8"/>
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#tile)">
+    <g id="background">
+      <rect x="100" y="100" width="824" height="824" fill="url(#ground)"/>
+    </g>
+    <g id="foreground">
+      <g id="sidebar" fill="#26221e">
+        <rect x="164" y="236" width="176" height="52" rx="16" fill-opacity="0.13"/>
+        <rect x="182" y="328" width="112" height="22" rx="11" fill-opacity="0.22"/>
+        <rect x="182" y="394" width="136" height="22" rx="11" fill-opacity="0.22"/>
+        <rect x="182" y="460" width="96" height="22" rx="11" fill-opacity="0.22"/>
+        <rect x="182" y="251" width="124" height="22" rx="11" fill-opacity="0.5"/>
+      </g>
+      <g id="sheet-shadow">
+      <path d="M504 172H760A102 102 0 0 1 862 274V770A102 102 0 0 1 760 872H504A102 102 0 0 1 402 770V274A102 102 0 0 1 504 172Z" fill="#000000" fill-opacity="0.05"/>
+      <path d="M504 166H760A108 108 0 0 1 868 274V770A108 108 0 0 1 760 878H504A108 108 0 0 1 396 770V274A108 108 0 0 1 504 166Z" fill="#000000" fill-opacity="0.035"/>
+      <path d="M504 158H760A116 116 0 0 1 876 274V770A116 116 0 0 1 760 886H504A116 116 0 0 1 388 770V274A116 116 0 0 1 504 158Z" fill="#000000" fill-opacity="0.03"/>
+      <path d="M504 148H760A126 126 0 0 1 886 274V770A126 126 0 0 1 760 896H504A126 126 0 0 1 378 770V274A126 126 0 0 1 504 148Z" fill="#000000" fill-opacity="0.02"/>
+      </g>
+      <path id="sheet" d="M504 164H760A100 100 0 0 1 860 264V760A100 100 0 0 1 760 860H504A100 100 0 0 1 404 760V264A100 100 0 0 1 504 164Z" fill="#fcfbf8" stroke="#26221e" stroke-opacity="0.1" stroke-width="2"/>
+      <g id="week">
+      <circle cx="458" cy="262" r="11" fill="#a0968a"/>
+      <circle cx="516" cy="262" r="11" fill="#a0968a"/>
+      <circle cx="574" cy="262" r="11" fill="#a0968a"/>
+      <circle cx="632" cy="262" r="11" fill="#a0968a"/>
+      <circle cx="690" cy="262" r="27" fill="#2f5aa8"/>
+      <circle cx="748" cy="262" r="11" fill="#a0968a"/>
+      <circle cx="806" cy="262" r="11" fill="#a0968a"/>
+      <rect x="404" y="326" width="456" height="2" fill="#26221e" fill-opacity="0.1"/>
+      </g>
+      <g id="note" fill="#26221e">
+        <rect x="458" y="388" width="252" height="40" rx="10"/>
+        <rect x="458" y="476" width="336" height="20" rx="10" fill-opacity="0.26"/>
+        <rect x="458" y="526" width="304" height="20" rx="10" fill-opacity="0.26"/>
+        <rect x="458" y="576" width="328" height="20" rx="10" fill-opacity="0.26"/>
+        <rect x="458" y="626" width="196" height="20" rx="10" fill-opacity="0.26"/>
+        <rect x="458" y="712" width="316" height="20" rx="10" fill-opacity="0.26"/>
+        <rect x="458" y="762" width="240" height="20" rx="10" fill-opacity="0.26"/>
+      </g>
+    </g>
+  </g>
+  <path d="M330 100H694C854 100 924 170 924 330V694C924 854 854 924 694 924H330C170 924 100 854 100 694V330C100 170 170 100 330 100Z" fill="none" stroke="#26221e" stroke-opacity="0.12" stroke-width="2"/>
+</svg>

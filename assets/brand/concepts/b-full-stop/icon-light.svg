@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-labelledby="t">
+  <title id="t">Russ.MD app icon draft, concept B (Full stop), light</title>
+  <defs>
+    <clipPath id="tile"><path d="M330 100H694C854 100 924 170 924 330V694C924 854 854 924 694 924H330C170 924 100 854 100 694V330C100 170 170 100 330 100Z"/></clipPath>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fcfbf8"/>
+      <stop offset="1" stop-color="#f4f0e8"/>
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#tile)">
+    <g id="background">
+      <rect x="100" y="100" width="824" height="824" fill="url(#ground)"/>
+    </g>
+    <g id="foreground">
+      <g transform="translate(207 205) scale(1.2)">
+        <g id="letter" fill="#26221e">
+          <path d="M26 76H140V388Q140 410 166 410H186V436H26V410H44Q70 410 70 388V124Q70 102 44 102H26Z"/>
+          <path fill-rule="evenodd" d="M130 76H222C284 76 310 120 310 176C310 232 284 276 222 276H130ZM140 106H210C234 106 244 134 244 176C244 218 234 246 210 246H140Z"/>
+          <path d="M180 264H252L362 436H290Z"/>
+        </g>
+        <g id="full-stop">
+          <circle cx="440" cy="394" r="42" fill="#2f5aa8"/>
+        </g>
+      </g>
+    </g>
+  </g>
+  <path d="M330 100H694C854 100 924 170 924 330V694C924 854 854 924 694 924H330C170 924 100 854 100 694V330C100 170 170 100 330 100Z" fill="none" stroke="#26221e" stroke-opacity="0.12" stroke-width="2"/>
+</svg>

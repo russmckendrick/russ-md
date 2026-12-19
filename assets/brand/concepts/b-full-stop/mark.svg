@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="t">
+  <title id="t">Russ.MD logo mark, concept B (Full stop), ink</title>
+  <g fill="#26221e">
+    <path d="M26 76H140V388Q140 410 166 410H186V436H26V410H44Q70 410 70 388V124Q70 102 44 102H26Z"/>
+    <path fill-rule="evenodd" d="M130 76H222C284 76 310 120 310 176C310 232 284 276 222 276H130ZM140 106H210C234 106 244 134 244 176C244 218 234 246 210 246H140Z"/>
+    <path d="M180 264H252L362 436H290Z"/>
+    <circle cx="440" cy="394" r="42"/>
+  </g>
+</svg>

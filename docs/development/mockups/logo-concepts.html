@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Russ.MD logo concepts</title>
+<style>
+/* Paper Light and Paper Dark tokens, from design.md sections 5.3 and 5.4. */
+:root{
+  --bg:#fcfbf8; --panel:#ece4d8; --fg:#26221e; --muted:#a0968a; --accent:#2f5aa8;
+  --d-bg:#211f1d; --d-panel:#161412; --d-fg:#ebe5dd; --d-muted:#7a7168; --d-accent:#8fb0f0;
+  --ink2:color-mix(in srgb,var(--fg) 64%,var(--bg));
+  --line:color-mix(in srgb,var(--fg) 10%,transparent);
+  --serif:ui-serif,"New York","Iowan Old Style",Georgia,serif;
+}
+*{box-sizing:border-box;margin:0}
+body{font:13px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;background:var(--panel);color:var(--fg);padding:32px 28px 64px;-webkit-font-smoothing:antialiased}
+main{min-width:1180px;max-width:1480px;margin:0 auto}
+h1{font:700 30px/1.2 var(--serif);letter-spacing:-.012em}
+.lede{max-width:760px;color:var(--ink2);margin:6px 0 4px;font-size:14px}
+section{margin-top:30px}
+h2{font:600 17px/1.3 var(--serif);display:flex;align-items:baseline;gap:12px;margin-bottom:10px}
+h2 span{font:400 12px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;color:var(--muted)}
+h2::after{content:"";flex:1;height:1px;background:var(--line);align-self:center}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.cell{display:flex;flex-direction:column;gap:10px;min-width:0}
+.tag{display:flex;align-items:center;gap:10px}
+.tag b,.fullhead b{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--fg);color:var(--bg);font:600 15px var(--serif)}
+.tag h3{font:600 20px/1.2 var(--serif)}
+.idea{color:var(--ink2);font-size:13.5px;line-height:1.55}
+figure{border-radius:12px;display:grid;place-items:center;padding:22px}
+.paper{background:var(--bg);box-shadow:0 0 0 .5px var(--line)}
+.night{background:var(--d-bg);color:var(--d-muted)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pair figure{padding:16px}
+.pair img{width:100%;height:auto;max-width:132px}
+.desk.light{background:linear-gradient(135deg,color-mix(in srgb,#9a5f14 40%,#fff),color-mix(in srgb,#8f3f8c 28%,#fff) 48%,color-mix(in srgb,#2f5aa8 40%,#fff))}
+.desk.dark{background:linear-gradient(135deg,color-mix(in srgb,#dfb074 26%,#000),color-mix(in srgb,#dd98d4 24%,#000) 48%,color-mix(in srgb,#8fb4ee 32%,#000));color:var(--d-muted)}
+.sizes{display:flex;align-items:flex-end;justify-content:center;gap:26px;padding:16px 12px 10px}
+.sizes span{display:flex;flex-direction:column;align-items:center;gap:6px}
+.sizes i{font-style:normal;font-size:10.5px;color:var(--muted)}
+.night i,.desk.dark i{color:var(--d-muted)}
+.desk.light i{color:var(--ink2)}
+img,svg{display:block}
+/* Stands in for the shadow macOS draws under an icon. It is not in the files. */
+.icon{filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.28))}
+figure>.icon[width="232"]{filter:drop-shadow(0 5px 8px rgba(0,0,0,.26))}
+.scroll .icon{filter:drop-shadow(0 14px 22px rgba(0,0,0,.3))}
+.dockwrap{padding:26px 10px 14px}
+.dock{display:flex;gap:2px;padding:5px 7px;border-radius:22px;background:rgba(255,255,255,.34);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.5),0 0 0 .5px rgba(0,0,0,.14),0 8px 24px rgba(0,0,0,.16)}
+.desk.dark .dock{background:rgba(40,36,34,.5);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.16),0 0 0 .5px rgba(0,0,0,.5),0 8px 24px rgba(0,0,0,.4)}
+.desk.dark .dock svg{filter:brightness(.5) drop-shadow(0 1px 1.5px rgba(0,0,0,.4))}
+.tokens{font-size:12.5px;line-height:1.55;color:var(--ink2)}
+code{font:12px ui-monospace,"SF Mono",Menlo,monospace;background:color-mix(in srgb,var(--fg) 7%,transparent);padding:1px 4px;border-radius:4px}
+.fullhead{font:600 17px/1.3 var(--serif);display:flex;align-items:center;gap:10px;margin:22px 0 10px}
+.scroll{display:flex;gap:16px;overflow-x:auto;padding-bottom:10px}
+.scroll figure{flex:none;padding:40px}
+.notes{max-width:820px}
+.notes h2::after{display:none}
+.notes ul{padding-left:18px;color:var(--ink2);font-size:13.5px;line-height:1.6}
+.notes li{margin:4px 0}
+</style>
+</head>
+<body>
+<!-- Neutral placeholder icons for the Dock rows. Drawn here, not shipped. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="ph1" viewBox="0 0 1024 1024"><path d="M330 100H694C854 100 924 170 924 330V694C924 854 854 924 694 924H330C170 924 100 854 100 694V330C100 170 170 100 330 100Z" fill="#c9c5c0"/><circle cx="512" cy="512" r="190" fill="#f1efec"/></symbol>
+    <symbol id="ph2" viewBox="0 0 1024 1024"><path d="M330 100H694C854 100 924 170 924 330V694C924 854 854 924 694 924H330C170 924 100 854 100 694V330C100 170 170 100 330 100Z" fill="#77726d"/><rect x="322" y="322" width="380" height="380" rx="70" fill="#d8d4cf"/></symbol>
+    <symbol id="ph3" viewBox="0 0 1024 1024"><path d="M330 100H694C854 100 924 170 924 330V694C924 854 854 924 694 924H330C170 924 100 854 100 694V330C100 170 170 100 330 100Z" fill="#a9a49e"/><path d="M512 300L724 668H300Z" fill="#efedea"/></symbol>
+  </defs>
+</svg>
+<main>
+<h1>Russ.MD logo concepts</h1>
+<p class="lede">Four directions for the logo mark and the macOS app icon, drawn as drafts to choose from. None is final. Every picture on this page is one of the SVG files in <code>assets/brand/concepts/</code>, apart from the grey placeholder icons in the Dock rows.</p>
+
+<section>
+  <h2>Direction</h2>
+  <div class="grid">
+    <div class="cell"><div class="tag"><b>A</b><h3>Sheet</h3></div><p class="idea">The window reduced to two shapes: a pane of glass and the one solid thing on it, the sheet of paper. The icon is a small picture of the app, with today filled in on the week strip.</p></div>
+    <div class="cell"><div class="tag"><b>B</b><h3>Full stop</h3></div><p class="idea">A serif R and the full stop from the middle of Russ.MD. The stop is the one place the accent goes, the way a single dot marks today in the app.</p></div>
+    <div class="cell"><div class="tag"><b>C</b><h3>Today</h3></div><p class="idea">The week strip on its own: seven days, and today as the filled circle above them. The daily note is the centre of the app, so it is the whole of the mark.</p></div>
+    <div class="cell"><div class="tag"><b>D</b><h3>Extension</h3></div><p class="idea">The file extension, which is also the end of the name and of the domain. Plain geometric letters for plain text files. The only direction that fills the tile with the accent.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>Mark <span>ink on paper, and reversed</span></h2>
+  <div class="grid">
+    <div class="cell"><div class="pair"><figure class="paper"><img src="../../../assets/brand/concepts/a-sheet/mark.svg" width="120" height="120" alt="Mark A, ink on paper"></figure><figure class="night"><img src="../../../assets/brand/concepts/a-sheet/mark-reversed.svg" width="120" height="120" alt="Mark A, reversed"></figure></div></div>
+    <div class="cell"><div class="pair"><figure class="paper"><img src="../../../assets/brand/concepts/b-full-stop/mark.svg" width="120" height="120" alt="Mark B, ink on paper"></figure><figure class="night"><img src="../../../assets/brand/concepts/b-full-stop/mark-reversed.svg" width="120" height="120" alt="Mark B, reversed"></figure></div></div>
+    <div class="cell"><div class="pair"><figure class="paper"><img src="../../../assets/brand/concepts/c-today/mark.svg" width="120" height="120" alt="Mark C, ink on paper"></figure><figure class="night"><img src="../../../assets/brand/concepts/c-today/mark-reversed.svg" width="120" height="120" alt="Mark C, reversed"></figure></div></div>
+    <div class="cell"><div class="pair"><figure class="paper"><img src="../../../assets/brand/concepts/d-extension/mark.svg" width="120" height="120" alt="Mark D, ink on paper"></figure><figure class="night"><img src="../../../assets/brand/concepts/d-extension/mark-reversed.svg" width="120" height="120" alt="Mark D, reversed"></figure></div></div>
+  </div>
+</section>
+
+<section>
+  <h2>Mark at small sizes <span>64, 32 and 16 points</span></h2>
+  <div class="grid">
+    <div class="cell"><figure class="paper sizes"><span><img src="../../../assets/brand/concepts/a-sheet/mark.svg" width="64" height="64" alt="Mark A at 64 points"><i>64</i></span><span><img src="../../../assets/brand/concepts/a-sheet/mark.svg" width="32" height="32" alt="Mark A at 32 points"><i>32</i></span><span><img src="../../../assets/brand/concepts/a-sheet/mark.svg" width="16" height="16" alt="Mark A at 16 points"><i>16</i></span></figure><figure class="night sizes"><span><img src="../../../assets/brand/concepts/a-sheet/mark-reversed.svg" width="64" height="64" alt="Mark A at 64 points"><i>64</i></span><span><img src="../../../assets/brand/concepts/a-sheet/mark-reversed.svg" width="32" height="32" alt="Mark A at 32 points"><i>32</i></span><span><img src="../../../assets/brand/concepts/a-sheet/mark-reversed.svg" width="16" height="16" alt="Mark A at 16 points"><i>16</i></span></figure></div>
+    <div class="cell"><figure class="paper sizes"><span><img src="../../../assets/brand/concepts/b-full-stop/mark.svg" width="64" height="64" alt="Mark B at 64 points"><i>64</i></span><span><img src="../../../assets/brand/concepts/b-full-stop/mark.svg" width="32" height="32" alt="Mark B at 32 points"><i>32</i></span><span><img src="../../../assets/brand/concepts/b-full-stop/mark.svg" width="16" height="16" alt="Mark B at 16 points"><i>16</i></span></figure><figure class="night sizes"><span><img src="../../../assets/brand/concepts/b-full-stop/mark-reversed.svg" width="64" height="64" alt="Mark B at 64 points"><i>64</i></span><span><img src="../../../assets/brand/concepts/b-full-stop/mark-reversed.svg" width="32" height="32" alt="Mark B at 32 points"><i>32</i></span><span><img src="../../../assets/brand/concepts/b-full-stop/mark-reversed.svg" width="16" height="16" alt="Mark B at 16 points"><i>16</i></span></figure></div>
+    <div class="cell"><figure class="paper sizes"><span><img src="../../../assets/brand/concepts/c-today/mark.svg" width="64" height="64" alt="Mark C at 64 points"><i>64</i></span><span><img src="../../../assets/brand/concepts/c-today/mark.svg" width="32" height="32" alt="Mark C at 32 points"><i>32</i></span><span><img src="../../../assets/brand/concepts/c-today/mark.svg" width="16" height="16" alt="Mark C at 16 points"><i>16</i></span></figure><figure class="night sizes"><span><img src="../../../assets/brand/concepts/c-today/mark-reversed.svg" width="64" height="64" alt="Mark C at 64 points"><i>64</i></span><span><img src="../../../assets/brand/concepts/c-today/mark-reversed.svg" width="32" height="32" alt="Mark C at 32 points"><i>32</i></span><span><img src="../../../assets/brand/concepts/c-today/mark-reversed.svg" width="16" height="16" alt="Mark C at 16 points"><i>16</i></span></figure></div>
+    <div class="cell"><figure class="paper sizes"><span><img src="../../../assets/brand/concepts/d-extension/mark.svg" width="64" height="64" alt="Mark D at 64 points"><i>64</i></span><span><img src="../../../assets/brand/concepts/d-extension/mark.svg" width="32" height="32" alt="Mark D at 32 points"><i>32</i></span><span><img src="../../../assets/brand/concepts/d-extension/mark.svg" width="16" height="16" alt="Mark D at 16 points"><i>16</i></span></figure><figure class="night sizes"><span><img src="../../../assets/brand/concepts/d-extension/mark-reversed.svg" width="64" height="64" alt="Mark D at 64 points"><i>64</i></span><span><img src="../../../assets/brand/concepts/d-extension/mark-reversed.svg" width="32" height="32" alt="Mark D at 32 points"><i>32</i></span><span><img src="../../../assets/brand/concepts/d-extension/mark-reversed.svg" width="16" height="16" alt="Mark D at 16 points"><i>16</i></span></figure></div>
+  </div>
+</section>
+
+<section>
+  <h2>App icon <span>light and dark appearance, shown at 232 points; full size is at the foot of the page</span></h2>
+  <div class="grid">
+    <div class="cell"><figure class="desk light"><img class="icon" src="../../../assets/brand/concepts/a-sheet/icon-light.svg" width="232" height="232" alt="Icon A, light"></figure><figure class="desk dark"><img class="icon" src="../../../assets/brand/concepts/a-sheet/icon-dark.svg" width="232" height="232" alt="Icon A, dark"></figure></div>
+    <div class="cell"><figure class="desk light"><img class="icon" src="../../../assets/brand/concepts/b-full-stop/icon-light.svg" width="232" height="232" alt="Icon B, light"></figure><figure class="desk dark"><img class="icon" src="../../../assets/brand/concepts/b-full-stop/icon-dark.svg" width="232" height="232" alt="Icon B, dark"></figure></div>
+    <div class="cell"><figure class="desk light"><img class="icon" src="../../../assets/brand/concepts/c-today/icon-light.svg" width="232" height="232" alt="Icon C, light"></figure><figure class="desk dark"><img class="icon" src="../../../assets/brand/concepts/c-today/icon-dark.svg" width="232" height="232" alt="Icon C, dark"></figure></div>
+    <div class="cell"><figure class="desk light"><img class="icon" src="../../../assets/brand/concepts/d-extension/icon-light.svg" width="232" height="232" alt="Icon D, light"></figure><figure class="desk dark"><img class="icon" src="../../../assets/brand/concepts/d-extension/icon-dark.svg" width="232" height="232" alt="Icon D, dark"></figure></div>
+  </div>
+</section>
+
+<section>
+  <h2>App icon at small sizes <span>128, 32 and 16 points</span></h2>
+  <div class="grid">
+    <div class="cell"><figure class="desk light sizes"><span><img class="icon" src="../../../assets/brand/concepts/a-sheet/icon-light.svg" width="128" height="128" alt="Icon A at 128 points"><i>128</i></span><span><img class="icon" src="../../../assets/brand/concepts/a-sheet/icon-light.svg" width="32" height="32" alt="Icon A at 32 points"><i>32</i></span><span><img class="icon" src="../../../assets/brand/concepts/a-sheet/icon-light.svg" width="16" height="16" alt="Icon A at 16 points"><i>16</i></span></figure><figure class="desk dark sizes"><span><img class="icon" src="../../../assets/brand/concepts/a-sheet/icon-dark.svg" width="128" height="128" alt="Icon A at 128 points"><i>128</i></span><span><img class="icon" src="../../../assets/brand/concepts/a-sheet/icon-dark.svg" width="32" height="32" alt="Icon A at 32 points"><i>32</i></span><span><img class="icon" src="../../../assets/brand/concepts/a-sheet/icon-dark.svg" width="16" height="16" alt="Icon A at 16 points"><i>16</i></span></figure></div>
+    <div class="cell"><figure class="desk light sizes"><span><img class="icon" src="../../../assets/brand/concepts/b-full-stop/icon-light.svg" width="128" height="128" alt="Icon B at 128 points"><i>128</i></span><span><img class="icon" src="../../../assets/brand/concepts/b-full-stop/icon-light.svg" width="32" height="32" alt="Icon B at 32 points"><i>32</i></span><span><img class="icon" src="../../../assets/brand/concepts/b-full-stop/icon-light.svg" width="16" height="16" alt="Icon B at 16 points"><i>16</i></span></figure><figure class="desk dark sizes"><span><img class="icon" src="../../../assets/brand/concepts/b-full-stop/icon-dark.svg" width="128" height="128" alt="Icon B at 128 points"><i>128</i></span><span><img class="icon" src="../../../assets/brand/concepts/b-full-stop/icon-dark.svg" width="32" height="32" alt="Icon B at 32 points"><i>32</i></span><span><img class="icon" src="../../../assets/brand/concepts/b-full-stop/icon-dark.svg" width="16" height="16" alt="Icon B at 16 points"><i>16</i></span></figure></div>
+    <div class="cell"><figure class="desk light sizes"><span><img class="icon" src="../../../assets/brand/concepts/c-today/icon-light.svg" width="128" height="128" alt="Icon C at 128 points"><i>128</i></span><span><img class="icon" src="../../../assets/brand/concepts/c-today/icon-light.svg" width="32" height="32" alt="Icon C at 32 points"><i>32</i></span><span><img class="icon" src="../../../assets/brand/concepts/c-today/icon-light.svg" width="16" height="16" alt="Icon C at 16 points"><i>16</i></span></figure><figure class="desk dark sizes"><span><img class="icon" src="../../../assets/brand/concepts/c-today/icon-dark.svg" width="128" height="128" alt="Icon C at 128 points"><i>128</i></span><span><img class="icon" src="../../../assets/brand/concepts/c-today/icon-dark.svg" width="32" height="32" alt="Icon C at 32 points"><i>32</i></span><span><img class="icon" src="../../../assets/brand/concepts/c-today/icon-dark.svg" width="16" height="16" alt="Icon C at 16 points"><i>16</i></span></figure></div>
+    <div class="cell"><figure class="desk light sizes"><span><img class="icon" src="../../../assets/brand/concepts/d-extension/icon-light.svg" width="128" height="128" alt="Icon D at 128 points"><i>128</i></span><span><img class="icon" src="../../../assets/brand/concepts/d-extension/icon-light.svg" width="32" height="32" alt="Icon D at 32 points"><i>32</i></span><span><img class="icon" src="../../../assets/brand/concepts/d-extension/icon-light.svg" width="16" height="16" alt="Icon D at 16 points"><i>16</i></span></figure><figure class="desk dark sizes"><span><img class="icon" src="../../../assets/brand/concepts/d-extension/icon-dark.svg" width="128" height="128" alt="Icon D at 128 points"><i>128</i></span><span><img class="icon" src="../../../assets/brand/concepts/d-extension/icon-dark.svg" width="32" height="32" alt="Icon D at 32 points"><i>32</i></span><span><img class="icon" src="../../../assets/brand/concepts/d-extension/icon-dark.svg" width="16" height="16" alt="Icon D at 16 points"><i>16</i></span></figure></div>
+  </div>
+</section>
+
+<section>
+  <h2>In a Dock <span>beside three placeholders, at 56 points</span></h2>
+  <div class="grid">
+    <div class="cell"><figure class="desk light dockwrap"><div class="dock"><svg class="icon" viewBox="0 0 1024 1024" width="56" height="56" aria-hidden="true"><use href="#ph1"/></svg><svg class="icon" viewBox="0 0 1024 1024" width="56" height="56" aria-hidden="true"><use href="#ph2"/></svg><img class="icon" src="../../../assets/brand/concepts/a-sheet/icon-light.svg" width="56" height="56" alt="Icon A in a Dock, light"><svg class="icon" viewBox="0 0 1024 1024" width="56" height="56" aria-hidden="true"><use href="#ph3"/></svg></div></figure><figure class="desk dark dockwrap"><div class="dock"><svg class="icon" viewBox="0 0 1024 1024" width="56" height="56" aria-hidden="true"><use href="#ph1"/></svg><svg class="icon" viewBox="0 0 1024 1024" width="56" height="56" aria-hidden="true"><use href="#ph2"/></svg><img class="icon" src="../../../assets/brand/concepts/a-sheet/icon-dark.svg" width="56" height="56" alt="Icon A in a Dock, dark"><svg class="icon" viewBox="0 0 1024 1024" width="56" height="56" aria-hidden="true"><use href="#ph3"/></svg></div></figure></div>
+    <div class="cell"><figure class="desk light dockwrap"><div class="dock"><svg class="icon" viewBox="0 0 1024 1024" width="56" height="56" aria-hidden="true"><use href="#ph1"/></svg><svg class="icon" viewBox="0 0 1024 1024" width="56" height="56" aria-hidden="true"><use href="#ph2"/></svg><img class="icon" src="../../../assets/brand/concepts/b-full-stop/icon-light.svg" width="56" height="56" alt="Icon B in a Dock, light"><svg class="icon" viewBox="0 0 1024 1024" width="56" height="56" aria-hidden="true"><use href="#ph3"/></svg></div></figure><figure class="desk dark dockwrap"><div class="dock"><svg class="icon" viewBox="0 0 1024 1024" width="56" height="56" aria-hidden="true"><use href="#ph1"/></svg><svg class="icon" viewBox="0 0 1024 1024" width="56" height="56" aria-hidden="true"><use href="#ph2"/></svg><img class="icon" src="../../../assets/brand/concepts/b-full-stop/icon-dark.svg" width="56" height="56" alt="Icon B in a Dock, dark"><svg class="icon" viewBox="0 0 1024 1024" width="56" height="56" aria-hidden="true"><use href="#ph3"/></svg></div></figure></div>
+    <div class="cell"><figure class="desk light dockwrap"><div class="dock"><svg class="icon" viewBox="0 0 1024 1024" width="56" height="56" aria-hidden="true"><use href="#ph1"/></svg><svg class="icon" viewBox="0 0 1024 1024" width="56" height="56" aria-hidden="true"><use href="#ph2"/></svg><img class="icon" src="../../../assets/brand/concepts/c-today/icon-light.svg" width="56" height="56" alt="Icon C in a Dock, light"><svg class="icon" viewBox="0 0 1024 1024" width="56" height="56" aria-hidden="true"><use href="#ph3"/></svg></div></figure><figure class="desk dark dockwrap"><div class="dock"><svg class="icon" viewBox="0 0 1024 1024" width="56" height="56" aria-hidden="true"><use href="#ph1"/></svg><svg class="icon" viewBox="0 0 1024 1024" width="56" height="56" aria-hidden="true"><use href="#ph2"/></svg><img class="icon" src="../../../assets/brand/concepts/c-today/icon-dark.svg" width="56" height="56" alt="Icon C in a Dock, dark"><svg class="icon" viewBox="0 0 1024 1024" width="56" height="56" aria-hidden="true"><use href="#ph3"/></svg></div></figure></div>
+    <div class="cell"><figure class="desk light dockwrap"><div class="dock"><svg class="icon" viewBox="0 0 1024 1024" width="56" height="56" aria-hidden="true"><use href="#ph1"/></svg><svg class="icon" viewBox="0 0 1024 1024" width="56" height="56" aria-hidden="true"><use href="#ph2"/></svg><img class="icon" src="../../../assets/brand/concepts/d-extension/icon-light.svg" width="56" height="56" alt="Icon D in a Dock, light"><svg class="icon" viewBox="0 0 1024 1024" width="56" height="56" aria-hidden="true"><use href="#ph3"/></svg></div></figure><figure class="desk dark dockwrap"><div class="dock"><svg class="icon" viewBox="0 0 1024 1024" width="56" height="56" aria-hidden="true"><use href="#ph1"/></svg><svg class="icon" viewBox="0 0 1024 1024" width="56" height="56" aria-hidden="true"><use href="#ph2"/></svg><img class="icon" src="../../../assets/brand/concepts/d-extension/icon-dark.svg" width="56" height="56" alt="Icon D in a Dock, dark"><svg class="icon" viewBox="0 0 1024 1024" width="56" height="56" aria-hidden="true"><use href="#ph3"/></svg></div></figure></div>
+  </div>
+</section>
+
+<section>
+  <h2>Colours used <span>tokens from the design document</span></h2>
+  <div class="grid">
+    <div class="cell"><p class="tokens">Tile: <code>panel</code> and the code-block mix of <code>panel</code> and <code>bg</code>. Sheet: <code>bg</code> with a hairline. Lines: <code>fg</code> and tints of it. Days: <code>muted</code>. Today: <code>accent</code> (ink blue).</p></div>
+    <div class="cell"><p class="tokens">Tile: <code>bg</code> to the code-block mix. Letter: <code>fg</code>. Full stop: <code>accent</code> (ink blue).</p></div>
+    <div class="cell"><p class="tokens">Tile: <code>bg</code> to the code-block mix. Today and its dot: <code>accent</code> (ink blue). The other days: <code>muted</code>.</p></div>
+    <div class="cell"><p class="tokens">Light tile: <code>accent</code> (ink blue), letters in <code>bg</code>, as on today's circle. Dark tile: <code>bg</code> to <code>panel</code>, letters in the dark <code>accent</code>, stop in <code>fg</code>.</p></div>
+  </div>
+</section>
+
+
+<section>
+  <h2>App icon at 1024 points <span>scroll sideways for the dark appearance</span></h2>
+  <h3 class="fullhead"><b>A</b> Sheet</h3>
+  <div class="scroll">
+    <figure class="desk light"><img class="icon" src="../../../assets/brand/concepts/a-sheet/icon-light.svg" width="1024" height="1024" alt="Icon A, light, at 1024 points"></figure>
+    <figure class="desk dark"><img class="icon" src="../../../assets/brand/concepts/a-sheet/icon-dark.svg" width="1024" height="1024" alt="Icon A, dark, at 1024 points"></figure>
+  </div>
+  <h3 class="fullhead"><b>B</b> Full stop</h3>
+  <div class="scroll">
+    <figure class="desk light"><img class="icon" src="../../../assets/brand/concepts/b-full-stop/icon-light.svg" width="1024" height="1024" alt="Icon B, light, at 1024 points"></figure>
+    <figure class="desk dark"><img class="icon" src="../../../assets/brand/concepts/b-full-stop/icon-dark.svg" width="1024" height="1024" alt="Icon B, dark, at 1024 points"></figure>
+  </div>
+  <h3 class="fullhead"><b>C</b> Today</h3>
+  <div class="scroll">
+    <figure class="desk light"><img class="icon" src="../../../assets/brand/concepts/c-today/icon-light.svg" width="1024" height="1024" alt="Icon C, light, at 1024 points"></figure>
+    <figure class="desk dark"><img class="icon" src="../../../assets/brand/concepts/c-today/icon-dark.svg" width="1024" height="1024" alt="Icon C, dark, at 1024 points"></figure>
+  </div>
+  <h3 class="fullhead"><b>D</b> Extension</h3>
+  <div class="scroll">
+    <figure class="desk light"><img class="icon" src="../../../assets/brand/concepts/d-extension/icon-light.svg" width="1024" height="1024" alt="Icon D, light, at 1024 points"></figure>
+    <figure class="desk dark"><img class="icon" src="../../../assets/brand/concepts/d-extension/icon-dark.svg" width="1024" height="1024" alt="Icon D, dark, at 1024 points"></figure>
+  </div>
+</section>
+
+<section class="notes">
+  <h2>What these drafts are, and are not</h2>
+  <ul>
+    <li>Each icon is drawn on a 1024 by 1024 canvas with the rounded shape already cut, so it can be looked at. Apple's current guidance is that the finished icon is supplied as square, unmasked layers, a background and one or more foreground layers, and that macOS cuts the corners and adds the glass highlights and the shadow itself. The shadows under the icons on this page are added by the page.</li>
+    <li>Apple does not publish the corner radius or the margin. The shape here was traced from the system icons on this Mac (macOS 27.3): 824 points square inside the 1024 canvas.</li>
+    <li>Only the default (light) and dark appearances are drawn. macOS also has clear and tinted appearances, light and dark of each, which come with the final icon.</li>
+    <li>The letters in B and D were drawn for these marks as plain shapes. No font was outlined, so nothing here depends on a font or its licence.</li>
+    <li>The marks are one colour: <code>fg</code> from Paper Light on paper, <code>fg</code> from Paper Dark reversed.</li>
+  </ul>
+</section>
+</main>
+</body>
+</html>
