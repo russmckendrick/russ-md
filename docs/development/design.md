@@ -367,6 +367,19 @@ As built in milestone 4:
 - A misspelt word has the wavy underline of section 8, drawn by GPUI Kit's text area in the same colour.
 - A click outside the panel closes it and keeps the text.
 
+**Menu bar icon and quick entry box.** Added on 19 December 2026 (the plan, decision 27). Neither is in the mockup; this is their specification.
+
+- The icon is the mark of section 14.2, the drawing in `assets/brand/mark.svg`: the outlined pane with the solid sheet on its right. It is drawn 16 points across, the mark's smallest size, centred in an 18-point square, as a template image. A template image has no colour of its own: macOS draws it in the menu bar's own text colour, light or dark, and reverses it while the icon is pressed. So the mark stays one colour, is never the accent, and is not redrawn for the menu bar.
+- A click opens the quick entry box under the icon: its top edge 6 below the menu bar, centred on the icon, and moved left or right as far as it must be to stay 8 inside the edge of that display.
+- The box is the capture panel's surface in a smaller form: 420 wide, the capture-panel tint over blur, and the same window, so the same system corners and shadow.
+- Top to bottom: the title, a hairline, the text, a hairline, the options, a hairline, the footer.
+- Title: one line, serif 17, weight 600, `fg`, padded 14 × 20, with the placeholder "Title" in `muted`. With Today's note chosen it is drawn at 40% and cannot be typed in.
+- Text: serif 17 / 1.5, `fg`, padded 14 × 20, at least three lines high and growing to ten before it scrolls. The caret is the accent. It has the keyboard when the box opens.
+- Options, one row padded 10 × 20: at the left the destination, a two-segment switch built as the edit/read switch is (section 7.4), reading "Inbox" and "Today’s note"; at the right a checkbox as in section 7.5 with the label "Open in Russ.MD after saving" in 12-point secondary text.
+- Footer: as the capture panel's. At the left `⌘↩ Save to Inbox`, or `⌘↩ Add to today` when that is chosen; at the right `esc Close`. A capture that cannot be saved puts the reason there in the error mark colour, as in the panel.
+- A right click or a control-click on the icon shows a native menu: Open Russ.MD, Today's Note, New Capture, a separator, Settings…, a separator, Quit Russ.MD.
+- The box closes on a click outside it, like the panel, and keeps what was typed.
+
 ### 7.9 Other surfaces
 
 These are not in the mockup yet. They follow the same rules and are drawn when their milestone starts.
