@@ -97,9 +97,43 @@ pub fn create_atomic(path: &Path, contents: &[u8]) -> Result<bool> {
     }
 }
 
+/// Moves a finished file to where the user asked for it, replacing what is there. The
+/// file arrives whole: it is renamed into place, or, when it was made on another volume,
+/// copied to a temporary file beside the destination and that is renamed.
+///
+/// PDF export uses this. The system writes the PDF where it is told to, a page at a time,
+/// so it is told to write it in the app's cache and the finished file is moved.
+pub fn move_into_place(from: &Path, to: &Path) -> Result<()> {
+    if fs::rename(from, to).is_ok() {
+        return Ok(());
+    }
+    let contents = fs::read(from).map_err(|error| Error::io("read", from, error))?;
+    write_atomic(to, &contents)?;
+    let _ = fs::remove_file(from);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_finished_file_is_moved_over_what_was_there() -> Result<()> {
+        let dir = tempfile::tempdir().map_err(|e| Error::io("create", Path::new("tmp"), e))?;
+        let made = dir.path().join("made.pdf");
+        let wanted = dir.path().join("Note.pdf");
+        fs::write(&made, b"new").map_err(|e| Error::io("write", &made, e))?;
+        fs::write(&wanted, b"old").map_err(|e| Error::io("write", &wanted, e))?;
+        move_into_place(&made, &wanted)?;
+        assert_eq!(fs::read(&wanted).ok().as_deref(), Some(&b"new"[..]));
+        assert!(!made.exists());
+        // A file that was never made is an error that names it, and the destination is
+        // left as it was.
+        let error = move_into_place(&made, &wanted).err().map(|e| e.to_string());
+        assert!(error.is_some_and(|text| text.contains("made.pdf")));
+        assert_eq!(fs::read(&wanted).ok().as_deref(), Some(&b"new"[..]));
+        Ok(())
+    }
 
     #[test]
     fn a_new_file_is_made_once_and_never_replaced() -> Result<()> {

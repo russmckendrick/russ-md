@@ -94,6 +94,9 @@ pub struct Settings {
     /// Whether a note saved from the menu bar's quick entry box is then opened in the
     /// main window.
     pub open_after_quick_entry: bool,
+    /// Whether a note is exported in the theme the app is showing. Off, an export is in
+    /// Paper Light whatever the theme (the design document, section 11).
+    pub export_in_current_theme: bool,
 }
 
 impl Default for Settings {
@@ -111,6 +114,7 @@ impl Default for Settings {
             today_hotkey: TODAY_HOTKEY_DEFAULT.to_owned(),
             menu_bar_icon: true,
             open_after_quick_entry: false,
+            export_in_current_theme: false,
         }
     }
 }
@@ -164,6 +168,16 @@ impl Settings {
             (true, Appearance::Dark) => (&self.dark_theme, Appearance::Dark),
         };
         theme::find(id).unwrap_or_else(|| theme::fallback(appearance))
+    }
+
+    /// The theme a note is exported in: Paper Light, unless the user has asked for
+    /// exports to follow the theme in use, which is then `in_use`.
+    pub fn export_theme(&self, in_use: &'static ThemeInfo) -> &'static ThemeInfo {
+        if self.export_in_current_theme {
+            in_use
+        } else {
+            theme::find(theme::PAPER_LIGHT).unwrap_or(in_use)
+        }
     }
 
     /// How opaque the window's glass is, from 0.5 to 1. A value outside the range, which
@@ -459,6 +473,17 @@ mod tests {
         settings.follow_system = true;
         settings.set_theme(ThemeSlot::Light, "paper-dark");
         assert_eq!(settings.theme_in_use(Appearance::Light).id, "paper-dark");
+    }
+
+    #[test]
+    fn an_export_is_in_paper_light_unless_asked_to_follow_the_theme() {
+        let dark =
+            theme::find(theme::PAPER_DARK).unwrap_or_else(|| theme::fallback(Appearance::Dark));
+        let mut settings = Settings::default();
+        assert!(!settings.export_in_current_theme);
+        assert_eq!(settings.export_theme(dark).id, "paper-light");
+        settings.export_in_current_theme = true;
+        assert_eq!(settings.export_theme(dark).id, "paper-dark");
     }
 
     #[test]

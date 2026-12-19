@@ -33,6 +33,7 @@ pub mod links;
 pub mod locations;
 pub mod markdown;
 pub mod note;
+pub mod paper;
 pub mod rank;
 pub mod reading;
 pub mod settings;

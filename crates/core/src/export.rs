@@ -38,6 +38,11 @@ use crate::vault;
 /// The width of the text, as in the app.
 pub const MEASURE: u32 = 640;
 
+/// How much smaller the page is on paper than on screen. At this scale the measure fits
+/// A4 paper between the 48-point margins the PDF export gives it: (595 - 2 × 48) / 640.
+/// On wider paper the lines are a little longer.
+pub const PRINT_SCALE: f32 = 0.78;
+
 /// The font diagrams are labelled in: the one the read view uses, so that a diagram is
 /// laid out the same in both.
 const DIAGRAM_FONT: &str = "Helvetica Neue";
@@ -181,7 +186,7 @@ fn style_sheet(tokens: &ThemeTokens) -> String {
         type_ = tokens.type_,
         string = tokens.string,
     );
-    format!("{variables}{STYLE}")
+    format!("{variables}{STYLE}@media print {{ html {{ zoom: {PRINT_SCALE}; }} }}\n")
 }
 
 const STYLE: &str = r#"html { background: var(--bg); }
@@ -245,8 +250,9 @@ sup.fn a { text-decoration: none; }
 }
 @media print {
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  html { background: none; }
-  main { max-width: none; margin: 0; padding: 20px 0; }
+  main { max-width: none; margin: 0; padding: 0; }
+  p:has(+ figure), p:has(+ pre), p:has(+ .table) { break-after: avoid; }
+  li, .footnotes { break-inside: avoid; }
   pre { white-space: pre-wrap; overflow: visible; }
   .table { overflow: visible; }
   pre, table, img, figure, blockquote { break-inside: avoid; }
