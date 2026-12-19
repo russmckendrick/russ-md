@@ -182,8 +182,12 @@ This list is complete. Adding to it is a design change, not a detail.
 - Ticked checkboxes.
 - Today in the week strip, and the dot under it.
 - The icon of the selected sidebar row.
+- Selected text in the note, as a wash of the accent at 22% (section 8).
+- Find-in-note matches, as a wash of the accent, with the current match at 35% (section 8).
 
-Everything else is neutral: selection, hover, focus rings on rows, dates, counts, folder icons, headings, the new-note button.
+The last two were in the states table of section 8 from the start and were missing from this list, which made the two sections disagree. Asked on 19 December 2026 which held, the user said: "keep them in the accent". Selected text was already built that way in milestone 2.
+
+Everything else is neutral: the selected row in the sidebar, the note list and Settings, hover, focus rings on rows, dates, counts, folder icons, headings, the new-note button.
 
 In a diagram, emphasis is a wash of the accent (section 7.7). That is the diagram's own content, drawn as a picture, and is not an addition to this list.
 

@@ -473,7 +473,7 @@ A shortcut is written as its modifiers and its key joined with `+`; an empty str
 
 - Selectable colour themes (section 4.1).
 - A frosted window with one solid surface, the note. Glass is for navigation; paper is for content.
-- Restrained accent. Selection, hover and the active row are a neutral tint of the text colour. The accent appears only on the caret, links, ticked checkboxes, today in the week strip and the selected sidebar icon. Dates, counts and other icons are neutral.
+- Restrained accent. Selection, hover and the active row are a neutral tint of the text colour. The accent appears only on the caret, links, ticked checkboxes, today in the week strip, the selected sidebar icon, and as a wash behind selected text and find-in-note matches in the note (the design document, section 5.5; the last two confirmed by the user on 19 December 2026). A selected row is still neutral. Dates, counts and other icons are neutral.
 - Serif titles and headings (New York, the system serif) over a sans-serif body.
 - A proportional font for prose (the system font by default) and a monospaced font for code. Font, size and line width are to be settings, in milestone 8 (section 3.12); until then they are the design's values.
 - Generous line height and paragraph spacing; a reading column capped at 640 points.
