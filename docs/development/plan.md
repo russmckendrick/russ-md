@@ -1,8 +1,10 @@
 # Russ.MD — development plan
 
-Status: draft for review, 19 December 2026. No code has been written yet.
+Status: plan agreed and design locked, 19 December 2026. No app code has been written yet; milestone 0 is next.
 
 Russ.MD is a native macOS app for writing and reading markdown notes kept as plain files in a folder you choose. The model is Bear, cut down: open it, type, and the note is saved. It is built in Rust on [GPUI](https://gpui.rs/), the GPU-accelerated UI framework behind Zed.
+
+Companion documents: the [design document](design.md) says how the app looks, and [`AGENTS.md`](../../AGENTS.md) holds the working rules for whoever is building it.
 
 ## 1. What we are building
 
@@ -11,7 +13,8 @@ Russ.MD is a native macOS app for writing and reading markdown notes kept as pla
 - **Fast capture.** From any app, a hotkey gets text into today's note in a couple of seconds, without opening the main window.
 - **Plain files.** Every note is a `.md` file in a normal folder. Nothing is stored in a database, and nothing hidden is written into the notes folder. Other tools (Obsidian, VS Code, `grep`, git) can work on the same folder.
 - **Good to look at.** A quiet, modern window: translucent sidebar, an integrated title bar, careful typography, light and dark themes that follow the system.
-- **Read as well as write.** One keystroke flips the current note between markdown source and a fully rendered view.
+- **Read as well as write.** One keystroke flips the current note between markdown source and a fully rendered view, including diagrams.
+- **A brain for AI.** The same folder is available to AI assistants through a bundled MCP server, so an assistant can search the notes, read them, and write what it learns back as ordinary notes (section 3.10).
 
 ### Not in the first version
 
@@ -19,7 +22,8 @@ Russ.MD is a native macOS app for writing and reading markdown notes kept as pla
 - Tags. Organisation is by real folders. Tags can be added later without changing the file format.
 - More than one notes folder open at a time. The folder can be switched in Settings.
 - iOS, Windows or Linux builds. GPUI runs on Windows and Linux, so the core is kept portable, but only macOS is targeted.
-- Collaboration, publishing, plugins, AI features.
+- Collaboration, publishing, plugins.
+- AI features inside the app (chat, summarising, writing for you). The app makes notes available to the AI tools you already use; it does not call a model itself and needs no API key.
 
 ## 2. Decisions so far
 
@@ -41,6 +45,8 @@ Russ.MD is a native macOS app for writing and reading markdown notes kept as pla
 | 14 | Colour themes | Selectable, with the common IDE and terminal themes included (section 4.1). |
 | 15 | Design direction | Locked: Paper Glass. Three columns and serif titles, a week strip above the note, and a frosted-glass window in which only the note is a solid sheet (section 4.2 and the [design document](design.md)). |
 | 16 | Accent colour | A setting, not a fixed choice. All seven accents from the mockup are offered: ink blue (the default), petrol, forest, ochre, plum, graphite and red. |
+| 17 | Diagrams | Mermaid code blocks render as diagrams in the read view and in exports (section 3.7). |
+| 18 | AI access | A bundled MCP server lets AI assistants search, read and add to the notes, so the folder can act as an assistant's long-term memory. Off until turned on, with three access levels (section 3.10). |
 
 ## 3. How it behaves
 
@@ -157,7 +163,8 @@ Sync clients and other editors will modify the folder while the app is open.
 - **Task checkboxes** are clickable in the read view. A click rewrites `[ ]` to `[x]` in the source. In the editor, `⌘L` toggles the task on the current line.
 - **Wiki links.** `[[Note title]]` and `[[Note title|shown text]]`. Typing `[[` offers matching notes. The target is found by filename anywhere in the folder, which matches how Obsidian resolves them. Following a link to a note that does not exist creates it.
 - **Images.** Pasting or dropping an image saves it into `assets/` and inserts a standard `![](../assets/…png)` link, so other markdown tools show it too. Moving a note to another folder fixes its image links.
-- **Export.** HTML as a single self-contained file with the app's styling. PDF with the same appearance.
+- **Diagrams.** A fenced code block marked `mermaid` is drawn as a diagram in the read view, in the note's theme colours, in place of the code. In the editor it stays as source. A diagram that does not parse shows its source with the error beneath it. Clicking a diagram opens it larger. Rendering happens on this Mac with no browser and no network access (section 5.6).
+- **Export.** HTML as a single self-contained file with the app's styling. PDF with the same appearance. Diagrams are included in both as drawings, not as code.
 
 ### 3.8 Search
 
@@ -184,6 +191,64 @@ Sync clients and other editors will modify the folder while the app is open.
 | Global, configurable | Open capture panel |
 | Global, configurable | Bring up today's note |
 
+### 3.10 AI access
+
+The notes folder can be opened to AI assistants, so that an assistant can answer from the notes and keep what it learns in them. This is done with the Model Context Protocol (MCP), which Claude Desktop, Claude Code, Cursor, VS Code and most other assistants support.
+
+**What ships.** A small program, `russmd-mcp`, inside the app bundle. An assistant starts it when it needs it and talks to it over standard input and output. It works on the notes folder directly, so it works whether or not Russ.MD is open; when the app is open, anything an assistant writes appears at once, the same way a change from a sync client does. It opens no network port and sends nothing anywhere itself.
+
+**Turning it on.** AI access is off until it is turned on in Settings → AI access. That pane has:
+
+- An access level:
+
+  | Level | The assistant can |
+  |-------|-------------------|
+  | Read only | Search, list and read notes |
+  | Read and add (the default once on) | The above, plus create notes and append to existing ones. It cannot change or remove anything already written. |
+  | Full editing | The above, plus replace text, tick tasks, and move or rename notes |
+
+  No level lets an assistant delete a note.
+- Private folders: folders the server never lists, searches or reads, whatever the level.
+- A Connect button for each assistant found on this Mac. For Claude Desktop it adds an entry to `~/Library/Application Support/Claude/claude_desktop_config.json`, showing the change first and keeping a backup. For Claude Code it runs `claude mcp add` at user scope. For anything else there is a configuration snippet to copy.
+- A plain statement of what this means: anything an assistant reads from the notes is sent to that assistant's provider.
+- An activity list: every change an assistant has made, with the time, the assistant's name and a link to the note.
+
+**What an assistant can do.** The server offers a short list of tools. Names are final only when milestone 7 is built.
+
+| Tool | Level | What it does |
+|------|-------|--------------|
+| `search_notes` | Read | Ranked search over titles, headings and text. Returns paths, titles and matching lines, a page at a time. Can be limited to a folder or a date range. |
+| `read_note` | Read | The text of a note, optionally a range of lines or one heading's section. |
+| `list_notes` | Read | Notes in a folder, or the most recently changed, with titles and dates. |
+| `list_folders` | Read | The folder tree. |
+| `get_daily_note` | Read | A day's note by date, or a range of days. |
+| `get_backlinks` | Read | Notes that link to a given note, and the notes it links to. |
+| `list_tasks` | Read | Open or done checkbox items, across the folder or within a note. |
+| `append_to_daily` | Add | Adds a timestamped entry to today's note, in the same form as quick capture. |
+| `create_note` | Add | A new note with a title and text, in a named folder or the assistant's own folder. |
+| `append_to_note` | Add | Adds text to the end of a note or of one heading's section. |
+| `replace_text` | Full | Replaces one exact passage with another. The passage must occur exactly once, and the note must not have changed since the assistant read it. Can be asked for a preview of the change without making it. |
+| `set_task` | Full | Ticks or unticks one checkbox item. |
+| `move_note` | Full | Moves or renames a note. Wiki links and image links are fixed, as they are in the app. |
+
+**Using it as a memory.** Three conventions make the folder work as an assistant's long-term memory without inventing a new format:
+
+- **An `AI/` folder** (the name is a setting) is where an assistant creates notes when it is not told where to put them: one note per subject, with a clear title, linked to related notes with wiki links. They are ordinary notes and can be read, edited, moved or thrown away like any other.
+- **An instructions note**, `AI/Instructions.md`. Its text is handed to every assistant when it connects. This is where the user says, in their own words, how the notes are organised and how they want them used: what belongs in the daily note, what should be remembered, what to leave alone. The app creates it with sensible starting text the first time AI access is turned on.
+- **Entries are signed.** An entry an assistant adds to the daily note is headed with the time and the assistant's name, for example `## 14:32 · Claude`, so it is always clear who wrote what.
+
+**Search quality.** The first version uses the same ranked keyword search as the app, which is fast, needs nothing downloaded and is predictable. Search by meaning (finding a note about "holiday plans" from a question about "the trip in June") needs an embedding model on the Mac. It is planned as a later addition, chosen once there is real use to judge it against.
+
+**Safety.** These are requirements, not aspirations:
+
+- The server reads and writes only inside the notes folder. Each path is fully resolved, symbolic links included, and then compared with the folder one path component at a time; anything outside is refused. Comparing paths as text is not enough: the reference filesystem server had two vulnerabilities of exactly this kind in 2025. Private folders are refused the same way.
+- Hidden files and folders (names starting with a dot, such as `.git` or `.obsidian`) are never listed, read or written, whatever the capitalisation.
+- The access level is enforced by the server on every call. It does not rely on the assistant behaving.
+- Writes use the same atomic save and the same conflict rule as the app (section 3.6). Front matter is never modified.
+- Tools are marked as read-only or as making changes, so that assistants which ask before making changes can do so.
+- Results are capped in size and paged, so one call cannot pull the whole folder.
+- Note text is data. The server never acts on anything written in a note. An assistant might, which is why the default level cannot alter or remove existing text, why nothing can be deleted, and why every change is listed.
+
 ## 4. Look and feel
 
 "Modern and slick" is a requirement, so it gets its own acceptance list:
@@ -193,7 +258,7 @@ Sync clients and other editors will modify the folder while the app is open.
 - Restrained accent. Selection, hover and the active row are a neutral tint of the text colour. The accent appears only on the caret, links, ticked checkboxes, today in the week strip and the selected sidebar icon. Dates, counts and other icons are neutral.
 - Serif titles and headings (New York, the system serif) over a sans-serif body.
 - A proportional font for prose (the system font by default) and a monospaced font for code. Font, size and line width are settings.
-- Generous line height and paragraph spacing; a reading column capped at about 720 points.
+- Generous line height and paragraph spacing; a reading column capped at 640 points.
 - Short, subtle animations only where they explain a change: panels collapsing, the capture panel appearing. Nothing decorative.
 - No toolbar of formatting buttons. Formatting is by typing markdown or by shortcut.
 - Native conventions: standard menus, standard shortcuts, full-screen and split-view behaviour, a proper app icon.
@@ -245,6 +310,8 @@ Versions were checked on crates.io on 19 December 2026. Section 11 lists the sou
 | Global hotkeys | `global-hotkey` 0.11.0 | MIT or Apache-2.0. GPUI has no hotkey or status item support of its own. No public example pairs this crate with GPUI 0.3, so it is a milestone 0 spike. |
 | Jump-to palette | GPUI Kit `Command` for the panel, `nucleo` for ranking | `Command` matches by substring only, so fuzzy ranking is ours. |
 | Full-text search | In-memory, over a cache of note text | Notes are small; a scan of a few thousand should take milliseconds. Quiet.md (section 5.5) searches this way. `tantivy` 0.27 is the upgrade if it stops being enough. |
+| Diagrams | `merman` 0.13.0 | MIT or Apache-2.0. A Mermaid parser, layout engine and renderer in Rust that needs no browser or JavaScript. It follows Mermaid 13 and covers 35 diagram families. Zed moved its markdown preview to it in May 2026. It can return an SVG, a list of drawing commands for a native canvas, or a PNG. Used with its default features only: the optional ELK layout features bring in EPL-2.0 code and stay off. See section 5.6. |
+| MCP server | `rmcp` 3.16.0, the official Rust MCP SDK | Apache-2.0. Implements the current MCP specification (2026-07-28) and stays compatible with clients on 2025-11-25. It runs on Tokio, which is one reason the server is its own program and not part of the app. See section 5.7. |
 | PDF export | Render the exported HTML in an off-screen `WKWebView` and ask it for a PDF | Uses what macOS already ships. |
 | Packaging | A hand-built `.app` bundle and `Info.plist`, following GPUI Kit's packaging guide | Signing and notarising use the standard `codesign`, `notarytool` and `stapler` steps if needed (section 10). |
 
@@ -261,13 +328,13 @@ So the plan is staged:
 
 1. **Styled source** (milestone 2). `Editor` with markdown highlighting: headings coloured and bold, emphasis shown in weight, syntax characters dimmed, code in monospace. All text is one size. This is the default "edit" half of the toggle. It depends on `Editor` wrapping prose acceptably, which milestone 0 tests. If it does not, the first version edits in `Textarea` (wrapped, unstyled) and styling arrives with stage 3.
 2. **Read view** (milestone 3). `TextView`, fully rendered, not editable apart from checkboxes.
-3. **Inline** (milestone 8, behind a setting marked experimental). Bear-style: headings at their real size, syntax characters hidden except on the line being edited, images and checkboxes drawn in place. `Editor` cannot do this (its decorations are paint-only, with no inline widgets), so it means our own block editor on GPUI's text layout. Both open-source GPUI apps that format markdown as you type, Quiet.md and Velotype, built their own editor; Velotype's author reports hand-building input method support and about 37,000 lines of code. It is scheduled last so that it cannot hold up a usable app, and milestone 0 includes a short spike to size it.
+3. **Inline** (milestone 9, behind a setting marked experimental). Bear-style: headings at their real size, syntax characters hidden except on the line being edited, images and checkboxes drawn in place. `Editor` cannot do this (its decorations are paint-only, with no inline widgets), so it means our own block editor on GPUI's text layout. Both open-source GPUI apps that format markdown as you type, Quiet.md and Velotype, built their own editor; Velotype's author reports hand-building input method support and about 37,000 lines of code. It is scheduled last so that it cannot hold up a usable app, and milestone 0 includes a short spike to size it.
 
 The setting is "Editor style: Source / Inline (experimental)". The toggle to the read view works with either.
 
 ### 5.3 Structure
 
-A Cargo workspace with two crates, so that everything that is not UI can be tested without a window:
+A Cargo workspace with three crates. Everything that is not UI lives in `core`, so it can be tested without a window and shared by the app and the MCP server:
 
 ```
 russ-md/
@@ -278,9 +345,14 @@ russ-md/
 │   │   ├── note           titles, filenames, rename rules
 │   │   ├── daily          today's note, appending entries
 │   │   ├── markdown       parsing, wiki links, task toggling, link rewriting
+│   │   ├── diagram        Mermaid rendering and its cache
 │   │   ├── index          titles, text cache, link graph, search
 │   │   ├── export         HTML, PDF
 │   │   └── settings       load, save, defaults
+│   ├── mcp/               the `russmd-mcp` program: `core` plus `rmcp`, no GPUI
+│   │   ├── server         start-up, settings, access levels
+│   │   ├── tools          one module per tool
+│   │   └── activity       the log of changes made by assistants
 │   └── app/               GPUI
 │       ├── main           start-up, menus, actions, key bindings
 │       ├── workspace      the three-column window
@@ -303,6 +375,7 @@ russ-md/
 ### 5.4 Testing
 
 - `core` has unit tests against temporary folders: filename sanitising and clashes, heading-to-filename renames, wiki link resolution and rewriting, daily entry appends, conflict detection, the checkbox toggle, front matter being left untouched.
+- The MCP server is tested through the protocol: tests start `russmd-mcp` against a temporary folder and call each tool as a client would, including the refusals (a path outside the folder, a private folder, a write above the access level, a replacement whose passage occurs twice).
 - Views are tested with GPUI's test context where it is practical (opening a note, toggling modes, the capture flow).
 - Every milestone ends with the app being launched and exercised by hand against a sample folder, with screenshots for the look-and-feel checks.
 
@@ -316,23 +389,47 @@ Three open-source apps are built on GPUI and overlap with this one. They are ref
 | [Velotype](https://github.com/manyougz/velotype) | Apache-2.0 | A WYSIWYG markdown editor built as an editable block tree with a raw-source fallback. The reference for the inline option. |
 | [MarkForge](https://github.com/rescenedev/markforge) | MIT | GPUI plus GPUI Component, with a split editor and preview, live reload and a Finder-style sidebar. The reference for the stock-component route this plan starts on. |
 
+### 5.6 Diagrams
+
+- **Renderer.** `merman` turns Mermaid source into a drawing without leaving the process. This is preferred over running the official `mermaid.js` in a hidden web view because it is faster, works offline with nothing bundled, and gives the app the drawing to paint itself.
+- **Getting it on screen.** There are three ways, and milestone 0 picks one: hand GPUI the SVG; rasterise to an image at the screen's scale; or paint `merman`'s drawing commands on a GPUI canvas. The first is the least code. GPUI 0.3.0 draws SVG with `resvg` 0.49, which does not draw HTML embedded in an SVG, so `merman`'s default compact output is the one to use and its "parity" output is not. Zed needed a clean-up step on the SVG before `resvg` would draw it, so the same should be expected here.
+- **Getting it into the read view.** `TextView` has a plugin trait (`MarkdownPlugin`) whose block plugins parse a node and return an element of their own. If a plugin is offered fenced code blocks, that is the route; the documentation's only example is an inline one, so this is not confirmed. The second route is to give `TextView` the diagram as an image through its image cache. The last is for the reader to split the note at each diagram and lay out rendered text and diagrams in one scrolling column. Milestone 0 answers this.
+- **Theme.** Diagram colours and fonts are set from the note's theme (the design document, section 7.7). How far `merman`'s theming can be driven from nine colours is part of the spike.
+- **Cost.** Rendering runs off the main thread. Results are cached by a hash of the source and the theme, so scrolling and switching notes never re-render, and a note with many diagrams appears with its text first.
+- **Export.** HTML export embeds each diagram as inline SVG, so the file stays self-contained and needs no script. PDF export follows from the HTML.
+- **Fallback.** If `merman` proves not to be good enough for the common diagram types (flowchart, sequence, class, state, entity-relationship, Gantt), the fallback is `mermaid.js` (13.0.0, MIT, a 2.7 MB script) in the off-screen web view already planned for PDF export, captured as an image.
+
+### 5.7 The MCP server
+
+- **Its own program.** `russmd-mcp` is a separate binary built from `core`. It has no GPUI in it and the app has no Tokio in it. It is copied into the app bundle and signed with it.
+- **Transport.** Standard input and output only. There is no HTTP server and no port.
+- **Finding the folder.** The current MCP specification has deprecated the mechanism by which a client tells a server which folders to use, so the server finds the folder itself. It reads the same settings file as the app (`~/Library/Application Support/Russ.MD/`) for the notes folder, the access level and the private folders, and re-reads it when it changes, so a change in Settings takes effect without reconnecting anything. With AI access off it starts, reports that access is off, and offers no tools.
+- **Index.** It builds its own in-memory index at start, using the same code as the app, and keeps it current with a file watcher. For a few thousand notes this takes milliseconds, so the app and the server do not need to share a cache.
+- **Working alongside the app.** Both write atomically and both watch the folder, so each sees the other's changes as it would a sync client's. `replace_text` checks that the note is unchanged since it was read before writing.
+- **Instructions.** The text of `AI/Instructions.md`, with a short fixed preface describing the folder layout and the tools, is returned as the server's instructions when a client connects.
+- **Activity log.** Each change is appended to a log in Application Support (not in the notes folder), which the Settings pane reads.
+- **Connecting clients.** The Connect buttons write the path of the binary inside the app bundle. If the app is later moved, it notices at launch and offers to repair the entries it made. The copyable snippet covers the other clients, whose files differ: Codex and ChatGPT desktop (`~/.codex/config.toml`), Cursor (`~/.cursor/mcp.json`) and VS Code. A one-file `.mcpb` bundle for Claude Desktop, a format that can carry a native binary, is a possible later convenience.
+- **Protocol.** `rmcp` negotiates the protocol version with each client, including clients still on the older handshake. Nothing but protocol messages is written to standard output; diagnostics go to standard error. Client configuration formats and the `claude mcp add` syntax are re-checked against current documentation when milestone 7 starts, since they change.
+- **What others have done.** Bear 2.8 (April 2026) ships its own MCP server and a Claude connector. Obsidian has none of its own but several community servers, of which `mcp-obsidian` is the most used. The MCP project's reference filesystem server is the model for exact-match editing with a preview. `basic-memory` is the closest in spirit (markdown notes as an assistant's memory); it is AGPL, so it is read for ideas and nothing is copied from it. The tool list in section 3.10 is drawn from what these have in common.
+
 ## 6. Milestones
 
 Each milestone leaves something that runs. Sizes are relative (S, M, L), not dates.
 
 | # | Milestone | Size | Done when |
 |---|-----------|------|-----------|
-| 0 | **Foundations and spikes** | S | A blank GPUI Kit window builds and runs; dependency versions pinned in `Cargo.lock`. Four throwaway spikes answer: is `Editor` good enough for prose (soft wrap, typing feel, input methods, undo, long notes)? Does `global-hotkey` work alongside GPUI's event loop, and does a floating panel behave over other apps, including full-screen ones? Does `TextView` cover strikethrough, footnotes and local images? What would the inline editor take? |
+| 0 | **Foundations and spikes** | S | A blank GPUI Kit window builds and runs; dependency versions pinned in `Cargo.lock`. Five throwaway spikes answer: is `Editor` good enough for prose (soft wrap, typing feel, input methods, undo, long notes)? Does `global-hotkey` work alongside GPUI's event loop, and does a floating panel behave over other apps, including full-screen ones? Does `TextView` cover strikethrough, footnotes and local images, and can a plugin replace a code block with our own element? Can `merman` draw the common Mermaid diagrams in theme colours, and which way of painting them in GPUI works? What would the inline editor take? |
 | 1 | **Folder and shell** | M | First-run folder choice with detected defaults; the main window in the chosen design direction, drawn entirely from theme colours, with the app's own light and dark themes; folder tree and note list populated from disk and kept current by the watcher; selecting a note shows its text read-only. |
 | 2 | **Writing** | L | Editing with styled source; autosave with atomic writes; new, delete (to Trash), move; folder create, rename, delete; title-to-filename renaming; reload and conflict handling for outside changes. |
-| 3 | **Reading** | M | `⌘E` toggle; full rendering including tables and highlighted code; clickable checkboxes; images displayed; links open. |
+| 3 | **Reading** | M | `⌘E` toggle; full rendering including tables and highlighted code; clickable checkboxes; images displayed; links open; Mermaid diagrams drawn in theme colours, with the error state and the enlarged view. |
 | 4 | **Daily note and capture** | M | Today's note on launch; day navigation; global hotkeys; the capture panel appending to today or saving to Inbox; the app staying alive with no window. |
 | 5 | **Search and links** | M | `⌘K` palette; full-text search; find in note; wiki links with completion, follow, create-on-follow, and rewriting on rename. |
-| 6 | **Images and export** | M | Paste and drop images into `assets/`; links fixed when notes move; HTML export; PDF export. |
-| 7 | **Polish and release** | L | Typography pass against section 4; the full bundled theme set and the theme picker; Settings window; menus; app icon; launch at login; a signed, notarised `Russ.MD.app` in a disk image; an update check; the MIT licence and a README in the repository. |
-| 8 | **Inline editor option** | L | The experimental inline style from section 5.2, selectable in Settings. |
+| 6 | **Images and export** | M | Paste and drop images into `assets/`; links fixed when notes move; HTML export; PDF export; diagrams included in both. |
+| 7 | **AI access** | M | `russmd-mcp` built from `core` with the tools in section 3.10 and the three access levels; private folders; the `AI/` folder and instructions note; the AI access pane with Connect for Claude Desktop and Claude Code and a snippet for other clients; the activity list; protocol tests passing; checked by hand from Claude Desktop and Claude Code against a sample folder. |
+| 8 | **Polish and release** | L | Typography pass against section 4 and the design document; the full bundled theme set and the theme picker; the rest of the Settings window; menus; app icon; launch at login; a signed, notarised `Russ.MD.app` in a disk image, with `russmd-mcp` signed inside it; an update check; the MIT licence and a README in the repository. |
+| 9 | **Inline editor option** | L | The experimental inline style from section 5.2, selectable in Settings. |
 
-The app is usable for daily notes at the end of milestone 4 and complete against the agreed scope at the end of milestone 7.
+The app is usable for daily notes at the end of milestone 4, usable by AI clients at the end of milestone 7, and complete against the agreed scope at the end of milestone 8.
 
 ## 7. Risks
 
@@ -341,10 +438,14 @@ The app is usable for daily notes at the end of milestone 4 and complete against
 | Editor quality | A notes app lives or dies on how typing feels. GPUI's text editing comes from a third-party library, not the system text view, and input method support in it is barely documented. | Spike it first (milestone 0). If `Editor` falls short for prose, fall back to `Textarea`, then to an editor of our own on GPUI's text layout, which the inline option needs anyway. |
 | No system spell check | macOS spell checking and autocorrect come with the system text view, which GPUI does not use. Out of the box there will be no red underlines. | Accept for the first version. Bridging `NSSpellChecker` is possible and is listed as follow-up work. |
 | Inline styling | The hardest feature, and the one most likely to overrun. | Last milestone, behind a setting, sized by a spike. |
-| Xcode | This Mac has only the Command Line Tools and no `metal` compiler. By default GPUI compiles its Metal shaders at build time, which needs full Xcode. | GPUI Kit turns on GPUI's `runtime_shaders` feature, which compiles them at start-up instead, and its install guide asks only for the Command Line Tools. So development can start without Xcode. Milestone 7 measures what runtime compilation costs at launch; if it threatens the half-second target, install Xcode and build releases with precompiled shaders. |
+| Xcode | This Mac has only the Command Line Tools and no `metal` compiler. By default GPUI compiles its Metal shaders at build time, which needs full Xcode. | GPUI Kit turns on GPUI's `runtime_shaders` feature, which compiles them at start-up instead, and its install guide asks only for the Command Line Tools. So development can start without Xcode. Milestone 8 measures what runtime compilation costs at launch; if it threatens the half-second target, install Xcode and build releases with precompiled shaders. |
 | GPUI is pre-1.0, GPUI Kit is days old | GPUI's APIs change between minor releases, and GPUI Kit 1.0 was published five days before this plan. | Pin exact versions; upgrade deliberately, one milestone boundary at a time, using GPUI's migration guide. |
 | Cloud folders | Files that are not downloaded yet, sync conflicts, and macOS permission prompts for iCloud Drive and Documents. | Background file access, the conflict rule in section 3.6, clear usage descriptions in the app bundle, and testing against a real iCloud Drive folder from milestone 1. |
 | Hotkeys and the floating panel | GPUI has no global hotkey support, and the `global-hotkey` crate has to be created on the main thread and fed into GPUI's event loop; nobody has published an example with GPUI 0.3. Showing a panel over a full-screen app and taking keyboard focus without pulling the main window forward depends on window-level details GPUI may not expose. | Spike both in milestone 0. Quiet.md has a working global shortcut on GPUI 0.3 to learn from. Fallback: a small native shim through `objc2`. |
+| Diagram rendering | `merman` is pre-1.0 and its 0.13.0 release is dated the day this plan was written. It is a reimplementation, so some diagrams will differ from what `mermaid.js` draws, and its theming may not stretch to nine arbitrary colours. | Spike it in milestone 0 against a set of real diagrams. Pin the version. Fall back to `mermaid.js` in a hidden web view if it falls short. |
+| An assistant changing notes | An assistant with write access can be steered by text it reads, including text in a note that was pasted from elsewhere. A notes folder used as a memory is exactly where such text collects. | Off by default. The default level can only add. Nothing can be deleted. Private folders. Every change listed. The Settings pane recommends keeping the folder in a sync service with version history, or in git. |
+| Notes leaving the Mac | Whatever an assistant reads is sent to its provider. People will turn this on without thinking about what is in the folder. | Say so plainly at the point of turning it on, and make private folders part of that same step. |
+| MCP is still moving | The specification was revised in July 2026, changing how a connection starts and deprecating several features, and `rmcp` is on its third major version. Clients are at different points in adopting it, and their configuration formats differ and change. | Pin `rmcp`. Keep to tools and instructions, the oldest and most widely supported parts of the protocol. Re-check client setup when the milestone starts. |
 | PDF export | Relies on bridging to WebKit from Rust. | Fallback: export HTML and open it in the browser to print. |
 | Accessibility | GPUI's VoiceOver support is limited. | Noted as a known limitation for now. |
 
@@ -356,14 +457,14 @@ The app is usable for daily notes at the end of milestone 4 and complete against
 
 ## 9. Open questions
 
-1. **Apple Developer Program.** Signing and notarising need a paid membership. Is there one already? It is not needed until milestone 7.
+1. **Apple Developer Program.** Signing and notarising need a paid membership. Is there one already? It is not needed until milestone 8.
 2. **Intel Macs.** Apple silicon only, or a universal build?
 
-Neither is needed before milestone 7, so nothing is blocking a start.
+Neither is needed before milestone 8, so nothing is blocking a start.
 
 ## 10. Sharing it
 
-The app will be given to other people, so milestone 7 includes:
+The app will be given to other people, so milestone 8 includes:
 
 - Developer ID signing and notarisation, so the app opens on other Macs without warnings. This needs an Apple Developer Program membership.
 - A disk image download, which can be hosted at `russ.md`.
@@ -381,6 +482,9 @@ Checked on 19 December 2026.
 - GPUI Kit: [repository](https://github.com/longbridge/gpui-kit), [crate](https://crates.io/crates/gpui-kit), [installation](https://gpui-kit.com/docs/installation), [components](https://gpui-kit.com/component), [editor](https://gpui-kit.com/component/editor), [textarea](https://gpui-kit.com/component/textarea), [text view](https://gpui-kit.com/component/text-view), [command](https://gpui-kit.com/component/command), [theme](https://gpui-kit.com/component/theme), [packaging](https://gpui-kit.com/docs/packaging)
 - Zed crate licences: [`markdown`](https://github.com/zed-industries/zed/blob/main/crates/markdown/Cargo.toml), [`editor`](https://github.com/zed-industries/zed/blob/main/crates/editor/Cargo.toml)
 - Supporting crates: [`global-hotkey`](https://crates.io/crates/global-hotkey), [`notify`](https://crates.io/crates/notify), [`tantivy`](https://crates.io/crates/tantivy)
+- Diagrams: [`merman` crate](https://crates.io/crates/merman), [repository and README](https://github.com/Latias94/merman), [Zed's move to `merman`](https://github.com/zed-industries/zed/pull/57644), [`mermaid-rs-renderer`](https://crates.io/crates/mermaid-rs-renderer) (the alternative considered, 0.3.1, MIT, no release since July 2026), [GPUI's dependencies](https://crates.io/crates/gpui/0.3.0/dependencies), [mermaid.js](https://www.npmjs.com/package/mermaid)
+- MCP: [`rmcp` crate](https://crates.io/crates/rmcp), [Rust SDK repository and README](https://github.com/modelcontextprotocol/rust-sdk), [specification 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28) and its [changelog](https://modelcontextprotocol.io/specification/2026-07-28/changelog.md), [connecting local servers to Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers), [MCP in Claude Code](https://code.claude.com/docs/en/mcp), [`.mcpb` bundles](https://github.com/modelcontextprotocol/mcpb)
+- MCP prior art: [Bear 2.8](https://blog.bear.app/2026/04/bear-2-8-bearcli-claude-connector-and-mcp-server/), [`mcp-obsidian`](https://github.com/MarkusPfundstein/mcp-obsidian), [reference filesystem server](https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem), [`basic-memory`](https://github.com/basicmachines-co/basic-memory), [CVE-2025-53109](https://nvd.nist.gov/vuln/detail/CVE-2025-53109)
 - Reference apps: [Quiet.md](https://github.com/s1dashu/quiet-md), [Velotype](https://github.com/manyougz/velotype) and its [announcement thread](https://users.rust-lang.org/t/velotype-a-native-rust-markdown-editor-built-for-wysiwyg-writing/140046), [MarkForge](https://github.com/rescenedev/markforge)
 
-Versions and licences for `gpui`, `gpui_platform`, `gpui-kit`, `gpui-component` and `global-hotkey` were confirmed directly against crates.io, as was GPUI Kit's `runtime_shaders` setting. The component capabilities come from the GPUI Kit documentation and have not been tried in code; that is what milestone 0 is for.
+Versions and licences for `gpui`, `gpui_platform`, `gpui-kit`, `gpui-component`, `global-hotkey`, `merman` and `rmcp` were confirmed directly against crates.io, as was GPUI Kit's `runtime_shaders` setting. What `merman` covers comes from its own README, and that Zed uses it from Zed's pull request. The MCP specification revision and `rmcp`'s use of Tokio come from the SDK's README. The remaining facts about diagrams, MCP clients and prior art were gathered by a research pass on the same day and have not each been re-read; the ones the build depends on are re-checked when their milestone starts. The component capabilities come from the GPUI Kit documentation and have not been tried in code; that is what milestone 0 is for.
