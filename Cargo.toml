@@ -19,6 +19,14 @@ russmd-core = { path = "crates/core" }
 # gpui-kit pins gpui =0.3.0 and re-exports it, so this one line brings the matched set.
 gpui-kit = "=1.0.0"
 
+# The versions below are the ones GPUI Kit's own dependencies already lock, so adding them
+# brings no second copy of anything.
+jiff = "=1.1.1"
+notify = "=9.0.1"
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+tempfile = "=3.27.0"
+
 [workspace.lints.rust]
 unsafe_code = "warn"
 

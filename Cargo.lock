@@ -6152,6 +6152,13 @@ dependencies = [
 [[package]]
 name = "russmd-core"
 version = "0.0.0"
+dependencies = [
+ "jiff 1.1.1",
+ "notify",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
 
 [[package]]
 name = "russmd-mcp"

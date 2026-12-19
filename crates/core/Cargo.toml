@@ -10,6 +10,13 @@ publish.workspace = true
 
 # This crate never depends on GPUI or Tokio (AGENTS.md).
 [dependencies]
+jiff.workspace = true
+notify.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

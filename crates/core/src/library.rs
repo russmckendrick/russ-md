@@ -1,0 +1,523 @@
+//! The notes folder as the app sees it: the folder tree and a summary of every note.
+//!
+//! A scan reads the folder and nothing else. It never writes, never follows symbolic
+//! links, and never looks inside hidden files or folders (the plan, sections 3.4 and 3.5).
+
+use std::fs::{self, File};
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+use crate::dates::{self, Date};
+use crate::note;
+use crate::{Error, Result};
+
+/// The folder standalone captures go to (decision 12 in the plan).
+pub const INBOX_FOLDER: &str = "Inbox";
+
+/// How much of each note is read to find its title and snippet.
+const SUMMARY_BYTES: u64 = 16 * 1024;
+
+/// One note in the list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Note {
+    /// The file's full path.
+    pub path: PathBuf,
+    /// The path inside the notes folder: `Work/Projects/Project kickoff.md`.
+    pub rel: PathBuf,
+    pub title: String,
+    pub snippet: String,
+    pub modified: SystemTime,
+}
+
+impl Note {
+    /// The path shown above the note: `Work / Projects / Project kickoff`.
+    pub fn crumb(&self) -> String {
+        let mut parts: Vec<String> = self
+            .rel
+            .parent()
+            .into_iter()
+            .flat_map(|parent| parent.components())
+            .map(|part| part.as_os_str().to_string_lossy().into_owned())
+            .collect();
+        parts.push(
+            self.rel
+                .file_stem()
+                .map(|stem| stem.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+        );
+        parts.join(" / ")
+    }
+
+    /// The day this note is the daily note for, if it is one: `Daily/2026-12-19.md`.
+    pub fn daily_date(&self) -> Option<Date> {
+        let parent = self.rel.parent()?;
+        if parent != Path::new(dates::DAILY_FOLDER) {
+            return None;
+        }
+        dates::parse_daily_stem(self.rel.file_stem()?.to_str()?)
+    }
+}
+
+/// One folder in the sidebar tree.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Folder {
+    pub name: String,
+    /// The path inside the notes folder: `Work/Projects`.
+    pub rel: PathBuf,
+    pub children: Vec<Folder>,
+}
+
+/// Which notes the list is showing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Scope {
+    /// Every note in the notes folder.
+    All,
+    /// The notes in one folder and in the folders inside it.
+    Folder(PathBuf),
+}
+
+impl Scope {
+    /// The Inbox folder.
+    pub fn inbox() -> Self {
+        Scope::Folder(PathBuf::from(INBOX_FOLDER))
+    }
+}
+
+/// The result of scanning a notes folder.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Library {
+    pub root: PathBuf,
+    /// The top-level folders, by name.
+    pub folders: Vec<Folder>,
+    /// Every note, newest edit first.
+    pub notes: Vec<Note>,
+    /// Files and folders that could not be read. They are left out, not fatal.
+    pub problems: Vec<String>,
+}
+
+impl Library {
+    /// The notes in `scope`, newest edit first.
+    pub fn notes_in<'a>(&'a self, scope: &'a Scope) -> impl Iterator<Item = &'a Note> + 'a {
+        self.notes.iter().filter(move |note| match scope {
+            Scope::All => true,
+            Scope::Folder(folder) => note.rel.starts_with(folder),
+        })
+    }
+
+    /// How many notes are in `scope`.
+    pub fn count(&self, scope: &Scope) -> usize {
+        self.notes_in(scope).count()
+    }
+
+    /// The note at a path inside the notes folder.
+    pub fn note_at(&self, rel: &Path) -> Option<&Note> {
+        self.notes.iter().find(|note| note.rel == rel)
+    }
+
+    /// The daily note for `date`, if there is one.
+    pub fn daily_note(&self, date: Date) -> Option<&Note> {
+        self.notes
+            .iter()
+            .find(|note| note.daily_date() == Some(date))
+    }
+
+    /// Whether a folder with this path is still in the tree.
+    pub fn has_folder(&self, rel: &Path) -> bool {
+        fn find(folders: &[Folder], rel: &Path) -> bool {
+            folders
+                .iter()
+                .any(|folder| folder.rel == rel || find(&folder.children, rel))
+        }
+        find(&self.folders, rel)
+    }
+}
+
+/// Reads the notes folder at `root`.
+///
+/// Fails only if `root` itself cannot be listed. Anything unreadable inside it is
+/// recorded in [`Library::problems`] and left out.
+pub fn scan(root: &Path) -> Result<Library> {
+    let mut library = Library {
+        root: root.to_path_buf(),
+        ..Library::default()
+    };
+    library.folders = scan_folder(
+        root,
+        Path::new(""),
+        &mut library.notes,
+        &mut library.problems,
+    )?;
+    library.notes.sort_by(|a, b| {
+        b.modified
+            .cmp(&a.modified)
+            .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
+            .then_with(|| a.rel.cmp(&b.rel))
+    });
+    Ok(library)
+}
+
+/// The whole text of a note, for showing it.
+pub fn read_note(path: &Path) -> Result<String> {
+    let bytes = fs::read(path).map_err(|error| Error::io("read", path, error))?;
+    String::from_utf8(bytes).map_err(|_| Error::Format {
+        what: "the note",
+        path: path.to_path_buf(),
+        detail: "it is not UTF-8 text".into(),
+    })
+}
+
+fn scan_folder(
+    dir: &Path,
+    rel: &Path,
+    notes: &mut Vec<Note>,
+    problems: &mut Vec<String>,
+) -> Result<Vec<Folder>> {
+    let entries = fs::read_dir(dir).map_err(|error| Error::io("list", dir, error))?;
+    let mut folders = Vec::new();
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                problems.push(Error::io("list", dir, error).to_string());
+                continue;
+            }
+        };
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            // A name that is not Unicode cannot be shown or linked to; leave it out.
+            continue;
+        };
+        if name.starts_with('.') {
+            continue;
+        }
+        let path = entry.path();
+        // `file_type` does not follow symbolic links, so a link is neither a file nor a
+        // folder here and is skipped.
+        let kind = match entry.file_type() {
+            Ok(kind) => kind,
+            Err(error) => {
+                problems.push(Error::io("look at", &path, error).to_string());
+                continue;
+            }
+        };
+        let child_rel = rel.join(name);
+        if kind.is_dir() {
+            match scan_folder(&path, &child_rel, notes, problems) {
+                Ok(children) => folders.push(Folder {
+                    name: name.to_string(),
+                    rel: child_rel,
+                    children,
+                }),
+                Err(error) => problems.push(error.to_string()),
+            }
+        } else if kind.is_file() && is_note_name(name) {
+            match read_summary(&path, name) {
+                Ok((summary, modified)) => notes.push(Note {
+                    path,
+                    rel: child_rel,
+                    title: summary.title,
+                    snippet: summary.snippet,
+                    modified,
+                }),
+                Err(error) => problems.push(error.to_string()),
+            }
+        }
+    }
+    folders.sort_by(|a, b| {
+        a.name
+            .to_lowercase()
+            .cmp(&b.name.to_lowercase())
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    Ok(folders)
+}
+
+/// `.md` and `.markdown` files are notes, whatever the capitalisation.
+fn is_note_name(name: &str) -> bool {
+    Path::new(name)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            extension.eq_ignore_ascii_case("md") || extension.eq_ignore_ascii_case("markdown")
+        })
+}
+
+fn read_summary(path: &Path, name: &str) -> Result<(note::Summary, SystemTime)> {
+    let file = File::open(path).map_err(|error| Error::io("open", path, error))?;
+    let modified = file
+        .metadata()
+        .and_then(|metadata| metadata.modified())
+        .map_err(|error| Error::io("read the date of", path, error))?;
+    let mut bytes = Vec::new();
+    file.take(SUMMARY_BYTES)
+        .read_to_end(&mut bytes)
+        .map_err(|error| Error::io("read", path, error))?;
+    // The read may stop in the middle of a character; the damaged end is dropped.
+    let text = String::from_utf8_lossy(&bytes);
+    let text = text.trim_end_matches('\u{fffd}');
+    let stem = Path::new(name)
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or(name);
+    Ok((note::summarise(text, stem), modified))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    struct Sample {
+        dir: tempfile::TempDir,
+    }
+
+    impl Sample {
+        fn new() -> Result<Self> {
+            let dir = tempfile::tempdir()
+                .map_err(|e| Error::io("create", Path::new("a temporary folder"), e))?;
+            Ok(Sample { dir })
+        }
+
+        fn root(&self) -> &Path {
+            self.dir.path()
+        }
+
+        /// Writes a note and sets its modification time to `age` seconds ago.
+        fn note(&self, rel: &str, text: &str, age: u64) -> Result<()> {
+            let path = self.root().join(rel);
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent).map_err(|e| Error::io("create", parent, e))?;
+            }
+            fs::write(&path, text).map_err(|e| Error::io("write", &path, e))?;
+            let file = File::options()
+                .write(true)
+                .open(&path)
+                .map_err(|e| Error::io("open", &path, e))?;
+            file.set_modified(SystemTime::now() - Duration::from_secs(age))
+                .map_err(|e| Error::io("date", &path, e))
+        }
+
+        fn folder(&self, rel: &str) -> Result<()> {
+            let path = self.root().join(rel);
+            fs::create_dir_all(&path).map_err(|e| Error::io("create", &path, e))
+        }
+    }
+
+    fn titles<'a>(notes: impl Iterator<Item = &'a Note>) -> Vec<&'a str> {
+        notes.map(|note| note.title.as_str()).collect()
+    }
+
+    #[test]
+    fn an_empty_folder_is_an_empty_library() -> Result<()> {
+        let sample = Sample::new()?;
+        let library = scan(sample.root())?;
+        assert!(library.notes.is_empty());
+        assert!(library.folders.is_empty());
+        assert!(library.problems.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn a_missing_folder_is_an_error_that_names_it() {
+        let message = scan(Path::new("/nonexistent-russmd-test"))
+            .err()
+            .map(|error| error.to_string());
+        assert!(message.is_some_and(|m| m.contains("nonexistent-russmd-test")));
+    }
+
+    #[test]
+    fn notes_are_listed_newest_edit_first() -> Result<()> {
+        let sample = Sample::new()?;
+        sample.note("Old.md", "# Old\n", 3000)?;
+        sample.note("New.md", "# New\n", 10)?;
+        sample.note("Work/Middle.md", "# Middle\n", 500)?;
+        let library = scan(sample.root())?;
+        assert_eq!(titles(library.notes.iter()), ["New", "Middle", "Old"]);
+        Ok(())
+    }
+
+    #[test]
+    fn the_tree_mirrors_the_folders_on_disk() -> Result<()> {
+        let sample = Sample::new()?;
+        sample.folder("Work/Projects")?;
+        sample.folder("Work/Clients")?;
+        sample.folder("personal")?;
+        sample.folder("Daily")?;
+        sample.folder("assets")?;
+        let library = scan(sample.root())?;
+        let names: Vec<_> = library.folders.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["assets", "Daily", "personal", "Work"]);
+        let work = &library.folders[3];
+        let children: Vec<_> = work.children.iter().map(|f| f.rel.clone()).collect();
+        assert_eq!(
+            children,
+            [
+                PathBuf::from("Work/Clients"),
+                PathBuf::from("Work/Projects")
+            ]
+        );
+        assert!(library.has_folder(Path::new("Work/Projects")));
+        assert!(!library.has_folder(Path::new("Work/Gone")));
+        Ok(())
+    }
+
+    #[test]
+    fn only_markdown_files_are_notes() -> Result<()> {
+        let sample = Sample::new()?;
+        sample.note("One.md", "# One\n", 1)?;
+        sample.note("Two.MARKDOWN", "# Two\n", 2)?;
+        sample.note("notes.txt", "# Not a note\n", 3)?;
+        sample.note("assets/picture.png", "not text", 4)?;
+        sample.note("README", "# No extension\n", 5)?;
+        let library = scan(sample.root())?;
+        assert_eq!(titles(library.notes.iter()), ["One", "Two"]);
+        Ok(())
+    }
+
+    #[test]
+    fn hidden_files_and_folders_are_never_listed() -> Result<()> {
+        let sample = Sample::new()?;
+        sample.note("Seen.md", "# Seen\n", 1)?;
+        sample.note(".hidden.md", "# Hidden\n", 1)?;
+        sample.note(".obsidian/workspace.md", "# Config\n", 1)?;
+        sample.note(".git/description.md", "# Git\n", 1)?;
+        sample.note("Work/.Draft.md.icloud", "", 1)?;
+        let library = scan(sample.root())?;
+        assert_eq!(titles(library.notes.iter()), ["Seen"]);
+        let names: Vec<_> = library.folders.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["Work"]);
+        Ok(())
+    }
+
+    #[test]
+    fn symbolic_links_are_not_followed() -> Result<()> {
+        let sample = Sample::new()?;
+        let outside = Sample::new()?;
+        outside.note("Secret.md", "# Secret\n", 1)?;
+        sample.note("Inside.md", "# Inside\n", 1)?;
+        std::os::unix::fs::symlink(outside.root(), sample.root().join("Linked"))
+            .map_err(|e| Error::io("link", sample.root(), e))?;
+        std::os::unix::fs::symlink(
+            outside.root().join("Secret.md"),
+            sample.root().join("Linked.md"),
+        )
+        .map_err(|e| Error::io("link", sample.root(), e))?;
+        let library = scan(sample.root())?;
+        assert_eq!(titles(library.notes.iter()), ["Inside"]);
+        assert!(library.folders.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn a_scope_takes_a_folder_and_the_folders_inside_it() -> Result<()> {
+        let sample = Sample::new()?;
+        sample.note("Top.md", "# Top\n", 1)?;
+        sample.note("Work/Plan.md", "# Plan\n", 2)?;
+        sample.note("Work/Projects/Kickoff.md", "# Kickoff\n", 3)?;
+        sample.note("Workshop/Other.md", "# Other\n", 4)?;
+        sample.note("Inbox/Call.md", "# Call\n", 5)?;
+        let library = scan(sample.root())?;
+        assert_eq!(library.count(&Scope::All), 5);
+        let work = Scope::Folder(PathBuf::from("Work"));
+        assert_eq!(titles(library.notes_in(&work)), ["Plan", "Kickoff"]);
+        assert_eq!(titles(library.notes_in(&Scope::inbox())), ["Call"]);
+        assert_eq!(library.count(&Scope::Folder(PathBuf::from("Nowhere"))), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn titles_snippets_and_paths_come_from_the_file() -> Result<()> {
+        let sample = Sample::new()?;
+        sample.note(
+            "Work/Projects/Project kickoff.md",
+            "# Project kickoff\n\nAgreed the scope with **Sam**.\n",
+            1,
+        )?;
+        sample.note("Untitled.md", "", 2)?;
+        let library = scan(sample.root())?;
+        let kickoff = &library.notes[0];
+        assert_eq!(kickoff.title, "Project kickoff");
+        assert_eq!(kickoff.snippet, "Agreed the scope with Sam.");
+        assert_eq!(
+            kickoff.rel,
+            PathBuf::from("Work/Projects/Project kickoff.md")
+        );
+        assert_eq!(kickoff.crumb(), "Work / Projects / Project kickoff");
+        assert_eq!(kickoff.path, sample.root().join(&kickoff.rel));
+        assert_eq!(library.notes[1].title, "Untitled");
+        assert_eq!(library.notes[1].crumb(), "Untitled");
+        assert!(library.note_at(Path::new("Untitled.md")).is_some());
+        assert!(library.note_at(Path::new("Missing.md")).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn daily_notes_are_found_by_name() -> Result<()> {
+        let sample = Sample::new()?;
+        sample.note("Daily/2026-12-19.md", "# Saturday 19 December 2026\n", 1)?;
+        sample.note("Daily/2026-12-18.md", "# Friday 18 December 2026\n", 2)?;
+        sample.note("Daily/Notes on dailies.md", "# Notes on dailies\n", 3)?;
+        sample.note("Work/2026-12-19.md", "# Not a daily note\n", 4)?;
+        let library = scan(sample.root())?;
+        let saturday = Date::new(2026, 12, 19).map_err(|e| Error::Format {
+            what: "a date",
+            path: PathBuf::new(),
+            detail: e.to_string(),
+        })?;
+        assert_eq!(
+            library.daily_note(saturday).map(|n| n.title.as_str()),
+            Some("Saturday 19 December 2026")
+        );
+        let dated = library
+            .notes
+            .iter()
+            .filter(|n| n.daily_date().is_some())
+            .count();
+        assert_eq!(dated, 2);
+        assert_eq!(
+            library.daily_note(saturday).map(|n| n.crumb()),
+            Some("Daily / 2026-12-19".to_string())
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_long_note_is_summarised_from_its_start() -> Result<()> {
+        let sample = Sample::new()?;
+        let text = format!("# Long\n\n{}", "é🦀 ".repeat(20_000));
+        sample.note("Long.md", &text, 1)?;
+        let library = scan(sample.root())?;
+        assert_eq!(library.notes[0].title, "Long");
+        assert!(library.notes[0].snippet.starts_with("é🦀 é🦀"));
+        assert!(!library.notes[0].snippet.contains('\u{fffd}'));
+        assert_eq!(read_note(&library.notes[0].path)?, text);
+        Ok(())
+    }
+
+    #[test]
+    fn a_note_that_is_not_utf8_is_listed_but_cannot_be_shown() -> Result<()> {
+        let sample = Sample::new()?;
+        let path = sample.root().join("Latin.md");
+        fs::write(&path, b"# Caf\xe9\n").map_err(|e| Error::io("write", &path, e))?;
+        let library = scan(sample.root())?;
+        assert_eq!(library.notes.len(), 1);
+        let message = read_note(&path).err().map(|error| error.to_string());
+        assert!(message.is_some_and(|m| m.contains("not UTF-8") && m.contains("Latin.md")));
+        Ok(())
+    }
+
+    #[test]
+    fn scanning_writes_nothing_into_the_notes_folder() -> Result<()> {
+        let sample = Sample::new()?;
+        sample.note("One.md", "# One\n", 1)?;
+        scan(sample.root())?;
+        let names: Vec<_> = fs::read_dir(sample.root())
+            .map_err(|e| Error::io("list", sample.root(), e))?
+            .filter_map(|entry| entry.ok())
+            .map(|entry| entry.file_name())
+            .collect();
+        assert_eq!(names, vec![std::ffi::OsString::from("One.md")]);
+        Ok(())
+    }
+}
