@@ -101,7 +101,9 @@ The app computes the rest. A theme cannot override them.
 | Status mark | One fixed accent value for each of the four statuses a callout can have (section 7.11), for the theme's appearance and whatever accent is chosen: info is ink blue, success is forest, warning is ochre, error is red |
 | Status wash | The status mark at 9% |
 | Status edge | The status mark at 28% |
-| Scrim | Black at 16%, over the window behind an enlarged diagram (section 7.7). Added in milestone 3 |
+| Scrim | Black at 16%, over the window behind an enlarged diagram (section 7.7). Added in milestone 3. The jump-to palette has the same one behind it (section 7.9) |
+| Panel shadow | Black at 34%, the colour of the capture panel's `0 26 76` shadow (section 7.8). Added in milestone 5 for the jump-to palette, which is drawn inside the window and so can have it |
+| Current match | `accent` at 35%, the link underline's value. The find-in-note match the caret is on (section 8). Added in milestone 5 |
 
 The glass opacity is the one derived value a user can change: Settings → Appearance → Window → Glass, from 50% to 100% in steps of 5, where 100% is a solid window (section 7.10). A theme still cannot change it, and nothing else in this table is a setting. The default was 64% until 19 December 2026 (section 13).
 
@@ -183,7 +185,7 @@ This list is complete. Adding to it is a design change, not a detail.
 - Today in the week strip, and the dot under it; and today in the sidebar's month calendar, filled the same way (added with the calendar, section 7.12; shown to the user with it on 19 December 2026 and not changed).
 - The icon of the selected sidebar row.
 - Selected text in the note, as a wash of the accent at 22% (section 8).
-- Find-in-note matches, as a wash of the accent, with the current match at 35% (section 8).
+- Find-in-note matches, as a wash of the accent, with the current match at 35% (section 8). Built in milestone 5 with the accent wash of section 5.2, 12%, in the edit view and the read view; the line a search result points at is marked the same way, at 35%.
 
 The last two were in the states table of section 8 from the start and were missing from this list, which made the two sections disagree. Asked on 19 December 2026 which held, the user said: "keep them in the accent". Selected text was already built that way in milestone 2.
 
@@ -308,6 +310,12 @@ Read mode shows the rendered note (section 6.2), from milestone 3. For the momen
 - Rows are separated by a straight hairline inset 12 from each side. The hairline is dropped directly above and below the selected row.
 - Selected row: the selected-note tint from section 4. No shadow and no accent.
 
+As built in milestone 5, the search field has two states.
+
+- At rest it is the field above, and a click on it opens the jump-to palette, which is what its `⌘K` hint promises.
+- While a search is on (`⌘⇧F`) it is the same box with the text being typed at 12.5 points in `fg`, the focus ring of section 8, and at its right, in place of the hint, a close button 18 square with radius 5 and a cross in `muted`.
+- The results take the list's place (section 7.9). The new-note button stays where it is.
+
 ### 7.3 Sheet and week strip
 
 - The strip shows Monday to Sunday of the week containing the open daily note.
@@ -402,12 +410,23 @@ These are not in the mockup. They follow the same rules and are drawn when their
 
 | Surface | Direction |
 |---------|-----------|
-| Jump-to palette (`⌘K`) | The capture panel's shape and tint; a search field above a list of rows styled like sidebar rows, with shortcut hints in `muted` |
-| Full-text search results | In the note list column: rows show the note title and the matching line, with the match in weight 600 |
+| Jump-to palette (`⌘K`) | The capture panel's shape and tint; a search field above a list of rows styled like sidebar rows, with shortcut hints in `muted`. Built in milestone 5; see below |
+| Full-text search results | In the note list column: rows show the note title and the matching line, with the match in weight 600. Built in milestone 5; see below |
+| Find in note (`⌘F`) | Not in the first list. Built in milestone 5 as a small bar over the top right of the sheet; see below |
+| Notes offered after `[[` | Not in the first list. Built in milestone 5 with the editor's own list; see below |
 | Settings | Built in milestone 1 and specified in section 7.10 |
 | Conflicts and failures | Callouts, specified in section 7.11. Until 19 December 2026 this was a strip across the sheet in the accent wash with plain text and text buttons |
 | Empty states | One line of `muted` text centred in the sheet, with the relevant shortcut. No illustrations. The first was built in milestone 4, for a day with no note: "No note for Sunday 20 December 2026" and, 14 to its right, "↩ Start it", all in 13-point `muted`. "↩ Start it" is a button as well as a key, and turns to the secondary text colour under the pointer |
 | Context menus and menus | Native macOS menus |
+
+As built in milestone 5:
+
+- **Jump-to palette.** 580 wide, 96 below the top of the window and centred in it, radius 18, with the hairline edge and the `0 26 76` shadow of the capture panel, over the scrim of section 5.2. Its fill is the sheet colour, solid, and not the capture panel's tint over blur: GPUI blurs what is behind a window, not what is behind an element in one. A search icon and a field at the top, a hairline, then the rows, scrolling past 336 points. Group labels ("Recent", "Notes", "Commands") are the Kit's own small labels, in `muted`. A row is 13-point text in `fg` with a note or command icon in the secondary colour before it; at its right, in 11-point `muted`, a note has its folder (`Work / Projects`) and a command its key (`⇧⌘N`). The selected row has the selection tint and its text in weight 600; no accent. "No notes or commands match" is one line of 13-point `muted`, centred.
+- **Search results.** Each note is a block separated by the list's inset hairline: its title in the serif at 14.5 points, weight 600, with its folder at the right in 11-point `muted`, cut short past 96 points; under it up to three matching lines at 12.5 points in the secondary colour, each on one line with the match in weight 600 and `fg`, and "2 more lines" in 11-point `muted` when there are more. The line the keyboard is on, or the pointer, has the selection tint with radius 7. "Type to search every note", "Reading the notes…" and "No notes contain “x”" are one line of 12.5-point `muted` at the top of the column.
+- **Find in note.** A bar 36 high, 10 below the top of the sheet and 16 from its right edge, radius 10, in the sheet colour with the sheet's shadow so that it reads as lying on the page: a search icon, a field 190 wide with 13-point text, the count ("2 of 5", or "No matches") in 11.5-point `muted`, then three buttons 24 square with radius 6, previous, next and close, which take the field tint under the pointer. It covers the top right corner of the note while it is open.
+- **Notes offered after `[[`.** GPUI Kit's own completion list, under the caret, in the theme's colours: the sheet colour, a hairline edge, the selected row in the selection tint. Each row is what would be written, with the note's folder, or its title where that differs from its file name, at the right in italic `muted`. Its sizes and its italic are the Kit's and were not restyled.
+- GPUI Kit draws the selected row of its `Command` list and its completion list in its own "accent" colours. The theme gives it the selection tint and `fg` for those, so that neither shows the accent (section 5.5).
+- In the read view a wiki link is a link like any other (section 6.2). One that names a heading shows as "Note › Heading" unless it has shown text.
 
 ### 7.10 Settings window
 
@@ -542,11 +561,11 @@ Asked for by the user on 19 December 2026 (decision 28 of the plan) and drawn in
 | Hover on a row | Selection tint at half strength |
 | Selected row | Selection tint (sidebar) or selected-note tint (list) |
 | Keyboard focus on a row | The selected treatment plus a 1.5 ring in `fg` at 30% |
-| Focus in the search field | A 1.5 ring in `fg` at 30%; the caret is the accent |
+| Focus in the search field | A 1.5 ring in `fg` at 30%; the caret is the accent. Built in milestone 5 |
 | Pressed control | Field tint at double strength |
 | Disabled | 40% opacity |
 | Text selection in the note | Accent at 22% |
-| Find-in-note matches | Accent wash; the current match at accent 35% |
+| Find-in-note matches | Accent wash; the current match at accent 35%. Built in milestone 5, in both views. In the read view a match inside a link marks the whole link |
 | Misspelled word | A wavy underline, 1 point, in the misspelling mark colour (section 5.2). The word keeps its own colour and weight. Not shown under the word still being typed, in code, in link targets or in the read view |
 | Dragging a note over a folder | The folder row takes the selection tint and a 1.5 ring in `fg` at 30% |
 | A note being dragged | Its title follows the pointer as a chip, 10 right of it and 6 below: the sheet colour with the sheet's shadow, radius 8, padded 5 × 10, the title in the serif at 13 points, weight 600 |
@@ -566,6 +585,8 @@ Short and functional. Nothing moves for decoration.
 | Diagram overlay | 140 ms fade and scale from 96% |
 
 With Reduce Motion turned on in macOS, slides and scales become plain fades of 80 ms or less.
+
+As built in milestone 5: the jump-to palette, which the table does not list, fades in over 140 ms, or 80 ms under Reduce Motion, and closes at once. It was not watched in motion, for the reason given under milestone 4 below.
 
 As built in milestone 3: the diagram overlay opens as the table says, with the 80 ms fade under Reduce Motion, and closes at once. The edit and read switch and the checkbox change at once, with no slide, cross-fade or drawn tick; those two rows are still to build, and belong with the polish pass in milestone 8 of the plan.
 
@@ -604,6 +625,7 @@ HTML and PDF exports use the sheet alone: the theme's `bg`, `fg`, accent and syn
 - Milestone 2 built the edit view on 19 December 2026 and added what the mockup does not show: the field that names a folder (section 7.1), the chip that follows a dragged note (section 8) and the Editor pane in Settings (section 7.10). One thing was taken away: the rounded corners of fenced code in the edit view (section 6.3). The misspelling underline was built as specified.
 - The first thing built for conflicts and failures, on 19 December 2026, was the strip section 7.9 described: plain text and text buttons on the accent wash. It read as a stripe of the accent, did not say how serious it was, and made every message one sentence. It was replaced the same day by callouts (section 7.11), with the four usual statuses and colours fixed from the accent table.
 - Milestone 3 built the read view on 19 December 2026 on GPUI Kit's text view. It added what the mockup does not show: headings below the second level (section 6.2), the enlarged diagram and its scrim (sections 5.2 and 7.7), and what a missing image and a broken diagram look like. It gave up, to what the Kit and GPUI allow: the size and tick colour of the checkbox (section 7.5), the strength and offset of the link underline, the title's letter spacing (section 6.2) and the system font in diagram labels (section 7.7).
+- Milestone 5 built the palette, search and find on 19 December 2026 (sections 7.2 and 7.9). It added what the mockup and this document did not show: the search field's second state, the find bar, the list of notes after `[[`, and two derived colours, the panel shadow and the current match (section 5.2). It gave up the capture panel's tint over blur for the palette, which is solid, because GPUI cannot blur behind an element.
 - The Settings window was specified on 19 December 2026 (section 7.10), when its first two panes were built in milestone 1. Until then it was one row in section 7.9. The light and dark choices under "Follow the system" were first stacked, which pushed the swatch row below the fold of a 520-point window, so they were put side by side.
 - The glass was 64% of the panel colour until 19 December 2026. Tried on screen at 80%, the choice was 70% as the default, with the value made a setting from 50% to 100% (the plan, decision 25). The mockup was changed to 70% to match. The Settings window grew from 520 to 620 points tall to hold the Window group without scrolling.
 - The mark and the app icon were chosen on 19 December 2026 (section 14). Four directions were drawn first: Sheet, the window as a pane of glass with the sheet on it; Full stop, a serif R and the stop from the name; Today, the week strip; and Extension, `.md` on an ink blue tile. The choice was Sheet, and a second round brought two things across from Extension: its blue tile and its letters. The drafts are kept in `assets/brand/concepts/`, with their sheets in `mockups/logo-concepts.html` and `mockups/logo-concepts-round-2.html`.
