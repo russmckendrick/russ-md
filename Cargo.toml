@@ -27,6 +27,12 @@ notify = "=9.0.1"
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
 tempfile = "=3.27.0"
+# The parser GPUI Kit's TextView uses, at the version it locks. `core` reads the note with it
+# where it has to agree with the read view about what is a task or a heading.
+markdown = "=1.0.0"
+# Mermaid diagrams, drawn in process. Default features plus `parity-svg` (plan, decision 20).
+# The ELK layout features bring in EPL-2.0 code and stay off.
+merman = { version = "=0.13.0", features = ["parity-svg"] }
 # For what GPUI does not report about macOS: whether Reduce Transparency is on.
 objc2-app-kit = "=0.3.2"
 # For the Trash (NSFileManager) and for the strings and ranges the spell checker takes.

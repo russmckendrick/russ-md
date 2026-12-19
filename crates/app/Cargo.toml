@@ -14,7 +14,23 @@ path = "src/main.rs"
 
 [dependencies]
 russmd-core.workspace = true
-gpui-kit.workspace = true
+# Code in the read view is highlighted by Tree-sitter, one grammar per language (plan 5.1).
+gpui-kit = { workspace = true, features = [
+    "tree-sitter",
+    "tree-sitter-bash",
+    "tree-sitter-css",
+    "tree-sitter-go",
+    "tree-sitter-html",
+    "tree-sitter-javascript",
+    "tree-sitter-python",
+    "tree-sitter-rust",
+    "tree-sitter-sql",
+    "tree-sitter-swift",
+    "tree-sitter-toml",
+    "tree-sitter-typescript",
+    "tree-sitter-yaml",
+] }
+serde_json.workspace = true
 async-channel.workspace = true
 objc2-app-kit.workspace = true
 objc2-foundation.workspace = true

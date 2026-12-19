@@ -8,16 +8,19 @@
 //! section 5.3). Milestone 1 brought the theme colours, the first-run folder detection,
 //! the settings file, the scan of the notes folder, dates and the file watcher. Milestone 2
 //! brought saving, the note and folder operations, the Trash, the line scan behind the
-//! styled source, and the spelling cache.
+//! styled source, and the spelling cache. Milestone 3 brought what the read view needs
+//! from a note (`reading`) and the drawing of Mermaid diagrams (`diagram`).
 
 pub mod colour;
 pub mod dates;
+pub mod diagram;
 pub mod error;
 pub mod fs;
 pub mod library;
 pub mod locations;
 pub mod markdown;
 pub mod note;
+pub mod reading;
 pub mod settings;
 pub mod spelling;
 pub mod text;

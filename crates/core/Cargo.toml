@@ -14,6 +14,8 @@ jiff.workspace = true
 notify.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+markdown.workspace = true
+merman.workspace = true
 
 # Deleting moves to the Trash, which only the system can do properly.
 [target.'cfg(target_os = "macos")'.dependencies]
