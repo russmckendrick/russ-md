@@ -1,7 +1,10 @@
-//! What a note says about itself: its title and a snippet for the note list.
+//! What a note says about itself: its title, a snippet for the note list, and the file
+//! name its title asks for.
 //!
 //! This is a line scan, not a markdown parser. It is enough for the list; the read view
 //! and the index parse properly.
+
+use std::ops::Range;
 
 /// A note's title and the start of its text.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -85,6 +88,87 @@ pub fn summarise(text: &str, fallback: &str) -> Summary {
         .filter(|title| !title.is_empty())
         .unwrap_or_else(|| fallback.to_string());
     Summary { title, snippet }
+}
+
+/// The line that holds the note's title, as a byte range of `text` without its line end:
+/// the first `# ` heading, or with no such heading the first line with text on it. YAML
+/// front matter and fenced code are skipped. `None` when the note has no text.
+pub fn title_line(text: &str) -> Option<Range<usize>> {
+    let mut offset = 0;
+    let mut lines = Vec::new();
+    for line in text.split_inclusive('\n') {
+        let start = offset;
+        offset += line.len();
+        let body = line.strip_suffix('\n').unwrap_or(line);
+        let body = body.strip_suffix('\r').unwrap_or(body);
+        lines.push(start..start + body.len());
+    }
+    let line = |range: &Range<usize>| &text[range.clone()];
+    // A byte order mark is not part of the first line.
+    if let Some(first) = lines.first_mut()
+        && text[first.clone()].starts_with('\u{feff}')
+    {
+        first.start += '\u{feff}'.len_utf8();
+    }
+    let mut skip = 0;
+    if lines.first().map(|range| line(range).trim_end()) == Some("---")
+        && let Some(end) = lines
+            .iter()
+            .skip(1)
+            .position(|range| matches!(line(range).trim_end(), "---" | "..."))
+    {
+        skip = end + 2;
+    }
+
+    let mut in_fence = false;
+    let mut first_text = None;
+    for range in lines.iter().skip(skip) {
+        let line = line(range);
+        if is_fence(line) {
+            in_fence = !in_fence;
+            continue;
+        }
+        if in_fence || line.trim().is_empty() {
+            continue;
+        }
+        if first_text.is_none() {
+            first_text = Some(range.clone());
+        }
+        if heading_level(line) == Some(1) {
+            return Some(range.clone());
+        }
+    }
+    first_text
+}
+
+/// The note's title with its markdown marks taken out, as [`summarise`] gives it. `None`
+/// when the note has no text, or its title line is nothing but marks (`# `).
+pub fn title(text: &str) -> Option<String> {
+    let title = clean(&text[title_line(text)?]);
+    (!title.is_empty()).then_some(title)
+}
+
+/// The longest file name a title gives, in characters, without the extension. Long
+/// enough for a sentence, and well inside the 255 bytes a file name may have even when
+/// every character takes four.
+const FILE_STEM_LENGTH: usize = 60;
+
+/// The file name a title asks for, without its extension (the plan, section 3.5).
+///
+/// Characters that are unsafe in a file name are removed: `/`, `:`, `\` and control
+/// characters, and full stops at the start, which would hide the file. The result is
+/// trimmed and cut to a sensible length. `None` when nothing is left.
+pub fn file_stem(title: &str) -> Option<String> {
+    let kept: String = title
+        .chars()
+        .filter(|character| !matches!(character, '/' | ':' | '\\') && !character.is_control())
+        .collect();
+    // Runs of white space, which removing a character can leave, become one space.
+    let kept = kept.split_whitespace().collect::<Vec<_>>().join(" ");
+    let kept = kept.trim_start_matches(['.', ' ']);
+    let cut: String = kept.chars().take(FILE_STEM_LENGTH).collect();
+    let cut = cut.trim_end();
+    (!cut.is_empty()).then(|| cut.to_owned())
 }
 
 /// The lines of the note after any YAML front matter.
@@ -286,6 +370,79 @@ mod tests {
         let text = format!("# Title\n{}\n", "word ".repeat(200));
         let summary = summarise(&text, "file");
         assert_eq!(summary.snippet.chars().count(), SNIPPET_LENGTH);
+    }
+
+    #[test]
+    fn the_title_line_is_found_where_the_summary_finds_the_title() {
+        for text in [
+            "# Project kickoff\n\nAgreed the scope.\n",
+            "Draft, do not share.\n\n# Plan\n\nStep one.\n",
+            "\n\nMilk, eggs, **bread**\nand butter\n",
+            "## 09:15\n\n# Saturday\n",
+            "---\ntitle: Not this\n---\n# Real title\n\nBody.\n",
+            "---\n# Title\nBody\n",
+            "```sh\n# a comment\n```\n\n# Title\n",
+            "\u{feff}# Title\r\n\r\nBody text\r\n",
+            "# 日本語のノート\n\n本文\n",
+            "No line end",
+        ] {
+            let summary = summarise(text, "fallback");
+            assert_eq!(
+                title(text).as_deref(),
+                Some(summary.title.as_str()),
+                "{text:?}"
+            );
+        }
+        assert_eq!(title_line("# One\n\nTwo\n"), Some(0..5));
+        assert_eq!(title_line("Intro\n# One\n"), Some(6..11));
+        assert_eq!(title_line("---\na: b\n---\n# One\r\nTwo"), Some(13..18));
+        assert_eq!(title_line("\u{feff}# One\n"), Some(3..8));
+    }
+
+    #[test]
+    fn a_note_with_no_text_has_no_title() {
+        assert_eq!(title(""), None);
+        assert_eq!(title("\n  \n"), None);
+        assert_eq!(title_line(""), None);
+        // A heading mark with nothing after it yet: a line, but no title.
+        assert_eq!(title("# "), None);
+        assert_eq!(title_line("# "), Some(0..2));
+        assert_eq!(title("---\na: b\n---\n"), None);
+    }
+
+    #[test]
+    fn a_file_name_is_the_title_without_what_a_file_name_cannot_hold() {
+        assert_eq!(
+            file_stem("Project kickoff").as_deref(),
+            Some("Project kickoff")
+        );
+        assert_eq!(
+            file_stem("Q3/Q4: plan\\draft").as_deref(),
+            Some("Q3Q4 plandraft")
+        );
+        assert_eq!(file_stem("  .hidden  ").as_deref(), Some("hidden"));
+        assert_eq!(file_stem("...").as_deref(), None);
+        assert_eq!(file_stem("a\tb\u{7}c").as_deref(), Some("abc"));
+        assert_eq!(file_stem("Call: / Sam").as_deref(), Some("Call Sam"));
+        assert_eq!(file_stem(" / : ").as_deref(), None);
+        assert_eq!(file_stem("").as_deref(), None);
+        assert_eq!(
+            file_stem("日本語のノート 🦀").as_deref(),
+            Some("日本語のノート 🦀")
+        );
+        assert_eq!(file_stem("v1.2 notes.").as_deref(), Some("v1.2 notes."));
+    }
+
+    #[test]
+    fn a_long_title_is_cut_between_characters() {
+        let long = "word ".repeat(40);
+        let stem = file_stem(&long).unwrap_or_default();
+        assert_eq!(stem.chars().count(), FILE_STEM_LENGTH - 1);
+        assert!(stem.ends_with("word"));
+        let wide = "🦀".repeat(200);
+        let stem = file_stem(&wide).unwrap_or_default();
+        assert_eq!(stem.chars().count(), FILE_STEM_LENGTH);
+        assert!(stem.len() < 250);
     }
 
     #[test]

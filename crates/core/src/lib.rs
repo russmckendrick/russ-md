@@ -6,7 +6,9 @@
 //!
 //! Modules arrive with the milestones that need them (see `docs/development/plan.md`,
 //! section 5.3). Milestone 1 brought the theme colours, the first-run folder detection,
-//! the settings file, the scan of the notes folder, dates and the file watcher.
+//! the settings file, the scan of the notes folder, dates and the file watcher. Milestone 2
+//! brought saving, the note and folder operations, the Trash, the line scan behind the
+//! styled source, and the spelling cache.
 
 pub mod colour;
 pub mod dates;
@@ -14,9 +16,14 @@ pub mod error;
 pub mod fs;
 pub mod library;
 pub mod locations;
+pub mod markdown;
 pub mod note;
 pub mod settings;
+pub mod spelling;
+pub mod text;
 pub mod theme;
+pub mod trash;
+pub mod vault;
 pub mod watch;
 
 pub use error::{Error, Result};

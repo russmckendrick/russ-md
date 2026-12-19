@@ -1,0 +1,753 @@
+//! Changing the notes folder: saving a note, and creating, renaming, moving and deleting
+//! notes and folders (the plan, sections 3.5 and 3.6).
+//!
+//! Every function takes the notes folder and a path inside it, and refuses a path that
+//! would leave the folder or that names a hidden file. Nothing here overwrites a file it
+//! was not asked to: a new or renamed note whose name is taken gets ` 2`, ` 3` and so on.
+//! Notes are written atomically, and deleting moves to the Trash.
+
+use std::fs;
+use std::io::{self, ErrorKind};
+use std::os::unix::fs::MetadataExt;
+use std::path::{Component, Path, PathBuf};
+
+use crate::dates::LocalTime;
+use crate::{Error, Result, note, trash};
+
+/// The name of a note that has no title yet.
+pub const UNTITLED: &str = "Untitled";
+/// The name a new folder starts with.
+pub const NEW_FOLDER: &str = "New Folder";
+/// The extension of a note the app creates.
+const EXTENSION: &str = "md";
+/// What a new note holds: a heading mark, ready for its title.
+pub const NEW_NOTE_TEXT: &str = "# ";
+
+fn refuse(action: &'static str, path: &Path, reason: &str) -> Error {
+    Error::io(
+        action,
+        path,
+        io::Error::new(ErrorKind::InvalidInput, reason),
+    )
+}
+
+/// The full path of `rel` inside `root`. `rel` must be made of plain names only, none of
+/// them hidden, so that it cannot leave the notes folder or reach a hidden file.
+pub fn resolve(root: &Path, rel: &Path) -> Result<PathBuf> {
+    for component in rel.components() {
+        match component {
+            Component::Normal(name) => {
+                if name.to_string_lossy().starts_with('.') {
+                    return Err(refuse("use", rel, "hidden files are not notes"));
+                }
+            }
+            _ => {
+                return Err(refuse(
+                    "use",
+                    rel,
+                    "the path is not inside the notes folder",
+                ));
+            }
+        }
+    }
+    Ok(root.join(rel))
+}
+
+/// Whether two paths are the same file on disk. On a file system that ignores case,
+/// `sam.md` and `Sam.md` are.
+fn same_file(a: &Path, b: &Path) -> bool {
+    match (fs::symlink_metadata(a), fs::symlink_metadata(b)) {
+        (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
+        _ => false,
+    }
+}
+
+/// A name in `dir` that nothing else has: `stem.md`, then `stem 2.md`, `stem 3.md`.
+/// `current`, the file being renamed, does not count as taking a name.
+fn free_name(dir: &Path, stem: &str, extension: Option<&str>, current: Option<&Path>) -> PathBuf {
+    let named = |stem: &str| match extension {
+        Some(extension) => dir.join(format!("{stem}.{extension}")),
+        None => dir.join(stem),
+    };
+    let free = |path: &Path| {
+        fs::symlink_metadata(path).is_err()
+            || current.is_some_and(|current| same_file(path, current))
+    };
+    let first = named(stem);
+    if free(&first) {
+        return first;
+    }
+    let mut number = 2u32;
+    loop {
+        let candidate = named(&format!("{stem} {number}"));
+        if free(&candidate) {
+            return candidate;
+        }
+        number += 1;
+    }
+}
+
+fn rel_of(root: &Path, path: &Path) -> PathBuf {
+    path.strip_prefix(root).unwrap_or(path).to_path_buf()
+}
+
+fn extension_of(path: &Path) -> Option<&str> {
+    path.extension().and_then(|extension| extension.to_str())
+}
+
+// ----- Saving ----------------------------------------------------------------------------
+
+/// What became of a save.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Saved {
+    /// The file now holds the contents given.
+    Written,
+    /// The file had been changed by something else since it was last read, so it was
+    /// left alone. This is what it holds now.
+    Changed { on_disk: String },
+}
+
+/// Writes a note, unless the file has changed underneath the app.
+///
+/// `expected` is what the file held when the app last read or wrote it. If the file now
+/// holds something else, a sync client or another editor has been at it, and nothing is
+/// written: the caller keeps both versions (section 3.6). A file that has gone is simply
+/// written again. `None` writes whatever is there.
+pub fn save_note(path: &Path, contents: &str, expected: Option<&str>) -> Result<Saved> {
+    if let Some(expected) = expected {
+        match fs::read(path) {
+            Ok(bytes) if bytes == expected.as_bytes() => {}
+            Ok(bytes) => {
+                return Ok(Saved::Changed {
+                    on_disk: String::from_utf8_lossy(&bytes).into_owned(),
+                });
+            }
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                if let Some(parent) = path.parent() {
+                    fs::create_dir_all(parent)
+                        .map_err(|error| Error::io("create", parent, error))?;
+                }
+            }
+            Err(error) => return Err(Error::io("read", path, error)),
+        }
+    }
+    crate::fs::write_atomic(path, contents.as_bytes())?;
+    Ok(Saved::Written)
+}
+
+/// The name of the copy that keeps the app's version when a note has changed on disk
+/// under unsaved edits: `Title (conflict 2026-12-19 14.32)`.
+pub fn conflict_stem(stem: &str, when: LocalTime) -> String {
+    format!(
+        "{stem} (conflict {} {:02}.{:02})",
+        when.date, when.hour, when.minute
+    )
+}
+
+/// Saves `contents` beside the note at `rel` as its conflict copy, and returns the copy's
+/// path inside the notes folder. A second conflict in the same minute gets ` 2`.
+pub fn save_conflict_copy(
+    root: &Path,
+    rel: &Path,
+    contents: &str,
+    when: LocalTime,
+) -> Result<PathBuf> {
+    let path = resolve(root, rel)?;
+    let dir = path.parent().unwrap_or(root);
+    let stem = path
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_else(|| UNTITLED.to_owned());
+    let copy = free_name(
+        dir,
+        &conflict_stem(&stem, when),
+        extension_of(&path).or(Some(EXTENSION)),
+        None,
+    );
+    fs::create_dir_all(dir).map_err(|error| Error::io("create", dir, error))?;
+    crate::fs::write_atomic(&copy, contents.as_bytes())?;
+    Ok(rel_of(root, &copy))
+}
+
+// ----- Notes -----------------------------------------------------------------------------
+
+/// Creates an empty note in `folder` (a path inside the notes folder; empty for the top)
+/// and returns its path inside the notes folder. The folder is created if it is not there.
+pub fn create_note(root: &Path, folder: &Path) -> Result<PathBuf> {
+    let dir = resolve(root, folder)?;
+    fs::create_dir_all(&dir).map_err(|error| Error::io("create", &dir, error))?;
+    let mut number = 1u32;
+    loop {
+        let name = if number == 1 {
+            format!("{UNTITLED}.{EXTENSION}")
+        } else {
+            format!("{UNTITLED} {number}.{EXTENSION}")
+        };
+        let path = dir.join(name);
+        // `create_new` fails if the name is taken, so two notes can never share a file.
+        match fs::File::options().write(true).create_new(true).open(&path) {
+            Ok(mut file) => {
+                use std::io::Write as _;
+                file.write_all(NEW_NOTE_TEXT.as_bytes())
+                    .and_then(|()| file.sync_all())
+                    .map_err(|error| Error::io("write", &path, error))?;
+                return Ok(rel_of(root, &path));
+            }
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => number += 1,
+            Err(error) => return Err(Error::io("create", &path, error)),
+        }
+    }
+}
+
+/// Whether the note at `rel` takes its file name from its title. A daily note does not:
+/// its name is its date (the plan, section 3.2).
+pub fn follows_title(rel: &Path) -> bool {
+    let in_daily = rel.parent() == Some(Path::new(crate::dates::DAILY_FOLDER));
+    let dated = rel
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .is_some_and(|stem| crate::dates::parse_daily_stem(stem).is_some());
+    !(in_daily && dated)
+}
+
+/// Renames the note at `rel` to the name its title asks for, and returns its new path
+/// inside the notes folder, or `None` if it already has that name or the title gives no
+/// name. A clash with another file adds ` 2`, ` 3` and so on. The note's text is not
+/// touched.
+///
+/// The caller decides when the title has settled, and leaves daily notes alone.
+pub fn rename_for_title(root: &Path, rel: &Path, title: &str) -> Result<Option<PathBuf>> {
+    let Some(stem) = note::file_stem(title) else {
+        return Ok(None);
+    };
+    let path = resolve(root, rel)?;
+    if path.file_stem().and_then(|current| current.to_str()) == Some(stem.as_str()) {
+        return Ok(None);
+    }
+    let dir = path.parent().unwrap_or(root);
+    let target = free_name(
+        dir,
+        &stem,
+        extension_of(&path).or(Some(EXTENSION)),
+        Some(&path),
+    );
+    if target == path {
+        return Ok(None);
+    }
+    // "Title 2" is this note's name already when "Title" belongs to another note.
+    if same_file(&target, &path) && target.file_name() == path.file_name() {
+        return Ok(None);
+    }
+    fs::rename(&path, &target).map_err(|error| Error::io("rename", &path, error))?;
+    Ok(Some(rel_of(root, &target)))
+}
+
+/// Moves the note at `rel` into `folder` and returns its new path inside the notes
+/// folder, or `None` if it is in that folder already. A clash adds ` 2`, ` 3` and so on.
+pub fn move_note(root: &Path, rel: &Path, folder: &Path) -> Result<Option<PathBuf>> {
+    let path = resolve(root, rel)?;
+    let dir = resolve(root, folder)?;
+    if path.parent() == Some(dir.as_path()) {
+        return Ok(None);
+    }
+    if !dir.is_dir() {
+        return Err(refuse("move a note into", &dir, "it is not a folder"));
+    }
+    let stem = path
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .ok_or_else(|| refuse("move", &path, "it has no name"))?;
+    let target = free_name(&dir, &stem, extension_of(&path), None);
+    fs::rename(&path, &target).map_err(|error| Error::io("move", &path, error))?;
+    Ok(Some(rel_of(root, &target)))
+}
+
+/// Moves the note at `rel` to the Trash.
+pub fn delete_note(root: &Path, rel: &Path) -> Result<()> {
+    let path = resolve(root, rel)?;
+    if rel.as_os_str().is_empty() || !path.is_file() {
+        return Err(refuse("delete", &path, "it is not a note"));
+    }
+    trash::move_to_trash(&path)
+}
+
+// ----- Folders ---------------------------------------------------------------------------
+
+/// A folder name as typed, checked: trimmed, not empty, not hidden, one name and not a
+/// path.
+pub fn folder_name(name: &str) -> std::result::Result<&str, &'static str> {
+    let name = name.trim();
+    if name.is_empty() {
+        Err("a folder needs a name")
+    } else if name.starts_with('.') {
+        Err("a name that starts with a full stop would hide the folder")
+    } else if name.contains(['/', ':']) || name.chars().any(char::is_control) {
+        Err("a folder name cannot contain / or :")
+    } else {
+        Ok(name)
+    }
+}
+
+/// Creates a folder called "New Folder" in `parent` (a path inside the notes folder;
+/// empty for the top) and returns its path inside the notes folder. A clash adds ` 2`.
+pub fn create_folder(root: &Path, parent: &Path) -> Result<PathBuf> {
+    let dir = resolve(root, parent)?;
+    let mut number = 1u32;
+    loop {
+        let name = if number == 1 {
+            NEW_FOLDER.to_owned()
+        } else {
+            format!("{NEW_FOLDER} {number}")
+        };
+        let path = dir.join(name);
+        // `create_dir` fails if the name is taken.
+        match fs::create_dir(&path) {
+            Ok(()) => return Ok(rel_of(root, &path)),
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => number += 1,
+            Err(error) => return Err(Error::io("create", &path, error)),
+        }
+    }
+}
+
+/// Renames the folder at `rel` and returns its new path inside the notes folder, or
+/// `None` if that is its name already. Unlike a note, a folder is never given another
+/// name than the one asked for: a clash is an error the user can act on.
+pub fn rename_folder(root: &Path, rel: &Path, name: &str) -> Result<Option<PathBuf>> {
+    let path = resolve(root, rel)?;
+    if rel.as_os_str().is_empty() || !path.is_dir() {
+        return Err(refuse("rename", &path, "it is not a folder"));
+    }
+    let name = folder_name(name).map_err(|reason| refuse("rename", &path, reason))?;
+    if path.file_name().and_then(|current| current.to_str()) == Some(name) {
+        return Ok(None);
+    }
+    let target = path.parent().unwrap_or(root).join(name);
+    if fs::symlink_metadata(&target).is_ok() && !same_file(&target, &path) {
+        return Err(Error::io(
+            "rename",
+            &path,
+            io::Error::new(
+                ErrorKind::AlreadyExists,
+                format!("there is already something called {name} here"),
+            ),
+        ));
+    }
+    fs::rename(&path, &target).map_err(|error| Error::io("rename", &path, error))?;
+    Ok(Some(rel_of(root, &target)))
+}
+
+/// Moves the folder at `rel`, with everything in it, to the Trash.
+pub fn delete_folder(root: &Path, rel: &Path) -> Result<()> {
+    let path = resolve(root, rel)?;
+    if rel.as_os_str().is_empty() || !path.is_dir() {
+        return Err(refuse("delete", &path, "it is not a folder"));
+    }
+    trash::move_to_trash(&path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dates;
+
+    fn temporary() -> Result<tempfile::TempDir> {
+        tempfile::tempdir().map_err(|e| Error::io("create", Path::new("a temporary folder"), e))
+    }
+
+    fn write(root: &Path, rel: &str, text: &str) -> Result<()> {
+        let path = root.join(rel);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|e| Error::io("create", parent, e))?;
+        }
+        fs::write(&path, text).map_err(|e| Error::io("write", &path, e))
+    }
+
+    fn read(root: &Path, rel: &str) -> Option<String> {
+        fs::read_to_string(root.join(rel)).ok()
+    }
+
+    fn names(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| entry.ok())
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    fn when() -> Result<LocalTime> {
+        let date = dates::Date::new(2026, 12, 19).map_err(|e| Error::Format {
+            what: "a date",
+            path: PathBuf::new(),
+            detail: e.to_string(),
+        })?;
+        Ok(LocalTime {
+            date,
+            hour: 14,
+            minute: 32,
+        })
+    }
+
+    #[test]
+    fn paths_that_leave_the_notes_folder_or_are_hidden_are_refused() {
+        let root = Path::new("/notes");
+        assert_eq!(
+            resolve(root, Path::new("Work/Plan.md")).ok(),
+            Some(PathBuf::from("/notes/Work/Plan.md"))
+        );
+        assert_eq!(resolve(root, Path::new("")).ok(), Some(root.join("")));
+        for bad in [
+            "../other/Plan.md",
+            "Work/../../Plan.md",
+            "/etc/hosts",
+            ".git/config",
+            "Work/.hidden.md",
+            "./Plan.md",
+        ] {
+            assert!(resolve(root, Path::new(bad)).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_save_writes_the_file_and_leaves_no_temporary_file() -> Result<()> {
+        let dir = temporary()?;
+        write(dir.path(), "One.md", "# One\n")?;
+        let path = dir.path().join("One.md");
+        assert_eq!(
+            save_note(&path, "# One\n\nMore.\n", Some("# One\n"))?,
+            Saved::Written
+        );
+        assert_eq!(
+            read(dir.path(), "One.md").as_deref(),
+            Some("# One\n\nMore.\n")
+        );
+        assert_eq!(names(dir.path()), ["One.md"]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_save_leaves_a_file_alone_that_changed_on_disk() -> Result<()> {
+        let dir = temporary()?;
+        write(dir.path(), "One.md", "# One\n\nFrom the sync client.\n")?;
+        let path = dir.path().join("One.md");
+        let saved = save_note(&path, "# One\n\nFrom the app.\n", Some("# One\n"))?;
+        assert_eq!(
+            saved,
+            Saved::Changed {
+                on_disk: "# One\n\nFrom the sync client.\n".into()
+            }
+        );
+        assert_eq!(
+            read(dir.path(), "One.md").as_deref(),
+            Some("# One\n\nFrom the sync client.\n")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_save_writes_again_a_file_that_has_gone() -> Result<()> {
+        let dir = temporary()?;
+        let path = dir.path().join("Gone").join("One.md");
+        assert_eq!(
+            save_note(&path, "# One\n", Some("# One\n"))?,
+            Saved::Written
+        );
+        assert_eq!(read(dir.path(), "Gone/One.md").as_deref(), Some("# One\n"));
+        Ok(())
+    }
+
+    #[test]
+    fn front_matter_and_line_endings_come_back_byte_for_byte() -> Result<()> {
+        let dir = temporary()?;
+        let original = "\u{feff}---\r\ntitle: \"Kept: as it is\"\r\ntags: [a, b]\r\n---\r\n# Northwind\r\n\r\nRenewal is due.\r\n";
+        write(dir.path(), "Northwind.md", original)?;
+        let path = dir.path().join("Northwind.md");
+
+        // As the app does it: read, show without the marks, edit the body, put them back.
+        let on_disk = crate::library::read_note(&path)?;
+        let (text, format) = crate::text::decode(&on_disk);
+        assert!(!text.contains('\r'));
+        let edited = format!("{text}Ask about the add-on.\n");
+        let contents = crate::text::encode(&edited, format);
+        assert_eq!(save_note(&path, &contents, Some(&on_disk))?, Saved::Written);
+
+        let saved = fs::read(&path).map_err(|e| Error::io("read", &path, e))?;
+        let expected = format!("{original}Ask about the add-on.\r\n");
+        assert_eq!(saved, expected.as_bytes());
+        // Saving with no edit at all changes nothing.
+        let untouched = crate::text::encode(&text, format);
+        assert_eq!(untouched, original);
+        Ok(())
+    }
+
+    #[test]
+    fn a_conflict_copy_is_saved_beside_the_note() -> Result<()> {
+        let dir = temporary()?;
+        write(dir.path(), "Work/Plan.md", "# Plan\n\nTheirs.\n")?;
+        let rel = Path::new("Work/Plan.md");
+        let copy = save_conflict_copy(dir.path(), rel, "# Plan\n\nMine.\n", when()?)?;
+        assert_eq!(
+            copy,
+            PathBuf::from("Work/Plan (conflict 2026-12-19 14.32).md")
+        );
+        assert_eq!(
+            read(dir.path(), "Work/Plan.md").as_deref(),
+            Some("# Plan\n\nTheirs.\n")
+        );
+        assert_eq!(
+            fs::read_to_string(dir.path().join(&copy)).ok().as_deref(),
+            Some("# Plan\n\nMine.\n")
+        );
+        // A second conflict in the same minute keeps both copies.
+        let second = save_conflict_copy(dir.path(), rel, "# Plan\n\nMine again.\n", when()?)?;
+        assert_eq!(
+            second,
+            PathBuf::from("Work/Plan (conflict 2026-12-19 14.32) 2.md")
+        );
+        assert_eq!(names(&dir.path().join("Work")).len(), 3);
+        Ok(())
+    }
+
+    #[test]
+    fn a_new_note_is_untitled_and_never_replaces_another() -> Result<()> {
+        let dir = temporary()?;
+        assert_eq!(
+            create_note(dir.path(), Path::new(""))?,
+            PathBuf::from("Untitled.md")
+        );
+        assert_eq!(
+            create_note(dir.path(), Path::new(""))?,
+            PathBuf::from("Untitled 2.md")
+        );
+        // The folder is made if it is not there yet, as Inbox may not be.
+        assert_eq!(
+            create_note(dir.path(), Path::new("Inbox"))?,
+            PathBuf::from("Inbox/Untitled.md")
+        );
+        assert_eq!(
+            read(dir.path(), "Untitled.md").as_deref(),
+            Some(NEW_NOTE_TEXT)
+        );
+        assert!(create_note(dir.path(), Path::new("../outside")).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_note_is_renamed_to_its_title() -> Result<()> {
+        let dir = temporary()?;
+        write(
+            dir.path(),
+            "Inbox/Untitled.md",
+            "# Shopping: Friday/Saturday\n",
+        )?;
+        let rel = Path::new("Inbox/Untitled.md");
+        let renamed = rename_for_title(dir.path(), rel, "Shopping: Friday/Saturday")?;
+        assert_eq!(
+            renamed,
+            Some(PathBuf::from("Inbox/Shopping FridaySaturday.md"))
+        );
+        assert_eq!(
+            names(&dir.path().join("Inbox")),
+            ["Shopping FridaySaturday.md"]
+        );
+        // The text is the user's and is not touched by a rename.
+        assert_eq!(
+            read(dir.path(), "Inbox/Shopping FridaySaturday.md").as_deref(),
+            Some("# Shopping: Friday/Saturday\n")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_daily_note_keeps_its_date_for_a_name() {
+        assert!(!follows_title(Path::new("Daily/2026-12-19.md")));
+        assert!(follows_title(Path::new("Daily/Notes on the week.md")));
+        assert!(follows_title(Path::new("Work/2026-12-19.md")));
+        assert!(follows_title(Path::new("Plan.md")));
+    }
+
+    #[test]
+    fn a_rename_that_changes_nothing_does_nothing() -> Result<()> {
+        let dir = temporary()?;
+        write(dir.path(), "Plan.md", "# Plan\n")?;
+        write(dir.path(), "Untitled.md", "# \n")?;
+        assert_eq!(
+            rename_for_title(dir.path(), Path::new("Plan.md"), "Plan")?,
+            None
+        );
+        // A title that gives no file name leaves the name alone.
+        assert_eq!(
+            rename_for_title(dir.path(), Path::new("Untitled.md"), " / ")?,
+            None
+        );
+        assert_eq!(names(dir.path()), ["Plan.md", "Untitled.md"]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_clash_adds_a_number_and_is_stable() -> Result<()> {
+        let dir = temporary()?;
+        write(dir.path(), "Plan.md", "# Plan\n\nThe first.\n")?;
+        write(dir.path(), "Untitled.md", "# Plan\n\nThe second.\n")?;
+        write(dir.path(), "Untitled 2.md", "# Plan\n\nThe third.\n")?;
+        let second = rename_for_title(dir.path(), Path::new("Untitled.md"), "Plan")?;
+        assert_eq!(second, Some(PathBuf::from("Plan 2.md")));
+        let third = rename_for_title(dir.path(), Path::new("Untitled 2.md"), "Plan")?;
+        assert_eq!(third, Some(PathBuf::from("Plan 3.md")));
+        // Asked again, the numbered note keeps its name: it does not climb to "Plan 4".
+        assert_eq!(
+            rename_for_title(dir.path(), Path::new("Plan 2.md"), "Plan")?,
+            None
+        );
+        assert_eq!(
+            read(dir.path(), "Plan.md").as_deref(),
+            Some("# Plan\n\nThe first.\n")
+        );
+        assert_eq!(names(dir.path()), ["Plan 2.md", "Plan 3.md", "Plan.md"]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_change_of_capitals_alone_renames_the_note() -> Result<()> {
+        let dir = temporary()?;
+        write(dir.path(), "sam.md", "# Sam\n")?;
+        let renamed = rename_for_title(dir.path(), Path::new("sam.md"), "Sam")?;
+        assert_eq!(renamed, Some(PathBuf::from("Sam.md")));
+        assert_eq!(names(dir.path()), ["Sam.md"]);
+        Ok(())
+    }
+
+    #[test]
+    fn the_extension_is_kept() -> Result<()> {
+        let dir = temporary()?;
+        write(dir.path(), "old.markdown", "# New\n")?;
+        let renamed = rename_for_title(dir.path(), Path::new("old.markdown"), "New")?;
+        assert_eq!(renamed, Some(PathBuf::from("New.markdown")));
+        Ok(())
+    }
+
+    #[test]
+    fn a_note_moves_between_folders_without_replacing_another() -> Result<()> {
+        let dir = temporary()?;
+        write(dir.path(), "Inbox/Call.md", "# Call\n\nFrom the inbox.\n")?;
+        write(dir.path(), "Work/Call.md", "# Call\n\nAlready here.\n")?;
+        write(dir.path(), "Work/Projects/Kickoff.md", "# Kickoff\n")?;
+        let rel = Path::new("Inbox/Call.md");
+        assert_eq!(move_note(dir.path(), rel, Path::new("Inbox"))?, None);
+        let moved = move_note(dir.path(), rel, Path::new("Work"))?;
+        assert_eq!(moved, Some(PathBuf::from("Work/Call 2.md")));
+        assert_eq!(
+            read(dir.path(), "Work/Call.md").as_deref(),
+            Some("# Call\n\nAlready here.\n")
+        );
+        assert_eq!(
+            read(dir.path(), "Work/Call 2.md").as_deref(),
+            Some("# Call\n\nFrom the inbox.\n")
+        );
+        assert!(names(&dir.path().join("Inbox")).is_empty());
+        // To the top of the notes folder.
+        let top = move_note(
+            dir.path(),
+            Path::new("Work/Projects/Kickoff.md"),
+            Path::new(""),
+        )?;
+        assert_eq!(top, Some(PathBuf::from("Kickoff.md")));
+        // Not into a folder that is not there, and not out of the notes folder.
+        assert!(move_note(dir.path(), Path::new("Kickoff.md"), Path::new("Nowhere")).is_err());
+        assert!(move_note(dir.path(), Path::new("Kickoff.md"), Path::new("..")).is_err());
+        assert!(read(dir.path(), "Kickoff.md").is_some());
+        Ok(())
+    }
+
+    #[test]
+    fn folders_are_created_and_renamed() -> Result<()> {
+        let dir = temporary()?;
+        assert_eq!(
+            create_folder(dir.path(), Path::new(""))?,
+            PathBuf::from("New Folder")
+        );
+        assert_eq!(
+            create_folder(dir.path(), Path::new(""))?,
+            PathBuf::from("New Folder 2")
+        );
+        assert_eq!(
+            create_folder(dir.path(), Path::new("New Folder"))?,
+            PathBuf::from("New Folder/New Folder")
+        );
+        write(dir.path(), "New Folder/Note.md", "# Note\n")?;
+
+        let renamed = rename_folder(dir.path(), Path::new("New Folder"), "  Work  ")?;
+        assert_eq!(renamed, Some(PathBuf::from("Work")));
+        // What was in it came with it.
+        assert_eq!(
+            read(dir.path(), "Work/Note.md").as_deref(),
+            Some("# Note\n")
+        );
+        assert_eq!(rename_folder(dir.path(), Path::new("Work"), "Work")?, None);
+        assert_eq!(
+            rename_folder(dir.path(), Path::new("Work"), "work")?,
+            Some(PathBuf::from("work"))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_folder_rename_that_cannot_be_done_says_why() -> Result<()> {
+        let dir = temporary()?;
+        write(dir.path(), "Work/Note.md", "# Note\n")?;
+        write(dir.path(), "Personal/Other.md", "# Other\n")?;
+        let message = |name: &str| {
+            rename_folder(dir.path(), Path::new("Work"), name)
+                .err()
+                .map(|error| error.to_string())
+                .unwrap_or_default()
+        };
+        assert!(message("Personal").contains("already something called Personal"));
+        assert!(message("").contains("needs a name"));
+        assert!(message("a/b").contains("cannot contain"));
+        assert!(message(".hidden").contains("full stop"));
+        // Nothing moved.
+        assert_eq!(names(dir.path()), ["Personal", "Work"]);
+        // The notes folder itself is not a folder in it.
+        assert!(rename_folder(dir.path(), Path::new(""), "Other").is_err());
+        assert!(rename_folder(dir.path(), Path::new("Work/Note.md"), "Other").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn deleting_refuses_what_is_not_there_or_not_inside() -> Result<()> {
+        let dir = temporary()?;
+        write(dir.path(), "Work/Note.md", "# Note\n")?;
+        assert!(delete_note(dir.path(), Path::new("Work/Missing.md")).is_err());
+        assert!(delete_note(dir.path(), Path::new("Work")).is_err());
+        assert!(delete_note(dir.path(), Path::new("../Note.md")).is_err());
+        assert!(delete_folder(dir.path(), Path::new("")).is_err());
+        assert!(delete_folder(dir.path(), Path::new("Work/Note.md")).is_err());
+        assert!(delete_folder(dir.path(), Path::new("..")).is_err());
+        assert_eq!(
+            read(dir.path(), "Work/Note.md").as_deref(),
+            Some("# Note\n")
+        );
+        Ok(())
+    }
+
+    /// Run by hand with `cargo test -p russmd-core -- --ignored trash`: it puts one small
+    /// file and one small folder in the real Trash.
+    #[test]
+    #[ignore = "moves a file and a folder to the real Trash"]
+    fn deleting_moves_to_the_trash() -> Result<()> {
+        let dir = temporary()?;
+        write(dir.path(), "Russ.MD trash test.md", "# Trash test\n")?;
+        write(
+            dir.path(),
+            "Russ.MD trash test folder/Inside.md",
+            "# Inside\n",
+        )?;
+        delete_note(dir.path(), Path::new("Russ.MD trash test.md"))?;
+        delete_folder(dir.path(), Path::new("Russ.MD trash test folder"))?;
+        assert!(names(dir.path()).is_empty());
+        Ok(())
+    }
+}

@@ -6157,6 +6157,7 @@ version = "0.0.0"
 dependencies = [
  "jiff 1.1.1",
  "notify",
+ "objc2-foundation 0.3.2",
  "serde",
  "serde_json",
  "tempfile",

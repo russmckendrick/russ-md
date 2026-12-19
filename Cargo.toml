@@ -29,6 +29,8 @@ serde_json = "=1.0.157"
 tempfile = "=3.27.0"
 # For what GPUI does not report about macOS: whether Reduce Transparency is on.
 objc2-app-kit = "=0.3.2"
+# For the Trash (NSFileManager). Already locked by objc2-app-kit.
+objc2-foundation = "=0.3.2"
 
 [workspace.lints.rust]
 unsafe_code = "warn"
