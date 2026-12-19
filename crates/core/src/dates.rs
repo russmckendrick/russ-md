@@ -66,6 +66,12 @@ impl Clock {
         self.zoned().date()
     }
 
+    /// The moment it is now as seconds since the start of 1970, as the activity list
+    /// keeps a time.
+    pub fn seconds(self) -> i64 {
+        self.zoned().timestamp().as_second()
+    }
+
     /// The moment it is now to the second, as a pasted image is named for it:
     /// `2026-12-19-143212`.
     pub fn stamp(self) -> String {
