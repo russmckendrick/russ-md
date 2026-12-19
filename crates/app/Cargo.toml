@@ -35,6 +35,7 @@ lsp-types.workspace = true
 async-channel.workspace = true
 objc2-app-kit.workspace = true
 objc2-foundation.workspace = true
+objc2-web-kit.workspace = true
 block2.workspace = true
 objc2.workspace = true
 kurbo.workspace = true

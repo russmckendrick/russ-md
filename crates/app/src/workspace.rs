@@ -9,11 +9,15 @@
 //! days and arrows, and a capture arriving for today's note. Milestone 5 added finding:
 //! `palette` (`⌘K`), `search` (the text of every note, in the list), `finding` (the find
 //! bar and going to a place in a note) and `linking` (wiki links, and the index of the
-//! notes' text that all of these read).
+//! notes' text that all of these read). Milestone 6 added `images` (pasting, dropping
+//! and fetching an image into `assets/`) and `exporting` (a web page or a PDF of the
+//! open note).
 
 mod daily;
 mod editing;
+mod exporting;
 mod finding;
+mod images;
 mod linking;
 mod organise;
 mod palette;
@@ -28,10 +32,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::{
-    Action, AnyElement, AnyWindowHandle, App, AppContext, Context, Entity, FocusHandle, Focusable,
-    FontWeight, Global, Hsla, InteractiveElement, IntoElement, KeyContext, ListAlignment,
-    ListState, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Render, Role,
-    SharedString, StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window,
+    Action, AnyElement, AnyWindowHandle, App, AppContext, Context, Entity, ExternalPaths,
+    FocusHandle, Focusable, FontWeight, Global, Hsla, InteractiveElement, IntoElement, KeyContext,
+    ListAlignment, ListState, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Render,
+    Role, SharedString, StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window,
     base::text::{MarkdownExtensions, RenderedText, TextViewState},
     component::input::{
         Editor, EditorState, Escape, Input, InputState, RangeDecorationCollection, Replace, Search,
@@ -51,7 +55,7 @@ use crate::actions::{
     ShowAllNotes, ShowFolder, ShowInbox, ShowToday, ToggleFolder,
 };
 use crate::assets::Icon;
-use crate::callout::Callout;
+use crate::callout::{Callout, Offer};
 use crate::document::Document;
 use crate::menus;
 use crate::reader::{self, Diagrams};
@@ -269,6 +273,12 @@ pub struct Workspace {
     search: Option<search::NoteSearch>,
     /// The find bar, while it is on the sheet.
     find: Option<finding::Find>,
+    /// The bar that asks for an image's address, while it is on the sheet.
+    image_bar: Option<images::ImageBar>,
+    /// Where the last export of this run was saved, which is where the next is offered.
+    export_folder: Option<PathBuf>,
+    /// A PDF is being printed. One is made at a time.
+    printing: bool,
     /// The places marked in the edit view: what the find bar found, or where a search
     /// result led.
     marks: RangeDecorationCollection,
@@ -405,6 +415,9 @@ impl Workspace {
             palette_showing: 0,
             search: None,
             find: None,
+            image_bar: None,
+            export_folder: None,
+            printing: false,
             marks,
             jump: None,
             landed: None,
@@ -659,6 +672,7 @@ impl Workspace {
     fn leave_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.relink_unread(cx);
         self.put_away_find(false, window, cx);
+        self.put_away_image_bar(window, cx);
         self.landed = None;
         self.put_away_quietly(window, cx);
     }
@@ -684,9 +698,8 @@ impl Workspace {
 
     fn open_note(&mut self, action: &OpenNote, window: &mut Window, cx: &mut Context<Self>) {
         // Opening the kept version is the answer to the callout that offered it.
-        self.callouts.retain(|callout| {
-            callout.offer.as_ref().map(|offer| &offer.note) != Some(&action.note)
-        });
+        self.callouts
+            .retain(|callout| callout.offer.as_ref().and_then(Offer::note) != Some(&action.note));
         self.show_note(action.note.clone(), window, cx);
     }
 
@@ -1165,6 +1178,15 @@ impl Workspace {
                                     menus::for_editor(menu, entries, cx)
                                 }
                             })
+                            // An image on the clipboard, or image files copied in
+                            // Finder, go into `assets/`. Anything else is pasted as text.
+                            .on_paste({
+                                let weak = weak.clone();
+                                move |item, window, cx| {
+                                    weak.update(cx, |this, cx| this.pasted(item, window, cx))
+                                        .unwrap_or(false)
+                                }
+                            })
                             .appearance(false)
                             .bordered(false)
                             .font_family(SANS)
@@ -1211,6 +1233,16 @@ impl Workspace {
             .rounded(px(12.))
             .bg(palette.bg)
             .shadow(palette.sheet_shadow())
+            // Image files dragged in from Finder (the plan, section 3.7). While they are
+            // over the sheet it has the ring a folder has under a dragged note.
+            .drag_over::<ExternalPaths>({
+                let mut ringed = palette.sheet_shadow();
+                ringed.extend(palette.drop_ring_shadow());
+                move |style, _, _, _| style.shadow(ringed.clone())
+            })
+            .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
+                this.dropped(paths, window, cx);
+            }))
             .text_color(palette.fg)
             .child(self.render_week_strip(palette))
             .children(self.render_callouts(palette))
@@ -1223,7 +1255,8 @@ impl Workspace {
                     .flex()
                     .flex_col()
                     .child(page)
-                    .children(self.render_find(palette, cx)),
+                    .children(self.render_find(palette, cx))
+                    .children(self.render_image_bar(palette)),
             )
     }
 }
@@ -1243,7 +1276,9 @@ impl Render for Workspace {
         #[cfg(feature = "driver")]
         let root = root
             .on_action(menus::pick)
-            .on_action(cx.listener(Self::show_sample_callouts));
+            .on_action(cx.listener(Self::show_sample_callouts))
+            .on_action(cx.listener(Self::paste_driver_image))
+            .on_action(cx.listener(Self::drop_driver_files));
         root.on_action(cx.listener(Self::show_today))
             .on_action(cx.listener(Self::show_all))
             .on_action(cx.listener(Self::show_inbox))
@@ -1286,6 +1321,10 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::close_find))
             .on_action(cx.listener(Self::follow_link))
             .on_action(cx.listener(Self::open_wiki_link))
+            .on_action(cx.listener(Self::add_image_from_url))
+            .on_action(cx.listener(Self::close_image_bar))
+            .on_action(cx.listener(Self::export_html))
+            .on_action(cx.listener(Self::export_pdf))
             // In a text field ⌘F and ⇧⌘F are GPUI Kit's keys for a search panel of its
             // own. No field here has one, so the field passes them up, and they mean
             // what they mean anywhere else in the window.

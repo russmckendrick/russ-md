@@ -327,7 +327,7 @@ pub fn apply(theme: &ThemeTokens, glass: f32, reduce_transparency: bool, cx: &mu
 ///
 /// GPUI Kit's highlight theme cannot be built field by field from outside the Kit, so it
 /// is read from the same JSON a theme file would hold.
-fn syntax_colours(theme: &ThemeTokens) -> Option<Arc<HighlightTheme>> {
+pub fn syntax_colours(theme: &ThemeTokens) -> Option<Arc<HighlightTheme>> {
     let colour = |colour: colour::Rgb| serde_json::json!({ "color": colour.to_string() });
     let appearance = match theme.appearance {
         Appearance::Light => "light",

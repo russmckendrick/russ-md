@@ -8,7 +8,7 @@
 //! GPUI Kit's `Alert` is the same idea and is not used: it has no place for a button, and
 //! it brings the Kit's own icons and status colours where the design has its own.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use gpui_kit::{
     Action, FontWeight, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
@@ -17,7 +17,7 @@ use gpui_kit::{
 use russmd_core::settings::Hotkey;
 use russmd_core::theme::Status;
 
-use crate::actions::{DismissCallout, OpenNote};
+use crate::actions::{DismissCallout, OpenNote, RevealInFinder};
 use crate::assets::Icon;
 use crate::theme::Palette;
 
@@ -40,11 +40,56 @@ pub struct Callout {
     pub hotkey: Option<Hotkey>,
 }
 
-/// A note the callout offers to open.
-pub struct Offer {
-    pub label: &'static str,
-    /// Inside the notes folder.
-    pub note: PathBuf,
+/// The one thing a callout offers to do about what it says.
+pub enum Offer {
+    /// Open a note, which is inside the notes folder.
+    Open { label: &'static str, note: PathBuf },
+    /// Show a file in Finder: an export, which is wherever the user saved it.
+    Reveal(PathBuf),
+}
+
+impl Offer {
+    /// A button that opens a note.
+    pub fn open(label: &'static str, note: PathBuf) -> Self {
+        Offer::Open { label, note }
+    }
+
+    /// A button that shows a file in Finder.
+    pub fn reveal(path: PathBuf) -> Self {
+        Offer::Reveal(path)
+    }
+
+    pub fn label(&self) -> &'static str {
+        match self {
+            Offer::Open { label, .. } => label,
+            Offer::Reveal(_) => "Show in Finder",
+        }
+    }
+
+    /// The named action the button sends.
+    pub fn action(&self) -> Box<dyn Action> {
+        match self {
+            Offer::Open { note, .. } => Box::new(OpenNote { note: note.clone() }),
+            Offer::Reveal(path) => Box::new(RevealInFinder { path: path.clone() }),
+        }
+    }
+
+    /// The note it offers to open, if that is what it offers.
+    pub fn note(&self) -> Option<&PathBuf> {
+        match self {
+            Offer::Open { note, .. } => Some(note),
+            Offer::Reveal(_) => None,
+        }
+    }
+
+    /// The note it offers has been renamed or moved.
+    pub fn note_moved(&mut self, from: &Path, to: &Path) {
+        if let Offer::Open { note, .. } = self
+            && note == from
+        {
+            *note = to.to_path_buf();
+        }
+    }
 }
 
 fn glyph(status: Status) -> Icon {
@@ -94,14 +139,13 @@ impl Callout {
                     .child(self.text.clone())
             }))
             .children(self.offer.as_ref().map(|offer| {
-                let action = OpenNote {
-                    note: offer.note.clone(),
-                };
+                let action = offer.action();
+                let label = offer.label();
                 div().mt(px(9.)).mb(px(1.)).flex().child(
                     div()
                         .id(("callout-offer", id))
                         .role(Role::Button)
-                        .aria_label(offer.label)
+                        .aria_label(label)
                         .h(px(26.))
                         .px(px(11.))
                         .flex()
@@ -113,7 +157,7 @@ impl Callout {
                         .text_color(palette.fg)
                         .hover(move |style| style.bg(selection))
                         .active(move |style| style.bg(pressed))
-                        .child(offer.label)
+                        .child(label)
                         .on_click(move |_, window, cx| {
                             window.dispatch_action(action.boxed_clone(), cx);
                         }),

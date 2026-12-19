@@ -260,6 +260,8 @@ impl Workspace {
             });
             return;
         }
+        // The two bars have the same place on the sheet.
+        self.put_away_image_bar(window, cx);
         // As on the Mac: a word or two selected in the note is what is looked for.
         let selected = {
             let editor = self.editor.read(cx);

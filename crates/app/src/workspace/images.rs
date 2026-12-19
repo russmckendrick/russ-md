@@ -1,0 +1,506 @@
+//! Images in a note (the plan, section 3.7 and decision 26).
+//!
+//! An image reaches a note in three ways: pasted, dropped on the note, or fetched once
+//! from an address the user gives. Each ends the same way: the image is a file in
+//! `assets/` at the top of the notes folder, and an ordinary markdown link to that file
+//! is written into the note where the caret is. `core::images` and `core::fetch` do the
+//! saving and the fetching, off the main thread; this file is what the window does
+//! around them.
+//!
+//! The read view never fetches anything (decision 26), so the address bar here is the
+//! only place the app goes to the network for an image, and only because it was asked.
+
+use std::path::{Path, PathBuf};
+
+use gpui_kit::{
+    AppContext, ClipboardEntry, ClipboardItem, Context, Entity, ExternalPaths, Focusable,
+    InteractiveElement, IntoElement, ParentElement, Role, StatefulInteractiveElement, Styled,
+    Subscription, Window,
+    component::input::{Escape, Input, InputEvent, InputState},
+    div, px,
+};
+use russmd_core::theme::Status;
+use russmd_core::{fetch, images};
+
+use super::{Mode, SheetState, Workspace, icon};
+use crate::actions::{AddImageFromUrl, CloseImageBar};
+use crate::assets::Icon;
+use crate::session::Session;
+use crate::theme::Palette;
+
+/// The key context of the bar that asks for an image's address.
+const IMAGE_BAR_CONTEXT: &str = "ImageBar";
+
+/// The bar that asks for an image's address, while it is on the sheet.
+pub(super) struct ImageBar {
+    input: Entity<InputState>,
+    /// The image is being fetched; `↩` does nothing until it has arrived or failed.
+    fetching: bool,
+    _subscription: Subscription,
+}
+
+/// An image on its way into `assets/`.
+enum Source {
+    /// Bytes from the clipboard, and the name they are to have.
+    Pasted { name: String, bytes: Vec<u8> },
+    /// A file dropped on the note, or copied in Finder and pasted.
+    File(PathBuf),
+}
+
+/// An image that is in the notes folder, and the words shown where it cannot be seen.
+struct Linked {
+    rel: PathBuf,
+    alt: String,
+}
+
+/// The file's name, for telling the user about it.
+fn name_of(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.display().to_string())
+}
+
+/// Whether a file is an image by its name. What it holds is checked when it is read.
+fn looks_like_an_image(path: &Path) -> bool {
+    images::Kind::of_name(&name_of(path)).is_some()
+}
+
+impl Workspace {
+    /// Whether an image can be put into what is on the sheet: a note, in the edit view.
+    fn takes_images(&self) -> bool {
+        self.doc.is_some() && self.mode == Mode::Edit && matches!(self.sheet, SheetState::Note)
+    }
+
+    /// Says why an image was not added, when the note is being read and not edited.
+    fn say_images_need_the_edit_view(&mut self, cx: &mut Context<Self>) {
+        if self.doc.is_some() && matches!(self.sheet, SheetState::Note) {
+            self.call_out(
+                Status::Info,
+                "Images are added in the edit view",
+                "Press ⌘E to edit the note, then add the image where the caret is.",
+                None,
+                cx,
+            );
+        }
+    }
+
+    // ----- Pasting ---------------------------------------------------------------------
+
+    /// Something was pasted into the note. Takes it if it is an image, or files of
+    /// which at least one is an image, and says whether it did; anything else is the
+    /// editor's to paste as text.
+    ///
+    /// macOS gives the app text before an image when the clipboard holds both, so text
+    /// copied from a page that also offers a picture of itself is still pasted as text.
+    pub(super) fn pasted(
+        &mut self,
+        item: &ClipboardItem,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if !self.takes_images() {
+            return false;
+        }
+        let mut sources = Vec::new();
+        let mut others = Vec::new();
+        for entry in item.entries() {
+            match entry {
+                ClipboardEntry::Image(image) => {
+                    // The name is the moment of pasting. The kind is read from the
+                    // bytes again when they are saved, and decides the extension.
+                    let kind = images::Kind::sniff(&image.bytes).unwrap_or(images::Kind::Png);
+                    let stamp = Session::global(cx).clock.stamp();
+                    sources.push(Source::Pasted {
+                        name: images::pasted_name(&stamp, kind),
+                        bytes: image.bytes.clone(),
+                    });
+                }
+                ClipboardEntry::ExternalPaths(paths) => {
+                    for path in paths.paths() {
+                        if looks_like_an_image(path) {
+                            sources.push(Source::File(path.clone()));
+                        } else {
+                            others.push(name_of(path));
+                        }
+                    }
+                }
+                ClipboardEntry::String(_) => {}
+            }
+        }
+        if sources.is_empty() {
+            return false;
+        }
+        self.add_images(sources, others, true, window, cx);
+        true
+    }
+
+    // ----- Dropping --------------------------------------------------------------------
+
+    /// Files were dropped on the note.
+    pub(super) fn dropped(
+        &mut self,
+        paths: &ExternalPaths,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.dropped_paths(paths.paths(), window, cx);
+    }
+
+    fn dropped_paths(&mut self, paths: &[PathBuf], window: &mut Window, cx: &mut Context<Self>) {
+        if !self.takes_images() {
+            self.say_images_need_the_edit_view(cx);
+            return;
+        }
+        let (pictures, others): (Vec<_>, Vec<_>) =
+            paths.iter().partition(|path| looks_like_an_image(path));
+        let sources = pictures.into_iter().cloned().map(Source::File).collect();
+        let others = others.into_iter().map(|path| name_of(path)).collect();
+        self.add_images(sources, others, false, window, cx);
+    }
+
+    // ----- Saving and linking ----------------------------------------------------------
+
+    /// Saves each image into `assets/`, off the main thread, and then writes its link
+    /// into the note. `others` are the names of files that came with them and are not
+    /// images. A paste replaces what is selected, as any paste does; a drop does not.
+    fn add_images(
+        &mut self,
+        sources: Vec<Source>,
+        others: Vec<String>,
+        replace_selection: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(doc) = self.doc.as_ref() else {
+            return;
+        };
+        let note = doc.rel.clone();
+        let root = self.root.clone();
+        self.run(
+            window,
+            cx,
+            false,
+            move || {
+                Ok(sources
+                    .into_iter()
+                    .map(|source| match source {
+                        Source::Pasted { name, bytes } => {
+                            images::save(&root, &name, &bytes).map(|added| Linked {
+                                rel: added.rel,
+                                alt: String::new(),
+                            })
+                        }
+                        Source::File(path) => images::add_file(&root, &path).map(|added| Linked {
+                            alt: images::alt_for(&added.rel),
+                            rel: added.rel,
+                        }),
+                    })
+                    .collect::<Vec<_>>())
+            },
+            move |this, made, window, cx| {
+                let mut linked = Vec::new();
+                for one in made {
+                    match one {
+                        Ok(one) => linked.push(one),
+                        Err(error) => this.report(&error, cx),
+                    }
+                }
+                this.link_images(&note, &linked, replace_selection, window, cx);
+                if !others.is_empty() {
+                    let (title, text) = match others.as_slice() {
+                        [one] => (
+                            format!("“{one}” is not an image"),
+                            "Only images can be added to a note this way.".to_owned(),
+                        ),
+                        several => (
+                            format!("{} files are not images", several.len()),
+                            format!(
+                                "Only images can be added to a note this way. Left out: {}.",
+                                several.join(", ")
+                            ),
+                        ),
+                    };
+                    this.call_out(Status::Info, title, text, None, cx);
+                }
+            },
+        );
+    }
+
+    /// Writes the links to images that are now in the notes folder into `note`, at the
+    /// caret. If another note is on the sheet by now, the images stay where they were
+    /// saved and the user is told where that is.
+    fn link_images(
+        &mut self,
+        note: &Path,
+        linked: &[Linked],
+        replace_selection: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if linked.is_empty() {
+            return;
+        }
+        let still_open = matches!(self.sheet, SheetState::Note)
+            && self.doc.as_ref().is_some_and(|doc| doc.rel == note);
+        if !still_open {
+            let places = linked
+                .iter()
+                .map(|one| one.rel.display().to_string())
+                .collect::<Vec<_>>()
+                .join(", ");
+            self.call_out(
+                Status::Info,
+                "The image was saved, but not added to a note",
+                format!(
+                    "The note it was for is no longer open. It is in the notes folder at {places}."
+                ),
+                None,
+                cx,
+            );
+            return;
+        }
+        let text = linked
+            .iter()
+            .map(|one| images::markdown(note, &one.rel, &one.alt))
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        self.editor.update(cx, |editor, cx| {
+            if !replace_selection {
+                let end = editor.selected_range().end;
+                editor.set_selected_range(end..end, cx);
+            }
+            editor.replace(text.as_str(), window, cx);
+        });
+        self.text_changed(window, cx);
+    }
+
+    // ----- By address ------------------------------------------------------------------
+
+    /// Opens the bar that asks for an image's address, or goes back to it.
+    pub(super) fn add_image_from_url(
+        &mut self,
+        _: &AddImageFromUrl,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.takes_images() {
+            self.say_images_need_the_edit_view(cx);
+            return;
+        }
+        if let Some(bar) = &self.image_bar {
+            bar.input.update(cx, |input, cx| {
+                input.select_all(window, cx);
+                input.focus(window, cx);
+            });
+            return;
+        }
+        // The two bars have the same place on the sheet.
+        self.put_away_find(false, window, cx);
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Address of an image"));
+        input.update(cx, |input, cx| input.focus(window, cx));
+        let subscription =
+            cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::PressEnter { .. }) {
+                    this.fetch_image(window, cx);
+                }
+            });
+        self.image_bar = Some(ImageBar {
+            input,
+            fetching: false,
+            _subscription: subscription,
+        });
+        cx.notify();
+    }
+
+    pub(super) fn close_image_bar(
+        &mut self,
+        _: &CloseImageBar,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.put_away_image_bar(window, cx);
+    }
+
+    /// Takes the bar off the sheet. The keyboard goes back to the note if the bar had it.
+    pub(super) fn put_away_image_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(bar) = self.image_bar.take() else {
+            return;
+        };
+        if bar.input.focus_handle(cx).is_focused(window) {
+            if self.takes_images() {
+                self.editor
+                    .update(cx, |editor, cx| editor.focus(window, cx));
+            } else {
+                self.focus.focus(window, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    /// Fetches the image at the address in the bar, once, into `assets/`, and links to
+    /// it from the note. A fetch that fails leaves the note as it was and says why; the
+    /// bar stays, with the address in it to be put right.
+    fn fetch_image(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(bar) = self.image_bar.as_ref() else {
+            return;
+        };
+        if bar.fetching {
+            return;
+        }
+        let typed = bar.input.read(cx).value();
+        if typed.trim().is_empty() {
+            return;
+        }
+        let address = match fetch::address(&typed) {
+            Ok(address) => address,
+            Err(error) => {
+                self.report(&error, cx);
+                return;
+            }
+        };
+        let Some(doc) = self.doc.as_ref() else {
+            return;
+        };
+        let note = doc.rel.clone();
+        let root = self.root.clone();
+        if let Some(bar) = self.image_bar.as_mut() {
+            bar.fetching = true;
+        }
+        cx.notify();
+        let job = cx.background_spawn(async move { fetch::add_image(&root, &address) });
+        cx.spawn_in(window, async move |this, cx| {
+            let made = job.await;
+            let _ = this.update_in(cx, |this, window, cx| match made {
+                Ok(added) => {
+                    this.put_away_image_bar(window, cx);
+                    let linked = [Linked {
+                        alt: images::alt_for(&added.rel),
+                        rel: added.rel,
+                    }];
+                    this.link_images(&note, &linked, false, window, cx);
+                }
+                Err(error) => {
+                    if let Some(bar) = this.image_bar.as_mut() {
+                        bar.fetching = false;
+                    }
+                    this.report(&error, cx);
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// The bar, at the top right of the sheet where the find bar goes.
+    pub(super) fn render_image_bar(&self, palette: &Palette) -> Option<impl IntoElement + use<>> {
+        let bar = self.image_bar.as_ref()?;
+        let hover = palette.hover;
+        let hint = if bar.fetching {
+            "Fetching…"
+        } else {
+            "↩ to add"
+        };
+        Some(
+            div()
+                .id("image-bar")
+                .key_context(IMAGE_BAR_CONTEXT)
+                .on_action(|_: &Escape, window, cx| {
+                    window.dispatch_action(Box::new(CloseImageBar), cx);
+                })
+                .absolute()
+                .top(px(10.))
+                .right(px(16.))
+                .occlude()
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .h(px(36.))
+                .pl(px(10.))
+                .pr(px(6.))
+                .rounded(px(10.))
+                .bg(palette.bg)
+                .shadow(palette.sheet_shadow())
+                .child(icon(Icon::Image, 14., palette.muted))
+                .child(
+                    div().w(px(300.)).ml(px(4.)).child(
+                        Input::new(&bar.input)
+                            .appearance(false)
+                            .bordered(false)
+                            .px_0()
+                            .py_0()
+                            .h_5()
+                            .text_size(px(13.)),
+                    ),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .min_w(px(62.))
+                        .px(px(4.))
+                        .text_size(px(11.5))
+                        .text_color(palette.muted)
+                        .child(hint),
+                )
+                .child(
+                    div()
+                        .id("image-bar-close")
+                        .role(Role::Button)
+                        .aria_label("Close")
+                        .size(px(24.))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(6.))
+                        .hover(move |style| style.bg(hover))
+                        .child(icon(Icon::Close, 11., palette.secondary))
+                        .on_click(|_, window, cx| {
+                            window.dispatch_action(Box::new(CloseImageBar), cx);
+                        }),
+                ),
+        )
+    }
+
+    // ----- For the driver --------------------------------------------------------------
+
+    /// Stands in for pasting an image: the bytes of the file named by
+    /// `RUSSMD_DRIVER_PASTE` are handed to [`Self::pasted`] as the clipboard would hand
+    /// them. The driver has no clipboard, and a test run leaves the user's alone.
+    #[cfg(feature = "driver")]
+    pub(super) fn paste_driver_image(
+        &mut self,
+        _: &crate::actions::PasteDriverImage,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(path) = std::env::var_os("RUSSMD_DRIVER_PASTE") else {
+            eprintln!("russmd: paste: RUSSMD_DRIVER_PASTE is not set");
+            return;
+        };
+        match std::fs::read(&path) {
+            Ok(bytes) => {
+                let image = gpui_kit::Image::from_bytes(gpui_kit::ImageFormat::Png, bytes);
+                let taken = self.pasted(&ClipboardItem::new_image(&image), window, cx);
+                eprintln!("russmd: paste: taken as an image: {taken}");
+            }
+            Err(error) => eprintln!("russmd: paste: {}: {error}", PathBuf::from(path).display()),
+        }
+    }
+
+    /// Stands in for dropping files from Finder: the files named by `RUSSMD_DRIVER_DROP`,
+    /// separated as a `PATH` is.
+    #[cfg(feature = "driver")]
+    pub(super) fn drop_driver_files(
+        &mut self,
+        _: &crate::actions::DropDriverFiles,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(named) = std::env::var_os("RUSSMD_DRIVER_DROP") else {
+            eprintln!("russmd: drop: RUSSMD_DRIVER_DROP is not set");
+            return;
+        };
+        let paths: Vec<PathBuf> = std::env::split_paths(&named).collect();
+        self.dropped_paths(&paths, window, cx);
+    }
+}

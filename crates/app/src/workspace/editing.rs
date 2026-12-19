@@ -109,7 +109,40 @@ fn failure(error: &Error) -> (SharedString, SharedString) {
                 format!("{source}. It is at {}.", path.display()).into(),
             )
         }
+        // An image that could not be fetched (the plan, section 3.7): the note is as it
+        // was.
+        Error::Fetch { address, detail } => (
+            "Could not fetch the image".into(),
+            format!(
+                "{}. Nothing was added to the note. The address was {address}",
+                capitalised(detail)
+            )
+            .into(),
+        ),
+        Error::Format {
+            what: "the image",
+            path,
+            detail,
+        } => {
+            let name = path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_else(|| path.display().to_string());
+            (
+                format!("“{name}” was not added").into(),
+                format!("{}.", capitalised(detail)).into(),
+            )
+        }
         other => ("Something went wrong".into(), sentence(other)),
+    }
+}
+
+/// The text with a capital first letter.
+fn capitalised(text: &str) -> String {
+    let mut characters = text.chars();
+    match characters.next() {
+        Some(first) => format!("{}{}", first.to_uppercase(), characters.as_str()),
+        None => String::new(),
     }
 }
 
@@ -536,9 +569,7 @@ impl Workspace {
             .iter_mut()
             .filter_map(|callout| callout.offer.as_mut())
         {
-            if offer.note == from {
-                offer.note = rel.clone();
-            }
+            offer.note_moved(&from, &rel);
         }
         self.linked.set_note(Some(rel.clone()));
         self.open = Some(rel);
@@ -672,10 +703,7 @@ impl Workspace {
                     Status::Warning,
                     "This note was changed outside Russ.MD while you were editing it",
                     format!("It now shows that version. Yours is kept beside it as “{name}”."),
-                    Some(Offer {
-                        label: "Show My Version",
-                        note: copy,
-                    }),
+                    Some(Offer::open("Show My Version", copy)),
                     cx,
                 );
                 this.replace_text(text, window, cx);
@@ -773,10 +801,7 @@ impl Workspace {
                         format!(
                             "That version is in the note. Yours is kept beside it as “{kept}”."
                         ),
-                        Some(Offer {
-                            label: "Show My Version",
-                            note: copy,
-                        }),
+                        Some(Offer::open("Show My Version", copy)),
                         cx,
                     );
                 }
@@ -878,9 +903,8 @@ impl Workspace {
                 status,
                 title: title.into(),
                 text: text.into(),
-                offer: offers.then(|| Offer {
-                    label: "Show My Version",
-                    note: PathBuf::from("Inbox/Call with Sam.md"),
+                offer: offers.then(|| {
+                    Offer::open("Show My Version", PathBuf::from("Inbox/Call with Sam.md"))
                 }),
                 until_saved: false,
                 hotkey: None,

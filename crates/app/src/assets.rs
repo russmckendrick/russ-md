@@ -32,6 +32,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "warning",
     "error",
     "close",
+    "image",
 ];
 
 /// An icon's asset path.
@@ -51,6 +52,7 @@ pub enum Icon {
     Warning,
     Error,
     Close,
+    Image,
 }
 
 impl Icon {
@@ -70,6 +72,7 @@ impl Icon {
             Icon::Warning => "icons/warning.svg",
             Icon::Error => "icons/error.svg",
             Icon::Close => "icons/close.svg",
+            Icon::Image => "icons/image.svg",
         }
     }
 }
@@ -118,6 +121,7 @@ mod tests {
             Icon::Warning,
             Icon::Error,
             Icon::Close,
+            Icon::Image,
         ] {
             let loaded = Assets.load(icon.path()).ok().flatten();
             assert!(

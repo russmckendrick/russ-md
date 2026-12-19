@@ -14,12 +14,14 @@ mod actions;
 mod assets;
 mod callout;
 mod capture;
+mod code_tokens;
 mod document;
 mod first_run;
 mod folder_choice;
 mod hotkeys;
 mod main_window;
 mod menus;
+mod pdf;
 mod reader;
 mod session;
 mod settings_window;
@@ -41,9 +43,9 @@ use russmd_core::dates::Clock;
 use russmd_core::settings::{self, Settings};
 
 use crate::actions::{
-    CloseWindow, FindInNote, FindNext, FindPrevious, FollowLink, NewFolder, NewNote, NextDay,
-    OpenPalette, OpenSettings, PreviousDay, Quit, SearchNotes, ShowMainWindow, ShowToday,
-    ToggleCapture, ToggleEditRead, TrashOpenNote,
+    AddImageFromUrl, CloseWindow, ExportHtml, ExportPdf, FindInNote, FindNext, FindPrevious,
+    FollowLink, NewFolder, NewNote, NextDay, OpenPalette, OpenSettings, PreviousDay, Quit,
+    SearchNotes, ShowMainWindow, ShowToday, ToggleCapture, ToggleEditRead, TrashOpenNote,
 };
 use crate::session::{Session, ThemeOverride};
 
@@ -223,6 +225,9 @@ fn menu_bar() -> Vec<Menu> {
                 MenuItem::separator(),
                 MenuItem::action("Close Window", CloseWindow),
                 MenuItem::separator(),
+                MenuItem::action("Export as Web Page…", ExportHtml),
+                MenuItem::action("Export as PDF…", ExportPdf),
+                MenuItem::separator(),
                 MenuItem::action("Move to Trash", TrashOpenNote),
             ],
             disabled: false,
@@ -237,6 +242,8 @@ fn menu_bar() -> Vec<Menu> {
                 MenuItem::os_action("Copy", Copy, OsAction::Copy),
                 MenuItem::os_action("Paste", Paste, OsAction::Paste),
                 MenuItem::os_action("Select All", SelectAll, OsAction::SelectAll),
+                MenuItem::separator(),
+                MenuItem::action("Add Image from Address…", AddImageFromUrl),
                 MenuItem::separator(),
                 MenuItem::action("Find in Note", FindInNote),
                 MenuItem::action("Find Next", FindNext),

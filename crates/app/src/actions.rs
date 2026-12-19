@@ -101,6 +101,14 @@ actions!(
         CloseFind,
         /// Follow the wiki link the caret is in.
         FollowLink,
+        /// Save the open note as a web page that stands alone (the plan, section 3.7).
+        ExportHtml,
+        /// Save the open note as a PDF.
+        ExportPdf,
+        /// Ask for the address of an image, to fetch it into `assets/` and link to it.
+        AddImageFromUrl,
+        /// Put away the bar that asks for an image's address.
+        CloseImageBar,
     ]
 );
 
@@ -205,6 +213,14 @@ pub struct SetSpellChecking {
     pub on: bool,
 }
 
+/// Export in the theme in use, or in Paper Light whatever the theme (the design document,
+/// section 11).
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetExportInCurrentTheme {
+    pub on: bool,
+}
+
 /// Choose where the quick entry box saves to: today's note, or a new note in Inbox.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
@@ -269,6 +285,13 @@ actions!(
         PressMenuBarIcon,
         /// Print the menu bar icon's menu, to be picked from. Driver builds only.
         PrintMenuBarMenu,
+        /// Paste the image file named by `RUSSMD_DRIVER_PASTE` as if its bytes were an
+        /// image on the clipboard. Driver builds only: the driver has no clipboard, and a
+        /// test run leaves the user's alone.
+        PasteDriverImage,
+        /// Drop the files named by `RUSSMD_DRIVER_DROP` (separated by `:`) on the note.
+        /// Driver builds only: the driver cannot drag a file in from Finder.
+        DropDriverFiles,
     ]
 );
 
@@ -382,6 +405,10 @@ pub fn register(cx: &mut App) {
         let on = action.on;
         Session::change(cx, |session| session.settings.spell_check = on);
     });
+    cx.on_action(|action: &SetExportInCurrentTheme, cx| {
+        let on = action.on;
+        Session::change(cx, |session| session.settings.export_in_current_theme = on);
+    });
 
     // The daily note and capture (the plan, sections 3.2 and 3.3). The two system-wide
     // shortcuts send the first two; they are handled here because there may be no window.
@@ -490,6 +517,9 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Search All Notes", Box::new(SearchNotes)),
         ("Find in Note", Box::new(FindInNote)),
         ("Switch Between Edit and Read", Box::new(ToggleEditRead)),
+        ("Add Image from Address…", Box::new(AddImageFromUrl)),
+        ("Export as Web Page…", Box::new(ExportHtml)),
+        ("Export as PDF…", Box::new(ExportPdf)),
         ("Quick Capture", Box::new(ToggleCapture)),
         ("Move Note to Trash", Box::new(TrashOpenNote)),
         ("Settings…", Box::new(OpenSettings)),
@@ -562,6 +592,8 @@ pub fn register_for_driver(cx: &mut App) {
         KeyBinding::new("ctrl-alt-shift-q", ToggleQuickEntry, None),
         KeyBinding::new("ctrl-alt-shift-m", PressMenuBarIcon, None),
         KeyBinding::new("ctrl-alt-shift-n", PrintMenuBarMenu, None),
+        KeyBinding::new("ctrl-alt-shift-v", PasteDriverImage, None),
+        KeyBinding::new("ctrl-alt-shift-d", DropDriverFiles, None),
         // The driver cannot hold ⌘ while it moves the pointer, which is how the editor
         // learns where a ⌘-click would lead. This asks the editor the same question for
         // the place the caret is at, and follows the answer the same way.

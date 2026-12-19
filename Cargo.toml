@@ -52,6 +52,20 @@ block2 = "=0.6.2"
 # For the one Objective-C object the menu bar icon needs to hear its clicks
 # (plan, decision 27). MIT.
 objc2 = "=0.6.5"
+# PDF export: the system's web view prints the exported page to a file (plan, section 5.1).
+# Zlib, Apache-2.0 or MIT, from the same project and at the same version as objc2-app-kit.
+# It is the one crate milestone 6 adds to the lock file. Only the web view and its
+# configuration are switched on. It links WebKit, which is part of macOS, and needs no Xcode.
+objc2-web-kit = { version = "=0.3.2", default-features = false, features = [
+    "std",
+    "WKWebView",
+    "WKWebViewConfiguration",
+    "WKWebpagePreferences",
+    "WKNavigation",
+    "block2",
+    "objc2-app-kit",
+    "objc2-core-foundation",
+] }
 # Reads the path data of the mark's drawing for the menu bar icon. MIT or Apache-2.0;
 # already locked at this version through GPUI Kit's SVG renderer.
 kurbo = "=0.13.2"

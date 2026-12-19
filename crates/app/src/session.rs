@@ -128,6 +128,14 @@ impl Session {
         })
     }
 
+    /// The colours an export is made in: Paper Light, unless the setting says to use the
+    /// theme in use (the design document, section 11).
+    pub fn export_tokens(&self, system: WindowAppearance) -> ThemeTokens {
+        let theme = self.settings.export_theme(self.theme_in_use(system));
+        ThemeTokens::built_in(theme.id, self.settings.accent)
+            .unwrap_or_else(|| ThemeTokens::paper_light(self.settings.accent))
+    }
+
     /// Changes the session, saves the settings and shows the result at once.
     ///
     /// Only `settings` is written to the file. The overrides from the command line stay

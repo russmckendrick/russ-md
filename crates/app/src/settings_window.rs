@@ -28,8 +28,8 @@ use russmd_core::theme::{self as themes, Accent, Appearance, Status, ThemeInfo, 
 
 use crate::actions::{
     CancelHotkeyRecording, ChangeNotesFolder, RecordHotkey, ResetGlass, ResetHotkey,
-    RevealInFinder, SetAccent, SetFollowSystem, SetGlass, SetHotkey, SetMenuBarIcon,
-    SetSpellChecking, SetTheme,
+    RevealInFinder, SetAccent, SetExportInCurrentTheme, SetFollowSystem, SetGlass, SetHotkey,
+    SetMenuBarIcon, SetSpellChecking, SetTheme,
 };
 use crate::folder_choice;
 use crate::hotkeys::{self, Hotkeys};
@@ -370,6 +370,7 @@ impl SettingsView {
             glass_percent: session_glass(cx),
             reduce_transparency: Palette::global(cx).reduce_transparency,
             spell_check: session.settings.spell_check,
+            export_in_current_theme: session.settings.export_in_current_theme,
             menu_bar_icon: session.settings.menu_bar_icon,
             hotkeys: Hotkey::ALL
                 .into_iter()
@@ -419,6 +420,7 @@ struct Model {
     /// macOS Reduce Transparency is on, so the glass is solid whatever the setting.
     reduce_transparency: bool,
     spell_check: bool,
+    export_in_current_theme: bool,
     menu_bar_icon: bool,
     hotkeys: Vec<HotkeyRow>,
     /// Whether this run takes the system-wide shortcuts at all.
@@ -468,7 +470,8 @@ impl Render for SettingsView {
             .resettable(false)
             .group(group("Theme".into(), theme_picker))
             .group(group("Accent".into(), accent_row))
-            .group(group("Window".into(), window_controls));
+            .group(group("Window".into(), window_controls))
+            .group(group("Exports".into(), exports));
         let editor = SettingPage::new("Editor")
             .icon(IconName::FileText)
             .resettable(false)
@@ -813,6 +816,24 @@ fn window_controls(model: &Model) -> AnyElement {
         .gap(px(14.))
         .child(setting_row("Glass", explanation, control, palette))
         .into_any_element()
+}
+
+/// The theme a web page or a PDF is exported in (the design document, section 11).
+fn exports(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let switch = Switch::new("export-in-current-theme")
+        .checked(model.export_in_current_theme)
+        .color(palette.secondary)
+        .on_click(|on, window, cx| {
+            window.dispatch_action(Box::new(SetExportInCurrentTheme { on: *on }), cx);
+        });
+    setting_row(
+        "Export in the current theme",
+        "When this is off, a web page or a PDF is exported in Paper Light, whatever theme the app is in",
+        switch,
+        palette,
+    )
+    .into_any_element()
 }
 
 /// Spell checking in the note editor (the plan, section 3.11).
