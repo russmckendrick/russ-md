@@ -102,6 +102,22 @@ impl Workspace {
         );
     }
 
+    /// Shows a note saved from the menu bar's quick entry box, ready to edit: its folder
+    /// in the list if the list is showing another, the note on the sheet, the caret at
+    /// its end.
+    pub fn show_saved_note(&mut self, note: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let listed = match self.selection.scope() {
+            Scope::All => true,
+            Scope::Folder(shown) => is_within(&note, &shown),
+        };
+        if !listed {
+            self.selection = Selection::Inbox;
+            self.refresh_list(None);
+        }
+        self.focus_on_load = true;
+        self.show_note(note, window, cx);
+    }
+
     pub(super) fn trash_open_note(
         &mut self,
         _: &TrashOpenNote,

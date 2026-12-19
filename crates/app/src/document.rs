@@ -143,20 +143,24 @@ pub fn capture_to_file(
     outcome
 }
 
-/// Saves a capture as a new note in `Inbox/`, off the main thread.
+/// How saving a new note ended: the note's path inside the notes folder, or what went
+/// wrong. No path means there was nothing to save.
+pub type NewNote = std::result::Result<Option<PathBuf>, SharedString>;
+
+/// Saves a capture as a new note in `Inbox/`, off the main thread. With a title the note
+/// begins with it and is named after it.
 pub fn capture_to_inbox(
     root: PathBuf,
+    title: String,
     typed: String,
     cx: &mut App,
-) -> async_channel::Receiver<Outcome> {
+) -> async_channel::Receiver<NewNote> {
     let (told, outcome) = async_channel::bounded(1);
     cx.background_spawn(async move {
-        let done = daily::capture_to_inbox(&root, &typed)
-            .map(|_| ())
-            .map_err(|error| {
-                eprintln!("russmd: {error}");
-                brief(&error)
-            });
+        let done = daily::capture_to_inbox_titled(&root, &title, &typed).map_err(|error| {
+            eprintln!("russmd: {error}");
+            brief(&error)
+        });
         let _ = told.try_send(done);
     })
     .detach();

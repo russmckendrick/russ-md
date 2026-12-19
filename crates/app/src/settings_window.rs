@@ -28,7 +28,8 @@ use russmd_core::theme::{self as themes, Accent, Appearance, Status, ThemeInfo, 
 
 use crate::actions::{
     CancelHotkeyRecording, ChangeNotesFolder, RecordHotkey, ResetGlass, ResetHotkey,
-    RevealInFinder, SetAccent, SetFollowSystem, SetGlass, SetHotkey, SetSpellChecking, SetTheme,
+    RevealInFinder, SetAccent, SetFollowSystem, SetGlass, SetHotkey, SetMenuBarIcon,
+    SetSpellChecking, SetTheme,
 };
 use crate::folder_choice;
 use crate::hotkeys::{self, Hotkeys};
@@ -369,6 +370,7 @@ impl SettingsView {
             glass_percent: session_glass(cx),
             reduce_transparency: Palette::global(cx).reduce_transparency,
             spell_check: session.settings.spell_check,
+            menu_bar_icon: session.settings.menu_bar_icon,
             hotkeys: Hotkey::ALL
                 .into_iter()
                 .map(|hotkey| HotkeyRow {
@@ -417,6 +419,7 @@ struct Model {
     /// macOS Reduce Transparency is on, so the glass is solid whatever the setting.
     reduce_transparency: bool,
     spell_check: bool,
+    menu_bar_icon: bool,
     hotkeys: Vec<HotkeyRow>,
     /// Whether this run takes the system-wide shortcuts at all.
     hotkeys_in_use: bool,
@@ -473,7 +476,8 @@ impl Render for SettingsView {
         let shortcuts = SettingPage::new("Shortcuts")
             .icon(IconName::Settings)
             .resettable(false)
-            .group(group("Anywhere on this Mac".into(), shortcuts));
+            .group(group("Anywhere on this Mac".into(), shortcuts))
+            .group(group("Menu bar".into(), menu_bar));
         let notes_folder = SettingPage::new("Notes folder")
             .icon(IconName::Folder)
             .resettable(false)
@@ -823,6 +827,24 @@ fn spelling(model: &Model) -> AnyElement {
     setting_row(
         "Check spelling while typing",
         "Uses the macOS spelling checker and its languages. Code, links and front matter are not checked",
+        switch,
+        palette,
+    )
+    .into_any_element()
+}
+
+/// The icon in the menu bar (the plan, decision 27).
+fn menu_bar(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let switch = Switch::new("menu-bar-icon")
+        .checked(model.menu_bar_icon)
+        .color(palette.secondary)
+        .on_click(|on, window, cx| {
+            window.dispatch_action(Box::new(SetMenuBarIcon { on: *on }), cx);
+        });
+    setting_row(
+        "Show Russ.MD in the menu bar",
+        "A click opens a quick entry box. A right click shows a menu",
         switch,
         palette,
     )

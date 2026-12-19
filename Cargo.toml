@@ -38,8 +38,15 @@ objc2-app-kit = "=0.3.2"
 # For the Trash (NSFileManager) and for the strings and ranges the spell checker takes.
 # Already locked by objc2-app-kit, as are objc2 and block2 below.
 objc2-foundation = "=0.3.2"
-# The block the spell checker calls back with its answer (NSSpellChecker).
+# The block the spell checker calls back with its answer (NSSpellChecker), and the one
+# that draws the menu bar icon.
 block2 = "=0.6.2"
+# For the one Objective-C object the menu bar icon needs to hear its clicks
+# (plan, decision 27). MIT.
+objc2 = "=0.6.5"
+# Reads the path data of the mark's drawing for the menu bar icon. MIT or Apache-2.0;
+# already locked at this version through GPUI Kit's SVG renderer.
+kurbo = "=0.13.2"
 # System-wide shortcuts for the capture panel and for today's note (plan, section 3.3).
 # MIT or Apache-2.0, from the Tauri project. Proved in spike 2. It registers with Carbon's
 # hot key API, which needs no Accessibility permission.

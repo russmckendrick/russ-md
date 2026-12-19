@@ -25,6 +25,7 @@ mod session;
 mod settings_window;
 mod shell;
 mod spelling;
+mod status_item;
 mod system;
 mod theme;
 mod workspace;
@@ -187,6 +188,8 @@ fn main() -> ExitCode {
         cx.set_menus(menu_bar());
         // After the actions, which a press of a shortcut sends.
         hotkeys::init(cx);
+        // The icon in the menu bar, if the setting asks for it.
+        status_item::init(cx);
 
         cx.activate(true);
         main_window::show(cx);

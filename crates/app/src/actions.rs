@@ -74,6 +74,11 @@ actions!(
         CancelFolderName,
         /// Put away the enlarged diagram.
         CloseDiagram,
+        /// Open the quick entry box under the menu bar icon, or close it: what a click on
+        /// the icon does.
+        ToggleQuickEntry,
+        /// Save what is in the quick entry box to the place chosen in it.
+        SaveQuickEntry,
     ]
 );
 
@@ -158,6 +163,27 @@ pub struct SetSpellChecking {
     pub on: bool,
 }
 
+/// Choose where the quick entry box saves to: today's note, or a new note in Inbox.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetQuickEntryDestination {
+    pub today: bool,
+}
+
+/// Open a note saved from the quick entry box in the main window, or do not.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetOpenAfterQuickEntry {
+    pub on: bool,
+}
+
+/// Show the app's icon in the menu bar, or take it away.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetMenuBarIcon {
+    pub on: bool,
+}
+
 /// Use one of the detected first-run locations as the notes folder.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
@@ -196,6 +222,11 @@ actions!(
         /// Close the main window and, two seconds later, do what the capture shortcut
         /// does. Driver builds only: it shows that the app is still there to answer.
         CloseWindowThenCapture,
+        /// Press the menu bar icon as a click on it would. Driver builds only: the driver
+        /// cannot click in the menu bar.
+        PressMenuBarIcon,
+        /// Print the menu bar icon's menu, to be picked from. Driver builds only.
+        PrintMenuBarMenu,
     ]
 );
 
@@ -313,6 +344,16 @@ pub fn register(cx: &mut App) {
     // The daily note and capture (the plan, sections 3.2 and 3.3). The two system-wide
     // shortcuts send the first two; they are handled here because there may be no window.
     cx.on_action(|_: &ToggleCapture, cx| capture::toggle(cx));
+    // The menu bar icon (decision 27): its click, and the two settings that go with it.
+    cx.on_action(|_: &ToggleQuickEntry, cx| capture::toggle_quick_entry(cx));
+    cx.on_action(|action: &SetOpenAfterQuickEntry, cx| {
+        let on = action.on;
+        Session::change(cx, |session| session.settings.open_after_quick_entry = on);
+    });
+    cx.on_action(|action: &SetMenuBarIcon, cx| {
+        let on = action.on;
+        Session::change(cx, |session| session.settings.menu_bar_icon = on);
+    });
     cx.on_action(|_: &BringUpToday, cx| {
         main_window::show_and(cx, |workspace, window, cx| {
             workspace.bring_up_today(window, cx);
@@ -404,10 +445,35 @@ pub fn register_for_driver(cx: &mut App) {
         })
         .detach();
     });
+    // The menu bar icon, which the driver cannot click. The first presses the real icon
+    // through the object that hears its clicks; the second prints the icon's menu, whose
+    // entries are then picked like any other printed menu's.
+    cx.on_action(|_: &PressMenuBarIcon, _| {
+        if !crate::status_item::press() {
+            eprintln!("russmd: menu bar icon: not shown");
+        }
+    });
+    cx.on_action(|_: &PrintMenuBarMenu, cx| {
+        let entries = crate::status_item::menu()
+            .into_iter()
+            .map(|line| match line {
+                Some((label, action)) => crate::menus::Entry::Item {
+                    label: label.into(),
+                    action,
+                    disabled: false,
+                },
+                None => crate::menus::Entry::Separator,
+            })
+            .collect();
+        crate::menus::print(entries, cx);
+    });
     cx.bind_keys([
         KeyBinding::new("ctrl-alt-space", ToggleCapture, None),
         KeyBinding::new("ctrl-alt-t", BringUpToday, None),
         KeyBinding::new("ctrl-alt-shift-w", CloseWindowThenCapture, None),
+        KeyBinding::new("ctrl-alt-shift-q", ToggleQuickEntry, None),
+        KeyBinding::new("ctrl-alt-shift-m", PressMenuBarIcon, None),
+        KeyBinding::new("ctrl-alt-shift-n", PrintMenuBarMenu, None),
     ]);
 }
 

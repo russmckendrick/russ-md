@@ -98,7 +98,7 @@ pub fn for_editor(menu: NativeMenu, entries: Vec<Entry>, _: &mut App) -> NativeM
 }
 
 #[cfg(feature = "driver")]
-pub use driver::{for_editor, pick, register, show};
+pub use driver::{for_editor, pick, print, register, show};
 
 #[cfg(feature = "driver")]
 mod driver {
@@ -155,6 +155,11 @@ mod driver {
     }
 
     pub fn show(entries: Vec<Entry>, _: Point<Pixels>, _: &mut Window, cx: &mut App) {
+        keep(entries, cx);
+    }
+
+    /// Prints a menu that belongs to no window: the menu bar icon's.
+    pub fn print(entries: Vec<Entry>, cx: &mut App) {
         keep(entries, cx);
     }
 

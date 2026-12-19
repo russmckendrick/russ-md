@@ -1242,6 +1242,18 @@ fn segment(
     active: bool,
     palette: &Palette,
 ) -> impl IntoElement + use<> {
+    segment_shape(label, active, palette).on_click(move |_, window, cx| {
+        window.dispatch_action(SetNoteMode { read }.boxed_clone(), cx);
+    })
+}
+
+/// One segment of a two-way switch (the design document, section 7.4), without what a
+/// click on it does. The quick entry box's choice of destination is built from it too.
+pub fn segment_shape(
+    label: &'static str,
+    active: bool,
+    palette: &Palette,
+) -> gpui_kit::Stateful<gpui_kit::Div> {
     let segment = div()
         .id(label)
         // One of a pair: which is in force is its selected state.
@@ -1252,10 +1264,7 @@ fn segment(
         .py(px(3.))
         .rounded(px(6.))
         .text_size(px(12.))
-        .child(label)
-        .on_click(move |_, window, cx| {
-            window.dispatch_action(SetNoteMode { read }.boxed_clone(), cx);
-        });
+        .child(label);
     if active {
         segment
             .bg(palette.bg)

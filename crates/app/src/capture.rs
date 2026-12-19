@@ -10,54 +10,131 @@
 //! in stays in front behind it. GPUI cannot hide a window and show it again, so the panel
 //! is made each time it is asked for; the unsent text lives outside it, in [`Draft`], and
 //! in a file in the app's own folder so that it outlasts the app.
+//!
+//! The quick entry box under the menu bar icon (the plan, decision 27) is the same view
+//! in a smaller form: a title above the text, a choice of where it goes, and whether to
+//! open the note afterwards. It shares the panel's window, its kept text, its spelling,
+//! its ways of saving and its failure line. Only one of the two is open at a time.
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui_kit::{
-    Animation, AnimationExt, AnyWindowHandle, App, AppContext, Bounds, Context, Entity, Global,
-    InteractiveElement, IntoElement, KeyBinding, ParentElement, Render, SharedString, Styled,
-    Subscription, Task, Window, WindowBackgroundAppearance, WindowBounds, WindowKind,
-    WindowOptions,
+    Animation, AnimationExt, AnyWindowHandle, App, AppContext, Bounds, Context, DisplayId, Entity,
+    FontWeight, Global, InteractiveElement, IntoElement, KeyBinding, ParentElement, Render,
+    SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window,
+    WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions,
     base::Root,
+    component::checkbox::Checkbox,
     component::input::{
-        Copy, Cut, Escape, InputEvent, Paste, SelectAll, SpellChecker, Textarea, TextareaState,
+        Copy, Cut, Escape, Input, InputEvent, InputState, Paste, SelectAll, SpellChecker, Textarea,
+        TextareaState,
     },
     div, ease_out_quint, point, px, relative, size,
 };
 use russmd_core::theme::Status;
 use russmd_core::{daily, draft, markdown};
 
-use crate::actions::{CaptureToInbox, CaptureToToday, CloseCapture, IgnoreSpelling};
-use crate::document::{self, Outcome};
+use crate::actions::{
+    CaptureToInbox, CaptureToToday, CloseCapture, IgnoreSpelling, SaveQuickEntry,
+    SetOpenAfterQuickEntry, SetQuickEntryDestination,
+};
+use crate::document::{self, NewNote, Outcome};
 use crate::main_window;
 use crate::menus::{self, Entry};
 use crate::session::Session;
 use crate::spelling::{PANEL, PanelChecker, Spelling};
+use crate::status_item::{self, Anchor};
 use crate::system;
 use crate::theme::{Palette, SANS, SERIF};
 use crate::workspace;
 
 /// The key context of the panel, for the keys that belong to it.
 pub const KEY_CONTEXT: &str = "CapturePanel";
+/// The key context of the quick entry box.
+pub const BOX_KEY_CONTEXT: &str = "QuickEntry";
 
-/// The design document, section 7.8.
-const WIDTH: f32 = 580.;
-const TEXT_SIZE: f32 = 19.;
+/// Which of the two capture surfaces a window is. They are one view: the box is the
+/// panel in a smaller form, with a title and two options added.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Form {
+    /// The panel the capture shortcut opens, in the upper third of the screen.
+    Panel,
+    /// The quick entry box under the menu bar icon.
+    Box,
+}
+
+/// The design document, section 7.8: the panel's measures, then the box's.
+impl Form {
+    fn width(self) -> f32 {
+        match self {
+            Form::Panel => 580.,
+            Form::Box => 420.,
+        }
+    }
+
+    fn text_size(self) -> f32 {
+        match self {
+            Form::Panel => 19.,
+            Form::Box => 17.,
+        }
+    }
+
+    /// The room round the text, across and down.
+    fn pad(self) -> (f32, f32) {
+        match self {
+            Form::Panel => (26., 22.),
+            Form::Box => (20., 14.),
+        }
+    }
+
+    /// The fewest lines the text area shows, and the most before the text scrolls.
+    fn rows(self) -> (usize, usize) {
+        match self {
+            Form::Panel => (2, 12),
+            Form::Box => (3, 10),
+        }
+    }
+
+    /// The text area's least height, padding included: the fewest lines fit in it.
+    fn least_text_height(self) -> f32 {
+        match self {
+            Form::Panel => 104.,
+            Form::Box => 105.,
+        }
+    }
+
+    /// What the window opens at, before what is in it has been measured.
+    fn opening_height(self) -> f32 {
+        match self {
+            Form::Panel => self.least_text_height() + FOOTER_HEIGHT,
+            Form::Box => TITLE_HEIGHT + self.least_text_height() + OPTIONS_HEIGHT + FOOTER_HEIGHT,
+        }
+    }
+
+    fn key_context(self) -> &'static str {
+        match self {
+            Form::Panel => KEY_CONTEXT,
+            Form::Box => BOX_KEY_CONTEXT,
+        }
+    }
+}
+
 const LINE_HEIGHT: f32 = 1.5;
-const PAD_X: f32 = 26.;
-const PAD_Y: f32 = 22.;
 /// GPUI Kit's text area keeps this much room of its own round the text, across and down,
 /// at its default size. The panel's padding is what is left to add.
 const INPUT_PAD_X: f32 = 10.;
 const INPUT_PAD_Y: f32 = 8.;
-/// The text area's least height, padding included.
-const LEAST_HEIGHT: f32 = 104.;
-/// Two lines fit in that height.
-const LEAST_ROWS: usize = 2;
-/// After this many lines the text scrolls inside the panel.
-const MOST_ROWS: usize = 12;
+/// The box's title: one line of 17-point text, padded 14 above and below.
+const TITLE_HEIGHT: f32 = 54.;
+/// GPUI Kit's one-line input keeps this much room of its own to the left and right of
+/// the text, at its default size.
+const TITLE_PAD_X: f32 = 10.;
+/// The box's options: a row padded 10 above and below, under a hairline.
+const OPTIONS_HEIGHT: f32 = 47.;
+/// A title that is not used, because the text is going to today's note, is drawn at this.
+const UNUSED: f32 = 0.4;
 /// The footer: 11.5-point text, padded 10 above and below, under a hairline.
 const FOOTER_HEIGHT: f32 = 37.;
 /// How far down the screen the panel's top edge is, as a share of the screen's height:
@@ -68,38 +145,64 @@ const APPEAR: Duration = Duration::from_millis(120);
 const DISAPPEAR: Duration = Duration::from_millis(80);
 const RISE: f32 = 6.;
 
-/// The panel's least height: what it opens at before the text has been measured.
-fn least_height() -> f32 {
-    LEAST_HEIGHT + FOOTER_HEIGHT
-}
+/// A click on the menu bar icon while the box is open takes the keyboard from the box,
+/// which closes it. If the click is reported after that, it is the same click and does
+/// not open the box again.
+const SAME_CLICK: Duration = Duration::from_millis(250);
 
 /// What was typed into the panel and not sent. It is kept while the app runs, whether or
 /// not the panel is open, and in a file so that quitting does not lose it.
 #[derive(Default)]
 pub struct Draft {
     text: String,
-    /// The write of the file in progress. The next one waits for it, so the file always
-    /// ends up holding the latest text.
+    /// The title typed into the quick entry box and not sent. The panel has no title.
+    title: String,
+    /// The write of a file in progress. The next one waits for it, so each file always
+    /// ends up holding the latest of what it keeps.
     saving: Option<Task<()>>,
 }
 
 impl Global for Draft {}
 
+/// The two things kept.
+#[derive(Clone, Copy)]
+enum Kept {
+    Text,
+    Title,
+}
+
 impl Draft {
     /// Keeps `text` as the unsent text, here and in the file, off the main thread.
     fn keep(text: String, cx: &mut App) {
+        Self::keep_as(Kept::Text, text, cx);
+    }
+
+    /// Keeps `title` as the unsent title, in the same way.
+    fn keep_title(title: String, cx: &mut App) {
+        Self::keep_as(Kept::Title, title, cx);
+    }
+
+    fn keep_as(kept: Kept, value: String, cx: &mut App) {
         let draft = cx.default_global::<Draft>();
-        if draft.text == text {
+        let held = match kept {
+            Kept::Text => &mut draft.text,
+            Kept::Title => &mut draft.title,
+        };
+        if *held == value {
             return;
         }
-        draft.text = text.clone();
+        held.clone_from(&value);
         let previous = draft.saving.take();
         let dir = Session::global(cx).data_dir.clone();
         let saving = cx.background_spawn(async move {
             if let Some(previous) = previous {
                 previous.await;
             }
-            if let Err(error) = draft::save(&dir, &text) {
+            let saved = match kept {
+                Kept::Text => draft::save(&dir, &value),
+                Kept::Title => draft::save_title(&dir, &value),
+            };
+            if let Err(error) = saved {
                 eprintln!("russmd: {error}");
             }
         });
@@ -107,11 +210,15 @@ impl Draft {
     }
 }
 
-/// The panel's window, while there is one.
+/// The window of the panel or of the box, while there is one.
 #[derive(Default)]
 struct Panel {
     window: Option<AnyWindowHandle>,
+    /// Which of the two the window is.
+    form: Option<Form>,
     opening: bool,
+    /// When the box last closed because the keyboard was taken from it.
+    box_lost_keyboard: Option<Instant>,
 }
 
 impl Global for Panel {}
@@ -121,18 +228,23 @@ impl Global for Panel {}
 pub fn init(cx: &mut App) {
     cx.set_global(Draft::default());
     let dir = Session::global(cx).data_dir.clone();
-    let read = cx.background_spawn(async move { draft::load(&dir) });
+    let read = cx.background_spawn(async move { (draft::load(&dir), draft::load_title(&dir)) });
     cx.spawn(async move |cx| {
-        match read.await {
-            Ok(text) => cx.update(|cx| {
-                // Typed into before the file was read: what was typed is newer.
-                let draft = cx.global_mut::<Draft>();
-                if draft.text.is_empty() {
-                    draft.text = text;
-                }
-            }),
-            Err(error) => eprintln!("russmd: {error}"),
-        }
+        let (text, title) = read.await;
+        cx.update(|cx| {
+            // Typed into before the files were read: what was typed is newer.
+            let draft = cx.global_mut::<Draft>();
+            match text {
+                Ok(text) if draft.text.is_empty() => draft.text = text,
+                Ok(_) => {}
+                Err(error) => eprintln!("russmd: {error}"),
+            }
+            match title {
+                Ok(title) if draft.title.is_empty() => draft.title = title,
+                Ok(_) => {}
+                Err(error) => eprintln!("russmd: {error}"),
+            }
+        });
     })
     .detach();
 
@@ -142,6 +254,9 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("cmd-enter", CaptureToToday, Some(KEY_CONTEXT)),
         KeyBinding::new("alt-cmd-enter", CaptureToInbox, Some(KEY_CONTEXT)),
         KeyBinding::new("escape", CloseCapture, Some(KEY_CONTEXT)),
+        // The box has one way to save, to the place chosen in it.
+        KeyBinding::new("cmd-enter", SaveQuickEntry, Some(BOX_KEY_CONTEXT)),
+        KeyBinding::new("escape", CloseCapture, Some(BOX_KEY_CONTEXT)),
     ]);
 }
 
@@ -159,18 +274,92 @@ fn open_panel(cx: &mut App) -> Option<AnyWindowHandle> {
 /// Opens the panel, or closes it if it is open: the capture shortcut pressed again puts
 /// it away, with what was typed kept.
 pub fn toggle(cx: &mut App) {
-    cx.defer(|cx| {
-        if let Some(window) = open_panel(cx) {
-            let _ = window.update(cx, |_, window, cx| {
-                window.dispatch_action(Box::new(CloseCapture), cx);
-            });
-        } else {
-            open(cx);
+    toggle_form(Form::Panel, cx);
+}
+
+/// Opens the quick entry box under the menu bar icon, or closes it if it is open: what
+/// a click on the icon does.
+pub fn toggle_quick_entry(cx: &mut App) {
+    toggle_form(Form::Box, cx);
+}
+
+fn toggle_form(form: Form, cx: &mut App) {
+    cx.defer(move |cx| {
+        let Some(window) = open_panel(cx) else {
+            let panel = cx.default_global::<Panel>();
+            let same_click = form == Form::Box
+                && panel
+                    .box_lost_keyboard
+                    .take()
+                    .is_some_and(|at| at.elapsed() < SAME_CLICK);
+            if !same_click {
+                open(form, cx);
+            }
+            return;
+        };
+        let showing = cx.default_global::<Panel>().form;
+        let _ = window.update(cx, |_, window, cx| {
+            window.dispatch_action(Box::new(CloseCapture), cx);
+        });
+        if showing.is_some_and(|showing| showing != form) {
+            // The other of the two was open. This one takes its place once that has
+            // faded out, with the same text in it.
+            cx.spawn(async move |cx| {
+                cx.background_executor()
+                    .timer(DISAPPEAR + Duration::from_millis(40))
+                    .await;
+                cx.update(|cx| {
+                    if open_panel(cx).is_none() {
+                        open(form, cx);
+                    }
+                });
+            })
+            .detach();
         }
     });
 }
 
-fn open(cx: &mut App) {
+/// Where a window of this form goes: the display, and its top left corner on it.
+fn place(form: Form, cx: &App) -> (Option<DisplayId>, gpui_kit::Point<gpui_kit::Pixels>) {
+    let primary = cx.primary_display();
+    let screen = primary
+        .as_ref()
+        .map(|display| display.visible_bounds())
+        .unwrap_or_else(|| Bounds::new(point(px(0.), px(0.)), size(px(1440.), px(900.))));
+    let primary = primary.map(|display| display.id());
+    match form {
+        // On the main display, in its upper third and centred across it.
+        Form::Panel => (
+            primary,
+            point(
+                screen.origin.x + (screen.size.width - px(form.width())) / 2.,
+                screen.origin.y + screen.size.height * FROM_TOP,
+            ),
+        ),
+        // Under the icon, on the display the icon is on.
+        Form::Box => {
+            let anchor = status_item::anchor();
+            let display = anchor
+                .and_then(|anchor| anchor.display)
+                .map(|number| DisplayId::new(u64::from(number)))
+                .filter(|id| cx.displays().iter().any(|display| display.id() == *id));
+            // With the icon hidden the box is asked for some other way, and goes where
+            // the icon would be: under the right-hand end of the main display's menu bar.
+            let anchor = anchor
+                .filter(|_| display.is_some())
+                .unwrap_or_else(|| Anchor {
+                    display: None,
+                    middle: f32::from(screen.size.width),
+                    below: f32::from(screen.origin.y),
+                    width: f32::from(screen.size.width),
+                });
+            let (left, top) = anchor.origin(form.width());
+            (display.or(primary), point(px(left), px(top)))
+        }
+    }
+}
+
+fn open(form: Form, cx: &mut App) {
     // Without a notes folder there is nowhere to capture to: show the first-run choice.
     if Session::global(cx).notes_folder().is_none() {
         main_window::show(cx);
@@ -179,20 +368,11 @@ fn open(cx: &mut App) {
     if std::mem::replace(&mut cx.default_global::<Panel>().opening, true) {
         return;
     }
-    // On the main display, in its upper third and centred across it.
-    let display = cx.primary_display();
-    let screen = display
-        .as_ref()
-        .map(|display| display.visible_bounds())
-        .unwrap_or_else(|| Bounds::new(point(px(0.), px(0.)), size(px(1440.), px(900.))));
-    let origin = point(
-        screen.origin.x + (screen.size.width - px(WIDTH)) / 2.,
-        screen.origin.y + screen.size.height * FROM_TOP,
-    );
+    let (display, origin) = place(form, cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(
             origin,
-            size(px(WIDTH), px(least_height())),
+            size(px(form.width()), px(form.opening_height())),
         ))),
         // No title bar. macOS gives a panel made this way its own rounded corners and
         // its own shadow.
@@ -206,12 +386,12 @@ fn open(cx: &mut App) {
         is_resizable: false,
         is_minimizable: false,
         window_background: WindowBackgroundAppearance::Blurred,
-        display_id: display.map(|display| display.id()),
+        display_id: display,
         ..Default::default()
     };
-    let opened = gpui_kit::open_window(options, cx, |window, cx| {
+    let opened = gpui_kit::open_window(options, cx, move |window, cx| {
         window.defer(cx, tint);
-        cx.new(|cx| CaptureView::new(window, cx))
+        cx.new(|cx| CaptureView::new(form, window, cx))
     });
     cx.spawn(async move |cx| {
         let opened = opened.await;
@@ -221,6 +401,7 @@ fn open(cx: &mut App) {
             match opened {
                 Ok((window, _)) => {
                     panel.window = Some(window);
+                    panel.form = Some(form);
                     let _ = window.update(cx, |_, window, cx| tint(window, cx));
                 }
                 Err(error) => eprintln!("russmd: could not open the capture panel: {error}"),
@@ -250,7 +431,12 @@ enum To {
 }
 
 struct CaptureView {
+    form: Form,
     input: Entity<TextareaState>,
+    /// The box's title field. The panel has none.
+    title: Option<Entity<InputState>>,
+    /// Where the box saves to. It is Inbox each time the box opens.
+    to: To,
     /// What was typed is being saved; the panel closes when it has been.
     sending: bool,
     /// Why what was typed could not be saved. The text is still in the panel.
@@ -263,23 +449,36 @@ struct CaptureView {
 }
 
 impl CaptureView {
-    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(form: Form, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let kept = cx.default_global::<Draft>().text.clone();
+        let (least, most) = form.rows();
+        let title = (form == Form::Box).then(|| {
+            let kept = cx.default_global::<Draft>().title.clone();
+            cx.new(|cx| {
+                InputState::new(window, cx)
+                    .placeholder("Title")
+                    .default_value(kept)
+            })
+        });
         let input = cx.new(|cx| {
             let mut input = TextareaState::new(window, cx)
-                .auto_grow(LEAST_ROWS, MOST_ROWS)
+                .auto_grow(least, most)
                 .default_value(kept.clone());
             // What was kept is carried on from: the caret goes after it.
             input.set_selected_range(kept.len()..kept.len(), cx);
             input.focus(window, cx);
             input
         });
-        let subscriptions = vec![
+        let mut subscriptions = vec![
             cx.subscribe_in(&input, window, Self::on_input),
             // The checker has answered, or a word was learned or ignored.
             cx.observe_global::<Spelling>(|this, cx| this.respell(cx)),
-            // Spell checking was switched in Settings, or the theme changed.
-            cx.observe_global::<Session>(|this, cx| this.respell(cx)),
+            // Spell checking was switched in Settings, the theme changed, or the box's
+            // own setting was ticked.
+            cx.observe_global::<Session>(|this, cx| {
+                this.respell(cx);
+                cx.notify();
+            }),
             cx.observe_global_in::<Palette>(window, |_, window, cx| {
                 tint(window, cx);
                 cx.notify();
@@ -290,12 +489,24 @@ impl CaptureView {
                 if window.is_window_active() {
                     this.was_active = true;
                 } else if this.was_active && !this.sending {
+                    if this.form == Form::Box && !this.closing {
+                        cx.default_global::<Panel>().box_lost_keyboard = Some(Instant::now());
+                    }
                     this.close(window, cx);
                 }
             }),
         ];
+        if let Some(title) = &title {
+            subscriptions.push(cx.subscribe_in(title, window, Self::on_title));
+        }
         let mut view = CaptureView {
+            form,
             input,
+            title,
+            to: match form {
+                Form::Panel => To::Today,
+                Form::Box => To::Inbox,
+            },
             sending: false,
             problem: None,
             closing: false,
@@ -326,8 +537,36 @@ impl CaptureView {
             // `⌘↩` in the text area. It never types a line break.
             InputEvent::PressEnter {
                 secondary: true, ..
-            } => window.dispatch_action(Box::new(CaptureToToday), cx),
+            } => match self.form {
+                Form::Panel => window.dispatch_action(Box::new(CaptureToToday), cx),
+                Form::Box => window.dispatch_action(Box::new(SaveQuickEntry), cx),
+            },
             InputEvent::PressEnter { .. } | InputEvent::Focus | InputEvent::Blur => {}
+        }
+    }
+
+    fn on_title(
+        &mut self,
+        title: &Entity<InputState>,
+        event: &InputEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            InputEvent::Change => {
+                Draft::keep_title(title.read(cx).value().to_string(), cx);
+                if self.problem.take().is_some() {
+                    cx.notify();
+                }
+            }
+            InputEvent::PressEnter {
+                secondary: true, ..
+            } => window.dispatch_action(Box::new(SaveQuickEntry), cx),
+            // `↩` in the title goes on to the text.
+            InputEvent::PressEnter { .. } => {
+                self.input.update(cx, |input, cx| input.focus(window, cx));
+            }
+            InputEvent::Focus | InputEvent::Blur => {}
         }
     }
 
@@ -355,15 +594,53 @@ impl CaptureView {
         self.send(To::Inbox, window, cx);
     }
 
+    /// `⌘↩` in the box: to the place chosen in it.
+    fn save_quick_entry(
+        &mut self,
+        _: &SaveQuickEntry,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.send(self.to, window, cx);
+    }
+
+    /// The box's choice of where the text goes. A title has no place in today's note, so
+    /// the title field is put out of use while that is chosen; what is in it is kept.
+    fn set_destination(
+        &mut self,
+        action: &SetQuickEntryDestination,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.to = if action.today { To::Today } else { To::Inbox };
+        if let Some(title) = &self.title {
+            title.update(cx, |title, cx| title.set_disabled(action.today, cx));
+        }
+        self.input.update(cx, |input, cx| input.focus(window, cx));
+        cx.notify();
+    }
+
     /// Saves what was typed and closes the panel once it is saved.
     fn send(&mut self, to: To, window: &mut Window, cx: &mut Context<Self>) {
         if self.sending || self.closing {
             return;
         }
         let typed = self.input.read(cx).value().to_string();
-        if daily::captured(&typed).is_none() {
+        // The title goes with a note of its own, and only the box has one.
+        let title = match (&self.title, to) {
+            (Some(title), To::Inbox) => Some(title.read(cx).value().to_string()),
+            _ => None,
+        };
+        let nothing = match &title {
+            Some(title) => daily::inbox_text(title, &typed).is_none(),
+            None => daily::captured(&typed).is_none(),
+        };
+        if nothing {
             // Nothing to save.
             Draft::keep(String::new(), cx);
+            if title.is_some() {
+                Draft::keep_title(String::new(), cx);
+            }
             self.close(window, cx);
             return;
         }
@@ -373,27 +650,40 @@ impl CaptureView {
             return;
         };
         let saved = match to {
-            To::Inbox => document::capture_to_inbox(root, typed, cx),
+            To::Inbox => Wait::Inbox(document::capture_to_inbox(
+                root,
+                title.unwrap_or_default(),
+                typed,
+                cx,
+            )),
             To::Today => {
                 let when = Session::global(cx).clock.now();
-                capture_to_today(root, when, typed, cx)
+                Wait::Today(
+                    capture_to_today(root, when, typed, cx),
+                    daily::rel(when.date),
+                )
             }
         };
         self.sending = true;
         self.problem = None;
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
-            let outcome = saved.recv().await;
+            let outcome = saved.outcome().await;
             let _ = this.update_in(cx, |this, window, cx| {
                 this.sending = false;
                 match outcome {
-                    Ok(Ok(())) => {
+                    Ok(note) => {
+                        // Saved: the box is empty the next time it opens.
                         Draft::keep(String::new(), cx);
+                        if this.form == Form::Box {
+                            Draft::keep_title(String::new(), cx);
+                            if Session::global(cx).settings.open_after_quick_entry {
+                                show_saved(to, note, cx);
+                            }
+                        }
                         this.close(window, cx);
                     }
-                    Ok(Err(problem)) => this.problem = Some(problem),
-                    // The job went away without an answer; the text is still here.
-                    Err(_) => this.problem = Some("That could not be saved".into()),
+                    Err(problem) => this.problem = Some(problem),
                 }
                 cx.notify();
             });
@@ -419,7 +709,9 @@ impl CaptureView {
         cx.spawn_in(window, async move |_, cx| {
             cx.background_executor().timer(DISAPPEAR).await;
             let _ = cx.update(|window, cx| {
-                cx.default_global::<Panel>().window = None;
+                let panel = cx.default_global::<Panel>();
+                panel.window = None;
+                panel.form = None;
                 window.remove_window();
             });
         })
@@ -478,6 +770,39 @@ impl CaptureView {
     }
 }
 
+/// A save that is under way, and what it will have made.
+enum Wait {
+    /// Into today's note, whose path is known beforehand.
+    Today(async_channel::Receiver<Outcome>, PathBuf),
+    /// A new note in Inbox, named when it is made.
+    Inbox(async_channel::Receiver<NewNote>),
+}
+
+impl Wait {
+    /// The note that was saved to, or why it could not be.
+    async fn outcome(self) -> NewNote {
+        // A job that went away without an answer: the text is still in the panel.
+        let lost = || Err(SharedString::from("That could not be saved"));
+        match self {
+            Wait::Today(saved, note) => match saved.recv().await {
+                Ok(Ok(())) => Ok(Some(note)),
+                Ok(Err(problem)) => Err(problem),
+                Err(_) => lost(),
+            },
+            Wait::Inbox(saved) => saved.recv().await.unwrap_or_else(|_| lost()),
+        }
+    }
+}
+
+/// "Open in Russ.MD after saving": the main window, with the note that was saved to.
+fn show_saved(to: To, note: Option<PathBuf>, cx: &mut App) {
+    main_window::show_and(cx, move |workspace, window, cx| match (to, note) {
+        (To::Today, _) => workspace.bring_up_today(window, cx),
+        (To::Inbox, Some(note)) => workspace.show_saved_note(note, window, cx),
+        (To::Inbox, None) => {}
+    });
+}
+
 /// Adds a capture to today's note: through the main window if it has the notes folder
 /// open, so that a note open there is typed into and saved by its own save; otherwise
 /// straight to the file.
@@ -509,10 +834,12 @@ impl Render for CaptureView {
         self.was_active |= window.is_window_active();
         let palette = Palette::global(cx).clone();
         let weak = cx.weak_entity();
+        let form = self.form;
+        let (pad_x, pad_y) = form.pad();
         let text = div()
-            .min_h(px(LEAST_HEIGHT))
-            .px(px(PAD_X - INPUT_PAD_X))
-            .py(px(PAD_Y - INPUT_PAD_Y))
+            .min_h(px(form.least_text_height()))
+            .px(px(pad_x - INPUT_PAD_X))
+            .py(px(pad_y - INPUT_PAD_Y))
             .child(
                 Textarea::new(&self.input)
                     .context_menu(move |menu, _, cx| {
@@ -525,10 +852,86 @@ impl Render for CaptureView {
                     .bordered(false)
                     .aria_label("Capture")
                     .font_family(SERIF)
-                    .text_size(px(TEXT_SIZE))
+                    .text_size(px(form.text_size()))
                     .line_height(relative(LINE_HEIGHT))
                     .text_color(palette.fg),
             );
+
+        // The box's title, above the text and divided from it by a hairline.
+        let unused = self.to == To::Today;
+        let title = self.title.as_ref().map(|title| {
+            div()
+                .h(px(TITLE_HEIGHT))
+                .flex_none()
+                .flex()
+                .items_center()
+                .px(px(pad_x - TITLE_PAD_X))
+                .border_b_1()
+                .border_color(palette.hairline)
+                .opacity(if unused { UNUSED } else { 1. })
+                .child(
+                    Input::new(title)
+                        .appearance(false)
+                        .bordered(false)
+                        .disabled(unused)
+                        .aria_label("Title")
+                        .font_family(SERIF)
+                        .text_size(px(form.text_size()))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(palette.fg),
+                )
+        });
+
+        // The box's options: where the text goes, and whether to open it afterwards.
+        let options = (form == Form::Box).then(|| {
+            let open_after = Session::global(cx).settings.open_after_quick_entry;
+            let destination = |label: &'static str, today: bool| {
+                workspace::segment_shape(label, unused == today, &palette).on_click(
+                    move |_, window, cx| {
+                        window.dispatch_action(Box::new(SetQuickEntryDestination { today }), cx);
+                    },
+                )
+            };
+            div()
+                .h(px(OPTIONS_HEIGHT))
+                .flex_none()
+                .flex()
+                .items_center()
+                .px(px(20.))
+                .border_t_1()
+                .border_color(palette.hairline)
+                .font_family(SANS)
+                .child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .p(px(2.))
+                        .rounded(px(8.))
+                        .bg(palette.field)
+                        .child(destination("Inbox", false))
+                        .child(destination("Today’s note", true)),
+                )
+                .child(
+                    div().ml_auto().flex_none().child(
+                        Checkbox::new("open-after-saving")
+                            .accessibility_label("Open in Russ.MD after saving")
+                            .checked(open_after)
+                            // The label is drawn here: GPUI Kit's own is in `fg`.
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(palette.secondary)
+                                    .child("Open in Russ.MD after saving"),
+                            )
+                            .on_click(|on, window, cx| {
+                                window.dispatch_action(
+                                    Box::new(SetOpenAfterQuickEntry { on: *on }),
+                                    cx,
+                                );
+                            }),
+                    ),
+                )
+        });
 
         let hint = |keys: &'static str, label: &'static str| {
             div()
@@ -537,8 +940,11 @@ impl Render for CaptureView {
                 .child(div().text_color(palette.muted).child(keys))
                 .child(label)
         };
+        // The footer is one line high. A reason too long for the line, which in the
+        // narrower box it often is, is given in full on as many lines as it needs.
         let footer = div()
-            .h(px(FOOTER_HEIGHT))
+            .min_h(px(FOOTER_HEIGHT))
+            .py(px(8.))
             .flex_none()
             .flex()
             .items_center()
@@ -555,13 +961,16 @@ impl Render for CaptureView {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .truncate()
                     .text_color(palette.status(Status::Error).mark)
                     .child(problem.clone()),
             ),
-            None => footer
-                .child(hint("⌘↩", "Add to today"))
-                .child(hint("⌥⌘↩", "New note in Inbox")),
+            None => match (form, self.to) {
+                (Form::Panel, _) => footer
+                    .child(hint("⌘↩", "Add to today"))
+                    .child(hint("⌥⌘↩", "New note in Inbox")),
+                (Form::Box, To::Inbox) => footer.child(hint("⌘↩", "Save to Inbox")),
+                (Form::Box, To::Today) => footer.child(hint("⌘↩", "Add to today")),
+            },
         };
         let footer = footer.child(div().ml_auto().flex_none().child(hint("esc", "Close")));
 
@@ -572,7 +981,9 @@ impl Render for CaptureView {
             .w_full()
             .flex()
             .flex_col()
+            .children(title)
             .child(text)
+            .children(options)
             .child(footer)
             .on_children_prepainted(move |children, window, _| {
                 let Some(bottom) = children.iter().map(|child| child.bottom()).reduce(Ord::max)
@@ -587,7 +998,7 @@ impl Render for CaptureView {
                 let wanted = bottom - top;
                 if (wanted - viewport.height).abs() > px(0.5) {
                     window.on_next_frame(move |window, _| {
-                        window.resize(size(px(WIDTH), wanted));
+                        window.resize(size(px(form.width()), wanted));
                     });
                 }
             });
@@ -599,12 +1010,19 @@ impl Render for CaptureView {
         let duration = if closing || still { DISAPPEAR } else { APPEAR };
         let root = div()
             .id("capture-panel")
-            .key_context(KEY_CONTEXT)
-            .on_action(cx.listener(Self::add_to_today))
-            .on_action(cx.listener(Self::save_to_inbox))
+            .key_context(form.key_context())
             .on_action(cx.listener(Self::close_asked))
             .on_action(cx.listener(Self::escape))
             .on_action(cx.listener(Self::ignore_spelling));
+        // Each form has its own ways to save.
+        let root = match form {
+            Form::Panel => root
+                .on_action(cx.listener(Self::add_to_today))
+                .on_action(cx.listener(Self::save_to_inbox)),
+            Form::Box => root
+                .on_action(cx.listener(Self::save_quick_entry))
+                .on_action(cx.listener(Self::set_destination)),
+        };
         #[cfg(feature = "driver")]
         let root = root.on_action(menus::pick);
         root.size_full()
