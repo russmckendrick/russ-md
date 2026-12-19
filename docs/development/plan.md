@@ -39,8 +39,8 @@ Russ.MD is a native macOS app for writing and reading markdown notes kept as pla
 | 12 | Standalone captures | A fixed `Inbox/` folder. |
 | 13 | Licence | Open source under MIT. It is the simplest permissive licence, it is compatible with everything in the stack, and it matches the closest reference app. |
 | 14 | Colour themes | Selectable, with the common IDE and terminal themes included (section 4.1). |
-| 15 | Design direction | Paper Glass: Paper's three-column layout and serif titles, with a week strip above the note and a frosted-glass window in which only the note is a solid sheet (section 4.2). |
-| 16 | Accent colour | A setting, not a fixed choice. All seven accents from mockup D are offered: ink blue (the default), petrol, forest, ochre, plum, graphite and red. |
+| 15 | Design direction | Locked: Paper Glass. Three columns and serif titles, a week strip above the note, and a frosted-glass window in which only the note is a solid sheet (section 4.2 and the [design document](design.md)). |
+| 16 | Accent colour | A setting, not a fixed choice. All seven accents from the mockup are offered: ink blue (the default), petrol, forest, ochre, plum, graphite and red. |
 
 ## 3. How it behaves
 
@@ -209,27 +209,20 @@ Performance targets, on this Mac, with 5,000 notes in the folder:
 - The app ships its own light and dark theme, designed for the chosen direction, plus the themes people already use in their editor and terminal: Dracula, Nord, Tokyo Night, One Dark, Catppuccin (Mocha and Latte), Gruvbox (dark and light), Solarized (dark and light), Monokai, and GitHub (dark and light).
 - Settings has a theme picker with a live preview. "Follow the system" pairs one light theme with one dark theme and switches between them with macOS.
 - Settings also has an accent picker for the Paper themes, shown as a row of swatches: ink blue (default), petrol, forest, ochre, plum, graphite (no colour) and red. Each accent has a light and a dark value so it keeps its contrast in both. The IDE themes use their own accent.
-- A theme is a small file: background, panel, text, muted text and accent colours, plus the syntax colours for code blocks and markdown marks. Every other colour in the interface (hairlines, selection, hover, the capture panel) is derived from those, so a theme cannot leave part of the window unstyled. The mockups work this way already, with nine colours per theme.
+- A theme is a small file: background, panel, text, muted text and accent colours, plus the syntax colours for code blocks and markdown marks. Every other colour in the interface (hairlines, selection, hover, the capture panel) is derived from those, so a theme cannot leave part of the window unstyled. The mockup works this way already, with nine colours per theme.
 - Themes are JSON files. Dropping one into the app's themes folder adds it to the picker, so a favourite theme that is not bundled can be ported in a few minutes.
 - The theme applies to the whole window, the capture panel and exported HTML and PDF.
 - GPUI Kit has a JSON theme system that watches a folder, and bundles more than twenty themes. Milestone 0 checks which of the list above it already includes and whether its format can be used as it is.
 
-### 4.2 Design directions
+### 4.2 The design
 
-Clickable mockups are in [`mockups/`](mockups/index.html). Each shows the same notes at the same window size, with a working edit/read toggle, checkboxes, capture panel and theme picker.
+The design is locked. It is called Paper Glass and is specified in the [design document](design.md): window anatomy, surfaces, the colour system, every theme's values, the type scale, each component, states, motion and accessibility.
 
-**The chosen direction is [D · Paper Glass](mockups/d-paper-glass.html)**, a mix of the first three. It is the reference for how the app should look, and section 3.1 describes it.
+The clickable reference is [`mockups/paper-glass.html`](mockups/paper-glass.html). It has a working edit/read toggle, checkboxes, capture panel, theme picker and accent swatches. Where the design document and the mockup disagree, the mockup wins.
 
-| Direction | Layout | Character |
-|-----------|--------|-----------|
-| [D · Paper Glass](mockups/d-paper-glass.html) (chosen) | A's three columns on a frosted window; the note on a solid sheet under C's week strip | Paper's warmth and serif titles with a much quieter accent. |
-| [A · Paper](mockups/a-paper.html) | Three columns: folders, a note list with snippets, the note | Warm and familiar, closest to Bear. Serif titles, a cream page, a red accent. |
-| [B · Graphite](mockups/b-graphite.html) | Two panes: a file tree with notes inside their folders, and the note; command bar on top, status bar below | A precise, keyboard-first tool. Monospaced source, dark by default. |
-| [C · Daylight](mockups/c-daylight.html) | A frosted-glass side column (folders as chips, notes as cards) and the note as a floating sheet under a week strip | Built around the daily note. Rounded, airy, the most custom. |
+Three earlier directions (Paper, Graphite and Daylight) were explored and removed once the choice was made. They are in the repository history at commit `023f4d4`, and the design document's last section records what was taken from each.
 
-The Paper theme was reworked for D. The original used its red accent for selection, dates, icons and headings, which made it the loudest thing in the window. D keeps the accent to a few small marks. The seven accents in the mockup (ink blue, petrol, forest, ochre, plum, graphite and the original red) all ship as choices in Settings, with ink blue as the default.
-
-To view them with working links and previews, start the `mockups` preview server defined in `.claude/launch.json`, or run `python3 -m http.server 4173 --bind 127.0.0.1 --directory docs/development/mockups` and open <http://localhost:4173>. Each file also opens on its own in a browser.
+To view the mockup, open the file in a browser, or serve the folder with `python3 -m http.server 4173 --bind 127.0.0.1 --directory docs/development/mockups` and open <http://localhost:4173/paper-glass.html>.
 
 ## 5. Technical approach
 

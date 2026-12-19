@@ -1,0 +1,357 @@
+# Russ.MD — design
+
+Status: locked, 19 December 2026. This document describes how the app looks and why. The [plan](plan.md) says what the app does and in what order it is built.
+
+The visual source of truth is the mockup [`mockups/paper-glass.html`](mockups/paper-glass.html). Where this document and the mockup disagree, the mockup wins and this document should be corrected. Every number here was taken from it.
+
+## 1. The idea in one paragraph
+
+Russ.MD is a notebook on a pane of glass. The window itself is frosted and lets the desktop show through, softly. The folders and the list of notes sit directly on that glass. The note being read or written is the only solid thing in the window: a sheet of warm paper with serif headings. A strip across the top of the sheet shows the week, because the daily note is the centre of the app. Colour is used sparingly: one accent, in a handful of small places.
+
+## 2. Principles
+
+1. **Glass is for finding, paper is for reading and writing.** Anything used to get to a note is translucent. The note is opaque. Nothing else in the window is allowed to be as solid or as bright as the sheet.
+2. **The accent is a mark, not a fill.** Selection, hover and the active row are neutral tints of the text colour. The accent appears only where it carries meaning: where the cursor is, what is a link, what is done, which day is today.
+3. **Type does the work.** Hierarchy comes from the serif titles, weight and spacing, not from boxes, rules or colour.
+4. **One window, no toolbar.** Formatting is typed or done by shortcut. The only controls in view are search, new note, the week strip and the edit/read switch.
+5. **A theme is nine colours.** Everything else is derived from them, so any theme styles the whole app and no surface can be left behind.
+
+## 3. Window anatomy
+
+Reference size 1200 × 760 points. All three columns are resizable; these are the defaults.
+
+```
+┌─ sidebar ───┬─ note list ───────┬─ sheet ───────────────────────────────┐
+│ 198         │ 280               │ flexible, inset 10 from the window    │
+│             │                   │ ┌───────────────────────────────────┐ │
+│ ● ● ●       │ [ Search  ⌘K ][+] │ │ week strip, 74 high               │ │
+│             │                   │ ├───────────────────────────────────┤ │
+│ Today       │ ▒ selected note ▒ │ │                                   │ │
+│ All notes   │ note              │ │   note column, 640 wide,          │ │
+│ Inbox       │ ───────────────── │ │   centred                         │ │
+│             │ note              │ │                                   │ │
+│ FOLDERS     │ ───────────────── │ │                                   │ │
+│ ▸ Daily     │ note              │ │                                   │ │
+│ ▾ Work      │                   │ │                                   │ │
+│     Clients │                   │ └───────────────────────────────────┘ │
+└─────────────┴───────────────────┴───────────────────────────────────────┘
+      on glass          on glass                  solid
+```
+
+| Part | Size | Notes |
+|------|------|-------|
+| Sidebar | 198 wide; padding 16 top, 8 right, 12 bottom, 12 left | Traffic lights sit at the top, inset 4 from the padding. No title bar. |
+| Note list | 280 wide; padding 12 vertical, 8 horizontal | Separated from the sidebar by a single hairline. |
+| Sheet | Fills the rest; margin 10 top, right and bottom, 2 on the left | Corner radius 12. |
+| Week strip | 74 high, across the top of the sheet | Hairline below it. |
+| Note column | Maximum 640 wide, centred; padding 30 top, 48 sides, 60 bottom | The measure never grows past 640 however wide the window is. |
+| Window corner radius | 14 in the mockup | In the app, macOS sets this. |
+
+Collapsing: the sidebar and the note list each slide away. With both hidden the sheet keeps its 10-point inset on all sides, so the glass still frames it.
+
+## 4. Surfaces
+
+There are three, and only three.
+
+| Surface | What it is | Used for |
+|---------|------------|----------|
+| **Glass** | The window background: the theme's panel colour at 64% opacity over a blurred, saturated view of whatever is behind the window (blur radius 44, saturation 1.7 in the mockup; the macOS blurred window material in the app) | Sidebar, note list, the gaps around the sheet |
+| **Sheet** | The theme's background colour, fully opaque, with a hairline edge and a soft shadow (`0 2 4` at 5% black and `0 8 26` at 11% black) | The note, and nothing else |
+| **Tint** | A translucent wash over glass | Selected and hovered rows, input fields, the capture panel |
+
+Tints in use:
+
+| Tint | Value | Where |
+|------|-------|-------|
+| Selection | Text colour at 8% | Selected sidebar row; selected note in dark themes |
+| Selected note (light themes) | Background colour at 38%, with a hairline inset edge and no shadow | The selected note in the list. It is deliberately quieter than the sheet. |
+| Field | Text colour at 7% | Search field, buttons, the edit/read switch track |
+| Hairline | Text colour at 10% | Dividers, the edge of the sheet, the rule beside read-view headings |
+| Capture panel | Background colour at 82% over blur | The floating capture panel |
+
+## 5. Colour
+
+### 5.1 Theme colours
+
+A theme supplies these nine colours.
+
+| Token | Role |
+|-------|------|
+| `bg` | The sheet. Also the text colour on accent-filled marks. |
+| `panel` | The glass tint and, mixed with `bg`, code blocks. |
+| `fg` | Text. |
+| `muted` | Tertiary text: dates, counts, markdown marks, placeholders. |
+| `accent` | The single accent. |
+| `keyword`, `function`, `type`, `string` | Syntax colours for code. |
+
+### 5.2 Derived colours
+
+The app computes the rest. A theme cannot override them.
+
+| Derived | Formula |
+|---------|---------|
+| Glass | `panel` at 64% opacity |
+| Secondary text | 64% `fg` mixed with 36% `bg` |
+| Hairline | `fg` at 10% |
+| Selection | `fg` at 8% |
+| Field | `fg` at 7% |
+| Code block background | 50% `panel` mixed with 50% `bg` |
+| Accent wash | `accent` at 12% |
+| Link underline | `accent` at 35% |
+| Capture panel | `bg` at 82% |
+
+### 5.3 The Paper themes
+
+These are the app's own themes and its defaults.
+
+| Token | Paper Light | Paper Dark |
+|-------|-------------|------------|
+| `bg` | `#fcfbf8` | `#211f1d` |
+| `panel` | `#ece4d8` | `#161412` |
+| `fg` | `#26221e` | `#ebe5dd` |
+| `muted` | `#a0968a` | `#7a7168` |
+| `accent` | from the accent setting | from the accent setting |
+| `keyword` | `#8f3f8c` | `#dd98d4` |
+| `function` | `#2f5aa8` | `#8fb4ee` |
+| `type` | `#9a5f14` | `#dfb074` |
+| `string` | `#3c7a45` | `#93cc98` |
+
+The whites are warm, never pure. The blacks are warm, never pure.
+
+### 5.4 Accents
+
+The accent is a setting. All seven ship. Each has a light and a dark value so it keeps its contrast against both sheets.
+
+| Accent | Light | Dark |
+|--------|-------|------|
+| Ink blue (default) | `#2f5aa8` | `#8fb0f0` |
+| Petrol | `#1c6e78` | `#6fc7cf` |
+| Forest | `#2f6f4f` | `#86c9a3` |
+| Ochre | `#a8690f` | `#e3b262` |
+| Plum | `#7b4a94` | `#c9a2e0` |
+| Graphite (no colour) | `#3d3833` | `#d9d2c8` |
+| Red | `#c4432e` | `#f0705a` |
+
+The accent setting applies to the Paper themes. Bundled IDE themes use their own accent.
+
+### 5.5 Where the accent may appear
+
+This list is complete. Adding to it is a design change, not a detail.
+
+- The text caret.
+- Links and wiki links, with an underline at 35% of the accent in the read view.
+- Ticked checkboxes.
+- Today in the week strip, and the dot under it.
+- The icon of the selected sidebar row.
+
+Everything else is neutral: selection, hover, focus rings on rows, dates, counts, folder icons, headings, the new-note button.
+
+### 5.6 Bundled themes
+
+Each is expressed in the same nine tokens.
+
+| Theme | `bg` | `panel` | `fg` | `muted` | `accent` | `keyword` | `function` | `type` | `string` |
+|-------|------|---------|------|---------|----------|-----------|------------|--------|----------|
+| Dracula | `#282a36` | `#21222c` | `#f8f8f2` | `#6272a4` | `#bd93f9` | `#ff79c6` | `#50fa7b` | `#8be9fd` | `#f1fa8c` |
+| Nord | `#2e3440` | `#272c36` | `#d8dee9` | `#616e88` | `#88c0d0` | `#81a1c1` | `#88c0d0` | `#8fbcbb` | `#a3be8c` |
+| Tokyo Night | `#1a1b26` | `#16161e` | `#c0caf5` | `#565f89` | `#7aa2f7` | `#bb9af7` | `#7aa2f7` | `#2ac3de` | `#9ece6a` |
+| One Dark | `#282c34` | `#21252b` | `#abb2bf` | `#5c6370` | `#61afef` | `#c678dd` | `#61afef` | `#e5c07b` | `#98c379` |
+| Catppuccin Mocha | `#1e1e2e` | `#181825` | `#cdd6f4` | `#6c7086` | `#cba6f7` | `#cba6f7` | `#89b4fa` | `#f9e2af` | `#a6e3a1` |
+| Gruvbox Dark | `#282828` | `#1d2021` | `#ebdbb2` | `#928374` | `#fe8019` | `#fb4934` | `#8ec07c` | `#fabd2f` | `#b8bb26` |
+| Solarized Dark | `#002b36` | `#073642` | `#93a1a1` | `#586e75` | `#268bd2` | `#859900` | `#268bd2` | `#b58900` | `#2aa198` |
+| Monokai | `#272822` | `#1e1f1c` | `#f8f8f2` | `#75715e` | `#a6e22e` | `#f92672` | `#a6e22e` | `#66d9ef` | `#e6db74` |
+| GitHub Dark | `#0d1117` | `#161b22` | `#e6edf3` | `#7d8590` | `#2f81f7` | `#ff7b72` | `#d2a8ff` | `#ffa657` | `#a5d6ff` |
+| GitHub Light | `#ffffff` | `#f6f8fa` | `#1f2328` | `#8c959f` | `#0969da` | `#cf222e` | `#8250df` | `#953800` | `#0a3069` |
+| Solarized Light | `#fdf6e3` | `#eee8d5` | `#586e75` | `#93a1a1` | `#268bd2` | `#859900` | `#268bd2` | `#b58900` | `#2aa198` |
+| Catppuccin Latte | `#eff1f5` | `#e6e9ef` | `#4c4f69` | `#9ca0b0` | `#8839ef` | `#8839ef` | `#1e66f5` | `#df8e1d` | `#40a02b` |
+| Gruvbox Light | `#fbf1c7` | `#f2e5bc` | `#3c3836` | `#928374` | `#af3a03` | `#9d0006` | `#427b58` | `#b57614` | `#79740e` |
+
+These values were chosen from each theme's published palette for the mockup. Before release they are checked against the upstream definitions, and each theme's licence is recorded.
+
+## 6. Typography
+
+### 6.1 Families
+
+| Use | Family | Fallbacks |
+|-----|--------|-----------|
+| Titles and headings | New York (the system serif) | Iowan Old Style, Georgia |
+| Body and interface | SF Pro Text (the system sans-serif) | Helvetica Neue |
+| Code | SF Mono (the system monospace) | Menlo |
+
+All three ship with macOS, so the app bundles no fonts. Body font, size and line width are settings; the values below are the defaults.
+
+### 6.2 Read view
+
+| Element | Family | Size / line height | Weight | Notes |
+|---------|--------|--------------------|--------|-------|
+| Heading 1 | Serif | 32 / 1.18 | 700 | Letter spacing −0.012em; 4 below |
+| Heading 2 | Serif | 19 / 1.3 | 600 | 30 above, 6 below; followed by a hairline rule that fills the rest of the line |
+| Body | Sans | 16 / 1.72 | 400 | 6 above and below each paragraph |
+| Strong | Sans | 16 | 700 | |
+| Task item | Sans | 16 | 400 | Done items struck through in `muted` |
+| Link | Sans | 16 | 400 | Accent, underlined at 35% accent, underline offset 3 |
+| Code block | Mono | 13.5 / 1.65 | 400 | Code background, radius 10, padding 14 × 16, 16 above |
+
+Headings are in the text colour, never the accent.
+
+### 6.3 Edit view
+
+The source view shows the markdown itself, lightly styled. Everything is one size, so the text does not jump as marks are typed.
+
+| Element | Treatment |
+|---------|-----------|
+| All text | Sans, 15.5 / 1.75 |
+| Markdown marks (`#`, `**`, `- [ ]`, `[[`, backticks) | `muted` |
+| Heading lines | Weight 700 |
+| Done tasks | `muted`, struck through |
+| Wiki links | Accent |
+| Fenced code | Mono 13.5 / 1.75 on the code background, radius 9 at the top of the first line and bottom of the last |
+| Caret | Accent, 1.5 wide |
+
+### 6.4 Interface
+
+| Element | Family | Size | Weight | Colour |
+|---------|--------|------|--------|--------|
+| Sidebar row | Sans | 13 | 400; 600 when selected | `fg` |
+| Sidebar section label ("Folders") | Sans | 11, upper case, +0.05em | 600 | `muted` |
+| Sidebar count | Sans | 11 | 400 | `muted` |
+| Note title in list | Serif | 14.5 / 1.3 | 600 | `fg`, one line, truncated |
+| Note snippet | Sans | 12.5 / 1.45 | 400 | secondary, two lines, truncated |
+| Note date | Sans | 11 | 400 | `muted` |
+| Week strip day name | Sans | 10, upper case, +0.07em | 600 | `muted`; `fg` for today |
+| Week strip number | Serif | 15 | 600; 400 for future days | `fg`; `bg` on the accent for today |
+| Path ("Daily / 2026-12-19") | Sans | 12 | 400 | `muted` |
+| Controls and search | Sans | 12 to 12.5 | 400 | secondary |
+| Capture panel text | Serif | 19 / 1.5 | 400 | `fg` |
+
+## 7. Components
+
+### 7.1 Sidebar
+
+- Rows are 13-point text with a 16-point icon, 8 apart, padded 6 × 8, radius 7, 2 between rows.
+- Fixed rows: Today, All notes, Inbox. Counts sit at the right edge in `muted`.
+- "Folders" label: 20 above, 6 below.
+- Folder rows carry a 10-point chevron, rotated 90° when open. Child folders are indented to 30.
+- Selected row: selection tint, weight 600, icon in the accent. All other icons are secondary text colour.
+- Icons are 16-point line icons, 1.4 stroke, round caps and joins, no fills.
+
+### 7.2 Note list
+
+- Header: a search field (28 high, radius 8, field tint, placeholder "Search", `⌘K` hint at the right) and a new-note button (28 square, radius 8, field tint, plus icon in secondary text colour).
+- Rows are padded 10 top, 12 sides, 11 bottom, radius 10: title, snippet 3 below, date 6 below that.
+- Rows are separated by a straight hairline inset 12 from each side. The hairline is dropped directly above and below the selected row.
+- Selected row: the selected-note tint from section 4. No shadow and no accent.
+
+### 7.3 Sheet and week strip
+
+- The strip shows Monday to Sunday of the week containing the open daily note.
+- Each day is 40 wide: the day name, then the number in a 30-point circle.
+- Days that have a daily note carry a 3.5-point dot beneath, in `muted`.
+- Today: the circle is filled with the accent, the number is in `bg`, the dot is in the accent, and the day name is in `fg`.
+- Future days: number in `muted` at weight 400, no dot.
+- Arrows at each end (24-point hit area, 13-point chevron, `muted`) move one week.
+- At the right of the strip: the note's path in `muted`, then the edit/read switch.
+- The strip stays in place for every note. On a standalone note no day is filled; clicking a day opens that day's note.
+
+### 7.4 Edit/read switch
+
+A two-segment control: track in the field tint, radius 8, 2 padding. Segments are padded 3 × 13, radius 6, 12-point text in secondary colour. The active segment is the sheet colour with a `0 1 2` shadow at 16% black and text in `fg`. `⌘E` toggles it.
+
+### 7.5 Checkboxes
+
+17 square, radius 5, 1.5 border in `muted`, 10 to the right before the label. Ticked: filled with the accent, tick drawn in `bg`. Clicking toggles the item in the read view.
+
+### 7.6 Code blocks
+
+Code background, radius 10, padding 14 × 16, no border. Syntax colours come from the theme's four syntax tokens; everything else is `fg`. No line numbers.
+
+### 7.7 Diagrams
+
+Mermaid diagrams render in the read view in place of their code block.
+
+- Centred in the note column, never wider than it, with 16 above and below. No box or background: the diagram sits on the sheet.
+- Themed from the same tokens so a diagram never looks pasted in from another app: lines and text in `fg`, node fills in the code-block background, node borders as hairlines at higher strength, emphasis in the accent, and labels in the sans-serif body font.
+- The diagram re-renders when the theme or accent changes.
+- A diagram that fails to parse shows its source as a normal code block with the error message beneath in `muted`. It never shows a blank space.
+- In the edit view the diagram stays as its source, styled like any other fenced code.
+- Clicking a diagram opens it larger in an overlay; `Esc` closes it.
+
+### 7.8 Capture panel
+
+- 580 wide, placed in the upper third of the screen, radius 18.
+- Capture-panel tint over blur, hairline edge, shadow `0 26 76` at 34% black.
+- Text area padded 22 × 26, at least 104 high, serif 19 / 1.5, accent caret.
+- Footer, above a hairline, 11.5-point text in secondary colour: `⌘↩ Add to today`, `⌥⌘↩ New note in Inbox`, and `esc Close` at the right. Key glyphs are in `muted`.
+- It appears over whatever app is in front and does not bring the main window forward.
+
+### 7.9 Other surfaces
+
+These are not in the mockup yet. They follow the same rules and are drawn when their milestone starts.
+
+| Surface | Direction |
+|---------|-----------|
+| Jump-to palette (`⌘K`) | The capture panel's shape and tint; a search field above a list of rows styled like sidebar rows, with shortcut hints in `muted` |
+| Full-text search results | In the note list column: rows show the note title and the matching line, with the match in weight 600 |
+| Settings | A standard macOS settings window on the sheet colour: Appearance (theme, accent swatches, fonts), Notes folder, Shortcuts, AI access |
+| Conflict and error banners | A strip at the top of the sheet, below the week strip, in the accent wash, with plain text and one or two text buttons |
+| Empty states | One line of `muted` text centred in the sheet, with the relevant shortcut. No illustrations. |
+| Context menus and menus | Native macOS menus |
+
+## 8. States
+
+| State | Treatment |
+|-------|-----------|
+| Hover on a row | Selection tint at half strength |
+| Selected row | Selection tint (sidebar) or selected-note tint (list) |
+| Keyboard focus on a row | The selected treatment plus a 1.5 ring in `fg` at 30% |
+| Focus in the search field | A 1.5 ring in `fg` at 30%; the caret is the accent |
+| Pressed control | Field tint at double strength |
+| Disabled | 40% opacity |
+| Text selection in the note | Accent at 22% |
+| Find-in-note matches | Accent wash; the current match at accent 35% |
+| Dragging a note over a folder | The folder row takes the selection tint and a 1.5 ring in `fg` at 30% |
+| Note not yet downloaded from the cloud | A small cloud icon beside the date in `muted`; the title in secondary colour |
+
+## 9. Motion
+
+Short and functional. Nothing moves for decoration.
+
+| Change | Motion |
+|--------|--------|
+| Sidebar or note list collapsing | 180 ms ease-out slide; the sheet resizes with it |
+| Capture panel appearing | 120 ms fade with a 6-point rise; disappears in 80 ms |
+| Edit/read switch | The active segment slides, 120 ms; the note cross-fades, 100 ms |
+| Week strip moving a week | 160 ms slide in the direction of travel |
+| Checkbox | The tick draws in 80 ms |
+| Diagram overlay | 140 ms fade and scale from 96% |
+
+With Reduce Motion turned on in macOS, slides and scales become plain fades of 80 ms or less.
+
+## 10. Accessibility and system settings
+
+- **Contrast.** Body text against the sheet meets WCAG AA (4.5:1) in both Paper themes, and every accent value in section 5.4 was chosen to meet it for link text against its sheet. `muted` is for supporting information only and is never the only carrier of meaning. Bundled IDE themes keep their authors' colours, some of which are lower contrast by design (Solarized is the clearest case).
+- **Reduce Transparency.** The glass becomes the solid `panel` colour and the capture panel becomes solid `bg`. The layout does not change.
+- **Increase Contrast.** Hairlines rise from 10% to 30%, tints double, and secondary text moves to `fg`.
+- **Reduce Motion.** See section 9.
+- **Colour is never the only signal.** Done tasks are struck through as well as ticked. Today in the week strip is filled as well as coloured. Links are underlined in the read view.
+- **Keyboard.** Every action has a shortcut or is reachable from the palette. Focus is always visible.
+- **VoiceOver.** GPUI's support is limited today. Every control carries a label so that the app benefits as the framework improves. This is tracked as a risk in the plan.
+
+## 11. Exported documents
+
+HTML and PDF exports use the sheet alone: the theme's `bg`, `fg`, accent and syntax colours, the same type scale, and the same 640-point measure. There is no glass in an export. The default export theme is Paper Light regardless of the theme in use, with a setting to export in the current theme.
+
+## 12. Notes for building it in GPUI
+
+- The window uses the macOS blurred background with a transparent title bar, and the traffic lights are repositioned over the sidebar. The sheet is an ordinary opaque element with rounded corners drawn over it.
+- The derived colours in section 5.2 are computed once when the theme or accent changes and stored alongside the nine tokens. Views read only from that set and never hold colour values of their own.
+- The mockup's blur and saturation are CSS approximations of the system material. The app takes whatever the system material gives; the 64% panel tint over it is the part we control, and it is tuned by eye over light, dark and colourful wallpapers in milestone 1.
+- Shadows, hairlines and tints are specified as black or text colour at a percentage so that they hold up across themes.
+- GPUI Kit components are restyled to these values, not used with their default look.
+
+## 13. History
+
+- Three directions were mocked up first. Paper was warm, with three columns and serif titles. Graphite was a dark, keyboard-first tool with a file tree and monospaced source. Daylight was built around the daily note, with a frosted window, a floating sheet and a week strip. Their mockups were removed once the design was locked; they are in the repository history at commit `023f4d4`.
+- The chosen design, Paper Glass, takes Paper's three columns and serif titles, Daylight's week strip, and Daylight's idea of a frosted window with the content on a solid sheet.
+- The original Paper accent was red and was used for selection, dates, icons and headings. It was the loudest thing in the window. Paper Glass makes selection neutral, restricts the accent to the list in section 5.5, changes the default to ink blue, and turns the accent into a setting.
+- The selected note in the list was first drawn as a solid white card with a shadow. It competed with the sheet, so it became a translucent tint.

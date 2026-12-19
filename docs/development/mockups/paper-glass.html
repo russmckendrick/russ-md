@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Russ.MD mockup D: Paper Glass</title>
+<title>Russ.MD mockup: Paper Glass</title>
 <style>
 /* A theme sets nine colours; everything else is derived from them. */
 :root{
@@ -156,8 +156,7 @@ html[data-capture=on] .cap{display:flex}
 </defs></svg>
 
 <div class="bar">
-  <b>D · Paper Glass</b>
-  <a href="index.html">All mockups</a>
+  <b>Russ.MD · Paper Glass</b>
   <span class="ctl sw" id="sw"><small>Accent</small></span>
   <select id="theme" aria-label="Theme" autocomplete="off"></select>
   <span class="ctl"><button data-set="mode" data-val="edit">Edit</button><button data-set="mode" data-val="read">Read</button></span>
@@ -255,8 +254,8 @@ html[data-capture=on] .cap{display:flex}
 </div>
 
 <div class="about">
-  <div><h3>The mix</h3>Paper's three columns and serif titles, Daylight's week strip, and Daylight's glass: the whole window is frosted, the folders and note list sit on it, and only the note is a solid sheet. The selected note in the list is a soft, translucent tint of the same paper, so it reads as picked out without competing with the sheet.</div>
-  <div><h3>What changed in the Paper theme</h3><ul><li>Selection and hover are a neutral warm grey, not a tint of the accent</li><li>The accent is used in six places only: the caret, links, ticked boxes, today in the week strip, the selected sidebar icon and that day's dot</li><li>Dates, counts and icons are neutral</li><li>All seven accents in the bar above will be choices in Settings; ink blue is the default</li></ul></div>
+  <div><h3>The design</h3>Three columns and serif titles, with a week strip above the note. The whole window is frosted glass, the folders and note list sit on it, and only the note is a solid sheet. The selected note in the list is a soft, translucent tint of the same paper, so it reads as picked out without competing with the sheet.</div>
+  <div><h3>The Paper theme</h3><ul><li>Selection and hover are a neutral warm grey, not a tint of the accent</li><li>The accent is used in six places only: the caret, links, ticked boxes, today in the week strip, the selected sidebar icon and that day's dot</li><li>Dates, counts and icons are neutral</li><li>All seven accents in the bar above are choices in Settings; ink blue is the default</li></ul></div>
   <div><h3>Things to judge</h3><ul><li>The accent swatches only apply to Paper Light and Paper Dark; the IDE themes bring their own</li><li>The glass picks up whatever is behind the window, so it will look different over your wallpaper</li><li>The week strip stays visible on every note and jumps to that day's daily note</li></ul></div>
 </div>
 
@@ -293,8 +292,8 @@ red:['Red (the original)','#c4432e','#f0705a']
 const K=['bg','panel','fg','muted','accent','k','f','t','s'];
 const r=document.documentElement,stage=document.getElementById('stage'),sel=document.getElementById('theme'),sw=document.getElementById('sw');
 let cur=DEF,acc='ink';
-const G={'This direction':[],'Dark themes':[],'Light themes':[]};
-for(const id in T)(id.startsWith('own')?G['This direction']:T[id][1]?G['Dark themes']:G['Light themes']).push(id);
+const G={'Paper':[],'Dark themes':[],'Light themes':[]};
+for(const id in T)(id.startsWith('own')?G['Paper']:T[id][1]?G['Dark themes']:G['Light themes']).push(id);
 for(const g in G){const o=document.createElement('optgroup');o.label=g;G[g].forEach(id=>o.append(new Option(T[id][0],id)));sel.append(o);}
 for(const a in ACC){const b=document.createElement('button');b.dataset.acc=a;b.title=ACC[a][0];b.setAttribute('aria-label',ACC[a][0]);sw.append(b);}
 function theme(id){
