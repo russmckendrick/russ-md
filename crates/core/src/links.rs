@@ -12,6 +12,12 @@
 //!   (`[[Kickoff|the kickoff]]`).
 //! - **Rewriting** the links that pointed at a note when it is renamed or moved, in the
 //!   same step, so they keep pointing at it (section 3.5).
+//!
+//! Rewriting also keeps ordinary markdown links and images working (milestone 6). Their
+//! addresses are paths relative to the note they are in, so they break in two ways a
+//! wiki link does not: when the thing they point at moves, and when the note itself
+//! moves to another folder and the same address starts from somewhere else. Both are
+//! put right in the same pass. See [`edits`].
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -354,6 +360,21 @@ impl Names {
         self.notes.len()
     }
 
+    /// Whether there is a note at `rel`, whatever the case the path is written in.
+    fn holds(&self, rel: &Path) -> bool {
+        let Some(wanted) = Name::new(rel) else {
+            return false;
+        };
+        wanted.pieces.last().is_some_and(|stem| {
+            self.by_stem.get(stem).is_some_and(|indexes| {
+                indexes
+                    .iter()
+                    .filter_map(|&index| self.notes.get(index))
+                    .any(|name| name.pieces == wanted.pieces && name.file == wanted.file)
+            })
+        })
+    }
+
     pub fn is_empty(&self) -> bool {
         self.notes.is_empty()
     }
@@ -626,6 +647,9 @@ pub struct Renames {
     after: Names,
     /// Each note's path before and after.
     moved: Vec<(PathBuf, PathBuf)>,
+    /// Each folder that was renamed or moved, before and after. Everything in it went
+    /// with it, the images as well as the notes.
+    folders: Vec<(PathBuf, PathBuf)>,
 }
 
 impl Renames {
@@ -650,6 +674,7 @@ impl Renames {
             before,
             after,
             moved,
+            folders: Vec::new(),
         }
     }
 
@@ -675,11 +700,17 @@ impl Renames {
             .collect();
         moved.sort();
         moved.dedup();
-        Self::new(names, moved)
+        let mut renames = Self::new(names, moved);
+        if from != to {
+            renames.folders.push((from.to_path_buf(), to.to_path_buf()));
+        }
+        renames
     }
 
+    /// Whether nothing moved. A folder that holds no notes still counts as a move: a
+    /// note elsewhere may show an image that is in it.
     pub fn is_empty(&self) -> bool {
-        self.moved.is_empty()
+        self.moved.is_empty() && self.folders.is_empty()
     }
 
     /// The names as they are after the change.
@@ -702,15 +733,47 @@ impl Renames {
             .find(|(from, _)| from == rel)
             .map_or(rel, |(_, to)| to.as_path())
     }
+
+    /// Where the file that was at `rel` is now, whether it is a note or anything else in
+    /// the notes folder. A note is found whatever the case its path was written in, as
+    /// the disk finds it. A file that is not a note moved only if a folder above it did.
+    fn file_now(&self, rel: &Path) -> PathBuf {
+        let folded = rel.to_string_lossy().to_lowercase();
+        if let Some((_, to)) = self
+            .moved
+            .iter()
+            .find(|(from, _)| from.to_string_lossy().to_lowercase() == folded)
+        {
+            return to.clone();
+        }
+        for (from, to) in &self.folders {
+            if let Ok(rest) = rel.strip_prefix(from) {
+                return to.join(rest);
+            }
+        }
+        rel.to_path_buf()
+    }
+
+    /// Whether a note was at `rel` before the change, whatever the case it is written in.
+    fn was_note(&self, rel: &Path) -> bool {
+        self.before.holds(rel)
+    }
 }
 
-/// The changes that bring the wiki links in the note now at `rel` up to date: each is a
-/// range of `text` and what goes in its place, in order. Empty when nothing needs to
-/// change.
+/// The changes that bring the links in the note now at `rel` up to date: each is a range
+/// of `text` and what goes in its place, in order. Empty when nothing needs to change.
 ///
-/// A link is rewritten when the note it pointed at before the change is not the note it
-/// would point at now. Only the target is replaced: a heading and the shown text stay.
-/// A link that pointed at nothing is left as it is.
+/// A wiki link is rewritten when the note it pointed at before the change is not the
+/// note it would point at now. Only the target is replaced: a heading and the shown text
+/// stay. A link that pointed at nothing is left as it is.
+///
+/// An ordinary link or image, `[text](address)` and `![alt](address)`, is rewritten when
+/// its address is a path inside the notes folder and that path no longer leads where it
+/// led: because the note or the folder it names moved, or because the note it is written
+/// in moved and the path starts from somewhere else now. Only the path is replaced; a
+/// heading after `#`, a title, and whether the address was written in `<` and `>` stay.
+/// Addresses on the web, links by reference, and paths that leave the notes folder are
+/// left as they are.
 pub fn edits(text: &str, rel: &Path, renames: &Renames) -> Vec<(Range<usize>, String)> {
     if renames.is_empty() {
         return Vec::new();
@@ -737,12 +800,230 @@ pub fn edits(text: &str, rel: &Path, renames: &Renames) -> Vec<(Range<usize>, St
             edits.push((link.target, replacement));
         }
     }
+    edits.extend(address_edits(text, rel, &was, renames));
+    edits.sort_by_key(|(range, _)| range.start);
     edits
 }
 
-/// The text of the note now at `rel` with its wiki links brought up to date, or `None`
-/// when none of them needs to change. Everything but the targets of the links that
-/// change is kept byte for byte. See [`edits`].
+// ----- Ordinary links and images -------------------------------------------------------------
+
+/// The address of one ordinary link or image in a note, `[text](address)`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Address {
+    /// The address as written, in bytes of the note's text, without the `<` and `>` it
+    /// may be written in and without a title.
+    pub range: Range<usize>,
+    /// Written `<like this>`, which lets it hold spaces as they are.
+    pub angled: bool,
+    /// An image, `![alt](address)`.
+    pub image: bool,
+}
+
+/// The addresses of the ordinary links and images in a note, in order. Wiki links,
+/// links by reference (`[text][name]`), bare addresses and anything inside code or the
+/// front matter are not among them.
+pub fn addresses(text: &str) -> Vec<Address> {
+    let shift = if text.starts_with('\u{feff}') {
+        '\u{feff}'.len_utf8()
+    } else {
+        0
+    };
+    let body = &text[shift..];
+    if !body.contains("](") {
+        return Vec::new();
+    }
+    let mut found = Vec::new();
+    for (event, range) in Parser::new_ext(body, options()).into_offset_iter() {
+        let (image, dest_url) = match event {
+            Event::Start(Tag::Link {
+                link_type: LinkType::Inline,
+                dest_url,
+                ..
+            }) => (false, dest_url),
+            Event::Start(Tag::Image {
+                link_type: LinkType::Inline,
+                dest_url,
+                ..
+            }) => (true, dest_url),
+            _ => continue,
+        };
+        let written = &body[range.clone()];
+        if let Some((within, angled)) = destination(written, &dest_url) {
+            let start = shift + range.start;
+            found.push(Address {
+                range: start + within.start..start + within.end,
+                angled,
+                image,
+            });
+        }
+    }
+    found.sort_by_key(|address| address.range.start);
+    found.dedup_by(|a, b| a.range == b.range);
+    found
+}
+
+/// Where the address is in a link as written, `[text](address "title")`, given the
+/// address the parser read from it. The link's text may itself hold brackets, another
+/// image or `](`, so each `](` is tried, the last first, until one gives that address.
+fn destination(written: &str, dest_url: &str) -> Option<(Range<usize>, bool)> {
+    let mut end = written.len();
+    while let Some(at) = written[..end].rfind("](") {
+        if let Some((range, angled)) = destination_at(written, at + 2)
+            && unescaped(&written[range.clone()]) == dest_url
+        {
+            return Some((range, angled));
+        }
+        end = at;
+    }
+    None
+}
+
+/// The address that starts at or after `from` in a link as written: up to the first
+/// space or the bracket that closes the link, or everything between `<` and `>`.
+fn destination_at(written: &str, from: usize) -> Option<(Range<usize>, bool)> {
+    let bytes = written.as_bytes();
+    let mut start = from;
+    while bytes.get(start).is_some_and(u8::is_ascii_whitespace) {
+        start += 1;
+    }
+    if bytes.get(start) == Some(&b'<') {
+        let mut at = start + 1;
+        while at < bytes.len() {
+            match bytes[at] {
+                b'\\' => at += 2,
+                b'>' => return Some((start + 1..at, true)),
+                b'\n' | b'\r' | b'<' => return None,
+                _ => at += 1,
+            }
+        }
+        return None;
+    }
+    let mut depth = 0usize;
+    let mut at = start;
+    while at < bytes.len() {
+        match bytes[at] {
+            b'\\' if bytes.get(at + 1).is_some_and(u8::is_ascii_punctuation) => at += 2,
+            b'(' => {
+                depth += 1;
+                at += 1;
+            }
+            b')' if depth == 0 => break,
+            b')' => {
+                depth -= 1;
+                at += 1;
+            }
+            byte if byte.is_ascii_whitespace() || byte.is_ascii_control() => break,
+            _ => at += 1,
+        }
+    }
+    (at > start).then_some((start..at, false))
+}
+
+/// An address without the backslashes that escape punctuation in it.
+fn unescaped(written: &str) -> String {
+    let mut out = String::with_capacity(written.len());
+    let mut characters = written.chars().peekable();
+    while let Some(c) = characters.next() {
+        if c == '\\' && characters.peek().is_some_and(char::is_ascii_punctuation) {
+            continue;
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// The changes to the ordinary links and images in the note now at `rel`, which was at
+/// `was`. See [`edits`].
+fn address_edits(
+    text: &str,
+    rel: &Path,
+    was: &Path,
+    renames: &Renames,
+) -> Vec<(Range<usize>, String)> {
+    let mut edits = Vec::new();
+    for address in addresses(text) {
+        let written = &text[address.range.clone()];
+        // A heading or a query after the path stays exactly as it is.
+        let cut = written.find(['#', '?']).unwrap_or(written.len());
+        let (path, rest) = written.split_at(cut);
+        let plain = unescaped(path);
+        if plain.is_empty()
+            || crate::reading::scheme(&plain).is_some()
+            || plain.starts_with("//")
+            || plain.contains('\\')
+        {
+            continue;
+        }
+        let Some(pointed_at) = crate::reading::resolve(was, &plain) else {
+            continue;
+        };
+        // `[the plan](Project kickoff)` names a note without its extension.
+        let without_extension = !address.image
+            && pointed_at.extension().is_none()
+            && renames.was_note(&pointed_at.with_extension("md"));
+        let full = |path: PathBuf| {
+            if without_extension {
+                path.with_extension("md")
+            } else {
+                path
+            }
+        };
+        let wanted = renames.file_now(&full(pointed_at));
+        if crate::reading::resolve(rel, &plain).map(full).as_deref() == Some(wanted.as_path()) {
+            continue;
+        }
+        let wanted = if without_extension {
+            wanted.with_extension("")
+        } else {
+            wanted
+        };
+        let mut replacement = if plain.starts_with('/') {
+            format!("/{}", write_address(Path::new(""), &wanted, address.angled))
+        } else {
+            write_address(rel, &wanted, address.angled)
+        };
+        replacement.push_str(rest);
+        if replacement != written {
+            edits.push((address.range, replacement));
+        }
+    }
+    edits
+}
+
+/// The address that names the file at `to` from the note at `from`, as it is written
+/// between `<` and `>`, where spaces stay, or bare, where they are `%20`.
+fn write_address(from: &Path, to: &Path, angled: bool) -> String {
+    let encoded = crate::images::address(from, to);
+    if !angled {
+        return encoded;
+    }
+    // Between `<` and `>` everything is itself but those two and a line break.
+    let plain = String::from_utf8_lossy(&percent_decoded(&encoded)).into_owned();
+    plain.replace('<', "%3C").replace('>', "%3E")
+}
+
+fn percent_decoded(address: &str) -> Vec<u8> {
+    let bytes = address.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        let hex = |at: usize| bytes.get(at).and_then(|byte| (*byte as char).to_digit(16));
+        if bytes[index] == b'%'
+            && let (Some(high), Some(low)) = (hex(index + 1), hex(index + 2))
+        {
+            decoded.push((high * 16 + low) as u8);
+            index += 3;
+        } else {
+            decoded.push(bytes[index]);
+            index += 1;
+        }
+    }
+    decoded
+}
+
+/// The text of the note now at `rel` with its links brought up to date, or `None` when
+/// none of them needs to change. Everything but the targets and addresses of the links
+/// that change is kept byte for byte. See [`edits`].
 pub fn rewrite(text: &str, rel: &Path, renames: &Renames) -> Option<String> {
     let edits = edits(text, rel, renames);
     if edits.is_empty() {
@@ -768,7 +1049,7 @@ pub struct Rewritten {
     pub failed: Vec<(PathBuf, Error)>,
 }
 
-/// Brings the wiki links in the notes at `rels` up to date on disk after `renames`.
+/// Brings the links in the notes at `rels` up to date on disk after `renames`.
 ///
 /// Each note is read, rewritten and written back with one atomic rename, and only if it
 /// still holds what was read, so nothing another program wrote in between is lost; the
@@ -1499,6 +1780,224 @@ mod tests {
         assert_eq!(
             fs::read_to_string(root.join("A.md")).unwrap(),
             "See [[Kickoff]].\n"
+        );
+    }
+
+    // ----- Ordinary links and images ---------------------------------------------------------
+
+    fn written(text: &str) -> Vec<&str> {
+        addresses(text)
+            .iter()
+            .map(|address| &text[address.range.clone()])
+            .collect()
+    }
+
+    #[test]
+    fn the_addresses_of_ordinary_links_and_images_are_found() {
+        let text = "See [the plan](Work/Plan.md#Goals \"A title\"), ![a chart](<../assets/my chart.png>) \
+                    and [![badge](a.png)](b.md). Also [a (b)](c\\).md) and [x](d(e).md).";
+        assert_eq!(
+            written(text),
+            [
+                "Work/Plan.md#Goals",
+                "../assets/my chart.png",
+                "a.png",
+                "b.md",
+                "c\\).md",
+                "d(e).md"
+            ]
+        );
+        let found = addresses(text);
+        assert!(!found[0].image && !found[0].angled);
+        assert!(found[1].image && found[1].angled);
+        assert!(found[2].image);
+        assert!(!found[3].image);
+    }
+
+    #[test]
+    fn what_is_not_an_ordinary_link_has_no_address() {
+        let text = "---\nlink: [a](b.md)\n---\n`[a](b.md)` and [[Wiki]] and [by name][ref] and \
+                    <https://example.com>\n\n```\n[a](b.md)\n```\n\n[ref]: c.md\n";
+        assert_eq!(written(text), Vec::<&str>::new());
+        // Behind a byte order mark the positions are still the note's.
+        let text = "\u{feff}# T\n\n![x](a.png)\n";
+        let found = addresses(text);
+        assert_eq!(&text[found[0].range.clone()], "a.png");
+    }
+
+    #[test]
+    fn a_note_that_moves_folder_keeps_its_images_and_links() {
+        let before = names(&["Work/Plan.md", "Work/Other.md", "Home/List.md"]);
+        let renames = Renames::one(
+            before,
+            Path::new("Work/Plan.md"),
+            Path::new("Home/Trips/Plan.md"),
+        );
+        let text = "![chart](../assets/chart.png) and ![local](pictures/a%20b.png) and \
+                    [other](Other.md#Notes) and [list](../Home/List.md) and \
+                    [web](https://example.com/a.png) and [top](#Top) and [mail](mailto:a@example.com)\n";
+        assert_eq!(
+            rewrite(text, Path::new("Home/Trips/Plan.md"), &renames).unwrap(),
+            "![chart](../../assets/chart.png) and ![local](../../Work/pictures/a%20b.png) and \
+             [other](../../Work/Other.md#Notes) and [list](../List.md) and \
+             [web](https://example.com/a.png) and [top](#Top) and [mail](mailto:a@example.com)\n"
+        );
+    }
+
+    #[test]
+    fn a_rename_in_the_same_folder_leaves_the_note_s_own_addresses_alone() {
+        let before = names(&["Work/Plan.md", "Work/Other.md"]);
+        let renames = Renames::one(
+            before,
+            Path::new("Work/Plan.md"),
+            Path::new("Work/Roadmap.md"),
+        );
+        let text = "![chart](../assets/chart.png) [other](Other.md)\n";
+        assert_eq!(rewrite(text, Path::new("Work/Roadmap.md"), &renames), None);
+    }
+
+    #[test]
+    fn a_link_to_a_note_that_moved_follows_it() {
+        let before = names(&["Work/Plan.md", "Inbox/A.md", "B.md"]);
+        let renames = Renames::one(
+            before,
+            Path::new("Work/Plan.md"),
+            Path::new("Home/Roadmap.md"),
+        );
+        assert_eq!(
+            rewrite(
+                "[plan](../Work/Plan.md#Goals \"The plan\") [again](<../Work/Plan.md>) [root](/Work/Plan.md)\n",
+                Path::new("Inbox/A.md"),
+                &renames
+            )
+            .unwrap(),
+            "[plan](../Home/Roadmap.md#Goals \"The plan\") [again](<../Home/Roadmap.md>) [root](/Home/Roadmap.md)\n"
+        );
+        // A link written without the extension keeps going without it, and the case the
+        // path was written in does not stop it being found.
+        assert_eq!(
+            rewrite("[plan](work/plan)\n", Path::new("B.md"), &renames).unwrap(),
+            "[plan](Home/Roadmap)\n"
+        );
+        // A link to some other note is left exactly as it is.
+        assert_eq!(
+            rewrite("[a](Inbox/A.md)\n", Path::new("B.md"), &renames),
+            None
+        );
+    }
+
+    #[test]
+    fn a_name_with_spaces_is_written_as_the_link_was() {
+        let before = names(&["Plan.md", "A.md"]);
+        let renames = Renames::one(before, Path::new("Plan.md"), Path::new("Work/The plan.md"));
+        assert_eq!(
+            rewrite("[p](Plan.md) [q](<Plan.md>)\n", Path::new("A.md"), &renames).unwrap(),
+            "[p](Work/The%20plan.md) [q](<Work/The plan.md>)\n"
+        );
+    }
+
+    #[test]
+    fn a_renamed_folder_takes_its_images_with_it() {
+        let before = names(&["Work/Plan.md", "Inbox/A.md"]);
+        let renames = Renames::folder(before, Path::new("Work"), Path::new("Projects/Work"));
+        // A note outside the folder that shows an image inside it.
+        assert_eq!(
+            rewrite(
+                "![p](../Work/pictures/a.png) [plan](../Work/Plan.md)\n",
+                Path::new("Inbox/A.md"),
+                &renames
+            )
+            .unwrap(),
+            "![p](../Projects/Work/pictures/a.png) [plan](../Projects/Work/Plan.md)\n"
+        );
+        // The note inside it: what went with it still has the same address, and what
+        // stayed behind is one folder further away.
+        assert_eq!(
+            rewrite(
+                "![p](pictures/a.png) ![c](../assets/chart.png) [a](../Inbox/A.md)\n",
+                Path::new("Projects/Work/Plan.md"),
+                &renames
+            )
+            .unwrap(),
+            "![p](pictures/a.png) ![c](../../assets/chart.png) [a](../../Inbox/A.md)\n"
+        );
+    }
+
+    #[test]
+    fn a_folder_of_images_alone_still_counts_as_a_move() {
+        let before = names(&["A.md"]);
+        let renames = Renames::folder(before, Path::new("pictures"), Path::new("img"));
+        assert!(!renames.is_empty());
+        assert_eq!(
+            rewrite("![p](pictures/a.png)\n", Path::new("A.md"), &renames).unwrap(),
+            "![p](img/a.png)\n"
+        );
+    }
+
+    #[test]
+    fn an_address_that_leaves_the_notes_folder_is_left_alone() {
+        let before = names(&["Work/Plan.md"]);
+        let renames = Renames::one(before, Path::new("Work/Plan.md"), Path::new("Plan.md"));
+        assert_eq!(
+            rewrite(
+                "![x](../../elsewhere/a.png) ![y](file:///tmp/a.png)\n",
+                Path::new("Plan.md"),
+                &renames
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn wiki_links_and_addresses_are_rewritten_together_in_order() {
+        let before = names(&["Work/Plan.md", "Work/Kickoff.md", "A.md"]);
+        let renames = Renames::new(
+            before,
+            vec![
+                (PathBuf::from("Work/Plan.md"), PathBuf::from("Home/Plan.md")),
+                (
+                    PathBuf::from("Work/Kickoff.md"),
+                    PathBuf::from("Work/Start.md"),
+                ),
+            ],
+        );
+        let text = "![c](../assets/c.png) then [[Kickoff]] then [k](Kickoff.md)\n";
+        let edits = edits(text, Path::new("Home/Plan.md"), &renames);
+        assert!(
+            edits
+                .windows(2)
+                .all(|pair| pair[0].0.end <= pair[1].0.start)
+        );
+        assert_eq!(
+            rewrite(text, Path::new("Home/Plan.md"), &renames).unwrap(),
+            "![c](../assets/c.png) then [[Start]] then [k](../Work/Start.md)\n"
+        );
+    }
+
+    #[test]
+    fn addresses_are_rewritten_on_disk_and_everything_else_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::create_dir_all(root.join("Home")).unwrap();
+        // The note has just moved up a folder; its image is in `assets` at the top.
+        fs::write(
+            root.join("Home/Plan.md"),
+            "\u{feff}---\nimage: ../../assets/c.png\n---\r\n# Plan\r\n\r\n![c](../../assets/c.png)\r\nEnd",
+        )
+        .unwrap();
+        let before = names(&["Work/2026/Plan.md"]);
+        let renames = Renames::one(
+            before,
+            Path::new("Work/2026/Plan.md"),
+            Path::new("Home/Plan.md"),
+        );
+        let done = rewrite_on_disk(root, ["Home/Plan.md"], &renames, None);
+        assert_eq!(done.changed, [PathBuf::from("Home/Plan.md")]);
+        // The front matter, the line endings, the byte order mark and the missing last
+        // line break are all as they were.
+        assert_eq!(
+            fs::read_to_string(root.join("Home/Plan.md")).unwrap(),
+            "\u{feff}---\nimage: ../../assets/c.png\n---\r\n# Plan\r\n\r\n![c](../assets/c.png)\r\nEnd"
         );
     }
 }

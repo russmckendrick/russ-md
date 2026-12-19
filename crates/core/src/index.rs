@@ -302,8 +302,9 @@ impl Index {
         found
     }
 
-    /// The notes that may hold a wiki link, by where they are after `renames`: the ones
-    /// to read when links are rewritten. A note with no `[[` in it is not worth reading.
+    /// The notes that may hold a link, by where they are after `renames`: the ones to
+    /// read when links are rewritten. A note with neither `[[` nor `](` in it holds no
+    /// wiki link and no ordinary link or image, and is not worth reading.
     pub fn linking(&self, renames: &Renames) -> Vec<PathBuf> {
         self.entries
             .iter()
@@ -321,7 +322,7 @@ impl Entry {
             modified,
             folded: fold(&text),
             folded_title: fold(title),
-            has_links: text.contains("[["),
+            has_links: text.contains("[[") || text.contains("]("),
             text,
         }
     }
@@ -919,6 +920,24 @@ mod tests {
                 PathBuf::from("Inbox/Shopping.md"),
                 PathBuf::from("Daily/2026-12-19.md")
             ]
+        );
+    }
+
+    #[test]
+    fn a_note_with_an_ordinary_link_or_image_is_worth_reading_too() {
+        let index = Index::of_texts([
+            ("A.md", "# A\n\n![chart](assets/chart.png)\n"),
+            ("B.md", "# B\n\nNo links here.\n"),
+            ("C.md", "# C\n\nSee [the plan](A.md).\n"),
+        ]);
+        let renames = Renames::one(
+            index.names().clone(),
+            Path::new("A.md"),
+            Path::new("Work/A.md"),
+        );
+        assert_eq!(
+            index.linking(&renames),
+            [PathBuf::from("Work/A.md"), PathBuf::from("C.md")]
         );
     }
 

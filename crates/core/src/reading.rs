@@ -463,7 +463,7 @@ fn is_markdown(extension: &str) -> bool {
 
 /// The scheme of an address, in lower case, if it has one. A single letter is a Windows
 /// drive, not a scheme.
-fn scheme(address: &str) -> Option<&'static str> {
+pub(crate) fn scheme(address: &str) -> Option<&'static str> {
     let (name, _) = address.split_once(':')?;
     let mut characters = name.chars();
     let valid = name.len() > 1
@@ -487,7 +487,7 @@ fn scheme(address: &str) -> Option<&'static str> {
 /// Resolves a relative address against the folder of `note`, giving a path relative to
 /// the notes folder. An address that starts with `/` is taken from the notes folder
 /// itself. Returns `None` for an empty address or one that climbs out of the folder.
-fn resolve(note: &Path, address: &str) -> Option<PathBuf> {
+pub(crate) fn resolve(note: &Path, address: &str) -> Option<PathBuf> {
     let address = address.split(['#', '?']).next().unwrap_or_default();
     let decoded = percent_decode(address);
     let (from_root, rest) = match decoded.strip_prefix('/') {
