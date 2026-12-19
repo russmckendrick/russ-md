@@ -112,6 +112,19 @@ impl CompletionProvider for Completions {
     ) -> Task<Result<CompletionResponse>> {
         let nothing = || Task::ready(Ok(CompletionResponse::Array(Vec::new())));
         let row = text.offset_to_point(offset).row;
+        // In a fenced code block the brackets are code: a shell test is written `[[ ... ]]`.
+        // The scan is the one made after the last change, which is recent enough to say
+        // which lines are in a block.
+        let in_code = self
+            .0
+            .scan
+            .borrow()
+            .code_blocks
+            .iter()
+            .any(|block| block.contains(&row));
+        if in_code {
+            return nothing();
+        }
         let line_start = text.line_start_offset(row);
         let before = text.slice(line_start..offset).to_string();
         let Some(at) = links::typing(&before) else {
