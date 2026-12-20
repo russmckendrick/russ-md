@@ -19,16 +19,21 @@
 //! The quick add box for a todo (section 3.14) is a third form: one line, and `↩` adds it
 //! to the Todo section of today's note. It has its own kept text. Only one of the three
 //! is open at a time.
+//!
+//! An image pasted into any of the three, or image files copied in Finder, are saved into
+//! `assets/` as the editor saves them (section 3.7), and linked where the caret is. Which
+//! note the text will go into is not known until it is saved, so the link is written
+//! from the top of the notes folder and made right for that note when it is.
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui_kit::{
-    Animation, AnimationExt, AnyWindowHandle, App, AppContext, Bounds, Context, DisplayId, Entity,
-    FontWeight, Global, InteractiveElement, IntoElement, KeyBinding, ParentElement, Render, Role,
-    SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window,
-    WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions,
+    Animation, AnimationExt, AnyWindowHandle, App, AppContext, Bounds, ClipboardItem, Context,
+    DisplayId, Entity, FontWeight, Global, InteractiveElement, IntoElement, KeyBinding,
+    ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription,
+    Task, Window, WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions,
     base::Root,
     component::checkbox::Checkbox,
     component::input::{
@@ -38,7 +43,7 @@ use gpui_kit::{
     div, ease_out_quint, point, px, relative, size,
 };
 use russmd_core::theme::Status;
-use russmd_core::{daily, draft, markdown, todo};
+use russmd_core::{daily, draft, images, library, links, markdown, todo};
 
 use crate::actions::{
     CaptureToInbox, CaptureToToday, CloseCapture, Destination, IgnoreSpelling, SaveQuickEntry,
@@ -53,6 +58,7 @@ use crate::spelling::{PANEL, PanelChecker, Spelling};
 use crate::status_item::{self, Anchor};
 use crate::theme::{Palette, SANS, SERIF};
 use crate::workspace;
+use crate::workspace::images::{self as pasting, Linked};
 
 /// The key context of the panel, for the keys that belong to it.
 pub const KEY_CONTEXT: &str = "CapturePanel";
@@ -756,17 +762,25 @@ impl CaptureView {
             cx.notify();
             return;
         };
+        // Pasted images were linked from the top of the notes folder. The link is made
+        // right for the note the text goes into; what is kept is left as it was.
         let saved = match to {
-            To::Inbox => Wait::Inbox(document::capture_to_inbox(
-                root,
-                title.unwrap_or_default(),
-                typed,
-                cx,
-            )),
+            To::Inbox => {
+                // The note's name is not known yet, but only its folder matters here.
+                let note = Path::new(library::INBOX_FOLDER).join("Note.md");
+                let typed = links::assets_for(&typed, &note);
+                Wait::Inbox(document::capture_to_inbox(
+                    root,
+                    title.unwrap_or_default(),
+                    typed,
+                    cx,
+                ))
+            }
             To::Today | To::Todo => {
                 let session = Session::global(cx);
                 let when = session.clock.now();
                 let rel = daily::rel(session.settings.daily_folder(), when.date);
+                let typed = links::assets_for(&typed, &rel);
                 Wait::Today(capture_to_today(root, when, typed, to == To::Todo, cx), rel)
             }
         };
@@ -803,6 +817,125 @@ impl CaptureView {
         match self.form {
             Form::Todo => Draft::keep_todo(String::new(), cx),
             Form::Panel | Form::Box => Draft::keep(String::new(), cx),
+        }
+    }
+
+    /// Something was pasted into the text or the quick add box's line. Takes it if it is
+    /// an image, or files of which at least one is an image, and says whether it did;
+    /// anything else is the field's to paste as text.
+    fn pasted(
+        &mut self,
+        item: &ClipboardItem,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let (sources, others) = pasting::from_clipboard(item, cx);
+        if sources.is_empty() {
+            return false;
+        }
+        let Some(root) = Session::global(cx).notes_folder().map(PathBuf::from) else {
+            return false;
+        };
+        // Images are filed by the month they were added in.
+        let today = Session::global(cx).clock.today();
+        let job = cx.background_spawn(async move {
+            sources
+                .into_iter()
+                .map(|source| source.save(&root, today))
+                .collect::<Vec<_>>()
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let made = job.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.link_images(made, &others, window, cx);
+            });
+        })
+        .detach();
+        true
+    }
+
+    /// Writes links to the images now in `assets/` where the caret is, and says what
+    /// could not be added. The links are from the top of the notes folder; [`Self::send`]
+    /// makes them right for the note the text goes into.
+    fn link_images(
+        &mut self,
+        made: Vec<russmd_core::Result<Linked>>,
+        others: &[String],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut linked = Vec::new();
+        let mut problem = None;
+        for one in made {
+            match one {
+                Ok(one) => linked.push(images::markdown(Path::new(""), &one.rel, &one.alt)),
+                Err(error) => {
+                    eprintln!("russmd: {error}");
+                    problem = Some(document::brief(&error));
+                }
+            }
+        }
+        if problem.is_none() {
+            problem = match others {
+                [] => None,
+                [one] => Some(format!("“{one}” is not an image, so it was left out").into()),
+                several => Some(
+                    format!(
+                        "{} files are not images, so they were left out: {}",
+                        several.len(),
+                        several.join(", ")
+                    )
+                    .into(),
+                ),
+            };
+        }
+        if !linked.is_empty() {
+            match &self.line {
+                // A todo is one line: images sit side by side in it.
+                Some(line) => {
+                    let text = linked.join(" ");
+                    let value = line.update(cx, |line, cx| {
+                        line.replace(text.as_str(), window, cx);
+                        line.value().to_string()
+                    });
+                    Draft::keep_todo(value, cx);
+                }
+                None => {
+                    let text = linked.join("\n\n");
+                    let value = self.input.update(cx, |input, cx| {
+                        input.replace(text.as_str(), window, cx);
+                        input.value().to_string()
+                    });
+                    Draft::keep(value, cx);
+                    self.respell(cx);
+                }
+            }
+        }
+        self.problem = problem;
+        cx.notify();
+    }
+
+    /// Stands in for pasting an image, as the editor's stand-in does: the bytes of the
+    /// file named by `RUSSMD_DRIVER_PASTE` are handed to [`Self::pasted`] as the
+    /// clipboard would hand them, and the real clipboard is left alone.
+    #[cfg(feature = "driver")]
+    fn paste_driver_image(
+        &mut self,
+        _: &crate::actions::PasteDriverImage,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(path) = std::env::var_os("RUSSMD_DRIVER_PASTE") else {
+            eprintln!("russmd: paste: RUSSMD_DRIVER_PASTE is not set");
+            return;
+        };
+        match std::fs::read(&path) {
+            Ok(bytes) => {
+                let image = gpui_kit::Image::from_bytes(gpui_kit::ImageFormat::Png, bytes);
+                let taken = self.pasted(&ClipboardItem::new_image(&image), window, cx);
+                eprintln!("russmd: paste: taken as an image: {taken}");
+            }
+            Err(error) => eprintln!("russmd: paste: {}: {error}", PathBuf::from(path).display()),
         }
     }
 
@@ -963,6 +1096,7 @@ impl Render for CaptureView {
         let form = self.form;
         let (pad_x, pad_y) = form.pad();
         let line = self.line.as_ref().map(|line| {
+            let weak = weak.clone();
             div()
                 .h(px(TODO_LINE_HEIGHT))
                 .flex_none()
@@ -972,6 +1106,10 @@ impl Render for CaptureView {
                 .child(
                     Input::new(line)
                         .aria_label("Todo")
+                        .on_paste(move |item, window, cx| {
+                            weak.update(cx, |this, cx| this.pasted(item, window, cx))
+                                .unwrap_or(false)
+                        })
                         .appearance(false)
                         .bordered(false)
                         .font_family(SERIF)
@@ -980,6 +1118,7 @@ impl Render for CaptureView {
                 )
         });
         let text = (form != Form::Todo).then(|| {
+            let pasting = weak.clone();
             div()
                 .min_h(px(form.least_text_height()))
                 .px(px(pad_x - INPUT_PAD_X))
@@ -992,6 +1131,13 @@ impl Render for CaptureView {
                                 .read_with(cx, |this, cx| this.menu(cx))
                                 .unwrap_or_default();
                             menus::for_editor(menu, entries, cx)
+                        })
+                        // An image on the clipboard, or image files copied in Finder,
+                        // go into `assets/`. Anything else is pasted as text.
+                        .on_paste(move |item, window, cx| {
+                            pasting
+                                .update(cx, |this, cx| this.pasted(item, window, cx))
+                                .unwrap_or(false)
                         })
                         .appearance(false)
                         .bordered(false)
@@ -1179,7 +1325,9 @@ impl Render for CaptureView {
             Form::Todo => root.on_action(cx.listener(Self::save_todo)),
         };
         #[cfg(feature = "driver")]
-        let root = root.on_action(menus::pick);
+        let root = root
+            .on_action(menus::pick)
+            .on_action(cx.listener(Self::paste_driver_image));
         root.size_full()
             .overflow_hidden()
             .child(card.relative().with_animation(

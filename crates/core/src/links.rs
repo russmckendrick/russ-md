@@ -1082,6 +1082,49 @@ pub fn rewrite(text: &str, rel: &Path, renames: &Renames) -> Option<String> {
     Some(out)
 }
 
+/// The text of a capture written for the note at `rel`, the one it is being saved into.
+///
+/// An image pasted into the capture panel or the quick entry box is linked before anyone
+/// knows which note the text will go to, so its address is written from the top of the
+/// notes folder: `![](assets/2026/12/chart.png)`. Each image address that names a file in
+/// `assets/` that way is written here as the note at `rel` needs it,
+/// `![](../assets/2026/12/chart.png)` for a note one folder down. Every other address,
+/// and everything else in the text, is kept byte for byte.
+pub fn assets_for(text: &str, rel: &Path) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut copied = 0;
+    for address in addresses(text).into_iter().filter(|address| address.image) {
+        let written = &text[address.range.clone()];
+        let cut = written.find(['#', '?']).unwrap_or(written.len());
+        let (path, rest) = written.split_at(cut);
+        let plain = unescaped(path);
+        if plain.is_empty()
+            || plain.starts_with('/')
+            || plain.contains('\\')
+            || crate::reading::scheme(&plain).is_some()
+        {
+            continue;
+        }
+        // From the top, an address that climbs out of the notes folder resolves to
+        // nothing; one that climbs and comes back in was not written by the app.
+        if plain.split('/').any(|piece| piece == "..") {
+            continue;
+        }
+        let Some(image) = crate::reading::resolve(Path::new(""), &plain) else {
+            continue;
+        };
+        if !image.starts_with(crate::images::ASSETS_FOLDER) {
+            continue;
+        }
+        out.push_str(&text[copied..address.range.start]);
+        out.push_str(&write_address(rel, &image, address.angled));
+        out.push_str(rest);
+        copied = address.range.end;
+    }
+    out.push_str(&text[copied..]);
+    out
+}
+
 /// What became of rewriting the links in the notes folder.
 #[derive(Debug, Default)]
 pub struct Rewritten {
@@ -2264,5 +2307,46 @@ mod tests {
             fs::read_to_string(dir.path().join(&rel)).unwrap(),
             daily::new_text(day)
         );
+    }
+
+    #[test]
+    fn a_pasted_image_is_linked_for_the_note_the_capture_goes_into() {
+        let typed = "Look at this\n\n![](assets/2026/12/20261220-101500.png)\n";
+        let daily = Path::new("Daily/2026-12-20.md");
+        assert_eq!(
+            assets_for(typed, daily),
+            "Look at this\n\n![](../assets/2026/12/20261220-101500.png)\n"
+        );
+        // A note at the top of the folder takes the address as it is.
+        assert_eq!(assets_for(typed, Path::new("Note.md")), typed);
+        // A daily folder further down climbs further.
+        assert_eq!(
+            assets_for(typed, Path::new("Journal/Days/2026-12-20.md")),
+            "Look at this\n\n![](../../assets/2026/12/20261220-101500.png)\n"
+        );
+    }
+
+    #[test]
+    fn a_captured_image_keeps_its_alt_spaces_and_angles() {
+        let typed =
+            "- [ ] ![a chart](assets/2026/12/my%20chart.png) and ![b](<assets/2026/12/b c.png>)";
+        assert_eq!(
+            assets_for(typed, Path::new("Inbox/Note.md")),
+            "- [ ] ![a chart](../assets/2026/12/my%20chart.png) and ![b](<../assets/2026/12/b c.png>)"
+        );
+    }
+
+    #[test]
+    fn only_images_in_assets_from_the_top_are_rewritten_in_a_capture() {
+        let typed = concat!(
+            "[a note](Projects/Plan.md) ",
+            "[a file](assets/2026/12/a.png) ",
+            "![web](https://example.com/a.png) ",
+            "![rooted](/assets/2026/12/a.png) ",
+            "![already](../assets/2026/12/a.png) ",
+            "![elsewhere](Pictures/a.png) ",
+            "`![code](assets/2026/12/a.png)`",
+        );
+        assert_eq!(assets_for(typed, Path::new("Inbox/Note.md")), typed);
     }
 }

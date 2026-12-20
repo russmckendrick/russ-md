@@ -21,7 +21,7 @@ mod editing;
 mod exporting;
 mod finding;
 mod formatting;
-mod images;
+pub(crate) mod images;
 mod inline;
 mod linking;
 mod organise;

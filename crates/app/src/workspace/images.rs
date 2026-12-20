@@ -13,12 +13,13 @@
 use std::path::{Path, PathBuf};
 
 use gpui_kit::{
-    AppContext, ClipboardEntry, ClipboardItem, Context, Entity, ExternalPaths, Focusable,
+    App, AppContext, ClipboardEntry, ClipboardItem, Context, Entity, ExternalPaths, Focusable,
     InteractiveElement, IntoElement, ParentElement, Role, StatefulInteractiveElement, Styled,
     Subscription, Window,
     component::input::{Escape, Input, InputEvent, InputState},
     div, px,
 };
+use russmd_core::dates::Date;
 use russmd_core::theme::Status;
 use russmd_core::{fetch, images};
 
@@ -40,17 +41,69 @@ pub(super) struct ImageBar {
 }
 
 /// An image on its way into `assets/`.
-enum Source {
+pub(crate) enum Source {
     /// Bytes from the clipboard, and the name they are to have.
     Pasted { name: String, bytes: Vec<u8> },
     /// A file dropped on the note, or copied in Finder and pasted.
     File(PathBuf),
 }
 
+impl Source {
+    /// Saves the image into its month's folder in `assets/`, or finds it where it is if
+    /// it is in the notes folder already. Reads and writes the disk: call it off the
+    /// main thread.
+    pub(crate) fn save(self, root: &Path, today: Date) -> russmd_core::Result<Linked> {
+        match self {
+            Source::Pasted { name, bytes } => {
+                images::save(root, today, &name, &bytes).map(|added| Linked {
+                    rel: added.rel,
+                    alt: String::new(),
+                })
+            }
+            Source::File(path) => images::add_file(root, today, &path).map(|added| Linked {
+                alt: images::alt_for(&added.rel),
+                rel: added.rel,
+            }),
+        }
+    }
+}
+
 /// An image that is in the notes folder, and the words shown where it cannot be seen.
-struct Linked {
-    rel: PathBuf,
-    alt: String,
+pub(crate) struct Linked {
+    pub(crate) rel: PathBuf,
+    pub(crate) alt: String,
+}
+
+/// The images on the clipboard, and the names of files copied with them that are not
+/// images. An image's bytes are named for the moment of pasting; the kind is read from
+/// the bytes again when they are saved, and decides the extension. Text on the clipboard
+/// is not looked at: it is the field's to paste.
+pub(crate) fn from_clipboard(item: &ClipboardItem, cx: &App) -> (Vec<Source>, Vec<String>) {
+    let mut sources = Vec::new();
+    let mut others = Vec::new();
+    for entry in item.entries() {
+        match entry {
+            ClipboardEntry::Image(image) => {
+                let kind = images::Kind::sniff(&image.bytes).unwrap_or(images::Kind::Png);
+                let stamp = Session::global(cx).clock.stamp();
+                sources.push(Source::Pasted {
+                    name: images::pasted_name(&stamp, kind),
+                    bytes: image.bytes.clone(),
+                });
+            }
+            ClipboardEntry::ExternalPaths(paths) => {
+                for path in paths.paths() {
+                    if looks_like_an_image(path) {
+                        sources.push(Source::File(path.clone()));
+                    } else {
+                        others.push(name_of(path));
+                    }
+                }
+            }
+            ClipboardEntry::String(_) => {}
+        }
+    }
+    (sources, others)
 }
 
 /// The file's name, for telling the user about it.
@@ -101,32 +154,7 @@ impl Workspace {
         if !self.takes_images() {
             return false;
         }
-        let mut sources = Vec::new();
-        let mut others = Vec::new();
-        for entry in item.entries() {
-            match entry {
-                ClipboardEntry::Image(image) => {
-                    // The name is the moment of pasting. The kind is read from the
-                    // bytes again when they are saved, and decides the extension.
-                    let kind = images::Kind::sniff(&image.bytes).unwrap_or(images::Kind::Png);
-                    let stamp = Session::global(cx).clock.stamp();
-                    sources.push(Source::Pasted {
-                        name: images::pasted_name(&stamp, kind),
-                        bytes: image.bytes.clone(),
-                    });
-                }
-                ClipboardEntry::ExternalPaths(paths) => {
-                    for path in paths.paths() {
-                        if looks_like_an_image(path) {
-                            sources.push(Source::File(path.clone()));
-                        } else {
-                            others.push(name_of(path));
-                        }
-                    }
-                }
-                ClipboardEntry::String(_) => {}
-            }
-        }
+        let (sources, others) = from_clipboard(item, cx);
         if sources.is_empty() {
             return false;
         }
@@ -185,19 +213,7 @@ impl Workspace {
             move || {
                 Ok(sources
                     .into_iter()
-                    .map(|source| match source {
-                        Source::Pasted { name, bytes } => images::save(&root, today, &name, &bytes)
-                            .map(|added| Linked {
-                                rel: added.rel,
-                                alt: String::new(),
-                            }),
-                        Source::File(path) => {
-                            images::add_file(&root, today, &path).map(|added| Linked {
-                                alt: images::alt_for(&added.rel),
-                                rel: added.rel,
-                            })
-                        }
-                    })
+                    .map(|source| source.save(&root, today))
                     .collect::<Vec<_>>())
             },
             move |this, made, window, cx| {
