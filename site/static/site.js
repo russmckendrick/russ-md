@@ -59,7 +59,7 @@ scene.onpointerleave = () => {
 
 const colours = document.querySelectorAll('.palette button');
 for (const button of colours) {
-  button.setAttribute('aria-pressed', button.matches(':first-child'));
+  button.setAttribute('aria-pressed', button.hasAttribute('aria-pressed'));
   button.onclick = () => {
     for (const colour of colours) colour.setAttribute('aria-pressed', button === colour);
     book.style.setProperty('--cloth', getComputedStyle(button).getPropertyValue('--cloth'));
@@ -74,20 +74,32 @@ for (const control of [theme, copy, document.querySelector('.hint'), document.qu
 const notes = Array.from(page.querySelectorAll('article'));
 const count = page.querySelector('.turn span');
 let current = 0;
-function turn(direction) {
+function showPage(index, direction) {
   notes[current].hidden = true;
-  current = (current + direction + notes.length) % notes.length;
+  current = index;
   const note = notes[current];
   note.hidden = false;
   note.scrollTop = 0;
   count.textContent = `${current + 1} / ${notes.length}`;
-  if (!reduced.matches) {
+  if (direction && !reduced.matches) {
     note.animate([
       { transform: `perspective(700px) rotateY(${direction * -85}deg)`, opacity: 0 },
       { transform: 'perspective(700px) rotateY(0deg)', opacity: 1 }
     ], {duration: 480, easing: 'ease-out'});
   }
 }
+function turn(direction) {
+  showPage((current + direction + notes.length) % notes.length, direction);
+}
+
+for (const shortcut of scene.querySelectorAll('.shortcut')) {
+  shortcut.hidden = false;
+  shortcut.onclick = () => {
+    showPage(notes.indexOf(document.getElementById(shortcut.getAttribute('aria-controls'))));
+    openNote(true);
+  };
+}
+
 page.querySelector('#prev').onclick = () => turn(-1);
 page.querySelector('#next').onclick = () => turn(1);
 page.onkeydown = event => {

@@ -47,11 +47,30 @@
   <div class="studio">
     <div class="scene">
       <svg class="sketch" viewBox="0 0 500 500" aria-hidden="true">
-	<path d="M53 105l-27-9m36-9L40 62m43 11-6-28"/>
+	<path d="M53 105l-27-9m36-9L40 62m43 11-6-28" class="rays"/>
 	<path stroke-dasharray="5 7" d="M349 117C450 145 453 55 421 74S455 116 473 42"/>
 	<path d="M449 23 500 1 478 49 470 31Z M470 31 494 6 465 29 461 44 472 35"/>
 	<path d="M425 312q0 21 17 23-17 1-20 21 0-20-16-23 17-1 19-21Zm25-15v19m-10-10h20"/>
       </svg>
+      <button class="shortcut flow" hidden aria-label="Open Mermaid example" aria-controls="mermaid" title="Mermaid">
+	<svg viewBox="0 0 100 84" aria-hidden="true">
+	  <rect x="33" y="4" width="34" height="20" rx="5"/>
+	  <path d="M50 24v13M20 55V42q0-5 5-5h50q5 0 5 5v13M14 50l6 6 6-6m48 0 6 6 6-6"/>
+	  <rect x="3" y="61" width="34" height="20" rx="5"/>
+	  <rect x="63" y="61" width="34" height="20" rx="5"/>
+	</svg>
+      </button>
+      <button class="shortcut robot" hidden aria-label="Open AI instructions" aria-controls="ai" title="AI instructions">
+	<svg viewBox="0 0 100 108" aria-hidden="true">
+	  <path d="M56 21V11M27 35q-11-2-9 10 0 7 9 6m58-17q11-2 9 10 0 7-9 6"/>
+	  <circle cx="56" cy="7" r="4"/>
+	  <rect x="27" y="21" width="58" height="41" rx="12"/>
+	  <g class="eyes"><path d="M43 36v5m26-5v5"/></g>
+	  <path d="M50 49q6 6 12 0M43 63q-8 15-5 27 18 4 36 0 2-14-5-27M73 71q15 2 12 15m-4 6q-3-9 7-7l3 4M47 92v9h-7m25-9v9h7"/>
+	  <path d="M46 85l5-13 5 13m-8-4h6m7-9h6m-3 0v13m-3 0h6"/>
+	  <g class="wave"><path d="M40 73Q18 78 15 62M9 53q-4 11 7 9 7-1 5-9"/></g>
+	</svg>
+      </button>
       <div class="book">
 	<div id="page" inert>
 	  <div class="notes" aria-live="polite">
@@ -62,7 +81,7 @@
 	      <label><input type="checkbox"><span>Check the tide</span></label>
 	      <label><input type="checkbox"><span>Fill the flask</span></label>
 	    </article>
-	    <article hidden tabindex="-1">
+	    <article id="mermaid" hidden tabindex="-1">
 	      <strong>Mermaid</strong>
 	      <button id="source" aria-expanded="false" aria-controls="markdown">Show source</button>
 	      <div class="chart" role="img" aria-label="Write a note, then read it, then export it">
@@ -76,7 +95,7 @@ flowchart TD
   A --> B --> C
 ```</pre>
 	    </article>
-	    <article hidden tabindex="0" aria-label="Default AI instructions">
+	    <article id="ai" hidden tabindex="0" aria-label="Default AI instructions">
 	      <strong>AI instructions</strong>
 	      <p>This note is given to every AI assistant that connects to these notes. Edit it to say, in your own words, how the notes are organised and how you want them used. What follows is a starting point.</p>
 	      <b>How these notes are organised</b>
@@ -119,13 +138,13 @@ flowchart TD
       </div>
     </div>
     <div class="palette" hidden role="group" aria-label="Notebook colour">
-      <button aria-label="Ink blue" aria-pressed="true"></button>
+      <button aria-label="Ink blue"></button>
       <button aria-label="Forest"></button>
       <button aria-label="Petrol"></button>
       <button aria-label="Ochre"></button>
       <button aria-label="Red"></button>
       <button aria-label="Plum"></button>
-      <button aria-label="Graphite"></button>
+      <button aria-label="Graphite" aria-pressed="true"></button>
     </div>
   </div>
 </main>

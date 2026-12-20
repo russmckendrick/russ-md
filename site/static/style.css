@@ -5,6 +5,7 @@
   --muted: light-dark(#716b63, #bcb5ab);
   --line: color-mix(in srgb, var(--ink) 14%, transparent);
   --blue: light-dark(#2f5aa8, #8fb0f0);
+  --graphite: #413c37;
   --serif: Georgia, 'Times New Roman', serif;
 }
 * { box-sizing: border-box }
@@ -85,9 +86,9 @@ output { position: absolute; right: 0; top: 110%; font-size: 14px }
 .studio { width: 100%; max-width: 520px; justify-self: end }
 .scene { position: relative; aspect-ratio: 1; perspective: 1400px; container-type: inline-size }
 .sketch { position: absolute; width: 98%; color: var(--blue); stroke-width: 2.6; overflow: visible }
-.sketch path:nth-child(2) { animation: trail 4s linear }
+.sketch path:nth-child(2) { animation: trail 7s linear infinite }
 .book {
-  --cloth: #2958a5;
+  --cloth: var(--graphite);
   position: absolute;
   inset: 8% 21% 12% 22%;
   transform: rotate(10deg) rotateX(var(--x, 0deg)) rotateY(var(--y, 0deg));
@@ -193,7 +194,7 @@ input:checked + span { text-decoration: line-through; opacity: .6 }
 .palette button:nth-child(4) { --cloth: #c38a34 }
 .palette button:nth-child(5) { --cloth: #bc4636 }
 .palette button:nth-child(6) { --cloth: #895580 }
-.palette button:last-child { --cloth: #51535a }
+.palette button:last-child { --cloth: var(--graphite) }
 
 @keyframes draw { from { stroke-dashoffset: 450 } }
 @keyframes trail { to { stroke-dashoffset: -48 } }
@@ -269,7 +270,7 @@ input:checked + span { text-decoration: line-through; opacity: .6 }
   line-height: 5.3cqw;
 }
 .sketch path:nth-child(3) { animation: fly 1.6s ease-out backwards }
-.sketch path:last-child { animation: sparkle 2s 2; transform-origin: 86% 66% }
+.sketch path:last-child { animation: sparkle 4s infinite; transform-origin: 86% 66% }
 .hint { animation: appear .6s 1s backwards }
 .open + .hint { visibility: hidden }
 @keyframes appear { from { opacity: 0; translate: 0 6px } }
@@ -278,3 +279,34 @@ input:checked + span { text-decoration: line-through; opacity: .6 }
   60% { transform: translate(-17px,51px) }
 }
 @keyframes sparkle { 50% { transform: scale(.75) rotate(9deg) } }
+
+/* The ink drawings are shortcuts while the cover is shut. */
+.scene:has(.flow:not([hidden])) .rays { display: none }
+.shortcut {
+  position: absolute;
+  width: 17%;
+  color: var(--blue);
+  transition: opacity .25s, scale .3s, translate .35s, visibility .25s;
+}
+.shortcut svg { width: 100%; stroke-width: 3.6; overflow: visible }
+.shortcut:is(:hover, :focus-visible) { scale: 1.13; translate: 0 -4px }
+.scene:has(.open) .shortcut { opacity: 0; translate: -10px 0; visibility: hidden }
+.flow { top: 9%; left: 4%; rotate: -12deg }
+.flow rect { animation: pulse 4s ease-in-out infinite; fill: currentColor; fill-opacity: 0 }
+.flow rect:nth-of-type(2) { animation-delay: .52s }
+.flow rect:last-child { animation-delay: .78s }
+.robot { left: 0; top: 46%; rotate: -8deg }
+.robot svg { animation: hoverbot 4s ease-in-out infinite }
+.eyes { stroke-width: 6; transform-origin: 56px 39px; animation: blink 5s infinite }
+.wave { transform-origin: 40px 73px; animation: wave 4s infinite }
+.robot:hover .wave { animation-duration: 1.8s }
+.palette button:last-child::before { box-shadow: inset 0 0 0 1px var(--muted) }
+.palette button:last-child[aria-pressed=true]::before { outline-color: var(--ink) }
+@keyframes pulse { 12% { fill-opacity: .45 } 28%, 100% { fill-opacity: 0 } }
+@keyframes hoverbot { 50% { transform: translateY(-6px) rotate(2deg) } }
+@keyframes blink { 0%, 44%, 49%, 100% { scale: 1 } 46% { scale: 1 .1 } }
+@keyframes wave {
+  0%, 40%, 100% { rotate: -16deg }
+  10%, 30% { rotate: 22deg }
+  20% { rotate: -8deg }
+}

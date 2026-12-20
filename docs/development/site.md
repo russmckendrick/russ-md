@@ -2,7 +2,7 @@
 
 russ.md is a single page with a Mac download, a Homebrew command and links to the guide, releases and repository. The download points to the Apple silicon disk image for the release shown on the page.
 
-The page lives in `site/static/`. It follows the system appearance until the reader switches between Paper Light and Paper Dark. The notebook is drawn in CSS with a grain texture and SVG details.
+The page lives in `site/static/`. It follows the system appearance until the reader switches between Paper Light and Paper Dark. The notebook starts in Graphite. The animated flowchart and waving robot beside the cover open the Mermaid example and AI instructions directly. The notebook is drawn in CSS with a grain texture and SVG details.
 
 `site.js` lets the reader change the cover colour, open the notebook, turn pages with the arrows or keyboard and copy the install command. The notebook has a checklist, a Mermaid flowchart with its Markdown source, the starter text from `crates/core/src/assistant.rs` and a daily note. The flowchart is a fixed illustration of the example. Nothing is saved. The page respects reduced motion. With scripting off, the download, command and links remain available.
 
