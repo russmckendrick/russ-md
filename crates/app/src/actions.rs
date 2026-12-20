@@ -49,6 +49,8 @@ actions!(
         /// Hide the sidebar and the note list, leaving the sheet alone, or bring back
         /// the ones that were on show.
         ToggleFocusMode,
+        /// Pin the note on the sheet to the top of the note list, or unpin it.
+        TogglePinOpenNote,
         /// Make the line the caret is on a task, tick it, or open it again: `⌘L` in the
         /// editor. The read view's own click on a box is `ToggleTask`.
         ToggleTaskAtCaret,
@@ -276,6 +278,14 @@ pub struct SetNoteMode {
 pub struct ToggleTask {
     pub start: usize,
     pub end: usize,
+}
+
+/// Pin a note to the top of the note list, or unpin it: its menu in the list.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetNotePinned {
+    pub note: PathBuf,
+    pub pinned: bool,
 }
 
 /// Follow a link in the read view: a web address goes to the browser, a note opens here.
@@ -670,6 +680,7 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Export as Web Page…", Box::new(ExportHtml)),
         ("Export as PDF…", Box::new(ExportPdf)),
         ("Quick Capture", Box::new(ToggleCapture)),
+        ("Pin or Unpin Note", Box::new(TogglePinOpenNote)),
         ("Move Note to Trash", Box::new(TrashOpenNote)),
         ("Settings…", Box::new(OpenSettings)),
         ("Close Window", Box::new(CloseWindow)),

@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use gpui_kit::{
-    AppContext, Context, Focusable, Window,
+    App, AppContext, Context, Focusable, Window,
     component::input::{InputEvent, InputState},
 };
 use russmd_core::library::{Folder, INBOX_FOLDER, Scope};
@@ -15,10 +15,11 @@ use super::linking::Moved;
 use super::{Renaming, Selection, Workspace, is_within};
 use crate::actions::{
     CancelFolderName, MoveNote, NewFolder, NewFolderIn, NewNote, NewNoteIn, RenameFolder,
-    RevealInFinder, TrashFolder, TrashNote, TrashOpenNote,
+    RevealInFinder, SetNotePinned, TrashFolder, TrashNote, TrashOpenNote,
 };
 use crate::document;
 use crate::menus::Entry;
+use crate::pins;
 
 impl Workspace {
     /// Runs `job` off the main thread and hands what it made to `done`. A failure is
@@ -94,7 +95,7 @@ impl Workspace {
                     } else {
                         Selection::Folder(folder)
                     };
-                    this.refresh_list(None);
+                    this.refresh_list(None, cx);
                 }
                 // The caret goes after the heading mark, ready for the title.
                 this.focus_on_load = true;
@@ -113,7 +114,7 @@ impl Workspace {
         };
         if !listed {
             self.selection = Selection::Inbox;
-            self.refresh_list(None);
+            self.refresh_list(None, cx);
         }
         self.focus_on_load = true;
         self.show_note(note, window, cx);
@@ -146,8 +147,11 @@ impl Workspace {
                 window,
                 cx,
                 false,
-                move || vault::delete_note(&root, &note),
-                |_, (), _, _| {},
+                {
+                    let note = note.clone();
+                    move || vault::delete_note(&root, &note)
+                },
+                move |this, (), _, cx| this.note_trashed(&note, cx),
             );
             return;
         }
@@ -179,11 +183,15 @@ impl Workspace {
             window,
             cx,
             false,
-            move || match disk {
-                Some(disk) => document::trash(&root, &disk),
-                None => vault::delete_note(&root, &note),
+            {
+                let note = note.clone();
+                move || match disk {
+                    Some(disk) => document::trash(&root, &disk),
+                    None => vault::delete_note(&root, &note),
+                }
             },
             move |this, (), window, cx| {
+                this.note_trashed(&note, cx);
                 if let (Some(next), None) = (next, this.open.as_ref()) {
                     this.show_note(next, window, cx);
                 }
@@ -454,27 +462,31 @@ impl Workspace {
             && is_within(selected, &folder)
         {
             self.selection = Selection::AllNotes;
-            self.refresh_list(None);
+            self.refresh_list(None, cx);
         }
         self.run(
             window,
             cx,
             false,
-            move || {
-                let delete = || vault::delete_folder(&root, &folder).map(|()| None);
-                match &disk {
-                    Some(disk) => document::with_folder(disk, &folder, delete).map(|_| ()),
-                    None => delete().map(|_| ()),
+            {
+                let folder = folder.clone();
+                move || {
+                    let delete = || vault::delete_folder(&root, &folder).map(|()| None);
+                    match &disk {
+                        Some(disk) => document::with_folder(disk, &folder, delete).map(|_| ()),
+                        None => delete().map(|_| ()),
+                    }
                 }
             },
-            |_, (), _, _| {},
+            move |this, (), _, cx| this.folder_trashed(&folder, cx),
         );
     }
 
     // ----- Context menus ---------------------------------------------------------------
 
     /// The menu of a note in the list.
-    pub(super) fn note_menu(&self, note: &Path) -> Vec<Entry> {
+    pub(super) fn note_menu(&self, note: &Path, cx: &App) -> Vec<Entry> {
+        let pinned = pins::is_pinned(&self.root, note, cx);
         let here = note.parent().unwrap_or(Path::new(""));
         let mut folders = Vec::new();
         if !here.as_os_str().is_empty() {
@@ -502,6 +514,14 @@ impl Workspace {
         }
         list(&self.library.folders, 0, note, here, &mut folders);
         vec![
+            Entry::item(
+                if pinned { "Unpin Note" } else { "Pin Note" },
+                SetNotePinned {
+                    note: note.to_path_buf(),
+                    pinned: !pinned,
+                },
+            ),
+            Entry::Separator,
             Entry::submenu("Move To", folders),
             Entry::Separator,
             Entry::item(

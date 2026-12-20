@@ -25,6 +25,7 @@ mod main_window;
 mod menu_bar;
 mod menus;
 mod pdf;
+mod pins;
 mod reader;
 mod session;
 mod settings_window;
@@ -190,6 +191,10 @@ fn main() -> ExitCode {
         eprintln!("russmd: {error}");
         russmd_core::layout::Layout::default()
     });
+    let pinned = russmd_core::pins::Pins::load(&data_dir).unwrap_or_else(|error| {
+        eprintln!("russmd: {error}");
+        russmd_core::pins::Pins::default()
+    });
     let mut session = Session::new(home, data_dir, cache_dir, settings);
     session.clients = clients;
     session.server_args = server_args;
@@ -211,6 +216,7 @@ fn main() -> ExitCode {
         gpui_kit::init(cx);
         cx.set_global(session);
         layout::init(window_layout, cx);
+        pins::init(pinned, cx);
         // Before any window, so that each one is drawn in the theme from its first frame.
         theme::refresh(cx);
         actions::register(cx);

@@ -311,6 +311,16 @@ Read mode shows the rendered note (section 6.2), from milestone 3. For the momen
 - Rows are separated by a straight hairline inset 12 from each side. The hairline is dropped directly above and below the selected row.
 - Selected row: the selected-note tint from section 4. No shadow and no accent.
 
+**The pinned group.** Drawn for milestone 8 of the plan, which asked for it to be drawn before it was built. The drawing was made by the session that built it and had not been shown to the user when it was built; it is a proposal until they have seen it.
+
+- When any of the notes the list is showing are pinned, they come first, under a label, "Pinned", and the rest follow under a second label, "Notes". When none is pinned there are no labels and the list is as it was. When every note shown is pinned there is no "Notes" label.
+- A label is the sidebar's section label (section 7.1): 11 points, weight 600, upper case, tracked 0.05 em, in `muted`. It is inset 12 from each side, in line with the titles, with 4 above and 2 below; the second label has 14 above it, and the row before it has no hairline, since the label does the separating.
+- A pinned row is an ordinary row: the same title, snippet, date, selection tint and hairlines. Nothing on the row itself marks it; its place under the label does. Within each group the order is the list's own, newest edit first.
+- A pin belongs to the note, not to the folder it was pinned in: the note is in the pinned group of every list that shows it (All notes, its folder and the folders above it, and the daily notes if it is one).
+- A note is pinned and unpinned from its menu ("Pin Note", "Unpin Note"), and the open note from File → Pin Note and the palette.
+- Search results (section 7.9) have no pinned group.
+- No accent, and no colour that is not already in the list.
+
 As built in milestone 5, the search field has two states.
 
 - At rest it is the field above, and a click on it opens the jump-to palette, which is what its `⌘K` hint promises.

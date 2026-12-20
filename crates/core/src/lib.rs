@@ -50,6 +50,7 @@ pub mod markdown;
 pub mod note;
 pub mod paper;
 pub mod passage;
+pub mod pins;
 pub mod rank;
 pub mod reading;
 pub mod settings;

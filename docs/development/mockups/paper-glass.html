@@ -114,6 +114,9 @@ html[data-dark="1"] .list article.on{background:var(--sel)}
 .list h4{font:600 14.5px/1.3 var(--serif);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .list p{font-size:12.5px;line-height:1.45;color:var(--ink2);margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .list time{display:block;font-size:11px;color:var(--ink3);margin-top:6px}
+.list h6{font-size:11px;font-weight:600;color:var(--ink3);letter-spacing:.05em;text-transform:uppercase;padding:4px 12px 2px}
+.list article + h6{padding-top:14px}
+.list article:has(+ h6)::after{display:none}
 
 .sheet{margin:10px 10px 10px 2px;background:var(--win);border-radius:12px;box-shadow:0 0 0 .5px var(--line),0 2px 4px rgba(0,0,0,.05),0 8px 26px rgba(0,0,0,.11);display:flex;flex-direction:column;overflow:hidden;min-width:0}
 .week{height:74px;flex:none;display:flex;align-items:center;gap:4px;padding:0 16px 0 18px;border-bottom:1px solid var(--line)}
@@ -216,9 +219,11 @@ html[data-capture=on] .cap{display:flex}
         <div class="search"><svg class="ic"><use href="#i-se"/></svg>Search<kbd>⌘K</kbd></div>
         <button class="new" title="New note"><svg class="ic"><use href="#i-pl"/></svg></button>
       </header>
+      <h6>Pinned</h6>
+      <article><h4>Reading list</h4><p>Three books to get through before the end of January, and two that can wait.</p><time>Yesterday</time></article>
+      <h6>Notes</h6>
       <article class="on"><h4>Saturday 19 December 2026</h4><p>14:32 Call with Sam: budget approved, start on the 6th. See Project kickoff.</p><time>Today, 14:32</time></article>
       <article><h4>Project kickoff</h4><p>Agreed the scope with Sam. Three workstreams, one owner each, weekly check-in on Thursdays.</p><time>Today, 14:02</time></article>
-      <article><h4>Reading list</h4><p>Three books to get through before the end of January, and two that can wait.</p><time>Yesterday</time></article>
       <article><h4>Friday 18 December 2026</h4><p>16:10 Retro notes: the release went out a day late but nothing broke.</p><time>Yesterday</time></article>
       <article><h4>Blog ideas</h4><p>First impressions of GPUI. Why notes should be plain files. A year of daily notes.</p><time>Tuesday</time></article>
       <article><h4>Home network</h4><p>VLAN plan for the office, and what to do about the garage access point.</p><time>12 December</time></article>

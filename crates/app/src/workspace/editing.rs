@@ -759,6 +759,7 @@ impl Workspace {
         let job = self.put_away_job(cx)?;
         let library = self.library.clone();
         let index = self.indexed.then(|| self.index.clone());
+        let data_dir = Session::global(cx).data_dir.clone();
         Some(cx.background_spawn(async move {
             // If the note was renamed on its way out, the links to it are changed
             // here: there is no window left to do it from.
@@ -766,6 +767,7 @@ impl Workspace {
                 && let Some(renamed) = done.renamed
             {
                 super::linking::relink_at_exit(&library, index.as_deref(), &rel, &renamed);
+                crate::pins::note_moved_at_exit(&data_dir, &library.root, &rel, &renamed);
             }
         }))
     }

@@ -13,10 +13,11 @@ use crate::actions::{
     AddImageFromUrl, CloseWindow, ExportHtml, ExportPdf, FindInNote, FindNext, FindPrevious,
     FollowLink, NewFolder, NewNote, NextDay, OpenPalette, OpenSettings, PreviousDay, Quit,
     SearchNotes, ShowMainWindow, ShowToday, ToggleBold, ToggleCalendar, ToggleCapture,
-    ToggleEditRead, ToggleFocusMode, ToggleItalic, ToggleNoteList, ToggleSidebar,
-    ToggleTaskAtCaret, TrashOpenNote,
+    ToggleEditRead, ToggleFocusMode, ToggleItalic, ToggleNoteList, TogglePinOpenNote,
+    ToggleSidebar, ToggleTaskAtCaret, TrashOpenNote,
 };
 use crate::layout;
+use crate::pins;
 use crate::session::Session;
 
 /// What the items that show or hide something are named for.
@@ -26,6 +27,8 @@ pub struct Shown {
     pub calendar: bool,
     pub sidebar: bool,
     pub list: bool,
+    /// The note on the sheet is pinned.
+    pub pinned: bool,
 }
 
 /// Sets the menu bar from the state of the app as it is now.
@@ -35,6 +38,7 @@ pub fn refresh(cx: &mut App) {
         calendar: Session::global(cx).settings.show_calendar,
         sidebar: columns.sidebar,
         list: columns.list,
+        pinned: pins::open_pinned(cx),
     };
     cx.set_menus(menus(shown));
 }
@@ -72,6 +76,14 @@ fn menus(shown: Shown) -> Vec<Menu> {
                 MenuItem::action("Export as Web Page…", ExportHtml),
                 MenuItem::action("Export as PDF…", ExportPdf),
                 MenuItem::separator(),
+                MenuItem::action(
+                    if shown.pinned {
+                        "Unpin Note"
+                    } else {
+                        "Pin Note"
+                    },
+                    TogglePinOpenNote,
+                ),
                 MenuItem::action("Move to Trash", TrashOpenNote),
             ],
             disabled: false,
@@ -177,7 +189,9 @@ mod tests {
             calendar: false,
             sidebar: true,
             list: true,
+            pinned: false,
         };
+        assert!(names(&menus(all), "File").contains(&"Pin Note".to_owned()));
         assert_eq!(
             names(&menus(all), "View"),
             [
@@ -194,7 +208,9 @@ mod tests {
             calendar: true,
             sidebar: false,
             list: false,
+            pinned: true,
         };
+        assert!(names(&menus(sheet_alone), "File").contains(&"Unpin Note".to_owned()));
         assert_eq!(
             names(&menus(sheet_alone), "View"),
             [
@@ -211,6 +227,7 @@ mod tests {
             calendar: false,
             sidebar: false,
             list: true,
+            pinned: false,
         };
         assert_eq!(names(&menus(list_only), "View")[4], "Enter Focus Mode");
     }

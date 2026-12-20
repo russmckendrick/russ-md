@@ -24,6 +24,7 @@ mod images;
 mod linking;
 mod organise;
 mod palette;
+mod pinning;
 mod reading;
 mod search;
 
@@ -61,6 +62,7 @@ use crate::assets::Icon;
 use crate::callout::{Callout, Offer};
 use crate::document::Document;
 use crate::menus;
+use crate::pins;
 use crate::reader::{self, Diagrams};
 use crate::session::Session;
 use crate::spelling::Spelling;
@@ -210,6 +212,12 @@ pub struct Workspace {
     expanded: HashSet<PathBuf>,
     /// The notes in the list, as indices into `library.notes`.
     visible: Vec<usize>,
+    /// How many of them, at the front, are pinned.
+    pinned_shown: usize,
+    /// The list's rows: the notes, and the two labels when some are pinned.
+    rows: Vec<pinning::Row>,
+    /// Whether the menu bar has been told that the open note is pinned.
+    menu_pinned: bool,
     list: ListState,
     /// The open note, as a path inside the notes folder.
     open: Option<PathBuf>,
@@ -392,6 +400,9 @@ impl Workspace {
             selection: Selection::AllNotes,
             expanded: HashSet::new(),
             visible: Vec::new(),
+            pinned_shown: 0,
+            rows: Vec::new(),
+            menu_pinned: false,
             list: ListState::new(0, ListAlignment::Top, px(400.)),
             open: None,
             sheet: SheetState::Loading,
@@ -560,7 +571,7 @@ impl Workspace {
         }
         let library = self.library.clone();
         self.expanded.retain(|folder| library.has_folder(folder));
-        self.refresh_list(Some(&previous));
+        self.refresh_list(Some(&previous), cx);
 
         match self.open.clone() {
             Some(open) => match (previous.note_at(&open), self.library.note_at(&open)) {
@@ -585,30 +596,36 @@ impl Workspace {
 
     /// Recomputes which notes the list shows. The scroll position is kept unless the
     /// notes themselves changed.
-    fn refresh_list(&mut self, previous: Option<&Library>) {
+    fn refresh_list(&mut self, previous: Option<&Library>, cx: &App) {
         let scope = self.selection.scope();
         let library = self.library.clone();
-        let visible: Vec<usize> = library
+        let listed = library
             .notes
             .iter()
             .enumerate()
             .filter(|(_, note)| match &scope {
                 Scope::All => true,
                 Scope::Folder(folder) => note.rel.starts_with(folder),
-            })
-            .map(|(index, _)| index)
-            .collect();
-        let unchanged = previous.is_some_and(|previous| {
-            visible.len() == self.visible.len()
-                && visible
-                    .iter()
-                    .zip(&self.visible)
-                    .all(|(now, before)| previous.notes.get(*before) == library.notes.get(*now))
+            });
+        // The pinned ones first, each group in the list's own order.
+        let (listed, pinned) = pins::with(cx, |pins| {
+            pins.pinned_first(&self.root, listed, |(_, note)| note.rel.as_path())
         });
+        let visible: Vec<usize> = listed.into_iter().map(|(index, _)| index).collect();
+        let unchanged = pinned == self.pinned_shown
+            && previous.is_some_and(|previous| {
+                visible.len() == self.visible.len()
+                    && visible
+                        .iter()
+                        .zip(&self.visible)
+                        .all(|(now, before)| previous.notes.get(*before) == library.notes.get(*now))
+            });
         self.visible = visible;
+        self.pinned_shown = pinned;
+        self.rows = pinning::rows(self.visible.len(), pinned);
         if !unchanged {
             let top = self.list.logical_scroll_top();
-            self.list.reset(self.visible.len());
+            self.list.reset(self.rows.len());
             if previous.is_some() {
                 self.list.scroll_to(top);
             }
@@ -662,7 +679,7 @@ impl Workspace {
 
     fn select(&mut self, selection: Selection, window: &mut Window, cx: &mut Context<Self>) {
         self.selection = selection;
-        self.refresh_list(None);
+        self.refresh_list(None, cx);
         if self.selection == Selection::Today {
             // Today's note, made now if this is the first time it is needed today.
             let today = self.date_now(cx);
@@ -1008,7 +1025,7 @@ impl Workspace {
         } else {
             list(
                 self.list.clone(),
-                cx.processor(|this, index: usize, _, cx| this.render_note_row(index, cx)),
+                cx.processor(|this, index: usize, _, cx| this.render_list_row(index, cx)),
             )
             .flex_1()
             .min_h_0()
@@ -1033,8 +1050,15 @@ impl Workspace {
             .child(body)
     }
 
-    fn render_note_row(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
+    fn render_list_row(&self, row: usize, cx: &mut Context<Self>) -> AnyElement {
         let palette = Palette::global(cx).clone();
+        let index = match self.rows.get(row) {
+            Some(pinning::Row::Note(index)) => *index,
+            Some(pinning::Row::Label { text, second }) => {
+                return pinning::render_label(text, *second, &palette);
+            }
+            None => return div().into_any_element(),
+        };
         let Some(note) = self
             .visible
             .get(index)
@@ -1050,7 +1074,9 @@ impl Workspace {
         };
         let selected = is_open(index);
         // The hairline is dropped directly above and below the selected row.
-        let rule = !selected && !is_open(index + 1);
+        // So is the one under the last pinned row, where the "Notes" label separates.
+        let before_label = index + 1 == self.pinned_shown && index + 1 < self.visible.len();
+        let rule = !selected && !is_open(index + 1) && !before_label;
         let date = dates::local(note.modified)
             .map(|when| dates::relative_label(when, self.today))
             .unwrap_or_default();
@@ -1120,7 +1146,7 @@ impl Workspace {
             .on_mouse_down(MouseButton::Right, {
                 let note = note.rel.clone();
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                    menus::show(this.note_menu(&note), event.position, window, cx);
+                    menus::show(this.note_menu(&note, cx), event.position, window, cx);
                 })
             })
             .on_click(move |_, window, cx| window.dispatch_action(open.boxed_clone(), cx))
@@ -1320,6 +1346,7 @@ impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Palette::global(cx).clone();
         let frame = self.frame(window, cx);
+        self.tell_menu_bar_of_pin(cx);
         let mut context = KeyContext::default();
         context.add(KEY_CONTEXT);
         if matches!(self.sheet, SheetState::EmptyDay(_)) {
@@ -1371,6 +1398,8 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::toggle_task_at_caret))
             .on_action(cx.listener(Self::toggle_bold))
             .on_action(cx.listener(Self::toggle_italic))
+            .on_action(cx.listener(Self::toggle_pin_open_note))
+            .on_action(cx.listener(Self::set_note_pinned))
             .on_action(cx.listener(Self::toggle_sidebar))
             .on_action(cx.listener(Self::toggle_note_list))
             .on_action(cx.listener(Self::toggle_focus_mode))

@@ -381,6 +381,8 @@ impl Workspace {
     /// as an edit like any other, so that nothing typed is lost and the next save is the
     /// app's own. A note that fails is reported and left as it was.
     pub(super) fn relink(&mut self, moved: Moved, window: &mut Window, cx: &mut Context<Self>) {
+        // A pin goes with its note, whether or not any link names the note.
+        self.pins_follow(&moved, cx);
         let renames = moved.renames(self.names());
         if renames.is_empty() {
             return;
