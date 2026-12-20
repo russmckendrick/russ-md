@@ -34,7 +34,7 @@ What a person still needs to check, and the decisions that are now needed, are l
 - `target/debug/russmd` was launched. The system window list showed a window owned by `russmd`, on screen, titled Russ.MD, 1200 × 793 including the title bar. A screenshot of that window showed the title bar with the traffic lights and the centred placeholder text.
 - `russmd-mcp` prints a one-line notice to standard error and exits with status 1. It writes nothing to standard output.
 
-**What it changes.** Nothing. The Xcode risk stays as written: runtime shader compilation works, and its launch cost is measured in milestone 8.
+**What it changes.** Nothing. The Xcode risk stays as written: runtime shader compilation works, and its launch cost is measured in milestone 8. It was, on 20 December 2026: about 115 ms the first time the app runs, and half a millisecond after that, because macOS keeps the compiled shaders (the plan, section 7).
 
 **A tool worth knowing about.** GPUI Kit has a `driver` feature for debug builds. With `GPUI_KIT_DRIVER=stdin` the running app reads commands (`click`, `type`, `key`, `scroll`, `screenshot`, `quit`) and acts on its own windows without coming to the foreground. Most of the evidence below was gathered this way. Its screenshots are rendered off screen, so they do not show the system blur behind a window. `crates/app` has an optional `driver` cargo feature for the same purpose; it is off by default.
 
