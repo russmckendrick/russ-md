@@ -30,20 +30,10 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 - `⌘B`, `⌘I` and `⌘L` make text bold, italic or a task. Misspelt words are underlined by the macOS spelling checker.
 - An image pasted into a note, or dropped on it from the Finder, is saved into the folder's `assets/`, filed by year and month, and linked from the note.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/website/flowchart-dark.svg">
-  <img align="right" width="76" src="assets/brand/website/flowchart.svg" alt="">
-</picture>
-
 **Reading**
 
 - `⌘E` shows the note rendered: headings, tables, highlighted code with a Copy button, task boxes you can tick, images, and [Mermaid](https://mermaid.js.org/) diagrams drawn in the theme's colours.
 - A note can be exported as a single web page or as a PDF.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/website/paper-plane-trail-dark.svg">
-  <img align="right" width="84" src="assets/brand/website/paper-plane-trail.svg" alt="">
-</picture>
 
 **Through the day**
 
@@ -58,22 +48,12 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 - Notes can be tagged as in Bear. A `#tag` in a note, a nested `#work/clients`, or a tag in its front matter lists the note under that tag in the sidebar. A tag is drawn as a chip that lists its notes when clicked, and a note's front matter is drawn as a row of its tags. `#tag` in the search finds the notes with that tag.
 - Notes live in ordinary folders. Folders can be dragged into one another, and notes can be pinned to the top of the list.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/website/sparkles-dark.svg">
-  <img align="right" width="56" src="assets/brand/website/sparkles.svg" alt="">
-</picture>
-
 **Looks**
 
 - Paper Light and Paper Dark, made for the app, follow the system's appearance. Thirteen familiar themes, from Dracula to Solarized, are included, and a theme of your own is a small file of nine colours.
 - The Paper themes take one of seven accent colours. While the app runs, the notebook in the Dock is the same colour.
 - The note's font, size and line width can be set. `⌘\` hides the sidebar and `⇧⌘\` leaves the note alone in the window.
 - It follows Reduce Transparency, Increase Contrast and Reduce Motion, and its controls are labelled for VoiceOver.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/website/ai-robot-dark.svg">
-  <img align="right" width="72" src="assets/brand/website/ai-robot.svg" alt="">
-</picture>
 
 **AI assistants**
 

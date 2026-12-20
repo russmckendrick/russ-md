@@ -236,6 +236,8 @@ fn main() -> ExitCode {
     application.on_reopen(main_window::show);
     application.run(move |cx: &mut App| {
         gpui_kit::init(cx);
+        // So that writing tools reach the focused text field (system.rs).
+        system::forward_window_focus();
         cx.set_global(session);
         // What a save that was cut short left in the notes folder goes to the Trash.
         Session::clear_strays(cx);

@@ -2,7 +2,8 @@
 resolver = "3"
 members = ["crates/core", "crates/app", "crates/mcp"]
 # Spikes are throwaway code with their own workspace and lock file (see spikes/README.md).
-exclude = ["spikes"]
+# The patched crates in vendor/ are dependencies, not members.
+exclude = ["spikes", "vendor"]
 
 [workspace.package]
 version = "0.0.2"
@@ -102,6 +103,17 @@ rmcp = { version = "=3.16.0", default-features = false, features = ["server", "t
 # The runtime `rmcp` needs. MIT. `crates/mcp` is the only crate that names it (AGENTS.md);
 # the version is the one GPUI Kit's tree had already locked.
 tokio = { version = "=1.54.2", features = ["rt", "io-std", "sync", "time"] }
+
+# Two of GPUI Kit's dependencies, built from copies in vendor/ with Russ.MD's patches, so
+# that writing tools such as LanguageTool can read and correct the note editor's text
+# (plan, section 5.8). `scripts/vendor.sh` makes the copies from the published crates;
+# vendor/README.md says how to move to a new version, and how to take this out once the
+# fixes are released upstream. A copy is used only while its version is the one the lock
+# file asks for: otherwise Cargo builds crates.io's and only warns, so a test in
+# crates/app and scripts/verify.sh fail if Cargo.lock takes either from crates.io.
+[patch.crates-io]
+gpui-base = { path = "vendor/gpui-base" }
+accesskit_macos = { path = "vendor/accesskit_macos" }
 
 [workspace.lints.rust]
 unsafe_code = "warn"

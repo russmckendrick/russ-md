@@ -37,7 +37,7 @@ Russ.MD.app/
 
 ### The scripts
 
-Each runs on this Mac with the Command Line Tools alone, whose Python runs `scripts/notices.py`, and writes only under `target/`. None installs anything.
+Each runs on this Mac with the Command Line Tools alone, whose Python runs `scripts/notices.py`, and writes only under `target/`. None installs anything. The one exception is `scripts/vendor.sh`, which writes only under `vendor/`, as the user asked on 20 December 2026.
 
 | Script | What it does | What it uses |
 |--------|--------------|--------------|
@@ -47,6 +47,7 @@ Each runs on this Mac with the Command Line Tools alone, whose Python runs `scri
 | `scripts/verify.sh` | Checks a bundle or a disk image; with `--notarised`, that it is signed with a Developer ID, notarised and stapled | `codesign`, `spctl`, `stapler`, `hdiutil`, `plutil`, `lipo`, `otool`, `shasum` |
 | `scripts/notarise.sh` | Sends one file to Apple's notary service, waits, and prints the service's log | `notarytool` |
 | `scripts/make-icon.sh` | Makes `packaging/AppIcon.icns` from the artwork | `sips`, `iconutil` |
+| `scripts/vendor.sh` | Puts a patched crate in `vendor/`: the published crate, from Cargo's download cache or crates.io, with its patches from `patches/<crate>/` applied. It stops if a patch does not apply ([vendor/README.md](../../vendor/README.md)) | `tar`, `git`; for a download `curl`, `shasum`, `python3` |
 
 `scripts/bundle.sh` and `scripts/dmg.sh` refuse an output folder outside `target/`, so that a slip cannot put a bundle in `/Applications`.
 
@@ -73,13 +74,15 @@ An ad hoc signature is good for the Mac that made it and nowhere else. Opening t
 
 ### What `scripts/verify.sh` checks
 
-Always: `Info.plist` is a property list with the right identifier, program and package type, a version, an icon that is in the bundle and no App Transport Security exception; the licence notices are in the bundle; both programs are there, built for Apple silicon alone, use only libraries that are part of macOS, and ask for no newer macOS than the bundle says; the app's signature verifies with everything inside it (`codesign --verify --deep --strict`), and the server's verifies on its own; each has its own identifier (`md.russ.RussMD`, `md.russ.RussMD.mcp`), the hardened runtime and no entitlements; the app's program starts and prints its usage; the server gives the bundle's version, and answers a client's first message from inside the bundle.
+First, whatever it is given: that `Cargo.lock` builds `gpui-base`, and the `accesskit_macos` that GPUI's macOS platform uses, from the patched copies in `vendor/` and not from crates.io; and that each copy holds its patches, which it finds by undoing them, last first, on a temporary copy. Cargo takes a crate from crates.io with only a warning when the lock file asks for a version that `vendor/` does not have, so without these a build could lose the patches without failing ([vendor/README.md](../../vendor/README.md)). The same lock-file check runs with `cargo test`. The workflows on GitHub build from the checkout, which holds `vendor/`, so they fetch nothing more for it.
+
+Then, always: `Info.plist` is a property list with the right identifier, program and package type, a version, an icon that is in the bundle and no App Transport Security exception; the licence notices are in the bundle; both programs are there, built for Apple silicon alone, use only libraries that are part of macOS, and ask for no newer macOS than the bundle says; the app's signature verifies with everything inside it (`codesign --verify --deep --strict`), and the server's verifies on its own; each has its own identifier (`md.russ.RussMD`, `md.russ.RussMD.mcp`), the hardened runtime and no entitlements; the app's program starts and prints its usage; the server gives the bundle's version, and answers a client's first message from inside the bundle.
 
 With `--notarised`, also: both are signed with a Developer ID Application certificate, by the same team, with a secure timestamp; a ticket is stapled to the app (`stapler validate`); Gatekeeper accepts it (`spctl -a -t execute`); and Apple confirms it has notarised the app, and the server on its own (`codesign --verify -R=notarized --check-notarization`), which needs the network.
 
 Given a disk image it checks the image first (intact, its checksum, its signature or its UNSIGNED name, and with `--notarised` its ticket and Gatekeeper's answer), then opens it read-only without showing it in the Finder and runs all of the above on the app inside, which is the copy a person receives.
 
-On this Mac it passes the ad hoc bundle on 25 checks and the unsigned image on those and four of its own; it was 24 until the licence notices were added with 0.0.1. With `--notarised` it fails the bundle on the ten checks that should fail and the image on those and six of its own, and on no other.
+On this Mac it passes the ad hoc bundle on 28 checks and the unsigned image on those and four of its own; it was 24 until the licence notices were added with 0.0.1, and 25 until the three checks of the patched crates were added on 20 December 2026. With an unpatched lock file and an unpatched copy of `gpui-base`, in a scratch copy of the repository, it failed those two checks and passed the rest. With `--notarised` it fails the bundle on the ten checks that should fail and the image on those and six of its own, and on no other.
 
 ## 2. The icon
 

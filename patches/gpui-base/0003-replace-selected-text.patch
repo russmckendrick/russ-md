@@ -1,0 +1,56 @@
+Handle AccessKit's ReplaceSelectedText in an editable input.
+
+A writing tool corrects a word by selecting it and replacing the selection (macOS's
+AXSelectedText). The input offered only SetValue, which replaces the whole text. It now
+replaces the selection as one undoable edit that emits a change, as typing does. It is
+offered where SetValue is: while the input is editable and exposes its full text.
+
+For: gpui-base 1.0.0, after 0002. Russ.MD, 20 December 2026. Not yet offered upstream.
+
+diff --git a/src/input/base/state.rs b/src/input/base/state.rs
+index 9357e2c..2a27c45 100644
+--- a/src/input/base/state.rs
++++ b/src/input/base/state.rs
+@@ -1353,6 +1353,25 @@ impl<M: InputModeKind> InputBaseState<M> {
+         cx.notify();
+     }
+ 
++    /// Replace the selection with the text an assistive client gives
++    /// (`ReplaceSelectedText`, from macOS's `AXSelectedText`), as a writing tool does to
++    /// correct a word: one undoable edit, reported as a change like typing.
++    fn handle_accessibility_replace_selected_text(
++        &mut self,
++        data: Option<&gpui::accesskit::ActionData>,
++        window: &mut Window,
++        cx: &mut Context<Self>,
++    ) {
++        let Some(gpui::accesskit::ActionData::Value(value)) = data else {
++            return;
++        };
++        // The action may have been queued before editability changed.
++        if self.is_editable() {
++            self.replace(value.to_string(), window, cx);
++            cx.notify();
++        }
++    }
++
+     /// Set presentation padding for multi-line text and its scrollbar layout.
+     #[doc(hidden)]
+     pub fn set_editor_paddings(&mut self, paddings: Edges<Pixels>) {
+@@ -6292,6 +6311,16 @@ impl<M: InputModeKind> InputBaseState<M> {
+                                 });
+                             }
+                         })
++                        .on_a11y_action(gpui::AccessibleAction::ReplaceSelectedText, {
++                            let entity = entity.clone();
++                            move |data, window, cx| {
++                                entity.update(cx, |state, cx| {
++                                    state.handle_accessibility_replace_selected_text(
++                                        data, window, cx,
++                                    )
++                                });
++                            }
++                        })
+                     })
+             })
+             .when(self.is_editable(), |this| {

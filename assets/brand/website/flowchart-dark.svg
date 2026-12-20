@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 84" fill="none" stroke="#8fb0f0" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
-  <title>Flowchart</title>
-  <rect x="33" y="4" width="34" height="20" rx="5"/>
-  <path d="M50 24v13M20 55V42q0-5 5-5h50q5 0 5 5v13M14 50l6 6 6-6m48 0 6 6 6-6"/>
-  <rect x="3" y="61" width="34" height="20" rx="5"/>
-  <rect x="63" y="61" width="34" height="20" rx="5"/>
-</svg>

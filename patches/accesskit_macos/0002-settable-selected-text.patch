@@ -1,0 +1,48 @@
+Make AXSelectedText settable, as ReplaceSelectedText.
+
+Apple lists a settable AXSelectedText for every editable text element, and writing tools
+correct a word by selecting it and setting AXSelectedText. The adapter did not offer the
+setter. It now sends Action::ReplaceSelectedText with the new text, for a node that
+supports text ranges and is not read-only.
+
+For: accesskit_macos 0.26.3, after 0001. Russ.MD, 20 December 2026. Not yet offered upstream.
+
+diff --git a/src/node.rs b/src/node.rs
+index d1b056f..ca9043d 100644
+--- a/src/node.rs
++++ b/src/node.rs
+@@ -1055,6 +1055,24 @@ declare_class!(
+             });
+         }
+ 
++        // Apple lists a settable AXSelectedText for every editable text element. Writing
++        // tools correct a word by selecting it and setting AXSelectedText.
++        #[method(setAccessibilitySelectedText:)]
++        fn set_selected_text(&self, string: &NSString) {
++            self.resolve_with_context(|node, tree, context| {
++                if node.supports_text_ranges() && !node.is_read_only() {
++                    if let Some((target_node, target_tree)) = tree.state().locate_node(node.id()) {
++                        context.do_action(ActionRequest {
++                            action: Action::ReplaceSelectedText,
++                            target_tree,
++                            target_node,
++                            data: Some(ActionData::Value(string.to_string().into())),
++                        });
++                    }
++                }
++            });
++        }
++
+         #[method(isAccessibilityRequired)]
+         fn is_required(&self) -> bool {
+             self.resolve(|node| node.is_required())
+@@ -1270,6 +1288,9 @@ declare_class!(
+                 {
+                     return node.supports_text_ranges();
+                 }
++                if selector == sel!(setAccessibilitySelectedText:) {
++                    return node.supports_text_ranges() && !node.is_read_only();
++                }
+                 if selector == sel!(setAccessibilityValue:) {
+                     return (node.supports_text_ranges() && !node.is_read_only()) || node.supports_action(Action::SetValue, &filter);
+                 }

@@ -1,0 +1,62 @@
+Answer AXVisibleCharacterRange for text that supports ranges.
+
+Apple lists AXVisibleCharacterRange as required of an AXTextArea, and the adapter did not
+offer it. The visible range runs from the first text run that has bounds to the end of the
+last one, since the application gives bounds to the runs it has laid out; with none, it is
+the whole text.
+
+For: accesskit_macos 0.26.3. Russ.MD, 20 December 2026. Not yet offered upstream.
+
+diff --git a/src/node.rs b/src/node.rs
+index 16314b5..d1b056f 100644
+--- a/src/node.rs
++++ b/src/node.rs
+@@ -766,6 +766,40 @@ declare_class!(
+             .unwrap_or_else(|| NSRange::new(0, 0))
+         }
+ 
++        // Apple lists AXVisibleCharacterRange as required of an AXTextArea. A text run
++        // with bounds is one the application laid out, so the visible range runs from the
++        // first such run to the end of the last; with none, it is the whole text.
++        #[method(accessibilityVisibleCharacterRange)]
++        fn visible_character_range(&self) -> NSRange {
++            self.resolve(|node| {
++                if !node.supports_text_ranges() {
++                    return NSRange::new(0, 0);
++                }
++                let mut offset = 0usize;
++                let mut first: Option<usize> = None;
++                let mut last = 0usize;
++                for child in node.children() {
++                    if child.role() != Role::TextRun {
++                        continue;
++                    }
++                    let len = child
++                        .data()
++                        .value()
++                        .map_or(0, |value| value.encode_utf16().count());
++                    if child.raw_bounds().is_some() {
++                        first.get_or_insert(offset);
++                        last = offset + len;
++                    }
++                    offset += len;
++                }
++                match first {
++                    Some(start) => NSRange::new(start, last - start),
++                    None => NSRange::new(0, offset),
++                }
++            })
++            .unwrap_or_else(|| NSRange::new(0, 0))
++        }
++
+         #[method(accessibilityInsertionPointLineNumber)]
+         fn insertion_point_line_number(&self) -> NSInteger {
+             self.resolve(|node| {
+@@ -1232,6 +1266,7 @@ declare_class!(
+                     || selector == sel!(accessibilityRangeForIndex:)
+                     || selector == sel!(accessibilityStyleRangeForIndex:)
+                     || selector == sel!(setAccessibilitySelectedTextRange:)
++                    || selector == sel!(accessibilityVisibleCharacterRange)
+                 {
+                     return node.supports_text_ranges();
+                 }

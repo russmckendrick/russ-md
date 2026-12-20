@@ -12,12 +12,17 @@
 # accept them, and Apple is asked whether it has notarised them, and the MCP server
 # inside the app on its own. That question needs the network.
 #
+# First, whatever it is given, it checks that the app is built from the patched copies of
+# two crates in vendor/, and that each copy holds its patches (vendor/README.md): Cargo
+# takes a crate from crates.io instead, with only a warning, when the lock file asks for a
+# version that vendor/ does not have.
+#
 # Every check is run, and the failures are counted at the end. It installs nothing and
 # changes nothing: the two programs are started only to print their usage and to answer
 # one question, against an empty folder made for the purpose and removed afterwards.
 #
-# It uses codesign, spctl, hdiutil, plutil and shasum, which are part of macOS, and
-# stapler, lipo and otool, which come with the Command Line Tools.
+# It uses codesign, spctl, hdiutil, plutil, shasum and awk, which are part of macOS, and
+# stapler, lipo, otool and git, which come with the Command Line Tools.
 #
 # Usage: scripts/verify.sh [--notarised] [<Russ.MD.app or its .dmg>]
 #   Default: target/bundle/Russ.MD.app
@@ -62,6 +67,7 @@ done
 failures=0
 work=""
 mount=""
+copies=""
 
 tidy() {
     if [ -n "$mount" ]; then
@@ -70,6 +76,9 @@ tidy() {
     fi
     if [ -n "$work" ]; then
         rm -rf "$work"
+    fi
+    if [ -n "$copies" ]; then
+        rm -rf "$copies"
     fi
 }
 trap tidy EXIT
@@ -382,6 +391,84 @@ check_image() {
     rmdir "$mount" 2>/dev/null || true
     mount=""
 }
+
+# The crates in vendor/ are the ones the lock file builds, and each holds its patches.
+check_vendored() {
+    # What in Cargo.lock does not come from vendor/: a gpui-base from a registry, or the
+    # accesskit_macos that GPUI's macOS platform is built with from a registry. Another
+    # accesskit_macos, for a crate the app is not built with, is left alone. A crate built
+    # from vendor/ has no source line.
+    wrong="$(awk '
+        BEGIN { RS = ""; FS = "\n" }
+        {
+            name = ""; version = ""; source = ""; dependency = ""
+            for (i = 1; i <= NF; i++) {
+                line = $i
+                if (line ~ /^name = /) { name = line; gsub(/^name = "|"$/, "", name) }
+                else if (line ~ /^version = /) { version = line; gsub(/^version = "|"$/, "", version) }
+                else if (line ~ /^source = /) { source = line; gsub(/^source = "|"$/, "", source) }
+                else if (line ~ /^ "accesskit_macos[ "]/) { dependency = line; gsub(/^ "|",?$/, "", dependency) }
+            }
+            if (name == "gpui-base") {
+                gpui_base++
+                if (source != "") print "gpui-base " version " comes from " source
+            }
+            if (name == "accesskit_macos") { from[version] = source; only = version; kits++ }
+            if (name == "gpui_platform_macos") wanted = dependency
+        }
+        END {
+            if (!gpui_base) print "there is no gpui-base"
+            if (wanted == "") { print "gpui_platform_macos does not depend on accesskit_macos"; exit }
+            split(wanted, parts, " ")
+            version = (2 in parts) ? parts[2] : (kits == 1 ? only : "")
+            if (version == "" || !(version in from)) print "the accesskit_macos that gpui_platform_macos asks for is not there"
+            else if (from[version] != "") print "accesskit_macos " version " comes from " from[version]
+        }
+    ' Cargo.lock 2>&1)" || wrong="Cargo.lock could not be read"
+    if [ -z "$wrong" ]; then
+        ok "Cargo.lock builds gpui-base and accesskit_macos from vendor/"
+    else
+        bad "Cargo.lock builds gpui-base and accesskit_macos from vendor/"
+        said "$wrong"
+        said "scripts/vendor.sh puts the version it asks for in vendor/ (vendor/README.md)"
+    fi
+
+    # Each patch is in its copy: on a copy of it, with the line that marks a changed file
+    # taken out again, the patches undo cleanly, the last first.
+    copies="$(mktemp -d "${TMPDIR:-/tmp}/russmd-vendored.XXXXXX")"
+    git -C "$copies" init -q
+    for folder in patches/*/; do
+        crate="$(basename "$folder")"
+        count="$(ls "$folder" | grep -c '\.patch$' || true)"
+        what="vendor/$crate holds its $count patches"
+        if [ ! -d "vendor/$crate" ]; then
+            bad "$what"
+            said "vendor/$crate is not there: run scripts/vendor.sh $crate <version>"
+            continue
+        fi
+        cp -R "vendor/$crate" "$copies/$crate"
+        grep -rlE '^(//|#) Changed by Russ\.MD: see patches/' "$copies/$crate" | while read -r file; do
+            tail -n +2 "$file" > "$file.unmarked" && mv "$file.unmarked" "$file"
+        done
+        missing=""
+        for patch in $(ls "$folder" | grep '\.patch$' | sort -r); do
+            if ! git -C "$copies" apply -R --directory="$crate" "$PWD/$folder$patch" 2>/dev/null; then
+                missing="$missing $patch"
+                break
+            fi
+        done
+        if [ -z "$missing" ]; then
+            ok "$what"
+        else
+            bad "$what"
+            said "not in it, or changed since:$missing. Run scripts/vendor.sh $crate with its version (vendor/README.md)"
+        fi
+    done
+    rm -rf "$copies"
+    copies=""
+}
+
+check_vendored
 
 case "$subject" in
     *.dmg) check_image "$subject" ;;

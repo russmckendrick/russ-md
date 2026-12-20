@@ -235,8 +235,13 @@ def standard_text(name, package):
 
 
 def source_of(package):
+    published = f"https://crates.io/crates/{package['name']}/{package['version']}"
     if (package.get("source") or "").startswith("registry+"):
-        return f"https://crates.io/crates/{package['name']}/{package['version']}"
+        return published
+    # A crate built from a patched copy in vendor/ (vendor/README.md).
+    vendor = os.path.join(ROOT, "vendor") + os.sep
+    if not package.get("source") and os.path.abspath(package["manifest_path"]).startswith(vendor):
+        return f"{published}, with Russ.MD's changes, which are in patches/{package['name']}/ of Russ.MD's source"
     return package.get("source") or "not from a registry"
 
 

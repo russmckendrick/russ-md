@@ -1,0 +1,185 @@
+Give a multi-line input's laid-out lines character positions for accessibility.
+
+A multi-line input exposed one text run per line with no bounds, so macOS answered
+AXBoundsForRange with a zero rectangle and a writing tool such as LanguageTool could not
+draw an underline under a word. The runs of the lines in the previous frame's layout now
+carry each grapheme's bounds, while that layout still holds the same lines, and a line
+that wraps becomes one run per visual row, as AccessKit expects a run to lie on one row.
+Lines outside the layout stay without positions, as before.
+
+For: gpui-base 1.0.0. Russ.MD, 20 December 2026. Not yet offered upstream.
+
+diff --git a/src/input/base/a11y_text.rs b/src/input/base/a11y_text.rs
+index 4b381f6..10c180c 100644
+--- a/src/input/base/a11y_text.rs
++++ b/src/input/base/a11y_text.rs
+@@ -11,11 +11,12 @@
+ //! cluster, as the editor moves its caret. Character positions come from the previous frame's
+ //! layout and are given only while that layout holds exactly the current text, so a run is
+ //! never described with another text's geometry; the next frame brings them. A multi-line
+-//! editor gets one run per line (a line keeps its line break), without character positions:
+-//! its layout covers only the visible, possibly wrapped, lines.
++//! editor gets one run per line (a line keeps its line break). Its layout covers only the
++//! visible, possibly wrapped, lines, so only those lines get character positions, and each
++//! of them is split into one run per visual row, as a run's positions lie along one row.
+ use super::{InputBaseState, kind::InputModeKind};
+ use crate::input::{Rope, RopeExt as _};
+-use gpui::{Bounds, Pixels, Window, accesskit};
++use gpui::{Bounds, Pixels, Window, accesskit, point, px, size};
+ use sum_tree::Bias;
+ use unicode_segmentation::UnicodeSegmentation as _;
+ 
+@@ -70,10 +71,90 @@ impl<M: InputModeKind> InputBaseState<M> {
+                     && layout.visible_line_byte_offsets.first() == Some(&0)
+                     && layout.lines[0].len() == text.len()
+             });
++        let rows = if self.is_multi_line() {
++            self.accessibility_visible_rows()
++        } else {
++            None
++        };
+         A11yTextRuns::capture(text, Some(selection), scale, |bytes| {
+-            has_layout.then(|| self.range_to_bounds(&bytes)).flatten()
++            if has_layout {
++                return self.range_to_bounds(&bytes);
++            }
++            self.accessibility_grapheme_bounds(rows.as_deref()?, text, bytes)
+         })
+     }
++
++    /// The previous frame's laid-out buffer lines, or None where that layout no longer holds
++    /// this text's lines at the same offsets and lengths.
++    fn accessibility_visible_rows(&self) -> Option<Vec<VisibleRow>> {
++        let layout = self.last_layout.as_ref()?;
++        let mut top = layout.visible_top;
++        let mut rows = Vec::with_capacity(layout.lines.len());
++        for (index, line) in layout.lines.iter().enumerate() {
++            let (above, below) = layout.spacers(index);
++            top += above;
++            let row = *layout.visible_buffer_lines.get(index)?;
++            let start = *layout.visible_line_byte_offsets.get(index)?;
++            if row >= self.text.lines_len()
++                || self.text.line_start_offset(row) != start
++                || self.text.line_len(row) != line.len()
++            {
++                return None;
++            }
++            rows.push(VisibleRow {
++                start,
++                end: start + line.len(),
++                top,
++                index,
++            });
++            top += line.size(layout.line_height).height + below;
++        }
++        Some(rows)
++    }
++
++    /// One grapheme's laid-out bounds in window coordinates, on the visual row where it
++    /// starts. A line break is a zero-width box at the end of its line.
++    fn accessibility_grapheme_bounds(
++        &self,
++        rows: &[VisibleRow],
++        text: &str,
++        bytes: std::ops::Range<usize>,
++    ) -> Option<Bounds<Pixels>> {
++        let layout = self.last_layout.as_ref()?;
++        let origin = self.last_bounds?.origin;
++        let row = rows.get(rows.partition_point(|row| row.end < bytes.start))?;
++        if bytes.start < row.start || bytes.start > row.end {
++            return None;
++        }
++        let line = layout.lines.get(row.index)?;
++        let local_start = bytes.start - row.start;
++        let local_end = if is_line_break(text.get(bytes.clone())?) {
++            local_start
++        } else {
++            (bytes.end - row.start).min(line.len())
++        };
++        let start = line.position_for_index(local_start, layout, false)?;
++        let end = line
++            .position_for_index(local_end, layout, true)
++            .filter(|end| end.y == start.y)
++            .unwrap_or(start);
++        Some(Bounds::new(
++            point(
++                origin.x + layout.text_origin_x + start.x,
++                origin.y + row.top + start.y,
++            ),
++            size((end.x - start.x).max(px(0.)), layout.line_height),
++        ))
++    }
++}
++
++/// A laid-out buffer line: its bytes in the text, its top relative to the editor's bounds,
++/// and its index in the layout.
++struct VisibleRow {
++    start: usize,
++    end: usize,
++    top: Pixels,
++    index: usize,
+ }
+ 
+ fn capture_excerpt(
+@@ -144,13 +225,24 @@ impl A11yTextRuns {
+                 return;
+             }
+             let has_geometry = line.iter().all(|g| g.bounds.is_some());
+-            let count = line.len().div_ceil(RUN_CHARACTERS);
+-            for (index, chunk) in line.chunks(RUN_CHARACTERS).enumerate() {
+-                let mut run = Run::new(chunk, has_geometry, scale);
+-                run.start = *start;
+-                run.continues = index + 1 < count;
+-                *start += chunk.len();
+-                runs.push(run);
++            // A run lies on one visual row: split at the run size limit and, where the
++            // geometry is known, at each soft wrap. Only a split at the size limit continues
++            // the same visual row.
++            let row_of = |g: &Grapheme<'_>| g.bounds.map(|b| b.origin.y);
++            let mut first = 0;
++            for end in 1..=line.len() {
++                let at_end = end == line.len();
++                let full = end - first == RUN_CHARACTERS;
++                let wraps =
++                    !at_end && has_geometry && row_of(&line[end]) != row_of(&line[end - 1]);
++                if at_end || full || wraps {
++                    let mut run = Run::new(&line[first..end], has_geometry, scale);
++                    run.start = *start;
++                    run.continues = !at_end && full && !wraps;
++                    *start += end - first;
++                    runs.push(run);
++                    first = end;
++                }
+             }
+             line.clear();
+         };
+@@ -414,6 +506,29 @@ mod tests {
+         assert_eq!(at(&runs, RUN_CHARACTERS + 4), (2, 0));
+     }
+ 
++    #[test]
++    fn a_wrapped_line_with_geometry_is_a_run_per_row() {
++        // "abc def" wraps after "abc "; each grapheme is one pixel wide, rows ten apart.
++        let text = "abc def\nx";
++        let runs = A11yTextRuns::capture(text, Some((0, 0)), 1.0, |bytes| {
++            let row = if bytes.start < 4 { 0. } else { 10. };
++            let column = if bytes.start < 4 { bytes.start } else { bytes.start - 4 };
++            Some(Bounds::new(
++                point(px(column as f32), px(row)),
++                size(px(1.), px(10.)),
++            ))
++        })
++        .unwrap();
++        assert_eq!(texts(&runs), ["abc ", "def\n", "x"]);
++        assert!(!runs.runs[0].continues);
++        assert!(runs.runs.iter().all(|run| run.bounds.is_some()));
++        assert_eq!(runs.runs[1].bounds.map(|b| b.y0), Some(10.));
++        assert_eq!(
++            runs.runs[1].geometry.as_ref().map(|(positions, _)| positions.clone()),
++            Some(vec![0., 1., 2., 3.])
++        );
++    }
++
+     #[test]
+     fn text_without_a_selection_has_no_caret() {
+         let runs = A11yTextRuns::capture("ab\ncd", None, 1.0, |_| None).unwrap();

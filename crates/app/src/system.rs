@@ -230,17 +230,111 @@ pub fn compose_step(title: &str, step: Composing) {
     );
 }
 
+/// Lets an assistive client that asks the application for its focused element reach the
+/// focused text field, as a writing tool such as LanguageTool does first (the plan,
+/// section 5.8, gap 4).
+///
+/// GPUI's view is the window's first responder but not an accessibility element, so
+/// AppKit answers that question with the window itself, and AccessKit, which answers for
+/// the view, is never asked. This gives GPUI's window and panel classes an
+/// `accessibilityFocusedUIElement` that asks the content view first, and gives AppKit's
+/// own answer when the view has none. Called once, at launch, after GPUI has made the two
+/// classes; a class that is not there is reported and left alone.
+#[allow(unsafe_code)]
+pub fn forward_window_focus() {
+    use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
+    use objc2::{ClassType, msg_send, sel};
+    use objc2_app_kit::{NSPanel, NSWindow};
+
+    /// The element AccessKit has focused in the window's content view, or null.
+    unsafe fn focused_in_view(window: &AnyObject) -> *mut AnyObject {
+        let view: *mut AnyObject = unsafe { msg_send![window, contentView] };
+        match unsafe { view.as_ref() } {
+            Some(view) => unsafe { msg_send![view, accessibilityFocusedUIElement] },
+            None => std::ptr::null_mut(),
+        }
+    }
+    unsafe extern "C-unwind" fn window_focused(this: &AnyObject, _cmd: Sel) -> *mut AnyObject {
+        let element = unsafe { focused_in_view(this) };
+        if !element.is_null() {
+            return element;
+        }
+        unsafe {
+            msg_send![
+                super(this, NSWindow::class()),
+                accessibilityFocusedUIElement
+            ]
+        }
+    }
+    unsafe extern "C-unwind" fn panel_focused(this: &AnyObject, _cmd: Sel) -> *mut AnyObject {
+        let element = unsafe { focused_in_view(this) };
+        if !element.is_null() {
+            return element;
+        }
+        unsafe { msg_send![super(this, NSPanel::class()), accessibilityFocusedUIElement] }
+    }
+    type Focused = unsafe extern "C-unwind" fn(&AnyObject, Sel) -> *mut AnyObject;
+
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        for (name, focused) in [
+            (c"GPUIWindow", window_focused as Focused),
+            (c"GPUIPanel", panel_focused as Focused),
+        ] {
+            let Some(class) = AnyClass::get(name) else {
+                eprintln!(
+                    "russmd: accessibility: GPUI has no {} class, so writing tools may not reach its text",
+                    name.to_string_lossy()
+                );
+                continue;
+            };
+            // The method takes the receiver and the selector and returns an object, which
+            // is what the type encoding "@@:" says.
+            let imp: Imp = unsafe { std::mem::transmute::<Focused, Imp>(focused) };
+            let added = unsafe {
+                objc2::ffi::class_addMethod(
+                    class as *const AnyClass as *mut AnyClass,
+                    sel!(accessibilityFocusedUIElement),
+                    imp,
+                    c"@@:".as_ptr(),
+                )
+            };
+            if !added.as_bool() {
+                eprintln!(
+                    "russmd: accessibility: {} already answers for its focused element; left as it is",
+                    name.to_string_lossy()
+                );
+            }
+        }
+    });
+}
+
 /// Asks each of the app's windows for its accessibility children, which is the first
-/// thing an assistive program asks. It is the app asking its own windows, so no system
-/// setting is touched and no permission is needed. Driver builds only.
+/// thing an assistive program asks, and then the application for its focused element,
+/// which is what a writing tool asks next. It is the app asking its own windows, so no
+/// system setting is touched and no permission is needed. Driver builds only.
 #[cfg(feature = "driver")]
+#[allow(unsafe_code)]
 pub fn wake_accessibility() {
+    use objc2::runtime::AnyObject;
     use objc2_app_kit::NSAccessibility;
 
     let Some(main) = MainThreadMarker::new() else {
         return;
     };
-    let windows = NSApplication::sharedApplication(main).windows();
+    let app = NSApplication::sharedApplication(main);
+    let focused: Option<objc2::rc::Retained<AnyObject>> =
+        unsafe { objc2::msg_send![&*app, accessibilityFocusedUIElement] };
+    let role = focused.as_deref().and_then(|element| {
+        let role: Option<objc2::rc::Retained<objc2_foundation::NSString>> =
+            unsafe { objc2::msg_send![element, accessibilityRole] };
+        role.map(|role| role.to_string())
+    });
+    eprintln!(
+        "russmd: accessibility: the app's focused element is {}",
+        role.as_deref().unwrap_or("none")
+    );
+    let windows = app.windows();
     for index in 0..windows.count() {
         let window = windows.objectAtIndex(index);
         if let Some(view) = window.contentView() {

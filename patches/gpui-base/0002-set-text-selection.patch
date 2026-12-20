@@ -1,0 +1,176 @@
+Handle AccessKit's SetTextSelection in an input.
+
+An assistive client's request to select text (macOS's AXSelectedTextRange) reached the
+input and was dropped, so a writing tool could not select the word it means to correct.
+The input now remembers each text run's node and first character when it pushes them,
+maps the requested positions back to byte offsets and selects that range. It acts only
+while the input exposes its full text, which is when the runs cover all of it.
+
+For: gpui-base 1.0.0. Russ.MD, 20 December 2026. Not yet offered upstream.
+
+diff --git a/src/input/base/a11y_text.rs b/src/input/base/a11y_text.rs
+index 10c180c..71903d8 100644
+--- a/src/input/base/a11y_text.rs
++++ b/src/input/base/a11y_text.rs
+@@ -17,6 +17,7 @@
+ use super::{InputBaseState, kind::InputModeKind};
+ use crate::input::{Rope, RopeExt as _};
+ use gpui::{Bounds, Pixels, Window, accesskit, point, px, size};
++use std::cell::RefCell;
+ use sum_tree::Bias;
+ use unicode_segmentation::UnicodeSegmentation as _;
+ 
+@@ -148,6 +149,13 @@ impl<M: InputModeKind> InputBaseState<M> {
+     }
+ }
+ 
++/// The byte offset of the `index`-th grapheme of `text`, or the end of the text.
++pub(super) fn byte_offset(text: &str, index: usize) -> usize {
++    text.grapheme_indices(true)
++        .nth(index)
++        .map_or(text.len(), |(offset, _)| offset)
++}
++
+ /// A laid-out buffer line: its bytes in the text, its top relative to the editor's bounds,
+ /// and its index in the layout.
+ struct VisibleRow {
+@@ -294,10 +302,24 @@ impl A11yTextRuns {
+         self.selection
+     }
+ 
+-    pub(crate) fn push(&self, builder: &mut gpui::A11ySubtreeBuilder) {
++    /// Push the runs as children of the field's node. `starts`, when given, receives each
++    /// run's node id and the index of its first character, so that a text position an
++    /// assistive client sends back can be mapped to the text.
++    pub(crate) fn push(
++        &self,
++        builder: &mut gpui::A11ySubtreeBuilder,
++        starts: Option<&RefCell<Vec<(accesskit::NodeId, usize)>>>,
++    ) {
+         let ids: Vec<_> = (0..self.runs.len())
+             .map(|index| builder.synthetic_node_id(("text-run", index)))
+             .collect();
++        if let Some(starts) = starts {
++            *starts.borrow_mut() = ids
++                .iter()
++                .zip(&self.runs)
++                .map(|(id, run)| (*id, run.start))
++                .collect();
++        }
+         let selection = self
+             .selection
+             .map(|(anchor, focus)| accesskit::TextSelection {
+@@ -529,6 +551,14 @@ mod tests {
+         );
+     }
+ 
++    #[test]
++    fn a_character_index_maps_to_its_byte_offset() {
++        assert_eq!(byte_offset("a🎉b", 0), 0);
++        assert_eq!(byte_offset("a🎉b", 2), 5);
++        assert_eq!(byte_offset("a🎉b", 3), 6);
++        assert_eq!(byte_offset("a🎉b", 9), 6);
++    }
++
+     #[test]
+     fn text_without_a_selection_has_no_caret() {
+         let runs = A11yTextRuns::capture("ab\ncd", None, 1.0, |_| None).unwrap();
+diff --git a/src/input/base/state.rs b/src/input/base/state.rs
+index b2f4a58..9357e2c 100644
+--- a/src/input/base/state.rs
++++ b/src/input/base/state.rs
+@@ -654,6 +654,9 @@ pub struct InputBaseState<M: InputModeKind> {
+     pub(super) silent_replace_text: bool,
+     /// A flag to indicate if we should emit InputEvents.
+     pub(super) emit_events: bool,
++    /// Each accessibility text run's node id and first character, as last pushed, so that
++    /// a text position an assistive client sends back can be mapped to the text.
++    a11y_run_starts: std::rc::Rc<std::cell::RefCell<Vec<(gpui::accesskit::NodeId, usize)>>>,
+ 
+     _subscriptions: Vec<Subscription>,
+ 
+@@ -1172,6 +1175,7 @@ impl<M: InputModeKind> InputBaseState<M> {
+             overlay_action_handler: None,
+             silent_replace_text: false,
+             emit_events: true,
++            a11y_run_starts: Default::default(),
+             _subscriptions,
+             _pending_update: false,
+             cursor_line_end_affinity: false,
+@@ -1312,6 +1316,43 @@ impl<M: InputModeKind> InputBaseState<M> {
+         }
+     }
+ 
++    /// Select the text an assistive client asks for (`SetTextSelection`, from macOS's
++    /// `AXSelectedTextRange`), as a writing tool does before it replaces a word.
++    fn handle_accessibility_set_text_selection(
++        &mut self,
++        data: Option<&gpui::accesskit::ActionData>,
++        cx: &mut Context<Self>,
++    ) {
++        let Some(gpui::accesskit::ActionData::SetTextSelection(selection)) = data else {
++            return;
++        };
++        // The runs cover the whole text only while it is exposed in full.
++        if !self.exposes_full_accessibility_text() {
++            return;
++        }
++        let character = |position: &gpui::accesskit::TextPosition| {
++            self.a11y_run_starts
++                .borrow()
++                .iter()
++                .find(|(id, _)| *id == position.node)
++                .map(|(_, start)| start + position.character_index)
++        };
++        let (Some(anchor), Some(focus)) =
++            (character(&selection.anchor), character(&selection.focus))
++        else {
++            return;
++        };
++        let text = self.text.to_string();
++        let anchor = super::a11y_text::byte_offset(&text, anchor);
++        let focus = super::a11y_text::byte_offset(&text, focus);
++        self.set_selected_range_with_direction(
++            anchor.min(focus)..anchor.max(focus),
++            focus < anchor,
++            cx,
++        );
++        cx.notify();
++    }
++
+     /// Set presentation padding for multi-line text and its scrollbar layout.
+     #[doc(hidden)]
+     pub fn set_editor_paddings(&mut self, paddings: Edges<Pixels>) {
+@@ -6221,7 +6262,18 @@ impl<M: InputModeKind> InputBaseState<M> {
+                     })
+                     .when_some(exposed_text, |this, text| this.aria_value(text))
+                     .when_some(text_runs, |this, runs| {
+-                        this.a11y_synthetic_children(move |builder| runs.push(builder))
++                        let starts = self.a11y_run_starts.clone();
++                        this.a11y_synthetic_children(move |builder| {
++                            runs.push(builder, Some(&starts))
++                        })
++                    })
++                    .on_a11y_action(gpui::AccessibleAction::SetTextSelection, {
++                        let entity = entity.clone();
++                        move |data, _, cx| {
++                            entity.update(cx, |state, cx| {
++                                state.handle_accessibility_set_text_selection(data, cx)
++                            });
++                        }
+                     })
+                     .on_a11y_action(gpui::AccessibleAction::Focus, {
+                         let entity = entity.clone();
+diff --git a/src/text/text_view.rs b/src/text/text_view.rs
+index 8305d76..d1ed221 100644
+--- a/src/text/text_view.rs
++++ b/src/text/text_view.rs
+@@ -875,7 +875,7 @@ impl Element for TextView {
+         builder: &mut gpui::A11ySubtreeBuilder,
+     ) {
+         if let Some(runs) = &prepaint.a11y_text_runs {
+-            runs.push(builder);
++            runs.push(builder, None);
+         }
+     }
+ 
