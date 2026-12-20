@@ -77,9 +77,9 @@ Three ways add an image to a note, all in the edit view:
 - Drag image files from the Finder onto the note.
 - Choose **Edit → Add Image from Address…**, type the address of an image in the bar that opens, and press `↩`. Press `esc` to close the bar.
 
-The image is saved in the `assets/` folder at the top of your notes folder, and the note links to it with an ordinary markdown image, such as `![](../assets/2026-12-19-143212.png)`. So the note still shows the image in other markdown programs, and works offline.
+The image is saved in the `assets/` folder at the top of your notes folder, in a folder for the year and month, and the note links to it with an ordinary markdown image, such as `![](../assets/2026/12/2026-12-19-143212.png)`. So the note still shows the image in other markdown programs, and works offline.
 
-- A pasted image has no name, so it is named for the moment you pasted it. A dropped or fetched one keeps its own name. A name that is already taken gets a number, and a file in `assets/` is never replaced.
+- A pasted image has no name, so it is named for the moment you pasted it. A dropped or fetched one keeps its own name. A name that is already taken that month gets a number, and a file in `assets/` is never replaced. The `assets` folder is not shown in the sidebar.
 - PNG, JPEG, GIF, WebP, SVG, BMP, TIFF and ICO are accepted. HEIC and AVIF are refused. A file is judged by its contents, not its name.
 - An address is fetched once, when you add it, and never again. Nothing over 25 MB is taken. Use an address that begins `https://`. The app accepts `http://` too, but macOS may refuse to fetch it.
 - In the read view, an image you added shows, and one whose address is on the web does not: it shows its description instead. Nothing is fetched when you read a note.

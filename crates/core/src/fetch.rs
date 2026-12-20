@@ -16,6 +16,7 @@
 
 use std::path::Path;
 
+use crate::dates::Date;
 use crate::images::{self, Added};
 use crate::{Error, Result};
 
@@ -63,10 +64,10 @@ pub fn address(typed: &str) -> Result<String> {
     Ok(typed.to_owned())
 }
 
-/// Fetches the image at `address` and saves it into `assets/` in the notes folder at
-/// `root`. What comes back must be an image, whatever the server calls it; anything else
+/// Fetches the image at `address` and saves it into the folder in `assets/` for `date`,
+/// in the notes folder at `root`. What comes back must be an image, whatever the server calls it; anything else
 /// is refused and nothing is written.
-pub fn add_image(root: &Path, address: &str) -> Result<Added> {
+pub fn add_image(root: &Path, date: Date, address: &str) -> Result<Added> {
     let fetched = image(address)?;
     if images::Kind::sniff(&fetched.bytes).is_none() {
         return Err(Error::Fetch {
@@ -74,7 +75,7 @@ pub fn add_image(root: &Path, address: &str) -> Result<Added> {
             detail: "what is at that address is not an image Russ.MD can show".to_owned(),
         });
     }
-    images::save(root, &fetched.name, &fetched.bytes)
+    images::save(root, date, &fetched.name, &fetched.bytes)
 }
 
 /// The last piece of an address's path, as a name to fall back on.
@@ -329,11 +330,16 @@ mod tests {
     fn an_image_is_fetched_once_and_saved_into_assets() {
         let (base, server) = serve("200 OK", "Content-Type: image/png\r\n", PNG.to_vec());
         let folder = tempfile::tempdir().unwrap();
-        let added = add_image(folder.path(), &format!("{base}/pictures/Team%20chart.png")).unwrap();
-        assert_eq!(added.rel, Path::new("assets/Team chart.png"));
+        let added = add_image(
+            folder.path(),
+            Date::new(2026, 12, 20).unwrap(),
+            &format!("{base}/pictures/Team%20chart.png"),
+        )
+        .unwrap();
+        assert_eq!(added.rel, Path::new("assets/2026/12/Team chart.png"));
         assert!(added.written);
         assert_eq!(
-            std::fs::read(folder.path().join("assets/Team chart.png")).unwrap(),
+            std::fs::read(folder.path().join("assets/2026/12/Team chart.png")).unwrap(),
             PNG
         );
         // One request, for that path, carrying no cookie.
@@ -354,7 +360,12 @@ mod tests {
             b"<html><body>Not a picture</body></html>".to_vec(),
         );
         let folder = tempfile::tempdir().unwrap();
-        let error = add_image(folder.path(), &format!("{base}/chart.png")).unwrap_err();
+        let error = add_image(
+            folder.path(),
+            Date::new(2026, 12, 20).unwrap(),
+            &format!("{base}/chart.png"),
+        )
+        .unwrap_err();
         assert!(error.to_string().contains("not an image"), "{error}");
         assert!(!folder.path().join("assets").exists());
         server.join().unwrap();
@@ -365,7 +376,12 @@ mod tests {
     fn a_refusal_from_the_server_is_reported() {
         let (base, server) = serve("404 Not Found", "", b"gone".to_vec());
         let folder = tempfile::tempdir().unwrap();
-        let error = add_image(folder.path(), &format!("{base}/chart.png")).unwrap_err();
+        let error = add_image(
+            folder.path(),
+            Date::new(2026, 12, 20).unwrap(),
+            &format!("{base}/chart.png"),
+        )
+        .unwrap_err();
         assert!(error.to_string().contains("404"), "{error}");
         assert!(!folder.path().join("assets").exists());
         server.join().unwrap();

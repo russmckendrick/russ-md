@@ -176,6 +176,8 @@ impl Workspace {
         };
         let note = doc.rel.clone();
         let root = self.root.clone();
+        // Images are filed by the month they were added in.
+        let today = Session::global(cx).clock.today();
         self.run(
             window,
             cx,
@@ -184,16 +186,17 @@ impl Workspace {
                 Ok(sources
                     .into_iter()
                     .map(|source| match source {
-                        Source::Pasted { name, bytes } => {
-                            images::save(&root, &name, &bytes).map(|added| Linked {
+                        Source::Pasted { name, bytes } => images::save(&root, today, &name, &bytes)
+                            .map(|added| Linked {
                                 rel: added.rel,
                                 alt: String::new(),
+                            }),
+                        Source::File(path) => {
+                            images::add_file(&root, today, &path).map(|added| Linked {
+                                alt: images::alt_for(&added.rel),
+                                rel: added.rel,
                             })
                         }
-                        Source::File(path) => images::add_file(&root, &path).map(|added| Linked {
-                            alt: images::alt_for(&added.rel),
-                            rel: added.rel,
-                        }),
                     })
                     .collect::<Vec<_>>())
             },
@@ -337,7 +340,8 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Fetches the image at the address in the bar, once, into `assets/`, and links to
+    /// Fetches the image at the address in the bar, once, into its month's folder in
+    /// `assets/`, and links to
     /// it from the note. A fetch that fails leaves the note as it was and says why; the
     /// bar stays, with the address in it to be put right.
     fn fetch_image(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -367,7 +371,8 @@ impl Workspace {
             bar.fetching = true;
         }
         cx.notify();
-        let job = cx.background_spawn(async move { fetch::add_image(&root, &address) });
+        let today = Session::global(cx).clock.today();
+        let job = cx.background_spawn(async move { fetch::add_image(&root, today, &address) });
         cx.spawn_in(window, async move |this, cx| {
             let made = job.await;
             let _ = this.update_in(cx, |this, window, cx| match made {

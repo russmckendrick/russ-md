@@ -2,6 +2,8 @@
 //!
 //! A scan reads the folder and nothing else. It never writes, never follows symbolic
 //! links, and never looks inside hidden files or folders (the plan, sections 3.4 and 3.5).
+//! The `assets` folder at the top, where the app keeps the images notes show, is left out
+//! of the tree: it holds pictures, not notes. A note someone put in it is still listed.
 
 use std::fs::{self, File, Metadata};
 use std::io::{Read, Seek, SeekFrom};
@@ -235,7 +237,10 @@ fn scan_folder(
         };
         let child_rel = rel.join(name);
         if kind.is_dir() {
+            let images = rel.as_os_str().is_empty() && name == crate::images::ASSETS_FOLDER;
             match scan_folder(&path, &child_rel, daily, notes, problems, in_cloud) {
+                // The images folder's notes, if any, are listed; the folder is not.
+                Ok(_) if images => {}
                 Ok(children) => folders.push(Folder {
                     name: name.to_string(),
                     rel: child_rel,
@@ -438,12 +443,11 @@ mod tests {
         sample.folder("Work/Clients")?;
         sample.folder("personal")?;
         sample.folder("Daily")?;
-        sample.folder("assets")?;
         let library = scan(sample.root(), "Daily")?;
         let names: Vec<_> = library.folders.iter().map(|f| f.name.as_str()).collect();
-        assert_eq!(names, ["assets", "Daily", "personal", "Work"]);
-        assert_eq!(library.folder_count(), 6);
-        let work = &library.folders[3];
+        assert_eq!(names, ["Daily", "personal", "Work"]);
+        assert_eq!(library.folder_count(), 5);
+        let work = &library.folders[2];
         let children: Vec<_> = work.children.iter().map(|f| f.rel.clone()).collect();
         assert_eq!(
             children,
@@ -454,6 +458,23 @@ mod tests {
         );
         assert!(library.has_folder(Path::new("Work/Projects")));
         assert!(!library.has_folder(Path::new("Work/Gone")));
+        Ok(())
+    }
+
+    #[test]
+    fn the_images_folder_is_left_out_of_the_tree() -> Result<()> {
+        let sample = Sample::new()?;
+        sample.note("assets/2026/12/picture.png", "not text", 4)?;
+        sample.note("assets/Stray.md", "# Stray\n", 3)?;
+        sample.note("Work/assets/Kept.md", "# Kept\n", 2)?;
+        let library = scan(sample.root(), "Daily")?;
+        let names: Vec<_> = library.folders.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["Work"]);
+        assert!(!library.has_folder(Path::new("assets")));
+        // Only the one at the top is the images folder; one inside another is a folder.
+        assert!(library.has_folder(Path::new("Work/assets")));
+        // A note in it is still a note.
+        assert_eq!(titles(library.notes.iter()), ["Kept", "Stray"]);
         Ok(())
     }
 

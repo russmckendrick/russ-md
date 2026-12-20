@@ -29,14 +29,16 @@ Russ.MD/
 ├── AI/
 │   └── Instructions.md
 └── assets/
-    └── 2026-12-19-143212.png
+    └── 2026/
+        └── 12/
+            └── 2026-12-19-143212.png
 ```
 
 | Folder | What it holds |
 |--------|---------------|
 | `Daily/` | One note a day, named by its date. You can change the folder's name in Settings |
 | `Inbox/` | Notes made by capture and the quick entry box, and new notes made while you were looking at **Today**, **All notes** or **Inbox** |
-| `assets/` | Images you paste, drop or fetch |
+| `assets/` | Images you paste, drop or fetch, in a folder for each year and month. It is not shown in the sidebar |
 | `AI/` | Notes made by assistants, and your instructions note. Only there if you use [AI access](ai-assistants.md). You can change its name |
 
 The rest is your own folders, as deep as you like.

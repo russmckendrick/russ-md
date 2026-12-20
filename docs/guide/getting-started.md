@@ -88,7 +88,7 @@ The sidebar is on the left.
 - **Today** shows today's note, with the daily notes in the list.
 - **All notes** lists every note. It shows how many there are.
 - **Inbox** lists the notes in the `Inbox` folder, and shows how many when there are any.
-- **FOLDERS** is the tree of folders in your notes folder, as they are on disk. Click a folder to list its notes. Folders that hold other folders have an arrow to open them.
+- **FOLDERS** is the tree of folders in your notes folder, as they are on disk, apart from `assets`, where images are kept. Click a folder to list its notes. Folders that hold other folders have an arrow to open them.
 - **TAGS** lists the tags your notes use. It is under the folders, and it is there only when at least one note has a tag. Click a tag to list its notes. See [Tags](finding-and-linking.md#tags).
 
 At the foot of the sidebar are two more rows. **Calendar** opens a month calendar under it, and a second click closes it again. **Settings** opens the Settings window.

@@ -1,8 +1,9 @@
 //! Images added to a note: pasted, dropped, or fetched once from an address (the plan,
 //! sections 3.4 and 3.7, and decision 26).
 //!
-//! Every image a note shows is a file in `assets/` at the top of the notes folder, linked
-//! from the note with an ordinary markdown image whose address is relative to the note.
+//! Every image the app adds is a file in `assets/` at the top of the notes folder, filed
+//! by the year and month it was added (`assets/2026/12/`), and linked from the note with
+//! an ordinary markdown image whose address is relative to the note.
 //! Nothing here reads the network; [`crate::fetch`] does that, once, when the user adds
 //! an image by its address, and hands the bytes to [`save`].
 //!
@@ -15,10 +16,20 @@
 
 use std::path::{Component, Path, PathBuf};
 
+use crate::dates::Date;
 use crate::{Error, Result, vault};
 
 /// The folder in the notes folder that holds the images notes show.
 pub const ASSETS_FOLDER: &str = "assets";
+
+/// The folder an image added on `date` goes in, inside the notes folder: `assets/2026/12`.
+/// Filing by year and month keeps any one folder to a month's images, and a note that is
+/// renamed or moved leaves its images where they are.
+pub fn folder_for(date: Date) -> PathBuf {
+    Path::new(ASSETS_FOLDER)
+        .join(format!("{:04}", date.year()))
+        .join(format!("{:02}", date.month()))
+}
 
 /// The kinds of image a note can show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -139,7 +150,7 @@ fn is_svg(bytes: &[u8]) -> bool {
 /// An image that is now a file in the notes folder.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Added {
-    /// Where it is, as a path inside the notes folder: `assets/chart.png`.
+    /// Where it is, as a path inside the notes folder: `assets/2026/12/chart.png`.
     pub rel: PathBuf,
     /// Whether a file was written. `false` when a file holding exactly these bytes was
     /// there already, or the image was in the notes folder to begin with.
@@ -152,13 +163,14 @@ pub fn pasted_name(stamp: &str, kind: Kind) -> String {
     format!("{stamp}.{}", kind.extension())
 }
 
-/// Saves an image into `assets/` under `name`, or a name close to it, and says where.
+/// Saves an image added on `date` into its month's folder in `assets/`, under `name` or a
+/// name close to it, and says where.
 ///
 /// The bytes must be an image; anything else is refused, whatever it is called. The
 /// name is made safe for a file and given the extension of what the bytes are, so a PNG
 /// called `photo.jpg` is saved as `photo.png`. The file appears whole or not at all, and
 /// no file is ever replaced.
-pub fn save(root: &Path, name: &str, bytes: &[u8]) -> Result<Added> {
+pub fn save(root: &Path, date: Date, name: &str, bytes: &[u8]) -> Result<Added> {
     let kind = Kind::sniff(bytes).ok_or_else(|| Error::Format {
         what: "the image",
         path: PathBuf::from(name),
@@ -166,7 +178,8 @@ pub fn save(root: &Path, name: &str, bytes: &[u8]) -> Result<Added> {
             .into(),
     })?;
     let stem = safe_stem(name);
-    let dir = root.join(ASSETS_FOLDER);
+    let folder = folder_for(date);
+    let dir = vault::resolve(root, &folder)?;
     std::fs::create_dir_all(&dir).map_err(|error| Error::io("create", &dir, error))?;
     let mut number = 1u32;
     loop {
@@ -175,7 +188,7 @@ pub fn save(root: &Path, name: &str, bytes: &[u8]) -> Result<Added> {
         } else {
             format!("{stem} {number}.{}", kind.extension())
         };
-        let rel = Path::new(ASSETS_FOLDER).join(&file);
+        let rel = folder.join(&file);
         let path = vault::resolve(root, &rel)?;
         if crate::fs::create_atomic(&path, bytes)? {
             return Ok(Added { rel, written: true });
@@ -200,8 +213,9 @@ pub fn save(root: &Path, name: &str, bytes: &[u8]) -> Result<Added> {
 
 /// Adds the image file at `source`, which may be anywhere on the disk, to the notes
 /// folder. A file that is already inside the notes folder is used where it is, and
-/// nothing is copied. Anything that is not an image is refused.
-pub fn add_file(root: &Path, source: &Path) -> Result<Added> {
+/// nothing is copied; one from elsewhere is copied into the folder for `date`. Anything
+/// that is not an image is refused.
+pub fn add_file(root: &Path, date: Date, source: &Path) -> Result<Added> {
     let bytes = std::fs::read(source).map_err(|error| Error::io("read", source, error))?;
     if Kind::sniff(&bytes).is_none() {
         return Err(Error::Format {
@@ -222,7 +236,7 @@ pub fn add_file(root: &Path, source: &Path) -> Result<Added> {
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
-    save(root, &name, &bytes)
+    save(root, date, &name, &bytes)
 }
 
 /// The path of `path` inside the notes folder, when it is in it and not hidden.
@@ -380,18 +394,43 @@ pub(crate) mod tests {
         assert_eq!(Kind::of_name("png"), None);
     }
 
+    fn day() -> Date {
+        Date::new(2026, 12, 20).unwrap()
+    }
+
+    #[test]
+    fn images_are_filed_by_year_and_month() {
+        assert_eq!(folder_for(day()), Path::new("assets/2026/12"));
+        assert_eq!(
+            folder_for(Date::new(2027, 1, 3).unwrap()),
+            Path::new("assets/2027/01")
+        );
+        let folder = tempfile::tempdir().unwrap();
+        let december = save(folder.path(), day(), "chart.png", PNG).unwrap();
+        let january = save(
+            folder.path(),
+            Date::new(2027, 1, 3).unwrap(),
+            "chart.png",
+            PNG,
+        )
+        .unwrap();
+        assert_eq!(december.rel, Path::new("assets/2026/12/chart.png"));
+        assert_eq!(january.rel, Path::new("assets/2027/01/chart.png"));
+        assert!(january.written);
+    }
+
     #[test]
     fn an_image_is_saved_into_assets_whole() {
         let folder = tempfile::tempdir().unwrap();
-        let added = save(folder.path(), "chart.png", PNG).unwrap();
-        assert_eq!(added.rel, Path::new("assets/chart.png"));
+        let added = save(folder.path(), day(), "chart.png", PNG).unwrap();
+        assert_eq!(added.rel, Path::new("assets/2026/12/chart.png"));
         assert!(added.written);
         assert_eq!(
-            fs::read(folder.path().join("assets/chart.png")).unwrap(),
+            fs::read(folder.path().join("assets/2026/12/chart.png")).unwrap(),
             PNG
         );
         // Nothing else is left in the folder: no temporary file, no hidden file.
-        let left: Vec<_> = fs::read_dir(folder.path().join("assets"))
+        let left: Vec<_> = fs::read_dir(folder.path().join("assets/2026/12"))
             .unwrap()
             .map(|entry| entry.unwrap().file_name())
             .collect();
@@ -401,41 +440,41 @@ pub(crate) mod tests {
     #[test]
     fn the_same_image_twice_is_one_file_and_another_of_the_name_gets_a_number() {
         let folder = tempfile::tempdir().unwrap();
-        save(folder.path(), "chart.png", PNG).unwrap();
-        let again = save(folder.path(), "chart.png", PNG).unwrap();
-        assert_eq!(again.rel, Path::new("assets/chart.png"));
+        save(folder.path(), day(), "chart.png", PNG).unwrap();
+        let again = save(folder.path(), day(), "chart.png", PNG).unwrap();
+        assert_eq!(again.rel, Path::new("assets/2026/12/chart.png"));
         assert!(!again.written);
 
         let mut other = PNG.to_vec();
         other.push(0);
-        let second = save(folder.path(), "chart.png", &other).unwrap();
-        assert_eq!(second.rel, Path::new("assets/chart 2.png"));
+        let second = save(folder.path(), day(), "chart.png", &other).unwrap();
+        assert_eq!(second.rel, Path::new("assets/2026/12/chart 2.png"));
         assert!(second.written);
         // The first is exactly as it was.
         assert_eq!(
-            fs::read(folder.path().join("assets/chart.png")).unwrap(),
+            fs::read(folder.path().join("assets/2026/12/chart.png")).unwrap(),
             PNG
         );
-        let third = save(folder.path(), "chart.png", &other).unwrap();
-        assert_eq!(third.rel, Path::new("assets/chart 2.png"));
+        let third = save(folder.path(), day(), "chart.png", &other).unwrap();
+        assert_eq!(third.rel, Path::new("assets/2026/12/chart 2.png"));
         assert!(!third.written);
     }
 
     #[test]
     fn the_extension_follows_what_the_bytes_are() {
         let folder = tempfile::tempdir().unwrap();
-        let added = save(folder.path(), "photo.jpg", PNG).unwrap();
-        assert_eq!(added.rel, Path::new("assets/photo.png"));
-        let added = save(folder.path(), "download", PNG).unwrap();
-        assert_eq!(added.rel, Path::new("assets/download.png"));
+        let added = save(folder.path(), day(), "photo.jpg", PNG).unwrap();
+        assert_eq!(added.rel, Path::new("assets/2026/12/photo.png"));
+        let added = save(folder.path(), day(), "download", PNG).unwrap();
+        assert_eq!(added.rel, Path::new("assets/2026/12/download.png"));
     }
 
     #[test]
     fn what_is_not_an_image_is_refused_and_nothing_is_written() {
         let folder = tempfile::tempdir().unwrap();
-        let error = save(folder.path(), "page.png", b"<html></html>").unwrap_err();
+        let error = save(folder.path(), day(), "page.png", b"<html></html>").unwrap_err();
         assert!(error.to_string().contains("not an image"), "{error}");
-        assert!(!folder.path().join("assets/page.png").exists());
+        assert!(!folder.path().join("assets/2026/12/page.png").exists());
     }
 
     #[test]
@@ -468,15 +507,15 @@ pub(crate) mod tests {
         let elsewhere = tempfile::tempdir().unwrap();
         let source = elsewhere.path().join("Team photo.png");
         fs::write(&source, PNG).unwrap();
-        let added = add_file(folder.path(), &source).unwrap();
-        assert_eq!(added.rel, Path::new("assets/Team photo.png"));
+        let added = add_file(folder.path(), day(), &source).unwrap();
+        assert_eq!(added.rel, Path::new("assets/2026/12/Team photo.png"));
         assert!(added.written);
         assert_eq!(fs::read(&source).unwrap(), PNG);
 
         let text = elsewhere.path().join("notes.txt");
         fs::write(&text, "hello").unwrap();
-        assert!(add_file(folder.path(), &text).is_err());
-        assert!(add_file(folder.path(), &elsewhere.path().join("gone.png")).is_err());
+        assert!(add_file(folder.path(), day(), &text).is_err());
+        assert!(add_file(folder.path(), day(), &elsewhere.path().join("gone.png")).is_err());
     }
 
     #[test]
@@ -485,7 +524,7 @@ pub(crate) mod tests {
         fs::create_dir_all(folder.path().join("Work/pictures")).unwrap();
         let source = folder.path().join("Work/pictures/plan.png");
         fs::write(&source, PNG).unwrap();
-        let added = add_file(folder.path(), &source).unwrap();
+        let added = add_file(folder.path(), day(), &source).unwrap();
         assert_eq!(added.rel, Path::new("Work/pictures/plan.png"));
         assert!(!added.written);
         assert!(!folder.path().join("assets").exists());
