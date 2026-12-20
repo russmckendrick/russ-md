@@ -122,12 +122,14 @@ flowchart TD
 	      <p><b>11:40</b><br>Seal asleep on the rocks. <em>#wildlife</em></p>
 	    </article>
 	  </div>
-	  <div class="turn">
-	    <button id="prev" aria-label="Previous page">←</button>
+	  <template id="navigation">
+	    <div class="turn">
+	    <button class="prev" aria-label="Previous page">←</button>
 	    <span aria-live="polite">1 / 4</span>
-	    <button id="next" aria-label="Next page">→</button>
-	    <button id="close" aria-label="Close notebook">×</button>
-	  </div>
+	    <button class="next" aria-label="Next page">→</button>
+	    <button class="close" aria-label="Close notebook">×</button>
+	    </div>
+	  </template>
 	</div>
 	<button class="cover" disabled aria-expanded="false" aria-controls="page" aria-label="Open sample note">
 	  <svg viewBox="0 0 100 62" aria-hidden="true"><rect x="3" y="3" width="94" height="56" rx="6"/><path d="M17 46V16h10l10 13 10-13h10v30H47V30L37 43 27 30v16ZM72 16h10v16h8L77 47 64 32h8Z"/></svg>

@@ -109,9 +109,33 @@ output { position: absolute; right: 0; top: 110%; font-size: 14px }
   background: linear-gradient(#681907, #cc4027 55%, #b8301b);
   clip-path: polygon(0 0,100% 0,100% 100%,50% 74%,0 100%);
 }
-#page, .cover { position: absolute; border-radius: inherit }
-#page {
-  inset: -1% 1% 1% 1%;
+#page, .notes, .sheet, .face, .cover { position: absolute; border-radius: inherit }
+#page, .notes, .sheet {
+  inset: 0;
+  transform-style: preserve-3d;
+}
+.sheet {
+  inset: -1% 1% 3% 1%;
+  transform-origin: left;
+  transform: rotateY(0deg) translateZ(var(--depth));
+  transition: transform .72s cubic-bezier(.38,.1,.28,1);
+}
+.open .sheet.turned { transform: rotateY(-107deg) translateZ(var(--depth)) }
+.face, .sheet::after {
+  inset: 0;
+  backface-visibility: hidden;
+}
+.sheet::after {
+  content: "";
+  position: absolute;
+  border-radius: 9% 4% 4% 9%;
+  transform: rotateY(180deg);
+  background:
+    linear-gradient(90deg, #fffaf033 65%, #ab937460),
+    repeating-linear-gradient(#f7efdf 0 calc(5cqw - 1px), #ded6c7 calc(5cqw - 1px) 5cqw);
+  box-shadow: inset 0 0 2px #907857, 0 1px 3px #432c1344;
+}
+.face {
   padding: 9% 7% 3% 10%;
   background: linear-gradient(90deg,#cbbda5, #fffaf0 9%);
   color: #302722;
@@ -127,7 +151,8 @@ input:checked + span { text-decoration: line-through; opacity: .6 }
   inset: -3% 0 3% -1%;
   width: 101%;
   transform-origin: left;
-  transition: transform .85s cubic-bezier(.2,.7,.2,1), background-color .5s;
+  transform: rotateY(0deg) translateZ(4px);
+  transition: transform .72s cubic-bezier(.38,.1,.28,1), background-color .5s;
   background: linear-gradient(108deg,#fff3,transparent 46%,#0002), var(--cloth);
   box-shadow: inset 2px 3px 4px #ffffff47, inset -2px -3px 4px #0004, 1px 4px 4px #0003;
 }
@@ -153,15 +178,16 @@ input:checked + span { text-decoration: line-through; opacity: .6 }
   content: "";
   position: absolute;
   inset: -3.3% 12% -.6% auto;
+  transform: translateZ(6px);
   width: 6%;
   background: repeating-linear-gradient(#0003 0 1px, transparent 1px 3px), linear-gradient(#fff1,#0002), color-mix(in srgb,var(--cloth) 54%,black);
   border-radius: 12%;
   box-shadow: 2px 2px 4px #0006, inset 1px 0 2px #fff3;
   pointer-events: none;
-  transition: transform .35s .55s, opacity .2s .55s;
+  transition: transform .35s .52s, opacity .2s .52s;
 }
 .book.open { transform: translateX(11%) rotate(-3deg) }
-.open .cover { transform: rotateY(-111deg); transition-delay: .18s }
+.open .cover { transform: rotateY(-110deg) translateZ(4px); transition-delay: 0s }
 .open::after { transform: translateX(360%); opacity: 0; transition-delay: 0s }
 .hint {
   position: absolute;
@@ -224,26 +250,10 @@ input:checked + span { text-decoration: line-through; opacity: .6 }
   *, *::before, *::after { animation: none !important; transition: none !important }
 }
 
-.notes {
-  position: relative;
-  height: 83%;
-  perspective: 220cqw;
-  perspective-origin: -12% 50%;
-}
-.notes .turning {
-  z-index: 1;
-  pointer-events: none;
-  backface-visibility: hidden;
-}
 .notes article {
-  position: absolute;
-  inset: -8.6% -8.5% 0 -12%;
-  padding: 11% 8.5% 0 12%;
-  border-radius: 4% 9% 0 0;
+  height: 83%;
   overflow: auto;
   scrollbar-width: thin;
-  transform-origin: left center;
-  background: linear-gradient(90deg,#cbbda5, #fffaf0 9%);
 }
 .notes ul { padding-left: 1.2em }
 .notes li { margin-bottom: .6em }
@@ -257,8 +267,8 @@ input:checked + span { text-decoration: line-through; opacity: .6 }
 }
 .turn button { width: 24%; height: 100%; font-size: max(20px, 5cqw); line-height: 1 }
 .turn span { flex: 1; text-align: center; white-space: nowrap }
-.turn button:hover { transform: scale(1.18) }
-#close { margin-left: 4%; color: #716b63 }
+.turn button:hover { background: #2f5aa810; border-radius: 25% }
+.close { margin-left: 4%; color: #716b63 }
 #source { display: block; text-decoration: underline; padding: .3em 0 .6em }
 #markdown { font: 3.4cqw/1.45 Menlo, monospace; margin: 0 }
 .chart { display: grid; justify-items: center; gap: 5.3cqw; padding-top: 1cqw }

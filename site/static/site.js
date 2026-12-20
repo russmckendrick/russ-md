@@ -27,20 +27,17 @@ copy.onclick = async () => {
 const book = document.querySelector('.book');
 const page = document.querySelector('#page');
 const cover = document.querySelector('.cover');
-const closeBook = document.querySelector('#close');
 function openNote(open) {
-  finishTurn();
   book.classList.toggle('open', open);
   cover.setAttribute('aria-expanded', open);
   cover.setAttribute('aria-label', open ? 'Close sample note' : 'Open sample note');
   page.inert = !open;
-  const note = page.querySelector("article:not([hidden])");
+  const note = notes[current];
   const target = open ? note.querySelector("input, button") || note : cover;
   target.focus({preventScroll: true});
 }
 cover.disabled = false;
 cover.onclick = () => openNote(page.inert);
-closeBook.onclick = () => openNote(false);
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && !page.inert) openNote(false);
 });
@@ -73,48 +70,38 @@ for (const button of colours) {
 for (const control of [theme, copy, document.querySelector('.hint'), document.querySelector('.palette')]) control.hidden = false;
 
 const notes = Array.from(page.querySelectorAll('article'));
-const count = page.querySelector('.turn span');
+// Each sheet keeps its own note, footer and reverse side throughout a turn.
+const navigation = page.querySelector('#navigation');
+const sheets = notes.map((note, index) => {
+  const sheet = document.createElement('div');
+  sheet.className = 'sheet';
+  sheet.style.setProperty('--depth', (notes.length - index) * 0.6 + 'px');
+  const face = document.createElement('div');
+  face.className = 'face';
+  note.replaceWith(sheet);
+  note.hidden = false;
+  sheet.append(face);
+  face.append(note, navigation.content.cloneNode(true));
+  face.querySelector('span[aria-live]').textContent = `${index + 1} / ${notes.length}`;
+  face.querySelector('.prev').onclick = () => turn(-1);
+  face.querySelector('.next').onclick = () => turn(1);
+  face.querySelector('.close').onclick = () => openNote(false);
+  return sheet;
+});
 let current = 0;
-// Keep the outgoing sheet in place until the turn finishes. Settle it
-// synchronously if another click arrives before the animation ends.
-let finishTurn = () => {};
-function showPage(index, direction) {
-  finishTurn();
-  const previous = notes[current];
-  const next = notes[index];
+function showPage(index) {
   current = index;
-  next.hidden = false;
-  next.scrollTop = 0;
-  count.textContent = `${current + 1} / ${notes.length}`;
-  if (!direction || reduced.matches || previous === next) {
-    previous.hidden = previous !== next;
-    return;
-  }
-
-  previous.inert = true;
-  const sheet = direction > 0 ? previous : next;
-  sheet.classList.add('turning');
-  const flip = sheet.animate([
-    { transform: 'rotateY(0deg)', boxShadow: '0 0 0 #38240d00' },
-    { transform: 'rotateY(-92deg)', boxShadow: '12px 0 24px #38240d40' }
-  ], {
-    direction: direction > 0 ? 'normal' : 'reverse',
-    duration: 460,
-    easing: 'cubic-bezier(.25, .45, .55, 1)',
-    fill: 'both',
+  sheets.forEach((sheet, i) => {
+    sheet.inert = i !== current;
+    sheet.classList.toggle('turned', i < current);
   });
-  finishTurn = () => {
-    flip.onfinish = null;
-    flip.cancel();
-    sheet.classList.remove('turning');
-    previous.hidden = true;
-    previous.inert = false;
-    finishTurn = () => {};
-  };
-  flip.onfinish = finishTurn;
 }
+showPage(0);
+
 function turn(direction) {
-  showPage((current + direction + notes.length) % notes.length, direction);
+  showPage((current + direction + notes.length) % notes.length);
+  const control = sheets[current].querySelector(direction > 0 ? '.next' : '.prev');
+  control.focus({preventScroll: true});
 }
 
 for (const shortcut of scene.querySelectorAll('.shortcut')) {
@@ -125,14 +112,10 @@ for (const shortcut of scene.querySelectorAll('.shortcut')) {
   };
 }
 
-page.querySelector('#prev').onclick = () => turn(-1);
-page.querySelector('#next').onclick = () => turn(1);
 page.onkeydown = event => {
   if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
     event.preventDefault();
-    const control = page.querySelector(event.key === 'ArrowRight' ? '#next' : '#prev');
-    control.focus({preventScroll: true});
-    control.click();
+    turn(event.key === 'ArrowRight' ? 1 : -1);
   }
 };
 
