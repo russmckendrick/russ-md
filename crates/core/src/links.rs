@@ -1789,6 +1789,89 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_title_with_a_link_s_marks_in_it_still_leaves_every_link_finding_its_note() {
+        // A "Q" typed before a heading's `#` once named the file `Q# Project kickoff.md`,
+        // and the rename wrote `[[Q# Project kickoff]]`, a link to the heading "Project
+        // kickoff" of a note "Q". Renaming back then found nothing to rewrite.
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::create_dir_all(root.join("Projects")).unwrap();
+        fs::create_dir_all(root.join("Work")).unwrap();
+        let mut rel = PathBuf::from("Projects/Project kickoff.md");
+        fs::write(root.join(&rel), "# Project kickoff\n").unwrap();
+        let linking = ["A.md", "Work/B.md", "C.md"];
+        fs::write(
+            root.join("A.md"),
+            "See [[Project kickoff]], and again [[ Project kickoff ]].\n",
+        )
+        .unwrap();
+        fs::write(
+            root.join("Work/B.md"),
+            "Agenda: [[Project kickoff#Agenda]]. Also [[project  KICKOFF|the kickoff]].\n",
+        )
+        .unwrap();
+        fs::write(
+            root.join("C.md"),
+            "From the list: [[Projects/Project kickoff.md]] and ![[Project kickoff]]\n",
+        )
+        .unwrap();
+
+        for title in [
+            "Q# Project kickoff",
+            "Project kickoff | draft",
+            "Project kickoff ]] notes",
+            "[draft] Project kickoff #2",
+            "Project kickoff",
+        ] {
+            fs::write(root.join(&rel), format!("# {title}\n")).unwrap();
+            let names = Names::of(&crate::library::scan(root, "Daily").unwrap());
+            let to = vault::rename_for_title(root, &rel, title)
+                .unwrap()
+                .unwrap_or_else(|| panic!("{title:?} did not rename the note"));
+            let name = to.to_string_lossy().into_owned();
+            assert!(!name.contains(['#', '|', '[', ']']), "{name}");
+            let renames = Renames::one(names, &rel, &to);
+            let done = rewrite_on_disk(root, linking, &renames, None);
+            assert!(done.failed.is_empty(), "{:?}", done.failed);
+            assert_eq!(done.changed.len(), linking.len(), "{title:?}");
+            rel = to;
+
+            // Every link, read back from disk, finds the note under its new name, by the
+            // names a fresh scan reads.
+            let names = Names::of(&crate::library::scan(root, "Daily").unwrap());
+            assert_eq!(names.len(), 4);
+            for from in linking {
+                let text = fs::read_to_string(root.join(from)).unwrap();
+                let links = find(&text);
+                assert_eq!(links.len(), 2, "{title:?}: {text}");
+                for link in &links {
+                    let target = &text[link.target.clone()];
+                    assert_eq!(
+                        names.resolve(Path::new(from), target),
+                        Some(rel.as_path()),
+                        "{title:?}: {text}"
+                    );
+                }
+            }
+        }
+
+        assert_eq!(rel, Path::new("Projects/Project kickoff.md"));
+        assert_eq!(
+            fs::read_to_string(root.join("A.md")).unwrap(),
+            "See [[Project kickoff]], and again [[ Project kickoff ]].\n"
+        );
+        // A heading and shown text stay; only the target was ever replaced.
+        assert_eq!(
+            fs::read_to_string(root.join("Work/B.md")).unwrap(),
+            "Agenda: [[Project kickoff#Agenda]]. Also [[Project kickoff|the kickoff]].\n"
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("C.md")).unwrap(),
+            "From the list: [[Projects/Project kickoff.md]] and ![[Project kickoff]]\n"
+        );
+    }
+
     // ----- Ordinary links and images ---------------------------------------------------------
 
     fn written(text: &str) -> Vec<&str> {

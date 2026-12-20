@@ -200,12 +200,18 @@ const FILE_STEM_LENGTH: usize = 60;
 /// The file name a title asks for, without its extension (the plan, section 3.5).
 ///
 /// Characters that are unsafe in a file name are removed: `/`, `:`, `\` and control
-/// characters, and full stops at the start, which would hide the file. The result is
-/// trimmed and cut to a sensible length. `None` when nothing is left.
+/// characters, and full stops at the start, which would hide the file. So are the
+/// characters a wiki link reads as its own marks, `#`, `|`, `[` and `]`: a file named
+/// `Q# Plan.md` could not be linked to, since `[[Q# Plan]]` is the heading "Plan" of a
+/// note "Q", and a rename would write links that point elsewhere. The result is trimmed
+/// and cut to a sensible length. `None` when nothing is left.
 pub fn file_stem(title: &str) -> Option<String> {
     let kept: String = title
         .chars()
-        .filter(|character| !matches!(character, '/' | ':' | '\\') && !character.is_control())
+        .filter(|character| {
+            !matches!(character, '/' | ':' | '\\' | '#' | '|' | '[' | ']')
+                && !character.is_control()
+        })
         .collect();
     // Runs of white space, which removing a character can leave, become one space.
     let kept = kept.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -506,6 +512,22 @@ mod tests {
             Some("日本語のノート 🦀")
         );
         assert_eq!(file_stem("v1.2 notes.").as_deref(), Some("v1.2 notes."));
+    }
+
+    #[test]
+    fn a_file_name_holds_nothing_a_wiki_link_reads_as_a_mark() {
+        assert_eq!(
+            file_stem("Q# Project kickoff").as_deref(),
+            Some("Q Project kickoff")
+        );
+        assert_eq!(file_stem("Issue #42").as_deref(), Some("Issue 42"));
+        assert_eq!(file_stem("Plan | draft").as_deref(), Some("Plan draft"));
+        assert_eq!(file_stem("Plan ]] draft").as_deref(), Some("Plan draft"));
+        assert_eq!(
+            file_stem("[[Kickoff]] [draft]").as_deref(),
+            Some("Kickoff draft")
+        );
+        assert_eq!(file_stem("# | [ ] ]]").as_deref(), None);
     }
 
     #[test]
