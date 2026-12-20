@@ -1762,7 +1762,7 @@ flowchart LR
         direction TB
         m5["5 · Search and links (built; a ⌘ click on a link still to try)"] --> m6["6 · Images and export (built; a real paste, a real drag and the save panel still to try)"]
         m6 --> m7["7 · AI access (built; a real Claude Desktop and Claude Code still to try)"]
-        m7 --> m8["8 · Polish and release (the window features, the first bundle and its signed build, the settings, the themes and the polish built; the signed build run; the release written, not run)"]
+        m7 --> m8["8 · Polish and release (the window features, the first bundle and its signed build, the settings, the themes and the polish built; the release written, not run)"]
     end
     subgraph later["Experimental"]
         m9["9 · Inline editor option (the proof of one paragraph held; the rest in hand)"]

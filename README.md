@@ -50,13 +50,13 @@ A release build behaves as the installed app does, with your real settings, so r
 target/bundle/Russ.MD.app/Contents/MacOS/russmd --notes target/sample-notes --data-dir target/dev-data --clients-home target/dev-home --no-hotkeys
 ```
 
-On GitHub the format check, clippy and the tests run on every push that touches code, and a workflow started by hand builds the app, signs it with a Developer ID and has Apple notarise it; it first did so on 20 December 2026. Pushing a version tag such as `v0.1.0` runs the release workflow, which builds the same way, publishes a GitHub Release and updates the Homebrew cask. No release has been made yet. [docs/development/release.md](docs/development/release.md) has the detail, including the secrets that workflow needs.
+The format check, clippy and the tests are run on this Mac before each push, and not on GitHub. On GitHub a workflow started by hand builds the app, signs it with a Developer ID and has Apple notarise it; it first did so on 20 December 2026. Pushing a version tag such as `v0.1.0` runs the release workflow, which builds the same way, publishes a GitHub Release and updates the Homebrew cask. No release has been made yet. [docs/development/release.md](docs/development/release.md) has the detail, including the secrets that workflow needs.
 
 ## Layout
 
 ```
 russ-md/
-├── .github/     the workflows: checks on every push, a signed build started by hand, and a release started by a tag
+├── .github/     the workflows: a signed build started by hand, and a release started by a tag
 ├── assets/      the mark and the app icon artwork (brand/)
 ├── crates/
 │   ├── core/    everything that is not UI; no GPUI dependency
