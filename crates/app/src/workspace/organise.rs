@@ -12,14 +12,15 @@ use russmd_core::library::{Folder, INBOX_FOLDER, Scope};
 use russmd_core::{Result, vault};
 
 use super::linking::Moved;
-use super::{Renaming, Selection, Workspace, is_within};
+use super::{Renaming, Selection, Workspace, can_move_folder, is_within};
 use crate::actions::{
-    CancelFolderName, MoveNote, NewFolder, NewFolderIn, NewNote, NewNoteIn, RenameFolder,
-    RevealInFinder, SetNotePinned, TrashFolder, TrashNote, TrashOpenNote,
+    CancelFolderName, MoveFolder, MoveNote, NewFolder, NewFolderIn, NewNote, NewNoteIn,
+    RenameFolder, RevealInFinder, SetNotePinned, TrashFolder, TrashNote, TrashOpenNote,
 };
 use crate::document;
 use crate::menus::Entry;
 use crate::pins;
+use crate::session::Session;
 
 impl Workspace {
     /// Runs `job` off the main thread and hands what it made to `done`. A failure is
@@ -374,9 +375,45 @@ impl Workspace {
             return;
         }
 
+        self.relocate_folder(folder, window, cx, move |root, from| {
+            vault::rename_folder(root, from, &name)
+        });
+    }
+
+    /// Moves a folder into another: a drop on a folder in the sidebar, or Move To on its
+    /// menu. Links are fixed as they are for a renamed folder.
+    pub(super) fn move_folder(
+        &mut self,
+        action: &MoveFolder,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !can_move_folder(&action.folder, &action.into) {
+            return;
+        }
+        let into = action.into.clone();
+        // The folder it goes into is opened, so that it can be seen arriving.
+        if !into.as_os_str().is_empty() {
+            self.expanded.insert(into.clone());
+        }
+        self.relocate_folder(action.folder.clone(), window, cx, move |root, from| {
+            vault::move_folder(root, from, &into)
+        });
+    }
+
+    /// Renames or moves a folder with `job`, which is given the notes folder and the
+    /// folder's path in it and answers with the folder's new path, and then has
+    /// everything that named the folder follow it.
+    fn relocate_folder(
+        &mut self,
+        folder: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        job: impl FnOnce(&Path, &Path) -> Result<Option<PathBuf>> + Send + 'static,
+    ) {
         let root = self.root.clone();
         let from = folder.clone();
-        // If the open note is inside the folder, the rename takes its lock: the note's
+        // If the open note is inside the folder, the job takes its lock: the note's
         // path changes with the folder's, and a save must not land in between.
         let disk = self
             .doc
@@ -392,22 +429,22 @@ impl Workspace {
             cx,
             holds_note,
             move || {
-                let rename = || vault::rename_folder(&root, &from, &name);
+                let job = || job(&root, &from);
                 match &disk {
-                    Some(disk) => document::with_folder(disk, &from, rename),
-                    None => rename(),
+                    Some(disk) => document::with_folder(disk, &from, job),
+                    None => job(),
                 }
             },
-            move |this, renamed, window, cx| {
+            move |this, moved, window, cx| {
                 if let Some(doc) = this.doc.as_mut() {
                     doc.busy = false;
                 }
-                if let Some(renamed) = renamed {
-                    this.folder_moved(&folder, &renamed, cx);
-                    // Links written with the folder's name follow it.
+                if let Some(moved) = moved {
+                    this.folder_moved(&folder, &moved, cx);
+                    // Links written with the folder's path follow it.
                     let moved = Moved::Folder {
                         from: folder,
-                        to: renamed,
+                        to: moved,
                     };
                     this.relink(moved, window, cx);
                 }
@@ -434,6 +471,12 @@ impl Workspace {
         } else if let Some(open) = self.open.as_deref().and_then(moved) {
             self.linked.set_note(Some(open.clone()));
             self.open = Some(open);
+        }
+        // A folder kept from assistants is still kept from them at its new path.
+        if Session::global(cx).settings.clone().folder_moved(from, to) {
+            Session::change(cx, |session| {
+                session.settings.folder_moved(from, to);
+            });
         }
         cx.notify();
     }
@@ -542,7 +585,43 @@ impl Workspace {
 
     /// The menu of a folder in the sidebar.
     pub(super) fn folder_menu(&self, folder: &Path) -> Vec<Entry> {
-        vec![
+        // Everywhere the folder could go: the top of the notes folder and every folder
+        // but itself, the folders inside it and the one it is in.
+        let mut places = Vec::new();
+        if can_move_folder(folder, Path::new("")) {
+            places.push(Entry::item(
+                "Notes Folder",
+                MoveFolder {
+                    folder: folder.to_path_buf(),
+                    into: PathBuf::new(),
+                },
+            ));
+        }
+        fn list(folders: &[Folder], depth: usize, moving: &Path, into: &mut Vec<Entry>) {
+            for folder in folders {
+                // Nothing inside the folder being moved can take it.
+                if folder.rel == moving {
+                    continue;
+                }
+                if can_move_folder(moving, &folder.rel) {
+                    into.push(Entry::item(
+                        format!("{}{}", "    ".repeat(depth), folder.name),
+                        MoveFolder {
+                            folder: moving.to_path_buf(),
+                            into: folder.rel.clone(),
+                        },
+                    ));
+                }
+                list(&folder.children, depth + 1, moving, into);
+            }
+        }
+        list(&self.library.folders, 0, folder, &mut places);
+        let move_to = if places.is_empty() {
+            Vec::new()
+        } else {
+            vec![Entry::submenu("Move To", places)]
+        };
+        let mut entries = vec![
             Entry::item(
                 "New Note",
                 NewNoteIn {
@@ -562,6 +641,9 @@ impl Workspace {
                     folder: folder.to_path_buf(),
                 },
             ),
+        ];
+        entries.extend(move_to);
+        entries.extend([
             Entry::item(
                 "Reveal in Finder",
                 RevealInFinder {
@@ -575,11 +657,36 @@ impl Workspace {
                     folder: folder.to_path_buf(),
                 },
             ),
-        ]
+        ]);
+        entries
     }
 
     /// The menu of the sidebar itself, away from any row.
     pub(super) fn sidebar_menu(&self) -> Vec<Entry> {
         vec![Entry::item("New Folder", NewFolder)]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::can_move_folder;
+
+    #[test]
+    fn a_folder_can_go_anywhere_but_into_itself_or_where_it_is() {
+        let can = |folder: &str, into: &str| can_move_folder(Path::new(folder), Path::new(into));
+        assert!(can("Work", "Archive"));
+        assert!(can("Work/Projects", ""));
+        assert!(can("Work/Projects", "Work/Clients"));
+        // A name that only starts the same way is another folder.
+        assert!(can("Work", "Workshop"));
+        // Itself, a folder inside it, and the folder it is in already.
+        assert!(!can("Work", "Work"));
+        assert!(!can("Work", "Work/Projects"));
+        assert!(!can("Work", ""));
+        assert!(!can("Work/Projects", "Work"));
+        // The notes folder itself is not a folder to move.
+        assert!(!can("", "Work"));
     }
 }

@@ -305,6 +305,36 @@ impl Settings {
         }
     }
 
+    /// A folder was renamed or moved, from one path relative to the notes folder to
+    /// another: a private folder that is it, or inside it, stays private at its new
+    /// path. Returns whether the list changed.
+    ///
+    /// A folder moved into a private folder needs nothing here: it is private by being
+    /// inside one.
+    pub fn folder_moved(&mut self, from: &Path, to: &Path) -> bool {
+        if from == to || from.as_os_str().is_empty() {
+            return false;
+        }
+        let mut changed = false;
+        for listed in &mut self.ai_private_folders {
+            if let Ok(inside) = listed.strip_prefix(from) {
+                *listed = to.join(inside);
+                changed = true;
+            }
+        }
+        if changed {
+            // One that is now inside another private folder adds nothing.
+            let all = self.ai_private_folders.clone();
+            self.ai_private_folders.retain(|listed| {
+                !all.iter()
+                    .any(|other| other != listed && listed.starts_with(other))
+            });
+            self.ai_private_folders.sort();
+            self.ai_private_folders.dedup();
+        }
+        changed
+    }
+
     /// Reads the settings from `dir`. A missing file is not an error: it means a first
     /// launch, and gives the defaults.
     pub fn load(dir: &Path) -> Result<Self> {
@@ -637,6 +667,38 @@ mod tests {
             settings.ai_folder = set.to_owned();
             assert_eq!(settings.ai_folder(), read, "{set:?}");
         }
+    }
+
+    #[test]
+    fn a_private_folder_stays_private_when_it_is_renamed_or_moved() {
+        let mut settings = Settings::default();
+        settings.set_private(Path::new("Journal"), true);
+        settings.set_private(Path::new("Work/Clients"), true);
+        settings.set_private(Path::new("Workshop"), true);
+
+        // Renamed where it is.
+        assert!(settings.folder_moved(Path::new("Journal"), Path::new("Diary")));
+        // A folder above a private one is moved: the private one goes with it, and a
+        // folder whose name only starts the same way is left alone.
+        assert!(settings.folder_moved(Path::new("Work"), Path::new("Archive/Work")));
+        assert_eq!(
+            settings.ai_private_folders,
+            ["Archive/Work/Clients", "Diary", "Workshop"].map(PathBuf::from)
+        );
+        assert!(settings.is_private(Path::new("Archive/Work/Clients/Acme")));
+        assert!(!settings.is_private(Path::new("Work/Clients")));
+
+        // Moved into a folder that is private already: one entry covers both.
+        assert!(settings.folder_moved(Path::new("Workshop"), Path::new("Diary/Workshop")));
+        assert_eq!(
+            settings.ai_private_folders,
+            ["Archive/Work/Clients", "Diary"].map(PathBuf::from)
+        );
+        assert!(settings.is_private(Path::new("Diary/Workshop")));
+
+        // A folder with nothing private in it changes nothing.
+        assert!(!settings.folder_moved(Path::new("Reading"), Path::new("Books")));
+        assert!(!settings.folder_moved(Path::new("Diary"), Path::new("Diary")));
     }
 
     #[test]

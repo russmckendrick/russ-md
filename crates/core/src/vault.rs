@@ -331,6 +331,58 @@ pub fn rename_folder(root: &Path, rel: &Path, name: &str) -> Result<Option<PathB
     Ok(Some(rel_of(root, &target)))
 }
 
+/// Moves the folder at `rel`, with everything in it, into the folder at `into`, which is
+/// empty for the top of the notes folder. Returns the folder's new path inside the notes
+/// folder, or `None` if it is in `into` already.
+///
+/// A folder cannot be moved into itself or into a folder inside it. As with a rename,
+/// a clash is an error the user can act on: the folder is never given another name.
+pub fn move_folder(root: &Path, rel: &Path, into: &Path) -> Result<Option<PathBuf>> {
+    let path = resolve(root, rel)?;
+    if rel.as_os_str().is_empty() || !path.is_dir() {
+        return Err(refuse("move", &path, "it is not a folder"));
+    }
+    let target_dir = resolve(root, into)?;
+    if !target_dir.is_dir() {
+        return Err(refuse(
+            "move",
+            &path,
+            "the place to move it to is not a folder",
+        ));
+    }
+    if into.starts_with(rel) {
+        return Err(refuse(
+            "move",
+            &path,
+            "a folder cannot be moved into itself",
+        ));
+    }
+    if rel.parent() == Some(into) {
+        return Ok(None);
+    }
+    let Some(name) = path.file_name() else {
+        return Err(refuse("move", &path, "it has no name"));
+    };
+    let target = target_dir.join(name);
+    // Anything there already is in the way, whatever its case: the Mac's file system
+    // would take a folder that differs only in case for the same one.
+    if fs::symlink_metadata(&target).is_ok() {
+        return Err(Error::io(
+            "move",
+            &path,
+            io::Error::new(
+                ErrorKind::AlreadyExists,
+                format!(
+                    "there is already something called {} there",
+                    name.to_string_lossy()
+                ),
+            ),
+        ));
+    }
+    fs::rename(&path, &target).map_err(|error| Error::io("move", &path, error))?;
+    Ok(Some(rel_of(root, &target)))
+}
+
 /// Moves the folder at `rel`, with everything in it, to the Trash.
 pub fn delete_folder(root: &Path, rel: &Path) -> Result<()> {
     let path = resolve(root, rel)?;
@@ -684,6 +736,95 @@ mod tests {
         assert_eq!(
             rename_folder(dir.path(), Path::new("Work"), "work")?,
             Some(PathBuf::from("work"))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_folder_moves_with_everything_in_it() -> Result<()> {
+        let dir = temporary()?;
+        let root = dir.path();
+        write(root, "Work/Plan.md", "# Plan\n")?;
+        write(root, "Work/Projects/Kickoff.md", "# Kickoff\n")?;
+        write(root, "Work/pictures/a.png", "png")?;
+        write(root, "Archive/Old.md", "# Old\n")?;
+
+        // Into another folder.
+        assert_eq!(
+            move_folder(root, Path::new("Work"), Path::new("Archive"))?,
+            Some(PathBuf::from("Archive/Work"))
+        );
+        assert_eq!(
+            read(root, "Archive/Work/Plan.md").as_deref(),
+            Some("# Plan\n")
+        );
+        assert_eq!(
+            read(root, "Archive/Work/Projects/Kickoff.md").as_deref(),
+            Some("# Kickoff\n")
+        );
+        assert_eq!(
+            read(root, "Archive/Work/pictures/a.png").as_deref(),
+            Some("png")
+        );
+        assert!(!root.join("Work").exists());
+
+        // A folder inside it, out to the top of the notes folder.
+        assert_eq!(
+            move_folder(root, Path::new("Archive/Work/Projects"), Path::new(""))?,
+            Some(PathBuf::from("Projects"))
+        );
+        assert_eq!(
+            read(root, "Projects/Kickoff.md").as_deref(),
+            Some("# Kickoff\n")
+        );
+
+        // Where it is already: nothing to do, and nothing is touched.
+        assert_eq!(
+            move_folder(root, Path::new("Projects"), Path::new(""))?,
+            None
+        );
+        assert_eq!(
+            move_folder(root, Path::new("Archive/Work"), Path::new("Archive"))?,
+            None
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_folder_move_that_cannot_be_done_says_why_and_moves_nothing() -> Result<()> {
+        let dir = temporary()?;
+        let root = dir.path();
+        write(root, "Work/Projects/Kickoff.md", "# Kickoff\n")?;
+        write(root, "Archive/Work/Other.md", "# Other\n")?;
+        write(root, "Note.md", "# Note\n")?;
+        let refused = |rel: &str, into: &str| {
+            move_folder(root, Path::new(rel), Path::new(into))
+                .err()
+                .map(|error| error.to_string())
+                .unwrap_or_default()
+        };
+
+        // Into itself, or into a folder inside it.
+        assert!(refused("Work", "Work").contains("into itself"));
+        assert!(refused("Work", "Work/Projects").contains("into itself"));
+        // Something of that name is there already.
+        assert!(refused("Work", "Archive").contains("already something called Work"));
+        // Not folders, and not inside the notes folder.
+        assert!(refused("Note.md", "Archive").contains("not a folder"));
+        assert!(refused("Work", "Note.md").contains("not a folder"));
+        assert!(refused("Work", "Missing").contains("not a folder"));
+        assert!(!refused("", "Archive").is_empty());
+        assert!(!refused("Work", "../elsewhere").is_empty());
+        assert!(!refused("../elsewhere", "Archive").is_empty());
+
+        // Nothing moved.
+        assert_eq!(
+            read(root, "Work/Projects/Kickoff.md").as_deref(),
+            Some("# Kickoff\n")
+        );
+        assert_eq!(
+            read(root, "Archive/Work/Other.md").as_deref(),
+            Some("# Other\n")
         );
         Ok(())
     }

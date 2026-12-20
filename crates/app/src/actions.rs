@@ -230,6 +230,15 @@ pub struct MoveNote {
     pub folder: PathBuf,
 }
 
+/// Move a folder, with everything in it, into another. `into` is a path inside the notes
+/// folder, empty for the top of it.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct MoveFolder {
+    pub folder: PathBuf,
+    pub into: PathBuf,
+}
+
 /// Start typing a new name for a folder, in the sidebar.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]

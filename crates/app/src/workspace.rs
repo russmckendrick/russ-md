@@ -55,8 +55,8 @@ use russmd_core::markdown::Scan;
 use russmd_core::watch::{self, FolderWatcher};
 
 use crate::actions::{
-    CancelFolderName, FindInNote, MoveNote, NewNote, OpenNote, SearchNotes, SetNoteMode,
-    ShowAllNotes, ShowFolder, ShowInbox, ShowToday, ToggleFolder,
+    CancelFolderName, FindInNote, MoveFolder, MoveNote, NewNote, OpenNote, SearchNotes,
+    SetNoteMode, ShowAllNotes, ShowFolder, ShowInbox, ShowToday, ToggleFolder,
 };
 use crate::assets::Icon;
 use crate::callout::{Callout, Offer};
@@ -160,6 +160,13 @@ struct Renaming {
 struct DraggedNote {
     rel: PathBuf,
     title: SharedString,
+}
+
+/// A folder being dragged in the sidebar on to another.
+#[derive(Clone)]
+struct DraggedFolder {
+    rel: PathBuf,
+    name: SharedString,
 }
 
 /// What follows the pointer while a note is dragged.
@@ -814,6 +821,9 @@ impl Workspace {
                     .text_size(px(11.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(palette.muted)
+                    .rounded(px(7.))
+                    // A folder dropped on the label goes to the top of the notes folder.
+                    .accepts_folders(PathBuf::new(), palette)
                     .child("FOLDERS"),
             );
         let mut index = 0;
@@ -954,6 +964,19 @@ impl Workspace {
                         .child(folder.name.clone()),
                 })
                 .accepts_notes(folder.rel.clone(), palette)
+                .accepts_folders(folder.rel.clone(), palette)
+                .on_drag(
+                    DraggedFolder {
+                        rel: folder.rel.clone(),
+                        name: folder.name.clone().into(),
+                    },
+                    |dragged, picked_up, _, cx| {
+                        cx.new(|_| DragPreview {
+                            title: dragged.name.clone(),
+                            picked_up,
+                        })
+                    },
+                )
                 .on_mouse_down(MouseButton::Right, {
                     let weak = weak.clone();
                     let folder = folder.rel.clone();
@@ -1376,6 +1399,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::trash_note))
             .on_action(cx.listener(Self::move_note))
             .on_action(cx.listener(Self::rename_folder))
+            .on_action(cx.listener(Self::move_folder))
             .on_action(cx.listener(Self::cancel_folder_name))
             .on_action(cx.listener(Self::trash_folder))
             .on_action(cx.listener(Self::toggle_edit_read))
@@ -1595,6 +1619,40 @@ trait DropTarget: InteractiveElement + Sized {
 }
 
 impl<E: InteractiveElement + Sized> DropTarget for E {}
+
+/// A sidebar row that a folder can be dropped on.
+trait FolderDropTarget: InteractiveElement + Sized {
+    /// Takes a dragged folder into `into`, which is empty for the top of the notes
+    /// folder. The row shows the same tint and ring as for a note, and only for a folder
+    /// that could go there: not for itself, a folder inside it, or where it is already.
+    fn accepts_folders(self, into: PathBuf, palette: &Palette) -> Self {
+        let tint = palette.selection;
+        let ring = palette.drop_ring_shadow();
+        let target = into.clone();
+        self.can_drop(move |dragged, _, _| {
+            // Anything else that is dragged here is for the row's other listeners.
+            dragged
+                .downcast_ref::<DraggedFolder>()
+                .is_none_or(|dragged| can_move_folder(&dragged.rel, &target))
+        })
+        .drag_over::<DraggedFolder>(move |style, _, _, _| style.bg(tint).shadow(ring.clone()))
+        .on_drop(move |dragged: &DraggedFolder, window, cx| {
+            let action = MoveFolder {
+                folder: dragged.rel.clone(),
+                into: into.clone(),
+            };
+            window.dispatch_action(action.boxed_clone(), cx);
+        })
+    }
+}
+
+impl<E: InteractiveElement + Sized> FolderDropTarget for E {}
+
+/// Whether the folder at `folder` could be moved into `into`: not into itself or a
+/// folder inside it, and not into the folder it is in already.
+fn can_move_folder(folder: &Path, into: &Path) -> bool {
+    !folder.as_os_str().is_empty() && !into.starts_with(folder) && folder.parent() != Some(into)
+}
 
 /// Whether `path` is `folder` or inside it.
 fn is_within(path: &Path, folder: &Path) -> bool {

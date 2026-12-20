@@ -605,8 +605,9 @@ Asked for by the user on 19 December 2026 (decision 28 of the plan) and drawn in
 | Find-in-note matches | Accent wash; the current match at accent 35%. Built in milestone 5, in both views. In the read view a match inside a link marks the whole link |
 | Misspelled word | A wavy underline, 1 point, in the misspelling mark colour (section 5.2). The word keeps its own colour and weight. Not shown under the word still being typed, in code, in link targets or in the read view |
 | Dragging a note over a folder | The folder row takes the selection tint and a 1.5 ring in `fg` at 30% |
+| Dragging a folder over a folder | The same tint and ring, on a folder row that could take it and on the "Folders" label, which stands for the top of the notes folder. A row that could not take it (the folder itself, a folder inside it, the folder it is in already) does not change |
 | Dragging image files over the note | The sheet takes a 1.5 ring in `fg` at 30%, inside its edge, with its own shadow kept. Built in milestone 6; in the edit view only |
-| A note being dragged | Its title follows the pointer as a chip, 10 right of it and 6 below: the sheet colour with the sheet's shadow, radius 8, padded 5 × 10, the title in the serif at 13 points, weight 600 |
+| A note or a folder being dragged | Its title, or the folder's name, follows the pointer as a chip, 10 right of it and 6 below: the sheet colour with the sheet's shadow, radius 8, padded 5 × 10, the title in the serif at 13 points, weight 600 |
 | Note not yet downloaded from the cloud (not built yet; milestone 8 of the plan) | A small cloud icon beside the date in `muted`; the title in secondary colour |
 
 ## 9. Motion
