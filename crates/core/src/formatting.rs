@@ -797,6 +797,13 @@ mod tests {
         assert_eq!(bold("a *‹big›* cat"), "a ***‹big›*** cat");
         assert_eq!(italic("a ***‹big›*** cat"), "a **‹big›** cat");
         assert_eq!(bold("a ***‹big›*** cat"), "a *‹big›* cat");
+        // The same with the marks selected too, as a drag across a drawn block in the
+        // inline style often leaves them: italic on bold is bold italic, and back.
+        assert_eq!(italic("a ‹**big**› cat"), "a *‹**big**›* cat");
+        assert_eq!(italic("a ‹***big***› cat"), "a ‹**big**› cat");
+        assert_eq!(bold("a ‹***big***› cat"), "a ‹*big*› cat");
+        // Part of the marks selected: still a change, never nothing.
+        assert_eq!(italic("a **‹big**› cat"), "a ***‹big**›* cat");
         // A selection that is only asterisks is words to emphasise, not marks to take.
         assert_eq!(bold("‹****›"), "**‹****›**");
     }
