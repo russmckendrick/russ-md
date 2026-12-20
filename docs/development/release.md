@@ -305,6 +305,16 @@ For any release, before its tag:
 4. Tag that commit and push the tag.
 5. Once the GitHub Release is published, [the website](site.md) picks up its version and disk image automatically. Allow five minutes for the cache to refresh, then check the download at [russ.md](https://russ.md/).
 
+### What the app's update check reads
+
+Each copy of the app looks at the latest release through GitHub's API (the plan, section 3.15), so a release is also an update to everyone who has the app. It relies on what the workflow already makes, and changing any of it breaks updating for the copies already installed:
+
+- The tag is `v` and three whole numbers. A draft or a pre-release is never offered.
+- The disk image is named `Russ.MD-<version>-arm64.dmg`, and its SHA-256 is in a file of the same name with `.sha256` after it. A release without the checksum is announced but cannot be installed from the app.
+- The image holds `Russ.MD.app` at its root, with `CFBundleShortVersionString` the release's version, signed by the same Developer ID team as the copies already out, and notarised. The app refuses anything else and leaves the installed copy alone.
+
+A copy the cask installed is not replaced by the app: it is told of the release and given `brew upgrade --cask russ-md`, so the cask has to be updated for it to work.
+
 ### Releasing 0.0.1
 
 The first three steps above are done for 0.0.1: the version is set, `docs/releases/0.0.1.md` is written, the tag job's checks pass when run on this Mac, and an unsigned bundle of 0.0.1 passed `scripts/verify.sh`. The user asked for the release on 20 December 2026: "lets roll our first 0.0.1 release". The first two steps below are the user's alone, since one is a secret and the other the repository's visibility; the tag can be pushed before either, and the Release is then made and the cask waits.
@@ -413,5 +423,5 @@ Not proven:
 - The Icon Composer icon (section 2).
 - The programs are not stripped. `russmd` is 98 MB and `strip` takes about 15% off it; the disk image is 35 MB. Whether to strip, and whether to keep the symbols for reading a crash report, is a decision for the release.
 - `hdiutil create` prints a warning on macOS 27.3 that the way it is called is deprecated. It works there and on the runner's macOS 26; it will want looking at when the runner moves.
-- An update notice, and a universal build if Intel Macs are to be supported (the plan, section 10).
+- A universal build, if Intel Macs are to be supported (the plan, section 10). The update check is built (section 8).
 - The bundled themes checked against their sources, with each theme's licence recorded, which the design document asks for before release (section 5.6).

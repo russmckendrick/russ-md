@@ -22,11 +22,17 @@ macOS may ask whether Russ.MD can use the folder your notes are in, such as Docu
 
 ### Updating
 
-The app has no update notice of its own. Homebrew updates it:
+Russ.MD looks for a new release when it opens and once a day, and you can ask it to with **Russ.MD → Check for Updates**. When there is one, a note at the top of the main window says so.
+
+If you installed it with Homebrew, Homebrew updates it. The note gives you the command to copy:
 
 ```bash
 brew upgrade --cask russ-md
 ```
+
+If you downloaded the disk image yourself and put the app in place, **Install Update** downloads the new version, checks that it is the file the release describes and that it is signed by the same developer and notarised by Apple, and puts it in place of the old one. **Restart** then starts it, saving what you have open first. If something does not check out, the app you have is left as it is. This needs an account that can write to the folder the app is in.
+
+Looking by itself can be turned off in Settings → General → Updates.
 
 ### Removing
 

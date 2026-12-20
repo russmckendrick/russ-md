@@ -78,11 +78,13 @@ brew install --cask russmckendrick/tap/russ-md
 
 Homebrew downloads the disk image from the GitHub Release and puts `Russ.MD.app` in your Applications folder. The app is signed with a Developer ID and notarised by Apple, so it opens without a warning.
 
-The app has no update notice of its own. Homebrew updates it:
+The app tells you when a new version is out. Homebrew updates it:
 
 ```bash
 brew upgrade --cask russ-md
 ```
+
+A copy installed from the disk image by hand updates itself from **Russ.MD → Check for Updates**.
 
 To remove it:
 

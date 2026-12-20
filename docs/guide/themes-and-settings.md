@@ -17,6 +17,8 @@ The panes are **General**, **Appearance**, **Editor**, **Shortcuts**, **Notes fo
 
 **Daily notes** has **Folder name**, the folder the daily notes live in. See [Daily notes and capture](daily-notes-and-capture.md#settings-for-daily-notes).
 
+**Updates** has **Check for updates automatically**, on to begin with: the app looks for a new release when it opens and once a day. Under it are the version you have, where an update stands, and buttons for what can be done: **Install Update** or **Copy Command**, **Restart**, **Release Notes** and **Check Now**. See [Getting started](getting-started.md#updating).
+
 ## Appearance
 
 ### Theme
