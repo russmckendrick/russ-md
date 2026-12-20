@@ -1,0 +1,16 @@
+// The website at russ.md: static files only, served by the Worker that has the domain.
+// scripts/site.sh builds the files into target/site and copies this file beside them.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "russ-md",
+  "account_id": "340899c6dee19f5cb584faed64885ffc",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "../site",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  "routes": [{ "pattern": "russ.md", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false
+}

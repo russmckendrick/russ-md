@@ -1,0 +1,273 @@
+/* Russ.MD's website, in the Paper themes (docs/development/design.md).
+   As in the app, a theme is nine colours and everything else is derived from them.
+   The page is the glass; the content sits on a sheet of paper. */
+
+:root {
+  --bg: #fcfbf8;
+  --panel: #ece4d8;
+  --fg: #26221e;
+  --muted: #a0968a;
+  --accent: #2f5aa8;
+
+  --ink2: color-mix(in srgb, var(--fg) 64%, var(--bg));
+  --line: color-mix(in srgb, var(--fg) 10%, transparent);
+  --sel: color-mix(in srgb, var(--fg) 8%, transparent);
+  --field: color-mix(in srgb, var(--fg) 7%, transparent);
+  --code: color-mix(in srgb, var(--panel) 50%, var(--bg));
+  --shadow: 0 0 0 1px var(--line), 0 2px 4px rgb(0 0 0 / 5%), 0 8px 26px rgb(0 0 0 / 11%);
+
+  --info: #2f5aa8;
+  --success: #2f6f4f;
+  --warning: #a8690f;
+  --error: #c4432e;
+
+  --serif: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  color-scheme: light dark;
+}
+
+/* The accent: the reader's choice of the seven, ink blue until they choose. */
+html[data-accent="petrol"] { --accent: #1c6e78; }
+html[data-accent="forest"] { --accent: #2f6f4f; }
+html[data-accent="ochre"] { --accent: #a8690f; }
+html[data-accent="plum"] { --accent: #7b4a94; }
+html[data-accent="graphite"] { --accent: #3d3833; }
+html[data-accent="red"] { --accent: #c4432e; }
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #211f1d;
+    --panel: #161412;
+    --fg: #ebe5dd;
+    --muted: #7a7168;
+    --accent: #8fb0f0;
+    --shadow: 0 0 0 1px var(--line), 0 2px 4px rgb(0 0 0 / 22%), 0 8px 26px rgb(0 0 0 / 34%);
+    --info: #8fb0f0;
+    --success: #86c9a3;
+    --warning: #e3b262;
+    --error: #f0705a;
+  }
+  html[data-accent="petrol"] { --accent: #6fc7cf; }
+  html[data-accent="forest"] { --accent: #86c9a3; }
+  html[data-accent="ochre"] { --accent: #e3b262; }
+  html[data-accent="plum"] { --accent: #c9a2e0; }
+  html[data-accent="graphite"] { --accent: #d9d2c8; }
+  html[data-accent="red"] { --accent: #f0705a; }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--panel);
+  color: var(--fg);
+  font: 16px/1.72 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+
+a { color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 35%, transparent); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+a:hover { text-decoration-color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+.skip { position: absolute; left: -999px; top: 8px; padding: 6px 10px; background: var(--bg); border-radius: 7px; }
+.skip:focus { left: 8px; }
+
+/* Header: on the glass, neutral, like the sidebar */
+
+.top {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 18px 24px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.brand { display: inline-flex; align-items: center; gap: 9px; color: var(--fg); text-decoration: none; margin-right: auto; }
+.brand .mark { width: 22px; height: 22px; fill: currentColor; }
+.brand span { font: 600 18px/1 var(--serif); letter-spacing: -0.005em; }
+.top nav { display: flex; gap: 2px; }
+.top nav a, .side a {
+  color: var(--ink2);
+  text-decoration: none;
+  font-size: 13.5px;
+  line-height: 1.4;
+  padding: 6px 10px;
+  border-radius: 7px;
+}
+.top nav a:hover, .side a:hover { background: var(--field); color: var(--fg); }
+.top nav a[aria-current], .side a[aria-current] { background: var(--sel); color: var(--fg); font-weight: 600; }
+
+/* The sheet: the only solid thing on the page */
+
+.sheet {
+  display: block;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 50px 56px 54px;
+  background: var(--bg);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+.note { max-width: 640px; margin: 0 auto; }
+.note > :first-child { margin-top: 0; }
+
+.with-side {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 24px;
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+.with-side .sheet { max-width: none; margin: 0; }
+.side { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 2px; padding-top: 4px; }
+
+/* Home: the icon, the name and the window on the glass, the rest on the sheet */
+
+.hero { max-width: 1120px; margin: 0 auto; padding: 32px 24px 0; text-align: center; }
+.hero .app-icon img { display: block; margin: 0 auto 6px; width: 128px; height: 128px; }
+.hero h1 { font-size: 44px; margin: 0; }
+.hero > p { color: var(--ink2); font-size: 18px; margin: 6px 0 22px; }
+.hero .code { display: inline-block; text-align: left; margin: 0; max-width: 100%; background: var(--bg); box-shadow: var(--shadow); }
+.hero .code .bar { display: none; }
+.hero .code pre { padding: 12px 16px 12px 18px; display: flex; align-items: center; gap: 14px; }
+.hero .meta { font-size: 13.5px; color: var(--muted); margin: 16px 0 0; }
+.hero .meta a { color: var(--ink2); }
+.hero .shot img { display: block; width: 100%; max-width: 1100px; height: auto; margin: 32px auto 40px; border-radius: 12px; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 20%), 0 24px 60px rgb(0 0 0 / 22%); }
+
+/* Type, as in the read view */
+
+.note h1, .note h2, .note h3 { font-family: var(--serif); color: var(--fg); }
+h1 { font: 700 32px/1.18 var(--serif); letter-spacing: -0.012em; margin: 0 0 4px; }
+.note h2 { font-size: 19px; line-height: 1.3; font-weight: 600; margin: 30px 0 6px; display: flex; align-items: center; gap: 12px; }
+.note h2::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.note h3 { font-size: 17px; font-weight: 600; margin: 22px 0 4px; }
+.note h4, .note h5, .note h6 { font-size: 16px; font-weight: 600; margin: 18px 0 4px; }
+.note h6 { color: var(--muted); }
+.note p, .note ul, .note ol { margin: 6px 0; }
+.note ul, .note ol { padding-left: 1.4em; }
+.note li { margin: 2px 0; }
+.note li::marker { color: var(--muted); }
+.note strong { font-weight: 700; }
+.note hr { border: 0; height: 1px; background: var(--line); margin: 24px 0; }
+.note img { max-width: 100%; height: auto; }
+.note picture img { display: block; margin: 16px auto; border-radius: 6px; }
+
+code { font: 0.86em/1 var(--mono); background: var(--code); padding: 2px 5px; border-radius: 5px; }
+.code { background: var(--code); border-radius: 10px; margin: 16px 0; overflow: hidden; }
+.code .bar { display: flex; align-items: center; height: 30px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--line); font-size: 12.5px; line-height: 18px; color: var(--muted); }
+.code .bar span { flex: 1; }
+.code pre { margin: 0; padding: 14px 16px; overflow-x: auto; }
+.code pre code { font: 13.5px/1.65 var(--mono); background: none; padding: 0; border-radius: 0; }
+.copy {
+  font: 500 12.5px/18px var(--sans);
+  color: var(--ink2);
+  background: none;
+  border: 0;
+  padding: 2px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.copy:hover { background: var(--field); color: var(--fg); }
+
+blockquote { margin: 12px 0; padding: 0 0 0 14px; border-left: 3px solid var(--line); color: var(--muted); }
+
+.callout { color: var(--fg); border: 1px solid color-mix(in srgb, var(--status) 28%, transparent); background: color-mix(in srgb, var(--status) 9%, transparent); border-radius: 10px; padding: 10px 14px 10px 12px; font-size: 14.5px; line-height: 1.55; --status: var(--info); }
+.callout p { margin: 2px 0; }
+.callout .callout-title { font-weight: 600; font-size: 13px; color: var(--status); }
+.callout.tip { --status: var(--success); }
+.callout.warning { --status: var(--warning); }
+.callout.caution { --status: var(--error); }
+
+table { border-collapse: collapse; margin: 14px 0; font-size: 14.5px; line-height: 1.5; width: 100%; display: block; overflow-x: auto; }
+th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+th { background: var(--field); font-weight: 600; }
+
+/* Task boxes: ticked ones are one of the accent's few places */
+.note li:has(> input[type="checkbox"]) { list-style: none; margin-left: -1.4em; }
+input[type="checkbox"] {
+  appearance: none;
+  width: 17px;
+  height: 17px;
+  margin: 0 10px 0 0;
+  border: 1.5px solid var(--muted);
+  border-radius: 5px;
+  vertical-align: -3px;
+  display: inline-grid;
+  place-items: center;
+}
+input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
+input[type="checkbox"]:checked::after { content: ""; width: 4px; height: 8px; border: solid var(--bg); border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg); }
+
+/* Diagrams, drawn at build time; Mermaid takes its colours from these */
+.diagram {
+  margin: 16px 0;
+  padding: 18px 16px;
+  background: var(--code);
+  border-radius: 10px;
+  display: flex;
+  justify-content: center;
+  --mermaid-background: var(--code);
+  --mermaid-primaryColor: var(--bg);
+  --mermaid-nodeTextColor: var(--fg);
+  --mermaid-primaryTextColor: var(--fg);
+  --mermaid-primaryBorderColor: color-mix(in srgb, var(--fg) 24%, var(--bg));
+  --mermaid-lineColor: var(--ink2);
+  --mermaid-edgeLabelBackground: var(--code);
+  --mermaid-flowchartEdgeLabelColor: var(--ink2);
+  --mermaid-fontSize: 14px;
+}
+.diagram svg { max-width: 100%; height: auto; }
+
+/* The seven notebooks */
+.notebooks { display: flex; flex-wrap: wrap; gap: 4px; margin: 14px 0 8px; }
+.notebooks button {
+  position: relative;
+  border: 0;
+  background: none;
+  padding: 4px 4px 10px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.notebooks button:hover { background: var(--field); }
+.notebooks img { display: block; width: 64px; height: 64px; margin: 0 !important; border-radius: 0 !important; }
+.notebooks button[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.release + .release { margin-top: 44px; }
+.release h2 { margin-top: 30px; }
+.release .date { color: var(--muted); font-size: 13.5px; margin-top: -2px; }
+.release .date a { color: var(--muted); }
+
+.next { margin-top: 40px !important; padding-top: 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14.5px; }
+
+.foot { text-align: center; color: var(--muted); font-size: 12.5px; padding: 36px 24px 44px; }
+.foot a { color: var(--ink2); }
+
+@media (max-width: 860px) {
+  .with-side { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 0 12px; }
+  .side { position: static; flex-direction: row; flex-wrap: wrap; padding: 0; }
+  .sheet { padding: 32px 22px 40px; border-radius: 10px; }
+  main.sheet, .hero + .sheet { margin: 0 12px; }
+  .top { padding: 14px 16px; }
+  .hero h1 { font-size: 36px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .top nav a, .side a, .copy, .notebooks button { transition: background-color 120ms ease, color 120ms ease; }
+}

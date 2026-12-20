@@ -34,6 +34,7 @@ These documents are for anyone changing the code. Read [AGENTS.md](../AGENTS.md)
 | [The mockup](development/mockups/paper-glass.html) | The clickable visual reference. Where it and the design disagree, the mockup wins |
 | [Building, signing and releasing](development/release.md) | How the app is bundled, checked and signed, the workflows on GitHub, and what a run costs |
 | [Milestones 8 to 10](development/milestones-8-and-9.md) | What was left after milestone 7, as it was planned and then built |
+| [The website](development/site.md) | How russ.md is made from the guide and the release notes, and how it is published |
 | [Spike findings](development/spikes.md) | What the experiments of milestone 0 found, and what they changed in the plan |
 
 [`development/mockups/`](development/mockups/) also holds the pages the logo, the app icon and the menu bar icon were chosen from.

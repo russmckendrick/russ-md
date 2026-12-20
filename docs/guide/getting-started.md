@@ -16,9 +16,6 @@ brew install --cask russmckendrick/tap/russ-md
 
 Homebrew downloads the disk image from the GitHub Release and puts `Russ.MD.app` in your Applications folder. The app is signed with a Developer ID and notarised by Apple, so it opens without a warning.
 
-> [!NOTE]
-> The cask works once a release has been published from a public repository and added to the tap. No release has been published yet. Until one is, Russ.MD can be built from source: the steps are in the [README](../../README.md#building-from-source).
-
 Open the app from your Applications folder. Opening at login only works for the installed app, and it is unavailable in a copy that macOS runs from a temporary place, such as a disk image or Downloads.
 
 macOS may ask whether Russ.MD can use the folder your notes are in, such as Documents, Desktop, Downloads, a folder kept by a sync service, a network volume or a removable one. Allow it. The app cannot read or save your notes without it.

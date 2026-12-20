@@ -300,6 +300,7 @@ For any release, before its tag:
 2. Write the release notes in `docs/releases/<version>.md`, from what `docs/releases/unreleased.md` has gathered since the last release, with the install lines and the known limits the last notes have, and put `unreleased.md` back to its empty headings. The new file becomes the text of the GitHub Release, and the release stops without it. `unreleased.md` was started with 0.0.2, at the user's asking: "Moving forward we should track the changes in an unreleased.md file in the releases folder".
 3. On this Mac, run the format check, clippy and the tests, and `scripts/bundle.sh` and `scripts/verify.sh`, which also writes the licence notices and so finds a new dependency under a licence the app may not use. Push `main`.
 4. Tag that commit and push the tag.
+5. Once the GitHub Release is published, run `scripts/site.sh deploy`, so that russ.md shows the new version and its notes ([the website](site.md)).
 
 ### Releasing 0.0.1
 
