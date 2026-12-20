@@ -130,62 +130,6 @@ jobs:
           rustc --version
           echo "Gatekeeper: $(spctl --status 2>&1 || true)"
 
-      # Asked once, and to be taken out when it has answered: could the Xcode here
-      # compile an Icon Composer icon, if the project had one? Nothing depends on it.
-      - name: Find out whether Xcode here can compile an Icon Composer icon
-        if: inputs.kind == 'unsigned-proof'
-        continue-on-error: true
-        run: |
-          set +e
-          xcode="$(dirname "$(xcode-select -p)")"
-          echo "Xcode is at $xcode"
-          echo "actool is at $(xcrun --find actool)"
-          xcrun actool --version
-          echo "--- the apps inside Xcode"
-          ls "$xcode/Applications"
-          echo "--- Icon Composer's own command line tools, if any"
-          find "$xcode/Applications" -maxdepth 4 \( -name ictool -o -name icontool \) -print
-          echo "--- Icon Composer icons that come with Xcode, if any"
-          find "$xcode/Applications" "$xcode/Developer/Library/Xcode/Templates" -name '*.icon' -prune -print 2> /dev/null | head -5
-
-          compile() {
-            # compile <icon> <name>
-            out="$RUNNER_TEMP/icon-probe/out-$2"
-            mkdir -p "$out"
-            xcrun actool "$1" --compile "$out" --app-icon "$2" --platform macosx --target-device mac \
-              --minimum-deployment-target 15.0 --output-partial-info-plist "$out/partial.plist" \
-              --output-format human-readable-text --notices --warnings
-            echo "actool ended with $? for $1"
-            ls -la "$out"
-            if [ -f "$out/partial.plist" ]; then plutil -p "$out/partial.plist"; fi
-          }
-
-          echo "--- an icon written by hand for this question, from the project's own artwork"
-          probe="$RUNNER_TEMP/icon-probe/Probe.icon"
-          mkdir -p "$probe/Assets"
-          cp assets/brand/icon/icon-default.svg "$probe/Assets/front.svg"
-          cat > "$probe/icon.json" <<'JSON'
-          {
-            "fill" : "automatic",
-            "groups" : [
-              {
-                "layers" : [
-                  { "image-name" : "front.svg", "name" : "front" }
-                ]
-              }
-            ],
-            "supported-platforms" : { "squares" : "shared" }
-          }
-          JSON
-          compile "$probe" Probe
-
-          shipped="$(find "$xcode/Applications" "$xcode/Developer/Library/Xcode/Templates" -name '*.icon' -prune -print 2> /dev/null | head -1)"
-          if [ -n "$shipped" ]; then
-            echo "--- an icon that came with Xcode"
-            compile "$shipped" "$(basename "$shipped" .icon)"
-          fi
-          exit 0
-
       # Before a quarter of an hour of building: are the secrets the right kind of
       # thing? Only their form is looked at, and nothing is written anywhere. Whether
       # the certificate's password is right cannot be told until it is imported.
