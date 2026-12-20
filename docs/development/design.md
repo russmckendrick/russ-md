@@ -300,6 +300,8 @@ Read mode shows the rendered note (section 6.2), from milestone 3. For the momen
 | Controls and search | Sans | 12 to 12.5 | 400 | secondary |
 | Capture panel text | Serif | 19 / 1.5 | 400 | `fg` |
 
+Checked against the code in milestone 8, row by row, with sections 6.2 and 6.3: every family, size, line height, weight and colour is as these tables give it, in the main window, the capture panel and the read view. One thing in them is not drawn anywhere: letter spacing. GPUI 0.3.0 has none, so the section label and the week strip's day names are set at their natural spacing, as the first heading of a note is (section 6.2). In capitals at 10 and 11 points the difference is slight, and it is the only place the app's type departs from the mockup's.
+
 ## 7. Components
 
 ### 7.1 Sidebar
