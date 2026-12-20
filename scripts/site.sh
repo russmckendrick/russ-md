@@ -1,7 +1,7 @@
 #!/bin/sh
 # Puts together the website at russ.md in target/site, and with "deploy" publishes it.
 #
-# The site is one page, in site/static, with the notebooks from the icons in assets/brand and the
+# The site is a home page and an about page, in site/static, with the notebooks from the icons in assets/brand and the
 # version of the latest release, read from GitHub each time this runs. Wrangler,
 # pinned in site/package.json, is installed under target/site-build, so this writes only
 # under target/. Deploying uses the Wrangler login already on this Mac.
@@ -28,6 +28,9 @@ mkdir -p "$out/icons"
 cp site/static/* site/static/_headers site/static/_redirects "$out/"
 sed "s/{{version}}/$version/g" site/static/index.html > "$out/index.html"
 cp assets/brand/icon/icon-default.svg assets/brand/icon/icon-dark.svg "$out/icons/"
+# The about page draws with the website artwork, as it is in assets/brand/website.
+mkdir -p "$out/images"
+cp assets/brand/website/*.svg "$out/images/"
 # The notebooks without the icon's tile: the tile, its clip and its edge are left out, and
 # the drawing is cropped to the notebook, its ribbon and its shadow.
 for f in assets/brand/icon/accents/*.svg; do

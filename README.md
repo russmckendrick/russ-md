@@ -5,7 +5,12 @@
   </picture>
 </p>
 
-<h1 align="center">Russ.MD</h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/website/wordmark-dark.svg">
+    <img src="assets/brand/website/wordmark.svg" width="320" alt="Russ.MD">
+  </picture>
+</h1>
 
 <p align="center">Markdown notes for the Mac, kept as plain files in a folder you choose.</p>
 
@@ -18,7 +23,7 @@
 
 Russ.MD is a native macOS app for keeping notes through the day and reading them back. Each note is an ordinary markdown file in a folder you pick, so the same notes open in any other editor, can live in iCloud Drive or another sync service, and stay readable whatever happens to the app. It is written in Rust on [GPUI](https://gpui.rs/) with the [GPUI Kit](https://gpui-kit.com) component library.
 
-The [user guide](docs/guide/README.md) explains how to use it, page by page, and [the documentation](docs/README.md) says where everything else is.
+The [user guide](docs/guide/README.md) explains how to use it, page by page, and [the documentation](docs/README.md) says where everything else is. The website, [russ.md](https://russ.md), has the download and [a short page about the app](https://russ.md/about).
 
 > [!NOTE]
 > Russ.MD is new. See [Status](#status) for what has and has not been tried.
@@ -32,10 +37,20 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 - `⌘B`, `⌘I` and `⌘L` make text bold, italic or a task. Misspelt words are underlined by the macOS spelling checker.
 - An image pasted into a note, or dropped on it from the Finder, is saved into the folder's `assets/`, filed by year and month, and linked from the note.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/website/flowchart-dark.svg">
+  <img align="right" width="76" src="assets/brand/website/flowchart.svg" alt="">
+</picture>
+
 **Reading**
 
 - `⌘E` shows the note rendered: headings, tables, highlighted code with a Copy button, task boxes you can tick, images, and [Mermaid](https://mermaid.js.org/) diagrams drawn in the theme's colours.
 - A note can be exported as a single web page or as a PDF.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/website/paper-plane-trail-dark.svg">
+  <img align="right" width="84" src="assets/brand/website/paper-plane-trail.svg" alt="">
+</picture>
 
 **Through the day**
 
@@ -50,12 +65,22 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 - Notes can be tagged as in Bear. A `#tag` in a note, a nested `#work/clients`, or a tag in its front matter lists the note under that tag in the sidebar. A tag is drawn as a chip that lists its notes when clicked, and a note's front matter is drawn as a row of its tags. `#tag` in the search finds the notes with that tag.
 - Notes live in ordinary folders. Folders can be dragged into one another, and notes can be pinned to the top of the list.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/website/sparkles-dark.svg">
+  <img align="right" width="56" src="assets/brand/website/sparkles.svg" alt="">
+</picture>
+
 **Looks**
 
 - Paper Light and Paper Dark, made for the app, follow the system's appearance. Thirteen familiar themes, from Dracula to Solarized, are included, and a theme of your own is a small file of nine colours.
 - The Paper themes take one of seven accent colours. While the app runs, the notebook in the Dock is the same colour.
 - The note's font, size and line width can be set. `⌘\` hides the sidebar and `⇧⌘\` leaves the note alone in the window.
 - It follows Reduce Transparency, Increase Contrast and Reduce Motion, and its controls are labelled for VoiceOver.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/website/ai-robot-dark.svg">
+  <img align="right" width="72" src="assets/brand/website/ai-robot.svg" alt="">
+</picture>
 
 **AI assistants**
 
@@ -122,6 +147,8 @@ On first launch the app asks where your notes should live. It offers the iCloud 
 In the capture panel, `⌘↩` adds the text to today's note, `⌥⌘↩` saves it as a note in `Inbox`, and `Esc` closes the panel and keeps the text for next time. The two shortcuts that work from any app can be changed in Settings → Shortcuts.
 
 ## How your notes are kept
+
+<img align="right" width="150" src="assets/brand/website/notebook-tilted.svg" alt="">
 
 - A note is a `.md` file. Its title is its first heading, and the file is named after it.
 - Daily notes go in `Daily/`, captures in `Inbox/` and images in `assets/`. The daily folder's name can be changed.

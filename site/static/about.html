@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About · Russ.MD</title>
+<meta name="description" content="What Russ.MD is, how it keeps your notes and how it is made.">
+<link rel="canonical" href="https://russ.md/about">
+<link rel="icon" href="/icons/icon-default.svg" type="image/svg+xml">
+<link rel="icon" href="/icons/icon-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <a class="home" href="/" aria-label="Russ.MD home"><span class="art wordmark"></span></a>
+  <nav>
+    <a href="/about" aria-current="page">About</a>
+    <a href="https://github.com/russmckendrick/russ-md/blob/main/docs/guide/README.md">Guide</a>
+    <a href="https://github.com/russmckendrick/russ-md/releases">Releases</a>
+    <a href="https://github.com/russmckendrick/russ-md">GitHub <svg viewBox="0 0 16 16" width="14" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg></a>
+    <label class="appearance" title="Appearance">
+      <select id="theme" aria-label="Appearance" autocomplete="off">
+	<option value="system" selected>System</option>
+	<option value="light">Light</option>
+	<option value="dark">Dark</option>
+      </select>
+      <svg viewBox="0 0 24 24" width="21" aria-hidden="true">
+	<path d="M21 14a9.2 9.2 0 0 1-11-11 9.2 9.2 0 1 0 11 11Z"/>
+	<g><circle cx="12" cy="12" r="4"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></g>
+	<g><circle cx="12" cy="12" r="9"/><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18Z"/></g>
+      </svg>
+    </label>
+  </nav>
+</header>
+<main class="about">
+  <div class="intro">
+    <section>
+      <h1>About<span class="art underline"></span></h1>
+      <p>Russ.MD is a Mac app for keeping notes through the day and reading them back. It is free and open source.</p>
+    </section>
+    <a class="sample" href="/" aria-label="Open the sample notebook on the home page">
+      <span class="art rays"></span>
+      <img src="/images/notebook-tilted.svg" width="400" height="530" alt="">
+      <span class="art open-me"></span>
+      <span class="art arrow"></span>
+    </a>
+  </div>
+  <ul class="points">
+    <li>
+      <span class="art markdown"></span>
+      <div>
+	<h2>Plain files</h2>
+	<p>Each note is a markdown file in a folder you choose, which can be in iCloud Drive or another sync service. There is no database, so your notes open in any other editor and stay readable whatever happens to the app.</p>
+      </div>
+    </li>
+    <li>
+      <span class="art plane"></span>
+      <div>
+	<h2>Through the day</h2>
+	<p>The app opens on today's note. <kbd>⌃⌥Space</kbd> opens a small capture panel from any app, and the icon in the menu bar has a quick entry box. What you type goes into today's note under the time, or into your Inbox to file later.</p>
+      </div>
+    </li>
+    <li>
+      <span class="art flowchart"></span>
+      <div>
+	<h2>Written and read</h2>
+	<p>You write in markdown, lightly styled. <kbd>⌘E</kbd> shows the note as it reads, with tables, highlighted code, task boxes, images and Mermaid diagrams drawn in the theme's colours. Wiki links join notes together, and tags list them in the sidebar.</p>
+      </div>
+    </li>
+    <li>
+      <span class="art ai-robot"></span>
+      <div>
+	<h2>AI, if you want it</h2>
+	<p>Claude and other AI assistants can use your notes through an MCP server that comes with the app. It is off until you turn it on. You choose whether an assistant may read, add or edit, you can keep folders private, and Settings lists every change an assistant makes.</p>
+      </div>
+    </li>
+    <li>
+      <span class="art sparkles"></span>
+      <div>
+	<h2>How it is made</h2>
+	<p>Russ.MD is written in Rust, on <a href="https://gpui.rs/">GPUI</a> and <a href="https://gpui-kit.com">GPUI Kit</a>. The <a href="https://github.com/russmckendrick/russ-md">code</a> is on GitHub under the MIT licence, with the <a href="https://github.com/russmckendrick/russ-md/blob/main/docs/guide/README.md">user guide</a> and the <a href="https://github.com/russmckendrick/russ-md/releases">notes for each release</a>.</p>
+      </div>
+    </li>
+  </ul>
+  <p class="get"><a class="download" href="/">Download from the home page</a></p>
+</main>
+</body>
+</html>
