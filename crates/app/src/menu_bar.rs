@@ -3,20 +3,29 @@
 //! Every item sends a named action, the same one its key and the palette send. An item
 //! that shows or hides something names what it would do next, as such items do on macOS,
 //! so the bar is made again whenever one of those states changes.
+//!
+//! The bar follows what macOS expects of every app. The app's own menu has About,
+//! Settings, Services, the three items that hide and show apps, and Quit, in that order.
+//! The Window menu has Minimise and Zoom, and macOS lists the open windows under them.
+//! An item that needs something typed before it does anything ends in an ellipsis. GPUI
+//! dims an item whose action nothing in the window in front would answer, and shows
+//! beside each item the key its action is bound to.
 
 use gpui_kit::{
-    App, Menu, MenuItem, OsAction,
+    App, Menu, MenuItem, OsAction, SystemMenuType,
     component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo},
 };
 
 use crate::actions::{
     AddImageFromUrl, CloseWindow, DecreaseTextSize, ExportHtml, ExportPdf, FindInNote, FindNext,
-    FindPrevious, FollowLink, IncreaseTextSize, NewFolder, NewNote, NextDay, OpenPalette,
-    OpenSettings, PreviousDay, Quit, ResetTextSize, SearchNotes, ShowMainWindow, ShowToday,
-    ToggleBold, ToggleCalendar, ToggleCapture, ToggleEditRead, ToggleFocusMode, ToggleItalic,
-    ToggleNoteList, TogglePinOpenNote, ToggleSidebar, ToggleTaskAtCaret, TrashOpenNote,
+    FindPrevious, FollowLink, HideApp, HideOtherApps, IncreaseTextSize, MinimiseWindow, NewFolder,
+    NewNote, NextDay, OpenPalette, OpenSettings, PreviousDay, Quit, ResetTextSize, SearchNotes,
+    ShowAbout, ShowAllApps, ShowMainWindow, ShowToday, ToggleBold, ToggleCalendar, ToggleCapture,
+    ToggleEditRead, ToggleFocusMode, ToggleFullScreen, ToggleItalic, ToggleNoteList,
+    TogglePinOpenNote, ToggleSidebar, ToggleTaskAtCaret, TrashOpenNote, ZoomWindow,
 };
 use crate::layout;
+use crate::main_window;
 use crate::pins;
 use crate::session::Session;
 
@@ -29,6 +38,11 @@ pub struct Shown {
     pub list: bool,
     /// The note on the sheet is pinned.
     pub pinned: bool,
+    /// There is a main window. macOS lists it in the Window menu itself; while there is
+    /// none, the menu has an item of ours that opens it.
+    pub window: bool,
+    /// The main window fills a screen of its own.
+    pub full_screen: bool,
 }
 
 /// Sets the menu bar from the state of the app as it is now.
@@ -39,9 +53,15 @@ pub fn refresh(cx: &mut App) {
         sidebar: columns.sidebar,
         list: columns.list,
         pinned: pins::open_pinned(cx),
+        window: main_window::is_open(cx),
+        full_screen: main_window::is_full_screen(cx),
     };
     cx.set_menus(menus(shown));
+    native::finish();
 }
+
+/// The name of the submenu macOS fills with what other apps offer.
+const SERVICES: &str = "Services";
 
 /// "Show" or "Hide" before the name of something, by whether it is on show.
 fn show_or_hide(shown: bool, what: &str) -> String {
@@ -58,7 +78,16 @@ fn menus(shown: Shown) -> Vec<Menu> {
         Menu {
             name: app.into(),
             items: vec![
+                MenuItem::action(format!("About {app}"), ShowAbout),
+                MenuItem::separator(),
                 MenuItem::action("Settings…", OpenSettings),
+                MenuItem::separator(),
+                // Filled by macOS with what other apps offer to do with the selection.
+                MenuItem::os_submenu(SERVICES, SystemMenuType::Services),
+                MenuItem::separator(),
+                MenuItem::action(format!("Hide {app}"), HideApp),
+                MenuItem::action("Hide Others", HideOtherApps),
+                MenuItem::action("Show All", ShowAllApps),
                 MenuItem::separator(),
                 MenuItem::action(format!("Quit {app}"), Quit),
             ],
@@ -101,11 +130,11 @@ fn menus(shown: Shown) -> Vec<Menu> {
                 MenuItem::separator(),
                 MenuItem::action("Add Image from Address…", AddImageFromUrl),
                 MenuItem::separator(),
-                MenuItem::action("Find in Note", FindInNote),
+                MenuItem::action("Find in Note…", FindInNote),
                 MenuItem::action("Find Next", FindNext),
                 MenuItem::action("Find Previous", FindPrevious),
                 MenuItem::separator(),
-                MenuItem::action("Search All Notes", SearchNotes),
+                MenuItem::action("Search All Notes…", SearchNotes),
             ],
             disabled: false,
         },
@@ -141,6 +170,15 @@ fn menus(shown: Shown) -> Vec<Menu> {
                 ),
                 MenuItem::separator(),
                 MenuItem::action(show_or_hide(shown.calendar, "Calendar"), ToggleCalendar),
+                MenuItem::separator(),
+                MenuItem::action(
+                    if shown.full_screen {
+                        "Exit Full Screen"
+                    } else {
+                        "Enter Full Screen"
+                    },
+                    ToggleFullScreen,
+                ),
             ],
             disabled: false,
         },
@@ -158,12 +196,226 @@ fn menus(shown: Shown) -> Vec<Menu> {
             disabled: false,
         },
         Menu {
+            // GPUI hands the menu with this name to macOS as the app's Window menu.
             name: "Window".into(),
-            // Opens the main window again after it has been closed.
-            items: vec![MenuItem::action(app, ShowMainWindow)],
+            items: if shown.window {
+                // macOS adds the open windows below these, the main window among them.
+                vec![
+                    MenuItem::action("Minimise", MinimiseWindow),
+                    MenuItem::action("Zoom", ZoomWindow),
+                ]
+            } else {
+                vec![
+                    MenuItem::action("Minimise", MinimiseWindow),
+                    MenuItem::action("Zoom", ZoomWindow),
+                    MenuItem::separator(),
+                    // Opens the main window again after it has been closed, where macOS
+                    // would list it if it were open.
+                    MenuItem::action(app, ShowMainWindow),
+                ]
+            },
             disabled: false,
         },
     ]
+}
+
+/// Prints the menu bar as AppKit holds it, for a driver run: the driver cannot open a
+/// menu, and this shows what one would hold, the keys beside each item, which items are
+/// dimmed for the window in front, and what macOS has added of its own.
+#[cfg(feature = "driver")]
+pub fn print(cx: &mut App) {
+    // AppKit asks GPUI whether each item is available, and GPUI must be free to answer.
+    cx.spawn(async move |_| native::print()).detach();
+}
+
+/// What is done to the bar through AppKit, because GPUI has no way to ask for it.
+mod native {
+    use std::cell::RefCell;
+
+    use objc2::MainThreadMarker;
+    use objc2::rc::Retained;
+    #[cfg(feature = "driver")]
+    use objc2_app_kit::NSEventModifierFlags;
+    use objc2_app_kit::{NSApplication, NSMenu, NSMenuItem};
+    use objc2_foundation::ns_string;
+
+    /// Puts right two things in the bar GPUI has just made. Called each time it is made.
+    ///
+    /// The items whose key is Return or Tab are given that key. GPUI hands AppKit the
+    /// name it knows such a key by, `enter` or `tab`, where AppKit wants the character,
+    /// so without this Follow Link would show five letters where `⌥↩` belongs.
+    ///
+    /// The Services submenu is the one macOS already knows. macOS takes an app's
+    /// Services menu once and keeps to it, and GPUI makes a new, empty one with every
+    /// bar, so from the second bar on the submenu on show would never be filled. The
+    /// first one is moved into each new bar instead.
+    pub fn finish() {
+        let Some(main) = MainThreadMarker::new() else {
+            return;
+        };
+        let app = NSApplication::sharedApplication(main);
+        let Some(bar) = app.mainMenu() else {
+            return;
+        };
+        name_keys_in(&bar);
+        // The app's own menu is the first in the bar.
+        let item = bar
+            .itemAtIndex(0)
+            .and_then(|own| own.submenu())
+            .and_then(|own| own.itemWithTitle(ns_string!(super::SERVICES)));
+        let (Some(item), Some(known)) = (item, app.servicesMenu()) else {
+            return;
+        };
+        let shown = item
+            .submenu()
+            .is_some_and(|shown| std::ptr::eq(&*shown, &*known));
+        HOLDER.with_borrow_mut(|holder| {
+            if !shown {
+                // A menu hangs from one item at a time, so it is taken from the bar
+                // before. If that item is not known, the new bar is left as GPUI made it.
+                let Some(before) = holder.as_ref() else {
+                    return;
+                };
+                before.setSubmenu(None);
+                item.setSubmenu(Some(&known));
+            }
+            *holder = Some(item);
+        });
+    }
+
+    thread_local! {
+        /// The item the Services menu hangs from, in the bar there is now.
+        static HOLDER: RefCell<Option<Retained<NSMenuItem>>> = const { RefCell::new(None) };
+    }
+
+    fn name_keys_in(menu: &NSMenu) {
+        let items = menu.itemArray();
+        for index in 0..items.count() {
+            let item = items.objectAtIndex(index);
+            let key = item.keyEquivalent().to_string();
+            match key.as_str() {
+                "enter" => item.setKeyEquivalent(ns_string!("\r")),
+                "tab" => item.setKeyEquivalent(ns_string!("\t")),
+                _ => {}
+            }
+            if let Some(submenu) = item.submenu() {
+                name_keys_in(&submenu);
+            }
+        }
+    }
+
+    #[cfg(feature = "driver")]
+    pub fn print() {
+        let Some(main) = MainThreadMarker::new() else {
+            return;
+        };
+        let app = NSApplication::sharedApplication(main);
+        let Some(bar) = app.mainMenu() else {
+            eprintln!("russmd: menu bar: none");
+            return;
+        };
+        let services = app.servicesMenu();
+        let items = bar.itemArray();
+        for index in 0..items.count() {
+            let top = items.objectAtIndex(index);
+            eprintln!("russmd: menu bar: [{}]", top.title());
+            if let Some(menu) = top.submenu() {
+                print_menu(&menu, services.as_deref(), 1);
+            }
+        }
+        eprintln!("russmd: menu bar: end");
+    }
+
+    #[cfg(feature = "driver")]
+    fn print_menu(menu: &NSMenu, services: Option<&NSMenu>, depth: usize) {
+        // Has each item ask whether it is available now, as opening the menu would.
+        menu.update();
+        let indent = "  ".repeat(depth);
+        let items = menu.itemArray();
+        for index in 0..items.count() {
+            let item = items.objectAtIndex(index);
+            if item.isSeparatorItem() {
+                eprintln!("russmd: menu bar: {indent}-");
+                continue;
+            }
+            let mut line = format!("{indent}{}", item.title());
+            let keys = keys(&item);
+            if !keys.is_empty() {
+                line.push_str(&format!("  {keys}"));
+            }
+            if !item.isEnabled() {
+                line.push_str("  (dimmed)");
+            }
+            // macOS keeps other keys for its own items in items that are never drawn.
+            if item.isHidden() {
+                line.push_str("  (not drawn)");
+            } else if item.isAlternate() {
+                line.push_str("  (drawn only while its keys are held)");
+            }
+            // An item macOS put there, or one of ours that AppKit answers itself.
+            if let Some(action) = item.action()
+                && action.name() != c"handleGPUIMenuItem:"
+                && action.name() != c"submenuAction:"
+            {
+                line.push_str(&format!("  [{}]", action.name().to_string_lossy()));
+            }
+            match item.submenu() {
+                // What other apps offer is the user's own business: counted, not listed.
+                Some(submenu) if item.title().to_string() == super::SERVICES => {
+                    let known = services.is_some_and(|services| std::ptr::eq(services, &*submenu));
+                    // As opening it would.
+                    submenu.update();
+                    line.push_str(&format!(
+                        "  ({} items; {})",
+                        submenu.numberOfItems(),
+                        if known {
+                            "the menu macOS fills with services"
+                        } else {
+                            "not the menu macOS fills with services"
+                        }
+                    ));
+                    eprintln!("russmd: menu bar: {line}");
+                }
+                Some(submenu) => {
+                    eprintln!("russmd: menu bar: {line}  (submenu)");
+                    print_menu(&submenu, services, depth + 1);
+                }
+                None => eprintln!("russmd: menu bar: {line}"),
+            }
+        }
+    }
+
+    /// The keys beside an item, as the menu draws them.
+    #[cfg(feature = "driver")]
+    fn keys(item: &NSMenuItem) -> String {
+        let key = item.keyEquivalent().to_string();
+        if key.is_empty() {
+            return String::new();
+        }
+        let mask = item.keyEquivalentModifierMask();
+        let mut keys = String::new();
+        for (flag, glyph) in [
+            (NSEventModifierFlags::Control, '⌃'),
+            (NSEventModifierFlags::Option, '⌥'),
+            (NSEventModifierFlags::Shift, '⇧'),
+            (NSEventModifierFlags::Command, '⌘'),
+        ] {
+            if mask.contains(flag) {
+                keys.push(glyph);
+            }
+        }
+        keys.push_str(&match key.as_str() {
+            "\u{8}" | "\u{7f}" => "⌫".to_owned(),
+            "\r" => "↩".to_owned(),
+            "\u{1b}" => "⎋".to_owned(),
+            "\u{f700}" => "↑".to_owned(),
+            "\u{f701}" => "↓".to_owned(),
+            "\u{f702}" => "←".to_owned(),
+            "\u{f703}" => "→".to_owned(),
+            other => other.to_uppercase(),
+        });
+        keys
+    }
 }
 
 #[cfg(test)]
@@ -181,7 +433,8 @@ mod tests {
                     .map(|item| match item {
                         MenuItem::Action { name, .. } => name.to_string(),
                         MenuItem::Separator => "-".to_owned(),
-                        _ => "?".to_owned(),
+                        MenuItem::SystemMenu(menu) => format!("{} ▸", menu.name),
+                        MenuItem::Submenu(menu) => format!("{} ▸", menu.name),
                     })
                     .collect()
             })
@@ -189,12 +442,84 @@ mod tests {
     }
 
     #[test]
+    fn the_bar_has_the_menus_and_the_items_macos_expects() {
+        let menus = menus(Shown::default());
+        let bar: Vec<&str> = menus.iter().map(|menu| menu.name.as_ref()).collect();
+        assert_eq!(
+            bar,
+            ["Russ.MD", "File", "Edit", "Format", "View", "Go", "Window"]
+        );
+        assert_eq!(
+            names(&menus, "Russ.MD"),
+            [
+                "About Russ.MD",
+                "-",
+                "Settings…",
+                "-",
+                "Services ▸",
+                "-",
+                "Hide Russ.MD",
+                "Hide Others",
+                "Show All",
+                "-",
+                "Quit Russ.MD"
+            ]
+        );
+        // With no main window the Window menu offers one. With one, macOS lists it.
+        assert_eq!(
+            names(&menus, "Window"),
+            ["Minimise", "Zoom", "-", "Russ.MD"]
+        );
+        let open = Shown {
+            window: true,
+            ..Shown::default()
+        };
+        assert_eq!(names(&super::menus(open), "Window"), ["Minimise", "Zoom"]);
+        // What opens something to type in ends in an ellipsis, and nothing else does.
+        let asking: Vec<String> = menus
+            .iter()
+            .flat_map(|menu| names(&menus, &menu.name))
+            .filter(|name| name.ends_with('…'))
+            .collect();
+        assert_eq!(
+            asking,
+            [
+                "Settings…",
+                "Export as Web Page…",
+                "Export as PDF…",
+                "Add Image from Address…",
+                "Find in Note…",
+                "Search All Notes…",
+                "Go to Note or Command…"
+            ]
+        );
+        // No menu opens or closes on a separator, and none has two together.
+        for menu in &menus {
+            let names = names(&menus, &menu.name);
+            assert_ne!(
+                names.first().map(String::as_str),
+                Some("-"),
+                "{}",
+                menu.name
+            );
+            assert_ne!(names.last().map(String::as_str), Some("-"), "{}", menu.name);
+            assert!(
+                !names
+                    .windows(2)
+                    .any(|pair| pair[0] == "-" && pair[1] == "-"),
+                "{}",
+                menu.name
+            );
+        }
+    }
+
+    #[test]
     fn the_view_menu_names_what_each_item_would_do() {
         let all = Shown {
-            calendar: false,
             sidebar: true,
             list: true,
-            pinned: false,
+            window: true,
+            ..Shown::default()
         };
         assert!(names(&menus(all), "File").contains(&"Pin Note".to_owned()));
         assert_eq!(
@@ -210,14 +535,17 @@ mod tests {
                 "Hide Note List",
                 "Enter Focus Mode",
                 "-",
-                "Show Calendar"
+                "Show Calendar",
+                "-",
+                "Enter Full Screen"
             ]
         );
         let sheet_alone = Shown {
             calendar: true,
-            sidebar: false,
-            list: false,
             pinned: true,
+            window: true,
+            full_screen: true,
+            ..Shown::default()
         };
         assert!(names(&menus(sheet_alone), "File").contains(&"Unpin Note".to_owned()));
         assert_eq!(
@@ -233,14 +561,14 @@ mod tests {
                 "Show Note List",
                 "Exit Focus Mode",
                 "-",
-                "Hide Calendar"
+                "Hide Calendar",
+                "-",
+                "Exit Full Screen"
             ]
         );
         let list_only = Shown {
-            calendar: false,
-            sidebar: false,
             list: true,
-            pinned: false,
+            ..Shown::default()
         };
         assert_eq!(names(&menus(list_only), "View")[8], "Enter Focus Mode");
     }

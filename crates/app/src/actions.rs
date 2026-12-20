@@ -3,7 +3,9 @@
 
 use std::path::PathBuf;
 
-use gpui_kit::{Action, App, AppContext, KeyBinding, PathPromptOptions, SharedString, actions};
+use gpui_kit::{
+    Action, App, AppContext, KeyBinding, PathPromptOptions, SharedString, Window, actions,
+};
 use russmd_core::access::AccessLevel;
 use russmd_core::settings::{
     GLASS_DEFAULT, Hotkey, LINE_WIDTH_DEFAULT, NoteFont, TEXT_SIZE_DEFAULT, ThemeSlot,
@@ -83,6 +85,22 @@ actions!(
         CloseWindow,
         /// Show the main window, opening it if it was closed.
         ShowMainWindow,
+        /// Show the system's About panel, which reads the app's name, version, icon and
+        /// copyright line from the bundle.
+        ShowAbout,
+        /// Hide the app's windows, as `⌘H` does in every app.
+        HideApp,
+        /// Hide every other app's windows.
+        HideOtherApps,
+        /// Show the windows of every app again.
+        ShowAllApps,
+        /// Put the window in front into the Dock.
+        MinimiseWindow,
+        /// Make the window in front as big as its contents want, or put it back.
+        ZoomWindow,
+        /// Give the main window a screen of its own, or bring it back: `⌃⌘F`, and the
+        /// green button.
+        ToggleFullScreen,
         /// Stop waiting for a new shortcut to be pressed in Settings.
         CancelHotkeyRecording,
         /// List every note.
@@ -446,6 +464,9 @@ actions!(
         PressMenuBarIcon,
         /// Print the menu bar icon's menu, to be picked from. Driver builds only.
         PrintMenuBarMenu,
+        /// Print the app's menu bar as AppKit holds it: every menu and item, its keys and
+        /// whether it is dimmed. Driver builds only: the driver cannot open a menu.
+        PrintMenuBar,
         /// Paste the image file named by `RUSSMD_DRIVER_PASTE` as if its bytes were an
         /// image on the clipboard. Driver builds only: the driver has no clipboard, and a
         /// test run leaves the user's alone.
@@ -680,6 +701,20 @@ pub fn register(cx: &mut App) {
         });
     });
     cx.on_action(|_: &ShowMainWindow, cx| main_window::show(cx));
+    // What every app's own menu and Window menu have (the plan, section 3.9). The panel
+    // is the system's, shown once this handler has returned: it takes the keyboard from
+    // the window in front, which tells the app so.
+    cx.on_action(|_: &ShowAbout, cx| {
+        cx.spawn(async move |_| crate::system::show_about())
+            .detach();
+    });
+    cx.on_action(|_: &HideApp, cx| cx.hide());
+    cx.on_action(|_: &HideOtherApps, cx| cx.hide_other_apps());
+    cx.on_action(|_: &ShowAllApps, cx| cx.unhide_other_apps());
+    cx.on_action(|_: &MinimiseWindow, cx| {
+        with_window_in_front(cx, |window| window.minimize_window());
+    });
+    cx.on_action(|_: &ZoomWindow, cx| with_window_in_front(cx, |window| window.zoom_window()));
     // From the menu bar. `⌘W` reaches each window as that window's own action.
     cx.on_action(|_: &CloseWindow, cx| {
         if settings_window::is_in_front(cx) {
@@ -711,6 +746,10 @@ pub fn register(cx: &mut App) {
         // On a day with no note, where nothing else has the keyboard.
         KeyBinding::new("enter", StartDayNote, Some(workspace::EMPTY_DAY_CONTEXT)),
         KeyBinding::new("cmd-q", Quit, None),
+        KeyBinding::new("cmd-h", HideApp, None),
+        KeyBinding::new("cmd-alt-h", HideOtherApps, None),
+        KeyBinding::new("cmd-m", MinimiseWindow, None),
+        KeyBinding::new("ctrl-cmd-f", ToggleFullScreen, None),
         KeyBinding::new("cmd-,", OpenSettings, None),
         KeyBinding::new("cmd-w", CloseSettings, Some(settings_window::KEY_CONTEXT)),
         // The plan, section 3.8. They belong to the main window; in the editor, the
@@ -739,9 +778,10 @@ pub fn register(cx: &mut App) {
         KeyBinding::new("cmd-g", FindNext, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-shift-g", FindPrevious, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("alt-enter", FollowLink, Some(workspace::KEY_CONTEXT)),
-        // Milestone 8: the size of a note's text. `⌘+` is `⌘=` with or without `⇧`.
-        KeyBinding::new("cmd-=", IncreaseTextSize, Some(workspace::KEY_CONTEXT)),
+        // Milestone 8: the size of a note's text. `⌘+` is `⌘=` with or without `⇧`. The
+        // menu shows the first of an action's keys, which is the one macOS writes.
         KeyBinding::new("cmd-+", IncreaseTextSize, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new("cmd-=", IncreaseTextSize, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd--", DecreaseTextSize, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-0", ResetTextSize, Some(workspace::KEY_CONTEXT)),
         // In the search field, the arrows move through the results. These come after
@@ -777,8 +817,8 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Show or Hide Calendar", Box::new(ToggleCalendar)),
         ("Show All Notes", Box::new(ShowAllNotes)),
         ("Show Inbox", Box::new(ShowInbox)),
-        ("Search All Notes", Box::new(SearchNotes)),
-        ("Find in Note", Box::new(FindInNote)),
+        ("Search All Notes…", Box::new(SearchNotes)),
+        ("Find in Note…", Box::new(FindInNote)),
         ("Switch Between Edit and Read", Box::new(ToggleEditRead)),
         ("Make Text Bigger", Box::new(IncreaseTextSize)),
         ("Make Text Smaller", Box::new(DecreaseTextSize)),
@@ -794,8 +834,31 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Move Note to Trash", Box::new(TrashOpenNote)),
         ("Settings…", Box::new(OpenSettings)),
         ("Close Window", Box::new(CloseWindow)),
+        ("Enter or Exit Full Screen", Box::new(ToggleFullScreen)),
+        ("Minimise Window", Box::new(MinimiseWindow)),
+        ("Zoom Window", Box::new(ZoomWindow)),
+        ("About Russ.MD", Box::new(ShowAbout)),
+        ("Hide Russ.MD", Box::new(HideApp)),
+        ("Hide Other Apps", Box::new(HideOtherApps)),
+        ("Show All Apps", Box::new(ShowAllApps)),
         ("Quit Russ.MD", Box::new(Quit)),
     ]
+}
+
+/// Does something to the window in front, if it is the main window or Settings. The
+/// capture panel and the quick entry box are not windows to minimise or zoom.
+fn with_window_in_front(cx: &mut App, then: impl FnOnce(&mut Window) + 'static) {
+    if !(main_window::is_in_front(cx) || settings_window::is_in_front(cx)) {
+        return;
+    }
+    let Some(window) = cx.active_window() else {
+        return;
+    };
+    // The window may be the one this action came through, which cannot be reached
+    // until it has finished with it.
+    cx.defer(move |cx| {
+        let _ = window.update(cx, |_, window, _| then(window));
+    });
 }
 
 /// Gives a system-wide shortcut new keys and takes them from the system at once. Keys
@@ -855,7 +918,9 @@ pub fn register_for_driver(cx: &mut App) {
             .collect();
         crate::menus::print(entries, cx);
     });
+    cx.on_action(|_: &PrintMenuBar, cx| crate::menu_bar::print(cx));
     cx.bind_keys([
+        KeyBinding::new("ctrl-alt-shift-p", PrintMenuBar, None),
         KeyBinding::new("ctrl-alt-space", ToggleCapture, None),
         KeyBinding::new("ctrl-alt-t", BringUpToday, None),
         KeyBinding::new("ctrl-alt-shift-w", CloseWindowThenCapture, None),

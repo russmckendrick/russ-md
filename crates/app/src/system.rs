@@ -1,6 +1,7 @@
 //! What macOS knows and GPUI does not report.
 
-use objc2_app_kit::NSWorkspace;
+use objc2::MainThreadMarker;
+use objc2_app_kit::{NSApplication, NSWorkspace};
 
 /// Whether Reduce Transparency is on (System Settings → Accessibility → Display). With it
 /// on the window's glass is solid, whatever the glass setting says (the design document,
@@ -20,4 +21,14 @@ pub fn increase_contrast() -> bool {
 /// slides and scales become short plain fades (the design document, section 9).
 pub fn reduce_motion() -> bool {
     NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
+}
+
+/// Shows the About panel macOS gives every app. It reads the name, the version, the icon
+/// and the copyright line from the bundle's `Info.plist`, so nothing about the app is
+/// written a second time here. A build that is not in a bundle shows its file's name.
+pub fn show_about() {
+    let Some(main) = MainThreadMarker::new() else {
+        return;
+    };
+    NSApplication::sharedApplication(main).orderFrontStandardAboutPanel(None);
 }

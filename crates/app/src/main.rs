@@ -250,6 +250,7 @@ fn main() -> ExitCode {
             menus::register(cx);
             actions::register_for_driver(cx);
         }
+        main_window::init(cx);
         menu_bar::refresh(cx);
         // After the actions, which a press of a shortcut sends.
         hotkeys::init(cx);

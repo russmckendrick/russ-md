@@ -10,6 +10,7 @@ use gpui_kit::{
 };
 
 use crate::layout;
+use crate::menu_bar;
 use crate::shell::Shell;
 use crate::theme;
 use crate::workspace::{self, Workspace};
@@ -28,6 +29,8 @@ type Then = Box<dyn FnOnce(&mut Workspace, &mut Window, &mut Context<Workspace>)
 #[derive(Default)]
 struct MainWindow {
     window: Option<AnyWindowHandle>,
+    /// The window fills a screen of its own, which the View menu's item is named for.
+    full_screen: bool,
     /// The window has been asked for and is not open yet.
     opening: bool,
     /// What was asked of the workspace while the window was opening.
@@ -45,6 +48,45 @@ fn open_window(cx: &mut App) -> Option<AnyWindowHandle> {
     } else {
         cx.default_global::<MainWindow>().window = None;
         None
+    }
+}
+
+/// Whether the main window is the one in front.
+pub fn is_in_front(cx: &mut App) -> bool {
+    let window = cx.default_global::<MainWindow>().window;
+    window.is_some() && window == cx.active_window()
+}
+
+/// Whether there is a main window now. The Window menu offers to open one when not.
+pub fn is_open(cx: &App) -> bool {
+    cx.try_global::<MainWindow>()
+        .and_then(|state| state.window)
+        .is_some_and(|window| cx.windows().contains(&window))
+}
+
+/// Whether the main window fills a screen of its own.
+pub fn is_full_screen(cx: &App) -> bool {
+    is_open(cx)
+        && cx
+            .try_global::<MainWindow>()
+            .is_some_and(|state| state.full_screen)
+}
+
+/// Keeps the menu bar in step with the main window: called once, when the app starts.
+/// The Window menu offers the window while it is closed, and the View menu names its
+/// full screen item for what it would do.
+pub fn init(cx: &mut App) {
+    cx.on_window_closed(|cx, _| menu_bar::refresh(cx)).detach();
+}
+
+/// The main window was moved or resized, which is also how it is known to have gone
+/// full screen or come back.
+pub fn frame_changed(window: &Window, cx: &mut App) {
+    let full_screen = window.is_fullscreen();
+    let state = cx.default_global::<MainWindow>();
+    if state.full_screen != full_screen {
+        state.full_screen = full_screen;
+        menu_bar::refresh(cx);
     }
 }
 
@@ -128,6 +170,9 @@ fn open(cx: &mut App) {
             match opened {
                 Ok((window, _)) => {
                     state.window = Some(window);
+                    state.full_screen = false;
+                    // The Window menu stops offering to open it.
+                    menu_bar::refresh(cx);
                     let _ = window.update(cx, |_, window, cx| theme::tint_window(window, cx));
                     for then in waiting {
                         in_workspace(cx, then);

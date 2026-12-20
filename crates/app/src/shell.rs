@@ -4,12 +4,14 @@
 use std::path::PathBuf;
 
 use gpui_kit::{
-    AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, Subscription, Window,
-    div,
+    AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, Styled,
+    Subscription, Window, div,
 };
 
+use crate::actions::ToggleFullScreen;
 use crate::first_run::FirstRun;
 use crate::layout;
+use crate::main_window;
 use crate::session::Session;
 use crate::theme::{self, Palette};
 use crate::workspace::Workspace;
@@ -46,6 +48,7 @@ impl Shell {
             // Where the window is and how big it is are remembered (the plan, section 3.4).
             cx.observe_window_bounds(window, |_, window, cx| {
                 layout::window_moved(window, cx);
+                main_window::frame_changed(window, cx);
             }),
             // The notes folder is chosen at first run and can be changed in Settings.
             cx.observe_global_in::<Session>(window, |this, window, cx| {
@@ -87,9 +90,14 @@ impl Shell {
 
 impl Render for Shell {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().child(match &self.screen {
-            Screen::FirstRun(view) => view.clone().into_any_element(),
-            Screen::Workspace { view, .. } => view.clone().into_any_element(),
-        })
+        div()
+            .size_full()
+            // The main window alone goes full screen, so the action is answered here and
+            // the View menu's item is dimmed when another window is in front.
+            .on_action(|_: &ToggleFullScreen, window, _| window.toggle_fullscreen())
+            .child(match &self.screen {
+                Screen::FirstRun(view) => view.clone().into_any_element(),
+                Screen::Workspace { view, .. } => view.clone().into_any_element(),
+            })
     }
 }

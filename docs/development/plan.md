@@ -334,10 +334,16 @@ As built in milestone 5:
 | `⌘\` | Show or hide sidebar |
 | `⌘⇧\` | Focus mode: the sheet alone, and back |
 | `⌘,` | Settings |
+| `⌃⌘F` | Full screen for the main window, and back |
+| `⌘M` | Minimise the window in front |
+| `⌘H` / `⌥⌘H` | Hide Russ.MD / hide the other apps |
+| `⌘Q` | Quit |
 | Global, configurable | Open capture panel |
 | Global, configurable | Bring up today's note |
 
 Milestone 6's commands have no key: Add Image from Address…, Export as Web Page… and Export as PDF… are in the Edit and File menus and in the palette. Pasting an image is `⌘V`, as for text.
+
+The menu bar holds every one of these, and follows what macOS expects of an app (checked item by item in milestone 8). The app's own menu has About Russ.MD, Settings…, Services, Hide Russ.MD, Hide Others, Show All and Quit Russ.MD. File, Edit, Format, View and Go hold the app's commands; View ends with Enter Full Screen. The Window menu has Minimise and Zoom, and macOS lists the open windows under them; while the main window is closed the menu has an item that opens it again. An item that needs something typed before it does anything ends in an ellipsis, an item that shows or hides something is named for what it would do next, and an item whose command nothing in the window in front would answer is dimmed. About shows the panel macOS gives every app, which reads the name, version, icon and copyright line from the bundle. There is no Help menu, because the app has no help to show yet.
 
 ### 3.10 AI access
 
@@ -760,7 +766,7 @@ russ-md/
 │   │   └── tests/protocol the built program driven over standard input and output, as a client drives it (built)
 │   └── app/               GPUI
 │       ├── main           start-up (built)
-│       ├── menu_bar       the menu bar's menus, renamed as what they show or hide changes (built)
+│       ├── menu_bar       the menu bar's menus, renamed as what they show or hide changes, and what is put right in them through AppKit (built)
 │       ├── layout         the window's layout in use, saved a moment after it changes (built)
 │       ├── pins           the pinned notes in use, saved the same way (built)
 │       ├── main_window    the one main window: showing it, bringing it back, closing it (built)
