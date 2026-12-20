@@ -234,6 +234,8 @@ fn main() -> ExitCode {
     application.run(move |cx: &mut App| {
         gpui_kit::init(cx);
         cx.set_global(session);
+        // What a save that was cut short left in the notes folder goes to the Trash.
+        Session::clear_strays(cx);
         layout::init(window_layout, cx);
         pins::init(pinned, cx);
         // Before any window, so that each one is drawn in the theme from its first frame.

@@ -1,10 +1,30 @@
 //! Writing files safely.
 
+use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::Path;
 
 use crate::{Error, Result};
+
+/// What ends the name of the temporary file of a write that replaces a file, and of one
+/// that creates a file.
+pub(crate) const REPLACING: &str = "tmp";
+pub(crate) const CREATING: &str = "new";
+
+/// The name of the temporary file an atomic write of the file called `name` makes beside
+/// it: `.<name>.<process id>.<ending>`. It is hidden, and it carries the id of the process
+/// that writes it, so that two copies of the app never write through the same file.
+///
+/// Both kinds of write take their name from here and nowhere else, because
+/// [`stray`](crate::stray) removes files with these names from the notes folder and has to
+/// know exactly what they are.
+pub(crate) fn temporary_name(name: &OsStr, ending: &str) -> OsString {
+    let mut temporary = OsString::from(".");
+    temporary.push(name);
+    temporary.push(format!(".{}.{ending}", std::process::id()));
+    temporary
+}
 
 /// Writes `contents` to `path` by writing a temporary file beside it and renaming that
 /// over the original, so a crash or a sync client can never see a half-written file.
@@ -25,10 +45,7 @@ pub fn write_atomic(path: &Path, contents: &[u8]) -> Result<()> {
             std::io::Error::other("the path has no file name"),
         )
     })?;
-    let mut temporary_name = std::ffi::OsString::from(".");
-    temporary_name.push(name);
-    temporary_name.push(format!(".{}.tmp", std::process::id()));
-    let temporary = parent.join(temporary_name);
+    let temporary = parent.join(temporary_name(name, REPLACING));
 
     let written = (|| {
         let mut file = File::create(&temporary)?;
@@ -65,10 +82,7 @@ pub fn create_atomic(path: &Path, contents: &[u8]) -> Result<bool> {
             std::io::Error::other("the path has no parent folder or no file name"),
         ));
     };
-    let mut temporary_name = std::ffi::OsString::from(".");
-    temporary_name.push(name);
-    temporary_name.push(format!(".{}.new", std::process::id()));
-    let temporary = parent.join(temporary_name);
+    let temporary = parent.join(temporary_name(name, CREATING));
 
     let written = (|| {
         let mut file = File::create(&temporary)?;

@@ -165,6 +165,29 @@ impl Session {
         .detach();
     }
 
+    /// Moves to the Trash what a save that was cut short left in the notes folder: the
+    /// temporary files of atomic writes that never finished (the plan, section 7).
+    /// Called once, at start-up. The folder is read off the main thread, and what was
+    /// moved is said on standard error; `core::stray` says what counts and what does not.
+    pub fn clear_strays(cx: &mut App) {
+        let Some(root) = Session::global(cx).notes_folder().map(Path::to_path_buf) else {
+            return;
+        };
+        cx.background_spawn(async move {
+            let cleared = russmd_core::stray::clear(&root);
+            for path in &cleared.moved {
+                eprintln!(
+                    "russmd: moved to the Trash a temporary file left by a save that was cut short: {}",
+                    path.display()
+                );
+            }
+            for error in &cleared.failed {
+                eprintln!("russmd: {error}");
+            }
+        })
+        .detach();
+    }
+
     /// How opaque the window's glass is, from 0 to 1. Reduce Transparency makes it solid
     /// whatever the setting or the option for this run says.
     pub fn glass(&self, reduce_transparency: bool) -> f32 {

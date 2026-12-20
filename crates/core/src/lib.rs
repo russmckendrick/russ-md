@@ -32,7 +32,9 @@
 //! leave an undownloaded note unread. Milestone 8's settings brought the note the app was
 //! last on (`resume`) and what the system's answer about opening at login means (`login`);
 //! the settings learnt the note's font, size and column, the name of
-//! the daily folder and whether the last note is opened again.
+//! the daily folder and whether the last note is opened again. Milestone 8's polish
+//! brought the clearing of what a save that was cut short leaves behind (`stray`), and
+//! `theme` learnt what macOS Increase Contrast asks for.
 
 pub mod access;
 pub mod activity;
@@ -67,6 +69,7 @@ pub mod resume;
 pub mod settings;
 pub mod shortcut;
 pub mod spelling;
+pub mod stray;
 pub mod text;
 pub mod theme;
 pub mod theme_file;
