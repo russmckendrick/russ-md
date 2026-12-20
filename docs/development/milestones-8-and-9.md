@@ -1,12 +1,12 @@
 # Milestones 8 and 9: what is left
 
-Written on 19 December 2026, after milestone 7 was built and checked, so that the next piece of work can start from one page. The release route was added on 20 December 2026, when the user settled it, and the page was brought up to date later that day, when the window features of milestone 8 had been built; it now lists only what is left. It gathers what [plan.md](plan.md) and [design.md](design.md) already give to milestones 8 and 9; it decides nothing. Where it suggests an order or a split, that is the coordinating session's suggestion and is marked as one. The plan remains the authority: if the two disagree, the plan is right and this page is out of date.
+Written on 19 December 2026, after milestone 7 was built and checked, so that the next piece of work can start from one page. The release route was added on 20 December 2026, when the user settled it, and the page was brought up to date later that day, when the window features of milestone 8 had been built; it now lists only what is left. It was brought up to date once more that day, when the first bundle, 8b, had been built. It gathers what [plan.md](plan.md) and [design.md](design.md) already give to milestones 8 and 9; it decides nothing. Where it suggests an order or a split, that is the coordinating session's suggestion and is marked as one. The plan remains the authority: if the two disagree, the plan is right and this page is out of date.
 
 ## Where things stand
 
 Milestones 0 to 7 are built and pushed, and so is the first part of milestone 8, the window features, called 8a below. The app opens a notes folder, edits and reads notes, keeps a daily note, captures from anywhere, searches, follows and rewrites links, takes images, exports web pages and PDFs, and gives AI assistants the folder through `russmd-mcp` within limits the user sets. With 8a it also has a month calendar and a Settings row at the foot of the sidebar, folders that move, pinned notes, columns that resize and hide, the editor's `⌘L`, `⌘B` and `⌘I`, a mark on notes a sync client has not downloaded, and a window that reopens as it was left. The settings and themes, called 8c below, were built the same day: a General pane with opening at login, reopening the last note and the daily folder's name; the font, size and line width of a note; the thirteen bundled themes; and themes as files in a themes folder. `cargo test` passes with 435 tests in `core`, 47 in the app and 58 in `crates/mcp`; clippy and the format check are clean.
 
-Everything so far has been run as a bare program from `cargo`, driven by GPUI Kit's test driver against sample folders. It has never been a bundled, signed app, and several things can only be settled once it is. That is the main reason milestone 8 is large.
+Until 8b everything was run as a bare program from `cargo`, driven by GPUI Kit's test driver against sample folders. 8b, built on 20 December 2026, made it a bundled app: `Russ.MD.app` is assembled by scripts and has been run on this Mac from inside the bundle, the checks run on GitHub for every push that touches code, and a workflow started by hand builds, signs and notarises it there ([release.md](release.md)). That workflow's signed half has not run, because the six secrets it reads are the user's to add. So it has still never been a signed app, and the things that can only be settled once it is are still open. Adding the secrets and running the workflow is the next step, and it is the user's; the steps are at the end of the plan's note on milestone 8b.
 
 ## Decisions that are the user's, before the rest of milestone 8
 
@@ -15,13 +15,13 @@ Everything so far has been run as a bare program from `cargo`, driven by GPUI Ki
 | Is the pinned group right as drawn? | It was drawn in the mockup and built by the same session, as the plan asked, and the user has not seen it: two quiet labels, "Pinned" and "Notes", and no mark on a pinned row | Section 3.1; the design document, section 7.2; step 3 of the note on milestone 8a |
 | May a sample folder be tried in a real iCloud Drive? | Showing and fetching a note that is not downloaded was built from Apple's documentation and checked with stand-in files only. No session may point a build at a sync client's folder unasked | Section 3.6; section 7, "Cloud folders"; step 8 of the note on milestone 8a |
 | Is there an Apple Developer Program membership? | Signing and notarising need one. Without it there is no signed app, and the LanguageTool check, launch at login and the real check of AI access all wait. Token Use is released signed, so there appears to be one; to confirm | Section 9, question 1 |
-| Will the signing certificate and the notarising key be added to this repository's secrets? | The release workflow reads them. Only the user can add them; no session should handle them | Decision 29; the section on the release route below |
+| Will the signing certificate and the notarising key be added to this repository's secrets? | The signing workflow is built and reads six secrets, which it names when one is missing. Until they are added it cannot sign, and everything that waits for a signed app waits with it. Only the user can add them; no session should handle them | Decision 29; [release.md](release.md), section 6; step 1 of the note on milestone 8b |
 | Apple silicon only, or a universal build for Intel Macs too? | It changes the build and the size of the download | Section 9, question 2 |
 | Should the rest of milestone 8 be split, and in what order? | It still holds polish and the release. The window features were built first, as 8a, and the settings and themes as 8c. A suggestion for the rest is below | Not in the plan |
 | When does the repository become public? | The Homebrew cask downloads the disk image from a GitHub Release, which nobody else can reach while the repository is private | Section 10; decision 29 |
 | Does the app still need its own notice of a new version? | With Homebrew installing it, `brew upgrade` is the update | Section 10 |
-| May a step need full Xcode? | Largely answered by decision 29: the release is built on GitHub's macOS runners, which have Xcode, so signing, notarising and the icon's compiling happen there and this Mac still needs only the Command Line Tools. Whether the runner's Xcode can compile an Icon Composer file has not been checked | `AGENTS.md`; the design document, section 14.4, on the icon |
-| Should the app be allowed to fetch an image over plain `http`? | macOS refuses it for a bundled app unless its `Info.plist` allows it. `https` is unaffected | Section 7, "Fetching an image over plain `http`" |
+| May a step need full Xcode? | Largely answered by decision 29: the release is built on GitHub's macOS runners, which have Xcode, so signing, notarising and the icon's compiling happen there and this Mac still needs only the Command Line Tools. The runner's Xcode can compile an Icon Composer file: 8b tried it in a run ([release.md](release.md), section 2). The file itself is still to be made, by hand | `AGENTS.md`; the design document, section 14.4, on the icon |
+| Should the app be allowed to fetch an image over plain `http`? | macOS refuses it for a bundled app unless its `Info.plist` allows it. `https` is unaffected. The bundle 8b built allows no exception, so plain `http` is refused until this is answered | Section 7, "Fetching an image over plain `http`" |
 
 One more only arises if the LanguageTool check fails with the signed app: whether an optional built-in checker that sends the note's text to a LanguageTool server is acceptable, and with which servers (section 9, question 3).
 
@@ -63,8 +63,8 @@ Built on 20 December 2026 as 8c: the thirteen bundled themes, each a file writte
 
 ### The release
 
-- The app icon as an Icon Composer file, its clear and tinted appearances seen as macOS renders them, and an icon for versions of macOS before 26 (design section 14.4). The artwork is in `assets/brand/`.
-- `Russ.MD.app` with its `Info.plist`, signed with a Developer ID and notarised, with `russmd-mcp` signed inside it, in a disk image. It is built by a GitHub Actions workflow and installed through a Homebrew cask (decision 29); the section on the release route below has the detail.
+- The app icon as an Icon Composer file, its clear and tinted appearances seen as macOS renders them, and an icon for versions of macOS before 26 (design section 14.4). The artwork is in `assets/brand/`. 8b made the icon for versions before 26, `packaging/AppIcon.icns`, which is also what newer versions show until there is an Icon Composer file. That file is still to be made, by hand, in Icon Composer.
+- `Russ.MD.app` with its `Info.plist`, signed with a Developer ID and notarised, with `russmd-mcp` signed inside it, in a disk image. It is built by a GitHub Actions workflow and installed through a Homebrew cask (decision 29); the section on the release route below has the detail. 8b built the bundle, the disk image and a workflow that signs and notarises them when it is started by hand; it has not run with the certificate. The release from a tag, the GitHub Release and the cask are still to do.
 - The third-party licence notices the dependencies require, including those of the MPL-2.0 crates (decision 19).
 - The update check, if one is still wanted beside `brew upgrade`.
 - A universal build, if Intel Macs are wanted.
@@ -73,8 +73,10 @@ Built on 20 December 2026 as 8c: the thirteen bundled themes, each a file writte
 
 - **LanguageTool for Desktop**, in the editor and the capture panel. The first try, with the bare program, did not work; the user's view was that it needs a signed app. The steps are in the plan's note on milestone 2. The result decides whether question 3 of section 9 is needed.
 - **AI access from a real Claude Desktop and a real Claude Code.** Nine steps at the end of the plan's note on milestone 7. Steps 3 and 6 add one entry called `russmd` to the user's own configuration and steps 5 and 8 take it out. Two things in particular are unconfirmed: where Claude Code keeps a server added at user scope, and whether entries are signed "Claude" and "Claude Code" by the real clients.
-- **Launch at login**, and the app finding its own `russmd-mcp` after being moved. Opening at login is built and has been seen only with a stand-in for what macOS says; step 5 of the plan's note on milestone 8c has the steps.
+- **Launch at login**, and the app finding its own `russmd-mcp` after being moved. Opening at login is built and has been seen only with a stand-in for what macOS says; step 5 of the plan's note on milestone 8c has the steps. That the app finds its own `russmd-mcp` after being moved was seen in 8b, with a bundle signed for this Mac only.
 - **An image fetched from a real site.**
+
+The steps for getting the signed app, and then for each of these, are at the end of the plan's note on milestone 8b. That note also asks for the wording of macOS's permission prompts to be read, which nobody has seen.
 
 ### A check that waits for a real sync service
 
@@ -112,7 +114,7 @@ Settled by the user on 20 December 2026 (decision 29 of the plan): "we will be d
 - The membership question is probably answered, the Xcode question largely is, and the download is a GitHub Release, not a file at `russ.md`.
 - The repository has to be public, or the releases have to live somewhere public, before anyone else can install through the cask.
 - Token Use ships its desktop app for Apple silicon only. Unless the user says otherwise, the same is assumed here, which would answer the Intel question.
-- GitHub counts macOS runner time on a private repository at a higher rate than Linux. A full build of this workspace on every push is worth a thought while the repository is private. This is from memory and should be checked against GitHub's current pricing.
+- GitHub charges for macOS runner time on a private repository at about ten times the rate of Linux: $0.062 a minute against $0.006, read from its pricing page on 20 December 2026, with a plan's included use worth roughly 190 to 290 macOS minutes a month. 8b's checks therefore run the format check on Linux first, keep the built dependencies between runs, cancel a run a newer push replaces and skip pushes that touch only documents, packaging or scripts ([release.md](release.md), section 8). Runs on a public repository's standard runners are free.
 - Still to name: the cask (`russ-md` is the obvious one).
 
 ## Checks only a person can make
@@ -139,7 +141,7 @@ This is a suggestion, not the plan. 8a is built; what follows is the order sugge
 flowchart TD
     q["The user's answers:<br/>Developer Program, Intel, Xcode"] --> b
     a["8a · The window (built)<br/>calendar, pinned notes, moving a folder,<br/>resize and collapse, editor keys,<br/>cloud state, window layout"] --> c
-    b["8b · A first signed bundle, built in GitHub<br/>checks on every push, Info.plist, icon,<br/>signing, notarising, russmd-mcp inside,<br/>launch at login"] --> k["Checks with the signed app<br/>LanguageTool, Claude Desktop,<br/>Claude Code, a real image fetch"]
+    b["8b · A first bundle, built in GitHub (built;<br/>its signed run waits for the secrets)<br/>checks on every push, Info.plist, icon,<br/>signing, notarising, russmd-mcp inside"] --> k["Checks with the signed app<br/>LanguageTool, Claude Desktop,<br/>Claude Code, a real image fetch"]
     k --> c["8c · Settings and themes (built)<br/>editor font and width, daily folder name,<br/>thirteen themes, themes as files"]
     c --> d["8d · Polish<br/>typography, menus, motion, Increase Contrast,<br/>VoiceOver, stray files, shader cost"]
     d --> e["8e · Release<br/>version tag, GitHub Release, Homebrew cask,<br/>licence notices, release notes"]
@@ -147,8 +149,8 @@ flowchart TD
 
 - **8a is built**, on 20 December 2026. It leaves the user two things to look at, both in the table at the top: the pinned group as drawn, and a note that is not downloaded in a real sync folder.
 - **8c is built**, on 20 December 2026, before the signed bundle and not after it as drawn: the user asked for the rest of the plan to be built while the signing secrets were still to come. It leaves the checks in the table above, and the update check undecided.
-- **8b waits for the answers** in the table at the top, and for the secrets. Its first aim is a workflow that can be run by hand and hands back a signed, notarised app without cutting a release, so that the checks that wait for a signed app can be made early.
-- The sessions share one checkout, so they run one after another, not side by side.
+- **8b is built**, on 20 December 2026, as far as it can be without the secrets: the bundle, the checks, and the workflow that is run by hand and hands back a signed, notarised app without cutting a release. It leaves the user one thing to do before anything can follow from it: add the six secrets and run the workflow. Opening at login was listed under 8b and was built with the settings of 8c.
+- The sessions share one checkout, so they run one after another, not side by side. 8b and 8c were run side by side all the same, on 20 December 2026. It worked because 8b kept to files of its own and did its building in a copy of the repository under `target/`, and it cost one thing: both built opening at login, and one of the two was thrown away.
 
 ## Milestone 9: Inline editor option
 
