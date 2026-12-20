@@ -1,0 +1,105 @@
+# The checks AGENTS.md asks for before a commit, run again on GitHub: the format check,
+# clippy with warnings as errors, and the workspace's tests.
+#
+# What it costs is in docs/development/release.md. In short: a minute on a macOS runner
+# costs about ten times a minute on a Linux one, so the format check, which needs no
+# macOS, runs first on Linux and a push that fails it never starts the macOS job. Clippy
+# and the tests stay on macOS: the app only builds there, and the tests of `core` are
+# about files on a Mac's disk.
+name: Checks
+
+on:
+  push:
+    branches: [main]
+    # A change to the documents alone changes nothing these check, and neither does one
+    # to the packaging files, the shell scripts or the signing workflow. A push that
+    # also touches anything else is checked.
+    paths-ignore:
+      - "docs/**"
+      - "*.md"
+      - "packaging/**"
+      - "scripts/**"
+      - ".github/workflows/signed-build.yml"
+  pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "*.md"
+      - "packaging/**"
+      - "scripts/**"
+      - ".github/workflows/signed-build.yml"
+
+# Read the repository, and nothing else.
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request replaces the run before it.
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  format:
+    name: Format
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The image's own Rust: nothing is downloaded. The version is printed because
+      # the image moves to each new stable release.
+      - name: Say which Rust this is
+        run: |
+          rustc --version
+          cargo fmt --version
+      - name: cargo fmt --check
+        run: cargo fmt --all --check
+
+  build:
+    name: Clippy and tests
+    needs: format
+    # Apple silicon, macOS 26. Named, not `macos-latest`, so that the system and the
+    # Xcode under the build change when this line does and not when the label moves.
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      # No debugging information: nobody attaches a debugger to a runner, a failed
+      # test still names its file and line, and the build folder that is kept between
+      # runs is 3 GB without it and 4.8 GB with line numbers alone.
+      CARGO_PROFILE_DEV_DEBUG: 0
+      # Nothing is built twice on a fresh runner, so there is nothing to build in steps.
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Say what is on the runner
+        id: runner
+        run: |
+          sw_vers
+          rustc --version
+          cargo clippy --version
+          echo "rust=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      # Keeps what cargo downloaded and built between runs, so that a run builds this
+      # workspace and not the hundreds of crates under it. GitHub's own action. The
+      # key names the compiler, because nothing built by one compiler is of use to
+      # another, and the lock file; a run whose lock file is new starts from the last
+      # cache for the same compiler.
+      - name: Bring back the dependencies built by an earlier run
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: checks-${{ runner.os }}-${{ runner.arch }}-rust-${{ steps.runner.outputs.rust }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            checks-${{ runner.os }}-${{ runner.arch }}-rust-${{ steps.runner.outputs.rust }}-
+      - name: cargo clippy, warnings as errors
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: cargo test
+        run: cargo test --workspace --locked
