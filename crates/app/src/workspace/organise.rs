@@ -3,13 +3,15 @@
 //! the sidebar and the list to the watcher, which reads the folder again when it changes.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use gpui_kit::{
     App, AppContext, Context, Focusable, Window,
     component::input::{InputEvent, InputState},
 };
-use russmd_core::library::{Folder, INBOX_FOLDER, Scope};
-use russmd_core::{Result, vault};
+use russmd_core::index::Index;
+use russmd_core::library::{self, Folder, INBOX_FOLDER, Scope};
+use russmd_core::{Error, Result, images, vault};
 
 use super::linking::Moved;
 use super::{Renaming, Selection, Workspace, can_move_folder, is_within};
@@ -146,6 +148,21 @@ impl Workspace {
 
     fn delete_note(&mut self, note: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.root.clone();
+        // The images only this note shows go to the Trash with it. Whether another note
+        // shows one is read from the index, and from the open note as it is being typed
+        // when that is another note, since the index may not have its latest text yet.
+        // A note that has not been downloaded is not read for its images: reading it
+        // would fetch it.
+        let index = Arc::clone(&self.index);
+        let open_text = self
+            .doc
+            .as_ref()
+            .is_some_and(|doc| doc.rel != note)
+            .then(|| self.editor.read(cx).value().to_string());
+        let read = !self
+            .library
+            .note_at(&note)
+            .is_some_and(|listed| listed.cloud);
         if self.open.as_ref() != Some(&note) {
             self.run(
                 window,
@@ -153,9 +170,18 @@ impl Workspace {
                 false,
                 {
                     let note = note.clone();
-                    move || vault::delete_note(&root, &note)
+                    move || {
+                        trash_with_images(&root, &note, read, &index, open_text.as_deref(), || {
+                            vault::delete_note(&root, &note)
+                        })
+                    }
                 },
-                move |this, (), _, cx| this.note_trashed(&note, cx),
+                move |this, problems, _, cx| {
+                    this.note_trashed(&note, cx);
+                    for problem in &problems {
+                        this.report(problem, cx);
+                    }
+                },
             );
             return;
         }
@@ -189,13 +215,18 @@ impl Workspace {
             false,
             {
                 let note = note.clone();
-                move || match disk {
-                    Some(disk) => document::trash(&root, &disk),
-                    None => vault::delete_note(&root, &note),
+                move || {
+                    trash_with_images(&root, &note, read, &index, None, || match disk {
+                        Some(disk) => document::trash(&root, &disk),
+                        None => vault::delete_note(&root, &note),
+                    })
                 }
             },
-            move |this, (), window, cx| {
+            move |this, problems, window, cx| {
                 this.note_trashed(&note, cx);
+                for problem in &problems {
+                    this.report(problem, cx);
+                }
                 if let (Some(next), None) = (next, this.open.as_ref()) {
                     this.show_note(next, window, cx);
                 }
@@ -668,6 +699,37 @@ impl Workspace {
     pub(super) fn sidebar_menu(&self) -> Vec<Entry> {
         vec![Entry::item("New Folder", NewFolder)]
     }
+}
+
+/// Moves the note at `note` to the Trash with `trash`, and then the images in `assets/`
+/// that it showed and no other note mentions (see [`images::going_with`]). The note's text
+/// is read before it goes, unless `read` is false. `others` come from `index`, with
+/// `open`, the text of another note being typed, added to them. Returns what could not be
+/// moved of the images; the note itself either went or is the error.
+fn trash_with_images(
+    root: &Path,
+    note: &Path,
+    read: bool,
+    index: &Index,
+    open: Option<&str>,
+    trash: impl FnOnce() -> Result<()>,
+) -> Result<Vec<Error>> {
+    let text = read
+        .then(|| vault::resolve(root, note).ok())
+        .flatten()
+        .and_then(|path| library::read_note(&path).ok());
+    let going = match &text {
+        Some(text) => {
+            let others = index.texts_but(note).map(|mut others| {
+                others.extend(open);
+                others
+            });
+            images::going_with(text, note, others.as_deref())
+        }
+        None => Vec::new(),
+    };
+    trash()?;
+    Ok(images::trash(root, &going))
 }
 
 #[cfg(test)]

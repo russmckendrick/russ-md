@@ -863,6 +863,29 @@ pub fn addresses(text: &str) -> Vec<Address> {
     found
 }
 
+/// The files in the notes folder that the ordinary images in `text`, the note at `rel`,
+/// show, as paths inside the notes folder, each once, in the order they come. Images on
+/// the web and addresses that leave the notes folder are not among them.
+pub fn images_shown(text: &str, rel: &Path) -> Vec<PathBuf> {
+    let mut shown: Vec<PathBuf> = Vec::new();
+    for address in addresses(text).into_iter().filter(|address| address.image) {
+        let plain = unescaped(&text[address.range.clone()]);
+        if plain.is_empty()
+            || crate::reading::scheme(&plain).is_some()
+            || plain.starts_with("//")
+            || plain.contains('\\')
+        {
+            continue;
+        }
+        if let Some(file) = crate::reading::resolve(rel, &plain)
+            && !shown.contains(&file)
+        {
+            shown.push(file);
+        }
+    }
+    shown
+}
+
 /// Where the address is in a link as written, `[text](address "title")`, given the
 /// address the parser read from it. The link's text may itself hold brackets, another
 /// image or `](`, so each `](` is tried, the last first, until one gives that address.
@@ -1112,6 +1135,22 @@ mod tests {
 
     fn names(rels: &[&str]) -> Names {
         Names::new(rels.iter().map(Path::new))
+    }
+
+    #[test]
+    fn the_images_a_note_shows_are_found_each_once() {
+        let text = "![a](../assets/a.png) ![b](<../assets/b c.png>) ![a again](../assets/a.png)\n\
+                    ![web](https://example.com/w.png) [not an image](../assets/x.png)\n\
+                    ![from the top](/assets/t.png) ![out](../../out.png)\n\
+                    `![in code](../assets/code.png)`\n";
+        assert_eq!(
+            images_shown(text, Path::new("Work/Plan.md")),
+            [
+                PathBuf::from("assets/a.png"),
+                PathBuf::from("assets/b c.png"),
+                PathBuf::from("assets/t.png"),
+            ]
+        );
     }
 
     fn targets(text: &str) -> Vec<&str> {

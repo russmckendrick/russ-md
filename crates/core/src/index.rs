@@ -256,6 +256,21 @@ impl Index {
         &self.names
     }
 
+    /// The text of every note but `except`, or `None` when the index does not hold every
+    /// note's text: one has not been downloaded, or could not be read.
+    pub fn texts_but<'a>(&'a self, except: &'a Path) -> Option<Vec<&'a str>> {
+        if !self.problems.is_empty() || self.entries.iter().any(|entry| entry.unread) {
+            return None;
+        }
+        Some(
+            self.entries
+                .iter()
+                .filter(|entry| entry.rel != except)
+                .map(|entry| entry.text.as_str())
+                .collect(),
+        )
+    }
+
     /// The text of the note at `rel` as the index read it. There is none for a note
     /// that has not been downloaded, which the index does not read.
     pub fn text(&self, rel: &Path) -> Option<&str> {
@@ -722,6 +737,16 @@ fn shown(text: &str, number: usize, line: Range<usize>, hits: &[Range<usize>]) -
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn the_texts_of_every_other_note() {
+        let index = Index::of_texts([("A.md", "# A\n"), ("Work/B.md", "# B\n")]);
+        assert_eq!(index.texts_but(Path::new("A.md")), Some(vec!["# B\n"]));
+        assert_eq!(
+            index.texts_but(Path::new("C.md")).map(|all| all.len()),
+            Some(2)
+        );
+    }
 
     /// Not a check: prints how long the index, the search and the ranking take over a
     /// real folder, for the numbers the plan records. Make the folder with

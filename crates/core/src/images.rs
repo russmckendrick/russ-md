@@ -211,6 +211,66 @@ pub fn save(root: &Path, date: Date, name: &str, bytes: &[u8]) -> Result<Added> 
     }
 }
 
+/// The images that go to the Trash with a note: those in `assets/` that `text`, the note
+/// at `rel`, shows and that none of `others` mentions. `others` are the texts of every
+/// other note, or `None` when they could not all be read, and then none go.
+///
+/// An image counts as mentioned when its file name is anywhere in another note, written
+/// plainly or as an address writes it. That keeps an image another note shows in a way
+/// the app does not read, such as HTML or a wiki link, at the cost of now and then
+/// keeping one that only shares a name with something written elsewhere. An image
+/// outside `assets/` was put there by someone, not by the app, and is never taken.
+pub fn going_with(text: &str, rel: &Path, others: Option<&[&str]>) -> Vec<PathBuf> {
+    let Some(others) = others else {
+        return Vec::new();
+    };
+    crate::links::images_shown(text, rel)
+        .into_iter()
+        .filter(|image| image.starts_with(ASSETS_FOLDER) && image.components().count() > 1)
+        .filter(|image| {
+            let Some(name) = image.file_name().map(|name| name.to_string_lossy()) else {
+                return false;
+            };
+            let written = address(Path::new(""), Path::new(name.as_ref()));
+            !others
+                .iter()
+                .any(|other| other.contains(name.as_ref()) || other.contains(&written))
+        })
+        .collect()
+}
+
+/// Moves each of `images`, paths inside the notes folder, to the Trash. One that is no
+/// longer there is passed over. Returns what could not be moved; the rest went.
+pub fn trash(root: &Path, images: &[PathBuf]) -> Vec<Error> {
+    trash_with(root, images, &crate::trash::move_to_trash)
+}
+
+/// [`trash`], with the move to the Trash given, for tests, which should not fill the
+/// user's Trash.
+pub fn trash_with(
+    root: &Path,
+    images: &[PathBuf],
+    move_to_trash: &dyn Fn(&Path) -> Result<()>,
+) -> Vec<Error> {
+    let mut problems = Vec::new();
+    for image in images {
+        let path = match vault::resolve(root, image) {
+            Ok(path) => path,
+            Err(error) => {
+                problems.push(error);
+                continue;
+            }
+        };
+        if !path.is_file() {
+            continue;
+        }
+        if let Err(error) = move_to_trash(&path) {
+            problems.push(error);
+        }
+    }
+    problems
+}
+
 /// Adds the image file at `source`, which may be anywhere on the disk, to the notes
 /// folder. A file that is already inside the notes folder is used where it is, and
 /// nothing is copied; one from elsewhere is copied into the folder for `date`. Anything
@@ -475,6 +535,52 @@ pub(crate) mod tests {
         let error = save(folder.path(), day(), "page.png", b"<html></html>").unwrap_err();
         assert!(error.to_string().contains("not an image"), "{error}");
         assert!(!folder.path().join("assets/2026/12/page.png").exists());
+    }
+
+    #[test]
+    fn only_images_in_assets_that_no_other_note_mentions_go_with_a_note() {
+        let note = Path::new("Work/Plan.md");
+        let text = "![](../assets/2026/12/a.png) ![b](../assets/2026/12/b%20c.png)\n\
+                    ![again](../assets/2026/12/b%20c.png) ![web](https://example.com/w.png)\n\
+                    ![mine](pictures/p.png) [a link](../assets/2026/12/d.png) ![](../assets)\n\
+                    ![shared](../assets/2026/12/e.png) ![in html](../assets/old.png)\n";
+        let others = [
+            "# Other\n\n![](assets/2026/12/a.png)\n",
+            "<img src=\"../assets/old.png\">",
+            "Mentions e.png in passing.",
+        ];
+        assert_eq!(
+            going_with(text, note, Some(&others)),
+            [PathBuf::from("assets/2026/12/b c.png")]
+        );
+        // When not every other note could be read, nothing goes.
+        assert!(going_with(text, note, None).is_empty());
+        // A name written as an address writes it counts as mentioned.
+        assert!(going_with(text, note, Some(&["see assets/2026/12/b%20c.png"])).len() == 3);
+    }
+
+    #[test]
+    fn images_are_moved_one_by_one_and_a_gone_one_is_passed_over() {
+        let folder = tempfile::tempdir().unwrap();
+        save(folder.path(), day(), "a.png", PNG).unwrap();
+        let moved = std::cell::RefCell::new(Vec::new());
+        let problems = trash_with(
+            folder.path(),
+            &[
+                PathBuf::from("assets/2026/12/a.png"),
+                PathBuf::from("assets/2026/12/gone.png"),
+                PathBuf::from("../outside.png"),
+            ],
+            &|path| {
+                moved
+                    .borrow_mut()
+                    .push(path.file_name().unwrap().to_owned());
+                Ok(())
+            },
+        );
+        assert_eq!(moved.into_inner(), ["a.png"]);
+        // Only the path that leaves the notes folder is a problem.
+        assert_eq!(problems.len(), 1);
     }
 
     #[test]

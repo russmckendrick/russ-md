@@ -112,7 +112,9 @@ Which notes are pinned is kept in the app's own folder on this Mac, not in the n
 
 **File → Move to Trash** moves the open note to the macOS Trash. So does `⌘⌫`, but only when the caret is not in the text of the note. Inside the text, `⌘⌫` deletes to the start of the line. A note's right-click menu has **Move to Trash** too, and so does a folder's, which takes everything in it.
 
-Nothing is deleted for good. Take it back out of the Trash in the Finder.
+Images go with the note. An image in `assets/` that the note shows goes to the Trash with it, unless another note mentions it, in which case it stays. If some note has not been downloaded yet, every image stays, because the app cannot tell whether that note shows it.
+
+Nothing is deleted for good. Take it back out of the Trash in the Finder, with its images if you want them back too.
 
 ## Spelling
 
