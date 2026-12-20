@@ -12,8 +12,9 @@ use gpui_kit::{
 use crate::actions::{
     AddImageFromUrl, CloseWindow, ExportHtml, ExportPdf, FindInNote, FindNext, FindPrevious,
     FollowLink, NewFolder, NewNote, NextDay, OpenPalette, OpenSettings, PreviousDay, Quit,
-    SearchNotes, ShowMainWindow, ShowToday, ToggleCalendar, ToggleCapture, ToggleEditRead,
-    ToggleFocusMode, ToggleNoteList, ToggleSidebar, TrashOpenNote,
+    SearchNotes, ShowMainWindow, ShowToday, ToggleBold, ToggleCalendar, ToggleCapture,
+    ToggleEditRead, ToggleFocusMode, ToggleItalic, ToggleNoteList, ToggleSidebar,
+    ToggleTaskAtCaret, TrashOpenNote,
 };
 use crate::layout;
 use crate::session::Session;
@@ -93,6 +94,16 @@ fn menus(shown: Shown) -> Vec<Menu> {
                 MenuItem::action("Find Previous", FindPrevious),
                 MenuItem::separator(),
                 MenuItem::action("Search All Notes", SearchNotes),
+            ],
+            disabled: false,
+        },
+        Menu {
+            name: "Format".into(),
+            items: vec![
+                MenuItem::action("Bold", ToggleBold),
+                MenuItem::action("Italic", ToggleItalic),
+                MenuItem::separator(),
+                MenuItem::action("Toggle Task", ToggleTaskAtCaret),
             ],
             disabled: false,
         },

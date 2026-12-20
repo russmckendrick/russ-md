@@ -19,6 +19,7 @@ mod daily;
 mod editing;
 mod exporting;
 mod finding;
+mod formatting;
 mod images;
 mod linking;
 mod organise;
@@ -1367,6 +1368,9 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::previous_month))
             .on_action(cx.listener(Self::next_month))
             .on_action(cx.listener(Self::show_this_month))
+            .on_action(cx.listener(Self::toggle_task_at_caret))
+            .on_action(cx.listener(Self::toggle_bold))
+            .on_action(cx.listener(Self::toggle_italic))
             .on_action(cx.listener(Self::toggle_sidebar))
             .on_action(cx.listener(Self::toggle_note_list))
             .on_action(cx.listener(Self::toggle_focus_mode))

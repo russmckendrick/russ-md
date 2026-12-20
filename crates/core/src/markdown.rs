@@ -44,6 +44,9 @@ pub struct Scan {
     pub spans: Vec<Span>,
     /// The lines, counted from 0, of each fenced code block, fence lines included.
     pub code_blocks: Vec<Range<usize>>,
+    /// How many lines at the top of the note are YAML front matter, its two rules
+    /// included. 0 when the note has none.
+    pub front_matter: usize,
     /// One flag for every byte of the text: whether it is prose.
     prose: Vec<bool>,
 }
@@ -62,6 +65,17 @@ impl Scan {
     /// Whether the byte at `offset` is prose.
     pub fn is_prose(&self, offset: usize) -> bool {
         self.prose.get(offset).copied().unwrap_or(false)
+    }
+
+    /// The lines, counted from 0, that are not markdown to be formatted: the front
+    /// matter and every fenced code block.
+    pub fn literal_lines(&self) -> Vec<Range<usize>> {
+        let mut lines = Vec::with_capacity(self.code_blocks.len() + 1);
+        if self.front_matter > 0 {
+            lines.push(0..self.front_matter);
+        }
+        lines.extend(self.code_blocks.iter().cloned());
+        lines
     }
 
     /// `line`, which starts at byte `start` of the text, with everything that is not
@@ -162,6 +176,7 @@ pub fn scan(text: &str) -> Scan {
     Scan {
         spans,
         code_blocks,
+        front_matter: first_body_line,
         prose: flags.iter().map(|flag| flag & SKIP == 0).collect(),
     }
 }
@@ -677,8 +692,14 @@ mod tests {
             prose(text),
             without(text, &["---", "title: Nrothwind **x**", "---", "# "])
         );
+        assert_eq!(scan(text).front_matter, 3);
+        assert_eq!(
+            scan("---\na: b\n---\n```\ncode\n```\n").literal_lines(),
+            [0..3, 3..6]
+        );
         // An opening rule with no close is a rule, not front matter.
         assert_eq!(styled("---\ntitle: x\n"), ["m:---"]);
+        assert_eq!(scan("---\ntitle: x\n").front_matter, 0);
     }
 
     #[test]

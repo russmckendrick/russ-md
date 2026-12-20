@@ -38,6 +38,7 @@ pub mod draft;
 pub mod error;
 pub mod export;
 pub mod fetch;
+pub mod formatting;
 pub mod fs;
 pub mod images;
 pub mod index;

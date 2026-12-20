@@ -262,7 +262,8 @@ Sync clients and other editors will modify the folder while the app is open.
 
 - CommonMark with the GitHub extensions: tables, task lists, strikethrough, autolinks, footnotes.
 - **Read view** renders headings, lists, block quotes, tables, links, images and fenced code blocks with syntax highlighting. Links open in the browser.
-- **Task checkboxes** are clickable in the read view. A click rewrites `[ ]` to `[x]` in the source. In the editor, `⌘L` toggles the task on the current line; that key is not built yet; milestone 8 has it.
+- **Task checkboxes** are clickable in the read view. A click rewrites `[ ]` to `[x]` in the source. In the editor, `⌘L` toggles the task on the line the caret is on: a line that is not a task becomes an open one (a list item gains a box, any other line gains `- [ ]` after its indentation), an open task is ticked and a ticked one is opened again. With several lines selected, lines that are not tasks are made tasks first; when all are tasks they are all ticked, and when all are ticked they are all opened.
+- **Bold and italic.** `⌘B` and `⌘I` put `**` or `*` round the selection, inside any list marker, box, quote mark or heading mark and on each line of a selection of several, and take the marks away again if they are there. With only a caret they write an empty pair with the caret in the middle; pressed again there the pair goes, and pressed at the end of emphasised words the caret steps over the closing mark, so the key turns the emphasis on and off as it is typed. Each press of `⌘L`, `⌘B` or `⌘I` is one step for undo. None of the three does anything in the read view, in a fenced code block or in front matter. They are in the Format menu and the palette.
 - **Wiki links.** `[[Note title]]` and `[[Note title|shown text]]`. Typing `[[` offers matching notes. The target is found by filename anywhere in the folder, which matches how Obsidian resolves them. Following a link to a note that does not exist creates it. As built in milestone 5:
   - **What is a link.** The note is parsed, so a `[[...]]` in a code block, inline code, an HTML block or the front matter is not one. `[[Title#Heading]]` goes to that heading of the note, and `[[#Heading]]` to a heading of the note the link is in. One limit: `[[Title|shown text]]` inside a table cell is not a link, because the bar ends the cell first.
   - **Which note.** The target is a file name without its extension, matched whatever its case and however its spaces are written. Folders written before it narrow the match: `[[Projects/Kickoff]]` is a note called Kickoff in a folder called Projects, at any depth. When more than one note has the name, the one chosen is, in order: for a target with folders, the note at exactly that path from the top of the notes folder; a note in the linking note's own folder; the note nearest the top of the notes folder; the first by path. A target holding characters a file name cannot (`[[Budget: 2027]]`) finds the note whose file name was made from that title.
@@ -321,8 +322,8 @@ As built in milestone 5:
 | `⌘F` | Find in note |
 | `⌘G` / `⇧⌘G` | Next / previous match |
 | `⌥↩` | Follow the wiki link at the caret. A `⌘` click follows the one clicked |
-| `⌘L` | Toggle task on current line (milestone 8) |
-| `⌘B` / `⌘I` | Bold / italic (milestone 8) |
+| `⌘L` | Toggle task on current line |
+| `⌘B` / `⌘I` | Bold / italic |
 | `⌘⌥←` / `⌘⌥→` | Previous / next day |
 | `⌘\` | Show or hide sidebar |
 | `⌘⇧\` | Focus mode: the sheet alone, and back |

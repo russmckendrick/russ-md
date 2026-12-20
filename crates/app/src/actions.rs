@@ -49,6 +49,13 @@ actions!(
         /// Hide the sidebar and the note list, leaving the sheet alone, or bring back
         /// the ones that were on show.
         ToggleFocusMode,
+        /// Make the line the caret is on a task, tick it, or open it again: `⌘L` in the
+        /// editor. The read view's own click on a box is `ToggleTask`.
+        ToggleTaskAtCaret,
+        /// Make the selection bold, or take the bold away.
+        ToggleBold,
+        /// Make the selection italic, or take the italic away.
+        ToggleItalic,
         /// Show the month before the one the sidebar calendar shows.
         PreviousMonth,
         /// Show the month after the one the sidebar calendar shows.
@@ -606,6 +613,9 @@ pub fn register(cx: &mut App) {
         // answers them the same way (see `Workspace::render`).
         KeyBinding::new("cmd-k", OpenPalette, Some(workspace::KEY_CONTEXT)),
         // Milestone 8: the columns.
+        KeyBinding::new("cmd-l", ToggleTaskAtCaret, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new("cmd-b", ToggleBold, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new("cmd-i", ToggleItalic, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-\\", ToggleSidebar, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new(
             "cmd-shift-\\",
@@ -653,6 +663,9 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Search All Notes", Box::new(SearchNotes)),
         ("Find in Note", Box::new(FindInNote)),
         ("Switch Between Edit and Read", Box::new(ToggleEditRead)),
+        ("Bold", Box::new(ToggleBold)),
+        ("Italic", Box::new(ToggleItalic)),
+        ("Toggle Task", Box::new(ToggleTaskAtCaret)),
         ("Add Image from Address…", Box::new(AddImageFromUrl)),
         ("Export as Web Page…", Box::new(ExportHtml)),
         ("Export as PDF…", Box::new(ExportPdf)),

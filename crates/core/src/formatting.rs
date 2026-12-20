@@ -1,0 +1,700 @@
+//! What the editor's formatting keys do to the source: `⌘L` for a task, `⌘B` for bold and
+//! `⌘I` for italic (the plan, sections 3.7 and 3.9).
+//!
+//! Each function is given the note's text and the selection and returns one change: the
+//! stretch to replace, what replaces it, and where the selection is afterwards. One
+//! change is one step for undo. Nothing here touches the disk or the editor.
+//!
+//! Lines inside a fenced code block are left alone: a `- [ ]` or a `**` there is code.
+
+use std::ops::Range;
+
+/// One replacement in a note, and the selection to leave behind.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Change {
+    /// The bytes of the note to replace. Empty when only the caret moves.
+    pub range: Range<usize>,
+    /// What goes there.
+    pub with: String,
+    /// The selection afterwards, as bytes of the changed note.
+    pub select: Range<usize>,
+}
+
+/// The two kinds of emphasis the keys make.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Emphasis {
+    /// `**bold**`
+    Bold,
+    /// `*italic*`
+    Italic,
+}
+
+impl Emphasis {
+    fn mark(self) -> &'static str {
+        match self {
+            Emphasis::Bold => "**",
+            Emphasis::Italic => "*",
+        }
+    }
+
+    /// Whether a run of `stars` asterisks holds this emphasis: two or three for bold,
+    /// one or three for italic.
+    fn in_run(self, stars: usize) -> bool {
+        match self {
+            Emphasis::Bold => stars >= 2,
+            Emphasis::Italic => stars % 2 == 1,
+        }
+    }
+}
+
+/// One line of the note: where it is, and its number counted from 0.
+struct Line<'a> {
+    start: usize,
+    text: &'a str,
+    number: usize,
+}
+
+/// The lines the selection touches. A selection that ends at the very start of a line
+/// does not touch that line, as when whole lines are selected by dragging down.
+fn lines_of<'a>(text: &'a str, selection: &Range<usize>) -> Vec<Line<'a>> {
+    let start = selection.start.min(text.len());
+    let mut end = selection.end.clamp(start, text.len());
+    if end > start && text[..end].ends_with('\n') {
+        end -= 1;
+    }
+    let first = text[..start].rfind('\n').map_or(0, |at| at + 1);
+    let last = text[end..].find('\n').map_or(text.len(), |at| end + at);
+    let number = text[..first].matches('\n').count();
+    let mut at = first;
+    let mut lines = Vec::new();
+    for (index, line) in text[first..last].split('\n').enumerate() {
+        lines.push(Line {
+            start: at,
+            text: line,
+            number: number + index,
+        });
+        at += line.len() + 1;
+    }
+    lines
+}
+
+/// The selection brought inside the text. `None` if it does not fall between characters,
+/// which an editor never gives.
+fn sound(text: &str, selection: Range<usize>) -> Option<Range<usize>> {
+    let start = selection.start.min(text.len());
+    let end = selection.end.clamp(start, text.len());
+    (text.is_char_boundary(start) && text.is_char_boundary(end)).then_some(start..end)
+}
+
+fn in_code(line: &Line, code_blocks: &[Range<usize>]) -> bool {
+    code_blocks.iter().any(|block| block.contains(&line.number))
+}
+
+/// What a line starts with before its own text.
+#[derive(Debug, PartialEq, Eq)]
+struct Prefix {
+    /// The end of the indentation and any block-quote marks.
+    lead: usize,
+    /// The end of the list marker and the space after it. `lead` if there is none.
+    marker: usize,
+    /// The task's box, if the line is a task: where its `[` is, and whether it is ticked.
+    task: Option<(usize, bool)>,
+    /// Where the line's own text starts: after the box, or a heading's `#`s.
+    text: usize,
+}
+
+fn prefix(line: &str) -> Prefix {
+    let bytes = line.as_bytes();
+    let blanks = |mut at: usize| {
+        while matches!(bytes.get(at), Some(b' ' | b'\t')) {
+            at += 1;
+        }
+        at
+    };
+    // Indentation and block quotes, in any mixture.
+    let mut lead = blanks(0);
+    while bytes.get(lead) == Some(&b'>') {
+        lead = blanks(lead + 1);
+    }
+    // A bullet or a number, with at least one space after it.
+    let after_marker = match bytes.get(lead) {
+        Some(b'-' | b'*' | b'+') => Some(lead + 1),
+        Some(b'0'..=b'9') => {
+            let digits = bytes[lead..]
+                .iter()
+                .take_while(|byte| byte.is_ascii_digit())
+                .count();
+            (digits <= 9 && matches!(bytes.get(lead + digits), Some(b'.' | b')')))
+                .then_some(lead + digits + 1)
+        }
+        _ => None,
+    };
+    let marker = match after_marker {
+        Some(at) if matches!(bytes.get(at), Some(b' ' | b'\t')) => blanks(at),
+        // A bullet with nothing after it is still a list item.
+        Some(at) if at == trimmed_len(line) => at,
+        _ => lead,
+    };
+    let mut task = None;
+    let mut text = marker;
+    if marker > lead && bytes.get(marker) == Some(&b'[') && bytes.get(marker + 2) == Some(&b']') {
+        let ticked = match bytes.get(marker + 1) {
+            Some(b' ') => Some(false),
+            Some(b'x' | b'X') => Some(true),
+            _ => None,
+        };
+        let closed = matches!(bytes.get(marker + 3), None | Some(b' ' | b'\t' | b'\r'));
+        if let (Some(ticked), true) = (ticked, closed) {
+            task = Some((marker, ticked));
+            text = blanks(marker + 3);
+        }
+    }
+    if marker == lead {
+        // A heading's marks are not part of what it says.
+        let hashes = bytes[lead..]
+            .iter()
+            .take_while(|byte| **byte == b'#')
+            .count();
+        if (1..=6).contains(&hashes) && matches!(bytes.get(lead + hashes), Some(b' ' | b'\t')) {
+            text = blanks(lead + hashes);
+        }
+    }
+    Prefix {
+        lead,
+        marker,
+        task,
+        text,
+    }
+}
+
+/// The length of a line without the carriage return a Windows line ending leaves on it
+/// and without trailing blanks.
+fn trimmed_len(line: &str) -> usize {
+    line.trim_end_matches([' ', '\t', '\r']).len()
+}
+
+/// An edit inside a larger change: these bytes go, and this text comes.
+struct Edit {
+    range: Range<usize>,
+    with: &'static str,
+}
+
+/// Where `at` is once `edits`, which are in order, have been made. Text put in exactly at
+/// `at` comes before it if `after` is set and stays after it otherwise.
+fn moved(at: usize, edits: &[Edit], after: bool) -> usize {
+    let mut to = at as isize;
+    for edit in edits {
+        let counts = if edit.range.is_empty() && edit.range.start == at {
+            after
+        } else {
+            edit.range.end <= at
+        };
+        if counts {
+            to += edit.with.len() as isize - edit.range.len() as isize;
+        }
+    }
+    to.max(0) as usize
+}
+
+/// Makes `edits`, which are in order and do not overlap, into one change of the stretch
+/// from the first to the last.
+fn change(text: &str, edits: &[Edit], select: Range<usize>) -> Option<Change> {
+    let (first, last) = (edits.first()?, edits.last()?);
+    let range = first.range.start..last.range.end;
+    let mut with = String::new();
+    let mut at = range.start;
+    for edit in edits {
+        with.push_str(text.get(at..edit.range.start)?);
+        with.push_str(edit.with);
+        at = edit.range.end;
+    }
+    Some(Change {
+        range,
+        with,
+        select,
+    })
+}
+
+/// `⌘L`: toggles the task on the line the caret is on, or on every line the selection
+/// touches.
+///
+/// A line that is not a task becomes an open one: a list item gains a box, and any other
+/// line gains `- [ ]` after its indentation. An open task is ticked and a ticked one is
+/// opened again. With several lines, lines that are not tasks are made into tasks first;
+/// when all are tasks they are all ticked, unless all are ticked already, and then they
+/// are all opened. Blank lines among several are passed over. `code_blocks` holds the
+/// lines, counted from 0, of each fenced code block, as `markdown::scan` gives them.
+///
+/// `None` if there is nothing to change: every line touched is in a code block.
+pub fn toggle_task(
+    text: &str,
+    selection: Range<usize>,
+    code_blocks: &[Range<usize>],
+) -> Option<Change> {
+    let selection = sound(text, selection)?;
+    let lines = lines_of(text, &selection);
+    let one = lines.len() == 1;
+    let lines: Vec<(Line, Prefix)> = lines
+        .into_iter()
+        .filter(|line| !in_code(line, code_blocks))
+        // The line the caret is on becomes a task even if it is empty.
+        .filter(|line| one || trimmed_len(line.text) > 0)
+        .map(|line| {
+            let prefix = prefix(line.text);
+            (line, prefix)
+        })
+        .collect();
+    let all_tasks = lines.iter().all(|(_, prefix)| prefix.task.is_some());
+    let all_ticked = lines
+        .iter()
+        .all(|(_, prefix)| matches!(prefix.task, Some((_, true))));
+
+    let mut edits = Vec::new();
+    for (line, prefix) in &lines {
+        match prefix.task {
+            None if prefix.marker > prefix.lead => {
+                let at = line.start + prefix.marker;
+                // A bullet with nothing after it has no space yet for the box to follow.
+                let with = if line.text[..prefix.marker].ends_with([' ', '\t']) {
+                    "[ ] "
+                } else {
+                    " [ ] "
+                };
+                edits.push(Edit {
+                    range: at..at,
+                    with,
+                });
+            }
+            None => {
+                let at = line.start + prefix.lead;
+                edits.push(Edit {
+                    range: at..at,
+                    with: "- [ ] ",
+                });
+            }
+            Some((at, ticked)) if all_tasks => {
+                let with = if all_ticked { " " } else { "x" };
+                if ticked == all_ticked {
+                    let at = line.start + at + 1;
+                    edits.push(Edit {
+                        range: at..at + 1,
+                        with,
+                    });
+                }
+            }
+            Some(_) => {}
+        }
+    }
+    // A caret keeps its place in the words. A selection goes on covering the lines it
+    // covered, with what was put in at its start inside it.
+    let start = moved(selection.start, &edits, selection.is_empty());
+    let select = start..moved(selection.end, &edits, true);
+    change(text, &edits, select)
+}
+
+/// How many asterisks end `text`.
+fn stars_before(text: &str) -> usize {
+    text.bytes().rev().take_while(|byte| *byte == b'*').count()
+}
+
+/// How many asterisks start `text`.
+fn stars_after(text: &str) -> usize {
+    text.bytes().take_while(|byte| *byte == b'*').count()
+}
+
+/// Whether the end of `line_before`, the part of a line before the caret, is inside this
+/// emphasis: an odd number of marks for it have been written on the line so far.
+fn is_open(line_before: &str, kind: Emphasis) -> bool {
+    let mut marks = 0;
+    let mut run = 0;
+    for byte in line_before.bytes().chain(std::iter::once(b' ')) {
+        if byte == b'*' {
+            run += 1;
+        } else {
+            if run > 0 && kind.in_run(run) {
+                marks += 1;
+            }
+            run = 0;
+        }
+    }
+    marks % 2 == 1
+}
+
+/// `⌘B` and `⌘I`: makes the selection bold or italic, or takes that away if it is so
+/// already.
+///
+/// With a selection, the marks go round what is selected on each line, inside any list
+/// marker, box, quote mark or heading mark and inside any spaces at either end, since a
+/// mark beside a space is not emphasis. If every such stretch has the marks already,
+/// just outside the selection or just inside it, they are taken away. The words stay
+/// selected.
+///
+/// With only a caret, an empty pair is written with the caret in the middle. Pressed
+/// again there it takes the pair away, and pressed at the end of emphasised words it
+/// steps over the closing mark, so the key turns the emphasis on and off as it is typed.
+///
+/// `None` if there is nothing to change: the selection is blank, or is in a code block.
+pub fn toggle_emphasis(
+    text: &str,
+    selection: Range<usize>,
+    kind: Emphasis,
+    code_blocks: &[Range<usize>],
+) -> Option<Change> {
+    let selection = sound(text, selection)?;
+    let mark = kind.mark();
+    let size = mark.len();
+    let lines = lines_of(text, &selection);
+    if selection.is_empty() {
+        let line = lines.first()?;
+        if in_code(line, code_blocks) {
+            return None;
+        }
+        let at = selection.start;
+        let (before, after) = (stars_before(&text[..at]), stars_after(&text[at..]));
+        // Between the two halves of an empty pair: take the pair away.
+        if kind.in_run(before) && kind.in_run(after) && before == after {
+            return Some(Change {
+                range: at - size..at + size,
+                with: String::new(),
+                select: at - size..at - size,
+            });
+        }
+        // At the end of emphasised words: step over the mark that closes them.
+        if before == 0 && kind.in_run(after) && is_open(&text[line.start..at], kind) {
+            return Some(Change {
+                range: at..at,
+                with: String::new(),
+                select: at + after..at + after,
+            });
+        }
+        return Some(Change {
+            range: at..at,
+            with: format!("{mark}{mark}"),
+            select: at + size..at + size,
+        });
+    }
+
+    // What is selected on each line, without the line's prefix and without blanks at
+    // either end.
+    let mut stretches: Vec<Range<usize>> = Vec::new();
+    for line in &lines {
+        if in_code(line, code_blocks) {
+            continue;
+        }
+        let own = line.start + prefix(line.text).text;
+        let start = selection.start.max(own);
+        let end = selection.end.min(line.start + line.text.len());
+        if start >= end {
+            continue;
+        }
+        let part = &text[start..end];
+        let inner = part.trim_matches([' ', '\t', '\r']);
+        if inner.is_empty() {
+            continue;
+        }
+        let start = start + (part.len() - part.trim_start_matches([' ', '\t', '\r']).len());
+        stretches.push(start..start + inner.len());
+    }
+    if stretches.is_empty() {
+        return None;
+    }
+
+    /// Where a stretch's marks are, if it has them.
+    #[derive(Clone, Copy, PartialEq)]
+    enum Marked {
+        /// Just outside what is selected.
+        Outside,
+        /// Just inside it: the marks were selected with the words.
+        Inside,
+        No,
+    }
+    let marked = |stretch: &Range<usize>| {
+        let (before, after) = (
+            stars_before(&text[..stretch.start]),
+            stars_after(&text[stretch.end..]),
+        );
+        if kind.in_run(before) && kind.in_run(after) {
+            return Marked::Outside;
+        }
+        let part = &text[stretch.clone()];
+        let (starts, ends) = (stars_after(part), stars_before(part));
+        if kind.in_run(starts) && kind.in_run(ends) && part.len() > starts + ends {
+            return Marked::Inside;
+        }
+        Marked::No
+    };
+    let states: Vec<Marked> = stretches.iter().map(marked).collect();
+    let remove = states.iter().all(|state| *state != Marked::No);
+
+    let mut edits = Vec::new();
+    // The words that are left selected: from the first stretch's to the last's.
+    let mut words = Vec::new();
+    for (stretch, state) in stretches.iter().zip(&states) {
+        let (start, end) = (stretch.start, stretch.end);
+        match (remove, state) {
+            (true, Marked::Outside) => {
+                edits.push(Edit {
+                    range: start - size..start,
+                    with: "",
+                });
+                edits.push(Edit {
+                    range: end..end + size,
+                    with: "",
+                });
+                words.push(start..end);
+            }
+            (true, _) => {
+                edits.push(Edit {
+                    range: start..start + size,
+                    with: "",
+                });
+                edits.push(Edit {
+                    range: end - size..end,
+                    with: "",
+                });
+                words.push(start + size..end - size);
+            }
+            (false, Marked::No) => {
+                edits.push(Edit {
+                    range: start..start,
+                    with: mark,
+                });
+                edits.push(Edit {
+                    range: end..end,
+                    with: mark,
+                });
+                words.push(start..end);
+            }
+            // Emphasised already, among stretches that are not: left as it is.
+            (false, Marked::Inside) => {
+                let run = stars_after(&text[start..end]);
+                words.push(start + run..end - run);
+            }
+            (false, Marked::Outside) => words.push(start..end),
+        }
+    }
+    let (first, last) = (words.first()?, words.last()?);
+    let select = moved(first.start, &edits, true)..moved(last.end, &edits, false);
+    change(text, &edits, select)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Applies a change, and marks the selection it leaves with `‹` and `›`, or the
+    /// caret with `|`.
+    fn applied(text: &str, change: Option<Change>) -> String {
+        let Some(change) = change else {
+            return "nothing".to_owned();
+        };
+        let mut out = String::new();
+        out.push_str(&text[..change.range.start]);
+        out.push_str(&change.with);
+        out.push_str(&text[change.range.end..]);
+        if change.select.is_empty() {
+            out.insert(change.select.start, '|');
+        } else {
+            out.insert(change.select.end, '›');
+            out.insert(change.select.start, '‹');
+        }
+        out
+    }
+
+    /// Reads a text with the selection marked as above, and gives the text without the
+    /// marks and the selection.
+    fn marked(text: &str) -> (String, Range<usize>) {
+        if let Some(at) = text.find('|') {
+            return (text.replacen('|', "", 1), at..at);
+        }
+        let start = text.find('‹').unwrap_or(0);
+        let without = text.replacen('‹', "", 1);
+        let end = without.find('›').unwrap_or(without.len());
+        (without.replacen('›', "", 1), start..end)
+    }
+
+    fn task(text: &str) -> String {
+        let (text, selection) = marked(text);
+        applied(&text, toggle_task(&text, selection, &[]))
+    }
+
+    fn bold(text: &str) -> String {
+        let (text, selection) = marked(text);
+        applied(
+            &text,
+            toggle_emphasis(&text, selection, Emphasis::Bold, &[]),
+        )
+    }
+
+    fn italic(text: &str) -> String {
+        let (text, selection) = marked(text);
+        applied(
+            &text,
+            toggle_emphasis(&text, selection, Emphasis::Italic, &[]),
+        )
+    }
+
+    #[test]
+    fn a_task_is_ticked_and_opened_again() {
+        assert_eq!(task("- [ ] Buy mi|lk"), "- [x] Buy mi|lk");
+        assert_eq!(task("- [x] Buy mi|lk"), "- [ ] Buy mi|lk");
+        assert_eq!(task("- [X] Buy milk|"), "- [ ] Buy milk|");
+        // Only the line the caret is on.
+        assert_eq!(
+            task("- [ ] one\n- [ ] t|wo\n- [ ] three"),
+            "- [ ] one\n- [x] t|wo\n- [ ] three"
+        );
+        // Other bullets, numbers, indentation and quotes.
+        assert_eq!(task("* [ ] a|"), "* [x] a|");
+        assert_eq!(task("  1. [ ] a|"), "  1. [x] a|");
+        assert_eq!(task("> - [ ] a|"), "> - [x] a|");
+        assert_eq!(task("\t+ [x] a|"), "\t+ [ ] a|");
+    }
+
+    #[test]
+    fn a_line_that_is_not_a_task_becomes_one() {
+        assert_eq!(task("Buy mi|lk"), "- [ ] Buy mi|lk");
+        // The caret keeps its place in the words, wherever the box went in.
+        assert_eq!(task("|Buy milk"), "- [ ] |Buy milk");
+        assert_eq!(task("- Buy mi|lk"), "- [ ] Buy mi|lk");
+        assert_eq!(task("  - Buy milk|"), "  - [ ] Buy milk|");
+        assert_eq!(task("3) Buy| milk"), "3) [ ] Buy| milk");
+        assert_eq!(task("    indent|ed"), "    - [ ] indent|ed");
+        assert_eq!(task("> quot|ed"), "> - [ ] quot|ed");
+        // An empty line, and a bullet with nothing after it yet.
+        assert_eq!(task("one\n|\nthree"), "one\n- [ ] |\nthree");
+        assert_eq!(task("-|"), "- [ ] |");
+        assert_eq!(task("- |"), "- [ ] |");
+        // Things that only look like a list or a box.
+        assert_eq!(task("**bold** li|ne"), "- [ ] **bold** li|ne");
+        assert_eq!(task("--|-"), "- [ ] --|-");
+        assert_eq!(task("- [link](a)|"), "- [ ] [link](a)|");
+        assert_eq!(task("- [y] od|d"), "- [ ] [y] od|d");
+        assert_eq!(task("- [ ]tight|"), "- [ ] [ ]tight|");
+    }
+
+    #[test]
+    fn several_lines_are_changed_together() {
+        // Lines that are not tasks are made into tasks; the tasks there are left alone.
+        assert_eq!(
+            task("‹one\n- two\n- [x] three›"),
+            "‹- [ ] one\n- [ ] two\n- [x] three›"
+        );
+        // All tasks: all ticked.
+        assert_eq!(
+            task("- [ ] o‹ne\n- [x] two\n- [ ] th›ree"),
+            "- [x] o‹ne\n- [x] two\n- [x] th›ree"
+        );
+        // All ticked: all opened.
+        assert_eq!(task("‹- [x] one\n- [x] two›"), "‹- [ ] one\n- [ ] two›");
+        // Blank lines among them are passed over.
+        assert_eq!(task("‹one\n\ntwo›"), "‹- [ ] one\n\n- [ ] two›");
+        // A selection that stops at the start of a line does not touch that line.
+        assert_eq!(task("‹one\n›two"), "‹- [ ] one\n›two");
+    }
+
+    #[test]
+    fn code_is_left_alone() {
+        let text = "one\n```\n- [ ] code\n```\nfive";
+        let third = text.find("- [ ]").unwrap_or(0) + 8;
+        // Lines 1 to 3 are the block, fences included, as the scan gives them.
+        let code = crate::markdown::scan(text).code_blocks;
+        assert_eq!(code, vec![1..4]);
+        assert_eq!(toggle_task(text, third..third, &code), None);
+        // Around the block, the prose lines change and the block does not.
+        let all = toggle_task(text, 0..text.len(), &code);
+        assert_eq!(
+            applied(text, all),
+            "‹- [ ] one\n```\n- [ ] code\n```\n- [ ] five›"
+        );
+        assert_eq!(
+            toggle_emphasis(text, third..third, Emphasis::Bold, &code),
+            None
+        );
+        assert_eq!(
+            toggle_emphasis(text, third - 4..third, Emphasis::Bold, &code),
+            None
+        );
+    }
+
+    #[test]
+    fn windows_line_endings_are_kept() {
+        assert_eq!(task("one|\r\ntwo\r\n"), "- [ ] one|\r\ntwo\r\n");
+        assert_eq!(
+            task("‹- [ ] one\r\n- [ ] two\r\n›"),
+            "‹- [x] one\r\n- [x] two\r\n›"
+        );
+        assert_eq!(bold("‹one\r\ntwo\r\n›"), "**‹one**\r\n**two›**\r\n");
+    }
+
+    #[test]
+    fn a_selection_is_made_bold_or_italic_and_stays_selected() {
+        assert_eq!(bold("a ‹big› cat"), "a **‹big›** cat");
+        assert_eq!(italic("a ‹big› cat"), "a *‹big›* cat");
+        // Spaces at the ends of the selection are left outside the marks.
+        assert_eq!(bold("a‹ big ›cat"), "a **‹big›** cat");
+        // Other alphabets and accents: the offsets are bytes, the marks go between letters.
+        assert_eq!(bold("‹café› ☕"), "**‹café›** ☕");
+        assert_eq!(italic("日本‹語›"), "日本*‹語›*");
+        assert_eq!(bold("a ‹  › cat"), "nothing");
+    }
+
+    #[test]
+    fn emphasis_that_is_there_is_taken_away() {
+        // The marks just outside the selection.
+        assert_eq!(bold("a **‹big›** cat"), "a ‹big› cat");
+        assert_eq!(italic("a *‹big›* cat"), "a ‹big› cat");
+        // The marks selected with the words.
+        assert_eq!(bold("a ‹**big**› cat"), "a ‹big› cat");
+        assert_eq!(italic("a ‹*big*› cat"), "a ‹big› cat");
+        // Bold and italic together are told apart by counting the asterisks.
+        assert_eq!(italic("a **‹big›** cat"), "a ***‹big›*** cat");
+        assert_eq!(bold("a *‹big›* cat"), "a ***‹big›*** cat");
+        assert_eq!(italic("a ***‹big›*** cat"), "a **‹big›** cat");
+        assert_eq!(bold("a ***‹big›*** cat"), "a *‹big›* cat");
+        // A selection that is only asterisks is words to emphasise, not marks to take.
+        assert_eq!(bold("‹****›"), "**‹****›**");
+    }
+
+    #[test]
+    fn a_caret_writes_a_pair_and_the_key_again_steps_out_or_takes_it_back() {
+        assert_eq!(bold("a | cat"), "a **|** cat");
+        assert_eq!(italic("a | cat"), "a *|* cat");
+        // Pressed again with nothing typed: the pair goes.
+        assert_eq!(bold("a **|** cat"), "a | cat");
+        assert_eq!(italic("a *|* cat"), "a | cat");
+        // Pressed after typing: the caret steps over the closing mark.
+        assert_eq!(bold("a **big|** cat"), "a **big**| cat");
+        assert_eq!(italic("a *big|* cat"), "a *big*| cat");
+        // Italic inside an empty bold pair, and the other way about.
+        assert_eq!(italic("a **|** cat"), "a ***|*** cat");
+        assert_eq!(bold("a *|* cat"), "a ***|*** cat");
+        // Before emphasis that has not been opened, it is a new pair.
+        assert_eq!(bold("a |**big** cat"), "a **|****big** cat");
+        assert_eq!(bold("|"), "**|**");
+        assert_eq!(italic("end|"), "end*|*");
+    }
+
+    #[test]
+    fn each_line_of_a_selection_is_emphasised_inside_its_prefix() {
+        assert_eq!(
+            bold("‹- one\n- [ ] two\n\n## Three\n> four›"),
+            "- **‹one**\n- [ ] **two**\n\n## **Three**\n> **four›**"
+        );
+        // All of them emphasised already: all are cleared.
+        assert_eq!(bold("‹- **one**\n- **two**›"), "- ‹one\n- two›");
+        // Some emphasised and some not: the rest are emphasised.
+        assert_eq!(bold("‹**one**\ntwo›"), "**‹one**\n**two›**");
+        // A selection that starts part of the way through a line.
+        assert_eq!(italic("one t‹wo\nthr›ee"), "one t*‹wo*\n*thr›*ee");
+    }
+
+    #[test]
+    fn positions_past_the_end_are_brought_in() {
+        assert_eq!(
+            toggle_task("one", 50..60, &[]).map(|c| c.with),
+            Some("- [ ] ".into())
+        );
+        assert!(toggle_emphasis("one", 50..50, Emphasis::Bold, &[]).is_some());
+    }
+}

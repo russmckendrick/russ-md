@@ -560,7 +560,7 @@ Milestone 6 added what is said about images and exports.
 
 ### 7.12 Sidebar calendar
 
-Asked for by the user on 19 December 2026 (decision 28 of the plan) and drawn in the mockup. It is built in milestone 8 of the plan. The user settled its toggle on 19 December, "Have the calendar under Today as a row marked calendar - and click in that expands it and then again mimises it", and moved it to the foot of the sidebar on 20 December: "move the calendar to the bottom on the side rather then where we have it - also add a settings button at the very bottom below the calendar". The measurements are the mockup's, proposed by the coordinating session, shown to the user and not changed. The plan's section 3.2 says how it behaves.
+Asked for by the user on 19 December 2026 (decision 28 of the plan) and drawn in the mockup. It was built in milestone 8 of the plan. The user settled its toggle on 19 December, "Have the calendar under Today as a row marked calendar - and click in that expands it and then again mimises it", and moved it to the foot of the sidebar on 20 December: "move the calendar to the bottom on the side rather then where we have it - also add a settings button at the very bottom below the calendar". The measurements are the mockup's, proposed by the coordinating session, shown to the user and not changed. The plan's section 3.2 says how it behaves.
 
 | Part | Value |
 |------|-------|
