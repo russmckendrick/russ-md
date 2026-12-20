@@ -1,0 +1,196 @@
+# Finding and linking
+
+There are three ways to find things: jump to a note by its title, search the text of every note, and find a word in the note you have open. Tags gather notes by subject, and wiki links connect notes to one another.
+
+## Jump to a note or run a command
+
+Press `⌘K`, or choose **Go → Go to Note or Command…**. A panel opens over the window with a field that says **Jump to a note or run a command**.
+
+With nothing typed, it lists the six notes you edited most recently, then the commands. Type to narrow both. The letters you type must appear in the name in order, but not together, so `prki` finds **Project kickoff**. A match counts for more at the start of a name, at the start of a word and in an unbroken run.
+
+| Press | What happens |
+|-------|--------------|
+| `↑` `↓` | Move through what is listed |
+| `↩` | Open the note, or run the command |
+| `esc` | Clear what you typed, and then close the panel |
+
+Clicking outside the panel also closes it. Up to eight notes are shown.
+
+A command is the same command its menu item and its key run. Its key is shown beside it. The palette has a command for most things in the menus, such as **New Note**, **Go to Today**, **Search All Notes…**, **Export as PDF…** and **Quick Capture**.
+
+A click on the **Search** field at the top of the note list opens the palette too.
+
+Once you have typed something, the palette also has a **Tags** group of up to eight tags that match, each with the number of notes that have it. If what you typed starts with `#`, the tags come first. Choose one to list its notes in the note list. See [Tags](#tags).
+
+## Search every note
+
+Press `⇧⌘F`, or choose **Edit → Search All Notes…**. The field at the top of the note list becomes a search field that says **Search all notes**, and the list below it shows the results.
+
+- A note matches when it holds every word you typed, in its text or its title, in any order and in any case. Put words in double quotes to keep them together.
+- A word that starts with `#`, such as `#work`, is read as a tag. It matches only the notes that have that tag, or a tag nested under it, in their text or their front matter, and not a note that only has the word. Use it with other words to narrow the search. See [Tags](#tags).
+- Notes whose title matches come first. After that, the most recently edited.
+- Each result shows the note's title, its folder and up to three matching lines, with the match in heavier type. It says how many more lines there are. The list stops at 200 notes.
+- `↓` and `↑` move through the lines, and each one is shown in the note, with the keyboard still in the search field.
+- `↩`, or a click, opens the note at that line and puts the keyboard in the note.
+- `esc`, or the cross in the field, ends the search and brings the note list back.
+
+If you search the moment the app opens, it may say **Reading the notes…** while it reads them. The search works from the text of every note, held in memory only. Nothing is written to your notes folder or to a cache for it.
+
+A note that a sync service has not downloaded yet is found by its name only, until you have opened it.
+
+## Find in the open note
+
+Press `⌘F`, or choose **Edit → Find in Note…**. A small bar opens at the top right of the note, with a field that says **Find in note**.
+
+Every match in the note is marked as you type, in any case, in the edit view and in the read view. The bar says which one you are on, such as `2 of 5`, or **No matches**.
+
+| Press | What happens |
+|-------|--------------|
+| `↩` or `⌘G` | Go to the next match |
+| `⇧↩` or `⇧⌘G` | Go to the one before |
+| `esc` | Close the bar |
+
+**Edit → Find Next** and **Find Previous** do the same. The bar has buttons for **Previous match**, **Next match** and **Close** too. The search goes round at the ends.
+
+## Tags
+
+A tag is another way to gather notes, beside folders. You write it in the note, and the app collects them. Nothing about tags is stored anywhere but in your notes.
+
+### Writing a tag
+
+Type `#` and a name in the text of a note, such as `#reading`. A `/` nests one tag inside another: `#work/clients` is the tag `clients` under `work`.
+
+```markdown
+Sketched the chips today. #design
+
+A nested tag, #work/clients, and one in **bold**: **#design**.
+
+- [ ] Write the release notes #writing
+```
+
+There is no menu for adding a tag, and the app does not suggest tags as you type. You add one by typing it, and take it away by deleting it.
+
+What makes a tag:
+
+- The `#` is at the start of a line, after a space, after `(`, or straight after an emphasis mark, as in `**#design**`.
+- The name is letters and digits in any script, `_`, `-` and `/`. It ends at the first other character. A `/` at its end, or a second `/` in a row, is not part of it.
+- The name has at least one letter. So `#123`, which is usually an issue or a number, is not a tag.
+- `#fff` is a tag. If you mean a colour, write it in code, `` `#fff` ``.
+- `#Heading` with no space after the `#` is not a heading, and is a tag.
+- Two tags that differ only in case are one tag. The sidebar shows it as you first wrote it.
+
+What is not a tag:
+
+- A heading's own `#` marks, since a space follows them.
+- Anything in a code block, in inline code, in a formula or in raw HTML.
+- The text or the address of a link, a wiki link such as `[[Project kickoff#Workstreams]]`, or an image.
+- A `#` inside a word or a web address, such as `C#` or `page#section`.
+- A `#` after a backslash. `\#tag` is the plain text `#tag`.
+- A name with spaces in it, written `#two words#` in some other apps. Russ.MD does not read it.
+
+A tag is not checked for spelling.
+
+### Tags in front matter
+
+Tags in a note's front matter count too. The key is `tags`, or `tag`, and the names can be written in any of these ways:
+
+```markdown
+---
+tags: [work, reading]
+---
+```
+
+```markdown
+---
+tags:
+  - work
+  - reading
+---
+```
+
+```markdown
+---
+tags: work, reading
+---
+```
+
+Quotes and a leading `#` are taken off each name. A name that could not be written as a tag, such as one with no letter in it, is left out.
+
+Russ.MD reads front matter and never changes it. To add a tag in the app, write it in the text of the note.
+
+A tag in front matter is listed in the sidebar's **TAGS** section like any other, and is found by the palette and by search.
+
+### Where tags appear
+
+- In the sidebar. Under the folders there is a **TAGS** section, which is there only when at least one note has a tag. Each row has a tag icon, the tag's name and how many notes have it, counting the notes that have a tag nested under it. A tag with tags nested under it has an arrow that opens it, as a folder has. A note tagged `#work/clients` is listed under `work` too.
+- In the note list. Click a tag and the note list shows the notes that have it, or a tag nested under it, as a click on a folder shows its notes. If no note has the tag any longer, it leaves the sidebar, and the list goes back to **All notes**. A note you make while a tag is showing goes to `Inbox`, and the list shows `Inbox`, since a new note has no tags.
+- In the read view. A tag is a small rounded label, a chip, in the colours of the theme. Click a chip to list the notes that have the tag. The chip does not use the accent colour.
+- In the inline style. The same chips, in every block except the one you are typing in. That block shows the tag as you wrote it.
+- In the source style. A tag is written as it is, in the muted text colour. It is not a link. Use the sidebar, the palette or search to list its notes.
+- In exports. A web page or a PDF shows a tag as it is written, not as a chip.
+
+Tags are read from your notes whenever they are indexed, and held in memory with the search index. They are written nowhere. Renaming a tag, or taking a tag out of every note at once, is not built.
+
+### Finding notes by tag
+
+- Click the tag in the sidebar, or a chip in a note.
+- Press `⌘K`, type `#` and part of the name, and choose the tag.
+- Press `⇧⌘F` and type `#work`. Only the notes with that tag are listed, and with only a tag typed, the lines shown are the ones where the tag is written. Add words to narrow it further: a note then needs the tag and the words. A plain word such as `work` still finds the letters, whether or not they are a tag.
+
+## Other ways to find a note
+
+- **All notes**, **Inbox** and each folder in the sidebar list their notes, most recently edited first.
+- Each tag under **TAGS** in the sidebar lists the notes that have it.
+- **Today**, the week strip and the **Calendar** at the foot of the sidebar find daily notes by their date. See [Daily notes and capture](daily-notes-and-capture.md).
+- Pinned notes stay at the top of the list. See [Writing notes](writing-notes.md#pinning).
+
+## Wiki links
+
+A wiki link points from one note to another. Write the note's name in double square brackets:
+
+```markdown
+See [[Project kickoff]] for the plan.
+The same note with other words: [[Project kickoff|the kickoff]].
+A heading in it: [[Project kickoff#Scope]].
+A heading in this note: [[#Next steps]].
+```
+
+Type `[[` and the app offers up to twelve notes, with the most recently edited first until you type something. Accepting one writes the shortest name that finds it, and the closing brackets. Nothing is offered inside fenced code or inline code, where the brackets are just code.
+
+### Which note a link finds
+
+A link names a note's file name, without `.md`. Case does not matter, and neither does how the spaces are written. A link can search anywhere in your notes folder.
+
+- Put folders before the name to narrow it: `[[Projects/Kickoff]]` is a note called Kickoff in a folder called Projects, at any depth.
+- If more than one note has the name, the link finds the note at exactly the path you wrote, if you wrote folders. Otherwise it finds one in the same folder as the note you are linking from, then the one nearest the top of your notes folder, then the first by path.
+- A name with characters a file name cannot hold, such as `[[Budget: 2027]]`, finds the note whose file name was made from that title.
+- Daily notes are named by date. `[[2026-12-19]]` is `Daily/2026-12-19.md`. A daily note's heading, such as "Saturday 19 December 2026", is not its name.
+- A title with `#`, `|`, `[` or `]` in it cannot be written in a link, because those are the link's own marks. Link to the note by its file name, which leaves them out: the note titled `Q# Plan` is `[[Q Plan]]`.
+
+Something in double brackets inside a code block, inline code, an HTML block or the front matter is not a link. And `[[Title|shown text]]` inside a table cell is not a link, because the bar ends the cell first.
+
+### Following a link
+
+| Do this | When |
+|---------|------|
+| Press `⌥↩`, or choose **Go → Follow Link** | In the edit view, with the caret in a link |
+| `⌘`-click the link | In the edit view |
+| Click the link | In the read view, and in a block of the inline style that is drawn |
+
+The note opens in the view you were using, at the heading if the link names one.
+
+Following a link to a note that is not there makes it. It is made beside the note the link is in. From a daily note it is made in `Inbox`, because the daily folder holds only the days. A name with folders is made in those folders, from the top of your notes folder. The new note holds its title as a heading, opens in the edit view, and is ready to type in. Following a date that has no note makes that day's daily note. A link that cannot name a file makes nothing, and a message says **This link cannot name a note**.
+
+### When something is renamed or moved
+
+When you rename or move a note, or a folder, in the app, every wiki link that pointed at it is rewritten in the same step, in every note, so it still works. Only the name is replaced. A heading and shown text stay as you wrote them, and a link written with folders keeps them.
+
+Ordinary markdown links and images are fixed in the same way: a link such as `[text](Other.md)` or an image `![](../assets/chart.png)` is rewritten when the note or the thing it points at moves, so it still points the right way.
+
+A few limits:
+
+- Nothing is rewritten for a rename or move made outside the app, in the Finder or by a sync service.
+- A link that pointed at nothing is left alone.
+- A link inside a note that has not yet been downloaded from a sync service is not rewritten until you have opened that note.
+- A note that cannot be written is named in a message above the note and left as it was. The rest are still done.
+- `⌘Z` in the open note does not undo the rewrites in other notes. Renaming or moving the note back rewrites them back.

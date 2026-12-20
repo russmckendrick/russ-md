@@ -1,0 +1,116 @@
+# Daily notes and capture
+
+Russ.MD keeps one note for each day. You can add to today's note from any app, without opening the window, with a shortcut or an icon in the menu bar.
+
+```mermaid
+flowchart LR
+    panel["Capture panel<br/>⌃⌥Space"] -- "⌘↩" --> today["Today's note,<br/>under a time heading"]
+    panel -- "⌥⌘↩" --> inbox["A new note in Inbox"]
+    box["Quick entry box<br/>menu bar icon"] -- "⌘↩" --> choice["Inbox, or today's note,<br/>as chosen in the box"]
+```
+
+## The daily note
+
+A daily note is a file called `Daily/2026-12-19.md`, with the date as its name. Its heading is the date written out, such as `# Saturday 19 December 2026`.
+
+The app opens on today's note. It makes the note the first time it is needed, with just that heading and a blank line to write on. A note that is already there is never replaced.
+
+Daily notes keep their date as their file name whatever you change the heading to, so the files always sort by date.
+
+### Moving between days
+
+- Press `⌘T`, click **Today** in the sidebar, or choose **Go → Today**, to show today's note.
+- Press `⌥⌘←` for the day before and `⌥⌘→` for the day after. These step one calendar day at a time from the day on the page, whether or not that day has a note. **Go → Previous Day** and **Go → Next Day** do the same.
+- Click a day in the week strip above the note. Its arrows move a week at a time without changing the note you have open.
+- Click **Calendar** at the foot of the sidebar to open a month calendar. It starts with Monday. A day with a note has a dot under it, and today is filled with colour. Click a day to open its note. The arrows move a month at a time, and a click on the month's name comes back to this month.
+
+On a day with no note the page says **No note for** that day, with a **Start it** button. Press `↩` or click the button to make it. Nothing is written until you do, so looking back through a week leaves no empty files behind.
+
+If the app is open at midnight, **Today**, the week strip and the shortcuts go by the new date. The note you have open is not changed under you: yesterday's stays open until you ask for today's.
+
+### Entries
+
+Something added to the daily note goes at the end, under a heading that gives the time on the 24-hour clock:
+
+```markdown
+## 14:32
+
+Call with Sam: budget approved, start on the 6th.
+```
+
+Two entries in the same minute get two headings with the same time. Adding an entry changes nothing already in the note.
+
+### Settings for daily notes
+
+In **Settings → General**:
+
+- **Reopen the last note** is off by default, so the app opens on today's note. Turn it on and the app opens on the note you were last using instead. It falls back to today's note if that note is gone or you have changed your notes folder.
+- Under **Daily notes**, **Folder name** is the folder the daily notes live in. It is `Daily` to begin with. A new name does not rename or move the notes already there: they become ordinary notes, and you can move them yourself. The name cannot be empty, start with a full stop, contain `/`, `:`, `#`, `|`, `[` or `]`, or be the name of `Inbox`, `assets` or the assistant's folder. Settings says why when it refuses one.
+
+## The capture panel
+
+Press `⌃⌥Space` in any app. A small panel opens over whatever you are in, in the upper part of your main display. It has a text area and a line along the foot naming the keys. Type, then:
+
+| Press | What happens |
+|-------|--------------|
+| `⌘↩` | **Add to today**: the text is added to today's note under the time, and the panel closes |
+| `⌥⌘↩` | **New note in Inbox**: the text is saved as a new note in the `Inbox` folder, and the panel closes |
+| `esc` | **Close**: the panel closes and keeps what you typed |
+
+The panel grows downwards as you type, from two lines to twelve, and then scrolls.
+
+- Text you have not sent is kept when the panel closes, and when you quit the app. It is there the next time you open the panel.
+- Pressing `⌃⌥Space` again closes the panel, and so does clicking anywhere outside it. What you typed is kept.
+- A new note in `Inbox` holds the text as you typed it, with no heading added. It is named from its first line, as other notes are.
+- Text that is only spaces is not saved anywhere.
+- If the text cannot be saved, the panel stays open, says why along its foot, and keeps the text.
+- If today's note is the one open in the window, the entry is typed into it at the end and saved at once, and `⌘Z` undoes it like anything else you typed.
+- Misspelt words are underlined in the panel, as in the editor, with the same right-click menu.
+- If you have not chosen a notes folder yet, the shortcut shows the window with the first-run choice instead.
+
+The second shortcut, `⌃⌥T`, brings the window forward on today's note with the caret at the end, ready to type.
+
+Both shortcuts work while the app is running, with or without its window open. They stop when you quit. You can change either, or turn it off, in [Settings → Shortcuts](#changing-the-shortcuts).
+
+You can open the same panel from **File → Quick Capture**, from the command palette, and from the menu bar icon's menu.
+
+## The menu bar icon
+
+While the app is running, its mark is in the menu bar, unless you have turned the icon off. It is also the sign that the app is still running after you have closed its window.
+
+Click it to open a quick entry box under the icon. It has:
+
+- A **Title** field. With a title, the note begins with it as its heading and is named after it. Without one, the note is named from its first line.
+- The text area.
+- A choice of where it goes: **Inbox** or **Today’s note**. It is **Inbox** each time the box opens. With **Today’s note** chosen, the title is not used, and the box shows that by dimming it.
+- A checkbox, **Open in Russ.MD after saving**. It is off to begin with, and the app remembers what you choose. When it is on, the window comes forward on the note you saved.
+
+The line along the foot says **Save to Inbox** or **Add to today** for `⌘↩`, and **Close** for `esc`.
+
+- `⌘↩` saves and closes the box, and empties it, title included.
+- `esc` closes it and keeps what you typed, title included.
+- `↩` in the title moves on to the text.
+- Another click on the icon also closes the box.
+- The text is the same unsent text as the capture panel's. What you leave in one is there in the other. The panel and the box are never open together: asking for one closes the other and carries the text across.
+
+Right-click the icon, or click it with `⌃` held, for a short menu: **Open Russ.MD**, **Today’s Note**, **New Capture**, **Settings…** and **Quit Russ.MD**. **New Capture** opens the capture panel.
+
+To hide the icon, turn off **Settings → Shortcuts → Menu bar → Show Russ.MD in the menu bar**. The shortcuts and the panel carry on without it.
+
+## Changing the shortcuts
+
+**Settings → Shortcuts** has a group called **Anywhere on this Mac** with a row for each shortcut: **Quick capture**, which opens the capture panel over any app, and **Show today’s note**, which brings up today's note, ready to type. The first is `⌃⌥Space` and the second `⌃⌥T`.
+
+1. Click the keys shown in a row. They change to **Press keys…**.
+2. Press the new shortcut. Press `⌫` instead to turn it off, or `esc` to leave it as it was.
+3. **Reset** puts a shortcut back to the one it started with.
+
+A shortcut must include `⌃` or `⌥`, or be a function key, so that it cannot take an ordinary typing key or a standard `⌘` shortcut away from every other app. A key press that cannot be used says why in the row, and the app goes on waiting. Two shortcuts cannot be the same.
+
+Keys are matched by their place on a US keyboard. On another layout, the key that works is the one in the same place.
+
+If macOS will not give a shortcut to the app, because another app has it or a second copy of Russ.MD is running, the row says **In use by another app, or by another copy of Russ.MD**, and so does a message above the note. Choose other keys.
+
+## Opening at login
+
+So that capture is ready from the start, **Settings → General → When Russ.MD opens → Open at login** starts the app when you log in. This has not yet been tried for real, because it needs the installed app. It is unavailable in a copy that macOS runs from a temporary place, such as a disk image or Downloads, and the row says so. If macOS is waiting for you to allow it, the row says so and a **Login Items…** button opens the right place in System Settings.

@@ -1,0 +1,123 @@
+# Writing notes
+
+A note is a markdown file. You type, and it is saved. This page covers making notes, how they get their names, formatting, tasks, tags, images, folders and the Trash.
+
+## Making a note
+
+Press `⌘N`, choose **File → New Note**, or click the `+` button at the top of the note list.
+
+The new note goes in the folder you are looking at. If you are looking at **Today**, **All notes** or **Inbox**, it goes in `Inbox`. It starts with a heading mark, `# `, ready for a title.
+
+## Titles and file names
+
+A note's title is its first `# ` heading. If it has no heading, the title is its first line of text. The title is what the note list shows, and it is also the file's name.
+
+When you change the heading, the file is renamed to match. This happens about two seconds after you stop typing, not on every key. Some rules about the name:
+
+- These are left out of the name: `/`, `:`, `\`, and a full stop at the start. So are `#`, `|`, `[` and `]`, because a wiki link treats them as its own marks. A note titled `Q# Plan` is the file `Q Plan.md`.
+- A note with no title yet is `Untitled.md`.
+- If the name is taken, ` 2`, ` 3` and so on are added.
+- Daily notes keep their date as their name whatever their heading says.
+- A file you rename yourself, in the Finder or another program, keeps the name you gave it. The app only renames a file after you change its heading in the app.
+
+Every wiki link to a renamed note is rewritten to match, in every note. See [Finding and linking](finding-and-linking.md#wiki-links).
+
+## Saving
+
+There is no Save command. A note is saved less than a second after you stop typing, and whenever you leave it, open another note or quit. Every save writes a whole new file and then swaps it in, so a crash cannot leave half a note. See [How your notes are kept](how-notes-are-kept.md).
+
+## The two editor styles
+
+By default the editor shows your markdown lightly styled: headings in a serif, bold in bold, and the marks themselves kept in view.
+
+**Settings → Editor** has an **Editor style** setting with two choices, **Source** and **Inline (experimental)**. Inline draws each block as it will read, and shows the markdown of the block you are typing in. It is experimental: it has not been tried with an input method or a writing tool such as LanguageTool, and typing in it is slow in a very long note. Source is the default.
+
+In the inline style:
+
+- A link is a link. Click it to follow it, and rest the pointer on it for a moment to see where it goes, with an **Edit** button.
+- Selecting text shows a bar above it with bold, italic, strikethrough, code, link and task.
+
+The keys for writing work the same in both styles.
+
+## Formatting
+
+You format by typing markdown, or with keys.
+
+| Press | What it does |
+|-------|--------------|
+| `⌘B` | Bold: puts `**` round the selection, or takes it off |
+| `⌘I` | Italic: puts `*` round the selection, or takes it off |
+| `⌘L` | Makes the line a task, ticks it, or opens it again |
+
+**Format** also has **Strikethrough**, **Code** and **Link**, with no key. **Strikethrough** puts `~~` round the selection and **Code** puts backticks round it. **Link** makes the selected words a link's text, `[words]()`, with the caret where the address goes. If you select an address, it makes that the link's address instead.
+
+With nothing selected, `⌘B` and `⌘I` write an empty pair with the caret in the middle. Press the key again there and the pair goes. Press it at the end of emphasised words and the caret steps over the closing mark. Each press is one step for undo. None of them does anything in the read view, in a fenced code block or in the front matter.
+
+### Tasks
+
+A task is a line that begins `- [ ]`, or `- [x]` when it is done. `⌘L` on a line that is not a task makes it an open one. On an open task it ticks it, and on a ticked one it opens it again. With several lines selected, lines that are not tasks are made tasks first. When all are tasks they are all ticked, and when all are ticked they are all opened.
+
+In the read view, and in the inline style, you can click a task's box to tick it.
+
+### What markdown works
+
+Russ.MD reads CommonMark with the GitHub extensions: headings, lists, block quotes, links, images, tables, task lists, strikethrough, footnotes and fenced code. A fenced block marked `mermaid` is drawn as a diagram in the read view. See [Reading and exporting](reading-and-exporting.md).
+
+### Tags
+
+Type `#` and a name anywhere in a note's text to tag it: `#reading`, or `#work/clients` to nest one tag in another. The note is then listed under that tag in the sidebar, and a search for `#reading` finds it. The app never adds or changes a tag for you, and it never changes a note's front matter. [Finding and linking](finding-and-linking.md#tags) has the rules for what counts as a tag, including tags in front matter.
+
+A `#` followed by a number is not a tag, but a colour such as `#fff` is. Put a colour in code, `` `#fff` ``, to keep it as text.
+
+## Images
+
+Three ways add an image to a note, all in the edit view:
+
+- Copy an image and press `⌘V`. Image files copied in the Finder work too.
+- Drag image files from the Finder onto the note.
+- Choose **Edit → Add Image from Address…**, type the address of an image in the bar that opens, and press `↩`. Press `esc` to close the bar.
+
+The image is saved in the `assets/` folder at the top of your notes folder, and the note links to it with an ordinary markdown image, such as `![](../assets/2026-12-19-143212.png)`. So the note still shows the image in other markdown programs, and works offline.
+
+- A pasted image has no name, so it is named for the moment you pasted it. A dropped or fetched one keeps its own name. A name that is already taken gets a number, and a file in `assets/` is never replaced.
+- PNG, JPEG, GIF, WebP, SVG, BMP, TIFF and ICO are accepted. HEIC and AVIF are refused. A file is judged by its contents, not its name.
+- An address is fetched once, when you add it, and never again. Nothing over 25 MB is taken. Use an address that begins `https://`. The app accepts `http://` too, but macOS may refuse to fetch it.
+- In the read view, an image you added shows, and one whose address is on the web does not: it shows its description instead. Nothing is fetched when you read a note.
+
+If you try to add an image in the read view, the app says **Images are added in the edit view**. Press `⌘E` and try again.
+
+## Folders
+
+Folders are real folders. Make one with `⇧⌘N`, **File → New Folder**, or by right-clicking the sidebar. It is made at the top of your notes folder, called **New Folder**, with its name ready to type over.
+
+Right-click a folder for **New Note**, **New Folder** (inside it), **Rename**, **Move To**, **Reveal in Finder** and **Move to Trash**.
+
+A folder's name cannot be empty or start with a full stop, and cannot hold `/`, `:`, `#`, `|`, `[` or `]`.
+
+## Moving notes and folders
+
+Drag a note onto a folder in the sidebar. Or right-click it in the note list and choose **Move To**, then the folder. **Notes Folder** puts it back at the top.
+
+Drag a folder onto another folder to put it inside. Drop it on the **FOLDERS** label to put it at the top. **Move To** on a folder's menu does the same. Everything in the folder goes with it. A folder cannot go into itself or a folder inside it.
+
+Links are kept working when you move things in the app: wiki links, ordinary markdown links and images are all rewritten. Moving a note in the Finder or another program cannot be followed, so links to it are left as they were.
+
+## Pinning
+
+Right-click a note in the note list and choose **Pin Note**. For the open note you can use **File → Pin Note**. Pinned notes sit at the top of the list under **PINNED**. The menu item then reads **Unpin Note**.
+
+Which notes are pinned is kept in the app's own folder on this Mac, not in the notes. So a pin does not sync with them.
+
+## The Trash
+
+**File → Move to Trash** moves the open note to the macOS Trash. So does `⌘⌫`, but only when the caret is not in the text of the note. Inside the text, `⌘⌫` deletes to the start of the line. A note's right-click menu has **Move to Trash** too, and so does a folder's, which takes everything in it.
+
+Nothing is deleted for good. Take it back out of the Trash in the Finder.
+
+## Spelling
+
+Misspelt words are underlined by the macOS spelling checker, as you type. It uses the languages and learned words you already have on your Mac. Right-click an underlined word for the checker's guesses, **Learn Spelling** and **Ignore Spelling**. Ignoring lasts for that note until you quit the app.
+
+Code, links, web addresses, wiki link targets, tags, front matter and the markdown marks themselves are not checked.
+
+To turn it off, use **Settings → Editor → Check spelling while typing**.

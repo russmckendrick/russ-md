@@ -18,6 +18,8 @@
 
 Russ.MD is a native macOS app for keeping notes through the day and reading them back. Each note is an ordinary markdown file in a folder you pick, so the same notes open in any other editor, can live in iCloud Drive or another sync service, and stay readable whatever happens to the app. It is written in Rust on [GPUI](https://gpui.rs/) with the [GPUI Kit](https://gpui-kit.com) component library.
 
+The [user guide](docs/guide/index.md) explains how to use it, page by page.
+
 > [!NOTE]
 > Russ.MD is new and has not had a release yet. See [Status](#status) for what has and has not been tried.
 
@@ -216,6 +218,7 @@ russ-md/
 │   ├── app/     the GPUI window (binary: russmd)
 │   └── mcp/     the MCP server for AI assistants (binary: russmd-mcp)
 ├── docs/
+│   ├── guide/         the user guide
 │   ├── development/   the plan, the design, the release guide and the mockups
 │   └── images/        the screenshots in this README
 ├── packaging/   what goes into Russ.MD.app that is not a program: Info.plist, the icon, a licence text
@@ -225,6 +228,7 @@ russ-md/
 
 ## Documentation
 
+- [User guide](docs/guide/index.md): how to use the app, page by page, from installing it to every keyboard shortcut.
 - [Development plan](docs/development/plan.md): what the app does, the decisions behind it, and the milestones.
 - [Design document](docs/development/design.md) and [the mockup](docs/development/mockups/paper-glass.html): how it looks and why.
 - [Release guide](docs/development/release.md): how the app is bundled, signed, notarised and released.

@@ -1,0 +1,138 @@
+# Themes and settings
+
+Settings is a window of its own with six panes. Every change applies at once, in every window, and is saved at once. There is no Apply button and nothing needs a restart.
+
+## Opening Settings
+
+Press `⌘,`, choose **Russ.MD → Settings…**, or click **Settings** at the foot of the sidebar. Pressing `⌘,` again brings the open window forward. Close it with `⌘W`.
+
+The panes are **General**, **Appearance**, **Editor**, **Shortcuts**, **Notes folder** and **AI access**. [AI assistants](ai-assistants.md) covers the last. [Daily notes and capture](daily-notes-and-capture.md) covers **Shortcuts** and most of **General**.
+
+## General
+
+**When Russ.MD opens** has two switches:
+
+- **Open at login** starts the app when you log in, so capture is ready from the start. macOS keeps the list of what opens at login, so the switch shows what macOS says. It is unavailable unless this is the installed app. Opening at login has not yet been tried for real, because it needs the installed app.
+- **Reopen the last note** is off to begin with. Off, the app opens on today's note, making it if there is none yet. On, it opens on the note you were last using.
+
+**Daily notes** has **Folder name**, the folder the daily notes live in. See [Daily notes and capture](daily-notes-and-capture.md#settings-for-daily-notes).
+
+## Appearance
+
+### Theme
+
+The theme picker shows each theme as a small preview in its own colours. Click one and the open windows change at once.
+
+**Follow the system** is on to begin with. It uses one theme while macOS is light and another while it is dark. With it on there are two rows, **When macOS is light** and **When macOS is dark**, each offering the themes of that kind. With it off there is one choice from every theme.
+
+There are fifteen themes. Paper Light and Paper Dark are the app's own, and are what you start with. The other thirteen are:
+
+| Light | Dark |
+|-------|------|
+| Catppuccin Latte | Catppuccin Mocha |
+| GitHub Light | Dracula |
+| Gruvbox Light | GitHub Dark |
+| Solarized Light | Gruvbox Dark |
+| | Monokai |
+| | Nord |
+| | One Dark |
+| | Solarized Dark |
+| | Tokyo Night |
+
+A theme applies to the whole window, the capture panel and the quick entry box.
+
+### Your own themes
+
+A theme is a small file of nine colours. Under **Your own themes**, **Themes folder** has an **Open Folder** button. It opens the folder in the Finder, making it first if it is not there. The folder is `themes` inside `~/Library/Application Support/Russ.MD/`, and never your notes folder. A short file called `How to add a theme.txt` is put in it to explain the format.
+
+To add a theme, save a file ending in `.json` in that folder, and go back to Settings. It is listed with the others when the window next comes forward. This is a complete theme:
+
+```json
+{
+  "name": "Harbour",
+  "appearance": "dark",
+  "colours": {
+    "bg": "#101820",
+    "panel": "#0b1118",
+    "fg": "#e8eef2",
+    "muted": "#6b7a86",
+    "accent": "#5fb3c8",
+    "keyword": "#c594c5",
+    "function": "#6699cc",
+    "type": "#fac863",
+    "string": "#99c794"
+  }
+}
+```
+
+| Colour | Used for |
+|--------|----------|
+| `bg` | The page a note is written on |
+| `panel` | The glass behind it: the sidebar and the note list |
+| `fg` | Text |
+| `muted` | Dates, counts, markdown marks and placeholders |
+| `accent` | The caret, links, ticked boxes and today |
+| `keyword`, `function`, `type`, `string` | Code |
+
+- All nine are needed, each written as `#rrggbb`. Every other colour in the window is worked out from them.
+- `name` is what Settings shows. Without it, the file's name is shown.
+- `appearance` is `light` or `dark`. Without it, a theme whose `bg` is dark counts as dark.
+- `colors` is read as well as `colours`, and anything else in the file is ignored.
+- The file's name without `.json` is how Settings remembers the theme, so renaming the file makes it a different theme. A file with the name of a theme the app already has is not used.
+- A file that cannot be used is named under **Your own themes**, with the reason.
+- If you take away the file of the theme in use, a Paper theme is used in its place. The setting is left as it is, so the theme comes back with its file.
+
+### Accent
+
+The accent row has seven swatches: **Ink blue**, **Petrol**, **Forest**, **Ochre**, **Plum**, **Graphite** and **Red**. **Ink blue** is the default. **Graphite** is a neutral close to the text colour, so it adds no colour of its own. The swatches are drawn as the theme in use would show them.
+
+The accent applies to the two Paper themes. The other themes bring their own, and under one of them the row is dimmed and says **This theme has an accent of its own**.
+
+The accent is used sparingly: for the caret, links, ticked boxes, today in the week strip, the selected sidebar icon, and as a wash behind selected text and matches when you find in a note.
+
+### Window
+
+**Glass** sets how see-through the window is. It runs from 50% to 100% in steps of 5, and starts at 70%. 100% is a solid window. **Reset** puts it back to 70%. The main window changes as you drag the slider.
+
+With macOS **Reduce Transparency** on, the window is solid whatever the slider says, and the line under the slider says **Reduce Transparency is on**.
+
+### Exports
+
+**Export in the current theme** is off to begin with. Off, a web page or PDF is exported in Paper Light whatever theme the app is in. On, it uses the theme in use, with its accent. See [Reading and exporting](reading-and-exporting.md#which-theme).
+
+## Editor
+
+**Editing** has **Editor style**, with two choices: **Source** and **Inline (experimental)**. Inline draws each block as it will read and shows the markdown of the one you are typing in. Source is the default. See [Writing notes](writing-notes.md#the-two-editor-styles).
+
+**Text** sets how a note's text looks. Each of the sliders has a **Reset** button.
+
+| Setting | What it does | Range |
+|---------|--------------|-------|
+| **Font** | The body of a note. Headings stay in the serif and code in the monospace | **System**, **Serif** or **Monospaced** |
+| **Size** | The body of the read view. Everything else in a note keeps its proportion to it | 13 to 22 points, 16 to begin with |
+| **Line width** | The widest the note's column grows in a wide window | 480 to 960 points, 640 to begin with |
+
+**View → Make Text Bigger**, **Make Text Smaller** and **Actual Size** (`⌘+`, `⌘−` and `⌘0`) change the same size setting. `⌘=` works as `⌘+`. The capture panel, the quick entry box and exports are not affected.
+
+**Spelling** has **Check spelling while typing**, on to begin with. It uses the macOS spelling checker and its languages. Code, links, tags and front matter are not checked.
+
+## Shortcuts
+
+**Anywhere on this Mac** holds **Quick capture** and **Show today’s note**, the two shortcuts that work from any app. **Menu bar** holds **Show Russ.MD in the menu bar**. Both are explained in [Daily notes and capture](daily-notes-and-capture.md#changing-the-shortcuts).
+
+## Notes folder
+
+**Current folder** shows the full path of your notes folder, which you can select and copy, and how many notes and folders are in it, such as `12 notes in 4 folders`.
+
+- **Reveal in Finder** shows it in the Finder.
+- **Change…** shows the same choice as the first time you opened the app: the places found on your Mac, then **Choose…**. The main window switches to the new folder at once. The button reads **Cancel** while the choice is open.
+
+Changing the folder never moves or copies notes. The notes in the old folder stay where they are.
+
+**Russ.MD’s own files** lists where the app keeps what is its own, **Settings** and **Cache**, each with its path and a **Reveal in Finder** button. A folder that has not been made yet says **Not created yet**. Nothing of the app's is stored in your notes folder. See [How your notes are kept](how-notes-are-kept.md#what-the-app-keeps-elsewhere).
+
+## Accessibility
+
+The app follows three macOS settings. **Reduce Transparency** makes the window solid. **Increase Contrast** draws stronger lines. **Reduce Motion** replaces the app's small movements with plain fades.
+
+VoiceOver has not been tried with the app. Only a few controls have labels for it so far: the new-note button, the Edit and Read switch and the notices. The rows of the sidebar and the note list and the week strip have none. Expect gaps.

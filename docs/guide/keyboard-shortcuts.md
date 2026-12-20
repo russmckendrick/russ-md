@@ -1,0 +1,108 @@
+# Keyboard shortcuts
+
+Every command in Russ.MD is in a menu, and most also have a key. The menus show the key beside the command. Everything in the first table below is also in the palette, which you open with `⌘K`. See [Finding and linking](finding-and-linking.md#jump-to-a-note-or-run-a-command).
+
+The keys are written in the order macOS writes them: `⌃` Control, `⌥` Option, `⇧` Shift, `⌘` Command.
+
+## Anywhere on this Mac
+
+These work from any app, while Russ.MD is running. The window does not need to be open.
+
+| Keys | What it does |
+|------|--------------|
+| `⌃⌥Space` | Open the capture panel, or close it if it is open |
+| `⌃⌥T` | Bring today's note to the front |
+
+These are the keys you start with. You can change either in **Settings → Shortcuts**. See [Daily notes and capture](daily-notes-and-capture.md#changing-the-shortcuts).
+
+## In the main window
+
+### Notes
+
+| Keys | What it does | Menu |
+|------|--------------|------|
+| `⌘N` | Make a new note | **File → New Note** |
+| `⇧⌘N` | Make a new folder | **File → New Folder** |
+| `⌘E` | Switch between the edit view and the read view | **View → Switch Between Edit and Read** |
+| `⌘⌫` | Move the open note to the Trash. This works only when the caret is not in the note's text. See below | **File → Move to Trash** |
+| `⌘B` | Bold | **Format → Bold** |
+| `⌘I` | Italic | **Format → Italic** |
+| `⌘L` | Make the line a task, tick it, or open it again | **Format → Toggle Task** |
+
+`⌘⌫` has a second job inside the text of a note: it deletes back to the start of the line, as in any macOS text field. The editor's own keys come first. To use `⌘⌫` for the Trash, click the sidebar or the note list first, or use the menu.
+
+### Finding and moving about
+
+| Keys | What it does | Menu |
+|------|--------------|------|
+| `⌘K` | Open the palette to jump to a note or run a command | **Go → Go to Note or Command…** |
+| `⇧⌘F` | Search all notes | **Edit → Search All Notes…** |
+| `⌘F` | Find in the open note | **Edit → Find in Note…** |
+| `⌘G` | Next match | **Edit → Find Next** |
+| `⇧⌘G` | Previous match | **Edit → Find Previous** |
+| `⌥↩` | Follow the link at the caret. `⌘`-click on a link does the same | **Go → Follow Link** |
+| `⌘T` | Go to today's note | **Go → Today** |
+| `⌥⌘←` | Go to the day before | **Go → Previous Day** |
+| `⌥⌘→` | Go to the day after | **Go → Next Day** |
+| `↩` | When a day has no note, start it | |
+
+### Looking
+
+| Keys | What it does | Menu |
+|------|--------------|------|
+| `⌘\` | Show or hide the sidebar | **View → Hide Sidebar** or **Show Sidebar** |
+| `⇧⌘\` | Hide the sidebar and the note list together, or bring them back | **View → Enter Focus Mode** or **Exit Focus Mode** |
+| `⌃⌘F` | Enter or leave full screen | **View → Enter Full Screen** or **Exit Full Screen** |
+| `⌘+` or `⌘=` | Make the text bigger | **View → Make Text Bigger** |
+| `⌘−` | Make the text smaller | **View → Make Text Smaller** |
+| `⌘0` | Go back to the normal text size | **View → Actual Size** |
+| `esc` | Close an enlarged diagram | |
+
+### Commands with no keys
+
+These are in the menus and the palette only: **Strikethrough**, **Code** and **Link** in **Format**; **Add Image from Address…** in **Edit**; **Export as Web Page…**, **Export as PDF…** and **Pin Note** in **File**; and showing or hiding the note list and the calendar in **View**. Listing the notes that have a tag has no key either. Click the tag in the sidebar or in a note, or choose it in the palette.
+
+## Writing
+
+The editor takes the usual macOS keys for text.
+
+| Keys | What it does |
+|------|--------------|
+| `⌘Z` | Undo |
+| `⇧⌘Z` | Redo |
+| `⌘X`, `⌘C`, `⌘V` | Cut, copy and paste |
+| `⌘A` | Select all |
+| `⌥⌫` | Delete the word before the caret |
+
+`⌘V` also pastes an image from the clipboard. See [Writing notes](writing-notes.md#images).
+
+## In the palette, search and find
+
+| Keys | What it does |
+|------|--------------|
+| `↑` and `↓` | Move through the results |
+| `↩` | Open the result, or run the command |
+| `esc` | Close it |
+
+In the find field of a note, `↩` goes to the next match and `⇧↩` to the previous one.
+
+## The capture panel and quick entry box
+
+| Keys | What it does |
+|------|--------------|
+| `⌘↩` | In the capture panel, **Add to today**. In the quick entry box, save to the place it is set to, **Inbox** or **Today’s note** |
+| `⌥⌘↩` | In the capture panel, **New note in Inbox** |
+| `esc` | **Close**. What you have typed is kept |
+
+## The app and its windows
+
+| Keys | What it does |
+|------|--------------|
+| `⌘,` | Open Settings |
+| `⌘W` | Close the window. In Settings, close Settings |
+| `⌘M` | Minimise the window |
+| `⌘H` | Hide Russ.MD |
+| `⌥⌘H` | Hide every other app |
+| `⌘Q` | Quit Russ.MD |
+
+Closing the main window does not quit the app. The global shortcuts, the capture panel and the menu bar icon keep working until you quit with `⌘Q`.

@@ -1,0 +1,142 @@
+# Getting started
+
+This page covers what Russ.MD needs, where your notes go the first time you open it, and what the parts of the window are for.
+
+## What you need
+
+Russ.MD needs macOS 15 or later on a Mac with Apple silicon.
+
+## Installing
+
+Russ.MD is installed with [Homebrew](https://brew.sh), from a cask in the author's tap:
+
+```bash
+brew install --cask russmckendrick/tap/russ-md
+```
+
+Homebrew downloads the disk image from the GitHub Release and puts `Russ.MD.app` in your Applications folder. The app is signed with a Developer ID and notarised by Apple, so it opens without a warning.
+
+> [!NOTE]
+> The cask works once a release has been published from a public repository and added to the tap. No release has been published yet. Until one is, Russ.MD can be built from source: the steps are in the [README](../../README.md#building-from-source).
+
+Open the app from your Applications folder. Opening at login only works for the installed app, and it is unavailable in a copy that macOS runs from a temporary place, such as a disk image or Downloads.
+
+macOS may ask whether Russ.MD can use the folder your notes are in, such as Documents, Desktop, Downloads, a folder kept by a sync service, a network volume or a removable one. Allow it. The app cannot read or save your notes without it.
+
+### Updating
+
+The app has no update notice of its own. Homebrew updates it:
+
+```bash
+brew upgrade --cask russ-md
+```
+
+### Removing
+
+To remove the app:
+
+```bash
+brew uninstall --cask russ-md
+```
+
+Adding `--zap` to that also deletes the app's settings and caches from `~/Library`. Your notes folder is never touched. See [How your notes are kept](how-notes-are-kept.md#what-the-app-keeps-elsewhere) for what those are.
+
+### Licences
+
+Russ.MD is MIT licensed. It is built from open-source Rust crates, each under its own licence, and their notices are in the app, in `Russ.MD.app/Contents/Resources/THIRD-PARTY-NOTICES.txt`. **Russ.MD → About Russ.MD** shows the standard macOS About panel, with the app's name, version and icon.
+
+## Choosing your notes folder
+
+The first time you open the app it asks **Where should your notes live?** It explains that notes are plain `.md` files in a folder you choose, and that you can change the folder later in Settings.
+
+Under that are the places it found on your Mac. It only offers places that exist:
+
+| Choice | The folder it uses |
+|--------|--------------------|
+| **iCloud Drive** | `Russ.MD` in your iCloud Drive |
+| **OneDrive** | `Russ.MD` in each OneDrive account, one row per account |
+| **Dropbox** | `Russ.MD` in your Dropbox |
+| **Google Drive** | `Russ.MD` in My Drive, one row per account |
+| **On this Mac** | `~/Documents/Russ.MD` |
+| **Choose…** | Any folder, including an existing folder of markdown files |
+
+Each row shows the full path under its name. Picking a place makes a folder called `Russ.MD` inside it. **Choose…** opens the macOS folder panel, and the folder you pick there is used as it is, so you can point the app at a folder of markdown files you already have.
+
+You can change the folder later in **Settings → Notes folder**. Changing it never moves or copies notes: the ones in the old folder stay where they are. See [Themes and settings](themes-and-settings.md#notes-folder).
+
+## Your first note
+
+The app opens on today's note. It makes the note the first time it is needed, with the date as its heading. Start typing and it is saved for you. [Daily notes and capture](daily-notes-and-capture.md) says more about it.
+
+To write a note of your own, press `⌘N`. [Writing notes](writing-notes.md) covers the rest.
+
+## The window
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/today-dark.png">
+    <img src="../images/today-light.png" alt="The main window with the sidebar on the left, the note list in the middle and the note on the right">
+  </picture>
+</p>
+
+The window has three columns.
+
+### The sidebar
+
+The sidebar is on the left.
+
+- **Today** shows today's note, with the daily notes in the list.
+- **All notes** lists every note. It shows how many there are.
+- **Inbox** lists the notes in the `Inbox` folder, and shows how many when there are any.
+- **FOLDERS** is the tree of folders in your notes folder, as they are on disk. Click a folder to list its notes. Folders that hold other folders have an arrow to open them.
+- **TAGS** lists the tags your notes use. It is under the folders, and it is there only when at least one note has a tag. Click a tag to list its notes. See [Tags](finding-and-linking.md#tags).
+
+At the foot of the sidebar are two more rows. **Calendar** opens a month calendar under it, and a second click closes it again. **Settings** opens the Settings window.
+
+### The note list
+
+The note list is in the middle. It shows the notes in whatever the sidebar has selected, the most recently edited first. Each shows its title, the start of its text and a date. A note that a sync service has not downloaded yet has a cloud beside its date.
+
+At the top are a **Search** field, which shows `⌘K`, and a `+` button that makes a new note. A click on the field opens the command palette. [Finding and linking](finding-and-linking.md) says how search works.
+
+Notes you pin move to the top, under a **PINNED** label, with the rest under **NOTES**. With nothing pinned the list has no labels.
+
+### The note
+
+The note is on the right, on a solid page.
+
+- Across the top is the **week strip**: the days of the current week, with a dot under each day that has a daily note. Today is filled with colour. Click a day to open its note, and use the arrows to move a week at a time.
+- Beside it is where the open note is, such as `Daily / 2026-12-20`, and the **Edit** and **Read** switch.
+- Below is the note. Messages about the note, such as a conflict or a finished export, appear above it with a button where there is something to do.
+
+### Showing and hiding columns
+
+| To do this | Press |
+|------------|-------|
+| Hide or show the sidebar | `⌘\` |
+| Leave the note alone in the window (focus mode), and come back | `⇧⌘\` |
+| Make the window full screen, and come back | `⌃⌘F` |
+
+**View** has an item for each column and for focus mode, named for what it would do next: **Hide Sidebar** or **Show Sidebar**, **Hide Note List** or **Show Note List**, **Enter Focus Mode** or **Exit Focus Mode**. Leaving focus mode brings back the columns that were showing when you went in.
+
+Drag the right-hand edge of the sidebar or the note list to make it wider or narrower, and double-click the edge to put it back to its first width. The window's size and place, the widths and which columns are showing are remembered.
+
+## The menus
+
+| Menu | What is in it |
+|------|---------------|
+| **Russ.MD** | **About Russ.MD**, **Settings…**, **Services**, **Hide Russ.MD**, **Hide Others**, **Show All**, **Quit Russ.MD** |
+| **File** | **New Note**, **New Folder**, **Quick Capture**, **Close Window**, **Export as Web Page…**, **Export as PDF…**, **Pin Note** or **Unpin Note**, **Move to Trash** |
+| **Edit** | **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Select All**, **Add Image from Address…**, **Find in Note…**, **Find Next**, **Find Previous**, **Search All Notes…** |
+| **Format** | **Bold**, **Italic**, **Strikethrough**, **Code**, **Link**, **Toggle Task** |
+| **View** | **Switch Between Edit and Read**, **Make Text Bigger**, **Make Text Smaller**, **Actual Size**, the sidebar, note list, focus mode, calendar and full screen items |
+| **Go** | **Go to Note or Command…**, **Follow Link**, **Today**, **Previous Day**, **Next Day** |
+| **Window** | **Minimise**, **Zoom**, and **Russ.MD** to open the window again after it has been closed |
+
+An item that needs something typed before it does anything ends in an ellipsis. An item that cannot be used where you are is dimmed. Every key is in [Keyboard shortcuts](keyboard-shortcuts.md).
+
+The menus have not yet been looked at on screen. Their items were checked in tests.
+
+## Closing the window
+
+Closing the window with `⌘W` does not quit the app. It keeps running so that the capture shortcuts and the menu bar icon keep working. Bring the window back by clicking the Dock icon, pressing `⌃⌥T`, choosing **Window → Russ.MD**, or choosing **Open Russ.MD** from the menu bar icon's menu. Quit with `⌘Q`.
