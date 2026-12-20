@@ -1428,7 +1428,7 @@ Seen in both themes: the whole pane at both window sizes, a change waiting to be
 
 Not checked:
 
-- A real Claude Desktop and a real Claude Code. Nothing here has been listed, called or signed by either. That includes what each calls itself when it connects, and so whether their entries are signed "Claude" and "Claude Code" as the made-up clients' were.
+- A real Claude Code. Nothing here has been listed, called or signed by it, so whether its entries are signed "Claude Code" is not known. A real Claude Desktop connection has since been tried: see below the list.
 - Where Claude Code keeps a server added at user scope. The pane reads `mcpServers.russmd` at the top of `~/.claude.json`; that is from Claude Code's documentation and was not seen, because no run registered a server with the real one. If it is elsewhere, Connect still works, since Claude Code's own command does the work, and the row would go on reading "Not connected".
 - That the real Claude Desktop accepts the file as the app writes it. The shape is the documented one and the write keeps every other entry, but the real app has not read one.
 - A release build finding the real clients: the real file's location, and the `claude` command found on the `PATH` or in the usual places. `core` tests the lookup against temporary folders.
@@ -1439,6 +1439,8 @@ Not checked:
 - A very large notes folder. The server reads the folder at start and after a change; how long that takes for many thousands of notes was not measured.
 - A client that cancels a call, or closes its end in the middle of one.
 - VoiceOver in the pane, and the pane's motion.
+
+Tried since, on 20 December 2026, with the installed 0.0.1 and the user's own notes folder. The user connected **Claude Desktop** from the pane, which then read Connected and kept a copy of the file as it was. An agent in the Claude app's Code tab reached the server through that connection, at Read and add: every read tool answered correctly, `create_note` put a note in `AI/` and added a number to a second note of the same title, `append_to_note` and `append_to_daily` added to the end without changing anything, paths with `..` steps and absolute paths were refused, and the changes showed in the app and in the activity list. That client calls itself `local-agent-mode-russmd`, with no title, so its entries and its rows in the activity list carried that name. `assistant::display_name` now signs any client whose name starts `local-agent-mode-` as "Claude". Claude Desktop's own chat, the other levels and private folders were not tried this way.
 
 Steps for the user, against a sample folder. Steps 3 and 6 change your own Claude Desktop and Claude Code configuration, each by one entry called `russmd`, and steps 5 and 8 take it out again. If anything goes wrong with Claude Desktop's file, the copy made in step 3 is the file as it was. The entry points at the sample folder, not at your notes.
 

@@ -77,6 +77,10 @@ pub fn display_name(name: &str, title: Option<&str>) -> String {
         "cursor" | "cursor-vscode" => Some("Cursor"),
         "codex" | "codex-mcp-client" | "codex-cli" => Some("Codex"),
         "visual studio code" | "vscode" => Some("VS Code"),
+        // The Claude app's own agents, its Code tab among them, reach a server through
+        // the Claude Desktop configuration and call themselves "local-agent-mode-"
+        // followed by the server's key there, as seen on 20 December 2026.
+        other if other.starts_with("local-agent-mode-") => Some("Claude"),
         _ => None,
     };
     known
@@ -145,6 +149,8 @@ mod tests {
             "Claude Code"
         );
         assert_eq!(display_name("Cursor", None), "Cursor");
+        assert_eq!(display_name("local-agent-mode-russmd", None), "Claude");
+        assert_eq!(display_name("Local-Agent-Mode-notes", None), "Claude");
         // One the app has not heard of is called what it calls itself.
         assert_eq!(display_name("acme-agent", Some("Acme Agent")), "Acme Agent");
         assert_eq!(display_name("acme-agent", None), "acme-agent");

@@ -765,6 +765,18 @@ fn an_entry_is_signed_with_the_name_the_client_gave() -> Test {
 }
 
 #[test]
+fn an_entry_from_the_claude_app_is_signed_claude() -> Test {
+    // The Claude app's Code tab connects through the Claude Desktop configuration and
+    // gives its name as "local-agent-mode-" and the server's key, with no title.
+    let folders = Folders::with_access(AccessLevel::Add)?;
+    let (mut client, _) = Client::connect(&folders, "local-agent-mode-russmd")?;
+    let entry = client.call("append_to_daily", json!({"text": "Noted."}))??;
+    assert_eq!(entry["heading"], "## 14:32 · Claude");
+    assert_eq!(activity::recent(&folders.data, 1)?[0].assistant, "Claude");
+    Ok(())
+}
+
+#[test]
 fn a_change_in_settings_reaches_a_client_that_is_already_connected() -> Test {
     let folders = Folders::with_access(AccessLevel::Read)?;
     let (mut client, _) = Client::connect(&folders, "claude-ai")?;

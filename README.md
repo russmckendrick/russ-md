@@ -137,7 +137,7 @@ In the capture panel, `⌘↩` adds the text to today's note, `⌥⌘↩` saves 
 
 Russ.MD works as described above, and the format check, clippy and the tests pass. Some parts have so far been tried only in tests or with stand-ins:
 
-- AI access, with scripted clients rather than a real Claude Desktop or Claude Code.
+- AI access through the Claude Code connection, with scripted clients only. The Claude Desktop connection has been tried with the installed app.
 - Notes not yet downloaded by a sync service, with stand-in files.
 - Opening at login, which needs the installed app.
 - The inline style with an input method or a writing tool such as LanguageTool. Typing in it is also slow in a very long note.

@@ -5,7 +5,7 @@ Russ.MD can open your notes to AI assistants such as Claude Desktop and Claude C
 AI access is off until you turn it on. Russ.MD does not call an AI model itself and needs no API key. It makes your notes available to the assistants you already use.
 
 > [!NOTE]
-> AI access has so far been tried with scripted clients that speak to it as an assistant would, and not yet with a real Claude Desktop or Claude Code. Treat the Connect buttons as untried until you have used them. They show you every change before they make it.
+> AI access has been tried with the installed app at the **Read and add** level, through the **Claude Desktop** connection: an assistant in the Claude app read, searched and added to the notes, and was refused every path outside the notes folder. The **Claude Code** connection, and the other levels, have so far been tried only with scripted clients that speak to it as an assistant would. The Connect buttons show you every change before they make it.
 
 ## How it works
 
@@ -50,7 +50,7 @@ When an assistant adds an entry to today's note, the heading carries its name af
 Remember that the start moved to the 8th.
 ```
 
-So it is always clear who wrote what. Known assistants are written as their makers write them, such as Claude, Claude Code, Cursor, Codex and VS Code. One that gives no name is signed Assistant.
+So it is always clear who wrote what. Known assistants are written as their makers write them, such as Claude, Claude Code, Cursor, Codex and VS Code. An assistant in the Claude app, such as its Code tab, connects through the Claude Desktop connection and is signed Claude. One that gives no name is signed Assistant.
 
 ## Private folders
 
