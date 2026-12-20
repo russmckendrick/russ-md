@@ -38,6 +38,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "cloud",
     "tag",
     "trash",
+    "todo",
 ];
 
 /// An icon's asset path.
@@ -68,6 +69,8 @@ pub enum Icon {
     Tag,
     /// A bin: the Trash row at the foot of the sidebar.
     Trash,
+    /// A short checklist: the Todo row under Inbox.
+    Todo,
 }
 
 impl Icon {
@@ -93,6 +96,7 @@ impl Icon {
             Icon::Tag => "icons/tag.svg",
             Icon::Settings => "icons/settings.svg",
             Icon::Trash => "icons/trash.svg",
+            Icon::Todo => "icons/todo.svg",
         }
     }
 }

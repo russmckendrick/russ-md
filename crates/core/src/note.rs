@@ -257,6 +257,12 @@ fn heading_level(line: &str) -> Option<usize> {
 }
 
 /// A line with its markdown marks removed, for showing as plain text.
+/// One line of a note as plain words, as the note list shows it: without its list mark,
+/// its box, and the marks of links and emphasis.
+pub fn plain_line(line: &str) -> String {
+    clean(line)
+}
+
 fn clean(line: &str) -> String {
     let mut rest = line.trim();
 

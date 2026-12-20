@@ -14,7 +14,11 @@
 //! The quick entry box under the menu bar icon (the plan, decision 27) is the same view
 //! in a smaller form: a title above the text, a choice of where it goes, and whether to
 //! open the note afterwards. It shares the panel's window, its kept text, its spelling,
-//! its ways of saving and its failure line. Only one of the two is open at a time.
+//! its ways of saving and its failure line.
+//!
+//! The quick add box for a todo (section 3.14) is a third form: one line, and `↩` adds it
+//! to the Todo section of today's note. It has its own kept text. Only one of the three
+//! is open at a time.
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -34,11 +38,11 @@ use gpui_kit::{
     div, ease_out_quint, point, px, relative, size,
 };
 use russmd_core::theme::Status;
-use russmd_core::{daily, draft, markdown};
+use russmd_core::{daily, draft, markdown, todo};
 
 use crate::actions::{
-    CaptureToInbox, CaptureToToday, CloseCapture, IgnoreSpelling, SaveQuickEntry,
-    SetOpenAfterQuickEntry, SetQuickEntryDestination,
+    CaptureToInbox, CaptureToToday, CloseCapture, Destination, IgnoreSpelling, SaveQuickEntry,
+    SaveTodoCapture, SetOpenAfterQuickEntry, SetQuickEntryDestination,
 };
 use crate::document::{self, NewNote, Outcome};
 use crate::main_window;
@@ -54,6 +58,8 @@ use crate::workspace;
 pub const KEY_CONTEXT: &str = "CapturePanel";
 /// The key context of the quick entry box.
 pub const BOX_KEY_CONTEXT: &str = "QuickEntry";
+/// The key context of the quick add box for a todo.
+pub const TODO_KEY_CONTEXT: &str = "TodoCapture";
 
 /// Which of the two capture surfaces a window is. They are one view: the box is the
 /// panel in a smaller form, with a title and two options added.
@@ -63,6 +69,8 @@ enum Form {
     Panel,
     /// The quick entry box under the menu bar icon.
     Box,
+    /// The quick add box for a todo, where the panel goes.
+    Todo,
 }
 
 /// The design document, section 7.8: the panel's measures, then the box's.
@@ -70,13 +78,14 @@ impl Form {
     fn width(self) -> f32 {
         match self {
             Form::Panel => 580.,
-            Form::Box => 420.,
+            Form::Box => 460.,
+            Form::Todo => 520.,
         }
     }
 
     fn text_size(self) -> f32 {
         match self {
-            Form::Panel => 19.,
+            Form::Panel | Form::Todo => 19.,
             Form::Box => 17.,
         }
     }
@@ -86,6 +95,7 @@ impl Form {
         match self {
             Form::Panel => (26., 22.),
             Form::Box => (20., 14.),
+            Form::Todo => (26., 18.),
         }
     }
 
@@ -94,6 +104,8 @@ impl Form {
         match self {
             Form::Panel => (2, 12),
             Form::Box => (3, 10),
+            // The box's text area is not shown: it has a line of its own.
+            Form::Todo => (1, 1),
         }
     }
 
@@ -102,6 +114,7 @@ impl Form {
         match self {
             Form::Panel => 104.,
             Form::Box => 105.,
+            Form::Todo => TODO_LINE_HEIGHT,
         }
     }
 
@@ -112,13 +125,14 @@ impl Form {
         match self {
             Form::Panel => "Quick capture",
             Form::Box => "Quick entry",
+            Form::Todo => "Add a todo",
         }
     }
 
     /// What the window opens at, before what is in it has been measured.
     fn opening_height(self) -> f32 {
         match self {
-            Form::Panel => self.least_text_height() + FOOTER_HEIGHT,
+            Form::Panel | Form::Todo => self.least_text_height() + FOOTER_HEIGHT,
             Form::Box => TITLE_HEIGHT + self.least_text_height() + OPTIONS_HEIGHT + FOOTER_HEIGHT,
         }
     }
@@ -127,6 +141,7 @@ impl Form {
         match self {
             Form::Panel => KEY_CONTEXT,
             Form::Box => BOX_KEY_CONTEXT,
+            Form::Todo => TODO_KEY_CONTEXT,
         }
     }
 }
@@ -145,6 +160,8 @@ const TITLE_PAD_X: f32 = 10.;
 const OPTIONS_HEIGHT: f32 = 47.;
 /// A title that is not used, because the text is going to today's note, is drawn at this.
 const UNUSED: f32 = 0.4;
+/// The quick add box's line: one line of 19-point text, padded 18 above and below.
+const TODO_LINE_HEIGHT: f32 = 66.;
 /// The footer: 11.5-point text, padded 10 above and below, under a hairline.
 const FOOTER_HEIGHT: f32 = 37.;
 /// How far down the screen the panel's top edge is, as a share of the screen's height:
@@ -168,6 +185,9 @@ pub struct Draft {
     text: String,
     /// The title typed into the quick entry box and not sent. The panel has no title.
     title: String,
+    /// The line typed into the quick add box and not sent. It is kept while the app runs,
+    /// and not in a file.
+    todo: String,
     /// The write of a file in progress. The next one waits for it, so each file always
     /// ends up holding the latest of what it keeps.
     saving: Option<Task<()>>,
@@ -191,6 +211,11 @@ impl Draft {
     /// Keeps `title` as the unsent title, in the same way.
     fn keep_title(title: String, cx: &mut App) {
         Self::keep_as(Kept::Title, title, cx);
+    }
+
+    /// Keeps the line typed into the quick add box, for as long as the app runs.
+    fn keep_todo(line: String, cx: &mut App) {
+        cx.default_global::<Draft>().todo = line;
     }
 
     fn keep_as(kept: Kept, value: String, cx: &mut App) {
@@ -268,6 +293,9 @@ pub fn init(cx: &mut App) {
         // The box has one way to save, to the place chosen in it.
         KeyBinding::new("cmd-enter", SaveQuickEntry, Some(BOX_KEY_CONTEXT)),
         KeyBinding::new("escape", CloseCapture, Some(BOX_KEY_CONTEXT)),
+        // The quick add box saves with `↩` in its line, which the line reports.
+        KeyBinding::new("cmd-enter", SaveTodoCapture, Some(TODO_KEY_CONTEXT)),
+        KeyBinding::new("escape", CloseCapture, Some(TODO_KEY_CONTEXT)),
     ]);
 }
 
@@ -292,6 +320,12 @@ pub fn toggle(cx: &mut App) {
 /// a click on the icon does.
 pub fn toggle_quick_entry(cx: &mut App) {
     toggle_form(Form::Box, cx);
+}
+
+/// Opens the quick add box for a todo, or closes it if it is open: what the quick add
+/// shortcut does.
+pub fn toggle_todo(cx: &mut App) {
+    toggle_form(Form::Todo, cx);
 }
 
 fn toggle_form(form: Form, cx: &mut App) {
@@ -340,7 +374,7 @@ fn place(form: Form, cx: &App) -> (Option<DisplayId>, gpui_kit::Point<gpui_kit::
     let primary = primary.map(|display| display.id());
     match form {
         // On the main display, in its upper third and centred across it.
-        Form::Panel => (
+        Form::Panel | Form::Todo => (
             primary,
             point(
                 screen.origin.x + (screen.size.width - px(form.width())) / 2.,
@@ -439,6 +473,8 @@ fn tint(window: &mut Window, cx: &mut App) {
 enum To {
     Today,
     Inbox,
+    /// The Todo section of today's note.
+    Todo,
 }
 
 struct CaptureView {
@@ -446,6 +482,8 @@ struct CaptureView {
     input: Entity<TextareaState>,
     /// The box's title field. The panel has none.
     title: Option<Entity<InputState>>,
+    /// The quick add box's one line, in place of the text area.
+    line: Option<Entity<InputState>>,
     /// Where the box saves to. It is Inbox each time the box opens.
     to: To,
     /// What was typed is being saved; the panel closes when it has been.
@@ -471,13 +509,25 @@ impl CaptureView {
                     .default_value(kept)
             })
         });
+        let line = (form == Form::Todo).then(|| {
+            let kept = cx.default_global::<Draft>().todo.clone();
+            cx.new(|cx| {
+                let line = InputState::new(window, cx)
+                    .placeholder("Add a todo for today")
+                    .default_value(kept);
+                line.focus(window, cx);
+                line
+            })
+        });
         let input = cx.new(|cx| {
             let mut input = TextareaState::new(window, cx)
                 .auto_grow(least, most)
                 .default_value(kept.clone());
             // What was kept is carried on from: the caret goes after it.
             input.set_selected_range(kept.len()..kept.len(), cx);
-            input.focus(window, cx);
+            if form != Form::Todo {
+                input.focus(window, cx);
+            }
             input
         });
         let mut subscriptions = vec![
@@ -510,13 +560,18 @@ impl CaptureView {
         if let Some(title) = &title {
             subscriptions.push(cx.subscribe_in(title, window, Self::on_title));
         }
+        if let Some(line) = &line {
+            subscriptions.push(cx.subscribe_in(line, window, Self::on_line));
+        }
         let mut view = CaptureView {
             form,
             input,
             title,
+            line,
             to: match form {
                 Form::Panel => To::Today,
                 Form::Box => To::Inbox,
+                Form::Todo => To::Todo,
             },
             sending: false,
             problem: None,
@@ -551,6 +606,7 @@ impl CaptureView {
             } => match self.form {
                 Form::Panel => window.dispatch_action(Box::new(CaptureToToday), cx),
                 Form::Box => window.dispatch_action(Box::new(SaveQuickEntry), cx),
+                Form::Todo => window.dispatch_action(Box::new(SaveTodoCapture), cx),
             },
             InputEvent::PressEnter { .. } | InputEvent::Focus | InputEvent::Blur => {}
         }
@@ -581,6 +637,28 @@ impl CaptureView {
         }
     }
 
+    /// The quick add box's line: kept as it is typed, and `↩` adds it.
+    fn on_line(
+        &mut self,
+        line: &Entity<InputState>,
+        event: &InputEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            InputEvent::Change => {
+                Draft::keep_todo(line.read(cx).value().to_string(), cx);
+                if self.problem.take().is_some() {
+                    cx.notify();
+                }
+            }
+            InputEvent::PressEnter { .. } => {
+                window.dispatch_action(Box::new(SaveTodoCapture), cx);
+            }
+            InputEvent::Focus | InputEvent::Blur => {}
+        }
+    }
+
     /// Asks the system's checker about lines it has not seen, and has the text area draw
     /// what is known now. Spelling is checked here on the same footing as in the editor
     /// (the plan, section 3.11): the same setting, cache, guesses and learned words.
@@ -605,6 +683,11 @@ impl CaptureView {
         self.send(To::Inbox, window, cx);
     }
 
+    /// `↩` in the quick add box.
+    fn save_todo(&mut self, _: &SaveTodoCapture, window: &mut Window, cx: &mut Context<Self>) {
+        self.send(To::Todo, window, cx);
+    }
+
     /// `⌘↩` in the box: to the place chosen in it.
     fn save_quick_entry(
         &mut self,
@@ -615,17 +698,23 @@ impl CaptureView {
         self.send(self.to, window, cx);
     }
 
-    /// The box's choice of where the text goes. A title has no place in today's note, so
-    /// the title field is put out of use while that is chosen; what is in it is kept.
+    /// The box's choice of where the text goes. A title has no place in today's note or
+    /// its todos, so the title field is put out of use while either is chosen; what is in
+    /// it is kept.
     fn set_destination(
         &mut self,
         action: &SetQuickEntryDestination,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.to = if action.today { To::Today } else { To::Inbox };
+        self.to = match action.to {
+            Destination::Inbox => To::Inbox,
+            Destination::Today => To::Today,
+            Destination::Todo => To::Todo,
+        };
+        let unused = self.to != To::Inbox;
         if let Some(title) = &self.title {
-            title.update(cx, |title, cx| title.set_disabled(action.today, cx));
+            title.update(cx, |title, cx| title.set_disabled(unused, cx));
         }
         self.input.update(cx, |input, cx| input.focus(window, cx));
         cx.notify();
@@ -636,19 +725,24 @@ impl CaptureView {
         if self.sending || self.closing {
             return;
         }
-        let typed = self.input.read(cx).value().to_string();
+        // The quick add box has its line; the others their text area.
+        let typed = match &self.line {
+            Some(line) => line.read(cx).value().to_string(),
+            None => self.input.read(cx).value().to_string(),
+        };
         // The title goes with a note of its own, and only the box has one.
         let title = match (&self.title, to) {
             (Some(title), To::Inbox) => Some(title.read(cx).value().to_string()),
             _ => None,
         };
-        let nothing = match &title {
-            Some(title) => daily::inbox_text(title, &typed).is_none(),
-            None => daily::captured(&typed).is_none(),
+        let nothing = match (&title, to) {
+            (Some(title), _) => daily::inbox_text(title, &typed).is_none(),
+            (None, To::Todo) => todo::items(&typed).is_empty(),
+            (None, _) => daily::captured(&typed).is_none(),
         };
         if nothing {
             // Nothing to save.
-            Draft::keep(String::new(), cx);
+            self.forget_typed(cx);
             if title.is_some() {
                 Draft::keep_title(String::new(), cx);
             }
@@ -667,11 +761,11 @@ impl CaptureView {
                 typed,
                 cx,
             )),
-            To::Today => {
+            To::Today | To::Todo => {
                 let session = Session::global(cx);
                 let when = session.clock.now();
                 let rel = daily::rel(session.settings.daily_folder(), when.date);
-                Wait::Today(capture_to_today(root, when, typed, cx), rel)
+                Wait::Today(capture_to_today(root, when, typed, to == To::Todo, cx), rel)
             }
         };
         self.sending = true;
@@ -684,7 +778,7 @@ impl CaptureView {
                 match outcome {
                     Ok(note) => {
                         // Saved: the box is empty the next time it opens.
-                        Draft::keep(String::new(), cx);
+                        this.forget_typed(cx);
                         if this.form == Form::Box {
                             Draft::keep_title(String::new(), cx);
                             if Session::global(cx).settings.open_after_quick_entry {
@@ -699,6 +793,15 @@ impl CaptureView {
             });
         })
         .detach();
+    }
+
+    /// Empties what this form keeps of what was typed: the quick add box its line, the
+    /// others the text they share.
+    fn forget_typed(&self, cx: &mut App) {
+        match self.form {
+            Form::Todo => Draft::keep_todo(String::new(), cx),
+            Form::Panel | Form::Box => Draft::keep(String::new(), cx),
+        }
     }
 
     fn close_asked(&mut self, _: &CloseCapture, window: &mut Window, cx: &mut Context<Self>) {
@@ -809,19 +912,20 @@ impl Wait {
 /// "Open in Russ.MD after saving": the main window, with the note that was saved to.
 fn show_saved(to: To, note: Option<PathBuf>, cx: &mut App) {
     main_window::show_and(cx, move |workspace, window, cx| match (to, note) {
-        (To::Today, _) => workspace.bring_up_today(window, cx),
+        (To::Today | To::Todo, _) => workspace.bring_up_today(window, cx),
         (To::Inbox, Some(note)) => workspace.show_saved_note(note, window, cx),
         (To::Inbox, None) => {}
     });
 }
 
-/// Adds a capture to today's note: through the main window if it has the notes folder
-/// open, so that a note open there is typed into and saved by its own save; otherwise
-/// straight to the file.
+/// Adds a capture to today's note, or with `todo` items to its Todo section: through the
+/// main window if it has the notes folder open, so that a note open there is typed into
+/// and saved by its own save; otherwise straight to the file.
 fn capture_to_today(
     root: PathBuf,
     when: russmd_core::dates::LocalTime,
     typed: String,
+    todo: bool,
     cx: &mut App,
 ) -> async_channel::Receiver<Outcome> {
     if let Some((window, workspace)) = workspace::Current::get(cx)
@@ -830,14 +934,22 @@ fn capture_to_today(
         let text = typed.clone();
         let placed = window.update(cx, |_, window, cx| {
             workspace.update(cx, |workspace, cx| {
-                workspace.capture(when, text, window, cx)
+                if todo {
+                    workspace.add_todos(when, text, window, cx)
+                } else {
+                    workspace.capture(when, text, window, cx)
+                }
             })
         });
         if let Ok(outcome) = placed {
             return outcome;
         }
     }
-    document::capture_to_file(root, when, typed, cx)
+    if todo {
+        document::todo_to_file(root, when.date, typed, cx)
+    } else {
+        document::capture_to_file(root, when, typed, cx)
+    }
 }
 
 impl Render for CaptureView {
@@ -848,30 +960,49 @@ impl Render for CaptureView {
         let weak = cx.weak_entity();
         let form = self.form;
         let (pad_x, pad_y) = form.pad();
-        let text = div()
-            .min_h(px(form.least_text_height()))
-            .px(px(pad_x - INPUT_PAD_X))
-            .py(px(pad_y - INPUT_PAD_Y))
-            .child(
-                Textarea::new(&self.input)
-                    .aria_label("Capture")
-                    .context_menu(move |menu, _, cx| {
-                        let entries = weak
-                            .read_with(cx, |this, cx| this.menu(cx))
-                            .unwrap_or_default();
-                        menus::for_editor(menu, entries, cx)
-                    })
-                    .appearance(false)
-                    .bordered(false)
-                    .aria_label("Capture")
-                    .font_family(SERIF)
-                    .text_size(px(form.text_size()))
-                    .line_height(relative(LINE_HEIGHT))
-                    .text_color(palette.fg),
-            );
+        let line = self.line.as_ref().map(|line| {
+            div()
+                .h(px(TODO_LINE_HEIGHT))
+                .flex_none()
+                .flex()
+                .items_center()
+                .px(px(pad_x - TITLE_PAD_X))
+                .child(
+                    Input::new(line)
+                        .aria_label("Todo")
+                        .appearance(false)
+                        .bordered(false)
+                        .font_family(SERIF)
+                        .text_size(px(form.text_size()))
+                        .text_color(palette.fg),
+                )
+        });
+        let text = (form != Form::Todo).then(|| {
+            div()
+                .min_h(px(form.least_text_height()))
+                .px(px(pad_x - INPUT_PAD_X))
+                .py(px(pad_y - INPUT_PAD_Y))
+                .child(
+                    Textarea::new(&self.input)
+                        .aria_label("Capture")
+                        .context_menu(move |menu, _, cx| {
+                            let entries = weak
+                                .read_with(cx, |this, cx| this.menu(cx))
+                                .unwrap_or_default();
+                            menus::for_editor(menu, entries, cx)
+                        })
+                        .appearance(false)
+                        .bordered(false)
+                        .aria_label("Capture")
+                        .font_family(SERIF)
+                        .text_size(px(form.text_size()))
+                        .line_height(relative(LINE_HEIGHT))
+                        .text_color(palette.fg),
+                )
+        });
 
         // The box's title, above the text and divided from it by a hairline.
-        let unused = self.to == To::Today;
+        let unused = self.to != To::Inbox;
         let title = self.title.as_ref().map(|title| {
             div()
                 .h(px(TITLE_HEIGHT))
@@ -899,10 +1030,11 @@ impl Render for CaptureView {
         // The box's options: where the text goes, and whether to open it afterwards.
         let options = (form == Form::Box).then(|| {
             let open_after = Session::global(cx).settings.open_after_quick_entry;
-            let destination = |label: &'static str, today: bool| {
-                workspace::segment_shape(label, unused == today, &palette).on_click(
+            let chosen = self.to;
+            let destination = |label: &'static str, to: To, sent: Destination| {
+                workspace::segment_shape(label, chosen == to, &palette).on_click(
                     move |_, window, cx| {
-                        window.dispatch_action(Box::new(SetQuickEntryDestination { today }), cx);
+                        window.dispatch_action(Box::new(SetQuickEntryDestination { to: sent }), cx);
                     },
                 )
             };
@@ -922,8 +1054,9 @@ impl Render for CaptureView {
                         .p(px(2.))
                         .rounded(px(8.))
                         .bg(palette.field)
-                        .child(destination("Inbox", false))
-                        .child(destination("Today’s note", true)),
+                        .child(destination("Inbox", To::Inbox, Destination::Inbox))
+                        .child(destination("Today’s note", To::Today, Destination::Today))
+                        .child(destination("Todo", To::Todo, Destination::Todo)),
                 )
                 .child(
                     div().ml_auto().flex_none().child(
@@ -984,6 +1117,8 @@ impl Render for CaptureView {
                     .child(hint("⌥⌘↩", "New note in Inbox")),
                 (Form::Box, To::Inbox) => footer.child(hint("⌘↩", "Save to Inbox")),
                 (Form::Box, To::Today) => footer.child(hint("⌘↩", "Add to today")),
+                (Form::Box, To::Todo) => footer.child(hint("⌘↩", "Add to today’s todos")),
+                (Form::Todo, _) => footer.child(hint("↩", "Add to today’s todos")),
             },
         };
         let footer = footer.child(div().ml_auto().flex_none().child(hint("esc", "Close")));
@@ -996,7 +1131,8 @@ impl Render for CaptureView {
             .flex()
             .flex_col()
             .children(title)
-            .child(text)
+            .children(line)
+            .children(text)
             .children(options)
             .child(footer)
             .on_children_prepainted(move |children, window, _| {
@@ -1038,6 +1174,7 @@ impl Render for CaptureView {
             Form::Box => root
                 .on_action(cx.listener(Self::save_quick_entry))
                 .on_action(cx.listener(Self::set_destination)),
+            Form::Todo => root.on_action(cx.listener(Self::save_todo)),
         };
         #[cfg(feature = "driver")]
         let root = root.on_action(menus::pick);

@@ -12,11 +12,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use gpui_kit::{App, AppContext, Global, SharedString};
-use russmd_core::daily;
 use russmd_core::dates::LocalTime;
 use russmd_core::text::Format;
 use russmd_core::vault::{self, Saved};
 use russmd_core::{Result, note};
+use russmd_core::{daily, todo};
 
 use crate::session::Session;
 
@@ -146,6 +146,69 @@ pub fn capture_to_file(
     cx.background_spawn(async move {
         before.await;
         let done = daily::capture(&root, &folder, when, &typed)
+            .map(|_| ())
+            .map_err(|error| {
+                eprintln!("russmd: {error}");
+                brief(&error)
+            });
+        drop(write);
+        let _ = told.try_send(done);
+    })
+    .detach();
+    outcome
+}
+
+/// Adds items, one a line, to the Todo section of the daily note for `date`, off the
+/// main thread (the plan, section 3.14).
+pub fn todo_to_file(
+    root: PathBuf,
+    date: russmd_core::dates::Date,
+    typed: String,
+    cx: &mut App,
+) -> async_channel::Receiver<Outcome> {
+    let (told, outcome) = async_channel::bounded(1);
+    let folder = Session::global(cx).settings.daily_folder().to_owned();
+    let path = root.join(daily::rel(&folder, date));
+    let before = InFlight::settled(&path, cx);
+    let write = InFlight::begin(path, cx);
+    cx.background_spawn(async move {
+        before.await;
+        let done = todo::add(&root, &folder, date, &typed)
+            .map(|_| ())
+            .map_err(|error| {
+                eprintln!("russmd: {error}");
+                brief(&error)
+            });
+        drop(write);
+        let _ = told.try_send(done);
+    })
+    .detach();
+    outcome
+}
+
+/// Ticks or clears an item in a note that is not open, off the main thread. The item is
+/// found by the line its box is on and its text, as the Todo view listed it.
+pub fn set_todo_in_file(
+    root: PathBuf,
+    rel: PathBuf,
+    line: usize,
+    text: String,
+    done: bool,
+    cx: &mut App,
+) -> async_channel::Receiver<Outcome> {
+    let (told, outcome) = async_channel::bounded(1);
+    let path = match vault::resolve(&root, &rel) {
+        Ok(path) => path,
+        Err(error) => {
+            let _ = told.try_send(Err(brief(&error)));
+            return outcome;
+        }
+    };
+    let before = InFlight::settled(&path, cx);
+    let write = InFlight::begin(path.clone(), cx);
+    cx.background_spawn(async move {
+        before.await;
+        let done = todo::set(&path, &text, line, done)
             .map(|_| ())
             .map_err(|error| {
                 eprintln!("russmd: {error}");
@@ -424,7 +487,7 @@ mod tests {
         assert_eq!(saved, Saved::Written);
         assert_eq!(
             fs::read_to_string(&path)?,
-            "# Saturday 19 December 2026\n\nHalf a thought\n\n## 09:05\n\nCall Sam."
+            "# Saturday 19 December 2026\n\n## Todo\n\nHalf a thought\n\n## 09:05\n\nCall Sam."
         );
 
         // The typing goes on and is saved as usual: the save compares with what the
@@ -438,7 +501,7 @@ mod tests {
         capture_into_open_note(dir.path(), &disk, format, &mut editor, "Buy milk.")?;
         assert_eq!(
             fs::read_to_string(&path)?,
-            "# Saturday 19 December 2026\n\nHalf a thought\n\n## 09:05\n\nCall Sam. Then \
+            "# Saturday 19 December 2026\n\n## Todo\n\nHalf a thought\n\n## 09:05\n\nCall Sam. Then \
              lunch.\n\n## 09:05\n\nBuy milk."
         );
         assert_eq!(names(&dir.path().join("Daily")), ["2026-12-19.md"]);

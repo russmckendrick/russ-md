@@ -4,10 +4,13 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## New
 
-Nothing yet.
+- A Todo page. Todo, under Inbox in the sidebar or in the Go menu, lists every task written as `- [ ]` in every note, grouped by note, today's note first. Tick one there and it is ticked in its note. Show completed shows or hides the ones that are done, and a click on a note's name opens it.
+- Adding a todo. A field at the top of the Todo page, a new system-wide shortcut, `⌃⌥A`, and a third choice, Todo, in the menu bar's quick entry box each add a todo to the Todo section of today's note. The shortcut can be changed or turned off in Settings → Shortcuts.
+- A new daily note has a Todo section under its date. An older daily note gets one when a todo is first added to it.
 
 ## Changed
 
+- The menu bar's quick entry box is a little wider, to fit its three choices.
 - About Russ.MD opens a window of the app's own, with the notebook and the word mark from the website, the version and a link to russ.md, in the theme you use. `⌘W` or `Esc` closes it.
 
 ## Fixed

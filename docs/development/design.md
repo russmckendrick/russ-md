@@ -345,7 +345,7 @@ Checked against the code in milestone 8, row by row, with sections 6.2 and 6.3: 
 ### 7.1 Sidebar
 
 - Rows are 13-point text with a 16-point icon, 8 apart, padded 6 × 8, radius 7, 2 between rows.
-- Fixed rows: Today, All notes, Inbox. Counts sit at the right edge in `muted`.
+- Fixed rows: Today, All notes, Inbox, and since 20 December 2026 Todo (section 7.14). Counts sit at the right edge in `muted`.
 - "Folders" label: 20 above, 6 below.
 - Folder rows carry a 10-point chevron, rotated 90° when open. Child folders are indented to 30.
 - Selected row: selection tint, weight 600, icon in the accent. All other icons are secondary text colour.
@@ -452,7 +452,7 @@ As built in milestone 4:
 
 - The icon is the mark of section 14.2, the drawing in `assets/brand/mark.svg`: the notebook as an outline, with its band and its ribbon, drawn for this size. It is drawn in an 18-point square as a template image. Until 20 December 2026 the mark was the outlined pane with the solid sheet on its right, drawn 16 points across (section 13). A template image has no colour of its own: macOS draws it in the menu bar's own text colour, light or dark, and reverses it while the icon is pressed. So the mark stays one colour, is never the accent, and is not redrawn for the menu bar.
 - A click opens the quick entry box under the icon: its top edge 6 below the menu bar, centred on the icon, and moved left or right as far as it must be to stay 8 inside the edge of that display.
-- The box is the capture panel's surface in a smaller form: 420 wide, the capture-panel tint over blur, and the same window, so the same system corners and shadow.
+- The box is the capture panel's surface in a smaller form: 420 wide (460 since 20 December 2026, for a third choice), the capture-panel tint over blur, and the same window, so the same system corners and shadow.
 - Top to bottom: the title, a hairline, the text, a hairline, the options, a hairline, the footer.
 - Title: one line, serif 17, weight 600, `fg`, padded 14 × 20, with the placeholder "Title" in `muted`. With Today's note chosen it is drawn at 40% and cannot be typed in.
 - Text: serif 17 / 1.5, `fg`, padded 14 × 20, at least three lines high and growing to ten before it scrolls. The caret is the accent. It has the keyboard when the box opens.
@@ -471,6 +471,8 @@ As built in milestone 4, the same day. Seen in Paper Light and Paper Dark; what 
 - The failure reason in the footer wraps when it is longer than the line, and the box grows to hold it. The capture panel does the same.
 - The box has no title bar, so its corners, edge and shadow are the system's, as the panel's are.
 - The menu is AppKit's own and takes the system's look.
+- Since 20 December 2026 the destination has three segments, "Inbox", "Today’s note" and "Todo", and the box is 460 wide to hold them. With Todo chosen the title is drawn at 40%, as with Today's note, and the footer reads `⌘↩ Add to today’s todos`.
+- **The todo box** (decision 33 of the plan). `⌃⌥A` opens a third form of the same window, placed as the capture panel is: 520 wide, one line of serif 19 padded 26 × 18 with the placeholder "Add a todo for today" in `muted`; its window is titled "Add a todo" for assistive software, and the footer, `↩ Add to today’s todos` at the left and `esc Close` at the right. It is 103 high. A todo that cannot be added puts the reason in the footer, as the panel does.
 - In Settings the Shortcuts pane has a second group, "Menu bar", with one row built as the others are (section 7.10): "Show Russ.MD in the menu bar", the line "A click opens a quick entry box. A right click shows a menu" under it, and a switch.
 
 ### 7.9 Other surfaces
@@ -682,6 +684,20 @@ Added on 20 December 2026 (decision 31 of the plan, section 3.13). The mockup sh
 - **The note list** for a tag is drawn as it is for a folder: the same rows, newest edit first, with the pinned notes first. With none, the sheet says "No notes have this tag".
 - **The palette** has a Tags group, each row the `#` icon, the tag and how many notes have it on the right in `muted`.
 - **Tags in front matter.** In the read view and the inline style a note's front matter is drawn as one row of its tags, above the title, in place of the front matter: the same chips, each tag once, in the order written, separated by a space as tags in a line of text are. The row is a paragraph, so the space below it is that of any block. A note whose front matter has no tags shows nothing there. In the inline style the front matter shows its markdown while the caret is in it (section 6.3). The source view shows it as written. Added on 20 December 2026, before the first release, at the user's asking: when tags were chosen, the option was "#tags and front matter tags drawn as chips".
+
+### 7.14 Todos
+
+Added on 20 December 2026 (decision 33 of the plan, section 3.14). Neither the row nor the page is in the mockup; this is their specification.
+
+- **The row.** In the sidebar under Inbox, built as the fixed rows are: a checklist icon (two small boxes, the upper one ticked, each with a line beside it, the same line icon), "Todo", and the count of open todos at the right in `muted`. Selected while its page is shown, with the icon in the accent as for any selected row.
+- **The page** is on the sheet, under the week strip, padded 30 above and 48 either side, in the note's column width.
+  - The title "Todo" in the serif, 32, bold, `fg`. At the right of the title's line, on its baseline, a GPUI Kit checkbox with "Show completed" in 12-point `secondary`.
+  - Under the title, 4 below, the summary in 12.5-point `muted`: "33 to do, in 7 notes", "1 to do" or "Nothing to do".
+  - 18 below, the field: 34 high, radius 8, on the field tint, 14-point `fg` text, the placeholder "Add a todo for today".
+  - Each note is a group, 26 above it. Its head: the note's title in the serif, 17, semibold, `fg`, underlined on hover, and beside it, 8 away, "Today" or the folder's path in 12-point `muted`; a hairline 6 under it and 6 above the first item.
+  - Each item: a GPUI Kit checkbox, as in section 7.5, then the text 10 away in 15-point `fg`, 3 above and below. A done item's text is `muted` and struck through; its checkbox is ticked in the accent, which section 5.5 already allows for a ticked checkbox.
+  - With nothing to list, 40 below the field, 13-point `muted`, centred: "No todos yet. Add one above, or write - [ ] in any note", or "Everything is done".
+- The accent is used nowhere that section 5.5 does not already list.
 
 ## 8. States
 

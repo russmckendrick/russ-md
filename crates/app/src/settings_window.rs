@@ -1588,10 +1588,11 @@ fn hotkey_purpose(hotkey: Hotkey) -> &'static str {
     match hotkey {
         Hotkey::Capture => "Opens the capture panel over any app",
         Hotkey::Today => "Brings up today’s note, ready to type",
+        Hotkey::Todo => "Opens a box that adds a todo to today’s note",
     }
 }
 
-/// The Shortcuts pane: the two system-wide shortcuts, each with the keys it has. A click
+/// The Shortcuts pane: the system-wide shortcuts, each with the keys it has. A click
 /// on the keys waits for new ones.
 fn shortcuts(model: &Model) -> AnyElement {
     let palette = &model.palette;

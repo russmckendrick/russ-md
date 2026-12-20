@@ -124,6 +124,17 @@ actions!(
         TrashOpenNote,
         /// List what is in the Trash.
         ShowTrash,
+        /// Show every checkbox item in the notes on one page, the Todo view (the plan,
+        /// section 3.14).
+        ShowTodo,
+        /// Add what is typed in the Todo view's field to today's todos.
+        AddTodo,
+        /// Open the quick add box for a todo over whatever app is in front, or close it:
+        /// what the quick add shortcut does.
+        ToggleTodoCapture,
+        /// Add what is in the quick add box to the Todo section of today's note, and
+        /// close the box.
+        SaveTodoCapture,
         /// Delete everything in the Trash for good, once the user has said so.
         EmptyTrash,
         /// Switch the open note between the edit view and the read view.
@@ -474,11 +485,41 @@ pub struct SetExportInCurrentTheme {
     pub on: bool,
 }
 
-/// Choose where the quick entry box saves to: today's note, or a new note in Inbox.
+/// Where the quick entry box saves to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Destination {
+    /// A new note in Inbox.
+    Inbox,
+    /// Today's note, under a time heading.
+    Today,
+    /// The Todo section of today's note, an item a line.
+    Todo,
+}
+
+/// Choose where the quick entry box saves to.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
 pub struct SetQuickEntryDestination {
-    pub today: bool,
+    pub to: Destination,
+}
+
+/// Tick an item in the Todo view, or clear it. The item is named by its note, the line
+/// its box is on and its text as written, so that a note which has changed since it was
+/// listed cannot have the wrong item ticked.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetTodo {
+    pub note: PathBuf,
+    pub line: usize,
+    pub text: SharedString,
+    pub done: bool,
+}
+
+/// Show the items that are done in the Todo view, or hide them.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetShowDoneTodos {
+    pub on: bool,
 }
 
 /// Open a note saved from the quick entry box in the main window, or do not.
@@ -792,6 +833,18 @@ pub fn register(cx: &mut App) {
     // The daily note and capture (the plan, sections 3.2 and 3.3). The two system-wide
     // shortcuts send the first two; they are handled here because there may be no window.
     cx.on_action(|_: &ToggleCapture, cx| capture::toggle(cx));
+    cx.on_action(|_: &ToggleTodoCapture, cx| capture::toggle_todo(cx));
+    cx.on_action(|action: &SetShowDoneTodos, cx| {
+        let on = action.on;
+        Session::change(cx, |session| session.settings.show_done_todos = on);
+    });
+    // From the menu bar while the main window is closed. With the main window in front
+    // its workspace answers first.
+    cx.on_action(|_: &ShowTodo, cx| {
+        main_window::show_and(cx, |workspace, window, cx| {
+            workspace.show_todo_page(window, cx);
+        });
+    });
     // The menu bar icon (decision 27): its click, and the two settings that go with it.
     cx.on_action(|_: &ToggleQuickEntry, cx| capture::toggle_quick_entry(cx));
     cx.on_action(|action: &SetOpenAfterQuickEntry, cx| {
@@ -948,6 +1001,8 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Export as Web Page…", Box::new(ExportHtml)),
         ("Export as PDF…", Box::new(ExportPdf)),
         ("Quick Capture", Box::new(ToggleCapture)),
+        ("Show Todo", Box::new(ShowTodo)),
+        ("Add a Todo…", Box::new(ToggleTodoCapture)),
         ("Pin or Unpin Note", Box::new(TogglePinOpenNote)),
         ("Move Note to Trash", Box::new(TrashOpenNote)),
         ("Show Trash", Box::new(ShowTrash)),
@@ -1111,6 +1166,7 @@ pub fn register_for_driver(cx: &mut App) {
         KeyBinding::new("ctrl-alt-shift-t", PrintAccessibilityTree, None),
         KeyBinding::new("ctrl-alt-space", ToggleCapture, None),
         KeyBinding::new("ctrl-alt-t", BringUpToday, None),
+        KeyBinding::new("ctrl-alt-a", ToggleTodoCapture, None),
         KeyBinding::new("ctrl-alt-shift-w", CloseWindowThenCapture, None),
         KeyBinding::new("ctrl-alt-shift-q", ToggleQuickEntry, None),
         KeyBinding::new("ctrl-alt-shift-m", PressMenuBarIcon, None),

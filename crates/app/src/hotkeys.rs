@@ -1,6 +1,6 @@
-//! The two system-wide shortcuts: one opens the capture panel over whatever app is in
-//! front, the other brings the main window forward on today's note (the plan, section
-//! 3.3).
+//! The system-wide shortcuts: one opens the capture panel over whatever app is in front,
+//! one brings the main window forward on today's note (the plan, section 3.3), and one
+//! opens the quick add box for a todo (section 3.14).
 //!
 //! They are registered with the `global-hotkey` crate, which uses Carbon's hot key API
 //! and needs no Accessibility permission. A press arrives on a thread of the system's, is
@@ -19,7 +19,7 @@ use gpui_kit::{App, Global, SharedString};
 use russmd_core::settings::Hotkey;
 use russmd_core::shortcut::Shortcut;
 
-use crate::actions::{BringUpToday, ToggleCapture};
+use crate::actions::{BringUpToday, ToggleCapture, ToggleTodoCapture};
 use crate::session::Session;
 
 /// A shortcut that could not be taken, and why.
@@ -186,11 +186,12 @@ fn press(id: u32, cx: &mut App) {
     else {
         return;
     };
-    // The same named action a menu item would send. Nothing but the app handles these
-    // two, so they are acted on whichever window is in front, and with none at all.
+    // The same named action a menu item would send. Nothing but the app handles these,
+    // so they are acted on whichever window is in front, and with none at all.
     match hotkey {
         Hotkey::Capture => cx.dispatch_action(&ToggleCapture),
         Hotkey::Today => cx.dispatch_action(&BringUpToday),
+        Hotkey::Todo => cx.dispatch_action(&ToggleTodoCapture),
     }
 }
 

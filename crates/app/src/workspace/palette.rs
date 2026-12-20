@@ -22,7 +22,9 @@ use russmd_core::settings::Hotkey;
 use russmd_core::shortcut;
 
 use super::{Workspace, icon};
-use crate::actions::{self, ClosePalette, OpenNote, OpenPalette, ShowTag, ToggleCapture};
+use crate::actions::{
+    self, ClosePalette, OpenNote, OpenPalette, ShowTag, ToggleCapture, ToggleTodoCapture,
+};
 use crate::assets::Icon;
 use crate::motion;
 use crate::session::Session;
@@ -100,16 +102,17 @@ impl Workspace {
         let back_to = window.focused(cx);
         // The keys are the ones in force where the keyboard was.
         let from = back_to.clone().unwrap_or_else(|| self.focus.clone());
-        let capture = Session::global(cx)
-            .settings
-            .hotkey(Hotkey::Capture)
-            .map(|keys| keys.glyphs());
+        let settings = &Session::global(cx).settings;
+        let capture = settings.hotkey(Hotkey::Capture).map(|keys| keys.glyphs());
+        let todo = settings.hotkey(Hotkey::Todo).map(|keys| keys.glyphs());
         let commands = actions::palette_commands()
             .into_iter()
             .map(|(label, action)| {
                 let keys = if action.partial_eq(&ToggleCapture) {
                     // A system-wide shortcut, which is not in the window's key map.
                     capture.clone()
+                } else if action.partial_eq(&ToggleTodoCapture) {
+                    todo.clone()
                 } else {
                     keys_for(action.as_ref(), &from, window)
                         .or_else(|| keys_for(action.as_ref(), &self.focus, window))

@@ -21,7 +21,7 @@ use gpui_kit::{
 use russmd_core::dates::{self, Date, LocalTime};
 use russmd_core::settings::Hotkey;
 use russmd_core::theme::Status;
-use russmd_core::{Result, daily, vault};
+use russmd_core::{Result, daily, todo, vault};
 
 use super::{Selection, SheetState, Workspace, icon};
 use crate::actions::{
@@ -42,7 +42,39 @@ const DATE_CHECK: Duration = Duration::from_secs(10);
 pub(super) struct Waiting {
     when: LocalTime,
     typed: String,
+    /// Whether it is items for the note's Todo section, or an entry at its end.
+    todo: bool,
     told: async_channel::Sender<Outcome>,
+}
+
+impl Waiting {
+    /// Items for the Todo section of the daily note for the day of `when` (the plan,
+    /// section 3.14).
+    pub(super) fn todo(
+        when: LocalTime,
+        typed: String,
+        told: async_channel::Sender<Outcome>,
+    ) -> Self {
+        Waiting {
+            when,
+            typed,
+            todo: true,
+            told,
+        }
+    }
+
+    /// What to put into the note, whose text is `text`, and where. `None` when there is
+    /// nothing to add.
+    fn insertion(&self, text: &str) -> Option<todo::Insertion> {
+        if self.todo {
+            todo::insertion(text, &self.typed)
+        } else {
+            daily::entry(text, self.when, &self.typed).map(|entry| todo::Insertion {
+                at: text.len(),
+                text: entry,
+            })
+        }
+    }
 }
 
 /// The week strip was moved a week with one of its arrows.
@@ -486,7 +518,13 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> async_channel::Receiver<Outcome> {
         let (told, outcome) = async_channel::bounded(1);
-        self.place(Waiting { when, typed, told }, true, window, cx);
+        let capture = Waiting {
+            when,
+            typed,
+            todo: false,
+            told,
+        };
+        self.place(capture, true, window, cx);
         outcome
     }
 
@@ -503,7 +541,7 @@ impl Workspace {
         }
     }
 
-    fn place(
+    pub(super) fn place(
         &mut self,
         capture: Waiting,
         may_wait: bool,
@@ -526,21 +564,32 @@ impl Workspace {
         }
     }
 
-    /// Types an entry at the end of the open note and saves it.
+    /// Types an entry at the end of the open note, or items into its Todo section, and
+    /// saves it.
     fn type_capture(&mut self, capture: &Waiting, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.editor.read(cx).value();
-        let Some(entry) = daily::entry(&text, capture.when, &capture.typed) else {
+        let Some(insertion) = capture.insertion(&text) else {
             return;
         };
+        let at = insertion.at;
+        let length = insertion.text.len();
         let end = text.len();
         self.editor.update(cx, |editor, cx| {
             let selection = editor.selected_range();
             let scroll = editor.scroll_y_f64();
-            editor.set_selected_range(end..end, cx);
+            editor.set_selected_range(at..at, cx);
             // Recorded in the editor's history, so `⌘Z` takes the entry back.
-            editor.replace(entry, window, cx);
-            // The caret and the page stay where the user had them.
-            editor.set_selected_range(selection, cx);
+            editor.replace(insertion.text, window, cx);
+            // The caret and the page stay where the user had them, after what was put
+            // in when that was above them.
+            let moved = |offset: usize| {
+                if offset >= at && at < end {
+                    offset + length
+                } else {
+                    offset
+                }
+            };
+            editor.set_selected_range(moved(selection.start)..moved(selection.end), cx);
             editor.set_scroll_y_f64(scroll, cx);
         });
         self.text_changed(window, cx);
@@ -548,9 +597,14 @@ impl Workspace {
         self.save(window, cx);
     }
 
-    /// Adds an entry to a note that is not open: written to the file off the main thread.
+    /// Adds an entry or items to a note that is not open: written to the file off the
+    /// main thread.
     fn write_capture(&mut self, capture: Waiting, cx: &mut Context<Self>) {
-        let written = document::capture_to_file(self.root.clone(), capture.when, capture.typed, cx);
+        let written = if capture.todo {
+            document::todo_to_file(self.root.clone(), capture.when.date, capture.typed, cx)
+        } else {
+            document::capture_to_file(self.root.clone(), capture.when, capture.typed, cx)
+        };
         cx.background_spawn(async move {
             if let Ok(outcome) = written.recv().await {
                 let _ = capture.told.try_send(outcome);

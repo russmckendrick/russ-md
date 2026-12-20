@@ -20,10 +20,10 @@ use crate::actions::{
     AddImageFromUrl, CloseWindow, DecreaseTextSize, EmptyTrash, ExportHtml, ExportPdf, FindInNote,
     FindNext, FindPrevious, FollowLink, HideApp, HideOtherApps, IncreaseTextSize, MakeLink,
     MinimiseWindow, NewFolder, NewNote, NextDay, OpenPalette, OpenSettings, PreviousDay, Quit,
-    ResetTextSize, SearchNotes, ShowAbout, ShowAllApps, ShowMainWindow, ShowToday, ToggleBold,
-    ToggleCalendar, ToggleCapture, ToggleCode, ToggleEditRead, ToggleFocusMode, ToggleFullScreen,
-    ToggleItalic, ToggleNoteList, TogglePinOpenNote, ToggleSidebar, ToggleStrikethrough,
-    ToggleTaskAtCaret, TrashOpenNote, ZoomWindow,
+    ResetTextSize, SearchNotes, ShowAbout, ShowAllApps, ShowMainWindow, ShowToday, ShowTodo,
+    ToggleBold, ToggleCalendar, ToggleCapture, ToggleCode, ToggleEditRead, ToggleFocusMode,
+    ToggleFullScreen, ToggleItalic, ToggleNoteList, TogglePinOpenNote, ToggleSidebar,
+    ToggleStrikethrough, ToggleTaskAtCaret, TrashOpenNote, ZoomWindow,
 };
 use crate::layout;
 use crate::main_window;
@@ -194,6 +194,7 @@ fn menus(shown: Shown) -> Vec<Menu> {
                 MenuItem::action("Follow Link", FollowLink),
                 MenuItem::separator(),
                 MenuItem::action("Today", ShowToday),
+                MenuItem::action("Todo", ShowTodo),
                 MenuItem::separator(),
                 MenuItem::action("Previous Day", PreviousDay),
                 MenuItem::action("Next Day", NextDay),

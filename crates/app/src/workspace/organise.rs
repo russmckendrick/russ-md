@@ -66,7 +66,8 @@ impl Workspace {
             | Selection::AllNotes
             | Selection::Inbox
             | Selection::Tag(_)
-            | Selection::Trash => PathBuf::from(INBOX_FOLDER),
+            | Selection::Trash
+            | Selection::Todo => PathBuf::from(INBOX_FOLDER),
         };
         self.create_note(folder, window, cx);
     }

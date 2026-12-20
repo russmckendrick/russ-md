@@ -331,7 +331,7 @@ mod tests {
         )?;
         assert_eq!(
             sample.read("Daily/2026-12-19.md")?,
-            "# Saturday 19 December 2026\n\n## 14:32 · Claude\n\nThe start moved to the 8th.\n\n## 14:32 · Claude\n\nAnd Sam agreed.\n"
+            "# Saturday 19 December 2026\n\n## Todo\n\n## 14:32 · Claude\n\nThe start moved to the 8th.\n\n## 14:32 · Claude\n\nAnd Sam agreed.\n"
         );
         let listed = activity::recent(&sample.data, 10)?;
         assert_eq!(listed.len(), 2);
@@ -632,7 +632,7 @@ mod tests {
         assert_eq!(added["path"], "Days/2026-12-19.md");
         assert_eq!(
             sample.read("Days/2026-12-19.md")?,
-            "# Saturday 19 December 2026\n\n## 14:32 · Claude\n\nRenamed.\n"
+            "# Saturday 19 December 2026\n\n## Todo\n\n## 14:32 · Claude\n\nRenamed.\n"
         );
         // Nothing is added under the old name, and the note there is no longer a day:
         // it is not what get_daily_note reads, and it can be given a title.

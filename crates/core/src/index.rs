@@ -20,7 +20,9 @@ use std::time::SystemTime;
 use crate::library::{self, Library};
 use crate::links::{self, Names, Renames};
 use crate::note;
+use crate::passage::{self, Task};
 use crate::tags;
+use crate::todo;
 
 /// How much of a matching line is shown, in characters.
 const LINE_LENGTH: usize = 160;
@@ -44,6 +46,8 @@ struct Entry {
     /// The same tags as keys, with every tag above a nested one: `work/clients` is
     /// here as `work` and `work/clients`.
     tag_keys: Vec<String>,
+    /// The note's checkbox items, for the Todo view (the plan, section 3.14).
+    tasks: Vec<Task>,
     /// The note has not been downloaded by a sync client, and was not read: there is
     /// no text, only the name the folder listing gave.
     unread: bool,
@@ -323,6 +327,20 @@ impl Index {
         self.entry(rel).map_or(&[], |entry| entry.tags.as_slice())
     }
 
+    // ----- Todos ---------------------------------------------------------------------------
+
+    /// Every note's checkbox items, a group to a note, in the order the Todo view shows
+    /// them ([`todo::gather`]). `daily_folder` is the folder named for the days.
+    pub fn todos(&self, library: &Library, daily_folder: &str) -> Vec<todo::Group> {
+        let tasks: HashMap<&Path, &[Task]> = self
+            .entries
+            .iter()
+            .filter(|entry| !entry.unread && !entry.tasks.is_empty())
+            .map(|entry| (entry.rel.as_path(), entry.tasks.as_slice()))
+            .collect();
+        todo::gather(library, daily_folder, |rel| tasks.get(rel).copied())
+    }
+
     // ----- Search --------------------------------------------------------------------------
 
     /// Searches the text and the title of every note.
@@ -445,6 +463,7 @@ impl Entry {
             has_links: text.contains("[[") || text.contains("]("),
             tags,
             tag_keys,
+            tasks: passage::tasks(&text),
             text,
             unread: false,
         }

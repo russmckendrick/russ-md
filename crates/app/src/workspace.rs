@@ -29,6 +29,7 @@ mod palette;
 mod pinning;
 mod reading;
 mod search;
+mod todos;
 mod trashed;
 
 use std::collections::HashSet;
@@ -136,6 +137,8 @@ enum Selection {
     Tag(String),
     /// What is in the app's Trash (the plan, section 3.5).
     Trash,
+    /// Every checkbox item in the notes (the plan, section 3.14).
+    Todo,
 }
 
 impl Selection {
@@ -144,7 +147,9 @@ impl Selection {
     fn scope(&self, daily: &str) -> Scope {
         match self {
             Selection::Today => Scope::Folder(PathBuf::from(daily)),
-            Selection::AllNotes | Selection::Tag(_) | Selection::Trash => Scope::All,
+            Selection::AllNotes | Selection::Tag(_) | Selection::Trash | Selection::Todo => {
+                Scope::All
+            }
             Selection::Inbox => Scope::inbox(),
             Selection::Folder(folder) => Scope::Folder(folder.clone()),
         }
@@ -223,6 +228,8 @@ enum SheetState {
     Problem(SharedString),
     /// Something in the Trash: the one `trashed` says is shown.
     Trashed,
+    /// The Todo view's page: every note's items.
+    Todo,
 }
 
 pub struct Workspace {
@@ -300,6 +307,8 @@ pub struct Workspace {
     note_folder: reader::NoteFolder,
     /// The app's Trash: what is in it, and the one on the sheet.
     trashed: trashed::Trashed,
+    /// The Todo view: every note's items, and the field that adds to today's.
+    todos: todos::Todos,
     /// Takes Copied off a code block's button when its moment is over.
     copied: Option<gpui_kit::Task<()>>,
     /// What the read view was last given, and the note it was made from.
@@ -444,6 +453,13 @@ impl Workspace {
             // was switched in Settings.
             cx.observe_global_in::<Spelling>(window, Self::respell),
             cx.observe_global_in::<Session>(window, Self::respell),
+            // Showing or hiding what is done changes which notes the Todo view lists.
+            cx.observe_global_in::<Session>(window, |this, _, cx| {
+                if this.selection == Selection::Todo {
+                    let library = this.library.clone();
+                    this.refresh_list(Some(&library), cx);
+                }
+            }),
             // The daily folder was named otherwise in Settings.
             cx.observe_global::<Session>(Self::daily_folder_renamed),
             // A system-wide shortcut was taken, or could not be.
@@ -512,6 +528,7 @@ impl Workspace {
             read_extensions,
             note_folder,
             trashed: trashed::Trashed::new(cx),
+            todos: todos::Todos::new(window, cx),
             copied: None,
             read: None,
             read_show: reading::Show::Editor,
@@ -709,6 +726,28 @@ impl Workspace {
             self.list.reset(0);
             return;
         }
+        if self.selection == Selection::Todo {
+            // The notes with items, in the order of the Todo page, and nothing pinned.
+            let visible = self.todo_notes(cx);
+            let unchanged = self.pinned_shown == 0
+                && previous.is_some_and(|previous| {
+                    visible.len() == self.visible.len()
+                        && visible.iter().zip(&self.visible).all(|(now, before)| {
+                            previous.notes.get(*before) == self.library.notes.get(*now)
+                        })
+                });
+            self.visible = visible;
+            self.pinned_shown = 0;
+            self.rows = pinning::rows(self.visible.len(), 0);
+            if !unchanged {
+                let top = self.list.logical_scroll_top();
+                self.list.reset(self.rows.len());
+                if previous.is_some() {
+                    self.list.scroll_to(top);
+                }
+            }
+            return;
+        }
         let scope = self.selection.scope(&self.daily_folder);
         let tagged = match &self.selection {
             Selection::Tag(key) => Some(self.index.tagged(key)),
@@ -839,6 +878,10 @@ impl Workspace {
     fn empty_state(&self) -> SheetState {
         if let Some(day) = self.day {
             return SheetState::EmptyDay(day);
+        }
+        // With no note on it, the Todo view's sheet is its page.
+        if self.selection == Selection::Todo {
+            return SheetState::Todo;
         }
         SheetState::Empty(
             match (&self.selection, self.visible.is_empty()) {
@@ -1050,6 +1093,7 @@ impl Workspace {
                 )
                 .accepts_notes(PathBuf::from(INBOX_FOLDER), palette),
             )
+            .child(self.render_todo_row(palette))
             .child(
                 div()
                     .pt(px(20.))
@@ -1599,9 +1643,10 @@ impl Workspace {
                     .truncate()
                     .children(open_note.map(|note| note.crumb())),
             )
-            // Something in the Trash can only be read, so there is nothing to switch.
+            // Something in the Trash can only be read, and the Todo page is not a note,
+            // so there is nothing to switch.
             .children(
-                (!matches!(self.sheet, SheetState::Trashed))
+                (!matches!(self.sheet, SheetState::Trashed | SheetState::Todo))
                     .then(|| self.render_mode_switch(palette, window)),
             )
     }
@@ -1794,6 +1839,7 @@ impl Workspace {
                 .render_day_without_note(*day, palette)
                 .into_any_element(),
             SheetState::Trashed => self.render_trashed_page(palette, cx),
+            SheetState::Todo => self.render_todo_page(palette, cx),
             state => div()
                 .flex_1()
                 .flex()
@@ -1811,7 +1857,8 @@ impl Workspace {
                         SheetState::Loading
                         | SheetState::Note
                         | SheetState::EmptyDay(_)
-                        | SheetState::Trashed => None,
+                        | SheetState::Trashed
+                        | SheetState::Todo => None,
                     }
                     // In a box of its own, so that a long message takes a second line
                     // and is not cut off at both ends.
@@ -1888,6 +1935,9 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::show_folder))
             .on_action(cx.listener(Self::toggle_folder))
             .on_action(cx.listener(Self::show_tag))
+            .on_action(cx.listener(Self::show_todo))
+            .on_action(cx.listener(Self::add_todo))
+            .on_action(cx.listener(Self::set_todo))
             .on_action(cx.listener(Self::toggle_tag))
             .on_action(cx.listener(Self::open_note))
             .on_action(cx.listener(Self::new_note))

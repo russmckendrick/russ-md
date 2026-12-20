@@ -50,9 +50,10 @@ pub fn heading(date: Date) -> String {
     format!("# {}", dates::long_date(date))
 }
 
-/// What a new daily note holds: its heading, and an empty line to write on.
+/// What a new daily note holds: its heading, and an empty Todo section under it to add
+/// to (the plan, section 3.14).
 pub fn new_text(date: Date) -> String {
-    format!("{}\n\n", heading(date))
+    format!("{}\n\n{}\n\n", heading(date), crate::todo::heading_line())
 }
 
 /// Makes the daily note for `date` if there is none, and says whether it made one. A note
@@ -305,7 +306,7 @@ mod tests {
         let day = date(2026, 12, 19);
         assert_eq!(rel("Daily", day), Path::new("Daily/2026-12-19.md"));
         assert_eq!(heading(day), "# Saturday 19 December 2026");
-        assert_eq!(new_text(day), "# Saturday 19 December 2026\n\n");
+        assert_eq!(new_text(day), "# Saturday 19 December 2026\n\n## Todo\n\n");
         assert_eq!(
             rel("Daily", date(2027, 1, 3)),
             Path::new("Daily/2027-01-03.md")
@@ -328,7 +329,7 @@ mod tests {
         let path = dir.path().join("Daily/2026-12-19.md");
 
         assert!(ensure(dir.path(), "Daily", day)?);
-        assert_eq!(read(&path)?, "# Saturday 19 December 2026\n\n");
+        assert_eq!(read(&path)?, "# Saturday 19 December 2026\n\n## Todo\n\n");
 
         // Written in since: asking again changes nothing.
         write(&path, "# Saturday 19 December 2026\n\nMine.\n")?;
@@ -447,7 +448,7 @@ mod tests {
         assert_eq!(first.as_deref(), Some(Path::new("Daily/2026-12-19.md")));
         assert_eq!(
             read(&path)?,
-            "# Saturday 19 December 2026\n\n## 14:32\n\nCall with Sam.\n"
+            "# Saturday 19 December 2026\n\n## Todo\n\n## 14:32\n\nCall with Sam.\n"
         );
 
         capture(
@@ -458,7 +459,7 @@ mod tests {
         )?;
         assert_eq!(
             read(&path)?,
-            "# Saturday 19 December 2026\n\n## 14:32\n\nCall with Sam.\n\n## 16:10\n\nRetro notes.\n"
+            "# Saturday 19 December 2026\n\n## Todo\n\n## 14:32\n\nCall with Sam.\n\n## 16:10\n\nRetro notes.\n"
         );
         Ok(())
     }
@@ -480,11 +481,11 @@ mod tests {
         )?;
         assert_eq!(
             read(&dir.path().join("Daily/2026-12-31.md"))?,
-            "# Thursday 31 December 2026\n\n## 23:59\n\nLast thing.\n"
+            "# Thursday 31 December 2026\n\n## Todo\n\n## 23:59\n\nLast thing.\n"
         );
         assert_eq!(
             read(&dir.path().join("Daily/2027-01-01.md"))?,
-            "# Friday 1 January 2027\n\n## 00:00\n\nFirst thing.\n"
+            "# Friday 1 January 2027\n\n## Todo\n\n## 00:00\n\nFirst thing.\n"
         );
         Ok(())
     }
@@ -713,7 +714,7 @@ mod tests {
         assert_eq!(made.as_deref(), Some(Path::new("Journal/2026-12-19.md")));
         assert_eq!(
             read(&dir.path().join("Journal/2026-12-19.md"))?,
-            "# Saturday 19 December 2026\n\n## 14:32\n\nCall with Sam.\n"
+            "# Saturday 19 December 2026\n\n## Todo\n\n## 14:32\n\nCall with Sam.\n"
         );
         // Nothing is made under the name the folder has by default.
         assert!(!dir.path().join("Daily").exists());

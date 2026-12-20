@@ -35,7 +35,9 @@
 //! the daily folder and whether the last note is opened again. Milestone 8's polish
 //! brought the clearing of what a save that was cut short leaves behind (`stray`), and
 //! `theme` learnt what macOS Increase Contrast asks for. Milestone 9 brought the text and
-//! the selection of the inline editing style (`inline`).
+//! the selection of the inline editing style (`inline`). The Todo view and quick add
+//! brought the Todo section of a daily note and the gathering of every note's items
+//! (`todo`).
 
 pub mod access;
 pub mod activity;
@@ -77,6 +79,7 @@ pub mod tags;
 pub mod text;
 pub mod theme;
 pub mod theme_file;
+pub mod todo;
 pub mod trash;
 pub mod update;
 pub mod vault;

@@ -464,7 +464,7 @@ fn every_tool_answers_over_the_wire() -> Test {
     assert_eq!(entry["heading"], "## 14:32 · Claude");
     assert_eq!(
         folders.read("Daily/2026-12-19.md")?,
-        "# Saturday 19 December 2026\n\n## 14:32 · Claude\n\nThe start moved to the 8th.\n"
+        "# Saturday 19 December 2026\n\n## Todo\n\n## 14:32 · Claude\n\nThe start moved to the 8th.\n"
     );
     let made = client.call(
         "create_note",

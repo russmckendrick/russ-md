@@ -129,26 +129,32 @@ impl EditorStyle {
 pub const CAPTURE_HOTKEY_DEFAULT: &str = "ctrl+alt+space";
 /// The system-wide shortcut that brings the app forward on today's note.
 pub const TODAY_HOTKEY_DEFAULT: &str = "ctrl+alt+t";
+/// The system-wide shortcut that opens the quick add box for a todo (the plan, section
+/// 3.14).
+pub const TODO_HOTKEY_DEFAULT: &str = "ctrl+alt+a";
 /// The assistant's folder, until the setting names another (the plan, section 3.10).
 pub const AI_FOLDER_DEFAULT: &str = "AI";
 
-/// One of the app's two system-wide shortcuts.
+/// One of the app's system-wide shortcuts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Hotkey {
     /// Opens the capture panel over whatever app is in front.
     Capture,
     /// Brings the main window forward on today's note.
     Today,
+    /// Opens the quick add box for a todo over whatever app is in front.
+    Todo,
 }
 
 impl Hotkey {
-    pub const ALL: [Hotkey; 2] = [Hotkey::Capture, Hotkey::Today];
+    pub const ALL: [Hotkey; 3] = [Hotkey::Capture, Hotkey::Today, Hotkey::Todo];
 
     /// The shortcut a new settings file starts with.
     pub fn default_shortcut(self) -> &'static str {
         match self {
             Hotkey::Capture => CAPTURE_HOTKEY_DEFAULT,
             Hotkey::Today => TODAY_HOTKEY_DEFAULT,
+            Hotkey::Todo => TODO_HOTKEY_DEFAULT,
         }
     }
 
@@ -157,6 +163,7 @@ impl Hotkey {
         match self {
             Hotkey::Capture => "Quick capture",
             Hotkey::Today => "Show today’s note",
+            Hotkey::Todo => "Add a todo",
         }
     }
 }
@@ -190,6 +197,9 @@ pub struct Settings {
     pub capture_hotkey: String,
     /// The system-wide shortcut that shows today's note, in the same form.
     pub today_hotkey: String,
+    /// The system-wide shortcut that opens the quick add box for a todo, in the same
+    /// form.
+    pub todo_hotkey: String,
     /// Whether the app's icon is in the menu bar (the plan, decision 27).
     pub menu_bar_icon: bool,
     /// Whether a note saved from the menu bar's quick entry box is then opened in the
@@ -231,6 +241,9 @@ pub struct Settings {
     /// How a note is edited: `source` or `inline`. Read it with
     /// [`Settings::editor_style`].
     pub editor_style: String,
+    /// Whether the Todo view shows the items that are done as well as the open ones
+    /// (the plan, section 3.14).
+    pub show_done_todos: bool,
     /// Whether the app looks for a new release by itself: when it opens and once a day
     /// after that (the plan, section 10). Choosing Check for Updates does it whatever this
     /// is.
@@ -250,6 +263,7 @@ impl Default for Settings {
             spell_check: true,
             capture_hotkey: CAPTURE_HOTKEY_DEFAULT.to_owned(),
             today_hotkey: TODAY_HOTKEY_DEFAULT.to_owned(),
+            todo_hotkey: TODO_HOTKEY_DEFAULT.to_owned(),
             menu_bar_icon: true,
             open_after_quick_entry: false,
             export_in_current_theme: false,
@@ -264,6 +278,7 @@ impl Default for Settings {
             daily_folder: crate::dates::DAILY_FOLDER.to_owned(),
             reopen_last_note: false,
             editor_style: EditorStyle::default().id().to_owned(),
+            show_done_todos: false,
             check_for_updates: true,
         }
     }
@@ -365,6 +380,7 @@ impl Settings {
         match hotkey {
             Hotkey::Capture => &self.capture_hotkey,
             Hotkey::Today => &self.today_hotkey,
+            Hotkey::Todo => &self.todo_hotkey,
         }
     }
 
@@ -385,6 +401,7 @@ impl Settings {
         match hotkey {
             Hotkey::Capture => self.capture_hotkey = written,
             Hotkey::Today => self.today_hotkey = written,
+            Hotkey::Todo => self.todo_hotkey = written,
         }
     }
 
@@ -701,8 +718,12 @@ mod tests {
         let shown = |hotkey| settings.hotkey(hotkey).map(|shortcut| shortcut.glyphs());
         assert_eq!(shown(Hotkey::Capture).as_deref(), Some("⌃⌥Space"));
         assert_eq!(shown(Hotkey::Today).as_deref(), Some("⌃⌥T"));
+        assert_eq!(shown(Hotkey::Todo).as_deref(), Some("⌃⌥A"));
         assert!(settings.hotkey_is_default(Hotkey::Capture));
         assert!(settings.hotkey_is_default(Hotkey::Today));
+        assert!(settings.hotkey_is_default(Hotkey::Todo));
+        // The Todo view hides what is done until it is asked to show it.
+        assert!(!settings.show_done_todos);
     }
 
     #[test]
