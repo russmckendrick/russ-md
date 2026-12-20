@@ -9,8 +9,10 @@
 //!   document, section 6.2), each wiki link written as an ordinary link with an address
 //!   of its own ([`WIKI_SCHEME`]) so that the view draws it as a link and reports a click
 //!   on it, each tag written as a link with an address of its own ([`TAG_SCHEME`]) so
-//!   that the view draws it as a chip, and a marker after the last line that the view
-//!   turns into the space below the note. The note itself is never changed by this.
+//!   that the view draws it as a chip, the front matter given as a row of its tags in
+//!   the same form, or as nothing when it has none, and a marker after the last line
+//!   that the view turns into the space below the note. The note itself is never
+//!   changed by this.
 //! - [`ReadSource::to_note`] maps a place in that text back to the note, which is how a
 //!   click on a checkbox finds the character to change.
 //! - [`flip_task`] says which single character a checkbox click changes.
@@ -24,7 +26,7 @@ use markdown::ParseOptions;
 use markdown::mdast::Node;
 
 use crate::links::{self, Parts};
-use crate::tags;
+use crate::{passage, tags};
 
 /// The language of the fenced block [`prepare`] puts after the note. The read view draws
 /// it as empty space; it is never written to a file.
@@ -199,6 +201,12 @@ pub fn prepare(note: &str) -> ReadSource {
             pieces.push((link.range.clone(), written));
         }
     }
+    // The front matter is not drawn. Its tags stand in its place as a row of chips, and
+    // with none, nothing does (the plan, section 3.13). Its other keys are not shown, as
+    // an exported page leaves them out.
+    if let Some(front) = front_matter(note) {
+        pieces.push((front, front_matter_row(note)));
+    }
     for tag in tags::find(note) {
         let in_text = !found
             .opaque
@@ -263,6 +271,38 @@ fn wiki_link(parts: &Parts<'_>) -> Option<String> {
         "[{shown}]({})",
         wiki_address(parts.target, parts.heading)
     ))
+}
+
+/// Where a note's front matter is, after a byte order mark if it has one.
+fn front_matter(note: &str) -> Option<Range<usize>> {
+    let bom = if note.starts_with('\u{feff}') {
+        '\u{feff}'.len_utf8()
+    } else {
+        0
+    };
+    passage::front_matter(&note[bom..]).map(|front| front.start + bom..front.end + bom)
+}
+
+/// What the read view is given in place of a note's front matter: its tags, each once,
+/// as tags in the text are given, on one line that a blank line ends, so that the text
+/// after it starts a block of its own. With none, a line break, which draws nothing:
+/// were it empty, the place where the text after it begins would also be where the
+/// front matter begins, and map back there.
+fn front_matter_row(note: &str) -> String {
+    let mut keys = Vec::new();
+    let mut row = Vec::new();
+    for name in tags::front_matter(note) {
+        let key = tags::key(&name);
+        if !keys.contains(&key) {
+            keys.push(key);
+            row.push(tag_link(&name));
+        }
+    }
+    if row.is_empty() {
+        String::from("\n")
+    } else {
+        format!("{}\n\n", row.join(" "))
+    }
 }
 
 /// A tag as the read view is given it: `[#name](russmd-tag:name)`, drawn as a chip. The
@@ -724,13 +764,44 @@ mod tests {
     }
 
     #[test]
-    fn front_matter_is_left_as_written() {
-        let note = "---\ntitle: A note\ntags: [x]\n---\n\n- [x] Done\n";
+    fn front_matter_is_given_as_a_row_of_its_tags() {
+        let note = "---\ntitle: A note\ntags: [x, Work/Clients, X]\n---\n\n- [x] Done\n";
         let read = prepare(note);
-        assert!(
-            read.text()
-                .starts_with("---\ntitle: A note\ntags: [x]\n---\n\n- [x] ~~Done~~\n")
+        let row = format!("[#x]({TAG_SCHEME}:x) [#Work/Clients]({TAG_SCHEME}:Work%2FClients)\n\n");
+        assert!(read.text().starts_with(&format!("{row}\n- [x] ~~Done~~\n")));
+        // The row stands for the whole front matter, and the body after it maps back.
+        let body = note.find("- [x]").unwrap_or_default();
+        assert_eq!(read.from_note(body), row.len() + 1);
+        assert_eq!(read.to_note(row.len() + 1), body);
+        assert_eq!(read.to_note(3), 0);
+        assert_eq!(read.from_note(10), 0);
+        let links = links_in(read.text());
+        assert_eq!(links.len(), 2);
+        assert_eq!(links[1].0, "#Work/Clients");
+        assert_eq!(tag_target(&links[1].1), Some("Work/Clients".to_owned()));
+    }
+
+    #[test]
+    fn front_matter_without_tags_is_given_as_nothing() {
+        let note = "---\ntitle: A note\nlink: [[Front]]\n---\n# A note\n\nText\n";
+        let read = prepare(note);
+        assert_eq!(read.text(), format!("\n# A note\n\nText\n{}", end()));
+        // The heading begins where it begins in the note, not where the front matter does.
+        let body = note.find("# A note").unwrap_or_default();
+        assert_eq!(read.from_note(body), 1);
+        assert_eq!(read.to_note(1), body);
+        assert_eq!(read.to_note(0), 0);
+        assert_eq!(read.to_note(3), body + 2);
+        // A list of lines, and text straight after the front matter, make their own block.
+        let note = "\u{feff}---\ntags:\n  - one\n---\nText\n";
+        let read = prepare(note);
+        assert_eq!(
+            read.text(),
+            format!("\u{feff}[#one]({TAG_SCHEME}:one)\n\nText\n{}", end())
         );
+        // Front matter with no close is not front matter, and is left as written.
+        let note = "---\ntags: [x]\n\nText\n";
+        assert_eq!(prepare(note).text(), format!("{note}{}", end()));
     }
 
     #[test]
@@ -913,8 +984,8 @@ mod tests {
     }
 
     #[test]
-    fn a_tag_in_code_a_link_or_front_matter_is_left_as_written() {
-        let note = "---\ntags: [front]\n---\n\n`#inline` [#label](https://example.com/#x) \
+    fn a_tag_in_code_or_a_link_is_left_as_written() {
+        let note = "---\nnote: \"#front\"\n---\n\n`#inline` [#label](https://example.com/#x) \
                     [[Note#Heading]]\n\n```\n#fenced\n```\n";
         let source = prepare(note);
         assert!(!source.text().contains(TAG_SCHEME));
@@ -922,10 +993,11 @@ mod tests {
     }
 
     #[test]
-    fn a_wiki_link_in_code_or_front_matter_is_left_as_written() {
-        let note = "---\nlink: [[Front]]\n---\n\n`[[inline]]`\n\n```\n[[fenced]]\n```\n";
-        assert_eq!(prepare(note).text(), format!("{note}{}", end()));
-        assert!(links_in(prepare(note).text()).is_empty());
+    fn a_wiki_link_in_code_or_front_matter_is_not_a_link() {
+        let body = "\n`[[inline]]`\n\n```\n[[fenced]]\n```\n";
+        let note = format!("---\nlink: [[Front]]\n---\n{body}");
+        assert_eq!(prepare(&note).text(), format!("\n{body}{}", end()));
+        assert!(links_in(prepare(&note).text()).is_empty());
     }
 
     #[test]

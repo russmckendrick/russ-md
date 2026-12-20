@@ -87,8 +87,8 @@ enum Kind {
     Heading(u8),
     /// Fenced or indented code.
     Code,
-    /// Drawn as the read view draws it, a code block, and shown as written while the
-    /// caret is in it.
+    /// Drawn as the read view draws it, a row of its tags as chips, or nothing when it
+    /// has none, and shown as written while the caret is in it.
     FrontMatter,
     /// Text that no drawn block covers: a link's definition, an HTML comment, or a
     /// footnote that nothing cites, none of which the read view draws. It always shows
@@ -878,8 +878,9 @@ fn parts(
     let mut blocks: Vec<(Range<usize>, Kind, BlockNode, Vec<Leaf>)> = Vec::new();
     if body > 0 {
         let end = text[..body].trim_end().len();
-        // Front matter is drawn as the read view draws it, a code block with a title bar,
-        // from the same parse of the same text.
+        // Front matter is drawn as the read view draws it, from the same parse of the same
+        // text: a row of its tags as chips, or, with none, nothing, which the blocks below
+        // pass over as the read view does.
         let head = Place {
             note: text,
             read: &read,
@@ -889,12 +890,12 @@ fn parts(
         let node = parse_markdown(&read.text()[..from], extensions.clone())
             .ok()
             .and_then(|nodes| nodes.into_iter().next())
-            .filter(|node| matches!(node, BlockNode::CodeBlock(_)))
+            .filter(|node| matches!(node, BlockNode::Paragraph(_)))
             .map(|mut node| {
                 key_leaves(&mut node, &head, None, &mut key, &mut leaves);
                 node
             })
-            .unwrap_or_else(|| BlockNode::Paragraph(Paragraph::default()));
+            .unwrap_or(BlockNode::Unknown);
         blocks.push((0..end, Kind::FrontMatter, node, leaves));
     }
     let mut nodes =
@@ -1037,6 +1038,17 @@ fn key_leaves(
         let mut links: Vec<(Range<usize>, SharedString)> = Vec::new();
         for run in paragraph.children() {
             if run.as_image().is_some() || run.as_custom().is_some() {
+                // A tag's chip is drawn in place of the tag's link, and the Kit gives it
+                // the link's mark, as it does an image in a link: either is followed as
+                // the link would be.
+                let link = run
+                    .mark_runs()
+                    .iter()
+                    .find_map(|(_, mark)| mark.link.clone());
+                if let Some(link) = link {
+                    let range = drawn.len()..drawn.len() + inline::ATOM.len_utf8();
+                    links.push((range, link.url.clone()));
+                }
                 drawn.push(inline::ATOM);
                 continue;
             }
@@ -1543,15 +1555,6 @@ impl Render for InlineEditor {
             .iter()
             .enumerate()
             .map(|(ix, part)| {
-                // Front matter the parser could not read as a block shows its markdown.
-                if part.kind == Kind::FrontMatter && part.leaves.is_empty() {
-                    let end = if selection.start < part.source.end {
-                        selection.end.clamp(part.content.end, part.source.end)
-                    } else {
-                        part.content.end
-                    };
-                    return Some(part.source.start..end);
-                }
                 let holds = |offset: usize| {
                     part.source.contains(&offset) || (ix == last && offset >= part.source.end)
                 };
