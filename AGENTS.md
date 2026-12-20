@@ -62,6 +62,7 @@ The decisions in section 2 of the plan and the design are locked. Do not reopen 
 ## Commits
 
 - Commit as you go, at each coherent step, with a message that says what changed and why.
+- **Track changes in `docs/releases/unreleased.md`.** The user asked for this on 20 December 2026: "Moving forward we should track the changes in an unreleased.md file in the releases folder". A commit that changes something a user of the app would notice adds it there, under New, Changed or Fixed, in the plain style of the release notes. When a release is cut, what it holds becomes `docs/releases/<version>.md`, and it goes back to its empty headings ([docs/development/release.md](docs/development/release.md), section 8).
 - Push to `origin` after committing. The user set up a private GitHub repository on 19 December 2026 and asked for work to be pushed from then on. Push `main` as it is: never force-push, and if a push is refused, say so; do not rewrite history to get it through.
 - Do not add or change a remote, change the repository's visibility or publish anything anywhere else without being asked.
 - Nothing in `.claude/` is committed.

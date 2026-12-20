@@ -297,7 +297,7 @@ flowchart TD
 For any release, before its tag:
 
 1. Set `version` under `[workspace.package]` in the root `Cargo.toml` to the new version, and in `packaging/Info.plist`, and commit them to `main` with the lock file it changes.
-2. Write the release notes in `docs/releases/<version>.md`. The file becomes the text of the GitHub Release, and the release stops without it.
+2. Write the release notes in `docs/releases/<version>.md`, from what `docs/releases/unreleased.md` has gathered since the last release, with the install lines and the known limits the last notes have, and put `unreleased.md` back to its empty headings. The new file becomes the text of the GitHub Release, and the release stops without it. `unreleased.md` was started with 0.0.2, at the user's asking: "Moving forward we should track the changes in an unreleased.md file in the releases folder".
 3. On this Mac, run the format check, clippy and the tests, and `scripts/bundle.sh` and `scripts/verify.sh`, which also writes the licence notices and so finds a new dependency under a licence the app may not use. Push `main`.
 4. Tag that commit and push the tag.
 
@@ -333,7 +333,7 @@ What it does:
 
 The release workflow uses `actions/checkout`, `actions/download-artifact` and the `gh` command that is on GitHub's Linux runners; no third-party action. Token Use's workflow uses `softprops/action-gh-release` for the Release, which is not used here.
 
-**None of this has run.** The workflow parses, each step's shell has been checked for syntax, and the cask it writes was rendered on this Mac and is valid Ruby. The tag job's shell was run on this Mac for 0.0.1, as `v0.0.1`, `v0.1` and `v0.2.0`, and passed the first and refused the other two, naming each fault. That the release workflow can call the signing workflow, that `scripts/notices.py` runs on the macOS runner, and that the Release and the cask come out right, will be seen with the first tag.
+**It has run.** 0.0.1 was released with it on 20 December 2026, with the repository public and the token set: the tag job passed, the signed build was notarised, the Release has the disk image and its checksum, and the cask in the tap was written, in 15 minutes 39 seconds. Before that the tag job's shell was run on this Mac as `v0.0.1`, `v0.1` and `v0.2.0`, and passed the first and refused the other two, naming each fault.
 
 ## 9. What it costs
 

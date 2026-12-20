@@ -21,7 +21,7 @@ The [user guide](guide/README.md) is for anyone who has the app, or is about to 
 
 ## What changed in each release
 
-[`releases/`](releases/) has a note for each release: what is new, what was fixed and how to install it.
+[`releases/`](releases/) has a note for each release: what is new, what was fixed and how to install it. [`unreleased.md`](releases/unreleased.md) has what has changed on `main` since the last one.
 
 ## Working on the app
 
