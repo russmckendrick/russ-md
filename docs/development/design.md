@@ -608,7 +608,8 @@ Asked for by the user on 19 December 2026 (decision 28 of the plan) and drawn in
 | Dragging a folder over a folder | The same tint and ring, on a folder row that could take it and on the "Folders" label, which stands for the top of the notes folder. A row that could not take it (the folder itself, a folder inside it, the folder it is in already) does not change |
 | Dragging image files over the note | The sheet takes a 1.5 ring in `fg` at 30%, inside its edge, with its own shadow kept. Built in milestone 6; in the edit view only |
 | A note or a folder being dragged | Its title, or the folder's name, follows the pointer as a chip, 10 right of it and 6 below: the sheet colour with the sheet's shadow, radius 8, padded 5 × 10, the title in the serif at 13 points, weight 600 |
-| Note not yet downloaded from the cloud (not built yet; milestone 8 of the plan) | A small cloud icon beside the date in `muted`; the title in secondary colour |
+| Note not yet downloaded from the cloud | A small cloud icon beside the date in `muted`, 12 points with 5 between the two; the title in secondary colour. The row has no snippet, since the note has not been read, and its title is the file's name. Built in milestone 8. Search results do not mark such a note |
+| A note being downloaded | The sheet is empty but for one line at its centre, "Downloading this note from the cloud…", at 13 points in `muted`: the place and style of the sheet's other messages. If the download fails the line says so and gives the system's reason; choosing the note again tries again |
 
 ## 9. Motion
 

@@ -37,6 +37,9 @@ struct Entry {
     folded: String,
     folded_title: String,
     has_links: bool,
+    /// The note has not been downloaded by a sync client, and was not read: there is
+    /// no text, only the name the folder listing gave.
+    unread: bool,
 }
 
 /// The text of every note, as of one scan.
@@ -138,7 +141,19 @@ impl Index {
             .notes
             .iter()
             .filter_map(|note| {
+                // A note that has not been downloaded is not read, since reading it
+                // would fetch it. It is found by its name and not by what it says,
+                // until it has been opened and the folder read again.
+                if note.cloud {
+                    return Some(match known.get(note.rel.as_path()) {
+                        Some(entry) if entry.unread && entry.title == note.title => {
+                            Arc::clone(entry)
+                        }
+                        _ => Arc::new(Entry::unread(&note.rel, &note.title, note.modified)),
+                    });
+                }
                 if let Some(entry) = known.get(note.rel.as_path())
+                    && !entry.unread
                     && entry.modified == note.modified
                     && entry.title == note.title
                 {
@@ -207,9 +222,12 @@ impl Index {
         &self.names
     }
 
-    /// The text of the note at `rel` as the index read it.
+    /// The text of the note at `rel` as the index read it. There is none for a note
+    /// that has not been downloaded, which the index does not read.
     pub fn text(&self, rel: &Path) -> Option<&str> {
-        self.entry(rel).map(|entry| entry.text.as_str())
+        self.entry(rel)
+            .filter(|entry| !entry.unread)
+            .map(|entry| entry.text.as_str())
     }
 
     /// The title of the note at `rel`.
@@ -324,6 +342,15 @@ impl Entry {
             folded_title: fold(title),
             has_links: text.contains("[[") || text.contains("]("),
             text,
+            unread: false,
+        }
+    }
+
+    /// A note that is listed and has not been read.
+    fn unread(rel: &Path, title: &str, modified: SystemTime) -> Self {
+        Self {
+            unread: true,
+            ..Self::new(rel, title, modified, String::new())
         }
     }
 
@@ -938,6 +965,54 @@ mod tests {
         assert_eq!(
             index.linking(&renames),
             [PathBuf::from("Work/A.md"), PathBuf::from("C.md")]
+        );
+    }
+
+    #[test]
+    fn a_note_still_in_the_cloud_is_not_read_for_the_index() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::write(root.join("Here.md"), "# Here\n\nSee [[Away]]. Agenda.\n").unwrap();
+        fs::write(root.join("Away.md"), "# Away\n\nAgenda, never seen.\n").unwrap();
+        let away = |path: &Path, _: &fs::Metadata| path.ends_with("Away.md");
+
+        let library = library::scan_with(root, &away).unwrap();
+        let index = Index::build(&library);
+        // Only the note that is here was read, and nothing is reported about the other.
+        assert!(index.problems.is_empty());
+        // The other is known by its name, so it can be found and jumped to.
+        assert_eq!(index.len(), 2);
+        assert_eq!(index.title(Path::new("Away.md")), Some("Away"));
+        assert_eq!(rels(&index.search("away", Limits::default())).len(), 2);
+        assert!(index.backlinks(Path::new("Here.md")).is_empty());
+        // Still away at the next scan: nothing is read then either.
+        let again = index.updated(&library::scan_with(root, &away).unwrap());
+        assert_eq!(again.text(Path::new("Away.md")), None);
+        assert_eq!(again.len(), 2);
+        assert_eq!(
+            rels(&index.search("agenda", Limits::default())),
+            ["Here.md"]
+        );
+        assert_eq!(index.text(Path::new("Away.md")), None);
+        // It is still a note that a link can name.
+        assert_eq!(
+            index.names().resolve(Path::new("Here.md"), "Away"),
+            Some(Path::new("Away.md"))
+        );
+
+        // Once it has been downloaded the next scan says so, and it is read.
+        let library = library::scan(root).unwrap();
+        let index = index.updated(&library);
+        assert_eq!(index.len(), 2);
+        assert_eq!(rels(&index.search("agenda", Limits::default())).len(), 2);
+        assert!(index.text(Path::new("Away.md")).is_some());
+
+        // And what was read of a note the sync client has put away again is let go.
+        let index = index.updated(&library::scan_with(root, &away).unwrap());
+        assert_eq!(index.text(Path::new("Away.md")), None);
+        assert_eq!(
+            rels(&index.search("agenda", Limits::default())),
+            ["Here.md"]
         );
     }
 

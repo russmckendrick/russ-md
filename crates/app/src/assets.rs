@@ -35,6 +35,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "image",
     "month",
     "settings",
+    "cloud",
 ];
 
 /// An icon's asset path.
@@ -59,6 +60,8 @@ pub enum Icon {
     Month,
     /// A gear: the Settings row under it.
     Settings,
+    /// A cloud: beside the date of a note that has not been downloaded.
+    Cloud,
 }
 
 impl Icon {
@@ -80,6 +83,7 @@ impl Icon {
             Icon::Close => "icons/close.svg",
             Icon::Image => "icons/image.svg",
             Icon::Month => "icons/month.svg",
+            Icon::Cloud => "icons/cloud.svg",
             Icon::Settings => "icons/settings.svg",
         }
     }
@@ -132,6 +136,7 @@ mod tests {
             Icon::Image,
             Icon::Month,
             Icon::Settings,
+            Icon::Cloud,
         ] {
             let loaded = Assets.load(icon.path()).ok().flatten();
             assert!(

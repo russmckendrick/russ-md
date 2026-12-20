@@ -30,6 +30,7 @@ pub mod access;
 pub mod activity;
 pub mod assistant;
 pub mod clients;
+pub mod cloud;
 pub mod colour;
 pub mod daily;
 pub mod dates;

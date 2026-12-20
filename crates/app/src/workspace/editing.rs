@@ -161,9 +161,11 @@ impl Workspace {
         // A write to this file that is still under way (the note being put away a moment
         // ago, or a capture) is let finish first, so that what is read is what it left.
         let written = InFlight::settled(&path, cx);
+        // For a note the sync client has not downloaded, this read is what fetches it.
+        let fetched = matches!(self.sheet, SheetState::Fetching);
         let read = cx.background_spawn(async move {
             written.await;
-            library::read_note(&path)
+            super::cloud::read(&path)
         });
         cx.spawn_in(window, async move |this, cx| {
             let contents = read.await;
@@ -175,6 +177,11 @@ impl Workspace {
                 }
                 match contents {
                     Ok(contents) => {
+                        if fetched {
+                            // It is an ordinary note now: the list reads its title
+                            // and its first lines, and search reads the rest.
+                            this.read_folder_again();
+                        }
                         let (text, format) = text::decode(&contents);
                         this.doc = Some(Document::new(open.clone(), contents, format, &text));
                         Spelling::set_current(Some(&open), cx);
@@ -200,7 +207,11 @@ impl Workspace {
                     }
                     Err(error) => {
                         this.focus_on_load = false;
-                        this.sheet = SheetState::Problem(sentence(&error));
+                        this.sheet = SheetState::Problem(if fetched {
+                            super::cloud::not_fetched(&error)
+                        } else {
+                            sentence(&error)
+                        });
                         this.place_waiting(false, window, cx);
                     }
                 }

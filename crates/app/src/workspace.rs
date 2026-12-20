@@ -14,6 +14,7 @@
 //! open note).
 
 mod calendar;
+mod cloud;
 mod columns;
 mod daily;
 mod editing;
@@ -203,6 +204,8 @@ impl Render for DragPreview {
 enum SheetState {
     /// The first scan has not finished.
     Loading,
+    /// The note has not been downloaded by the sync client, and is being fetched.
+    Fetching,
     Empty(SharedString),
     /// A day that has no daily note, with the offer to start one.
     EmptyDay(Date),
@@ -324,6 +327,8 @@ pub struct Workspace {
     /// Counts the changes to what is marked, and what the read view last drew.
     marks_version: u64,
     read_marks: Option<(RenderedText, u64)>,
+    /// Asks for the notes folder to be read again, as a change in it does.
+    rescan: Option<async_channel::Sender<()>>,
     _watcher: Option<FolderWatcher>,
     _subscriptions: Vec<Subscription>,
 }
@@ -462,6 +467,7 @@ impl Workspace {
             reveal: None,
             marks_version: 0,
             read_marks: None,
+            rescan: None,
             _watcher: None,
             _subscriptions: subscriptions,
         };
@@ -475,8 +481,9 @@ impl Workspace {
 
     /// Reads the notes folder, then reads it again whenever something in it changes.
     /// Every read runs off the main thread.
-    fn keep_current(&self, window: &mut Window, cx: &mut Context<Self>) {
+    fn keep_current(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (changed, changes) = async_channel::unbounded::<()>();
+        self.rescan = Some(changed.clone());
         let root = self.root.clone();
         cx.spawn_in(window, async move |this, cx| {
             // Start watching before the first read, so nothing is missed between the two.
@@ -502,7 +509,7 @@ impl Workspace {
             loop {
                 let scan_root = root.clone();
                 let scanned = cx
-                    .background_spawn(async move { library::scan(&scan_root) })
+                    .background_spawn(async move { cloud::scan(&scan_root) })
                     .await;
                 let shown = this.update_in(cx, |this, window, cx| match scanned {
                     Ok(library) => {
@@ -720,9 +727,18 @@ impl Workspace {
         self.day = None;
         self.leave_note(window, cx);
         self.linked.set_note(Some(note.clone()));
+        // A different note starts at its top, whatever the last one was scrolled to. One
+        // that has not been downloaded says so while the read that fetches it runs.
+        let in_cloud = self
+            .library
+            .note_at(&note)
+            .is_some_and(|listed| listed.cloud);
         self.open = Some(note);
-        // A different note starts at its top, whatever the last one was scrolled to.
-        self.sheet = SheetState::Loading;
+        self.sheet = if in_cloud {
+            SheetState::Fetching
+        } else {
+            SheetState::Loading
+        };
         self.load_open_note(window, cx);
         cx.notify();
     }
@@ -1106,6 +1122,8 @@ impl Workspace {
         let open = OpenNote {
             note: note.rel.clone(),
         };
+        // Not downloaded yet: the title steps back, and a cloud sits beside the date.
+        let in_cloud = note.cloud;
 
         div()
             .id(("note", index))
@@ -1124,7 +1142,11 @@ impl Workspace {
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_size(px(14.5))
                     .line_height(relative(1.3))
-                    .text_color(palette.fg)
+                    .text_color(if in_cloud {
+                        palette.secondary
+                    } else {
+                        palette.fg
+                    })
                     .truncate()
                     .child(note.title.clone()),
             )
@@ -1141,9 +1163,13 @@ impl Workspace {
             .child(
                 div()
                     .mt(px(6.))
+                    .flex()
+                    .items_center()
+                    .gap(px(5.))
                     .text_size(px(11.))
                     .text_color(palette.muted)
-                    .child(date),
+                    .child(date)
+                    .children(in_cloud.then(|| icon(Icon::Cloud, 12., palette.muted))),
             )
             .children(rule.then(|| {
                 div()
@@ -1315,12 +1341,18 @@ impl Workspace {
                 .px(px(48.))
                 .text_size(px(13.))
                 .text_color(palette.muted)
-                .children(match state {
-                    SheetState::Empty(message) | SheetState::Problem(message) => {
-                        Some(message.clone())
+                .children(
+                    match state {
+                        SheetState::Empty(message) | SheetState::Problem(message) => {
+                            Some(message.clone())
+                        }
+                        SheetState::Fetching => Some(cloud::FETCHING.into()),
+                        SheetState::Loading | SheetState::Note | SheetState::EmptyDay(_) => None,
                     }
-                    SheetState::Loading | SheetState::Note | SheetState::EmptyDay(_) => None,
-                })
+                    // In a box of its own, so that a long message takes a second line
+                    // and is not cut off at both ends.
+                    .map(|message| div().min_w_0().text_center().child(message)),
+                )
                 .into_any_element(),
         };
 

@@ -391,7 +391,14 @@ impl Workspace {
         let mut notes: Vec<PathBuf> = if self.indexed {
             self.index.linking(&renames)
         } else {
-            renames.names().rels().map(Path::to_path_buf).collect()
+            // Every note, since which of them hold a link is not known yet; but not one
+            // that has not been downloaded, which reading would fetch.
+            renames
+                .names()
+                .rels()
+                .filter(|rel| !self.library.note_at(rel).is_some_and(|note| note.cloud))
+                .map(Path::to_path_buf)
+                .collect()
         };
         let open = self
             .open
@@ -524,7 +531,12 @@ pub(super) fn relink_at_exit(library: &Library, index: Option<&Index>, from: &Pa
     let renames = Renames::one(Names::of(library), from, to);
     let notes: Vec<PathBuf> = match index {
         Some(index) => index.linking(&renames),
-        None => renames.names().rels().map(Path::to_path_buf).collect(),
+        None => renames
+            .names()
+            .rels()
+            .filter(|rel| !library.note_at(rel).is_some_and(|note| note.cloud))
+            .map(Path::to_path_buf)
+            .collect(),
     };
     let done = links::rewrite_on_disk(&library.root, &notes, &renames, None);
     for (note, error) in &done.failed {

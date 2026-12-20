@@ -3,11 +3,12 @@
 //! A scan reads the folder and nothing else. It never writes, never follows symbolic
 //! links, and never looks inside hidden files or folders (the plan, sections 3.4 and 3.5).
 
-use std::fs::{self, File};
+use std::fs::{self, File, Metadata};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use crate::cloud;
 use crate::dates::{self, Date};
 use crate::note;
 use crate::{Error, Result};
@@ -28,6 +29,9 @@ pub struct Note {
     pub title: String,
     pub snippet: String,
     pub modified: SystemTime,
+    /// A sync client has not downloaded the file yet. It was not read: the title is its
+    /// file name and it has no snippet.
+    pub cloud: bool,
 }
 
 impl Note {
@@ -144,7 +148,17 @@ impl Library {
 ///
 /// Fails only if `root` itself cannot be listed. Anything unreadable inside it is
 /// recorded in [`Library::problems`] and left out.
+///
+/// A note a sync client has not downloaded yet is listed by its file name and is not
+/// read, because reading it would fetch it (see [`crate::cloud`]).
 pub fn scan(root: &Path) -> Result<Library> {
+    scan_with(root, &|_, metadata| cloud::is_dataless(metadata))
+}
+
+/// [`scan`], with the question of whether a note is still in the cloud put to `in_cloud`.
+/// It is given the note's path and the details the folder listing has for it. For tests,
+/// which cannot make a file that is really not downloaded.
+pub fn scan_with(root: &Path, in_cloud: &dyn Fn(&Path, &Metadata) -> bool) -> Result<Library> {
     let mut library = Library {
         root: root.to_path_buf(),
         ..Library::default()
@@ -154,6 +168,7 @@ pub fn scan(root: &Path) -> Result<Library> {
         Path::new(""),
         &mut library.notes,
         &mut library.problems,
+        in_cloud,
     )?;
     library.notes.sort_by(|a, b| {
         b.modified
@@ -179,6 +194,7 @@ fn scan_folder(
     rel: &Path,
     notes: &mut Vec<Note>,
     problems: &mut Vec<String>,
+    in_cloud: &dyn Fn(&Path, &Metadata) -> bool,
 ) -> Result<Vec<Folder>> {
     let entries = fs::read_dir(dir).map_err(|error| Error::io("list", dir, error))?;
     let mut folders = Vec::new();
@@ -210,7 +226,7 @@ fn scan_folder(
         };
         let child_rel = rel.join(name);
         if kind.is_dir() {
-            match scan_folder(&path, &child_rel, notes, problems) {
+            match scan_folder(&path, &child_rel, notes, problems, in_cloud) {
                 Ok(children) => folders.push(Folder {
                     name: name.to_string(),
                     rel: child_rel,
@@ -219,6 +235,29 @@ fn scan_folder(
                 Err(error) => problems.push(error.to_string()),
             }
         } else if kind.is_file() && is_note_name(name) {
+            // The details come from the folder listing, without opening the file.
+            let waiting = entry
+                .metadata()
+                .ok()
+                .filter(|metadata| in_cloud(&path, metadata));
+            if let Some(metadata) = waiting {
+                // Not downloaded: opening it to read its title would fetch it, and
+                // doing that for every such note would fetch the whole folder.
+                match metadata.modified() {
+                    Ok(modified) => notes.push(Note {
+                        title: stem_of(name).to_owned(),
+                        snippet: String::new(),
+                        path,
+                        rel: child_rel,
+                        modified,
+                        cloud: true,
+                    }),
+                    Err(error) => {
+                        problems.push(Error::io("read the date of", &path, error).to_string());
+                    }
+                }
+                continue;
+            }
             match read_summary(&path, name, daily_date(&child_rel).is_some()) {
                 Ok((summary, modified)) => notes.push(Note {
                     path,
@@ -226,6 +265,7 @@ fn scan_folder(
                     title: summary.title,
                     snippet: summary.snippet,
                     modified,
+                    cloud: false,
                 }),
                 Err(error) => problems.push(error.to_string()),
             }
@@ -238,6 +278,14 @@ fn scan_folder(
             .then_with(|| a.name.cmp(&b.name))
     });
     Ok(folders)
+}
+
+/// A note's file name without its extension, which is its title until it has been read.
+fn stem_of(name: &str) -> &str {
+    Path::new(name)
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or(name)
 }
 
 /// `.md` and `.markdown` files are notes, whatever the capitalisation.
@@ -276,11 +324,7 @@ fn read_summary(path: &Path, name: &str, daily: bool) -> Result<(note::Summary, 
     // The read may stop in the middle of a character; the damaged end is dropped.
     let text = String::from_utf8_lossy(&bytes);
     let text = text.trim_end_matches('\u{fffd}');
-    let stem = Path::new(name)
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .unwrap_or(name);
-    let mut summary = note::summarise(text, stem);
+    let mut summary = note::summarise(text, stem_of(name));
     if daily {
         let latest = if metadata.len() > SUMMARY_BYTES {
             let mut end = Vec::new();
@@ -460,6 +504,62 @@ mod tests {
         assert_eq!(titles(library.notes_in(&work)), ["Plan", "Kickoff"]);
         assert_eq!(titles(library.notes_in(&Scope::inbox())), ["Call"]);
         assert_eq!(library.count(&Scope::Folder(PathBuf::from("Nowhere"))), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn a_note_still_in_the_cloud_is_listed_by_its_name_and_not_read() -> Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+
+        let sample = Sample::new()?;
+        sample.note("Work/Here.md", "# Downloaded\n\nIts text.\n", 1)?;
+        sample.note("Work/Still away.md", "# A title inside\n\nNever seen.\n", 2)?;
+        sample.note(
+            "Daily/2026-12-19.md",
+            "# Saturday\n\n## 09:15\n\nAway.\n",
+            3,
+        )?;
+        // A file cannot be made dataless by hand, so two are named as such, and are
+        // made unreadable: a scan that opened either would have a problem to report.
+        let away = ["Still away.md", "2026-12-19.md"];
+        for rel in ["Work/Still away.md", "Daily/2026-12-19.md"] {
+            let path = sample.root().join(rel);
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o000))
+                .map_err(|e| Error::io("lock", &path, e))?;
+        }
+        let in_cloud = |path: &Path, _: &Metadata| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| away.contains(&name))
+        };
+
+        let library = scan_with(sample.root(), &in_cloud)?;
+        assert_eq!(library.problems, Vec::<String>::new());
+        assert_eq!(
+            titles(library.notes.iter()),
+            ["Downloaded", "Still away", "2026-12-19"]
+        );
+        let here = &library.notes[0];
+        assert!(!here.cloud);
+        assert_eq!(here.snippet, "Its text.");
+        let waiting = &library.notes[1];
+        assert!(waiting.cloud);
+        assert_eq!(waiting.snippet, "");
+        assert_eq!(waiting.rel, PathBuf::from("Work/Still away.md"));
+        // Its date is the file's, which the folder listing has.
+        assert!(waiting.modified < here.modified);
+        // A daily note is known for its day by its name alone.
+        let day = dates::parse_daily_stem("2026-12-19");
+        assert!(day.is_some_and(|day| library.daily_note(day).is_some_and(|note| note.cloud)));
+        // Counted with the rest.
+        assert_eq!(library.count(&Scope::Folder(PathBuf::from("Work"))), 2);
+
+        // The ordinary scan asks the system, which says these files are all here, and
+        // so tries to read the two it cannot open.
+        let plain = scan(sample.root())?;
+        assert_eq!(plain.notes.len(), 1);
+        assert_eq!(plain.problems.len(), 2);
+        assert!(plain.notes.iter().all(|note| !note.cloud));
         Ok(())
     }
 
