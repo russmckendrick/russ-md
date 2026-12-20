@@ -90,6 +90,11 @@ kurbo = "=0.13.2"
 # hot key API, which needs no Accessibility permission.
 global-hotkey = "=0.11.0"
 
+# Where one character ends and the next begins, as a reader sees them, and where words
+# do: what the arrow keys and ⌫ step over in the inline editor (plan, section 5.2).
+# MIT or Apache-2.0. Already locked at this version through GPUI Kit.
+unicode-segmentation = "=1.14.0"
+
 # The Model Context Protocol, for `russmd-mcp` alone (plan, sections 3.10 and 5.7).
 # Apache-2.0, the official Rust SDK. Only the server side and the standard input and
 # output transport are built: no HTTP, no client, no macros.

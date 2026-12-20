@@ -34,7 +34,8 @@
 //! the settings learnt the note's font, size and column, the name of
 //! the daily folder and whether the last note is opened again. Milestone 8's polish
 //! brought the clearing of what a save that was cut short leaves behind (`stray`), and
-//! `theme` learnt what macOS Increase Contrast asks for.
+//! `theme` learnt what macOS Increase Contrast asks for. Milestone 9 brought the text and
+//! the selection of the inline editing style (`inline`).
 
 pub mod access;
 pub mod activity;
@@ -53,6 +54,7 @@ pub mod formatting;
 pub mod fs;
 pub mod images;
 pub mod index;
+pub mod inline;
 pub mod layout;
 pub mod library;
 pub mod links;

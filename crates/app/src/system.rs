@@ -76,6 +76,160 @@ pub fn print_window_buttons() {
     }
 }
 
+/// What macOS sends a text view while text is composed, as a script: a Pinyin input
+/// method composing two characters and committing them, a dead key, and the accent menu
+/// that a held key opens. Driver builds only.
+#[cfg(feature = "driver")]
+#[derive(Clone, Copy)]
+pub enum Composing {
+    /// `setMarkedText:selectedRange:replacementRange:` with the caret this many UTF-16
+    /// units into the text and no range named.
+    Mark(&'static str, usize),
+    /// `insertText:replacementRange:` with no range named.
+    Insert(&'static str),
+    /// `insertText:replacementRange:` over the one unit before the caret.
+    InsertOverLast(&'static str),
+    /// `firstRectForCharacterRange:actualRange:` for what is marked, then
+    /// `characterIndexForPoint:` at the middle of the rectangle it gave.
+    Where,
+}
+
+#[cfg(feature = "driver")]
+pub const COMPOSING: [Composing; 12] = [
+    Composing::Mark("n", 1),
+    Composing::Mark("ni", 2),
+    Composing::Mark("ni h", 4),
+    Composing::Mark("ni hao", 6),
+    Composing::Where,
+    Composing::Insert("你好"),
+    Composing::Mark("´", 1),
+    Composing::Where,
+    Composing::Insert("é"),
+    Composing::Insert("e"),
+    Composing::InsertOverLast("è"),
+    Composing::Where,
+];
+
+/// Sends one step of [`COMPOSING`] to the view that has the keyboard in the window
+/// called `title`, by the messages of `NSTextInputClient`, which are what an input method
+/// reaches a text view through, and prints what the view then says of itself. It is the
+/// app messaging its own view: no input source is switched and no setting is touched.
+#[cfg(feature = "driver")]
+#[allow(unsafe_code)]
+pub fn compose_step(title: &str, step: Composing) {
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyObject, NSObjectProtocol};
+    use objc2::{msg_send, sel};
+    use objc2_foundation::{NSAttributedString, NSPoint, NSRange, NSRect, NSString};
+
+    const NOT_FOUND: usize = isize::MAX as usize;
+    let nowhere = NSRange::new(NOT_FOUND, 0);
+    let said = |range: NSRange| {
+        if range.location == NOT_FOUND {
+            "none".to_owned()
+        } else {
+            format!("{}+{}", range.location, range.length)
+        }
+    };
+
+    let Some(main) = MainThreadMarker::new() else {
+        return;
+    };
+    let windows = NSApplication::sharedApplication(main).windows();
+    let window = (0..windows.count())
+        .map(|index| windows.objectAtIndex(index))
+        .find(|window| window.title().to_string() == title);
+    let Some(view) = window.and_then(|window| window.firstResponder()) else {
+        eprintln!("russmd: compose: no window called {title:?} has a view with the keyboard");
+        return;
+    };
+    if !view.respondsToSelector(sel!(setMarkedText:selectedRange:replacementRange:)) {
+        eprintln!("russmd: compose: the view with the keyboard takes no composed text");
+        return;
+    }
+    let view: &AnyObject = &view;
+
+    // SAFETY: each message is one of `NSTextInputClient`, which the view has just said
+    // it answers, sent on the main thread with the argument and return types AppKit
+    // declares for it. The strings and the out-pointer outlive the calls.
+    let what = unsafe {
+        match step {
+            Composing::Mark(text, caret) => {
+                let string = NSString::from_str(text);
+                let _: () = msg_send![
+                    view,
+                    setMarkedText: &*string,
+                    selectedRange: NSRange::new(caret, 0),
+                    replacementRange: nowhere,
+                ];
+                format!("marked {text:?}")
+            }
+            Composing::Insert(text) => {
+                let string = NSString::from_str(text);
+                let _: () = msg_send![view, insertText: &*string, replacementRange: nowhere];
+                format!("inserted {text:?}")
+            }
+            Composing::InsertOverLast(text) => {
+                let selected: NSRange = msg_send![view, selectedRange];
+                let over = NSRange::new(selected.location.saturating_sub(1), 1);
+                let string = NSString::from_str(text);
+                let _: () = msg_send![view, insertText: &*string, replacementRange: over];
+                format!("inserted {text:?} over {}", said(over))
+            }
+            Composing::Where => {
+                let marked: NSRange = msg_send![view, markedRange];
+                let selected: NSRange = msg_send![view, selectedRange];
+                let asked = if marked.location == NOT_FOUND {
+                    selected
+                } else {
+                    marked
+                };
+                let mut actual = nowhere;
+                let rect: NSRect = msg_send![
+                    view,
+                    firstRectForCharacterRange: asked,
+                    actualRange: &mut actual as *mut NSRange,
+                ];
+                let middle = NSPoint::new(
+                    rect.origin.x + rect.size.width / 2.,
+                    rect.origin.y + rect.size.height / 2.,
+                );
+                let index: usize = msg_send![view, characterIndexForPoint: middle];
+                format!(
+                    "asked where {} is: on the screen at x {:.0} y {:.0}, {:.0} by {:.0}; \
+                     the character at its middle is {index}",
+                    said(asked),
+                    rect.origin.x,
+                    rect.origin.y,
+                    rect.size.width,
+                    rect.size.height,
+                )
+            }
+        }
+    };
+    // SAFETY: as above.
+    let (marked, selected, text) = unsafe {
+        let marked: NSRange = msg_send![view, markedRange];
+        let selected: NSRange = msg_send![view, selectedRange];
+        let mut actual = nowhere;
+        let all: Option<Retained<NSAttributedString>> = msg_send![
+            view,
+            attributedSubstringForProposedRange: NSRange::new(0, 100_000),
+            actualRange: &mut actual as *mut NSRange,
+        ];
+        (
+            marked,
+            selected,
+            all.map(|all| all.string().to_string()).unwrap_or_default(),
+        )
+    };
+    eprintln!(
+        "russmd: compose: {what}. marked {}, selected {}, text {text:?}",
+        said(marked),
+        said(selected),
+    );
+}
+
 /// Asks each of the app's windows for its accessibility children, which is the first
 /// thing an assistive program asks. It is the app asking its own windows, so no system
 /// setting is touched and no permission is needed. Driver builds only.

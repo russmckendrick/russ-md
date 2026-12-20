@@ -20,6 +20,8 @@ mod document;
 mod first_run;
 mod folder_choice;
 mod hotkeys;
+#[cfg(feature = "driver")]
+mod inline_proof;
 mod layout;
 mod login_item;
 mod main_window;
