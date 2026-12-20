@@ -85,7 +85,11 @@ jobs:
 
           if [ "$missing" -gt 0 ]; then
             {
-              echo "## Nothing was built: $missing of the six secrets are missing"
+              if [ "$missing" -eq 6 ]; then
+                echo "## Nothing was built: none of the six secrets is set"
+              else
+                echo "## Nothing was built: $missing of the six secrets are missing"
+              fi
               echo
               echo "A signed build needs all six, and these are not set in this repository:"
               echo
@@ -95,13 +99,15 @@ jobs:
               echo
               echo "To see that the build and the assembly work without them, run it again and choose \`unsigned-proof\`. What that hands back is not signed, and is not the app to install."
             } >> "$GITHUB_STEP_SUMMARY"
-            echo "Nothing was built: $missing of the six secrets are missing, and each is named above."
+            echo "Nothing was built: $missing of the six secrets are not set, and each is named above."
             exit 1
           fi
           echo "All six secrets are set. Whether they hold the right things is found out when they are used."
 
   build:
-    name: ${{ inputs.kind == 'signed' && 'Build, sign and notarise' || 'Build and assemble, unsigned' }}
+    # A plain name: GitHub shows the text of an expression here, unevaluated, when the
+    # job is skipped.
+    name: Build the app
     needs: preflight
     # The job above is skipped for an unsigned proof, and a job whose need was skipped is
     # skipped too unless it says otherwise.
