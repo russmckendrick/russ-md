@@ -12,4 +12,4 @@ Nothing yet.
 
 ## Fixed
 
-Nothing yet.
+- Clicking the Dock icon while the main window is closed opens it again straight away. Before, the click did nothing until something else happened in the app, such as choosing Show All Windows from the Dock.

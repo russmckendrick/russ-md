@@ -237,8 +237,12 @@ fn main() -> ExitCode {
         // Closing the window does not quit: the system-wide shortcuts go on working (the
         // plan, section 3.3). Quitting is asked for, from the menu or with ⌘Q.
         .with_quit_mode(QuitMode::Explicit);
-    // A click on the Dock icon while no window is open.
-    application.on_reopen(main_window::show);
+    // A click on the Dock icon while no window is open. GPUI calls this outside an update,
+    // so what `show` defers would wait in the queue until some later event; it is run as a
+    // task instead, whose update carries it through at once.
+    application.on_reopen(|cx| {
+        cx.spawn(async |cx| cx.update(main_window::show)).detach();
+    });
     application.run(move |cx: &mut App| {
         gpui_kit::init(cx);
         // So that writing tools reach the focused text field (system.rs).
