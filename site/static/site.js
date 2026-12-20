@@ -33,7 +33,9 @@ function openNote(open) {
   cover.setAttribute('aria-expanded', open);
   cover.setAttribute('aria-label', open ? 'Close sample note' : 'Open sample note');
   page.inert = !open;
-  (open ? page.querySelector('input') : cover).focus({preventScroll: true});
+  const note = page.querySelector("article:not([hidden])");
+  const target = open ? note.querySelector("input, button") || note : cover;
+  target.focus({preventScroll: true});
 }
 cover.disabled = false;
 cover.onclick = () => openNote(page.inert);
@@ -67,4 +69,41 @@ for (const button of colours) {
     }
   };
 }
-for (const control of document.querySelectorAll('[hidden]')) control.hidden = false;
+for (const control of [theme, copy, document.querySelector('.hint'), document.querySelector('.palette')]) control.hidden = false;
+
+const notes = Array.from(page.querySelectorAll('article'));
+const count = page.querySelector('.turn span');
+let current = 0;
+function turn(direction) {
+  notes[current].hidden = true;
+  current = (current + direction + notes.length) % notes.length;
+  const note = notes[current];
+  note.hidden = false;
+  note.scrollTop = 0;
+  count.textContent = `${current + 1} / ${notes.length}`;
+  if (!reduced.matches) {
+    note.animate([
+      { transform: `perspective(700px) rotateY(${direction * -85}deg)`, opacity: 0 },
+      { transform: 'perspective(700px) rotateY(0deg)', opacity: 1 }
+    ], {duration: 480, easing: 'ease-out'});
+  }
+}
+page.querySelector('#prev').onclick = () => turn(-1);
+page.querySelector('#next').onclick = () => turn(1);
+page.onkeydown = event => {
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    event.preventDefault();
+    const control = page.querySelector(event.key === 'ArrowRight' ? '#next' : '#prev');
+    control.focus({preventScroll: true});
+    control.click();
+  }
+};
+
+const source = page.querySelector('#source');
+const markdown = page.querySelector('#markdown');
+source.onclick = () => {
+  markdown.hidden = !markdown.hidden;
+  page.querySelector('.chart').hidden = !markdown.hidden;
+  source.setAttribute('aria-expanded', !markdown.hidden);
+  source.textContent = markdown.hidden ? 'Show source' : 'Show diagram';
+};

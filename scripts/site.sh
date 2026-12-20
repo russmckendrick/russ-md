@@ -15,7 +15,7 @@ cd "$(dirname "$0")/.."
 out=target/site
 tools=target/site-build
 
-# The latest published release, such as 0.0.2
+# Fallback for previews and GitHub outages. The latest published release, such as 0.0.2
 version=$(curl -fsSL https://api.github.com/repos/russmckendrick/russ-md/releases/latest \
     | sed -n 's/.*"tag_name": *"v\([0-9][0-9.]*\)".*/\1/p')
 if [ -z "$version" ]; then
@@ -46,7 +46,7 @@ case "${1:-}" in
     "") ;;
     deploy)
         mkdir -p "$tools"
-        cp site/package.json site/pnpm-lock.yaml site/pnpm-workspace.yaml site/wrangler.jsonc "$tools/"
+	cp site/package.json site/pnpm-lock.yaml site/pnpm-workspace.yaml site/wrangler.jsonc site/worker.mjs "$tools/"
         (cd "$tools" && pnpm install --frozen-lockfile --silent)
         (cd "$tools" && WRANGLER_HIDE_BANNER=true ./node_modules/.bin/wrangler deploy --config wrangler.jsonc)
         ;;

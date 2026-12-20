@@ -1,11 +1,14 @@
-// The website at russ.md: static files only, served by the Worker that has the domain.
+// Only the home page needs the latest GitHub release.
 // scripts/site.sh builds the files into target/site and copies this file beside them.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "russ-md",
+  "main": "worker.mjs",
   "account_id": "340899c6dee19f5cb584faed64885ffc",
   "compatibility_date": "2026-12-01",
   "assets": {
+    "binding": "ASSETS",
+    "run_worker_first": ["/"],
     "directory": "../site",
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"

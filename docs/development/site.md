@@ -4,9 +4,11 @@ russ.md is a single page with a Mac download, a Homebrew command and links to th
 
 The page lives in `site/static/`. It follows the system appearance until the reader switches between Paper Light and Paper Dark. The notebook is drawn in CSS with a grain texture and SVG details.
 
-`site.js` lets the reader change the cover colour, open the notebook, tick tasks in a sample note and copy the install command. Nothing is saved. The page respects reduced motion. With scripting off, the download, command and links remain available.
+`site.js` lets the reader change the cover colour, open the notebook, turn pages with the arrows or keyboard and copy the install command. The notebook has a checklist, a Mermaid flowchart with its Markdown source, the starter text from `crates/core/src/assistant.rs` and a daily note. The flowchart is a fixed illustration of the example. Nothing is saved. The page respects reduced motion. With scripting off, the download, command and links remain available.
 
-The version is read from GitHub's latest published release each time the site is put together, so the page is right after the next deploy without being edited.
+On a visit to the home page, `site/worker.mjs` checks GitHub’s latest release and uses the same version for the label, release notes and download. It checks that the matching Apple silicon disk image has finished uploading. The result is cached for five minutes at each Cloudflare location. If GitHub is unavailable or the release is incomplete, the Worker keeps the previous version while cached, with the version from the site build as a fallback. No browser script or GitHub credentials are needed for this.
+
+Run `node --test site/worker.test.mjs` to check the release lookup locally.
 
 `/guide` and `/releases`, which were pages for a few minutes on 20 December 2026, send the reader to the same things on GitHub (`site/static/_redirects`).
 
@@ -24,7 +26,7 @@ scripts/site.sh deploy
 
 does the same and publishes it with Wrangler, pinned in `site/package.json` and installed under `target/site-build`, to the Worker `russ-md`, which serves russ.md as a custom domain. It uses the Wrangler login on this Mac. Nothing on GitHub publishes the site.
 
-Publish again after each release, so the page shows the new version.
+Deploy when the site changes. App releases need no site deployment.
 
 ## History
 

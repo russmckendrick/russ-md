@@ -111,18 +111,17 @@ output { position: absolute; right: 0; top: 110%; font-size: 14px }
 #page, .cover { position: absolute; border-radius: inherit }
 #page {
   inset: -1% 1% 1% 1%;
-  padding: 14% 9%;
+  padding: 9% 7% 3% 10%;
   background: linear-gradient(90deg,#cbbda5, #fffaf0 9%);
   color: #302722;
   box-shadow: 0 2px #a5967e, 0 4px #eee3cc;
   text-align: left; font-size: max(12px, 3.35cqw);
   color-scheme: light;
 }
-#page strong { font: bold 6cqw var(--serif) }
+#page strong { font: bold 5.6cqw var(--serif) }
 #page label { display: flex; align-items: center; gap: 1cqw; padding: 1cqw 0; cursor: pointer }
 input { width: max(14px, 3.3cqw); height: max(14px, 3.3cqw); accent-color: var(--cloth) }
 input:checked + span { text-decoration: line-through; opacity: .6 }
-#close { position: absolute; left: 10%; padding: 5px; bottom: 9%; color: #2f5aa8; text-decoration: underline }
 .cover {
   inset: -3% 0 3% -1%;
   width: 101%;
@@ -223,3 +222,59 @@ input:checked + span { text-decoration: line-through; opacity: .6 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important }
 }
+
+.notes { height: 83% }
+.notes article {
+  height: 100%;
+  overflow: auto;
+  scrollbar-width: thin;
+  transform-origin: left center;
+  background: #fffaf0;
+}
+.notes ul { padding-left: 1.2em }
+.notes li { margin-bottom: .6em }
+.notes em, #source, .turn button { color: #2f5aa8 }
+.turn {
+  display: flex;
+  align-items: center;
+  height: 17%;
+  border-top: 1px solid #ded7cb;
+  font-variant-numeric: tabular-nums;
+}
+.turn button { width: 24%; height: 100%; font-size: max(20px, 5cqw); line-height: 1 }
+.turn span { flex: 1; text-align: center; white-space: nowrap }
+.turn button:hover { transform: scale(1.18) }
+#close { margin-left: 4%; color: #716b63 }
+#source { display: block; text-decoration: underline; padding: .3em 0 .6em }
+#markdown { font: 3.4cqw/1.45 Menlo, monospace; margin: 0 }
+.chart { display: grid; justify-items: center; gap: 5.3cqw; padding-top: 1cqw }
+.chart span {
+  position: relative;
+  background: #edf2fc;
+  color: #224988;
+  border: 1px solid;
+  border-radius: 1.5cqw;
+  padding: .25em .8em;
+  animation: appear .35s backwards;
+}
+.chart span:nth-child(2) { animation-delay: .2s }
+.chart span:last-child { animation-delay: .4s }
+.chart span + span::before {
+  content: "↓";
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 4.4cqw;
+  line-height: 5.3cqw;
+}
+.sketch path:nth-child(3) { animation: fly 1.6s ease-out backwards }
+.sketch path:last-child { animation: sparkle 2s 2; transform-origin: 86% 66% }
+.hint { animation: appear .6s 1s backwards }
+.open + .hint { visibility: hidden }
+@keyframes appear { from { opacity: 0; translate: 0 6px } }
+@keyframes fly {
+  from { transform: translate(-99px,120px) rotate(-8deg); opacity: 0 }
+  60% { transform: translate(-17px,51px) }
+}
+@keyframes sparkle { 50% { transform: scale(.75) rotate(9deg) } }
