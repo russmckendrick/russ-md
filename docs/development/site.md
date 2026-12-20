@@ -1,8 +1,10 @@
 # The website
 
-russ.md is the app's website. It is one short page: the notebook, the name, one line, the install command, the version of the latest release, and links to the guide, the releases and the repository on GitHub.
+russ.md is a single page with a Mac download, a Homebrew command and links to the guide, releases and repository. The download points to the Apple silicon disk image for the release shown on the page.
 
-The page is `site/static/index.html` with `site/static/style.css`, in the Paper Light and Paper Dark colours, as the system is set. The notebook is the ink blue one, the app's default accent, drawn as an SVG at 200 points tall: `scripts/site.sh` takes it from the icons in `assets/brand/icon/accents/`, leaves out the paper tile and its edge, and crops the drawing to the notebook, its ribbon and its shadow. The dark version is shown in dark mode. The page has no script.
+The page lives in `site/static/`. It follows the system appearance until the reader switches between Paper Light and Paper Dark. The notebook is drawn in CSS with a grain texture and SVG details.
+
+`site.js` lets the reader change the cover colour, open the notebook, tick tasks in a sample note and copy the install command. Nothing is saved. The page respects reduced motion. With scripting off, the download, command and links remain available.
 
 The version is read from GitHub's latest published release each time the site is put together, so the page is right after the next deploy without being edited.
 

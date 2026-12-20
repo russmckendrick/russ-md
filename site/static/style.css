@@ -1,36 +1,225 @@
-/* Paper Light and Paper Dark (docs/development/design.md, section 5.3). */
 :root {
-  --bg: #fcfbf8;
-  --fg: #26221e;
-  --muted: #a0968a;
-  --accent: #2f5aa8;
-  --code: #f4efe8;
   color-scheme: light dark;
+  --paper: light-dark(#fcfbf8, #211f1d);
+  --ink: light-dark(#26221e, #ebe5dd);
+  --muted: light-dark(#716b63, #bcb5ab);
+  --line: color-mix(in srgb, var(--ink) 14%, transparent);
+  --blue: light-dark(#2f5aa8, #8fb0f0);
+  --serif: Georgia, 'Times New Roman', serif;
 }
-@media (prefers-color-scheme: dark) {
-  :root { --bg: #211f1d; --fg: #ebe5dd; --muted: #7a7168; --accent: #8fb0f0; --code: #1c1a18; }
-}
-* { box-sizing: border-box; }
+* { box-sizing: border-box }
+[hidden] { display: none !important }
 body {
-  margin: 0;
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
-  padding: 48px 20px;
-  background: var(--bg);
-  color: var(--fg);
-  font: 17px/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  margin: auto;
+  width: min(86%, 1120px);
+  color: var(--ink);
+  background: var(--paper);
+  font: 16px/1.5 -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
-  text-align: center;
 }
-main { width: 100%; max-width: 600px; min-width: 0; }
-.notebook img { display: block; margin: 0 auto 32px; width: 134px; height: auto; }
-h1 { font: 700 44px/1.1 ui-serif, "New York", "Iowan Old Style", Georgia, serif; margin: 0 0 10px; }
-p { margin: 0; }
-pre { margin: 28px 0 10px; padding: 12px 18px; background: var(--code); border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
-code { font: 14px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
-.small { color: var(--muted); font-size: 14px; }
-.small a { color: inherit; }
-nav { margin-top: 32px; display: flex; justify-content: center; gap: 24px; font-size: 15px; }
-a { color: var(--accent); text-decoration: none; }
-a:hover { text-decoration: underline; text-underline-offset: 3px; }
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(var(--line) .85px, transparent 1px) center / 22px 22px;
+  mask-image: radial-gradient(ellipse 54% 65% at 76% 50%, black 20%, transparent);
+}
+a, button { color: inherit; text-decoration: none }
+button { font: inherit; border: 0; padding: 0; background: none; cursor: pointer }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 5px }
+svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+header, nav, nav a, .download, .command, .palette { display: flex; align-items: center }
+header { height: 106px; justify-content: flex-end }
+nav { gap: 34px; font-size: 15px; font-weight: 500 }
+nav a { gap: 4px }
+nav a:hover, small a:hover, button:hover { color: var(--blue) }
+#theme { padding: 10px; margin: -10px; transition: transform .4s }
+#theme:hover { transform: rotate(24deg) }
+#theme[aria-pressed=true] path:first-child, #theme[aria-pressed=false] g { display: none }
+main {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  min-height: calc(100svh - 106px);
+  padding: 40px 0 108px;
+}
+section { min-width: 0 }
+h1 { font: bold clamp(76px, 9.2vw, 128px)/1 var(--serif); letter-spacing: -.045em; margin: 0 0 .32em -.035em }
+h1 span { color: var(--blue); position: relative }
+h1 svg { width: 103%; position: absolute; bottom: -.04em; left: 0; stroke-width: 4; stroke-dasharray: 450; animation: draw 1s .3s backwards }
+section p { font-size: clamp(20px, 1.8vw, 25px); line-height: 1.44; letter-spacing: -.025em; margin: 0 0 36px }
+.download {
+  width: fit-content;
+  gap: 11px;
+  padding: 15px 25px;
+  border-radius: 13px;
+  background: #2f5aa8;
+  color: white;
+  font-weight: 600;
+  font-size: 17px;
+  box-shadow: inset 0 1px #ffffff40, 0 3px 7px #19397226;
+  transition: transform .25s, background .25s;
+}
+.download:hover { background: #224988; transform: translateY(-3px) }
+small { display: block; margin: 13px 0 25px; font-size: 13px; color: var(--muted); word-spacing: 1px }
+small a { text-decoration: underline; text-underline-offset: 3px }
+.command {
+  width: fit-content;
+  max-width: 100%;
+  padding: 0 0 0 15px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: light-dark(#f6f4ef, #302e2b);
+  position: relative;
+}
+code { font: clamp(11px, 1vw, 14px)/1.6 Menlo, monospace; padding: 11px 0; overflow-wrap: anywhere; user-select: all }
+code::before { content: "$ "; color: var(--muted) }
+#copy { padding: 14px; color: var(--muted) }
+#copy:hover { color: var(--blue) }
+output { position: absolute; right: 0; top: 110%; font-size: 14px }
+.missing { display: block; padding-top: 25vh }
+.missing a { color: var(--blue) }
+
+/* The cover hinges at the spine. Keep the loose ribbon behind the pages. */
+.studio { width: 100%; max-width: 520px; justify-self: end }
+.scene { position: relative; aspect-ratio: 1; perspective: 1400px; container-type: inline-size }
+.sketch { position: absolute; width: 98%; color: var(--blue); stroke-width: 2.6; overflow: visible }
+.sketch path:nth-child(2) { animation: trail 4s linear }
+.book {
+  --cloth: #2958a5;
+  position: absolute;
+  inset: 8% 21% 12% 22%;
+  transform: rotate(10deg) rotateX(var(--x, 0deg)) rotateY(var(--y, 0deg));
+  transform-style: preserve-3d;
+  transition: transform .65s;
+  animation: arrive 1s ease-out;
+  border-radius: 4% 9% 9% 4%;
+  background: var(--cloth);
+  box-shadow: 2px 4px 3px #170c0238, 6px 15px 19px #26170230, 12px 32px 48px #33230b24;
+}
+.book::before {
+  content: "";
+  position: absolute;
+  left: 27%;
+  top: 96%;
+  width: 11%;
+  height: 18%;
+  background: linear-gradient(#681907, #cc4027 55%, #b8301b);
+  clip-path: polygon(0 0,100% 0,100% 100%,50% 74%,0 100%);
+}
+#page, .cover { position: absolute; border-radius: inherit }
+#page {
+  inset: -1% 1% 1% 1%;
+  padding: 14% 9%;
+  background: linear-gradient(90deg,#cbbda5, #fffaf0 9%);
+  color: #302722;
+  box-shadow: 0 2px #a5967e, 0 4px #eee3cc;
+  text-align: left; font-size: max(12px, 3.35cqw);
+  color-scheme: light;
+}
+#page strong { font: bold 6cqw var(--serif) }
+#page label { display: flex; align-items: center; gap: 1cqw; padding: 1cqw 0; cursor: pointer }
+input { width: max(14px, 3.3cqw); height: max(14px, 3.3cqw); accent-color: var(--cloth) }
+input:checked + span { text-decoration: line-through; opacity: .6 }
+#close { position: absolute; left: 10%; padding: 5px; bottom: 9%; color: #2f5aa8; text-decoration: underline }
+.cover {
+  inset: -3% 0 3% -1%;
+  width: 101%;
+  transform-origin: left;
+  transition: transform .85s cubic-bezier(.2,.7,.2,1), background-color .5s;
+  background: linear-gradient(108deg,#fff3,transparent 46%,#0002), var(--cloth);
+  box-shadow: inset 2px 3px 4px #ffffff47, inset -2px -3px 4px #0004, 1px 4px 4px #0003;
+}
+.cover::before, .cover::after { content: ""; position: absolute; inset: 0; border-radius: inherit }
+.cover::before {
+  background: url(grain.svg), repeating-linear-gradient(0deg,#fff2 0 1px,#0002 1px 2px), repeating-linear-gradient(90deg,#fff2 0 1px,#0002 1px 2px);
+  mix-blend-mode: soft-light;
+}
+.cover::after {
+  background: linear-gradient(90deg,#0002,transparent 5%,#fff1 8%,#0004 10%,#fff2 11%,transparent 13%);
+}
+.cover svg {
+  width: 31%;
+  margin-left: 31%;
+  color: #efcf8c;
+  stroke-width: 4;
+  filter: drop-shadow(0 -1px 1px #0009);
+  transition: opacity .15s .45s;
+}
+.open .cover svg { opacity: 0; transition-delay: .35s }
+.cover svg path { fill: currentColor; stroke: none }
+.book::after {
+  content: "";
+  position: absolute;
+  inset: -3.3% 12% -.6% auto;
+  width: 6%;
+  background: repeating-linear-gradient(#0003 0 1px, transparent 1px 3px), linear-gradient(#fff1,#0002), color-mix(in srgb,var(--cloth) 54%,black);
+  border-radius: 12%;
+  box-shadow: 2px 2px 4px #0006, inset 1px 0 2px #fff3;
+  pointer-events: none;
+  transition: transform .35s .55s, opacity .2s .55s;
+}
+.book.open { transform: translateX(11%) rotate(-3deg) }
+.open .cover { transform: rotateY(-111deg); transition-delay: .18s }
+.open::after { transform: translateX(360%); opacity: 0; transition-delay: 0s }
+.hint {
+  position: absolute;
+  pointer-events: none;
+  right: 3%;
+  bottom: 1%;
+  transform: rotate(-8deg);
+  color: var(--blue);
+  font: 4.5cqw "Bradley Hand", cursive;
+  transition: opacity .3s;
+}
+.hint svg { width: 11cqw; position: absolute; right: 103%; bottom: 12% }
+.open + .hint { opacity: 0 }
+.palette { justify-content: center; margin-top: 24px }
+.palette button { padding: 9px; border-radius: 50% }
+.palette button::before {
+  content: "";
+  display: block;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  background: var(--cloth);
+  transition: transform .25s;
+}
+.palette button:hover::before { transform: translateY(-4px) }
+.palette [aria-pressed=true]::before { outline: 1.5px solid var(--cloth); outline-offset: 4px }
+.palette button:first-child { --cloth: #2958a5 }
+.palette button:nth-child(2) { --cloth: #467554 }
+.palette button:nth-child(3) { --cloth: #267980 }
+.palette button:nth-child(4) { --cloth: #c38a34 }
+.palette button:nth-child(5) { --cloth: #bc4636 }
+.palette button:nth-child(6) { --cloth: #895580 }
+.palette button:last-child { --cloth: #51535a }
+
+@keyframes draw { from { stroke-dashoffset: 450 } }
+@keyframes trail { to { stroke-dashoffset: -48 } }
+@keyframes arrive { from { transform: translateY(-12%) rotate(-5deg) scale(.85); opacity: 0 } }
+@media (max-width: 860px) {
+  body { width: min(90%, 520px) }
+  header { height: 78px }
+  nav { gap: 16px; font-size: 14px }
+  main { grid-template-columns: 100%; padding: 30px 0 55px; text-align: center; gap: 46px }
+  .studio { grid-row: 1; justify-self: center; max-width: 350px }
+  .palette { margin-top: 14px }
+  .download, .command { margin: auto }
+  .command { text-align: left }
+  section p { margin-bottom: 25px }
+  body::before { mask-image: radial-gradient(ellipse 75% 50% at 50% 32%, black, transparent) }
+}
+@media (max-width: 440px) {
+  nav { gap: 21px }
+  main { padding-top: 14px; gap: 25px }
+  .studio { width: min(100%, 39svh); min-width: 280px }
+  .palette button { padding: 8px }
+  h1 { font-size: 19vw }
+  section p { font-size: 18px }
+  small { margin-bottom: 16px }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important }
+}

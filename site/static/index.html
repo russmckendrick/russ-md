@@ -11,22 +11,74 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="/style.css">
+<script defer src="/site.js"></script>
 </head>
 <body>
-<main>
-  <picture class="notebook">
-    <source media="(prefers-color-scheme: dark)" srcset="/icons/ink-blue-dark.svg">
-    <img src="/icons/ink-blue-default.svg" width="134" height="200" alt="The Russ.MD notebook">
-  </picture>
-  <h1>Russ.MD</h1>
-  <p>Markdown notes for the Mac, kept as plain files in a folder you choose.</p>
-  <pre><code>brew install --cask russmckendrick/tap/russ-md</code></pre>
-  <p class="small"><a href="https://github.com/russmckendrick/russ-md/releases/tag/v{{version}}">Version {{version}}</a> · macOS 15 or later, Apple silicon</p>
+<header>
   <nav>
     <a href="https://github.com/russmckendrick/russ-md/blob/main/docs/guide/README.md">Guide</a>
     <a href="https://github.com/russmckendrick/russ-md/releases">Releases</a>
-    <a href="https://github.com/russmckendrick/russ-md">GitHub</a>
+    <a href="https://github.com/russmckendrick/russ-md">GitHub <svg viewBox="0 0 16 16" width="14" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg></a>
+    <button hidden id="theme" aria-label="Dark mode" aria-pressed="false">
+      <svg viewBox="0 0 24 24" width="21" aria-hidden="true">
+	<path d="M21 14a9.2 9.2 0 0 1-11-11 9.2 9.2 0 1 0 11 11Z"/>
+	<g><circle cx="12" cy="12" r="4"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></g>
+      </svg>
+    </button>
   </nav>
+</header>
+<main>
+  <section>
+    <h1>Russ<span>.MD<svg viewBox="0 0 240 25" aria-hidden="true"><path d="M3 20Q95 -2 236 9Q136 6 43 22"/></svg></span></h1>
+    <p>Markdown notes for the Mac.<br>Plain files in a folder you choose.</p>
+    <a class="download" href="https://github.com/russmckendrick/russ-md/releases/download/v{{version}}/Russ.MD-{{version}}-arm64.dmg">
+      <svg width="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v13m-5-5 5 5 5-5M3 15v4q0 2 2 2h14q2 0 2-2v-4"/></svg>
+      Download for Mac
+    </a>
+    <small><a href="https://github.com/russmckendrick/russ-md/releases/tag/v{{version}}">v{{version}}</a> · macOS 15 or later · Apple silicon</small>
+    <div class="command">
+      <code>brew install --cask russmckendrick/tap/russ-md</code>
+      <button hidden id="copy" aria-label="Copy Homebrew command">
+	<svg width="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="14" rx="2"/><path d="M15 5V4q0-2-2-2H4Q2 2 2 4v9q0 2 2 2h1"/></svg>
+      </button>
+      <output></output>
+    </div>
+  </section>
+  <div class="studio">
+    <div class="scene">
+      <svg class="sketch" viewBox="0 0 500 500" aria-hidden="true">
+	<path d="M53 105l-27-9m36-9L40 62m43 11-6-28"/>
+	<path stroke-dasharray="5 7" d="M349 117C450 145 453 55 421 74S455 116 473 42"/>
+	<path d="M449 23 500 1 478 49 470 31Z M470 31 494 6 465 29 461 44 472 35"/>
+	<path d="M425 312q0 21 17 23-17 1-20 21 0-20-16-23 17-1 19-21Zm25-15v19m-10-10h20"/>
+      </svg>
+      <div class="book">
+	<div id="page" inert>
+	  <strong>Saturday</strong>
+	  <p>Walk to the coast</p>
+	  <label><input type="checkbox" checked><span>Pack the camera</span></label>
+	  <label><input type="checkbox"><span>Check the tide</span></label>
+	  <label><input type="checkbox"><span>Fill the flask</span></label>
+	  <button id="close">Close notebook</button>
+	</div>
+	<button class="cover" disabled aria-expanded="false" aria-controls="page" aria-label="Open sample note">
+	  <svg viewBox="0 0 100 62" aria-hidden="true"><rect x="3" y="3" width="94" height="56" rx="6"/><path d="M17 46V16h10l10 13 10-13h10v30H47V30L37 43 27 30v16ZM72 16h10v16h8L77 47 64 32h8Z"/></svg>
+	</button>
+      </div>
+      <div class="hint" hidden>Open me
+	<svg viewBox="0 0 80 56" aria-hidden="true"><path d="M74 46Q17 56 8 5M2 22 8 4 24 15"/></svg>
+      </div>
+    </div>
+    <div class="palette" hidden role="group" aria-label="Notebook colour">
+      <button aria-label="Ink blue" aria-pressed="true"></button>
+      <button aria-label="Forest"></button>
+      <button aria-label="Petrol"></button>
+      <button aria-label="Ochre"></button>
+      <button aria-label="Red"></button>
+      <button aria-label="Plum"></button>
+      <button aria-label="Graphite"></button>
+    </div>
+  </div>
 </main>
 </body>
 </html>
