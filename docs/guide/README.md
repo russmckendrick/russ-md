@@ -43,10 +43,10 @@ Keys are written with the symbols macOS uses: `⌃` Control, `⌥` Option, `⇧`
 
 ## What has been tried
 
-Russ.MD is new, and no release has been published yet. It works as this guide describes, but some parts have so far been tried only in tests or with stand-ins, and are marked where they come up:
+Russ.MD is new. It works as this guide describes, but some parts have so far been tried only in tests or with stand-ins, and are marked where they come up:
 
 - The inline editor style, which is experimental. It has not been tried with an input method or a writing tool such as LanguageTool, and typing in it is slow in a very long note.
-- Installing with Homebrew, and opening at login. Both need a published release and the installed app.
+- Opening at login, which has not yet been tried with the installed app.
 - AI access through the Claude Code connection, which has been tried only with scripted clients. The Claude Desktop connection has been tried with the installed app.
 - Notes that a sync service has not yet downloaded, which have been tried with stand-in files.
 - VoiceOver, and the menus as macOS draws them on screen.

@@ -18,10 +18,10 @@
 
 Russ.MD is a native macOS app for keeping notes through the day and reading them back. Each note is an ordinary markdown file in a folder you pick, so the same notes open in any other editor, can live in iCloud Drive or another sync service, and stay readable whatever happens to the app. It is written in Rust on [GPUI](https://gpui.rs/) with the [GPUI Kit](https://gpui-kit.com) component library.
 
-The [user guide](docs/guide/index.md) explains how to use it, page by page.
+The [user guide](docs/guide/README.md) explains how to use it, page by page, and [the documentation](docs/README.md) says where everything else is.
 
 > [!NOTE]
-> Russ.MD is new and has not had a release yet. See [Status](#status) for what has and has not been tried.
+> Russ.MD is new. See [Status](#status) for what has and has not been tried.
 
 ## Features
 
@@ -53,6 +53,7 @@ The [user guide](docs/guide/index.md) explains how to use it, page by page.
 **Looks**
 
 - Paper Light and Paper Dark, made for the app, follow the system's appearance. Thirteen familiar themes, from Dracula to Solarized, are included, and a theme of your own is a small file of nine colours.
+- The Paper themes take one of seven accent colours. While the app runs, the notebook in the Dock is the same colour.
 - The note's font, size and line width can be set. `⌘\` hides the sidebar and `⇧⌘\` leaves the note alone in the window.
 - It follows Reduce Transparency, Increase Contrast and Reduce Motion, and its controls are labelled for VoiceOver.
 
@@ -92,9 +93,6 @@ brew uninstall --cask russ-md
 ```
 
 Adding `--zap` to that also deletes the app's settings and caches from `~/Library`. Your notes folder is never touched.
-
-> [!NOTE]
-> The cask works once a release has been published from a public repository and added to the tap. Until then, Russ.MD can be [built from source](#building-from-source).
 
 On first launch the app asks where your notes should live. It offers the iCloud Drive, OneDrive, Dropbox, Google Drive and Documents folders it finds, or any folder you choose, and it can be changed later in Settings.
 
@@ -228,7 +226,8 @@ russ-md/
 
 ## Documentation
 
-- [User guide](docs/guide/index.md): how to use the app, page by page, from installing it to every keyboard shortcut.
+- [Documentation](docs/README.md): where to find each document, for using the app and for working on it.
+- [User guide](docs/guide/README.md): how to use the app, page by page, from installing it to every keyboard shortcut.
 - [Development plan](docs/development/plan.md): what the app does, the decisions behind it, and the milestones.
 - [Design document](docs/development/design.md) and [the mockup](docs/development/mockups/paper-glass.html): how it looks and why.
 - [Release guide](docs/development/release.md): how the app is bundled, signed, notarised and released.
