@@ -8,22 +8,27 @@
 # How the secrets are handled, so that a change here keeps to it:
 #   - They are named, never written out, and no step prints one.
 #   - The job that looks for them is told only whether each is set.
-#   - The programs are built before any secret reaches the runner, so that nothing a
-#     dependency runs while it is built can find one.
+#   - They are tried before anything is built, in a job of its own whose runner is
+#     thrown away when the job ends: can macOS import the certificate and sign with
+#     it, and does the notary service accept the key?
+#   - The build starts on a fresh runner, and the programs are built there before any
+#     secret reaches it, so that nothing a dependency runs while it is built can find
+#     one.
 #   - The certificate goes into a keychain made for this run under the runner's
 #     temporary folder, and the notarising key into a file only the runner's user can
 #     read. Both are deleted at the end, whether the run worked or not.
 name: Signed build
-run-name: ${{ inputs.kind == 'signed' && 'Signed build' || 'Unsigned proof of assembly' }}
+run-name: ${{ inputs.kind == 'signed' && 'Signed build' || (inputs.kind == 'secrets-check' && 'Check of the secrets' || 'Unsigned proof of assembly') }}
 
 on:
   workflow_dispatch:
     inputs:
       kind:
-        description: "signed: the app, signed and notarised. unsigned-proof: shows that the build and the assembly work without the secrets; what it hands back is NOT the app to install"
+        description: "signed: the app, signed and notarised. secrets-check: tries the six secrets and builds nothing, in about a minute. unsigned-proof: shows that the build and the assembly work without the secrets; what it hands back is NOT the app to install"
         type: choice
         options:
           - signed
+          - secrets-check
           - unsigned-proof
         default: signed
 
@@ -44,7 +49,7 @@ jobs:
   # macOS runner is started and a quarter of an hour of building is paid for.
   preflight:
     name: The secrets are there
-    if: inputs.kind == 'signed'
+    if: inputs.kind != 'unsigned-proof'
     runs-on: ubuntu-slim
     timeout-minutes: 3
     steps:
@@ -104,37 +109,24 @@ jobs:
           fi
           echo "All six secrets are set. Whether they hold the right things is found out when they are used."
 
-  build:
-    # A plain name: GitHub shows the text of an expression here, unevaluated, when the
-    # job is skipped.
-    name: Build the app
+  # A minute on a macOS runner of its own, before a quarter of an hour of building: do
+  # the secrets work? The first signed run built for twelve minutes and then found that
+  # the certificate could not be imported. This runner is thrown away when the job ends,
+  # and the build starts on a fresh one.
+  secrets:
+    name: The secrets work
     needs: preflight
-    # The job above is skipped for an unsigned proof, and a job whose need was skipped is
-    # skipped too unless it says otherwise.
-    if: ${{ !cancelled() && (needs.preflight.result == 'success' || (needs.preflight.result == 'skipped' && inputs.kind == 'unsigned-proof')) }}
-    # Apple silicon, macOS 26. Named, not `macos-latest`, so that the system and the
-    # tools under the build change when this line does and not when the label moves.
+    if: inputs.kind != 'unsigned-proof'
     runs-on: macos-26
-    # Building takes about a quarter of an hour, and the notary service is waited for
-    # twice, for up to half an hour each time, though it usually answers in minutes.
-    timeout-minutes: 90
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Say what is on the runner
-        run: |
-          sw_vers
-          xcodebuild -version
-          rustc --version
-          echo "Gatekeeper: $(spctl --status 2>&1 || true)"
-
-      # Before a quarter of an hour of building: are the secrets the right kind of
-      # thing? Only their form is looked at, and nothing is written anywhere. Whether
-      # the certificate's password is right cannot be told until it is imported.
+      # Are the secrets the right kind of thing? Only their form is looked at, and
+      # nothing is written anywhere.
       - name: See that the secrets have the right form
-        if: inputs.kind == 'signed'
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
@@ -162,6 +154,99 @@ jobs:
             exit 1
           fi
           echo "The certificate, the issuer ID and the key have the right form"
+
+      - name: Put the certificate in a keychain made for this job
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+        run: scripts/ci-keychain.sh
+
+      # The same call the bundle is signed with, on a program made here for the
+      # purpose: the hardened runtime and a timestamp from Apple.
+      - name: Sign something with it
+        run: |
+          probe="$RUNNER_TEMP/russmd-signing-probe"
+          echo 'int main(void) { return 0; }' | cc -x c - -o "$probe"
+          codesign --force --options runtime --timestamp --keychain "$SIGNING_KEYCHAIN" \
+            --sign "$SIGNING_IDENTITY" --identifier md.russ.RussMD.probe "$probe"
+          codesign --verify --strict "$probe"
+          # The name on the certificate, the team and the time of the timestamp.
+          # None is a secret: all three are in the signature of the app itself.
+          codesign -dvv "$probe" 2>&1 | awk '/^(Authority|TeamIdentifier|Timestamp)=/'
+          echo "codesign signs with the certificate, with the hardened runtime and a timestamp from Apple"
+
+      # Asks for the list of what the team has sent before, which the service gives
+      # only to a key it accepts. Nothing is sent to be notarised, and the list is
+      # not printed.
+      - name: Ask the notary service whether it accepts the key
+        env:
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.APPLE_API_KEY }}
+          NOTARY_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          key="$RUNNER_TEMP/russmd-notary-key.p8"
+          list="$RUNNER_TEMP/russmd-notary-history.json"
+          umask 077
+          printf '%s\n' "$APPLE_API_PRIVATE_KEY" > "$key"
+          accepted=0
+          said="$(xcrun notarytool history --key "$key" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER" \
+            --output-format json 2>&1 > "$list")" || accepted=$?
+          rm -f "$list"
+          if [ "$accepted" -ne 0 ]; then
+            echo "::error title=The notary service did not accept the key::Apple's notary service would not answer with APPLE_API_KEY, APPLE_API_ISSUER and APPLE_API_PRIVATE_KEY as they are set. What notarytool said is in this step's log"
+            echo "What notarytool said:"
+            printf '%s\n' "$said" | sed 's/^/    /'
+            echo "The three belong together: the key ID and the .p8 file of one team key, and the issuer ID of the team it was made in. A key that has been revoked is refused, and so is every key while an agreement in the developer account waits to be accepted."
+            exit 1
+          fi
+          echo "The notary service accepts the key"
+
+      - name: Delete the keychain and the key
+        if: always()
+        run: scripts/ci-keychain.sh remove
+
+      - name: Say that the secrets work
+        env:
+          KIND: ${{ inputs.kind }}
+        run: |
+          {
+            echo "## The six secrets work"
+            echo
+            echo "- macOS imported the certificate, and it is a Developer ID Application certificate with its key."
+            echo "- \`codesign\` signed a program with it, with the hardened runtime and a timestamp from Apple."
+            echo "- Apple's notary service accepts the key."
+            if [ "$KIND" = "secrets-check" ]; then
+              echo
+              echo "Nothing was built: this run only tried the secrets. Run the workflow again with \`signed\` for the app."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    # A plain name: GitHub shows the text of an expression here, unevaluated, when the
+    # job is skipped.
+    name: Build the app
+    needs: [preflight, secrets]
+    # A signed build waits for both jobs above to pass. They are skipped for an unsigned
+    # proof, and a job whose need was skipped is skipped too unless it says otherwise.
+    if: ${{ !cancelled() && ((inputs.kind == 'signed' && needs.preflight.result == 'success' && needs.secrets.result == 'success') || inputs.kind == 'unsigned-proof') }}
+    # Apple silicon, macOS 26. Named, not `macos-latest`, so that the system and the
+    # tools under the build change when this line does and not when the label moves.
+    runs-on: macos-26
+    # Building takes about a quarter of an hour, and the notary service is waited for
+    # twice, for up to half an hour each time, though it usually answers in minutes.
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Say what is on the runner
+        run: |
+          sw_vers
+          xcodebuild -version
+          rustc --version
+          echo "Gatekeeper: $(spctl --status 2>&1 || true)"
 
       # A clean build every time: nothing is carried over from an earlier run.
       - name: Build the two programs
@@ -200,51 +285,7 @@ jobs:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
-        run: |
-          keychain="$RUNNER_TEMP/russmd-signing.keychain-db"
-          certificate="$RUNNER_TEMP/russmd-certificate.p12"
-          # Files made here can be read by the runner's user and nobody else, and the
-          # .p12 is gone as soon as this step ends, however it ends.
-          umask 077
-          trap 'rm -f "$certificate"' EXIT
-
-          printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$certificate"
-
-          security create-keychain -p "$KEYCHAIN_PASSWORD" "$keychain"
-          # Stays unlocked for six hours, which is far longer than the job may run.
-          security set-keychain-settings -lut 21600 "$keychain"
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$keychain"
-          if ! security import "$certificate" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign > /dev/null 2>&1; then
-            echo "::error title=The certificate could not be imported::The .p12 file in APPLE_CERTIFICATE could not be imported. The usual cause is that APPLE_CERTIFICATE_PASSWORD is not the password the file was exported with"
-            exit 1
-          fi
-          # codesign looks for an identity in the keychains on this list.
-          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
-          # Lets codesign use the key without a prompt nobody is there to answer.
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$keychain" > /dev/null
-
-          usable="$(security find-identity -v -p codesigning "$keychain" || true)"
-          identity="$(printf '%s\n' "$usable" | awk '/"Developer ID Application: / && !found { print $2; found = 1 }')"
-          if [ -z "$identity" ]; then
-            kinds="$(security find-identity -p codesigning "$keychain" | sed -n 's/.*"\([^:"]*\):.*/\1/p' | sort -u | paste -sd, - || true)"
-            echo "::error title=No usable Developer ID Application certificate::The .p12 file in APPLE_CERTIFICATE holds no Developer ID Application certificate that macOS will sign with"
-            case "$kinds" in
-              "")
-                echo "It holds no certificate with its private key. Export it from Keychain Access, under My Certificates, so that the key goes with the certificate." >&2
-                ;;
-              *"Developer ID Application"*)
-                echo "It holds a Developer ID Application certificate, and macOS does not accept it: it has expired or been revoked, or its private key is not in the file." >&2
-                ;;
-              *)
-                echo "It holds this kind of certificate: $kinds. An app that people download is signed with a Developer ID Application certificate; the others are for the App Store, for installer packages or for development." >&2
-                ;;
-            esac
-            exit 1
-          fi
-          echo "A Developer ID Application certificate and its key are in the keychain"
-          # The certificate's fingerprint and the keychain's path. Neither is a secret.
-          echo "SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
-          echo "SIGNING_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+        run: scripts/ci-keychain.sh
 
       # The server first, then the app around it, both with the hardened runtime and a
       # secure timestamp (scripts/bundle.sh).
@@ -302,13 +343,7 @@ jobs:
 
       - name: Delete the keychain and the key
         if: always() && inputs.kind == 'signed'
-        run: |
-          keychain="$RUNNER_TEMP/russmd-signing.keychain-db"
-          if [ -f "$keychain" ]; then
-            security delete-keychain "$keychain"
-          fi
-          rm -f "$RUNNER_TEMP/russmd-certificate.p12" "$RUNNER_TEMP/russmd-notary-key.p8" "$RUNNER_TEMP/Russ.MD.zip"
-          echo "The keychain, the certificate file and the key file are gone from the runner"
+        run: scripts/ci-keychain.sh remove
 
       # ---- What comes back ----------------------------------------------------------
 
