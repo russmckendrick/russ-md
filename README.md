@@ -1,14 +1,7 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/icon/icon-dark.svg">
-    <img src="assets/brand/icon/icon-default.svg" width="128" height="128" alt="The Russ.MD app icon">
-  </picture>
-</p>
-
 <h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/website/wordmark-dark.svg">
-    <img src="assets/brand/website/wordmark.svg" width="320" alt="Russ.MD">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/website/banner-dark.svg">
+    <img src="assets/brand/website/banner.svg" width="560" alt="Russ.MD">
   </picture>
 </h1>
 
