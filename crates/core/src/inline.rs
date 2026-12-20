@@ -347,6 +347,39 @@ pub fn line_at(text: &str, offset: usize) -> Range<usize> {
     start..end
 }
 
+/// The stretches of `text` that hold more than white space and that none of `blocks`
+/// covers, each from its first character that is not white space to its last.
+///
+/// `blocks` are where the drawn blocks of the note are, in order. What falls between
+/// them is not always blank: the markdown parser takes a footnote's definition out of
+/// the note, to draw it at the end of the page or, if nothing refers to it, not at all.
+/// The inline style shows each such stretch as its markdown where it is written, so
+/// that nothing in the file is out of sight.
+pub fn uncovered(text: &str, blocks: &[Range<usize>]) -> Vec<Range<usize>> {
+    let mut found = Vec::new();
+    let mut take = |gap: Range<usize>| {
+        let Some(between) = text.get(gap.clone()) else {
+            return;
+        };
+        let lead = between.len() - between.trim_start().len();
+        let held = between.trim().len();
+        if held > 0 {
+            found.push(gap.start + lead..gap.start + lead + held);
+        }
+    };
+    let mut from = 0;
+    for block in blocks {
+        if block.start > from {
+            take(from..block.start.min(text.len()));
+        }
+        from = from.max(block.end);
+    }
+    if text.len() > from {
+        take(from..text.len());
+    }
+    found
+}
+
 /// What stands in a rendered block's text where an image or another drawn thing is:
 /// the object replacement character.
 pub const ATOM: char = '\u{fffc}';
@@ -602,6 +635,35 @@ mod tests {
         assert_eq!(line_at(text, 15), 8..21);
         assert_eq!(line_at(text, text.len()), 22..22);
         assert_eq!(line_at("", 0), 0..0);
+    }
+
+    #[test]
+    fn text_between_the_blocks_is_found() {
+        // Footnote definitions after the last block, which the parser draws elsewhere.
+        let text = "# Title\n\nA note.[^a]\n\n[^a]: The first.\n[^b]: The second.\n";
+        let blocks = [0..7, 9..20];
+        let found = uncovered(text, &blocks);
+        assert_eq!(found, vec![22..56]);
+        assert_eq!(
+            &text[found[0].clone()],
+            "[^a]: The first.\n[^b]: The second."
+        );
+        // One between two blocks, and one before the first.
+        let text = "[^x]: Early.\n\nOne.\n\n  [^y]: Set in.\n\nTwo.";
+        let found = uncovered(text, &[14..18, 37..41]);
+        let found: Vec<&str> = found.into_iter().map(|range| &text[range]).collect();
+        assert_eq!(found, ["[^x]: Early.", "[^y]: Set in."]);
+        // Blank lines and a note with nothing outside its blocks have none.
+        assert!(uncovered("One.\n\n \t\n\nTwo.\n\n", &[0..4, 10..14]).is_empty());
+        assert!(uncovered("", &[]).is_empty());
+        assert_eq!(uncovered("Only.", &[]), vec![0..5]);
+        // Blocks that overlap, or reach past the end, take nothing twice.
+        assert_eq!(
+            uncovered("abc def", &[0..4, 1..3, 4..20]),
+            Vec::<Range<usize>>::new()
+        );
+        // A gap that would cut a character is passed over rather than cut.
+        assert!(uncovered("é", std::slice::from_ref(&(1..2))).is_empty());
     }
 
     #[test]

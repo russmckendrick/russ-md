@@ -83,6 +83,10 @@ enum Kind {
     /// Fenced or indented code.
     Code,
     FrontMatter,
+    /// Text that no drawn block covers, such as a footnote's definition, which the read
+    /// view draws at the end of the page or, if nothing refers to it, not at all. It
+    /// always shows its markdown, where it is written.
+    Loose,
 }
 
 /// One text leaf of a drawn block: a paragraph, a heading, a list item's text, the code
@@ -874,12 +878,23 @@ fn parts(
             {
                 Kind::Code
             }
+            _ if draws_nothing(&node) => Kind::Loose,
             _ => Kind::Text,
         };
         let mut leaves = Vec::new();
         key_leaves(&mut node, &place, None, &mut key, &mut leaves);
         blocks.push((content, kind, node, leaves));
     }
+    let covered: Vec<Range<usize>> = blocks.iter().map(|(content, ..)| content.clone()).collect();
+    for stretch in inline::uncovered(text, &covered) {
+        blocks.push((
+            stretch,
+            Kind::Loose,
+            BlockNode::Paragraph(Paragraph::default()),
+            Vec::new(),
+        ));
+    }
+    blocks.sort_by_key(|(content, ..)| content.start);
     if blocks.is_empty() {
         blocks.push((
             0..0,
@@ -911,6 +926,16 @@ fn parts(
             }
         })
         .collect()
+}
+
+/// A block the read view draws as nothing at all: a link's definition, which a
+/// reference link uses, or an HTML block with nothing in it to draw, as a comment is.
+fn draws_nothing(node: &BlockNode) -> bool {
+    match node {
+        BlockNode::Definition { .. } | BlockNode::Unknown => true,
+        BlockNode::Root { children, .. } => children.iter().all(draws_nothing),
+        _ => false,
+    }
 }
 
 /// Gives every text leaf of a drawn block a key, and works out where its characters
@@ -1446,7 +1471,7 @@ impl Render for InlineEditor {
                 let touched = holds(head)
                     || (selection.start < part.source.end && selection.end > part.source.start);
                 if !touched || !known.editing {
-                    return None;
+                    return (part.kind == Kind::Loose).then(|| part.content.clone());
                 }
                 let from = selection.start.clamp(part.source.start, part.content.start);
                 let to = selection
