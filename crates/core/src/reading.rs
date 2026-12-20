@@ -62,6 +62,9 @@ pub struct ReadSource {
     /// piece there is, and how long the piece of the note it stands for is. Added marks
     /// stand for nothing; a wiki link's link stands for the wiki link as written.
     changed: Vec<(usize, usize, usize)>,
+    /// How much longer the text is than the note before each piece in `changed`, so that
+    /// a place can be found by halving rather than by walking every piece before it.
+    longer: Vec<isize>,
     /// The length of the note this was made from.
     note_len: usize,
     /// The source of each Mermaid block in the note, in order.
@@ -82,16 +85,18 @@ impl ReadSource {
     /// The place in the note that `offset` in [`text`](Self::text) stands for. A place
     /// inside a piece the note does not hold as written is the start of what it stands for.
     pub fn to_note(&self, offset: usize) -> usize {
-        // How much longer the text is than the note, up to the piece in hand.
+        // The pieces are in order and do not overlap, so only the last that begins
+        // before `offset` can hold it.
+        let before = self.changed.partition_point(|&(at, ..)| at < offset);
         let mut longer = 0isize;
-        for &(at, len, stands_for) in &self.changed {
-            if at >= offset {
-                break;
-            }
+        if let Some(ix) = before.checked_sub(1)
+            && let (Some(&(at, len, stands_for)), Some(&up_to)) =
+                (self.changed.get(ix), self.longer.get(ix))
+        {
             if offset < at + len {
-                return (at as isize - longer).max(0) as usize;
+                return (at as isize - up_to).max(0) as usize;
             }
-            longer += len as isize - stands_for as isize;
+            longer = up_to + len as isize - stands_for as isize;
         }
         ((offset as isize - longer).max(0) as usize).min(self.note_len)
     }
@@ -150,6 +155,7 @@ pub fn prepare(note: &str) -> ReadSource {
         return ReadSource {
             text: note.to_owned(),
             changed: Vec::new(),
+            longer: Vec::new(),
             note_len: note.len(),
             diagrams: Vec::new(),
         };
@@ -206,9 +212,18 @@ pub fn prepare(note: &str) -> ReadSource {
     if marked {
         text.push_str(&end);
     }
+    let longer = changed
+        .iter()
+        .scan(0isize, |longer, &(_, len, stands_for)| {
+            let before = *longer;
+            *longer += len as isize - stands_for as isize;
+            Some(before)
+        })
+        .collect();
     ReadSource {
         text,
         changed,
+        longer,
         note_len: note.len(),
         diagrams: found.diagrams,
     }
@@ -558,6 +573,41 @@ mod tests {
         assert_eq!(read.text(), format!("{note}{}", end()));
         assert_eq!(read.to_note(10), 10);
         assert_eq!(read.to_note(read.text().len()), note.len());
+    }
+
+    #[test]
+    fn every_place_maps_back_as_walking_the_pieces_finds_it() {
+        // What `to_note` worked out before it searched: every piece walked in turn.
+        fn walked(read: &ReadSource, offset: usize) -> usize {
+            let mut longer = 0isize;
+            for &(at, len, stands_for) in &read.changed {
+                if at >= offset {
+                    break;
+                }
+                if offset < at + len {
+                    return (at as isize - longer).max(0) as usize;
+                }
+                longer += len as isize - stands_for as isize;
+            }
+            ((offset as isize - longer).max(0) as usize).min(read.note_len)
+        }
+        let mut note = String::from("# Many links\n\n");
+        for n in 0..60 {
+            note.push_str(&format!(
+                "- [{}] Call [[Sam {n}]] about [[Project {n}#Plan|the plan]] and é\n",
+                if n % 3 == 0 { "x" } else { " " }
+            ));
+        }
+        let read = prepare(&note);
+        assert!(read.changed.len() > 100);
+        for offset in 0..=read.text().len() + 2 {
+            assert_eq!(read.to_note(offset), walked(&read, offset), "at {offset}");
+        }
+        // And a note with nothing in it that differs.
+        let plain = prepare("Plain text.");
+        for offset in 0..=plain.text().len() {
+            assert_eq!(plain.to_note(offset), walked(&plain, offset));
+        }
     }
 
     #[test]
