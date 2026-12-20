@@ -53,7 +53,7 @@ Every save goes to a temporary file beside the note, which is then given the not
 
 If the app is stopped in the middle of a save, the note is whole and the temporary file may be left behind. The next time the app starts, a leftover that has lain untouched for ten minutes is moved to the Trash, not deleted.
 
-Moving a note to the Trash, in the app, uses the macOS Trash. Nothing the app removes is deleted for good.
+Moving a note to the Trash, in the app, moves it into the app's own Trash, in `~/Library/Application Support/Russ.MD/Trash`, with the images that go with it. Nothing goes into your notes folder for this. A note stays in the Trash until you choose **Delete Now** or **Empty Trash**, and the app asks first. See [The Trash](writing-notes.md#the-trash).
 
 ## When something else changes a note
 
@@ -86,7 +86,7 @@ The app's own state is never in your notes folder. No index, cache or hidden fil
 
 | Place | What is in it |
 |-------|---------------|
-| `~/Library/Application Support/Russ.MD/` | `settings.json`, your settings. `window.json`, the window's size, place and column widths. `pins.json`, which notes are pinned. `last-note.json`, the note you last had open. `capture-draft.md` and `capture-draft-title.txt`, text left in the capture panel or quick entry box. `themes/`, your own themes. `activity.jsonl`, the list of changes made by assistants. `backups/`, copies of an assistant's configuration file made by Connect |
+| `~/Library/Application Support/Russ.MD/` | `settings.json`, your settings. `window.json`, the window's size, place and column widths. `pins.json`, which notes are pinned. `last-note.json`, the note you last had open. `capture-draft.md` and `capture-draft-title.txt`, text left in the capture panel or quick entry box. `themes/`, your own themes. `activity.jsonl`, the list of changes made by assistants. `backups/`, copies of an assistant's configuration file made by Connect. `Trash/`, what you have deleted, until you empty it |
 | `~/Library/Caches/Russ.MD/` | A PDF while it is being made, in `exports/` |
 
 **Settings → Notes folder** shows both folders, and has a **Reveal in Finder** button for each.

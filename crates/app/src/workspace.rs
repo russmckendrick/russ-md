@@ -29,6 +29,7 @@ mod palette;
 mod pinning;
 mod reading;
 mod search;
+mod trashed;
 
 use std::collections::HashSet;
 use std::ops::Range;
@@ -133,6 +134,8 @@ enum Selection {
     Folder(PathBuf),
     /// A tag, by its key (decision 31).
     Tag(String),
+    /// What is in the app's Trash (the plan, section 3.5).
+    Trash,
 }
 
 impl Selection {
@@ -141,7 +144,7 @@ impl Selection {
     fn scope(&self, daily: &str) -> Scope {
         match self {
             Selection::Today => Scope::Folder(PathBuf::from(daily)),
-            Selection::AllNotes | Selection::Tag(_) => Scope::All,
+            Selection::AllNotes | Selection::Tag(_) | Selection::Trash => Scope::All,
             Selection::Inbox => Scope::inbox(),
             Selection::Folder(folder) => Scope::Folder(folder.clone()),
         }
@@ -218,6 +221,8 @@ enum SheetState {
     EmptyDay(Date),
     Note,
     Problem(SharedString),
+    /// Something in the Trash: the one `trashed` says is shown.
+    Trashed,
 }
 
 pub struct Workspace {
@@ -293,6 +298,8 @@ pub struct Workspace {
     read_extensions: MarkdownExtensions,
     /// Where the note on show is, for the plugin that draws its images.
     note_folder: reader::NoteFolder,
+    /// The app's Trash: what is in it, and the one on the sheet.
+    trashed: trashed::Trashed,
     /// Takes Copied off a code block's button when its moment is over.
     copied: Option<gpui_kit::Task<()>>,
     /// What the read view was last given, and the note it was made from.
@@ -504,6 +511,7 @@ impl Workspace {
             reader,
             read_extensions,
             note_folder,
+            trashed: trashed::Trashed::new(cx),
             copied: None,
             read: None,
             read_show: reading::Show::Editor,
@@ -545,6 +553,7 @@ impl Workspace {
             _subscriptions: subscriptions,
         };
         workspace.keep_current(window, cx);
+        workspace.load_trash(cx);
         workspace.tell_of_hotkeys(cx);
         Self::keep_the_date(window, cx);
         let this = cx.weak_entity();
@@ -692,6 +701,14 @@ impl Workspace {
     /// Recomputes which notes the list shows. The scroll position is kept unless the
     /// notes themselves changed.
     fn refresh_list(&mut self, previous: Option<&Library>, cx: &App) {
+        if self.selection == Selection::Trash {
+            // The list shows what is in the Trash instead (`trashed`).
+            self.visible.clear();
+            self.pinned_shown = 0;
+            self.rows.clear();
+            self.list.reset(0);
+            return;
+        }
         let scope = self.selection.scope(&self.daily_folder);
         let tagged = match &self.selection {
             Selection::Tag(key) => Some(self.index.tagged(key)),
@@ -827,6 +844,7 @@ impl Workspace {
             match (&self.selection, self.visible.is_empty()) {
                 (Selection::AllNotes, true) => "This folder has no notes yet",
                 (Selection::Tag(_), true) => "No notes have this tag",
+                (Selection::Trash, _) => "No note selected",
                 (_, true) => "No notes here",
                 (_, false) => "No note selected",
             }
@@ -866,6 +884,9 @@ impl Workspace {
     }
 
     fn select(&mut self, selection: Selection, window: &mut Window, cx: &mut Context<Self>) {
+        if selection != Selection::Trash {
+            self.leave_trash();
+        }
         self.selection = selection;
         self.refresh_list(None, cx);
         if self.selection == Selection::Today {
@@ -895,6 +916,7 @@ impl Workspace {
             self.calendar_follows(day);
         }
         self.going_to = None;
+        self.trashed.shown = None;
         if self.open.as_ref() == Some(&note) && matches!(self.sheet, SheetState::Note) {
             return;
         }
@@ -1346,7 +1368,7 @@ impl Workspace {
         palette: &Palette,
         window: &Window,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
+    ) -> AnyElement {
         let header = div()
             .flex()
             .flex_none()
@@ -1372,6 +1394,11 @@ impl Workspace {
                     .on_click(|_, window, cx| window.dispatch_action(NewNote.boxed_clone(), cx))
             });
 
+        if self.selection == Selection::Trash {
+            return self
+                .render_trash_list(frame, palette, cx)
+                .into_any_element();
+        }
         let body = if let Some(found) = self.render_search_results(palette, cx) {
             found
         } else if self.visible.is_empty() {
@@ -1410,6 +1437,7 @@ impl Workspace {
             .child(frame.above_list())
             .child(header)
             .child(body)
+            .into_any_element()
     }
 
     fn render_list_row(&self, row: usize, cx: &mut Context<Self>) -> AnyElement {
@@ -1571,7 +1599,11 @@ impl Workspace {
                     .truncate()
                     .children(open_note.map(|note| note.crumb())),
             )
-            .child(self.render_mode_switch(palette, window))
+            // Something in the Trash can only be read, so there is nothing to switch.
+            .children(
+                (!matches!(self.sheet, SheetState::Trashed))
+                    .then(|| self.render_mode_switch(palette, window)),
+            )
     }
 
     /// The edit/read switch (the design document, section 7.4). The raised segment is
@@ -1761,6 +1793,7 @@ impl Workspace {
             SheetState::EmptyDay(day) => self
                 .render_day_without_note(*day, palette)
                 .into_any_element(),
+            SheetState::Trashed => self.render_trashed_page(palette, cx),
             state => div()
                 .flex_1()
                 .flex()
@@ -1775,7 +1808,10 @@ impl Workspace {
                             Some(message.clone())
                         }
                         SheetState::Fetching => Some(cloud::FETCHING.into()),
-                        SheetState::Loading | SheetState::Note | SheetState::EmptyDay(_) => None,
+                        SheetState::Loading
+                        | SheetState::Note
+                        | SheetState::EmptyDay(_)
+                        | SheetState::Trashed => None,
                     }
                     // In a box of its own, so that a long message takes a second line
                     // and is not cut off at both ends.
@@ -1865,6 +1901,11 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::move_folder))
             .on_action(cx.listener(Self::cancel_folder_name))
             .on_action(cx.listener(Self::trash_folder))
+            .on_action(cx.listener(Self::show_trash))
+            .on_action(cx.listener(Self::show_trashed))
+            .on_action(cx.listener(Self::put_back))
+            .on_action(cx.listener(Self::delete_now))
+            .on_action(cx.listener(Self::empty_trash))
             .on_action(cx.listener(Self::toggle_edit_read))
             .on_action(cx.listener(Self::set_note_mode))
             .on_action(cx.listener(Self::ignore_spelling))

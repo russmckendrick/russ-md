@@ -260,15 +260,27 @@ fn save_button(id: impl Into<ElementId>, group: &SharedString, palette: &Palette
 
 /// The notes folder and the path in it of the note a view is drawing. The workspace sets
 /// it before a view is given a note; the image plugin reads it to find a picture's file.
+/// A note in the Trash is drawn from its entry's copy of the notes folder, with the notes
+/// folder itself behind it for the images that did not go with the note.
 #[derive(Clone, Default)]
-pub struct NoteFolder(Arc<Mutex<(PathBuf, PathBuf)>>);
+pub struct NoteFolder(Arc<Mutex<(PathBuf, PathBuf, Option<PathBuf>)>>);
 
 impl NoteFolder {
     pub fn set(&self, root: &Path, note: &Path) {
+        self.set_with(root, note, None);
+    }
+
+    /// As [`NoteFolder::set`], with `behind` looked in for a file that `root` does not
+    /// have.
+    pub fn set_with(&self, root: &Path, note: &Path, behind: Option<&Path>) {
         if let Ok(mut held) = self.0.lock()
-            && (held.0 != root || held.1 != note)
+            && (held.0 != root || held.1 != note || held.2.as_deref() != behind)
         {
-            *held = (root.to_path_buf(), note.to_path_buf());
+            *held = (
+                root.to_path_buf(),
+                note.to_path_buf(),
+                behind.map(Path::to_path_buf),
+            );
         }
     }
 
@@ -277,9 +289,18 @@ impl NoteFolder {
     pub fn file(&self, address: &str) -> Option<PathBuf> {
         let held = self.0.lock().ok()?;
         match reading::image_target(&held.1, address) {
-            ImageTarget::File(path) => Some(held.0.join(path)),
+            ImageTarget::File(path) => Some(either(&held.0, held.2.as_deref(), &path)),
             ImageTarget::Remote | ImageTarget::Other => None,
         }
+    }
+}
+
+/// `path` in `root`, or in `behind` when `root` does not have it and `behind` does.
+fn either(root: &Path, behind: Option<&Path>, path: &Path) -> PathBuf {
+    let first = root.join(path);
+    match behind {
+        Some(behind) if !first.exists() && behind.join(path).exists() => behind.join(path),
+        _ => first,
     }
 }
 
@@ -1074,9 +1095,20 @@ fn code_block(note_type: &NoteType, top: f32) -> StyleRefinement {
 /// an address on the network is not fetched, and anything else is refused too. A refused
 /// image, like a missing one, shows the Kit's broken-image mark and its alternative text.
 pub fn image(root: &Path, note: &Path, address: &SharedUri) -> ImageSource {
+    image_with(root, None, note, address)
+}
+
+/// As [`image`], with `behind` looked in for a file that `root` does not have: for a note
+/// in the Trash, whose images may have stayed in the notes folder.
+pub fn image_with(
+    root: &Path,
+    behind: Option<&Path>,
+    note: &Path,
+    address: &SharedUri,
+) -> ImageSource {
     match reading::image_target(note, address.as_ref()) {
         ImageTarget::File(path) => {
-            let path: PathBuf = root.join(path);
+            let path: PathBuf = either(root, behind, &path);
             ImageSource::Resource(Resource::Path(Arc::from(path)))
         }
         ImageTarget::Remote | ImageTarget::Other => ImageSource::Custom(Arc::new(|_, _| {

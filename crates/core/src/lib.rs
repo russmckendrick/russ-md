@@ -45,6 +45,7 @@ pub mod cloud;
 pub mod colour;
 pub mod daily;
 pub mod dates;
+pub mod deleted;
 pub mod diagram;
 pub mod draft;
 pub mod error;

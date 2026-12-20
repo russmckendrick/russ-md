@@ -91,7 +91,7 @@ The sidebar is on the left.
 - **FOLDERS** is the tree of folders in your notes folder, as they are on disk, apart from `assets`, where images are kept. Click a folder to list its notes. Folders that hold other folders have an arrow to open them.
 - **TAGS** lists the tags your notes use. It is under the folders, and it is there only when at least one note has a tag. Click a tag to list its notes. See [Tags](finding-and-linking.md#tags).
 
-At the foot of the sidebar are two more rows. **Calendar** opens a month calendar under it, and a second click closes it again. **Settings** opens the Settings window.
+At the foot of the sidebar are three more rows. **Calendar** opens a month calendar under it, and a second click closes it again. **Trash** lists the notes and folders you have deleted, so you can put them back or delete them for good. See [The Trash](writing-notes.md#the-trash). **Settings** opens the Settings window.
 
 ### The note list
 
@@ -126,7 +126,7 @@ Drag the right-hand edge of the sidebar or the note list to make it wider or nar
 | Menu | What is in it |
 |------|---------------|
 | **Russ.MD** | **About Russ.MD**, **Settings…**, **Services**, **Hide Russ.MD**, **Hide Others**, **Show All**, **Quit Russ.MD** |
-| **File** | **New Note**, **New Folder**, **Quick Capture**, **Close Window**, **Export as Web Page…**, **Export as PDF…**, **Pin Note** or **Unpin Note**, **Move to Trash** |
+| **File** | **New Note**, **New Folder**, **Quick Capture**, **Close Window**, **Export as Web Page…**, **Export as PDF…**, **Pin Note** or **Unpin Note**, **Move to Trash**, **Empty Trash** |
 | **Edit** | **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Select All**, **Add Image from Address…**, **Find in Note…**, **Find Next**, **Find Previous**, **Search All Notes…** |
 | **Format** | **Bold**, **Italic**, **Strikethrough**, **Code**, **Link**, **Toggle Task** |
 | **View** | **Switch Between Edit and Read**, **Make Text Bigger**, **Make Text Smaller**, **Actual Size**, the sidebar, note list, focus mode, calendar and full screen items |

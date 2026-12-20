@@ -119,6 +119,10 @@ actions!(
         NewFolder,
         /// Move the open note to the Trash.
         TrashOpenNote,
+        /// List what is in the Trash.
+        ShowTrash,
+        /// Delete everything in the Trash for good, once the user has said so.
+        EmptyTrash,
         /// Switch the open note between the edit view and the read view.
         ToggleEditRead,
         /// Leave the misspelt word the context menu was opened on alone, in this note,
@@ -306,6 +310,27 @@ pub struct NewFolderIn {
 #[action(namespace = russmd, no_json)]
 pub struct TrashNote {
     pub note: PathBuf,
+}
+
+/// Show something in the Trash on the sheet. `id` names its entry.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ShowTrashed {
+    pub id: String,
+}
+
+/// Put something in the Trash back where it was in the notes folder.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct PutBack {
+    pub id: String,
+}
+
+/// Delete something in the Trash for good, once the user has said so.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct DeleteNow {
+    pub id: String,
 }
 
 /// Move a note into a folder. Both paths are inside the notes folder; the folder is
@@ -921,6 +946,8 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Quick Capture", Box::new(ToggleCapture)),
         ("Pin or Unpin Note", Box::new(TogglePinOpenNote)),
         ("Move Note to Trash", Box::new(TrashOpenNote)),
+        ("Show Trash", Box::new(ShowTrash)),
+        ("Empty Trash", Box::new(EmptyTrash)),
         ("Settings…", Box::new(OpenSettings)),
         ("Close Window", Box::new(CloseWindow)),
         ("Enter or Exit Full Screen", Box::new(ToggleFullScreen)),

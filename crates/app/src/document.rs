@@ -296,10 +296,11 @@ pub fn move_to(root: &Path, disk: &SharedDisk, folder: &Path) -> Result<Option<P
     Ok(moved)
 }
 
-/// Moves the note to the Trash, after any job that is still writing it.
-pub fn trash(root: &Path, disk: &SharedDisk) -> Result<()> {
+/// Runs `job` with the note's path, after any job that is still writing it, and keeps
+/// any other job off the note until it is done: for moving it to the Trash.
+pub fn holding<T>(disk: &SharedDisk, job: impl FnOnce(&Path) -> Result<T>) -> Result<T> {
     let disk = disk.hold();
-    vault::delete_note(root, &disk.rel)
+    job(&disk.rel)
 }
 
 /// Runs `job` on a folder that holds the note, after any job that is still writing it,

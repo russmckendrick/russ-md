@@ -284,6 +284,8 @@ impl Workspace {
         self.linked.set_scan(self.scan.clone());
         self.check_spelling(cx);
         self.refresh_read(cx);
+        // A note from the Trash on the sheet is drawn again in a new theme.
+        self.draw_trashed(cx);
         if changed {
             // What was found in the text may not be where it was.
             self.marks_are_stale(cx);

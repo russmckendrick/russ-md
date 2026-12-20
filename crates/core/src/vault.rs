@@ -12,7 +12,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
 use crate::dates::LocalTime;
-use crate::{Error, Result, note, trash};
+use crate::{Error, Result, note};
 
 /// The name of a note that has no title yet.
 pub const UNTITLED: &str = "Untitled";
@@ -64,7 +64,12 @@ fn same_file(a: &Path, b: &Path) -> bool {
 
 /// A name in `dir` that nothing else has: `stem.md`, then `stem 2.md`, `stem 3.md`.
 /// `current`, the file being renamed, does not count as taking a name.
-fn free_name(dir: &Path, stem: &str, extension: Option<&str>, current: Option<&Path>) -> PathBuf {
+pub(crate) fn free_name(
+    dir: &Path,
+    stem: &str,
+    extension: Option<&str>,
+    current: Option<&Path>,
+) -> PathBuf {
     let named = |stem: &str| match extension {
         Some(extension) => dir.join(format!("{stem}.{extension}")),
         None => dir.join(stem),
@@ -257,15 +262,6 @@ pub fn move_note(root: &Path, rel: &Path, folder: &Path) -> Result<Option<PathBu
     Ok(Some(rel_of(root, &target)))
 }
 
-/// Moves the note at `rel` to the Trash.
-pub fn delete_note(root: &Path, rel: &Path) -> Result<()> {
-    let path = resolve(root, rel)?;
-    if rel.as_os_str().is_empty() || !path.is_file() {
-        return Err(refuse("delete", &path, "it is not a note"));
-    }
-    trash::move_to_trash(&path)
-}
-
 // ----- Folders ---------------------------------------------------------------------------
 
 /// The characters a wiki link reads as its own marks: `#` starts a heading, `|` the
@@ -401,15 +397,6 @@ pub fn move_folder(root: &Path, rel: &Path, into: &Path) -> Result<Option<PathBu
     }
     fs::rename(&path, &target).map_err(|error| Error::io("move", &path, error))?;
     Ok(Some(rel_of(root, &target)))
-}
-
-/// Moves the folder at `rel`, with everything in it, to the Trash.
-pub fn delete_folder(root: &Path, rel: &Path) -> Result<()> {
-    let path = resolve(root, rel)?;
-    if rel.as_os_str().is_empty() || !path.is_dir() {
-        return Err(refuse("delete", &path, "it is not a folder"));
-    }
-    trash::move_to_trash(&path)
 }
 
 #[cfg(test)]
@@ -898,40 +885,5 @@ mod tests {
             assert!(folder_name(refused).is_err(), "{refused:?}");
             assert!(plain_folder_name(refused).is_err(), "{refused:?}");
         }
-    }
-
-    #[test]
-    fn deleting_refuses_what_is_not_there_or_not_inside() -> Result<()> {
-        let dir = temporary()?;
-        write(dir.path(), "Work/Note.md", "# Note\n")?;
-        assert!(delete_note(dir.path(), Path::new("Work/Missing.md")).is_err());
-        assert!(delete_note(dir.path(), Path::new("Work")).is_err());
-        assert!(delete_note(dir.path(), Path::new("../Note.md")).is_err());
-        assert!(delete_folder(dir.path(), Path::new("")).is_err());
-        assert!(delete_folder(dir.path(), Path::new("Work/Note.md")).is_err());
-        assert!(delete_folder(dir.path(), Path::new("..")).is_err());
-        assert_eq!(
-            read(dir.path(), "Work/Note.md").as_deref(),
-            Some("# Note\n")
-        );
-        Ok(())
-    }
-
-    /// Run by hand with `cargo test -p russmd-core -- --ignored trash`: it puts one small
-    /// file and one small folder in the real Trash.
-    #[test]
-    #[ignore = "moves a file and a folder to the real Trash"]
-    fn deleting_moves_to_the_trash() -> Result<()> {
-        let dir = temporary()?;
-        write(dir.path(), "Russ.MD trash test.md", "# Trash test\n")?;
-        write(
-            dir.path(),
-            "Russ.MD trash test folder/Inside.md",
-            "# Inside\n",
-        )?;
-        delete_note(dir.path(), Path::new("Russ.MD trash test.md"))?;
-        delete_folder(dir.path(), Path::new("Russ.MD trash test folder"))?;
-        assert!(names(dir.path()).is_empty());
-        Ok(())
     }
 }

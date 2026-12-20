@@ -141,6 +141,7 @@ impl Workspace {
             .pt(px(8.))
             .child(calendar_row)
             .children(expanded.then(|| self.render_calendar(palette)))
+            .child(self.render_trash_row(palette, cx))
             .child(settings_row)
     }
 

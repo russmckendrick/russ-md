@@ -306,7 +306,7 @@ fn stem_of(name: &str) -> &str {
 }
 
 /// `.md` and `.markdown` files are notes, whatever the capitalisation.
-fn is_note_name(name: &str) -> bool {
+pub(crate) fn is_note_name(name: &str) -> bool {
     Path::new(name)
         .extension()
         .and_then(|extension| extension.to_str())
@@ -323,6 +323,16 @@ pub fn daily_date(folder: &str, rel: &Path) -> Option<Date> {
         return None;
     }
     dates::parse_daily_stem(rel.file_stem()?.to_str()?)
+}
+
+/// Reads the title and snippet of the note at `path`, as the note list would show them
+/// for a note that is not a daily note.
+pub fn summary_of(path: &Path) -> Result<note::Summary> {
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    read_summary(path, &name, false).map(|(summary, _)| summary)
 }
 
 /// Reads a note's title and snippet. A daily note's snippet is its latest entry, as the

@@ -239,38 +239,6 @@ pub fn going_with(text: &str, rel: &Path, others: Option<&[&str]>) -> Vec<PathBu
         .collect()
 }
 
-/// Moves each of `images`, paths inside the notes folder, to the Trash. One that is no
-/// longer there is passed over. Returns what could not be moved; the rest went.
-pub fn trash(root: &Path, images: &[PathBuf]) -> Vec<Error> {
-    trash_with(root, images, &crate::trash::move_to_trash)
-}
-
-/// [`trash`], with the move to the Trash given, for tests, which should not fill the
-/// user's Trash.
-pub fn trash_with(
-    root: &Path,
-    images: &[PathBuf],
-    move_to_trash: &dyn Fn(&Path) -> Result<()>,
-) -> Vec<Error> {
-    let mut problems = Vec::new();
-    for image in images {
-        let path = match vault::resolve(root, image) {
-            Ok(path) => path,
-            Err(error) => {
-                problems.push(error);
-                continue;
-            }
-        };
-        if !path.is_file() {
-            continue;
-        }
-        if let Err(error) = move_to_trash(&path) {
-            problems.push(error);
-        }
-    }
-    problems
-}
-
 /// Adds the image file at `source`, which may be anywhere on the disk, to the notes
 /// folder. A file that is already inside the notes folder is used where it is, and
 /// nothing is copied; one from elsewhere is copied into the folder for `date`. Anything
@@ -557,30 +525,6 @@ pub(crate) mod tests {
         assert!(going_with(text, note, None).is_empty());
         // A name written as an address writes it counts as mentioned.
         assert!(going_with(text, note, Some(&["see assets/2026/12/b%20c.png"])).len() == 3);
-    }
-
-    #[test]
-    fn images_are_moved_one_by_one_and_a_gone_one_is_passed_over() {
-        let folder = tempfile::tempdir().unwrap();
-        save(folder.path(), day(), "a.png", PNG).unwrap();
-        let moved = std::cell::RefCell::new(Vec::new());
-        let problems = trash_with(
-            folder.path(),
-            &[
-                PathBuf::from("assets/2026/12/a.png"),
-                PathBuf::from("assets/2026/12/gone.png"),
-                PathBuf::from("../outside.png"),
-            ],
-            &|path| {
-                moved
-                    .borrow_mut()
-                    .push(path.file_name().unwrap().to_owned());
-                Ok(())
-            },
-        );
-        assert_eq!(moved.into_inner(), ["a.png"]);
-        // Only the path that leaves the notes folder is a problem.
-        assert_eq!(problems.len(), 1);
     }
 
     #[test]

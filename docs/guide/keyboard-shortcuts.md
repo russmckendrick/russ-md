@@ -60,7 +60,7 @@ These are the keys you start with. You can change either in **Settings → Short
 
 ### Commands with no keys
 
-These are in the menus and the palette only: **Strikethrough**, **Code** and **Link** in **Format**; **Add Image from Address…** in **Edit**; **Export as Web Page…**, **Export as PDF…** and **Pin Note** in **File**; and showing or hiding the note list and the calendar in **View**. Listing the notes that have a tag has no key either. Click the tag in the sidebar or in a note, or choose it in the palette.
+These are in the menus and the palette only: **Strikethrough**, **Code** and **Link** in **Format**; **Add Image from Address…** in **Edit**; **Export as Web Page…**, **Export as PDF…**, **Pin Note** and **Empty Trash** in **File**; and showing or hiding the note list and the calendar in **View**. Listing the notes that have a tag has no key either. Click the tag in the sidebar or in a note, or choose it in the palette.
 
 ## Writing
 

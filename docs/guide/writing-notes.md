@@ -110,11 +110,22 @@ Which notes are pinned is kept in the app's own folder on this Mac, not in the n
 
 ## The Trash
 
-**File → Move to Trash** moves the open note to the macOS Trash. So does `⌘⌫`, but only when the caret is not in the text of the note. Inside the text, `⌘⌫` deletes to the start of the line. A note's right-click menu has **Move to Trash** too, and so does a folder's, which takes everything in it.
+Russ.MD has a Trash of its own. What you delete goes there, not to the macOS Trash, and stays there until you delete it yourself.
+
+**File → Move to Trash** moves the open note to the Trash. So does `⌘⌫`, but only when the caret is not in the text of the note. Inside the text, `⌘⌫` deletes to the start of the line. A note's right-click menu has **Move to Trash** too, and so does a folder's, which takes everything in it. You can also drag a note from the note list, or a folder from the sidebar, on to **Trash** at the foot of the sidebar.
 
 Images go with the note. An image in `assets/` that the note shows goes to the Trash with it, unless another note mentions it, in which case it stays. If some note has not been downloaded yet, every image stays, because the app cannot tell whether that note shows it.
 
-Nothing is deleted for good. Take it back out of the Trash in the Finder, with its images if you want them back too.
+Click **Trash**, between **Calendar** and **Settings**, to see what is in it, the latest first. Its count is beside it. Click an item to read it, with its images. It cannot be changed while it is in the Trash. Above it are two buttons:
+
+- **Put Back** moves it back to the folder it came from, with its images. If a note of that name is there now, it comes back with a number after its name, and the app tells you.
+- **Delete Now** deletes it. The app asks first, because this cannot be undone.
+
+Right-click an item in the list for the same two. **Empty** at the top of the list deletes everything in the Trash, after asking. So do **File → Empty Trash** and the right-click menu of the **Trash** row.
+
+Nothing is deleted from the Trash unless you do it. Each notes folder has its own Trash: choose another notes folder and the list shows what was deleted from that one.
+
+If your notes folder is on a different disk from your Mac's own, the app cannot keep what you delete, and it goes to the macOS Trash instead, as it did before. The app tells you when that happens. Notes deleted before this version are in the macOS Trash too.
 
 ## Spelling
 

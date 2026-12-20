@@ -11,10 +11,10 @@ use gpui_kit::{
 };
 use russmd_core::index::Index;
 use russmd_core::library::{self, Folder, INBOX_FOLDER, Scope};
-use russmd_core::{Error, Result, images, vault};
+use russmd_core::{Result, images, vault};
 
 use super::linking::Moved;
-use super::{Renaming, Selection, Workspace, can_move_folder, is_within};
+use super::{Renaming, Selection, Workspace, can_move_folder, is_within, trashed};
 use crate::actions::{
     CancelFolderName, MoveFolder, MoveNote, NewFolder, NewFolderIn, NewNote, NewNoteIn,
     RenameFolder, RevealInFinder, SetNotePinned, TrashFolder, TrashNote, TrashOpenNote,
@@ -62,9 +62,11 @@ impl Workspace {
         // folder on show, a new note goes where unsorted notes go.
         let folder = match &self.selection {
             Selection::Folder(folder) => folder.clone(),
-            Selection::Today | Selection::AllNotes | Selection::Inbox | Selection::Tag(_) => {
-                PathBuf::from(INBOX_FOLDER)
-            }
+            Selection::Today
+            | Selection::AllNotes
+            | Selection::Inbox
+            | Selection::Tag(_)
+            | Selection::Trash => PathBuf::from(INBOX_FOLDER),
         };
         self.create_note(folder, window, cx);
     }
@@ -148,6 +150,13 @@ impl Workspace {
 
     fn delete_note(&mut self, note: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.root.clone();
+        let bin = self.trashed.bin();
+        let now = trashed::moment(cx);
+        let name = self
+            .library
+            .note_at(&note)
+            .map(|listed| listed.title.clone())
+            .unwrap_or_else(|| stem_of(&note));
         // The images only this note shows go to the Trash with it. Whether another note
         // shows one is read from the index, and from the open note as it is being typed
         // when that is another note, since the index may not have its latest text yet.
@@ -171,16 +180,13 @@ impl Workspace {
                 {
                     let note = note.clone();
                     move || {
-                        trash_with_images(&root, &note, read, &index, open_text.as_deref(), || {
-                            vault::delete_note(&root, &note)
-                        })
+                        let going = images_going(&root, &note, read, &index, open_text.as_deref());
+                        bin.discard(&root, &note, &going, now)
                     }
                 },
-                move |this, problems, _, cx| {
+                move |this, done, _, cx| {
                     this.note_trashed(&note, cx);
-                    for problem in &problems {
-                        this.report(problem, cx);
-                    }
+                    this.discarded(&name, done, cx);
                 },
             );
             return;
@@ -216,17 +222,17 @@ impl Workspace {
             {
                 let note = note.clone();
                 move || {
-                    trash_with_images(&root, &note, read, &index, None, || match disk {
-                        Some(disk) => document::trash(&root, &disk),
-                        None => vault::delete_note(&root, &note),
-                    })
+                    let going = images_going(&root, &note, read, &index, None);
+                    let discard = |rel: &Path| bin.discard(&root, rel, &going, now);
+                    match disk {
+                        Some(disk) => document::holding(&disk, discard),
+                        None => discard(&note),
+                    }
                 }
             },
-            move |this, problems, window, cx| {
+            move |this, done, window, cx| {
                 this.note_trashed(&note, cx);
-                for problem in &problems {
-                    this.report(problem, cx);
-                }
+                this.discarded(&name, done, cx);
                 if let (Some(next), None) = (next, this.open.as_ref()) {
                     this.show_note(next, window, cx);
                 }
@@ -541,6 +547,8 @@ impl Workspace {
             self.selection = Selection::AllNotes;
             self.refresh_list(None, cx);
         }
+        let bin = self.trashed.bin();
+        let now = trashed::moment(cx);
         self.run(
             window,
             cx,
@@ -548,14 +556,18 @@ impl Workspace {
             {
                 let folder = folder.clone();
                 move || {
-                    let delete = || vault::delete_folder(&root, &folder).map(|()| None);
+                    let discard = |_: &Path| bin.discard(&root, &folder, &[], now);
                     match &disk {
-                        Some(disk) => document::with_folder(disk, &folder, delete).map(|_| ()),
-                        None => delete().map(|_| ()),
+                        Some(disk) => document::holding(disk, discard),
+                        None => discard(&folder),
                     }
                 }
             },
-            move |this, (), _, cx| this.folder_trashed(&folder, cx),
+            move |this, done, _, cx| {
+                this.folder_trashed(&folder, cx);
+                let name = stem_of(&folder);
+                this.discarded(&name, done, cx);
+            },
         );
     }
 
@@ -701,24 +713,22 @@ impl Workspace {
     }
 }
 
-/// Moves the note at `note` to the Trash with `trash`, and then the images in `assets/`
-/// that it showed and no other note mentions (see [`images::going_with`]). The note's text
-/// is read before it goes, unless `read` is false. `others` come from `index`, with
-/// `open`, the text of another note being typed, added to them. Returns what could not be
-/// moved of the images; the note itself either went or is the error.
-fn trash_with_images(
+/// The images in `assets/` that go to the Trash with the note at `note`: those it shows
+/// that no other note mentions (see [`images::going_with`]). The note's text is read,
+/// unless `read` is false, and then none go. The other notes' texts come from `index`,
+/// with `open`, the text of another note being typed, added to them.
+fn images_going(
     root: &Path,
     note: &Path,
     read: bool,
     index: &Index,
     open: Option<&str>,
-    trash: impl FnOnce() -> Result<()>,
-) -> Result<Vec<Error>> {
+) -> Vec<PathBuf> {
     let text = read
         .then(|| vault::resolve(root, note).ok())
         .flatten()
         .and_then(|path| library::read_note(&path).ok());
-    let going = match &text {
+    match &text {
         Some(text) => {
             let others = index.texts_but(note).map(|mut others| {
                 others.extend(open);
@@ -727,9 +737,14 @@ fn trash_with_images(
             images::going_with(text, note, others.as_deref())
         }
         None => Vec::new(),
-    };
-    trash()?;
-    Ok(images::trash(root, &going))
+    }
+}
+
+/// A note's or a folder's name, from its path, for when the library has no title for it.
+fn stem_of(rel: &Path) -> String {
+    rel.file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
