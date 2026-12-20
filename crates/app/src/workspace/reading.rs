@@ -24,7 +24,9 @@ use russmd_core::theme::Status;
 use super::finding::Jump;
 use super::inline;
 use super::{Mode, Workspace};
-use crate::actions::{CloseDiagram, EditCode, EnlargeDiagram, OpenLink, OpenWikiLink, ToggleTask};
+use crate::actions::{
+    CloseDiagram, EditCode, EnlargeDiagram, OpenLink, OpenWikiLink, ShowTag, ToggleTask,
+};
 use crate::motion;
 use crate::reader::{self, Diagrams};
 use crate::theme::{NoteType, Palette};
@@ -506,6 +508,9 @@ impl Workspace {
                 self.callouts
                     .retain(|callout| callout.title != NO_NOTE && callout.title != NO_WAY);
                 window.dispatch_action(Box::new(OpenWikiLink { target, heading }), cx);
+            }
+            LinkTarget::Tag(tag) => {
+                window.dispatch_action(Box::new(ShowTag { tag: tag.into() }), cx);
             }
             // A heading in this note.
             LinkTarget::Anchor => {

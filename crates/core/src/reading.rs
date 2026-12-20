@@ -8,8 +8,9 @@
 //!   each done task wrapped in `~~` so that it is drawn struck through (the design
 //!   document, section 6.2), each wiki link written as an ordinary link with an address
 //!   of its own ([`WIKI_SCHEME`]) so that the view draws it as a link and reports a click
-//!   on it, and a marker after the last line that the view turns into the space below the
-//!   note. The note itself is never changed by this.
+//!   on it, each tag written as a link with an address of its own ([`TAG_SCHEME`]) so
+//!   that the view draws it as a chip, and a marker after the last line that the view
+//!   turns into the space below the note. The note itself is never changed by this.
 //! - [`ReadSource::to_note`] maps a place in that text back to the note, which is how a
 //!   click on a checkbox finds the character to change.
 //! - [`flip_task`] says which single character a checkbox click changes.
@@ -23,6 +24,7 @@ use markdown::ParseOptions;
 use markdown::mdast::Node;
 
 use crate::links::{self, Parts};
+use crate::tags;
 
 /// The language of the fenced block [`prepare`] puts after the note. The read view draws
 /// it as empty space; it is never written to a file.
@@ -36,6 +38,10 @@ const STRIKE: &str = "~~";
 /// The scheme of the address a wiki link is given in the read view's text. What follows
 /// it is the link's target and heading, percent-encoded. It is never written to a file.
 pub const WIKI_SCHEME: &str = "russmd-wikilink";
+
+/// The scheme of the address a tag is given in the read view's text. What follows it is
+/// the tag's name, percent-encoded. It is never written to a file.
+pub const TAG_SCHEME: &str = "russmd-tag";
 
 /// The parser options GPUI Kit's `TextView` uses when front matter is switched on.
 fn options() -> ParseOptions {
@@ -193,6 +199,15 @@ pub fn prepare(note: &str) -> ReadSource {
             pieces.push((link.range.clone(), written));
         }
     }
+    for tag in tags::find(note) {
+        let in_text = !found
+            .opaque
+            .iter()
+            .any(|opaque| opaque.start < tag.range.end && tag.range.start < opaque.end);
+        if in_text {
+            pieces.push((tag.range, tag_link(&tag.name)));
+        }
+    }
     pieces.sort_by_key(|(range, _)| (range.start, range.end));
 
     let mut text = String::with_capacity(candidate.len() + pieces.len() * 16);
@@ -248,6 +263,24 @@ fn wiki_link(parts: &Parts<'_>) -> Option<String> {
         "[{shown}]({})",
         wiki_address(parts.target, parts.heading)
     ))
+}
+
+/// A tag as the read view is given it: `[#name](russmd-tag:name)`, drawn as a chip. The
+/// text is not escaped: a name holds only letters, digits, `_`, `-` and `/`, and an
+/// escape would split the link's text in two, where the view's plugin looks for it whole.
+fn tag_link(name: &str) -> String {
+    format!("[#{name}]({TAG_SCHEME}:{})", percent_encode(name))
+}
+
+/// The name of a tag, from the address [`prepare`] gave it in the read view's text.
+/// `None` for any other address.
+pub fn tag_target(address: &str) -> Option<String> {
+    let (scheme, rest) = address.trim().split_once(':')?;
+    if !scheme.eq_ignore_ascii_case(TAG_SCHEME) {
+        return None;
+    }
+    let name = percent_decode(rest);
+    tags::is_name(&name).then_some(name)
 }
 
 /// The address a wiki link to `target`, and to a heading in it if one is given, is
@@ -405,6 +438,8 @@ pub enum LinkTarget {
     },
     /// A heading in the same note.
     Anchor,
+    /// A tag, as [`prepare`] wrote it for the view: its name.
+    Tag(String),
     /// Anything else: another scheme, or a path outside the notes folder.
     Other,
 }
@@ -418,6 +453,9 @@ pub fn link_target(note: &Path, address: &str) -> LinkTarget {
     }
     if let Some((target, heading)) = wiki_target(address) {
         return LinkTarget::Wiki { target, heading };
+    }
+    if let Some(name) = tag_target(address) {
+        return LinkTarget::Tag(name);
     }
     match scheme(address) {
         Some("http" | "https" | "mailto") => return LinkTarget::Web(address.to_owned()),
@@ -844,6 +882,43 @@ mod tests {
         );
         assert_eq!(wiki_target("https://example.com"), None);
         assert_eq!(wiki_target("Project kickoff.md"), None);
+    }
+
+    #[test]
+    fn a_tag_is_given_to_the_view_as_a_link_of_its_own() {
+        let note = "Sketched it. #design and **#work/clients**\n";
+        let source = prepare(note);
+        assert_eq!(
+            source.text(),
+            format!(
+                "Sketched it. [#design]({TAG_SCHEME}:design) and \
+                 **[#work/clients]({TAG_SCHEME}:work%2Fclients)**\n{}",
+                end()
+            )
+        );
+        // The view's parser reads each as a link showing the tag as written.
+        let links = links_in(source.text());
+        assert_eq!(links[0].0, "#design");
+        assert_eq!(links[1].0, "#work/clients");
+        assert_eq!(tag_target(&links[1].1), Some("work/clients".to_owned()));
+        assert_eq!(
+            link_target(Path::new("A.md"), &links[0].1),
+            LinkTarget::Tag("design".to_owned())
+        );
+        assert_eq!(tag_target(&format!("{TAG_SCHEME}:123")), None);
+        assert_eq!(tag_target("https://example.com/#design"), None);
+        // A place in the note still maps to the same place across a tag.
+        let after = source.text().find(" and").unwrap_or_default();
+        assert_eq!(source.to_note(after), note.find(" and").unwrap_or_default());
+    }
+
+    #[test]
+    fn a_tag_in_code_a_link_or_front_matter_is_left_as_written() {
+        let note = "---\ntags: [front]\n---\n\n`#inline` [#label](https://example.com/#x) \
+                    [[Note#Heading]]\n\n```\n#fenced\n```\n";
+        let source = prepare(note);
+        assert!(!source.text().contains(TAG_SCHEME));
+        assert_eq!(links_in(source.text()).len(), 2);
     }
 
     #[test]

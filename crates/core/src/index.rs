@@ -1,7 +1,8 @@
 //! The index: the text of every note, held in memory (the plan, sections 3.8 and 5.1).
 //!
-//! It is what full-text search reads, what tells which notes link to a note, and where
-//! the names that wiki links resolve against come from. It is built from a scan of the
+//! It is what full-text search reads, what tells which notes link to a note, which tags
+//! each note has (decision 31), and where the names that wiki links resolve against come
+//! from. It is built from a scan of the
 //! notes folder and kept current by building it again from the next scan, which reads
 //! only the notes that changed. Nothing is written anywhere: the index is never on disk,
 //! so there is nothing to go stale and nothing in the notes folder but the notes.
@@ -10,7 +11,7 @@
 //! in memory, and is quick enough to run on every keystroke for a few thousand notes;
 //! the app still runs it off the main thread.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -19,6 +20,7 @@ use std::time::SystemTime;
 use crate::library::{self, Library};
 use crate::links::{self, Names, Renames};
 use crate::note;
+use crate::tags;
 
 /// How much of a matching line is shown, in characters.
 const LINE_LENGTH: usize = 160;
@@ -37,6 +39,11 @@ struct Entry {
     folded: String,
     folded_title: String,
     has_links: bool,
+    /// The note's tags as [`tags::of_note`] reads them, each as first written.
+    tags: Vec<String>,
+    /// The same tags as keys, with every tag above a nested one: `work/clients` is
+    /// here as `work` and `work/clients`.
+    tag_keys: Vec<String>,
     /// The note has not been downloaded by a sync client, and was not read: there is
     /// no text, only the name the folder listing gave.
     unread: bool,
@@ -48,6 +55,8 @@ pub struct Index {
     /// In the order of the scan: newest edit first.
     entries: Vec<Arc<Entry>>,
     names: Names,
+    /// Every tag, worked out when the index is built, which is off the main thread.
+    tags: Vec<TagCount>,
     /// Notes that could not be read. They are left out.
     pub problems: Vec<String>,
 }
@@ -67,6 +76,29 @@ impl Default for Limits {
             notes: 200,
             lines: 3,
         }
+    }
+}
+
+/// A tag and how many notes have it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TagCount {
+    /// The tag's key: its name in lower case, `work/clients`.
+    pub key: String,
+    /// Its name as first written, `Work/Clients`.
+    pub name: String,
+    /// How many notes have it, or a tag nested under it.
+    pub notes: usize,
+}
+
+impl TagCount {
+    /// How deep it is nested: 0 for `work`, 1 for `work/clients`.
+    pub fn depth(&self) -> usize {
+        self.key.matches('/').count()
+    }
+
+    /// The last part of its name, as the sidebar's tree shows it: `Clients`.
+    pub fn leaf(&self) -> &str {
+        self.name.rsplit('/').next().unwrap_or(&self.name)
     }
 }
 
@@ -137,7 +169,7 @@ impl Index {
             .map(|entry| (entry.rel.as_path(), entry))
             .collect();
         let mut problems = Vec::new();
-        let entries = library
+        let entries: Vec<Arc<Entry>> = library
             .notes
             .iter()
             .filter_map(|note| {
@@ -174,6 +206,7 @@ impl Index {
             })
             .collect();
         Self {
+            tags: count_tags(&entries),
             entries,
             names: Names::of(library),
             problems,
@@ -202,6 +235,7 @@ impl Index {
             .collect();
         let names = Names::new(entries.iter().map(|entry| entry.rel.as_path()));
         Self {
+            tags: count_tags(&entries),
             entries,
             names,
             problems: Vec::new(),
@@ -250,6 +284,30 @@ impl Index {
             .map(|entry| (entry.rel.as_path(), entry.title.as_str()))
     }
 
+    // ----- Tags ----------------------------------------------------------------------------
+
+    /// Every tag the notes have, in the order of their keys, so that a nested tag comes
+    /// straight after the tag it is under. A tag above a nested one is listed even when
+    /// no note has it on its own.
+    pub fn tags(&self) -> &[TagCount] {
+        &self.tags
+    }
+
+    /// The notes listed under the tag `key`: those with the tag or one nested under it.
+    pub fn tagged(&self, key: &str) -> HashSet<PathBuf> {
+        let key = tags::key(key);
+        self.entries
+            .iter()
+            .filter(|entry| entry.tag_keys.contains(&key))
+            .map(|entry| entry.rel.clone())
+            .collect()
+    }
+
+    /// The tags of the note at `rel`, each as first written.
+    pub fn tags_of(&self, rel: &Path) -> &[String] {
+        self.entry(rel).map_or(&[], |entry| entry.tags.as_slice())
+    }
+
     // ----- Search --------------------------------------------------------------------------
 
     /// Searches the text and the title of every note.
@@ -257,24 +315,43 @@ impl Index {
     /// What is typed is split into words at white space; a part in double quotes stays
     /// together. A note matches when it holds every word, anywhere, whatever the case.
     /// The lines listed for it are the ones holding any of the words.
+    ///
+    /// A word that is a tag, `#work`, matches the notes with that tag or one nested under
+    /// it, written in the text or in the front matter, and not a note that only has the
+    /// letters. With no other words, the lines listed are those where the tag is written.
     pub fn search(&self, typed: &str, limits: Limits) -> Results {
         let words = words(typed);
         if words.is_empty() {
             return Results::default();
         }
+        let (tag_words, text_words): (Vec<String>, Vec<String>) = words
+            .into_iter()
+            .partition(|word| tags::searched(word).is_some());
+        let wanted_tags: Vec<String> = tag_words
+            .iter()
+            .filter_map(|word| tags::searched(word))
+            .collect();
+        // The words whose places are shown: the tags themselves when nothing else is
+        // looked for.
+        let shown_words = if text_words.is_empty() {
+            &tag_words
+        } else {
+            &text_words
+        };
         let mut titled = Vec::new();
         let mut others = Vec::new();
         let mut notes = 0;
         for entry in &self.entries {
             let in_title = |word: &String| entry.folded_title.contains(word.as_str());
-            if !words
-                .iter()
-                .all(|word| entry.folded.contains(word.as_str()) || in_title(word))
+            if !wanted_tags.iter().all(|tag| entry.tag_keys.contains(tag))
+                || !text_words
+                    .iter()
+                    .all(|word| entry.folded.contains(word.as_str()) || in_title(word))
             {
                 continue;
             }
             notes += 1;
-            let whole_title = words.iter().all(in_title);
+            let whole_title = !text_words.is_empty() && text_words.iter().all(in_title);
             let list = if whole_title {
                 &mut titled
             } else {
@@ -283,7 +360,7 @@ impl Index {
             // Past the limit the note is only counted. Notes whose title matched come
             // first, so each list is kept to the limit on its own.
             if list.len() < limits.notes {
-                list.push(entry.found(&words, limits.lines));
+                list.push(entry.found(shown_words, limits.lines));
             }
         }
         titled.append(&mut others);
@@ -334,6 +411,16 @@ impl Index {
 
 impl Entry {
     fn new(rel: &Path, title: &str, modified: SystemTime, text: String) -> Self {
+        let tags = tags::of_note(&text);
+        let mut tag_keys: Vec<String> = Vec::new();
+        for name in &tags {
+            let key = tags::key(name);
+            for above in tags::with_parents(&key) {
+                if !tag_keys.iter().any(|known| known == above) {
+                    tag_keys.push(above.to_owned());
+                }
+            }
+        }
         Self {
             rel: rel.to_path_buf(),
             title: title.to_owned(),
@@ -341,9 +428,37 @@ impl Entry {
             folded: fold(&text),
             folded_title: fold(title),
             has_links: text.contains("[[") || text.contains("]("),
+            tags,
+            tag_keys,
             text,
             unread: false,
         }
+    }
+
+    /// Whether `#name` at `range` of the text is written as a tag there, or as the start
+    /// of one nested under it.
+    fn is_tag_at(&self, written: &[tags::Found], range: Range<usize>) -> bool {
+        written.iter().any(|found| {
+            found.range.start == range.start
+                && (found.range.end == range.end
+                    || self.text[range.end..found.range.end].starts_with('/'))
+        })
+    }
+
+    /// The name each of [`Entry::tag_keys`] was first written with in this note: a tag
+    /// above a nested one takes the start of the nested one's name.
+    fn key_names(&self) -> impl Iterator<Item = String> + '_ {
+        self.tag_keys.iter().map(|key| {
+            let depth = key.matches('/').count();
+            self.tags
+                .iter()
+                .find_map(|name| {
+                    let parts: Vec<&str> = name.split('/').collect();
+                    (parts.len() > depth && tags::key(&parts[..=depth].join("/")) == *key)
+                        .then(|| parts[..=depth].join("/"))
+                })
+                .unwrap_or_else(|| key.clone())
+        })
     }
 
     /// A note that is listed and has not been read.
@@ -367,13 +482,24 @@ impl Entry {
         );
         // The heading that gives the note its title is shown as the title already.
         let title_line = note::title_line(&self.text);
+        // The tags written in the note, read once, when a tag is searched for.
+        let written = if words.iter().any(|word| tags::searched(word).is_some()) {
+            tags::find(&self.text)
+        } else {
+            Vec::new()
+        };
         let hits = merged(
             words
                 .iter()
                 .flat_map(|word| {
+                    let tag = tags::searched(word).is_some();
+                    let written = &written;
                     self.folded
                         .match_indices(word.as_str())
                         .map(|(at, found)| at..at + found.len())
+                        // A tag is shown where it is written as a tag, or a tag nested
+                        // in it: not `#work` inside `#workshop` or `[[Note#Work]]`.
+                        .filter(move |found| !tag || self.is_tag_at(written, found.clone()))
                 })
                 .collect(),
         );
@@ -423,6 +549,25 @@ impl Entry {
             more,
         }
     }
+}
+
+/// Every tag the entries have, as [`Index::tags`] gives them.
+fn count_tags(entries: &[Arc<Entry>]) -> Vec<TagCount> {
+    let mut counts: BTreeMap<&str, (String, usize)> = BTreeMap::new();
+    for entry in entries {
+        for (key, name) in entry.tag_keys.iter().zip(entry.key_names()) {
+            let count = counts.entry(key).or_insert_with(|| (name, 0));
+            count.1 += 1;
+        }
+    }
+    counts
+        .into_iter()
+        .map(|(key, (name, notes))| TagCount {
+            key: key.to_owned(),
+            name,
+            notes,
+        })
+        .collect()
 }
 
 /// Every place `typed` is in `text`, whatever its case, in order and without overlaps.
@@ -1079,6 +1224,115 @@ mod tests {
             .collect();
         names.sort();
         assert_eq!(names, ["New.md", "Plan.md", "Work"]);
+    }
+
+    #[test]
+    fn tags_are_read_from_the_text_and_the_front_matter_of_a_scanned_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::create_dir_all(root.join("Work")).unwrap();
+        fs::write(
+            root.join("Work/Kickoff.md"),
+            "---\ntags: [Work/Clients]\n---\n# Kickoff\n\nAgreed. #design\n",
+        )
+        .unwrap();
+        fs::write(
+            root.join("Capture.md"),
+            "# Capture\n\nOne box. #Design #work\n",
+        )
+        .unwrap();
+        fs::write(
+            root.join("Plain.md"),
+            "# Plain\n\nNo tags, `#code` and #123.\n",
+        )
+        .unwrap();
+
+        let index = Index::build(&library::scan(root, "Daily").unwrap());
+        let tags: Vec<(String, String, usize)> = index
+            .tags()
+            .iter()
+            .map(|tag| (tag.key.clone(), tag.name.clone(), tag.notes))
+            .collect();
+        let names = |found: &[(String, String, usize)]| {
+            found
+                .iter()
+                .map(|(key, _, notes)| format!("{key} {notes}"))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names(&tags), ["design 2", "work 2", "work/clients 1"]);
+        // A tag keeps the name it was first written with in the folder's order.
+        assert!(
+            tags.iter()
+                .any(|(key, name, _)| key == "work/clients" && name == "Work/Clients")
+        );
+        let tag = index
+            .tags()
+            .iter()
+            .find(|tag| tag.key == "work/clients")
+            .unwrap();
+        assert_eq!((tag.depth(), tag.leaf()), (1, "Clients"));
+
+        let mut under_work: Vec<_> = index.tagged("Work").into_iter().collect();
+        under_work.sort();
+        assert_eq!(
+            under_work,
+            [Path::new("Capture.md"), Path::new("Work/Kickoff.md")]
+        );
+        assert_eq!(
+            index.tagged("work/clients").into_iter().collect::<Vec<_>>(),
+            [Path::new("Work/Kickoff.md")]
+        );
+        assert!(index.tagged("code").is_empty());
+        assert_eq!(index.tags_of(Path::new("Capture.md")), ["Design", "work"]);
+        assert!(index.tags_of(Path::new("Plain.md")).is_empty());
+
+        // Nothing was written into the notes folder.
+        let mut names: Vec<_> = fs::read_dir(root)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["Capture.md", "Plain.md", "Work"]);
+    }
+
+    #[test]
+    fn a_tag_in_a_search_narrows_it_to_the_notes_with_that_tag() {
+        let index = Index::of_texts([
+            ("Kickoff.md", "# Kickoff\n\nBudget agreed. #work/clients\n"),
+            (
+                "Retro.md",
+                "# Retro\n\nThe budget, again. #work\n\nSee [[Plan#Workstreams]] and #workshop.\n",
+            ),
+            (
+                "Words.md",
+                "# Words\n\nThe word work, and budget, with no tag.\n",
+            ),
+            (
+                "Front.md",
+                "---\ntags: [work]\n---\n# Front\n\nNothing else.\n",
+            ),
+        ]);
+        let found = index.search("#work", Limits::default());
+        assert_eq!(rels(&found), ["Kickoff.md", "Retro.md", "Front.md"]);
+        assert_eq!(found.found[1].lines.len(), 1);
+        // The lines shown are where the tag is written; a tag in the front matter has
+        // none to show.
+        assert_eq!(found.found[0].lines[0].text, "Budget agreed. #work/clients");
+        assert!(found.found[2].lines.is_empty());
+        assert_eq!(
+            rels(&index.search("#Work/Clients", Limits::default())),
+            ["Kickoff.md"]
+        );
+        // With other words, both have to match.
+        let found = index.search("budget #work", Limits::default());
+        assert_eq!(rels(&found), ["Kickoff.md", "Retro.md"]);
+        assert_eq!(found.found[1].lines[0].text, "The budget, again. #work");
+        // Plain words still find a tag's letters, and `#123` is not a tag.
+        assert_eq!(
+            rels(&index.search("clients", Limits::default())),
+            ["Kickoff.md"]
+        );
+        assert!(index.search("#123", Limits::default()).found.is_empty());
     }
 
     #[test]

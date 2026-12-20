@@ -45,6 +45,7 @@ Russ.MD is a native macOS app for keeping notes through the day and reading them
 
 - `⌘K` jumps to any note by its title or runs any command. `⇧⌘F` searches the text of every note, and `⌘F` finds within the open one.
 - `[[Wiki links]]` connect notes. Typing `[[` offers the notes there are, and renaming or moving a note updates every link that points to it.
+- Notes can be tagged as in Bear. A `#tag` in a note, a nested `#work/clients`, or a tag in its front matter lists the note under that tag in the sidebar, and a tag is drawn as a chip that lists its notes when clicked. `#tag` in the search finds the notes with that tag.
 - Notes live in ordinary folders. Folders can be dragged into one another, and notes can be pinned to the top of the list.
 
 **Looks**

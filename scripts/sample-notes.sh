@@ -36,7 +36,7 @@ note "Daily/$(day 0).md" 0 1432 <<EOF2
 
 ## 09:15
 
-Sketched the capture panel on paper. One text box, nothing else.
+Sketched the capture panel on paper. One text box, nothing else. #design
 
 ## 11:40
 
@@ -48,7 +48,7 @@ Capture panel, first pass:
 
 ## 14:32
 
-Call with Sam: **budget approved**, start on the 6th. See [[Project kickoff]].
+Call with Sam: **budget approved**, start on the 6th. See [[Project kickoff]]. #work/clients
 
 \`\`\`rust
 fn today(vault: &Path) -> PathBuf {
@@ -85,9 +85,14 @@ Agreed the scope with Sam. Three workstreams, one owner each, weekly check-in on
 - Capture: the panel and the hotkey
 - Reading: the rendered view
 - Sync: staying out of the way of iCloud
+
+#work/projects #design
 EOF2
 
 note "Reading/Reading list.md" 1 0930 <<'EOF2'
+---
+tags: [reading]
+---
 # Reading list
 
 Three books to get through before the end of January, and two that can wait.
@@ -101,21 +106,50 @@ note "Personal/Blog ideas.md" 4 1115 <<'EOF2'
 # Blog ideas
 
 First impressions of GPUI. Why notes should be plain files. A year of daily notes.
+
+#writing #Design
 EOF2
 
 note "Personal/Home network.md" 7 2005 <<'EOF2'
 # Home network
 
-VLAN plan for the office, and what to do about the garage access point.
+VLAN plan for the office, and what to do about the garage access point. Ticket #123 is the
+switch. #home
 EOF2
 
 note "Work/Clients/Northwind.md" 9 1000 <<'EOF2'
 ---
 status: active
+tags:
+  - work/clients
 ---
 # Northwind
 
 Renewal is due in March. Ask about the reporting add-on.
+EOF2
+
+# Tags (decision 31): what is a tag and what is not.
+note "Reading/Tags tour.md" 0 1450 <<'EOF2'
+---
+tags: [sample]
+---
+# Tags tour
+
+A tag is a hash and a name: #reading, or nested, #work/projects. In **bold** it is still
+one: **#design**. In a task:
+
+- [ ] Write the release notes #writing
+- [x] Draw the chips #design
+
+## Not tags
+
+A heading's own marks, `#inline code`, a [#label](https://example.com/page#fragment),
+[[Project kickoff#Workstreams]], a bare https://example.com/page#section, C# and F#m,
+issue #123 and a #/slash. A colour as a tag is one: #fff; in code it is not: `#fff`.
+
+```
+#fenced is code
+```
 EOF2
 
 note "Inbox/Call with Sam.md" 0 1100 <<'EOF2'

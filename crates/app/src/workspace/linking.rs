@@ -28,7 +28,7 @@ use russmd_core::theme::Status;
 use russmd_core::{rank, reading};
 
 use super::finding::Jump;
-use super::{Mode, SheetState, Workspace};
+use super::{Mode, Selection, SheetState, Workspace};
 use crate::actions::{FollowLink, OpenWikiLink};
 use crate::document::{InFlight, sentence};
 
@@ -292,6 +292,19 @@ impl Workspace {
         self.index = Arc::new(index);
         self.indexed = true;
         self.linked.set_index(self.index.clone());
+        self.tags = self.index.tags().to_vec();
+        // The notes with a tag are known from the index: a tag on show is listed again,
+        // and one that no note has any longer gives way to all the notes.
+        if let Selection::Tag(key) = &self.selection {
+            if !self.tags.iter().any(|tag| &tag.key == key) {
+                self.selection = Selection::AllNotes;
+            }
+            let library = self.library.clone();
+            self.refresh_list(Some(&library), cx);
+        }
+        let tags = &self.tags;
+        self.expanded_tags
+            .retain(|key| tags.iter().any(|tag| &tag.key == key));
         // A search typed before the notes were read, or while they were changing.
         self.search_again(window, cx);
         cx.notify();

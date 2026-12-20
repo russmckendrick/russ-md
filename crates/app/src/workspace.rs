@@ -52,6 +52,7 @@ use gpui_kit::{
 };
 use russmd_core::dates::{self, Date};
 use russmd_core::index::Index;
+use russmd_core::index::TagCount;
 use russmd_core::library::{self, Folder, INBOX_FOLDER, Library, Scope};
 use russmd_core::links::Renames;
 use russmd_core::markdown::Scan;
@@ -61,7 +62,7 @@ use russmd_core::watch::{self, FolderWatcher};
 
 use crate::actions::{
     CancelFolderName, FindInNote, MoveFolder, MoveNote, NewNote, OpenNote, SearchNotes,
-    SetNoteMode, ShowAllNotes, ShowFolder, ShowInbox, ShowToday, ToggleFolder,
+    SetNoteMode, ShowAllNotes, ShowFolder, ShowInbox, ShowTag, ShowToday, ToggleFolder, ToggleTag,
 };
 use crate::assets::Icon;
 use crate::callout::{Callout, Offer};
@@ -130,14 +131,17 @@ enum Selection {
     AllNotes,
     Inbox,
     Folder(PathBuf),
+    /// A tag, by its key (decision 31).
+    Tag(String),
 }
 
 impl Selection {
-    /// The notes the list shows. `daily` is the folder named for the days.
+    /// The folder whose notes the list shows. `daily` is the folder named for the days.
+    /// For a tag it is every folder, and the list keeps only the notes with the tag.
     fn scope(&self, daily: &str) -> Scope {
         match self {
             Selection::Today => Scope::Folder(PathBuf::from(daily)),
-            Selection::AllNotes => Scope::All,
+            Selection::AllNotes | Selection::Tag(_) => Scope::All,
             Selection::Inbox => Scope::inbox(),
             Selection::Folder(folder) => Scope::Folder(folder.clone()),
         }
@@ -226,6 +230,10 @@ pub struct Workspace {
     selection: Selection,
     /// Folders open in the sidebar tree.
     expanded: HashSet<PathBuf>,
+    /// Every tag the notes have, from the last index, for the sidebar.
+    tags: Vec<TagCount>,
+    /// Tags open in the sidebar's tree of tags, by key.
+    expanded_tags: HashSet<String>,
     /// The notes in the list, as indices into `library.notes`.
     visible: Vec<usize>,
     /// How many of them, at the front, are pinned.
@@ -462,6 +470,8 @@ impl Workspace {
             scanned: false,
             selection: Selection::AllNotes,
             expanded: HashSet::new(),
+            tags: Vec::new(),
+            expanded_tags: HashSet::new(),
             visible: Vec::new(),
             pinned_shown: 0,
             rows: Vec::new(),
@@ -683,6 +693,10 @@ impl Workspace {
     /// notes themselves changed.
     fn refresh_list(&mut self, previous: Option<&Library>, cx: &App) {
         let scope = self.selection.scope(&self.daily_folder);
+        let tagged = match &self.selection {
+            Selection::Tag(key) => Some(self.index.tagged(key)),
+            _ => None,
+        };
         let library = self.library.clone();
         let listed = library
             .notes
@@ -691,6 +705,11 @@ impl Workspace {
             .filter(|(_, note)| match &scope {
                 Scope::All => true,
                 Scope::Folder(folder) => note.rel.starts_with(folder),
+            })
+            .filter(|(_, note)| {
+                tagged
+                    .as_ref()
+                    .is_none_or(|tagged| tagged.contains(&note.rel))
             });
         // The pinned ones first, each group in the list's own order.
         let (listed, pinned) = pins::with(cx, |pins| {
@@ -807,6 +826,7 @@ impl Workspace {
         SheetState::Empty(
             match (&self.selection, self.visible.is_empty()) {
                 (Selection::AllNotes, true) => "This folder has no notes yet",
+                (Selection::Tag(_), true) => "No notes have this tag",
                 (_, true) => "No notes here",
                 (_, false) => "No note selected",
             }
@@ -928,6 +948,29 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Lists the notes with a tag: from its row in the sidebar, a chip in a note or the
+    /// palette. The tags above it in the sidebar's tree are opened to show its row.
+    fn show_tag(&mut self, action: &ShowTag, window: &mut Window, cx: &mut Context<Self>) {
+        let key = russmd_core::tags::key(action.tag.trim_start_matches('#'));
+        if !russmd_core::tags::is_name(&key) {
+            return;
+        }
+        for above in russmd_core::tags::with_parents(&key) {
+            if above != key {
+                self.expanded_tags.insert(above.to_owned());
+            }
+        }
+        self.select(Selection::Tag(key), window, cx);
+    }
+
+    fn toggle_tag(&mut self, action: &ToggleTag, _: &mut Window, cx: &mut Context<Self>) {
+        let key = russmd_core::tags::key(&action.tag);
+        if !self.expanded_tags.remove(&key) {
+            self.expanded_tags.insert(key);
+        }
+        cx.notify();
+    }
+
     fn open_note(&mut self, action: &OpenNote, window: &mut Window, cx: &mut Context<Self>) {
         // Opening the kept version is the answer to the callout that offered it.
         self.callouts
@@ -1001,6 +1044,20 @@ impl Workspace {
         let mut index = 0;
         for folder in &self.library.folders {
             rows = self.folder_rows(rows, folder, 0, &mut index, palette, &weak);
+        }
+        // The tags the notes have, under the folders, when there are any (decision 31).
+        if !self.tags.is_empty() {
+            rows = rows.child(
+                div()
+                    .pt(px(20.))
+                    .px(px(8.))
+                    .pb(px(6.))
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(palette.muted)
+                    .child("TAGS"),
+            );
+            rows = self.tag_rows(rows, palette);
         }
         // A right-click below the rows, or on the heading, is about the folders as a whole.
         let rows = rows.on_mouse_down(
@@ -1174,6 +1231,109 @@ impl Workspace {
             for child in &folder.children {
                 parent = self.folder_rows(parent, child, depth + 1, index, palette, weak);
             }
+        }
+        parent
+    }
+
+    /// The sidebar's tree of tags: each tag at the top, and under an open one the tags
+    /// nested in it, laid out as the folders are.
+    fn tag_rows<E: ParentElement>(&self, mut parent: E, palette: &Palette) -> E {
+        for (id, tag) in self.tags.iter().enumerate() {
+            let depth = tag.depth();
+            // Shown when every tag above it is open.
+            let shown = russmd_core::tags::with_parents(&tag.key)
+                .filter(|above| *above != tag.key)
+                .all(|above| self.expanded_tags.contains(above));
+            if !shown {
+                continue;
+            }
+            let has_children = self
+                .tags
+                .get(id + 1)
+                .is_some_and(|next| russmd_core::tags::is_under(&next.key, &tag.key));
+            let open = self.expanded_tags.contains(&tag.key);
+            let selected = self.selection == Selection::Tag(tag.key.clone());
+            let icon_left = if depth == 0 {
+                23.
+            } else {
+                30. + 15. * (depth as f32 - 1.)
+            };
+            let key: SharedString = tag.key.clone().into();
+            let chevron = has_children.then(|| {
+                let toggle = ToggleTag { tag: key.clone() };
+                div()
+                    .id(("tag-chevron", id))
+                    .role(Role::Button)
+                    .aria_label(format!("Tags in {}", tag.name))
+                    .aria_expanded(open)
+                    .absolute()
+                    .left(px(icon_left - 18.))
+                    .top_0()
+                    .bottom_0()
+                    .w(px(16.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(icon(
+                        if open {
+                            Icon::ChevronDown
+                        } else {
+                            Icon::ChevronRight
+                        },
+                        10.,
+                        palette.muted,
+                    ))
+                    .on_click(move |_, window, cx| {
+                        cx.stop_propagation();
+                        window.dispatch_action(toggle.boxed_clone(), cx);
+                    })
+            });
+            let show = ShowTag { tag: key };
+            parent = parent.child(
+                div()
+                    .id(("tag", id))
+                    .role(Role::Button)
+                    .aria_label(format!("{}, tag, {} notes", tag.name, tag.notes))
+                    .aria_selected(selected)
+                    .relative()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(px(8.))
+                    .pl(px(icon_left))
+                    .pr(px(8.))
+                    .py(px(6.))
+                    .rounded(px(7.))
+                    .text_size(px(13.))
+                    .text_color(palette.fg)
+                    .map_selected(selected, palette)
+                    .children(chevron)
+                    .child(icon(
+                        Icon::Tag,
+                        16.,
+                        if selected {
+                            palette.accent
+                        } else {
+                            palette.secondary
+                        },
+                    ))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .child(tag.leaf().to_owned()),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_size(px(11.))
+                            .font_weight(FontWeight::NORMAL)
+                            .text_color(palette.muted)
+                            .child(tag.notes.to_string()),
+                    )
+                    .on_click(move |_, window, cx| window.dispatch_action(show.boxed_clone(), cx)),
+            );
         }
         parent
     }
@@ -1691,6 +1851,8 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::show_inbox))
             .on_action(cx.listener(Self::show_folder))
             .on_action(cx.listener(Self::toggle_folder))
+            .on_action(cx.listener(Self::show_tag))
+            .on_action(cx.listener(Self::toggle_tag))
             .on_action(cx.listener(Self::open_note))
             .on_action(cx.listener(Self::new_note))
             .on_action(cx.listener(Self::new_note_in))

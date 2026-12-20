@@ -1125,6 +1125,9 @@ fn key_leaves(
 
 /// What a link's popover says of where the link goes.
 fn link_label(address: &str) -> String {
+    if let Some(tag) = reading::tag_target(address) {
+        return format!("#{tag}");
+    }
     match reading::wiki_target(address) {
         Some((target, Some(heading))) if target.is_empty() => heading,
         Some((target, Some(heading))) => format!("{target} › {heading}"),
@@ -1674,6 +1677,8 @@ impl Render for InlineEditor {
                                 palette.muted
                             } else if style.link {
                                 palette.accent
+                            } else if style.tag {
+                                palette.secondary
                             } else {
                                 return None;
                             };

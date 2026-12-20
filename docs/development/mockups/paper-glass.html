@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-dark="0" data-mode="read" data-capture="off">
+<html lang="en" data-dark="0" data-mode="read" data-capture="off" data-tag="off">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -83,6 +83,19 @@ html[data-mode=inline] .doc .linked:hover .linkpop{display:flex}
 .cb.on{background:var(--accent);border-color:var(--accent)}
 .cb.on::after{content:"";display:block;width:4px;height:8px;border:solid var(--bg);border-width:0 2px 2px 0;transform:translate(5px,1.5px) rotate(45deg)}
 .k{color:var(--k)}.f{color:var(--f)}.t{color:var(--t)}.s{color:var(--s)}
+/* Tags: a #tag in a note is a chip in the read view and the inline style, in neutral colours and never the accent.
+   A click on one lists its notes, as a click on its row in the sidebar does. The source view only tints it. */
+.doc .tag{display:inline-block;padding:0 6px;border-radius:6px;background:var(--field);color:var(--ink2);font-size:14px;line-height:1.6;cursor:pointer;white-space:nowrap}
+.doc .tag i{font-style:normal;color:var(--ink3)}
+.doc .tag:hover{background:color-mix(in srgb,var(--fg) 12%,transparent)}
+.src .tag{color:var(--ink2)}
+html[data-tag=on] .list .all,html[data-tag=off] .list .tagged{display:none}
+html[data-tag=on] .side a.on.nav{background:none;font-weight:400}
+html[data-tag=on] .side a.on.nav .ic{color:var(--ink2)}
+html[data-tag=off] .side a[data-tagrow].pick{background:none;font-weight:400}
+html[data-tag=off] .side a[data-tagrow].pick .ic{color:var(--ink2)}
+html[data-tag=on] .side a[data-tagrow].pick{background:var(--sel);font-weight:600}
+html[data-tag=on] .side a[data-tagrow].pick .ic{color:var(--accent)}
 
 /* window: the whole window is glass; only the note is solid */
 .win{position:absolute;inset:0;border-radius:14px;overflow:hidden;box-shadow:var(--shadow);display:grid;grid-template-columns:198px 280px 1fr;background:var(--glass);-webkit-backdrop-filter:blur(44px) saturate(1.7);backdrop-filter:blur(44px) saturate(1.7)}
@@ -200,6 +213,7 @@ html[data-capture=on] .cap{display:flex}
 <symbol id="i-se" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></symbol>
 <symbol id="i-pl" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
 <symbol id="i-ch" viewBox="0 0 16 16"><path d="M6 3.5l4.5 4.5L6 12.5"/></symbol>
+<symbol id="i-tag" viewBox="0 0 16 16"><path d="M6.4 2.5L5.2 13.5M10.8 2.5L9.6 13.5M3 6h10.5M2.5 10h10.5"/></symbol>
 </defs></svg>
 
 <div class="bar">
@@ -207,6 +221,7 @@ html[data-capture=on] .cap{display:flex}
   <span class="ctl sw" id="sw"><small>Accent</small></span>
   <select id="theme" aria-label="Theme" autocomplete="off"></select>
   <span class="ctl"><button data-set="mode" data-val="edit">Edit</button><button data-set="mode" data-val="inline" title="The Edit view in the experimental inline style">Inline</button><button data-set="mode" data-val="read">Read</button></span>
+  <span class="ctl"><button data-tag-toggle title="What a click on a tag shows: its notes in the list">Tag #design</button></span>
   <span class="ctl"><button data-capture>Capture panel</button></span>
 </div>
 
@@ -215,7 +230,7 @@ html[data-capture=on] .cap{display:flex}
     <aside class="side">
       <div class="lights"><i></i><i></i><i></i></div>
       <a><svg class="ic"><use href="#i-cal"/></svg>Today</a>
-      <a class="on"><svg class="ic"><use href="#i-all"/></svg>All notes<span class="n">128</span></a>
+      <a class="on nav"><svg class="ic"><use href="#i-all"/></svg>All notes<span class="n">128</span></a>
       <a><svg class="ic"><use href="#i-in"/></svg>Inbox<span class="n">3</span></a>
       <h6>Folders</h6>
       <a><svg class="ic chev"><use href="#i-ch"/></svg><svg class="ic"><use href="#i-fo"/></svg>Daily</a>
@@ -224,6 +239,11 @@ html[data-capture=on] .cap{display:flex}
       <a class="sub"><svg class="ic"><use href="#i-fo"/></svg>Projects</a>
       <a><svg class="ic chev"><use href="#i-ch"/></svg><svg class="ic"><use href="#i-fo"/></svg>Personal</a>
       <a><svg class="ic chev"><use href="#i-ch"/></svg><svg class="ic"><use href="#i-fo"/></svg>Reading</a>
+      <h6>Tags</h6>
+      <a data-tagrow class="pick"><svg class="ic"><use href="#i-tag"/></svg>design<span class="n">6</span></a>
+      <a data-tagrow><svg class="ic"><use href="#i-tag"/></svg>reading<span class="n">4</span></a>
+      <a data-tagrow class="open"><svg class="ic chev"><use href="#i-ch"/></svg><svg class="ic"><use href="#i-tag"/></svg>work<span class="n">12</span></a>
+      <a data-tagrow class="sub"><svg class="ic"><use href="#i-tag"/></svg>clients<span class="n">3</span></a>
       <div class="foot">
         <a data-cal title="Show or hide the calendar"><svg class="ic"><use href="#i-mon"/></svg>Calendar<svg class="ic dis"><use href="#i-ch"/></svg></a>
         <div class="cal">
@@ -239,14 +259,16 @@ html[data-capture=on] .cap{display:flex}
         <div class="search"><svg class="ic"><use href="#i-se"/></svg>Search<kbd>⌘K</kbd></div>
         <button class="new" title="New note"><svg class="ic"><use href="#i-pl"/></svg></button>
       </header>
-      <h6>Pinned</h6>
-      <article><h4>Reading list</h4><p>Three books to get through before the end of January, and two that can wait.</p><time>Yesterday</time></article>
-      <h6>Notes</h6>
-      <article class="on"><h4>Saturday 19 December 2026</h4><p>14:32 Call with Sam: budget approved, start on the 6th. See Project kickoff.</p><time>Today, 14:32</time></article>
-      <article><h4>Project kickoff</h4><p>Agreed the scope with Sam. Three workstreams, one owner each, weekly check-in on Thursdays.</p><time>Today, 14:02</time></article>
-      <article><h4>Friday 18 December 2026</h4><p>16:10 Retro notes: the release went out a day late but nothing broke.</p><time>Yesterday</time></article>
-      <article><h4>Blog ideas</h4><p>First impressions of GPUI. Why notes should be plain files. A year of daily notes.</p><time>Tuesday</time></article>
-      <article><h4>Home network</h4><p>VLAN plan for the office, and what to do about the garage access point.</p><time>12 December</time></article>
+      <h6 class="all">Pinned</h6>
+      <article class="all"><h4>Reading list</h4><p>Three books to get through before the end of January, and two that can wait.</p><time>Yesterday</time></article>
+      <h6 class="all">Notes</h6>
+      <article class="on"><h4>Saturday 19 December 2026</h4><p>09:15 Sketched the capture panel on paper. One text box, nothing else. #design</p><time>Today, 14:32</time></article>
+      <article class="all"><h4>Project kickoff</h4><p>Agreed the scope with Sam. Three workstreams, one owner each, weekly check-in on Thursdays.</p><time>Today, 14:02</time></article>
+      <article class="tagged"><h4>Capture panel</h4><p>One text box and two keys. Nothing to choose before typing. #design</p><time>Thursday</time></article>
+      <article class="all"><h4>Friday 18 December 2026</h4><p>16:10 Retro notes: the release went out a day late but nothing broke.</p><time>Yesterday</time></article>
+      <article class="all"><h4>Blog ideas</h4><p>First impressions of GPUI. Why notes should be plain files. A year of daily notes.</p><time>Tuesday</time></article>
+      <article class="tagged"><h4>Week strip</h4><p>Seven days, today in the accent, a dot under each day with a note. #design</p><time>10 December</time></article>
+      <article class="all"><h4>Home network</h4><p>VLAN plan for the office, and what to do about the garage access point.</p><time>12 December</time></article>
     </section>
 
     <main class="sheet">
@@ -267,14 +289,14 @@ html[data-capture=on] .cap{display:flex}
         <div class="src">
 <p class="h1"><span class="mk"># </span>Saturday 19 December 2026</p>
 <p class="h2"><span class="mk">## </span>09:15</p>
-<p>Sketched the capture panel on paper. One text box, nothing else.</p>
+<p>Sketched the capture panel on paper. One text box, nothing else. <span class="tag">#design</span></p>
 <p class="h2"><span class="mk">## </span>11:40</p>
 <p>Capture panel, first pass:</p>
 <p><span class="mk">- [x] </span><span class="done">Global hotkey</span></p>
 <p><span class="mk">- [x] </span><span class="done">Append to today's note</span></p>
 <p><span class="mk">- [ ] </span>Remember unsent text<span class="caret"></span></p>
 <p class="h2"><span class="mk">## </span>14:32</p>
-<p>Call with Sam: <span class="mk">**</span><b>budget approved</b><span class="mk">**</span>, start on the 6th. See <span class="wl"><span class="mk">[[</span>Project kickoff<span class="mk">]]</span></span>.</p>
+<p>Call with Sam: <span class="mk">**</span><b>budget approved</b><span class="mk">**</span>, start on the 6th. See <span class="wl"><span class="mk">[[</span>Project kickoff<span class="mk">]]</span></span>. <span class="tag">#work/clients</span></p>
 <p class="code first"><span class="mk">```rust</span></p>
 <p class="code"><span class="k">fn</span> <span class="f">today</span>(vault: &amp;<span class="t">Path</span>) -&gt; <span class="t">PathBuf</span> {</p>
 <p class="code">    vault.join(<span class="s">"Daily"</span>).join(<span class="f">format!</span>(<span class="s">"{}.md"</span>, date()))</p>
@@ -284,7 +306,7 @@ html[data-capture=on] .cap{display:flex}
         <div class="doc">
 <h1>Saturday 19 December 2026</h1>
 <h2>09:15</h2>
-<p>Sketched the capture panel on paper. One text box, nothing else. The idea is from <span class="linked"><a>the kickoff</a><span class="linkpop">Project kickoff<b>Edit</b></span></span>.</p>
+<p>Sketched the capture panel on paper. One text box, nothing else. The idea is from <span class="linked"><a>the kickoff</a><span class="linkpop">Project kickoff<b>Edit</b></span></span>. <span class="tag" data-tag-toggle><i>#</i>design</span></p>
 <h2>11:40</h2>
 <p>Capture panel, first pass:</p>
 <ul>
@@ -293,7 +315,7 @@ html[data-capture=on] .cap{display:flex}
 <li><span class="cb"></span>Remember unsent text</li>
 </ul>
 <h2>14:32</h2>
-<p class="was">Call with Sam: <b>budget approved</b>, start on the 6th. See <a>Project kickoff</a>.</p>
+<p class="was">Call with Sam: <b>budget approved</b>, start on the 6th. See <a>Project kickoff</a>. <span class="tag"><i>#</i>work/clients</span></p>
 <p class="raw">Call with Sam: <span class="mk">**</span>budget approved<span class="mk">**</span>, <span class="picked">start on the 6th<span class="fmtbar"><i style="font-weight:700">B</i><i style="font-style:italic;font-family:var(--serif)">I</i><i style="text-decoration:line-through">S</i><i style="font-family:var(--mono);font-size:11px">&lt;&gt;</i><span class="sep"></span><i>Link</i><i>Task</i></span></span>.<span class="caret"></span> See <span class="mk">[[</span>Project kickoff<span class="mk">]]</span>.</p>
 <pre><span class="bar"><b>rust</b><i>Copy</i><i>Edit</i></span><span class="k">fn</span> <span class="f">today</span>(vault: &amp;<span class="t">Path</span>) -&gt; <span class="t">PathBuf</span> {
     vault.join(<span class="s">"Daily"</span>).join(<span class="f">format!</span>(<span class="s">"{}.md"</span>, date()))
@@ -314,7 +336,7 @@ html[data-capture=on] .cap{display:flex}
 <div class="about">
   <div><h3>The design</h3>Three columns and serif titles, with a week strip above the note. The whole window is frosted glass, the folders and note list sit on it, and only the note is a solid sheet. The selected note in the list is a soft, translucent tint of the same paper, so it reads as picked out without competing with the sheet.</div>
   <div><h3>The Paper theme</h3><ul><li>Row selection and hover are a neutral warm grey, not a tint of the accent; selected text and find matches in the note are a wash of the accent</li><li>The accent is used in eight places only: the caret, links, ticked boxes, today in the week strip and in the sidebar calendar, that day's dot, the selected sidebar icon, and as a wash behind selected text and find matches in the note</li><li>Dates, counts and icons are neutral</li><li>All seven accents in the bar above are choices in Settings; ink blue is the default</li></ul></div>
-  <div><h3>Things to judge</h3><ul><li>The accent swatches only apply to Paper Light and Paper Dark; the IDE themes bring their own</li><li>The glass picks up whatever is behind the window, so it will look different over your wallpaper</li><li>The week strip stays visible on every note and jumps to that day's daily note</li></ul></div>
+  <div><h3>Things to judge</h3><ul><li>A #tag in a note is a chip, in neutral colours; a click on it, or on its row under Tags, lists its notes. "Tag #design" in the bar above shows that</li><li>The accent swatches only apply to Paper Light and Paper Dark; the IDE themes bring their own</li><li>The glass picks up whatever is behind the window, so it will look different over your wallpaper</li><li>The week strip stays visible on every note and jumps to that day's daily note</li></ul></div>
 </div>
 
 <script>
@@ -372,6 +394,9 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('[data-set]');if(b){set(b.dataset.set,b.dataset.val);return;}
   const g=e.target.closest('[data-cal]');if(g){g.closest('.side').classList.toggle('calshut');return;}
   const c=e.target.closest('.cb');if(c){c.classList.toggle('on');c.parentElement.classList.toggle('done');return;}
+  if(e.target.closest('[data-tag-toggle]')){r.dataset.tag=r.dataset.tag==='on'?'off':'on';document.querySelectorAll('button[data-tag-toggle]').forEach(b=>b.classList.toggle('on',r.dataset.tag==='on'));return;}
+  if(e.target.closest('[data-tagrow].pick')){r.dataset.tag='on';document.querySelectorAll('button[data-tag-toggle]').forEach(b=>b.classList.add('on'));return;}
+  if(e.target.closest('.side a.nav')){r.dataset.tag='off';document.querySelectorAll('button[data-tag-toggle]').forEach(b=>b.classList.remove('on'));return;}
   if(e.target.closest('.cap-box'))return;
   if(e.target.closest('[data-capture]'))r.dataset.capture=r.dataset.capture==='on'?'off':'on';
 });

@@ -264,11 +264,12 @@ fn names(tools: &[Value]) -> Vec<&str> {
         .collect()
 }
 
-const READ_TOOLS: [&str; 7] = [
+const READ_TOOLS: [&str; 8] = [
     "search_notes",
     "read_note",
     "list_notes",
     "list_folders",
+    "list_tags",
     "get_daily_note",
     "get_backlinks",
     "list_tasks",
@@ -310,7 +311,7 @@ fn an_older_client_is_answered_in_its_own_version() -> Test {
     )?;
     assert_eq!(hello["protocolVersion"], "2024-11-05");
     client.send(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"}))?;
-    assert_eq!(client.tools()?.len(), 7);
+    assert_eq!(client.tools()?.len(), 8);
     Ok(())
 }
 
@@ -336,7 +337,7 @@ fn the_newest_version_of_the_protocol_needs_no_handshake() -> Test {
             .is_some_and(|said| said.contains("Say which note an answer came from."))
     );
     let listed = client.request("tools/list", json!({"_meta": meta}))?;
-    assert_eq!(listed["tools"].as_array().map(Vec::len), Some(10));
+    assert_eq!(listed["tools"].as_array().map(Vec::len), Some(11));
     let entry = client.request(
         "tools/call",
         json!({"name": "append_to_daily", "arguments": {"text": "Noted."}, "_meta": meta}),
@@ -767,7 +768,7 @@ fn an_entry_is_signed_with_the_name_the_client_gave() -> Test {
 fn a_change_in_settings_reaches_a_client_that_is_already_connected() -> Test {
     let folders = Folders::with_access(AccessLevel::Read)?;
     let (mut client, _) = Client::connect(&folders, "claude-ai")?;
-    assert_eq!(client.tools()?.len(), 7);
+    assert_eq!(client.tools()?.len(), 8);
     assert!(
         client
             .call("append_to_daily", json!({"text": "x"}))?
@@ -776,7 +777,7 @@ fn a_change_in_settings_reaches_a_client_that_is_already_connected() -> Test {
 
     folders.settings(|settings| settings.ai_access_level = AccessLevel::Add)?;
     // The very next call sees it, with no reconnecting.
-    assert_eq!(client.tools()?.len(), 10);
+    assert_eq!(client.tools()?.len(), 11);
     assert!(
         client
             .call("append_to_daily", json!({"text": "x"}))?

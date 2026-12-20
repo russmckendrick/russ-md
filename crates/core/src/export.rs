@@ -684,7 +684,10 @@ impl<'a> Writer<'a> {
                 slug(&reading::percent_decode(address.trim_start_matches('#')))
             )),
             // Another note, or a file: there is nothing for it to lead to from here.
-            LinkTarget::Note(_) | LinkTarget::Wiki { .. } | LinkTarget::Other => None,
+            LinkTarget::Note(_)
+            | LinkTarget::Wiki { .. }
+            | LinkTarget::Tag(_)
+            | LinkTarget::Other => None,
         };
         match href {
             Some(href) => {

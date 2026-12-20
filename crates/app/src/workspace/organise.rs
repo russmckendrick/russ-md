@@ -60,7 +60,7 @@ impl Workspace {
         // folder on show, a new note goes where unsorted notes go.
         let folder = match &self.selection {
             Selection::Folder(folder) => folder.clone(),
-            Selection::Today | Selection::AllNotes | Selection::Inbox => {
+            Selection::Today | Selection::AllNotes | Selection::Inbox | Selection::Tag(_) => {
                 PathBuf::from(INBOX_FOLDER)
             }
         };
@@ -86,10 +86,12 @@ impl Workspace {
             move || vault::create_note(&root, &into),
             move |this, note, window, cx| {
                 // Show the folder the note is in, if the list is showing another.
-                let listed = match this.selection.scope(&this.daily_folder) {
-                    Scope::All => true,
-                    Scope::Folder(shown) => is_within(&note, &shown),
-                };
+                // A new note has no tags, so a list of one tag's notes would not show it.
+                let listed = !matches!(this.selection, Selection::Tag(_))
+                    && match this.selection.scope(&this.daily_folder) {
+                        Scope::All => true,
+                        Scope::Folder(shown) => is_within(&note, &shown),
+                    };
                 if !listed {
                     this.selection = if folder == Path::new(INBOX_FOLDER) {
                         Selection::Inbox
@@ -109,10 +111,11 @@ impl Workspace {
     /// in the list if the list is showing another, the note on the sheet, the caret at
     /// its end.
     pub fn show_saved_note(&mut self, note: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        let listed = match self.selection.scope(&self.daily_folder) {
-            Scope::All => true,
-            Scope::Folder(shown) => is_within(&note, &shown),
-        };
+        let listed = !matches!(self.selection, Selection::Tag(_))
+            && match self.selection.scope(&self.daily_folder) {
+                Scope::All => true,
+                Scope::Folder(shown) => is_within(&note, &shown),
+            };
         if !listed {
             self.selection = Selection::Inbox;
             self.refresh_list(None, cx);

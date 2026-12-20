@@ -488,6 +488,21 @@ pub struct ToggleFolder {
     pub folder: PathBuf,
 }
 
+/// List the notes with a tag, or with a tag nested under it (decision 31). The tag is
+/// its name, with or without the `#`, in any case.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ShowTag {
+    pub tag: SharedString,
+}
+
+/// Open or close a tag in the sidebar's tree of tags, to show the tags nested under it.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ToggleTag {
+    pub tag: SharedString,
+}
+
 /// Put away one of the callouts above the note.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]

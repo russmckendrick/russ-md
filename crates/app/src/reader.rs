@@ -1,13 +1,14 @@
 //! The read view's parts: how the rendered note is styled, and the blocks it draws itself.
 //!
 //! The view is GPUI Kit's `TextView` (the plan, section 5.2). This module gives it the
-//! design's type scale and colours (the design document, sections 6.2 and 7.5 to 7.7), and
-//! four block plugins for what the Kit does not draw as the design asks:
+//! design's type scale and colours (the design document, sections 6.2 and 7.5 to 7.7), four
+//! block plugins for what the Kit does not draw as the design asks, and one inline plugin:
 //!
 //! - a Mermaid code block becomes its diagram, or its source with the error beneath;
 //! - an image alone in its paragraph is drawn with Save in its corner;
 //! - a second-level heading is followed by a hairline that fills the rest of its line;
-//! - the marker `core` puts after the note becomes the space below it.
+//! - the marker `core` puts after the note becomes the space below it;
+//! - a tag is drawn as a chip (decision 31).
 //!
 //! The inline editing style draws its blocks with the same style and the same plugins
 //! (`workspace/inline.rs`), so what is drawn here is drawn there, and the buttons in the
@@ -30,13 +31,13 @@ use gpui_kit::{
     SharedUri, Stateful, StatefulInteractiveElement, StrikethroughStyle, Style, StyleRefinement,
     Styled, StyledImage, StyledText, Window,
     base::text::{
-        MarkdownExtensions, MarkdownNode, MarkdownParseContext, MarkdownPlugin, TextViewStyle,
-        markdown_ast::Node,
+        InlineElement, InlineRenderContext, MarkdownExtensions, MarkdownNode, MarkdownParseContext,
+        MarkdownPlugin, TextViewStyle, markdown_ast::Node,
     },
     canvas, div, img, point, px, relative, rems, size,
 };
 use russmd_core::diagram::{Cache, DiagramTheme};
-use russmd_core::reading::{self, END_OF_NOTE, ImageTarget, MERMAID};
+use russmd_core::reading::{self, END_OF_NOTE, ImageTarget, MERMAID, TAG_SCHEME};
 use russmd_core::theme::ThemeTokens;
 
 use crate::actions::{CopyCode, EditCode, EnlargeDiagram, OpenLink, SaveDiagram, SaveImage};
@@ -888,6 +889,89 @@ impl MarkdownPlugin for EndPlugin {
     }
 }
 
+// ----- Tags --------------------------------------------------------------------------------
+
+/// The size of a tag's text against the text around it: 14 in 16 (the mockup).
+const TAG_SCALE: f32 = 0.875;
+/// The height of a chip against the size of its text.
+const TAG_LINE: f32 = 1.6;
+
+/// A tag, as `core` gives it to the view: the text of a link to `russmd-tag:name`. The
+/// link stays a link, so a click on the chip is a click on it and is followed as any
+/// link is, which lists the tag's notes.
+struct TagChip {
+    name: SharedString,
+}
+
+struct TagPlugin;
+
+impl MarkdownPlugin for TagPlugin {
+    fn name(&self) -> &str {
+        "russmd-tag"
+    }
+
+    fn parse(&self, node: &Node, cx: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
+        let Node::Text(text) = node else {
+            return None;
+        };
+        let position = node.position()?;
+        let source = cx.source();
+        // Only the whole text of a link `core` wrote for a tag: `[#name](russmd-tag:…)`.
+        let opens = source.get(..position.start.offset)?.ends_with('[');
+        let closes = source
+            .get(position.end.offset..)?
+            .strip_prefix("](")
+            .is_some_and(|address| address.starts_with(TAG_SCHEME));
+        let name = text.value.strip_prefix('#')?;
+        (opens && closes).then(|| {
+            MarkdownNode::new(
+                self.name().to_owned(),
+                TagChip {
+                    name: name.to_owned().into(),
+                },
+            )
+            .text(text.value.clone())
+        })
+    }
+
+    fn render_inline(
+        &self,
+        node: &MarkdownNode,
+        context: &InlineRenderContext,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<InlineElement> {
+        let chip = node.data::<TagChip>()?;
+        let palette = Palette::global(cx);
+        let size = context.font_size() * TAG_SCALE;
+        // The chip's text sits on the line's baseline, as the words either side do.
+        let mut run = context.text_style().to_run(1);
+        run.underline = None;
+        run.strikethrough = None;
+        let shaped = window
+            .text_system()
+            .shape_line("#".into(), size, &[run], None);
+        let height = (size * TAG_LINE).max(shaped.ascent + shaped.descent);
+        let baseline = (height - shaped.ascent - shaped.descent) / 2. + shaped.ascent;
+        let element = div()
+            .flex()
+            .items_center()
+            .h(height)
+            .px(px(6.))
+            .rounded(px(6.))
+            .bg(palette.field)
+            .hover(|chip| chip.bg(palette.pressed))
+            .text_size(size)
+            .line_height(height)
+            .whitespace_nowrap()
+            .text_decoration_0()
+            .text_color(palette.secondary)
+            .child(div().text_color(palette.muted).child("#"))
+            .child(chip.name.clone());
+        Some(InlineElement::new(element).with_baseline(baseline))
+    }
+}
+
 // ----- What the view is given -------------------------------------------------------------
 
 /// The markdown the view understands beyond the Kit's own: front matter, and the three
@@ -900,6 +984,7 @@ pub fn extensions(painter: &Painter, folder: &NoteFolder) -> MarkdownExtensions 
         })
         .plugin(HeadingPlugin)
         .plugin(EndPlugin)
+        .plugin(TagPlugin)
         .plugin(ImagePlugin {
             folder: folder.clone(),
         })

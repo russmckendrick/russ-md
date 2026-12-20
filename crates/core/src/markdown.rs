@@ -1,10 +1,10 @@
 //! The line scan behind the edit view's styled source (the plan, section 5.2, stage 1).
 //!
 //! The edit view shows a note's markdown as it is, with the marks dimmed, heading lines
-//! bold, done tasks struck through and wiki links in the accent. This finds where those
-//! are. It also says which text is prose, so that spelling is checked there and nowhere
-//! else: not in front matter, code, URLs, wiki link targets or the marks themselves
-//! (section 3.11).
+//! bold, done tasks struck through, wiki links in the accent and tags in the secondary
+//! colour. This finds where those are. It also says which text is prose, so that
+//! spelling is checked there and nowhere else: not in front matter, code, URLs, wiki link
+//! targets, tags or the marks themselves (section 3.11).
 //!
 //! It is a scan of lines and of marks within a line, not a markdown parser: it has no
 //! tree, and where markdown is ambiguous it leaves the text plain. The read view parses
@@ -28,6 +28,8 @@ pub struct Style {
     pub link: bool,
     /// Inline code: the code background.
     pub code: bool,
+    /// A tag (decision 31): the secondary colour.
+    pub tag: bool,
 }
 
 /// A stretch of the source with one style, as a range of bytes.
@@ -59,7 +61,8 @@ const LINK: u8 = 1 << 4;
 const CODE: u8 = 1 << 5;
 /// Not prose: spelling is not checked here.
 const SKIP: u8 = 1 << 6;
-const STYLES: u8 = MUTED | BOLD | ITALIC | STRIKE | LINK | CODE;
+const TAG: u8 = 1 << 7;
+const STYLES: u8 = MUTED | BOLD | ITALIC | STRIKE | LINK | CODE | TAG;
 
 impl Scan {
     /// Whether the byte at `offset` is prose.
@@ -167,6 +170,7 @@ pub fn scan(text: &str) -> Scan {
                     strike: style & STRIKE != 0,
                     link: style & LINK != 0,
                     code: style & CODE != 0,
+                    tag: style & TAG != 0,
                 },
             });
         }
@@ -259,7 +263,7 @@ fn scan_line(line: &str, base: usize, flags: &mut [u8]) {
             let mark_end = at + level + usize::from(!after.is_empty());
             mark(flags, base..base + line.len(), BOLD);
             mark(flags, base + at..base + mark_end, MUTED | SKIP);
-            scan_inline(line, mark_end, base, flags);
+            scan_inline(line, mark_end, base, flags, true);
             return;
         }
     }
@@ -286,7 +290,7 @@ fn scan_line(line: &str, base: usize, flags: &mut [u8]) {
     if done {
         mark(flags, base + at..base + line.len(), MUTED | STRIKE);
     }
-    scan_inline(line, at, base, flags);
+    scan_inline(line, at, base, flags, true);
 }
 
 fn is_rule(rest: &str) -> bool {
@@ -319,8 +323,9 @@ fn list_mark(rest: &str) -> Option<usize> {
     (bytes.get(mark) == Some(&b' ')).then_some(mark + 1)
 }
 
-/// The marks inside a line, from byte `from`: code, links, wiki links, URLs and emphasis.
-fn scan_inline(line: &str, from: usize, base: usize, flags: &mut [u8]) {
+/// The marks inside a line, from byte `from`: code, links, wiki links, URLs, tags and
+/// emphasis. `tags` is false inside a link's text, where a tag is not one.
+fn scan_inline(line: &str, from: usize, base: usize, flags: &mut [u8], tags: bool) {
     let bytes = line.as_bytes();
     // Emphasis is paired after everything else on the line is known, so that a `*` inside
     // code or a URL is never taken for a mark.
@@ -371,7 +376,7 @@ fn scan_inline(line: &str, from: usize, base: usize, flags: &mut [u8]) {
                     mark(flags, base + start..base + at + 1, MUTED | SKIP);
                     mark(flags, base + text_end..base + end, MUTED | SKIP);
                     // The label is scanned in its own right; what follows it is done.
-                    scan_inline(&line[..text_end], at + 1, base, flags);
+                    scan_inline(&line[..text_end], at + 1, base, flags, false);
                     at = end;
                 }
                 None => at += 1,
@@ -379,6 +384,13 @@ fn scan_inline(line: &str, from: usize, base: usize, flags: &mut [u8]) {
             b'<' => match autolink_or_tag(line, at) {
                 Some(end) => {
                     mark(flags, base + at..base + end, SKIP);
+                    at = end;
+                }
+                None => at += 1,
+            },
+            b'#' if tags => match crate::tags::at(line, at) {
+                Some(end) => {
+                    mark(flags, base + at..base + end, TAG | SKIP);
                     at = end;
                 }
                 None => at += 1,
@@ -583,7 +595,7 @@ mod tests {
     use super::*;
 
     /// The scan as text: each styled stretch as its letters and the text it covers.
-    /// `m` muted, `b` bold, `i` italic, `s` struck through, `l` link, `c` code.
+    /// `m` muted, `b` bold, `i` italic, `s` struck through, `l` link, `c` code, `t` tag.
     fn styled(text: &str) -> Vec<String> {
         scan(text)
             .spans
@@ -598,6 +610,7 @@ mod tests {
                     (style.strike, 's'),
                     (style.link, 'l'),
                     (style.code, 'c'),
+                    (style.tag, 't'),
                 ] {
                     if on {
                         letters.push(letter);
@@ -706,7 +719,8 @@ mod tests {
     fn headings_need_a_space_and_at_most_six_marks() {
         assert_eq!(styled("###### Six"), ["mb:###### ", "b:Six"]);
         assert!(styled("####### Seven").is_empty());
-        assert!(styled("#tag").is_empty());
+        // With no space it is not a heading, and is a tag.
+        assert_eq!(styled("#tag"), ["t:#tag"]);
         assert_eq!(styled("#"), ["mb:#"]);
         assert_eq!(
             styled("# A **b** c"),
@@ -842,6 +856,33 @@ mod tests {
         );
         assert_eq!(prose("a < b and c > d"), "a < b and c > d");
         assert_eq!(prose("show https"), "show https");
+    }
+
+    #[test]
+    fn tags_are_tinted_and_not_prose() {
+        let text = "Sketched it #desgin and **#work/clients**, issue #123.";
+        assert_eq!(
+            prose(text),
+            without(text, &["#desgin", "**", "#work/clients", "**"])
+        );
+        assert_eq!(
+            styled(text),
+            ["t:#desgin", "m:**", "bt:#work/clients", "m:**"]
+        );
+        assert_eq!(styled("## Notes #work"), ["mb:## ", "b:Notes ", "bt:#work"]);
+        // Not in code, a link's text or address, a wiki link or a URL.
+        for text in [
+            "`#code`",
+            "[#label](https://example.com/#x)",
+            "[[Note#Heading]]",
+            "https://example.com/page#section",
+            "C# and a#b",
+        ] {
+            assert!(
+                !styled(text).iter().any(|span| span.starts_with('t')),
+                "{text}"
+            );
+        }
     }
 
     #[test]

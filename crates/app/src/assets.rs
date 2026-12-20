@@ -36,6 +36,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "month",
     "settings",
     "cloud",
+    "tag",
 ];
 
 /// An icon's asset path.
@@ -62,6 +63,8 @@ pub enum Icon {
     Settings,
     /// A cloud: beside the date of a note that has not been downloaded.
     Cloud,
+    /// A hash: a row in the sidebar's list of tags.
+    Tag,
 }
 
 impl Icon {
@@ -84,6 +87,7 @@ impl Icon {
             Icon::Image => "icons/image.svg",
             Icon::Month => "icons/month.svg",
             Icon::Cloud => "icons/cloud.svg",
+            Icon::Tag => "icons/tag.svg",
             Icon::Settings => "icons/settings.svg",
         }
     }

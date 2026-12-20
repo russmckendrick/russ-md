@@ -78,9 +78,11 @@ pub fn all() -> &'static [Spec] {
             level: AccessLevel::Read,
             description: "Search the text and titles of the user's notes. Every word given must \
                           be in a note for it to match; put a phrase in double quotes to keep it \
-                          together. Notes whose title matches come first, then the most recently \
-                          changed. Returns paths, titles and the matching lines, a page at a \
-                          time. Can be limited to a folder and to a range of dates.",
+                          together. A word written as a tag, #work, matches only the notes with \
+                          that tag or one nested under it, such as #work/clients. Notes whose \
+                          title matches come first, then the most recently changed. Returns \
+                          paths, titles and the matching lines, a page at a time. Can be limited \
+                          to a folder and to a range of dates.",
             schema: read::search_schema,
             run: read::search_notes,
             idempotent: true,
@@ -114,6 +116,18 @@ pub fn all() -> &'static [Spec] {
             description: "List every folder in the notes folder, with how many notes each holds.",
             schema: read::list_folders_schema,
             run: read::list_folders,
+            idempotent: true,
+        },
+        Spec {
+            name: "list_tags",
+            title: "List tags",
+            level: AccessLevel::Read,
+            description: "List the tags the user's notes have, written as #tag in a note or under \
+                          tags in its front matter, with how many notes have each. A nested tag, \
+                          #work/clients, also counts for the tag above it. Use search_notes with \
+                          a tag to find its notes.",
+            schema: read::list_tags_schema,
+            run: read::list_tags,
             idempotent: true,
         },
         Spec {
@@ -510,6 +524,7 @@ mod tests {
                 ("read_note", AccessLevel::Read),
                 ("list_notes", AccessLevel::Read),
                 ("list_folders", AccessLevel::Read),
+                ("list_tags", AccessLevel::Read),
                 ("get_daily_note", AccessLevel::Read),
                 ("get_backlinks", AccessLevel::Read),
                 ("list_tasks", AccessLevel::Read),
@@ -545,9 +560,9 @@ mod tests {
     #[test]
     fn only_the_tools_the_level_covers_are_offered() -> Test {
         for (level, count) in [
-            (AccessLevel::Read, 7),
-            (AccessLevel::Add, 10),
-            (AccessLevel::Full, 13),
+            (AccessLevel::Read, 8),
+            (AccessLevel::Add, 11),
+            (AccessLevel::Full, 14),
         ] {
             let mut sample = Sample::new(level)?;
             let offered = offered(&mut sample.vault);
@@ -610,9 +625,9 @@ mod tests {
     #[test]
     fn a_change_in_settings_is_taken_up_without_a_restart() -> Test {
         let mut sample = Sample::new(AccessLevel::Read)?;
-        assert_eq!(offered(&mut sample.vault).len(), 7);
+        assert_eq!(offered(&mut sample.vault).len(), 8);
         sample.set(|settings| settings.ai_access_level = AccessLevel::Full)?;
-        assert_eq!(offered(&mut sample.vault).len(), 13);
+        assert_eq!(offered(&mut sample.vault).len(), 14);
 
         sample.set(|settings| settings.ai_access = false)?;
         assert!(offered(&mut sample.vault).is_empty());

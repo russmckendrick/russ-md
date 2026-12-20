@@ -3,7 +3,7 @@
 //!
 //! It is GPUI Kit's `Command`, which gives the field, the list and the keys. What it
 //! lists is worked out here: the notes ranked against what is typed by `core::rank`,
-//! and the app's commands ranked the same way. Choosing a row sends the row's named
+//! and the app's commands and the notes' tags ranked the same way. Choosing a row sends the row's named
 //! action from where the keyboard was before the palette opened, so a command chosen
 //! here takes exactly the path its key or its menu item takes.
 
@@ -22,7 +22,7 @@ use russmd_core::settings::Hotkey;
 use russmd_core::shortcut;
 
 use super::{Workspace, icon};
-use crate::actions::{self, ClosePalette, OpenNote, OpenPalette, ToggleCapture};
+use crate::actions::{self, ClosePalette, OpenNote, OpenPalette, ShowTag, ToggleCapture};
 use crate::assets::Icon;
 use crate::motion;
 use crate::session::Session;
@@ -36,7 +36,7 @@ const TOP: f32 = 96.;
 const NOTES: usize = 8;
 const RECENT: usize = 6;
 
-/// One row: a note to open or a command to run.
+/// One row: a note to open, a command to run or a tag to list the notes of.
 struct Row {
     label: SharedString,
     /// For a note, the folder it is in; for a command, its keys.
@@ -245,6 +245,46 @@ impl Workspace {
         } else {
             vec![commands, notes]
         };
+        // The tags whose names match, once something is typed: first when it starts with
+        // `#`, and otherwise after the rest.
+        if !typed.is_empty() {
+            let wanted = typed.trim_start_matches('#');
+            let tags = if wanted.is_empty() {
+                self.tags.iter().take(NOTES).collect()
+            } else {
+                rank::rank(
+                    wanted,
+                    self.tags.iter().map(|tag| (tag, tag.name.as_str())),
+                    NOTES,
+                )
+                .into_iter()
+                .map(|(tag, _)| tag)
+                .collect::<Vec<_>>()
+            };
+            let tags = Group {
+                heading: "Tags",
+                rows: tags
+                    .into_iter()
+                    .map(|tag| Row {
+                        label: format!("#{}", tag.name).into(),
+                        hint: if tag.notes == 1 {
+                            "1 note".into()
+                        } else {
+                            format!("{} notes", tag.notes).into()
+                        },
+                        icon: Icon::Tag,
+                        action: Box::new(ShowTag {
+                            tag: tag.key.clone().into(),
+                        }),
+                    })
+                    .collect(),
+            };
+            if typed.starts_with('#') {
+                groups.insert(0, tags);
+            } else {
+                groups.push(tags);
+            }
+        }
         groups.retain(|group| !group.rows.is_empty());
         palette.groups = groups;
         palette.selected.set(Some(IndexPath::new(0)));

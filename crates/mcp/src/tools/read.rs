@@ -444,6 +444,47 @@ pub fn list_folders(vault: &mut Vault, given: Value, _who: &str) -> Outcome {
     Ok(Reply::json(reply))
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ListTags {
+    limit: Option<usize>,
+    cursor: Option<String>,
+}
+
+pub fn list_tags_schema() -> Value {
+    let (limit, cursor) = paging(200, 500);
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+            "limit": limit,
+            "cursor": cursor,
+        },
+    })
+}
+
+/// Every tag the notes have (decision 31), as the app's sidebar lists them. The index it
+/// reads was built without the private folders, so a tag only they have is not here.
+pub fn list_tags(vault: &mut Vault, given: Value, _who: &str) -> Outcome {
+    let asked: ListTags = arguments(given)?;
+    let open = vault.open()?;
+    let listed: Vec<Value> = open
+        .index
+        .tags()
+        .iter()
+        .map(|tag| json!({"tag": format!("#{}", tag.name), "notes": tag.notes}))
+        .collect();
+    let page = page(listed, asked.cursor.as_deref(), asked.limit, 200, 500)?;
+    let mut reply = json!({
+        "total": page.total,
+        "tags": page.items,
+    });
+    if let Some(next) = page.next {
+        reply["next_cursor"] = json!(next);
+    }
+    Ok(Reply::json(reply))
+}
+
 /// The folder tree as a list of paths, each folder before the folders inside it.
 fn flatten(folders: &[Folder], into: &mut Vec<PathBuf>) {
     for folder in folders {
@@ -1074,6 +1115,49 @@ mod tests {
         );
         assert_eq!(tree["folders"][3]["notes"], 2);
         assert_eq!(tree["your_folder"], "AI");
+        Ok(())
+    }
+
+    #[test]
+    fn tags_are_listed_and_searched_without_the_private_folders() -> Test {
+        let mut sample = Sample::new(AccessLevel::Read)?;
+        std::fs::write(
+            sample.root.join("Inbox/Idea.md"),
+            "# Idea\n\nA thought. #work/clients #design\n",
+        )?;
+        std::fs::write(
+            sample.root.join("Journal/Mood.md"),
+            "# Mood\n\nNot for anyone. #private-only #design\n",
+        )?;
+        let listed = sample.ask("list_tags", json!({}))?;
+        let tags: Vec<(String, u64)> = listed["tags"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|tag| {
+                (
+                    tag["tag"].as_str().unwrap_or_default().to_owned(),
+                    tag["notes"].as_u64().unwrap_or_default(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            tags,
+            [
+                ("#design".to_owned(), 1),
+                ("#work".to_owned(), 2),
+                ("#work/clients".to_owned(), 1)
+            ]
+        );
+        assert!(!listed.to_string().contains("private-only"));
+
+        // `#tag` in a search keeps it to the notes with the tag, front matter included.
+        let found = sample.ask("search_notes", json!({"query": "#work"}))?;
+        let mut where_found = paths(&found, "notes");
+        where_found.sort();
+        assert_eq!(where_found, ["Inbox/Idea.md", "Work/Project kickoff.md"]);
+        let found = sample.ask("search_notes", json!({"query": "#private-only"}))?;
+        assert_eq!(found["total"], 0);
         Ok(())
     }
 

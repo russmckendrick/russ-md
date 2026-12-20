@@ -66,6 +66,8 @@ fn highlight(style: markdown::Style, palette: &Palette) -> HighlightStyle {
             Some(palette.muted)
         } else if style.link {
             Some(palette.accent)
+        } else if style.tag {
+            Some(palette.secondary)
         } else {
             None
         },

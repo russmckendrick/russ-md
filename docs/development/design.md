@@ -189,7 +189,7 @@ This list is complete. Adding to it is a design change, not a detail.
 
 The last two were in the states table of section 8 from the start and were missing from this list, which made the two sections disagree. Asked on 19 December 2026 which held, the user said: "keep them in the accent". Selected text was already built that way in milestone 2.
 
-Everything else is neutral: the selected row in the sidebar, the note list and Settings, hover, focus rings on rows, dates, counts, folder icons, headings, the new-note button.
+Everything else is neutral: the selected row in the sidebar, the note list and Settings, hover, focus rings on rows, dates, counts, folder icons, headings, the new-note button, and tags (section 7.13). A selected tag's row in the sidebar has its icon in the accent, as every selected sidebar row does; that is the entry for the selected sidebar row above, not a new place.
 
 In a diagram, emphasis is a wash of the accent (section 7.7). That is the diagram's own content, drawn as a picture, and is not an addition to this list.
 
@@ -253,6 +253,7 @@ The font, the size and the line width of a note are settings (Settings → Edito
 | Task item | Sans | 16 | 400 | Done items struck through in `muted` |
 | Link | Sans | 16 | 400 | Accent, underlined at 35% accent, underline offset 3 |
 | Code block | Mono | 13.5 / 1.65 | 400 | Code background, radius 10, padding 14 × 16, 16 above |
+| Tag | Sans | 14 (0.875 of the text around it) / 1.6 | 400 | A chip, section 7.13. Added with tags on 20 December 2026 |
 
 Headings are in the text colour, never the accent.
 
@@ -278,6 +279,7 @@ The source view shows the markdown itself, lightly styled. Everything is one siz
 | Heading lines | Weight 700 |
 | Done tasks | `muted`, struck through |
 | Wiki links | Accent |
+| Tags (`#tag`) | `secondary`. Added with tags on 20 December 2026 (section 7.13) |
 | Fenced code | In the first version: the body font at the same size as the rest, on the code background, as a band the full width of the text column with square corners. The radius of 9 at the top of the first line and the bottom of the last, which this row first asked for, is not drawn: the source editor can tint a whole row and cannot round it. The source editor also draws one font, so the monospaced 13.5 / 1.75 this row first asked for arrives with the inline editor (the plan, section 5.2 and decision 21) |
 | Caret | Accent, 1.5 wide |
 | Front matter | As written, with no styling |
@@ -348,6 +350,7 @@ Checked against the code in milestone 8, row by row, with sections 6.2 and 6.3: 
 - Selected row: selection tint, weight 600, icon in the accent. All other icons are secondary text colour.
 - Icons are 16-point line icons, 1.4 stroke, round caps and joins, no fills.
 - The foot (decisions 28 and 30 of the plan). Two rows are fixed at the bottom of the sidebar, below the folder tree and at least 8 points clear of it: Calendar, with its month calendar beneath it when expanded (section 7.12), and last of all Settings. They are built as the other rows are, 2 apart. The Settings row is a gear icon and the word "Settings", with nothing at the right; a click opens the Settings window, the same action as `⌘,`. Neither row is ever drawn selected, and their icons stay neutral. The folder tree scrolls in the space above the foot, and the foot does not scroll with it. Asked for by the user on 20 December 2026: "move the calendar to the bottom on the side rather then where we have it - also add a settings button at the very bottom below the calendar".
+- "Tags" label, under the folder tree, as the "Folders" label is: 20 above, 6 below. It is there only when some note has a tag. Tag rows are built as folder rows are, with a `#` icon (two upright strokes leaning right and two across, the same line icon) in place of the folder, the tag's name and, at the right, how many notes have it, in `muted` 11-point type. A nested tag is a row under its parent, indented as a child folder is, and the parent has the chevron (section 7.13).
 - A folder being named, when it is new or on Rename, keeps its row: the name becomes a field in the row's own 13-point text with the name selected, on the field tint, radius 5, reaching 5 beyond the text on each side. Return or a click elsewhere takes the name; Escape leaves the folder with the name it had, which for a new folder is "New Folder".
 
 ### 7.2 Note list
@@ -664,6 +667,17 @@ Asked for by the user on 19 December 2026 (decision 28 of the plan) and drawn in
 - Every day is a button whose label for assistive tools is its long date, as in the week strip, and says whether the day has a note. The arrows are buttons labelled "Previous month" and "Next month".
 - Minimising and expanding is immediate, like the folder tree's own chevrons. The Calendar row is a button for assistive tools, labelled "Calendar", that says whether it is expanded, and View → Show Calendar is the same action.
 
+### 7.13 Tags
+
+Added on 20 December 2026 (decision 31 of the plan, section 3.13). The mockup shows a chip in each view, the Tags list in the sidebar, and, with "Tag #design" in its bar, the note list for a selected tag.
+
+- **The chip.** In the read view and the inline style a tag is drawn as a chip: its name in `secondary` on the field tint (`fg` at 7%), its `#` in `muted`, radius 6, 6 either side of the text. The text is 0.875 of the text around it, 14 in 16, and sits on the line's baseline; the chip is 1.6 times its text high. It takes the weight and strike of the text around it, so a tag in bold is bold and a tag in a done task is struck through. Under the pointer the tint goes to the pressed tint (`fg` at 14%) and the pointer is a hand. A click lists the tag's notes. The chip has no accent: a tag is not a link to another place in the notes, and section 5.5 is not added to.
+- **The source view** draws a tag as it is written, in `secondary`, as section 6.3 says. It is not underlined for spelling.
+- **The sidebar** lists the tags under the folders (section 7.1). A click on a row selects it as a folder row is selected and lists the notes with the tag or one nested under it. A click on a chip selects the same row, opening the tags above it.
+- **The note list** for a tag is drawn as it is for a folder: the same rows, newest edit first, with the pinned notes first. With none, the sheet says "No notes have this tag".
+- **The palette** has a Tags group, each row the `#` icon, the tag and how many notes have it on the right in `muted`.
+- Tags in a note's front matter are not drawn as chips: front matter is drawn as a code block (section 6.2).
+
 ## 8. States
 
 | State | Treatment |
@@ -764,6 +778,7 @@ As built in milestone 6:
 - Milestone 8 built the polish on 20 December 2026: Increase Contrast (section 10), the slide of the switch, the cross-fade and the drawn tick (section 9), and a role, a label and a state for every control (section 10). The type was compared with section 6 and agrees, but for letter spacing, which GPUI cannot draw. Nothing new was drawn that the mockup does not show. The menus are macOS's own and are specified by the plan's section 3.9, not here.
 - Milestone 9 built the inline style on 20 December 2026 (section 6.3) and its row in Settings (section 7.10), and, at the user's asking while it was built, the link popover and the formatting bar, the code title bar in both views (section 7.6) and Save on a diagram and on an image (section 7.7). Checking it added what this document had not said: text that no drawn block covers is always shown as written, the view keeps room above a selection for the bar, the popover is not replaced by another link on the way to it, the list after `[[` is offered only for what is typed, and the caret does not blink. Opening at login gained a caption for a copy that macOS runs from a temporary place (section 7.10).
 - The inline style and the read view were made to match on 20 December 2026, at the user's asking (section 6.3): front matter is drawn as the read view's code block in both, a footnote is drawn as the read view's footnote where it is written, the note ends with the same space, the inline view has the read view's scroll bar, and `⌘E` keeps the text at the top of the view.
+- Tags were added on 20 December 2026, at the user's asking (the plan, decision 31; section 7.13). They were drawn in the mockup first: a chip in each view, a Tags list under the folders, and the note list for a tag. The chip was kept to neutral colours so that the accent's list in section 5.5 did not grow.
 - The mark and the app icon were chosen on 19 December 2026 (section 14). Four directions were drawn first: Sheet, the window as a pane of glass with the sheet on it; Full stop, a serif R and the stop from the name; Today, the week strip; and Extension, `.md` on an ink blue tile. The choice was Sheet, and a second round brought two things across from Extension: its blue tile and its letters. The drafts are kept in `assets/brand/concepts/`, with their sheets in `mockups/logo-concepts.html` and `mockups/logo-concepts-round-2.html`.
 
 ## 14. Mark and app icon
