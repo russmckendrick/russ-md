@@ -12,8 +12,8 @@ use std::time::Duration;
 use gpui_kit::{
     Action, AnyElement, AnyWindowHandle, App, AppContext, Bounds, Context, Div, ElementId, Entity,
     FocusHandle, FontWeight, Global, HighlightStyle, InteractiveElement, IntoElement, KeyDownEvent,
-    ParentElement, Render, SharedString, Stateful, StatefulInteractiveElement, Styled, StyledText,
-    Subscription, Task, TaskExt, TitlebarOptions, WeakEntity, Window, WindowAppearance,
+    ParentElement, Render, Role, SharedString, Stateful, StatefulInteractiveElement, Styled,
+    StyledText, Subscription, Task, TaskExt, TitlebarOptions, WeakEntity, Window, WindowAppearance,
     WindowBounds, WindowOptions,
     component::Disableable,
     component::IconName,
@@ -973,6 +973,7 @@ fn theme_picker(model: &Model) -> AnyElement {
     let palette = &model.palette;
     let follow = model.follow_system;
     let switch = Switch::new("follow-system")
+        .accessibility_label("Follow the system")
         .checked(follow)
         // The accent is not used for controls (the design document, section 5.5).
         .color(palette.secondary)
@@ -1138,6 +1139,10 @@ fn preview(
     };
     div()
         .id(ElementId::from((slot_id, index)))
+        // One of a set: which is in force is its selected state.
+        .role(Role::RadioButton)
+        .aria_label(theme.name.clone())
+        .aria_selected(chosen)
         .flex()
         .flex_col()
         .items_center()
@@ -1189,6 +1194,9 @@ fn accent_row(model: &Model) -> AnyElement {
         let chosen = accent == model.accent;
         let swatch = div()
             .id(("accent", index))
+            .role(Role::RadioButton)
+            .aria_label(accent.label())
+            .aria_selected(chosen)
             .p(px(2.))
             .rounded_full()
             .border_2()
@@ -1249,9 +1257,11 @@ fn window_controls(model: &Model) -> AnyElement {
         // Dimmed while macOS keeps the window solid: the setting is kept, not in use.
         .opacity(if solid { 0.5 } else { 1. })
         .child(
-            div()
-                .w(px(SLIDER_WIDTH))
-                .child(Slider::new(&model.glass).disabled(solid)),
+            div().w(px(SLIDER_WIDTH)).child(
+                Slider::new(&model.glass)
+                    .accessibility_label("Glass")
+                    .disabled(solid),
+            ),
         )
         .child(
             div()
@@ -1285,6 +1295,7 @@ fn window_controls(model: &Model) -> AnyElement {
 fn exports(model: &Model) -> AnyElement {
     let palette = &model.palette;
     let switch = Switch::new("export-in-current-theme")
+        .accessibility_label("Export in the current theme")
         .checked(model.export_in_current_theme)
         .color(palette.secondary)
         .on_click(|on, window, cx| {
@@ -1303,6 +1314,7 @@ fn exports(model: &Model) -> AnyElement {
 fn start_up(model: &Model) -> AnyElement {
     let palette = &model.palette;
     let reopen = Switch::new("reopen-last-note")
+        .accessibility_label("Reopen the last note")
         .checked(model.reopen_last_note)
         .color(palette.secondary)
         .on_click(|on, window, cx| {
@@ -1330,6 +1342,7 @@ fn start_up(model: &Model) -> AnyElement {
         ),
     };
     let at_login = Switch::new("open-at-login")
+        .accessibility_label("Open at login")
         .checked(model.login.registered())
         .color(palette.secondary)
         .disabled(!model.login.can_change())
@@ -1403,6 +1416,7 @@ fn name_field(input: &Entity<InputState>, palette: &Palette) -> Div {
         .bg(palette.field)
         .child(
             Input::new(input)
+                .aria_label("Folder name")
                 .appearance(false)
                 .bordered(false)
                 .px_0()
@@ -1430,32 +1444,41 @@ fn note_text(model: &Model) -> AnyElement {
                 },
             )
         }));
-    let slider =
-        |state: &Entity<SliderState>, value: String, reset: Option<Box<dyn Action>>, id| {
-            div()
-                .flex()
-                .items_center()
-                .gap(px(10.))
-                .child(div().w(px(SLIDER_WIDTH)).child(Slider::new(state)))
-                .child(
-                    div()
-                        .w(px(44.))
-                        .flex()
-                        .justify_end()
-                        .text_size(px(12.5))
-                        .text_color(palette.secondary)
-                        .child(value),
-                )
-                .child(button(id, "Reset", reset, palette))
-        };
+    let slider = |state: &Entity<SliderState>,
+                  name: &'static str,
+                  value: String,
+                  reset: Option<Box<dyn Action>>,
+                  id| {
+        div()
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .child(
+                div()
+                    .w(px(SLIDER_WIDTH))
+                    .child(Slider::new(state).accessibility_label(name)),
+            )
+            .child(
+                div()
+                    .w(px(44.))
+                    .flex()
+                    .justify_end()
+                    .text_size(px(12.5))
+                    .text_color(palette.secondary)
+                    .child(value),
+            )
+            .child(button(id, "Reset", reset, palette))
+    };
     let size = slider(
         &model.text_size_slider,
+        "Size",
         format!("{} pt", model.text_size),
         (model.text_size != TEXT_SIZE_DEFAULT).then(|| Box::new(ResetTextSize) as Box<dyn Action>),
         "reset-text-size",
     );
     let width = slider(
         &model.line_width_slider,
+        "Line width",
         format!("{} pt", model.line_width),
         (model.line_width != LINE_WIDTH_DEFAULT)
             .then(|| Box::new(ResetLineWidth) as Box<dyn Action>),
@@ -1490,6 +1513,7 @@ fn note_text(model: &Model) -> AnyElement {
 fn spelling(model: &Model) -> AnyElement {
     let palette = &model.palette;
     let switch = Switch::new("spell-check")
+        .accessibility_label("Check spelling while typing")
         .checked(model.spell_check)
         .color(palette.secondary)
         .on_click(|on, window, cx| {
@@ -1508,6 +1532,7 @@ fn spelling(model: &Model) -> AnyElement {
 fn menu_bar(model: &Model) -> AnyElement {
     let palette = &model.palette;
     let switch = Switch::new("menu-bar-icon")
+        .accessibility_label("Show Russ.MD in the menu bar")
         .checked(model.menu_bar_icon)
         .color(palette.secondary)
         .on_click(|on, window, cx| {
@@ -1560,6 +1585,9 @@ fn shortcuts(model: &Model) -> AnyElement {
         };
         let recorder = div()
             .id(("hotkey", index))
+            .role(Role::Button)
+            .aria_label(format!("{}, shortcut", hotkey.label()))
+            .aria_value(keys.clone())
             .flex_none()
             .h(px(26.))
             .w(px(104.))
@@ -1761,6 +1789,7 @@ fn own_files(model: &Model) -> AnyElement {
 fn ai_switch(model: &Model) -> AnyElement {
     let palette = &model.palette;
     let switch = Switch::new("ai-access")
+        .accessibility_label("Let AI assistants use your notes")
         .checked(model.ai.on)
         .color(palette.secondary)
         .on_click(|on, window, cx| {
@@ -1812,6 +1841,10 @@ fn ai_level(model: &Model) -> AnyElement {
         rows = rows.child(
             div()
                 .id(("ai-level", index))
+                .role(Role::RadioButton)
+                .aria_label(level.label())
+                .aria_description(level.explanation())
+                .aria_selected(chosen)
                 .flex()
                 .items_start()
                 .gap(px(10.))
@@ -1874,6 +1907,7 @@ fn ai_private(model: &Model) -> AnyElement {
             None
         };
         let switch = Switch::new(("ai-private", index))
+            .accessibility_label(format!("Keep {name} private"))
             .checked(row.private || row.covered)
             .color(palette.secondary)
             // A folder inside a private one is private with it, and is changed there.
@@ -2186,6 +2220,8 @@ fn ai_activity(model: &Model) -> AnyElement {
         let note = row.note.clone();
         let link = div()
             .id(("activity", index))
+            .role(Role::Link)
+            .aria_label(format!("Show {}", note_name(&row.note)))
             .font_weight(FontWeight::MEDIUM)
             .rounded(px(4.))
             .px(px(4.))
@@ -2356,6 +2392,8 @@ fn button(
 ) -> Stateful<Div> {
     let button = div()
         .id(id)
+        .role(Role::Button)
+        .aria_label(label)
         .flex_none()
         .h(px(26.))
         .px(px(11.))
@@ -2372,7 +2410,9 @@ fn button(
             .hover(|style| style.bg(palette.selection))
             .active(|style| style.bg(palette.pressed))
             .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx)),
-        None => button.text_color(palette.muted),
+        None => button
+            .aria_description("Not available now")
+            .text_color(palette.muted),
     }
 }
 

@@ -369,6 +369,7 @@ impl Workspace {
             .child(
                 div().flex_1().min_w_0().text_color(palette.fg).child(
                     Input::new(&search.input)
+                        .aria_label("Search all notes")
                         .appearance(false)
                         .bordered(false)
                         .px_0()
@@ -476,6 +477,9 @@ impl Workspace {
             found.lines.is_empty() && selected.is_some_and(|hit| hit.note == index);
         let title = div()
             .id(("found-title", index))
+            .role(Role::Button)
+            .aria_label(found.title.clone())
+            .aria_selected(title_selected)
             .flex()
             .items_baseline()
             .gap(px(8.))
@@ -533,6 +537,9 @@ impl Workspace {
             );
             div()
                 .id(("found-line", index * 16 + at))
+                .role(Role::Button)
+                .aria_label(line.text.clone())
+                .aria_selected(is_selected)
                 .px(px(8.))
                 .py(px(2.))
                 .rounded(px(7.))

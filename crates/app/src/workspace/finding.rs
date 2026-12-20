@@ -196,7 +196,11 @@ impl Workspace {
         // the line it is on.
         let reveal = self.reveal.take().and_then(|range| {
             in_view(&range).or_else(|| {
-                let end = self.text[range.start..]
+                // The place was asked for in the text as it was then. If the text has
+                // changed since and no longer reaches it, there is nowhere to go.
+                let end = self
+                    .text
+                    .get(range.start..)?
                     .find('\n')
                     .map_or(self.text.len(), |at| range.start + at);
                 in_view(&(range.start..end))
@@ -473,6 +477,7 @@ impl Workspace {
                 .child(
                     div().w(px(190.)).ml(px(4.)).child(
                         Input::new(&find.input)
+                            .aria_label("Find in note")
                             .appearance(false)
                             .bordered(false)
                             .px_0()

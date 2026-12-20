@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use gpui_kit::{
-    Action, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    Action, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
     StatefulInteractiveElement, Styled, div, px,
 };
 use russmd_core::locations::{self, Location};
@@ -48,6 +48,9 @@ fn row(
 ) -> impl IntoElement + use<> {
     div()
         .id(("location", id))
+        .role(Role::Button)
+        .aria_label(label.clone())
+        .aria_description(detail.clone())
         .flex()
         .flex_col()
         .gap(px(2.))

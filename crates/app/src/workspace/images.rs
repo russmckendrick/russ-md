@@ -427,6 +427,7 @@ impl Workspace {
                 .child(
                     div().w(px(300.)).ml(px(4.)).child(
                         Input::new(&bar.input)
+                            .aria_label("Image address")
                             .appearance(false)
                             .bordered(false)
                             .px_0()

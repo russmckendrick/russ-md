@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::{
     Animation, AnimationExt, AnyWindowHandle, App, AppContext, Bounds, Context, DisplayId, Entity,
-    FontWeight, Global, InteractiveElement, IntoElement, KeyBinding, ParentElement, Render,
+    FontWeight, Global, InteractiveElement, IntoElement, KeyBinding, ParentElement, Render, Role,
     SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window,
     WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions,
     base::Root,
@@ -102,6 +102,16 @@ impl Form {
         match self {
             Form::Panel => 104.,
             Form::Box => 105.,
+        }
+    }
+
+    /// What assistive software calls the form. It is the name of what the window holds
+    /// and not the window's title: macOS lists a window that is given a title in the
+    /// Window menu, where a panel does not belong.
+    fn title(self) -> &'static str {
+        match self {
+            Form::Panel => "Quick capture",
+            Form::Box => "Quick entry",
         }
     }
 
@@ -844,6 +854,7 @@ impl Render for CaptureView {
             .py(px(pad_y - INPUT_PAD_Y))
             .child(
                 Textarea::new(&self.input)
+                    .aria_label("Capture")
                     .context_menu(move |menu, _, cx| {
                         let entries = weak
                             .read_with(cx, |this, cx| this.menu(cx))
@@ -873,6 +884,7 @@ impl Render for CaptureView {
                 .opacity(if unused { UNUSED } else { 1. })
                 .child(
                     Input::new(title)
+                        .aria_label("Title")
                         .appearance(false)
                         .bordered(false)
                         .disabled(unused)
@@ -1012,6 +1024,8 @@ impl Render for CaptureView {
         let duration = motion::lasting(if closing || still { DISAPPEAR } else { APPEAR });
         let root = div()
             .id("capture-panel")
+            .role(Role::Dialog)
+            .aria_label(form.title())
             .key_context(form.key_context())
             .on_action(cx.listener(Self::close_asked))
             .on_action(cx.listener(Self::escape))

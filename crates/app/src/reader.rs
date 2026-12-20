@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use gpui_kit::{
     App, FontStyle, FontWeight, Global, HighlightStyle, Image, ImageCacheError, ImageFormat,
-    ImageSource, InteractiveElement, InteractiveText, IntoElement, ParentElement, Resource,
+    ImageSource, InteractiveElement, InteractiveText, IntoElement, ParentElement, Resource, Role,
     SharedString, SharedUri, StatefulInteractiveElement, StrikethroughStyle, StyleRefinement,
     Styled, StyledText, Window,
     base::text::{
@@ -119,6 +119,9 @@ impl Painter {
 
 /// A Mermaid block as the read view holds it.
 struct DiagramBlock {
+    /// Where the block begins in the note as the view was given it: the diagram's own
+    /// name among the elements on the sheet, as for a heading.
+    at: usize,
     source: SharedString,
     drawn: Result<Picture, SharedString>,
 }
@@ -142,7 +145,7 @@ impl MarkdownPlugin for DiagramPlugin {
         "russmd-diagram"
     }
 
-    fn parse(&self, node: &Node, _: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
+    fn parse(&self, node: &Node, cx: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
         let Node::Code(code) = node else {
             return None;
         };
@@ -163,6 +166,7 @@ impl MarkdownPlugin for DiagramPlugin {
             Err(error) => Err(SharedString::from(error.clone())),
         };
         let block = DiagramBlock {
+            at: place(cx, code.position.as_ref().map(|at| at.start.offset)),
             source: code.value.clone().into(),
             drawn,
         };
@@ -186,12 +190,21 @@ impl MarkdownPlugin for DiagramPlugin {
                     .flex()
                     .justify_center()
                     .child(
-                        img(ImageSource::Image(picture.image.clone()))
-                            .id("diagram")
+                        // The picture has no place in the accessibility tree, so the
+                        // box round it is what is named and pressed.
+                        div()
+                            .id(("diagram", block.at))
+                            .role(Role::Button)
+                            .aria_label("Diagram")
+                            .aria_description("Shows the diagram larger")
                             .w(px(picture.width))
                             .max_w_full()
-                            .aspect_ratio(picture.width / picture.height)
                             .cursor_pointer()
+                            .child(
+                                img(ImageSource::Image(picture.image.clone()))
+                                    .w_full()
+                                    .aspect_ratio(picture.width / picture.height),
+                            )
                             .on_click(move |_, window, cx| {
                                 window.dispatch_action(
                                     Box::new(EnlargeDiagram {
@@ -236,11 +249,22 @@ impl MarkdownPlugin for DiagramPlugin {
     }
 }
 
+/// Where a block begins in the note as the view was given it. The view parses a long
+/// note in pieces, and a block's position is counted within its piece.
+fn place(cx: &MarkdownParseContext<'_>, start: Option<usize>) -> usize {
+    cx.offset() + start.unwrap_or(0)
+}
+
 // ----- Second-level headings --------------------------------------------------------------
 
 /// A heading's text, flattened to one string with its marks as ranges.
 #[derive(Default)]
 struct HeadingLine {
+    /// Where the heading begins in the note as the view was given it. It is the
+    /// heading's own name among the elements on the sheet: two headings that shared a
+    /// name would share what GPUI keeps for one, and its accessibility tree, which
+    /// names every element once, would drop the second (and stop a debug build).
+    at: usize,
     text: String,
     marks: Vec<(Range<usize>, Mark)>,
     links: Vec<(Range<usize>, SharedString)>,
@@ -325,7 +349,10 @@ impl MarkdownPlugin for HeadingPlugin {
         if heading.depth != 2 {
             return None;
         }
-        let mut line = HeadingLine::default();
+        let mut line = HeadingLine {
+            at: place(cx, heading.position.as_ref().map(|at| at.start.offset)),
+            ..HeadingLine::default()
+        };
         for child in &heading.children {
             line.push(child);
         }
@@ -392,8 +419,9 @@ impl MarkdownPlugin for HeadingPlugin {
             .iter()
             .map(|(_, address)| address.clone())
             .collect();
-        let text =
-            InteractiveText::new("heading", text).on_click(ranges, move |index, window, cx| {
+        let text = InteractiveText::new(("heading", line.at), text).on_click(
+            ranges,
+            move |index, window, cx| {
                 if let Some(address) = addresses.get(index) {
                     window.dispatch_action(
                         Box::new(OpenLink {
@@ -402,7 +430,8 @@ impl MarkdownPlugin for HeadingPlugin {
                         cx,
                     );
                 }
-            });
+            },
+        );
         // 30 above and 6 below (the design document, section 6.2); the block before
         // leaves 6 of the 30 and the view adds the 6 below.
         div()

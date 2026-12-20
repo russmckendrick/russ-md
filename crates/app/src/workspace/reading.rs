@@ -13,7 +13,7 @@ use std::sync::Arc;
 use gpui_kit::{
     Animation, AnimationExt, AnyElement, App, AppContext, Bounds, Context, FocusHandle, Hsla,
     ImageSource, InteractiveElement, IntoElement, LineCap, LineJoin, ListOffset, ParentElement,
-    PathBuilder, PathStyle, Pixels, RenderImage, ScrollEvent, SharedString,
+    PathBuilder, PathStyle, Pixels, RenderImage, Role, ScrollEvent, SharedString,
     StatefulInteractiveElement, StrokeOptions, Styled, Window,
     base::text::{CaretAffinity, TextView},
     canvas, div, ease_out_quint, fill, img, point, px, relative, size,
@@ -538,6 +538,9 @@ impl Workspace {
         Some(
             div()
                 .id("enlarged-diagram")
+                .role(Role::Button)
+                .aria_label("Diagram, enlarged")
+                .aria_description("Closes the diagram")
                 .key_context(DIAGRAM_CONTEXT)
                 .track_focus(&zoom.focus)
                 .on_action(cx.listener(Self::close_diagram))

@@ -878,6 +878,8 @@ impl Workspace {
         self.put_away_find(false, window, cx);
         self.put_away_image_bar(window, cx);
         self.landed = None;
+        // A place asked for in the note before is not a place in this one.
+        self.reveal = None;
         self.put_away_quietly(window, cx);
     }
 
@@ -1027,6 +1029,9 @@ impl Workspace {
             };
             div()
                 .id(("folder-chevron", id))
+                .role(Role::Button)
+                .aria_label(format!("Folders in {}", folder.name))
+                .aria_expanded(open)
                 .absolute()
                 .left(px(icon_left - 18.))
                 .top_0()
@@ -1055,6 +1060,9 @@ impl Workspace {
         parent = parent.child(
             div()
                 .id(("folder", id))
+                .role(Role::Button)
+                .aria_label(format!("{}, folder", folder.name))
+                .aria_selected(selected)
                 .relative()
                 .flex()
                 .flex_none()
@@ -1094,6 +1102,7 @@ impl Workspace {
                             // No padding and one line high, so the row does not move
                             // when the field takes the label's place.
                             Input::new(&renaming.input)
+                                .aria_label("Folder name")
                                 .appearance(false)
                                 .bordered(false)
                                 .px_0()
@@ -1255,6 +1264,14 @@ impl Workspace {
 
         div()
             .id(("note", index))
+            .role(Role::Button)
+            .aria_label(note.title.clone())
+            .aria_description(if in_cloud {
+                format!("{date}, not downloaded")
+            } else {
+                date.clone()
+            })
+            .aria_selected(selected)
             .relative()
             .w_full()
             .flex()
@@ -1476,6 +1493,7 @@ impl Workspace {
                     // when it is, and a tick made in the read view is an edit that
                     // `⌘Z` should take back. See the cover below.
                     Editor::new(&self.editor)
+                        .aria_label("Note")
                         .context_menu({
                             let weak = weak.clone();
                             move |menu, _, cx| {
@@ -1746,6 +1764,9 @@ fn nav_row(
 ) -> gpui_kit::Stateful<gpui_kit::Div> {
     div()
         .id(id)
+        .role(Role::Button)
+        .aria_label(label)
+        .aria_selected(selected)
         .flex()
         .flex_none()
         .items_center()

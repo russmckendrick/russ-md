@@ -467,6 +467,17 @@ actions!(
         /// Print the app's menu bar as AppKit holds it: every menu and item, its keys and
         /// whether it is dimmed. Driver builds only: the driver cannot open a menu.
         PrintMenuBar,
+        /// Ask each window for its accessibility children, as an assistive program
+        /// would. GPUI builds its accessibility tree only once something has asked, so
+        /// this is how a run sees the tree, and GPUI's checks on it, without VoiceOver
+        /// or any other program being switched on. Driver builds only.
+        WakeAccessibility,
+        /// Print where macOS has each window's close, minimise and zoom buttons, which
+        /// the driver's screenshots leave out. Driver builds only.
+        PrintWindowButtons,
+        /// Write each window's accessibility tree, as GPUI last built it, to the folder
+        /// named by `RUSSMD_DRIVER_A11Y_OUT`. Driver builds only.
+        PrintAccessibilityTree,
         /// Paste the image file named by `RUSSMD_DRIVER_PASTE` as if its bytes were an
         /// image on the clipboard. Driver builds only: the driver has no clipboard, and a
         /// test run leaves the user's alone.
@@ -919,8 +930,47 @@ pub fn register_for_driver(cx: &mut App) {
         crate::menus::print(entries, cx);
     });
     cx.on_action(|_: &PrintMenuBar, cx| crate::menu_bar::print(cx));
+    cx.on_action(|_: &PrintWindowButtons, cx| {
+        cx.spawn(async move |_| crate::system::print_window_buttons())
+            .detach();
+    });
+    cx.on_action(|_: &WakeAccessibility, cx| {
+        // AppKit asks GPUI for the tree, and GPUI must be free to answer.
+        cx.spawn(async move |cx| {
+            crate::system::wake_accessibility();
+            cx.update(|cx| cx.refresh_windows());
+        })
+        .detach();
+    });
+    cx.on_action(|_: &PrintAccessibilityTree, cx| {
+        // The window the key came through cannot be read until it has finished with it.
+        cx.defer(|cx| {
+            let Some(dir) = std::env::var_os("RUSSMD_DRIVER_A11Y_OUT").map(PathBuf::from) else {
+                eprintln!("russmd: accessibility tree: RUSSMD_DRIVER_A11Y_OUT is not set");
+                return;
+            };
+            for window in cx.windows() {
+                let Ok((title, tree)) = window.update(cx, |_, window, _| {
+                    (window.window_title(), window.debug_a11y_tree_json())
+                }) else {
+                    continue;
+                };
+                let file = dir.join(format!("a11y-{}.json", title.replace(['/', ' '], "-")));
+                match tree {
+                    Some(tree) => match std::fs::write(&file, tree) {
+                        Ok(()) => eprintln!("russmd: accessibility tree: {}", file.display()),
+                        Err(error) => eprintln!("russmd: accessibility tree: {error}"),
+                    },
+                    None => eprintln!("russmd: accessibility tree: {title}: none built yet"),
+                }
+            }
+        });
+    });
     cx.bind_keys([
         KeyBinding::new("ctrl-alt-shift-p", PrintMenuBar, None),
+        KeyBinding::new("ctrl-alt-shift-y", WakeAccessibility, None),
+        KeyBinding::new("ctrl-alt-shift-l", PrintWindowButtons, None),
+        KeyBinding::new("ctrl-alt-shift-t", PrintAccessibilityTree, None),
         KeyBinding::new("ctrl-alt-space", ToggleCapture, None),
         KeyBinding::new("ctrl-alt-t", BringUpToday, None),
         KeyBinding::new("ctrl-alt-shift-w", CloseWindowThenCapture, None),
