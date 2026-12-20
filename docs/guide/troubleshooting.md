@@ -50,6 +50,7 @@ Search looks for every word you type, in any order, so a misspelt word finds not
 - The name needs a letter, so `#123` is not a tag.
 - A `#` in a code block, in inline code, in a link or in a wiki link is not a tag, and neither is one after a backslash.
 - A tag with spaces in it, `#two words#`, is not read.
+- In front matter, a tag has to be under the key `tags` or `tag`. It shows as a chip above the title in the read view and the inline style; the source style shows the front matter as written.
 - The **TAGS** section is in the sidebar only when at least one note has a tag.
 
 See [Finding and linking](finding-and-linking.md#tags).

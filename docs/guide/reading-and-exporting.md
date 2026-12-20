@@ -20,6 +20,7 @@ Press `⌘E`, choose **View → Switch Between Edit and Read**, or click **Edit*
 - Tasks, with boxes you can click to tick or clear. The click rewrites `[ ]` to `[x]` in the note.
 - Diagrams, drawn from Mermaid code. See below.
 - Tags, each drawn as a small rounded label, a chip. A click on a chip lists the notes that have that tag.
+- Front matter, if the note has any, as one row of its tags as chips above the title. Nothing else in the front matter is shown.
 
 Links work as you would expect. A link to a web page opens it in your browser. A link to another note, including a wiki link, opens that note. A wiki link is drawn with its shown text, or its target, and with `›` before a heading.
 

@@ -120,12 +120,15 @@ Russ.MD reads front matter and never changes it. To add a tag in the app, write 
 
 A tag in front matter is listed in the sidebar's **TAGS** section like any other, and is found by the palette and by search.
 
+In the read view and the inline style, a note's front matter is drawn as one row of its tags, as chips, above the title. Nothing else in the front matter is shown, and a note whose front matter has no tags shows nothing there. In the inline style the YAML appears for editing while the caret is in it, and `↑` from the first line of the note moves into it. The source style shows the front matter as it is written.
+
 ### Where tags appear
 
 - In the sidebar. Under the folders there is a **TAGS** section, which is there only when at least one note has a tag. Each row has a tag icon, the tag's name and how many notes have it, counting the notes that have a tag nested under it. A tag with tags nested under it has an arrow that opens it, as a folder has. A note tagged `#work/clients` is listed under `work` too.
 - In the note list. Click a tag and the note list shows the notes that have it, or a tag nested under it, as a click on a folder shows its notes. If no note has the tag any longer, it leaves the sidebar, and the list goes back to **All notes**. A note you make while a tag is showing goes to `Inbox`, and the list shows `Inbox`, since a new note has no tags.
 - In the read view. A tag is a small rounded label, a chip, in the colours of the theme. Click a chip to list the notes that have the tag. The chip does not use the accent colour.
 - In the inline style. The same chips, in every block except the one you are typing in. That block shows the tag as you wrote it.
+- Above the title. In the read view and the inline style, the tags in a note's front matter are a row of chips at the top of the note. A click on one lists its notes.
 - In the source style. A tag is written as it is, in the muted text colour. It is not a link. Use the sidebar, the palette or search to list its notes.
 - In exports. A web page or a PDF shows a tag as it is written, not as a chip.
 
