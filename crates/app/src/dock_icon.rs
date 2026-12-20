@@ -1,6 +1,6 @@
 //! The app's icon in the Dock while it runs (the design document, section 14.3).
 //!
-//! The bundle's own icon, `packaging/AppIcon.icns`, is the notebook in forest, and it
+//! The bundle's own icon, `packaging/AppIcon.icns`, is the notebook in graphite, and it
 //! is what Finder, Launchpad and the Dock show while the app is not running. While it
 //! runs, its Dock icon is the notebook in the accent chosen in Settings, in the light or
 //! the dark appearance as macOS is set. macOS lets a running app change its own icon

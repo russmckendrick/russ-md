@@ -90,7 +90,7 @@ The accent applies to the two Paper themes. The other themes bring their own, an
 
 The accent is used sparingly: for the caret, links, ticked boxes, today in the week strip, the selected sidebar icon, and as a wash behind selected text and matches when you find in a note.
 
-The app's icon follows it too. While Russ.MD is running, the notebook in the Dock is the colour chosen here, light or dark as macOS is set, whichever theme is in use. When the app is not running, the Dock, the Finder and Launchpad show the green notebook, because macOS reads that icon from the app itself.
+The app's icon follows it too. While Russ.MD is running, the notebook in the Dock is the colour chosen here, light or dark as macOS is set, whichever theme is in use. When the app is not running, the Dock, the Finder and Launchpad show the graphite notebook, because macOS reads that icon from the app itself.
 
 ### Window
 
