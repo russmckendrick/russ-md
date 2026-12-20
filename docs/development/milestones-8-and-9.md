@@ -6,15 +6,15 @@ Written on 19 December 2026, after milestone 7 was built and checked, so that th
 
 Every milestone is built. The app opens a notes folder, edits and reads notes, keeps a daily note, captures from anywhere, searches, follows and rewrites links, takes images, exports web pages and PDFs, has tags, and gives AI assistants the folder through `russmd-mcp` within limits the user sets. `Russ.MD.app` is assembled by the scripts in `scripts/`, and a workflow on GitHub has built, signed and notarised it with the user's Developer ID. `cargo test` passes with 504 tests in `core`, 51 in the app and 59 in `crates/mcp`; clippy and the format check are clean.
 
-Milestone 8 was built in five parts, which the plan's notes on it name: 8a, the window features; 8b, the first bundle and the signed build; 8c, the settings and themes; 8d, the polish; and 8e, the release. The release, 8e, is prepared up to its tag. The version is 0.1.0, its notes are in `docs/releases/0.1.0.md`, the licence notices of every crate the app is built from go into the bundle, and the README says how to install with Homebrew. An unsigned bundle of 0.1.0 was made and checked on this Mac. Nothing has been tagged or released: the three steps that remain are the user's, below.
+Milestone 8 was built in five parts, which the plan's notes on it name: 8a, the window features; 8b, the first bundle and the signed build; 8c, the settings and themes; 8d, the polish; and 8e, the release. The release, 8e, is prepared up to its tag. The version is 0.0.1, the user's choice, its notes are in `docs/releases/0.0.1.md`, the licence notices of every crate the app is built from go into the bundle, and the README says how to install with Homebrew. An unsigned bundle of 0.0.1 was made and checked on this Mac. Nothing has been tagged or released yet; the user asked on 20 December 2026 for 0.0.1 to be released once the other sessions had reported.
 
-## Releasing 0.1.0: the user's steps
+## Releasing 0.0.1
 
-[release.md](release.md), section 8, has these in full, with what each step costs and what to do when one stops.
+[release.md](release.md), section 8, has these in full, with what each step costs and what to do when one stops. The first two are the user's alone, a secret and the repository's visibility. The tag can be pushed before either: the Release is then made, and the cask waits for both.
 
 1. **Add `HOMEBREW_TAP_TOKEN`** to this repository's secrets: a fine-grained token that can read and write the contents of `homebrew-tap` and nothing else. Without it the Release is still made and the cask is not updated.
 2. **Decide how the cask's download is reached while the repository is private.** Homebrew downloads the disk image from the GitHub Release, which nobody else can reach while the repository is private. Make the repository public before the tag, and the whole release runs through; or push the tag while it is private, and the Release is made, the cask job stops and says why, and it can be run again once the repository is public. Hosting the image somewhere public while the repository stays private is not built.
-3. **Push the tag** `v0.1.0` on the commit of `main` that has the version and the notes. That is the release: it starts the signed build on GitHub's macOS runner, publishes the Release and updates the cask.
+3. **Push the tag** `v0.0.1` on the commit of `main` that has the version and the notes. That is the release: it starts the signed build on GitHub's macOS runner, publishes the Release and updates the cask.
 
 ## Decisions that are the user's
 

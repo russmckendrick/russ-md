@@ -92,7 +92,7 @@ brew uninstall --cask russ-md
 Adding `--zap` to that also deletes the app's settings and caches from `~/Library`. Your notes folder is never touched.
 
 > [!NOTE]
-> The first release, 0.1.0, is prepared but not yet published, so the cask is not in the tap yet. Until it is, Russ.MD can be [built from source](#building-from-source).
+> The cask works once a release has been published from a public repository and added to the tap. Until then, Russ.MD can be [built from source](#building-from-source).
 
 On first launch the app asks where your notes should live. It offers the iCloud Drive, OneDrive, Dropbox, Google Drive and Documents folders it finds, or any folder you choose, and it can be changed later in Settings.
 
@@ -127,6 +127,7 @@ In the capture panel, `⌘↩` adds the text to today's note, `⌥⌘↩` saves 
 - Daily notes go in `Daily/`, captures in `Inbox/` and images in `assets/`. The daily folder's name can be changed.
 - The app writes nothing else into your notes folder: no index, no hidden files. Its own settings are in `~/Library/Application Support/Russ.MD/` and its caches in `~/Library/Caches/Russ.MD/`.
 - Every save writes a whole new file and then swaps it in, so a crash cannot leave half a note. YAML front matter is never changed, and a file's line endings are kept.
+- Tags are read from a note's text and its front matter each time the folder is read, and kept only in memory. A tag is added by typing it in the note; the front matter is never changed to add or remove one.
 - Changes made by other programs show straight away. If a note changes on disk while it has unsaved edits in the app, both versions are kept.
 - A note that iCloud Drive or another sync service has not downloaded yet is marked with a cloud and fetched when you open it.
 
@@ -202,7 +203,7 @@ A release build behaves as the installed app does, with your real settings, so r
 target/bundle/Russ.MD.app/Contents/MacOS/russmd --notes target/sample-notes --data-dir target/dev-data --clients-home target/dev-home --no-hotkeys
 ```
 
-Signed and notarised builds are made on GitHub: one workflow is started by hand, and pushing a version tag such as `v0.1.0` runs the release workflow, which publishes a GitHub Release and updates the Homebrew cask. [docs/development/release.md](docs/development/release.md) has the detail.
+Signed and notarised builds are made on GitHub: one workflow is started by hand, and pushing a version tag such as `v0.0.1` runs the release workflow, which publishes a GitHub Release and updates the Homebrew cask. [docs/development/release.md](docs/development/release.md) has the detail.
 
 ### Repository layout
 

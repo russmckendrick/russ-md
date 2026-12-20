@@ -2,11 +2,11 @@
 
 How `Russ.MD.app` is put together, checked and signed, as far as that has been built. It was written on 20 December 2026 with the first bundle, the part of milestone 8 that [`milestones-8-and-9.md`](milestones-8-and-9.md) calls 8b. [The plan](plan.md) is the authority for what the app does; this page is the working reference for the scripts in `scripts/`, the files in `packaging/` and the two workflows in `.github/workflows/`.
 
-What exists: a bundle that assembles and runs on this Mac, a workflow started by hand that hands back a signed and notarised disk image, and a release workflow that a version tag starts. The format check, clippy and the tests run on this Mac before each push, and not on GitHub: a workflow that ran them on every push was removed on 20 December 2026 at the user's word (section 4). The first release, 0.1.0, is prepared up to its tag: the version is set, its notes are written, and the bundle carries the licence notices of every crate it is built from (sections 1 and 8). What does not exist yet: an update notice. Nothing here creates a tag; pushing one is the release.
+What exists: a bundle that assembles and runs on this Mac, a workflow started by hand that hands back a signed and notarised disk image, and a release workflow that a version tag starts. The format check, clippy and the tests run on this Mac before each push, and not on GitHub: a workflow that ran them on every push was removed on 20 December 2026 at the user's word (section 4). The first release, 0.0.1, is prepared up to its tag: the version is set, its notes are written, and the bundle carries the licence notices of every crate it is built from (sections 1 and 8). What does not exist yet: an update notice. Nothing here creates a tag; pushing one is the release.
 
 **The signed build works.** The user added the six secrets on 20 December 2026, and run 50609011901 built the app, signed it with the Developer ID certificate, had Apple notarise the app and then the disk image, stapled both, and passed every check, on the runner and again on this Mac (section 10). It took three tries to get the secrets right, and the workflow now tries them in about a minute before building, so that a wrong one costs a minute and not a quarter of an hour.
 
-**The release workflow has not run.** It runs only when a version tag is pushed, and none has been. Section 8 describes it, and the three steps that are the user's before 0.1.0 is released.
+**The release workflow has not run.** It runs only when a version tag is pushed, and none has been. Section 8 describes it, and the steps before 0.0.1 is released.
 
 ## 1. The bundle
 
@@ -27,7 +27,7 @@ Russ.MD.app/
 
 - **Where the MCP server is.** `russmd-mcp` sits beside `russmd` in `Contents/MacOS`, because that is where the app looks for it: `core::clients::Server::beside` takes the folder of the running program. Connect in Settings → AI access writes that full path into a client's configuration. If the app is moved afterwards the pane says the client is set up to start another copy and offers Repair, which rewrites the path. Both were seen with a bundle moved from one folder under `target/` to another (the plan, the milestone 8b note).
 - **The bundle identifier is `md.russ.RussMD`** (decision 9). It must not change once the app is in use. macOS files what a person has granted the app under it: access to Documents, Desktop and the other protected folders, the entry in Login Items, and the app's saved state and preferences. An app that comes back under another identifier is a stranger to all of them.
-- **The version** is the workspace's, from the root `Cargo.toml`, written over `CFBundleShortVersionString` and `CFBundleVersion` as the bundle is assembled, and `russmd-mcp --version` gives the same. It is 0.1.0, the first release's, set on 20 December 2026; `packaging/Info.plist` says the same so as not to mislead. `CFBundleVersion` is the version too, with no build number of its own: Homebrew compares the cask's version, the app has no updater that would read a build number, and each release has a version of its own.
+- **The version** is the workspace's, from the root `Cargo.toml`, written over `CFBundleShortVersionString` and `CFBundleVersion` as the bundle is assembled, and `russmd-mcp --version` gives the same. It is 0.0.1, the first release's, which the user chose on 20 December 2026 ("lets roll our first 0.0.1 release"); `packaging/Info.plist` says the same so as not to mislead. `CFBundleVersion` is the version too, with no build number of its own: Homebrew compares the cask's version, the app has no updater that would read a build number, and each release has a version of its own.
 - **The licence notices.** `Contents/Resources/THIRD-PARTY-NOTICES.txt` gives, for each of the 529 crates the two programs are built from, its version, its licence, where its source is and the licence files it is published with, and names first the four crates under the Mozilla Public License 2.0 with where their source can be had, as that licence asks (decision 19 of the plan). `scripts/notices.py` writes it from the locked dependencies each time the bundle is made, so it cannot fall behind `Cargo.lock`, and stops the bundle if a crate is under a licence that is not on its list of permissive ones. A crate published without a licence file is given the standard text of the licence its manifest names: MIT, with its authors as the holders, or Apache-2.0 from `packaging/licences/`. A crate with neither a file nor one of those two stops it, for a person to look at.
 - **Apple silicon only.** Both programs are built for `arm64` and the scripts refuse anything else. A universal build is open question 2 in the plan.
 - **macOS 15 or later** (`LSMinimumSystemVersion`), which is what GPUI Kit asks for. The programs themselves are built for macOS 11 and later, Rust's default; the bundle is the stricter of the two.
@@ -57,8 +57,8 @@ An image is named as the app's only when it is signed. `scripts/dmg.sh` without 
 ```sh
 scripts/bundle.sh                    # release build, then target/bundle/Russ.MD.app, signed ad hoc
 scripts/verify.sh                    # checks it
-scripts/dmg.sh                       # target/bundle/Russ.MD-0.1.0-arm64-UNSIGNED.dmg and its checksum
-scripts/verify.sh target/bundle/Russ.MD-0.1.0-arm64-UNSIGNED.dmg
+scripts/dmg.sh                       # target/bundle/Russ.MD-0.0.1-arm64-UNSIGNED.dmg and its checksum
+scripts/verify.sh target/bundle/Russ.MD-0.0.1-arm64-UNSIGNED.dmg
 ```
 
 To run the app from the bundle without touching real notes or real client configuration, give it the same options as any development run (`AGENTS.md`). A release build behaves as the installed app does, so the options matter:
@@ -79,7 +79,7 @@ With `--notarised`, also: both are signed with a Developer ID Application certif
 
 Given a disk image it checks the image first (intact, its checksum, its signature or its UNSIGNED name, and with `--notarised` its ticket and Gatekeeper's answer), then opens it read-only without showing it in the Finder and runs all of the above on the app inside, which is the copy a person receives.
 
-On this Mac it passes the ad hoc bundle on 25 checks and the unsigned image on those and four of its own; it was 24 until the licence notices were added with 0.1.0. With `--notarised` it fails the bundle on the ten checks that should fail and the image on those and six of its own, and on no other.
+On this Mac it passes the ad hoc bundle on 25 checks and the unsigned image on those and four of its own; it was 24 until the licence notices were added with 0.0.1. With `--notarised` it fails the bundle on the ten checks that should fail and the image on those and six of its own, and on no other.
 
 ## 2. The icon
 
@@ -279,11 +279,11 @@ A run that fails after signing leaves nothing behind: the keychain and the key a
 
 ## 8. Releasing
 
-`.github/workflows/release.yml`, named "Release", runs when a tag of the form `v<version>` is pushed, as in `v0.1.0`. Pushing the tag is the release: nothing in this repository creates one, and no session should without being asked.
+`.github/workflows/release.yml`, named "Release", runs when a tag of the form `v<version>` is pushed, as in `v0.0.1`. Pushing the tag is the release: nothing in this repository creates one, and no session should without being asked.
 
 ```mermaid
 flowchart TD
-    tag["A tag v0.1.0 is pushed"] --> check["Linux: the tag is three numbers,<br/>matches Cargo.toml, is on main,<br/>and docs/releases/0.1.0.md exists"]
+    tag["A tag v0.0.1 is pushed"] --> check["Linux: the tag is three numbers,<br/>matches Cargo.toml, is on main,<br/>and docs/releases/0.0.1.md exists"]
     check -- "no" --> stop["Stops before building,<br/>saying which"]
     check -- "yes" --> signed["The signed build, as in section 5"]
     signed --> publish["Linux: the GitHub Release,<br/>with the image and its checksum"]
@@ -299,9 +299,9 @@ For any release, before its tag:
 3. On this Mac, run the format check, clippy and the tests, and `scripts/bundle.sh` and `scripts/verify.sh`, which also writes the licence notices and so finds a new dependency under a licence the app may not use. Push `main`.
 4. Tag that commit and push the tag.
 
-### Releasing 0.1.0: the user's steps
+### Releasing 0.0.1
 
-The first three steps above are done for 0.1.0: the version is set, `docs/releases/0.1.0.md` is written, the tag job's checks pass when run on this Mac, and an unsigned bundle of 0.1.0 passed `scripts/verify.sh`. What is left is the user's, and no session takes these steps unasked.
+The first three steps above are done for 0.0.1: the version is set, `docs/releases/0.0.1.md` is written, the tag job's checks pass when run on this Mac, and an unsigned bundle of 0.0.1 passed `scripts/verify.sh`. The user asked for the release on 20 December 2026: "lets roll our first 0.0.1 release". The first two steps below are the user's alone, since one is a secret and the other the repository's visibility; the tag can be pushed before either, and the Release is then made and the cask waits.
 
 1. **Add the secret `HOMEBREW_TAP_TOKEN`.** On GitHub, under Settings → Developer settings → Personal access tokens → Fine-grained tokens, make a token whose only repository is `homebrew-tap`, with read and write access to its contents and nothing else. Add it to this repository under Settings → Secrets and variables → Actions → New repository secret, named `HOMEBREW_TAP_TOKEN` (section 6). Without it the Release is still made and the cask job stops, naming the secret.
 2. **Decide how the cask's download is reached while the repository is private.** The cask tells Homebrew to download the disk image from the GitHub Release, and nobody else can download a private repository's Release files. There are two ways the workflow already handles:
@@ -312,13 +312,13 @@ The first three steps above are done for 0.1.0: the version is set, `docs/releas
 3. **Push the tag** on the commit of `main` that has the version and the notes, which is `main` as it stands now:
 
    ```sh
-   git tag v0.1.0
-   git push origin v0.1.0
+   git tag v0.0.1
+   git push origin v0.0.1
    ```
 
    That starts "Release" on GitHub. It checks the tag on Linux, then builds, signs and notarises on a macOS runner, about 14 billed macOS minutes, $0.87 while the repository is private (section 9), then publishes the Release and the cask. If the tag job stops, nothing was built and the tag can be deleted and pushed again on a corrected commit. If a later job stops, "When it stops" in section 7 applies, and the run can be started again from its page.
 
-After it has run, worth doing by hand: see the Release page has `Russ.MD-0.1.0-arm64.dmg` and its checksum and the notes; see `Casks/russ-md.rb` in the tap; and, once the repository is public, `brew install --cask russmckendrick/tap/russ-md` on a Mac and open the app. That last step installs the real app into `/Applications`, which no session does.
+After it has run, worth doing by hand: see the Release page has `Russ.MD-0.0.1-arm64.dmg` and its checksum and the notes; see `Casks/russ-md.rb` in the tap; and, once the repository is public, `brew install --cask russmckendrick/tap/russ-md` on a Mac and open the app. That last step installs the real app into `/Applications`, which no session does.
 
 What it does:
 
@@ -331,7 +331,7 @@ What it does:
 
 The release workflow uses `actions/checkout`, `actions/download-artifact` and the `gh` command that is on GitHub's Linux runners; no third-party action. Token Use's workflow uses `softprops/action-gh-release` for the Release, which is not used here.
 
-**None of this has run.** The workflow parses, each step's shell has been checked for syntax, and the cask it writes was rendered on this Mac and is valid Ruby. The tag job's shell was run on this Mac for 0.1.0, as `v0.1.0`, `v0.1` and `v0.2.0`, and passed the first and refused the other two, naming each fault. That the release workflow can call the signing workflow, that `scripts/notices.py` runs on the macOS runner, and that the Release and the cask come out right, will be seen with the first tag.
+**None of this has run.** The workflow parses, each step's shell has been checked for syntax, and the cask it writes was rendered on this Mac and is valid Ruby. The tag job's shell was run on this Mac for 0.0.1, as `v0.0.1`, `v0.1` and `v0.2.0`, and passed the first and refused the other two, naming each fault. That the release workflow can call the signing workflow, that `scripts/notices.py` runs on the macOS runner, and that the Release and the cask come out right, will be seen with the first tag.
 
 ## 9. What it costs
 
@@ -403,7 +403,7 @@ Not proven:
 
 ## 11. Left for later
 
-- The first release: `HOMEBREW_TAP_TOKEN`, the repository made public, and the tag `v0.1.0` (section 8). The version and the notes are done.
+- The first release: `HOMEBREW_TAP_TOKEN`, the repository made public, and the tag `v0.0.1` (section 8). The version and the notes are done.
 - The Icon Composer icon (section 2).
 - The programs are not stripped. `russmd` is 98 MB and `strip` takes about 15% off it; the disk image is 35 MB. Whether to strip, and whether to keep the symbols for reading a crash report, is a decision for the release.
 - `hdiutil create` prints a warning on macOS 27.3 that the way it is called is deprecated. It works there and on the runner's macOS 26; it will want looking at when the runner moves.
