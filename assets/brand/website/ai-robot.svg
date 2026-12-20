@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="1 0 99 106" fill="none" stroke="#2f5aa8" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+  <title>Ai robot</title>
+  <path d="M56 21V11M27 35q-11-2-9 10 0 7 9 6m58-17q11-2 9 10 0 7-9 6"/>
+  <circle cx="56" cy="7" r="4"/>
+  <rect x="27" y="21" width="58" height="41" rx="12"/>
+  <g stroke-width="6"><path d="M43 36v5m26-5v5"/></g>
+  <path d="M50 49q6 6 12 0M43 63q-8 15-5 27 18 4 36 0 2-14-5-27M73 71q15 2 12 15m-4 6q-3-9 7-7l3 4M47 92v9h-7m25-9v9h7"/>
+  <path d="M46 85l5-13 5 13m-8-4h6m7-9h6m-3 0v13m-3 0h6"/>
+  <g><path d="M40 73Q18 78 15 62M9 53q-4 11 7 9 7-1 5-9"/></g>
+</svg>

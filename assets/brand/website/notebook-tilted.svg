@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-95 -74 800 1060">
+  <title>Russ.MD notebook in Graphite</title>
+  <g transform="rotate(10 300 420)">
+  <defs>
+    <linearGradient id="cloth" x2="1" y2=".6">
+      <stop stop-color="#706b66"/>
+      <stop offset=".52" stop-color="#443f3a"/>
+      <stop offset="1" stop-color="#36312c"/>
+    </linearGradient>
+    <linearGradient id="spine">
+      <stop stop-color="#37322c"/>
+      <stop offset=".1" stop-color="#fff" stop-opacity=".12"/>
+      <stop offset=".68" stop-color="#fff" stop-opacity="0"/>
+      <stop offset=".8" stop-color="#211f1d" stop-opacity=".5"/>
+      <stop offset=".9" stop-color="#fff" stop-opacity=".17"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="silk" x2="0" y2="1">
+      <stop stop-color="#681907"/>
+      <stop offset=".6" stop-color="#cc4027"/>
+      <stop offset="1" stop-color="#b8301b"/>
+    </linearGradient>
+    <pattern id="linen" width="4" height="4" patternUnits="userSpaceOnUse">
+      <path d="M0 1H4M1 0V4" stroke="white" stroke-opacity=".07"/>
+      <path d="M0 3H4M3 0V4" stroke="black" stroke-opacity=".07"/>
+    </pattern>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="6" dy="11" stdDeviation="10" flood-color="#281e0e" flood-opacity=".28"/>
+    </filter>
+  </defs>
+  <path fill="url(#silk)" d="M162 800h66v138l-33-35-33 35Z"/>
+  <g filter="url(#shadow)">
+    <rect x="3" y="24" width="596" height="840" rx="48" fill="#413c37"/>
+    <rect x="8" y="23" width="583" height="836" rx="44" fill="#eee3cc" stroke="#ad9d86" stroke-width="3"/>
+    <rect x="8" y="20" width="583" height="832" rx="44" fill="#fffaf0" stroke="#d1bf9f" stroke-width="2"/>
+    <path id="cover" d="M24 0H548Q600 0 600 54V786Q600 840 548 840H24Q0 840 0 806V34Q0 0 24 0Z" fill="url(#cloth)" stroke="#332e2966" stroke-width="3"/>
+    <path d="M24 0H76V840H24Q0 840 0 806V34Q0 0 24 0Z" fill="url(#spine)"/>
+    <path d="M24 0H548Q600 0 600 54V786Q600 840 548 840H24Q0 840 0 806V34Q0 0 24 0Z" fill="url(#linen)"/>
+  </g>
+  <g fill="none" stroke="#efcf8c" stroke-width="4" transform="translate(186 362) scale(1.86)"><rect x="3" y="3" width="94" height="56" rx="6"/><path fill="#efcf8c" stroke="none" d="M17 46V16h10l10 13 10-13h10v30H47V30L37 43 27 30v16ZM72 16h10v16h8L77 47 64 32h8Z"/></g>
+  <rect x="494" y="0" width="39" height="863" rx="8" fill="#000" opacity=".25"/>
+  <rect x="491" y="-2" width="36" height="864" rx="6" fill="#231f1c"/>
+  <rect x="491" y="-2" width="36" height="864" rx="6" fill="url(#linen)"/>
+  </g>
+</svg>
