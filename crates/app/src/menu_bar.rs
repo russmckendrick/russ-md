@@ -13,8 +13,9 @@ use crate::actions::{
     AddImageFromUrl, CloseWindow, ExportHtml, ExportPdf, FindInNote, FindNext, FindPrevious,
     FollowLink, NewFolder, NewNote, NextDay, OpenPalette, OpenSettings, PreviousDay, Quit,
     SearchNotes, ShowMainWindow, ShowToday, ToggleCalendar, ToggleCapture, ToggleEditRead,
-    TrashOpenNote,
+    ToggleFocusMode, ToggleNoteList, ToggleSidebar, TrashOpenNote,
 };
+use crate::layout;
 use crate::session::Session;
 
 /// What the items that show or hide something are named for.
@@ -22,12 +23,17 @@ use crate::session::Session;
 pub struct Shown {
     /// The month calendar at the foot of the sidebar is expanded.
     pub calendar: bool,
+    pub sidebar: bool,
+    pub list: bool,
 }
 
 /// Sets the menu bar from the state of the app as it is now.
 pub fn refresh(cx: &mut App) {
+    let columns = layout::get(cx);
     let shown = Shown {
         calendar: Session::global(cx).settings.show_calendar,
+        sidebar: columns.sidebar,
+        list: columns.list,
     };
     cx.set_menus(menus(shown));
 }
@@ -95,6 +101,17 @@ fn menus(shown: Shown) -> Vec<Menu> {
             items: vec![
                 MenuItem::action("Switch Between Edit and Read", ToggleEditRead),
                 MenuItem::separator(),
+                MenuItem::action(show_or_hide(shown.sidebar, "Sidebar"), ToggleSidebar),
+                MenuItem::action(show_or_hide(shown.list, "Note List"), ToggleNoteList),
+                MenuItem::action(
+                    if shown.sidebar || shown.list {
+                        "Enter Focus Mode"
+                    } else {
+                        "Exit Focus Mode"
+                    },
+                    ToggleFocusMode,
+                ),
+                MenuItem::separator(),
                 MenuItem::action(show_or_hide(shown.calendar, "Calendar"), ToggleCalendar),
             ],
             disabled: false,
@@ -144,16 +161,46 @@ mod tests {
     }
 
     #[test]
-    fn the_view_menu_names_what_the_calendar_item_would_do() {
-        let minimised = menus(Shown::default());
+    fn the_view_menu_names_what_each_item_would_do() {
+        let all = Shown {
+            calendar: false,
+            sidebar: true,
+            list: true,
+        };
         assert_eq!(
-            names(&minimised, "View"),
-            ["Switch Between Edit and Read", "-", "Show Calendar"]
+            names(&menus(all), "View"),
+            [
+                "Switch Between Edit and Read",
+                "-",
+                "Hide Sidebar",
+                "Hide Note List",
+                "Enter Focus Mode",
+                "-",
+                "Show Calendar"
+            ]
         );
-        let expanded = menus(Shown { calendar: true });
+        let sheet_alone = Shown {
+            calendar: true,
+            sidebar: false,
+            list: false,
+        };
         assert_eq!(
-            names(&expanded, "View"),
-            ["Switch Between Edit and Read", "-", "Hide Calendar"]
+            names(&menus(sheet_alone), "View"),
+            [
+                "Switch Between Edit and Read",
+                "-",
+                "Show Sidebar",
+                "Show Note List",
+                "Exit Focus Mode",
+                "-",
+                "Hide Calendar"
+            ]
         );
+        let list_only = Shown {
+            calendar: false,
+            sidebar: false,
+            list: true,
+        };
+        assert_eq!(names(&menus(list_only), "View")[4], "Enter Focus Mode");
     }
 }

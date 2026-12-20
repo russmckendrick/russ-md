@@ -109,6 +109,8 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.put_away_palette(false, window, cx);
+        // The field and its results are in the note list.
+        self.reveal_list(window, cx);
         if let Some(search) = &self.search {
             search.input.update(cx, |input, cx| {
                 input.select_all(window, cx);

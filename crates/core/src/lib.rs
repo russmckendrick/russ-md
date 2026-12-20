@@ -41,6 +41,7 @@ pub mod fetch;
 pub mod fs;
 pub mod images;
 pub mod index;
+pub mod layout;
 pub mod library;
 pub mod links;
 pub mod locations;

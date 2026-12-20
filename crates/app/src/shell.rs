@@ -9,6 +9,7 @@ use gpui_kit::{
 };
 
 use crate::first_run::FirstRun;
+use crate::layout;
 use crate::session::Session;
 use crate::theme::{self, Palette};
 use crate::workspace::Workspace;
@@ -42,11 +43,18 @@ impl Shell {
             cx.observe_global_in::<Palette>(window, |_, window, cx| {
                 theme::tint_window(window, cx);
             }),
+            // Where the window is and how big it is are remembered (the plan, section 3.4).
+            cx.observe_window_bounds(window, |_, window, cx| {
+                layout::window_moved(window, cx);
+            }),
             // The notes folder is chosen at first run and can be changed in Settings.
             cx.observe_global_in::<Session>(window, |this, window, cx| {
                 this.follow_notes_folder(window, cx);
             }),
         ];
+        // Where the window has opened is remembered from the start, not only once it has
+        // been moved.
+        cx.defer_in(window, |_, window, cx| layout::window_moved(window, cx));
         Shell {
             screen: Self::screen_for(window, cx),
             _subscriptions: subscriptions,

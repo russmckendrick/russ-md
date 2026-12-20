@@ -14,6 +14,7 @@
 //! open note).
 
 mod calendar;
+mod columns;
 mod daily;
 mod editing;
 mod exporting;
@@ -111,8 +112,6 @@ fn folder_paths(folders: &[russmd_core::library::Folder]) -> Vec<PathBuf> {
 }
 
 /// Column widths from the design document, section 3. They become resizable later.
-const SIDEBAR_WIDTH: f32 = 198.;
-const LIST_WIDTH: f32 = 280.;
 /// The note column never grows past this, however wide the window is.
 const NOTE_MEASURE: f32 = 640.;
 /// How long the folder must be quiet before it is read again. A save is several events.
@@ -229,6 +228,8 @@ pub struct Workspace {
     week_move: Option<daily::WeekMove>,
     /// The first day of the month the sidebar calendar shows.
     month: Date,
+    /// A column that was hidden or shown and has not finished sliding.
+    slide: Option<columns::Slide>,
     /// Captures for the open note, which is still being read.
     waiting: Vec<daily::Waiting>,
     editor: Entity<EditorState>,
@@ -400,6 +401,7 @@ impl Workspace {
             week: None,
             week_move: None,
             month: dates::month_of(Session::global(cx).clock.today()),
+            slide: None,
             waiting: Vec::new(),
             editor,
             focus,
@@ -740,6 +742,7 @@ impl Workspace {
 
     fn render_sidebar(
         &self,
+        width: f32,
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
@@ -808,7 +811,7 @@ impl Workspace {
         );
 
         div()
-            .w(px(SIDEBAR_WIDTH))
+            .w(px(width))
             .flex_none()
             .h_full()
             .flex()
@@ -959,6 +962,7 @@ impl Workspace {
 
     fn render_list(
         &self,
+        frame: &columns::Frame,
         palette: &Palette,
         window: &Window,
         cx: &mut Context<Self>,
@@ -1011,15 +1015,19 @@ impl Workspace {
         };
 
         div()
-            .w(px(LIST_WIDTH))
+            .w(px(frame.list_width()))
             .flex_none()
             .h_full()
             .flex()
             .flex_col()
-            .border_l_1()
+            // The hairline is between the sidebar and the list: with no sidebar the list
+            // is at the window's edge and has none.
             .border_color(palette.hairline)
+            .border_l(px(if frame.sidebar_shown { 1. } else { 0. }))
             .px(px(8.))
             .py(px(12.))
+            // With no sidebar the traffic lights are over the list, and it starts below.
+            .child(frame.above_list())
             .child(header)
             .child(body)
     }
@@ -1120,7 +1128,11 @@ impl Workspace {
 
     // ----- Sheet -----------------------------------------------------------------------
 
-    fn render_week_strip(&self, palette: &Palette) -> impl IntoElement + use<> {
+    fn render_week_strip(
+        &self,
+        frame: &columns::Frame,
+        palette: &Palette,
+    ) -> impl IntoElement + use<> {
         let open_note = self
             .open
             .as_ref()
@@ -1136,6 +1148,8 @@ impl Workspace {
             .pr(px(16.))
             .border_b_1()
             .border_color(palette.hairline)
+            // In focus mode the traffic lights are over the strip, and it starts past them.
+            .child(frame.beside_strip())
             .child(daily::week_arrow(false, palette))
             .child(self.render_week(palette))
             .child(daily::week_arrow(true, palette))
@@ -1178,7 +1192,12 @@ impl Workspace {
         )
     }
 
-    fn render_sheet(&self, palette: &Palette, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn render_sheet(
+        &self,
+        frame: &columns::Frame,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let weak = cx.weak_entity();
         let page = match &self.sheet {
             SheetState::Note if self.read_show == reading::Show::Reader => {
@@ -1279,7 +1298,7 @@ impl Workspace {
                 this.dropped(paths, window, cx);
             }))
             .text_color(palette.fg)
-            .child(self.render_week_strip(palette))
+            .child(self.render_week_strip(frame, palette))
             .children(self.render_callouts(palette))
             .child(
                 // The find bar sits over the note, at its top right.
@@ -1299,6 +1318,7 @@ impl Workspace {
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Palette::global(cx).clone();
+        let frame = self.frame(window, cx);
         let mut context = KeyContext::default();
         context.add(KEY_CONTEXT);
         if matches!(self.sheet, SheetState::EmptyDay(_)) {
@@ -1347,6 +1367,11 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::previous_month))
             .on_action(cx.listener(Self::next_month))
             .on_action(cx.listener(Self::show_this_month))
+            .on_action(cx.listener(Self::toggle_sidebar))
+            .on_action(cx.listener(Self::toggle_note_list))
+            .on_action(cx.listener(Self::toggle_focus_mode))
+            .on_drag_move(cx.listener(Self::drag_sidebar_edge))
+            .on_drag_move(cx.listener(Self::drag_list_edge))
             .on_action(cx.listener(Self::open_palette))
             .on_action(cx.listener(Self::close_palette))
             .on_action(cx.listener(Self::search_notes))
@@ -1381,9 +1406,17 @@ impl Render for Workspace {
             // The mockup's body line height; rows and labels inherit it.
             .line_height(relative(1.4))
             .text_color(palette.fg)
-            .child(self.render_sidebar(&palette, cx))
-            .child(self.render_list(&palette, window, cx))
-            .child(self.render_sheet(&palette, cx))
+            .children(frame.draws_sidebar().then(|| {
+                let sidebar = self.render_sidebar(frame.sidebar_width(), &palette, cx);
+                frame.sidebar(sidebar.into_any_element())
+            }))
+            .children(frame.draws_list().then(|| {
+                let list = self.render_list(&frame, &palette, window, cx);
+                frame.list(list.into_any_element())
+            }))
+            .child(frame.sheet_inset())
+            .child(self.render_sheet(&frame, &palette, cx))
+            .children(self.render_dividers(&frame))
             .children(self.render_zoom(&palette, cx))
             .children(self.render_palette(&palette, cx))
     }

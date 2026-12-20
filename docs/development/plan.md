@@ -87,7 +87,8 @@ The [mockup](mockups/paper-glass.html) shows the real thing.
 - **Note list.** Notes in the selected folder and the folders inside it, newest edit first: title, a two-line snippet, a relative date. (Subfolders were added in milestone 1: a folder that holds only folders, such as `Work` in the mockup, would otherwise list nothing.) The selected note is picked out with a soft translucent tint, deliberately quieter than the sheet so that the note stays the only solid surface. A pinned group at the top was planned here; it is not built and is not in the mockup or the design document, so it is drawn first and then built, in milestone 8.
 - **Sheet.** The note sits on a solid, rounded sheet inset from the window edge, in a column with a comfortable maximum width.
 - **Week strip.** The top of the sheet shows the current week. Today is filled with the accent colour, and days that have a daily note carry a dot. Clicking a day opens that day's note; the arrows move a week at a time. The strip stays in place when a standalone note is open.
-- Sidebar and note list each collapse. With both hidden the window is just the sheet (focus mode). Not built yet; milestone 8 has it.
+- Sidebar and note list each collapse. With both hidden the window is just the sheet (focus mode). `⌘\` hides and shows the sidebar, `⌘⇧\` enters and leaves focus mode, and View has an item for each column and for focus mode. Leaving focus mode brings back the columns that were on show when it was entered. A column that something is about to be typed in comes back by itself: the note list for `⌘⇧F`, the sidebar for naming a folder.
+- The sidebar and the note list are each made wider or narrower by dragging their right-hand edge, the sidebar between 180 and 340 points and the note list between 220 and 460. A double click on an edge puts its column back to the width it started with. The sheet always keeps at least 440 points: in a narrow window the note list gives way first and then the sidebar, and the widths that were chosen come back when there is room again.
 
 ### 3.2 Daily note
 
@@ -211,7 +212,7 @@ flowchart TB
 
   On this Mac today, iCloud Drive is present and nothing is mounted under `~/Library/CloudStorage`, so the list would be iCloud Drive, On this Mac and Choose.
 - The folder can be changed later in Settings. Changing it never moves or copies notes.
-- The app's own state (the settings and the capture panel's unsent text today; the window layout from milestone 8, and a search cache if one is ever kept) lives in `~/Library/Application Support/Russ.MD/` and `~/Library/Caches/Russ.MD/`, never in the notes folder, so nothing of ours is synced or can conflict.
+- The app's own state (the settings and the capture panel's unsent text today; the window's layout, and a search cache if one is ever kept) lives in `~/Library/Application Support/Russ.MD/` and `~/Library/Caches/Russ.MD/`, never in the notes folder, so nothing of ours is synced or can conflict.
 
 Layout inside the folder:
 
@@ -323,8 +324,8 @@ As built in milestone 5:
 | `⌘L` | Toggle task on current line (milestone 8) |
 | `⌘B` / `⌘I` | Bold / italic (milestone 8) |
 | `⌘⌥←` / `⌘⌥→` | Previous / next day |
-| `⌘\` | Show or hide sidebar (milestone 8) |
-| `⌘⇧\` | Focus mode (milestone 8) |
+| `⌘\` | Show or hide sidebar |
+| `⌘⇧\` | Focus mode: the sheet alone, and back |
 | `⌘,` | Settings |
 | Global, configurable | Open capture panel |
 | Global, configurable | Bring up today's note |
@@ -534,6 +535,8 @@ Every setting that had been waiting for a pane now has one: exporting in the cur
 ```
 
 A shortcut is written as its modifiers and its key joined with `+`; an empty string means it is turned off, and one that cannot be read falls back to the default. A setting that names a theme this version does not have falls back to the first theme of the right kind and is left as it is in the file. `glass_opacity` is a whole number of percent; a value outside 50 to 100, which only a hand-edited file can hold, is treated as the nearest end of the range.
+
+**The window's layout** is kept apart from the settings, in `window.json` in the same folder: where the main window was and how big, the widths of the sidebar and the note list, which of the two are on show, and which of them leaving focus mode brings back. It is apart because it changes with every drag of a divider and the MCP server has no use for it. It is written a moment after the last change and when the app quits. The window opens where it was only if enough of that place is on a display that is there now; otherwise it opens in the middle of the screen at the reference size, as on a first launch. A file that cannot be read is reported on standard error and the defaults are used. A full-screen or zoomed window is not remembered as such: the place it would go back to is.
 
 `show_calendar` is whether the month calendar at the foot of the sidebar is expanded (section 3.2); the Calendar row and View → Show Calendar change it.
 

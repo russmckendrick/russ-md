@@ -20,6 +20,7 @@ mod document;
 mod first_run;
 mod folder_choice;
 mod hotkeys;
+mod layout;
 mod main_window;
 mod menu_bar;
 mod menus;
@@ -183,6 +184,12 @@ fn main() -> ExitCode {
         server_args.push("--notes".to_owned());
         server_args.push(notes.to_string_lossy().into_owned());
     }
+    // Where the window was and how its columns were. Nothing in it is worth stopping a
+    // launch for.
+    let window_layout = russmd_core::layout::Layout::load(&data_dir).unwrap_or_else(|error| {
+        eprintln!("russmd: {error}");
+        russmd_core::layout::Layout::default()
+    });
     let mut session = Session::new(home, data_dir, cache_dir, settings);
     session.clients = clients;
     session.server_args = server_args;
@@ -203,6 +210,7 @@ fn main() -> ExitCode {
     application.run(move |cx: &mut App| {
         gpui_kit::init(cx);
         cx.set_global(session);
+        layout::init(window_layout, cx);
         // Before any window, so that each one is drawn in the theme from its first frame.
         theme::refresh(cx);
         actions::register(cx);

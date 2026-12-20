@@ -308,6 +308,8 @@ impl Workspace {
     /// Puts a field in place of the folder's name in the sidebar. Return or leaving the
     /// field takes the new name; Escape leaves the old one.
     fn name_folder(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        // The name is typed in the sidebar.
+        self.reveal_sidebar(window, cx);
         let name = folder
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())

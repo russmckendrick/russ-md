@@ -9,6 +9,7 @@ use gpui_kit::{
     WindowBackgroundAppearance, WindowBounds, WindowOptions, point, px, size,
 };
 
+use crate::layout;
 use crate::shell::Shell;
 use crate::theme;
 use crate::workspace::{self, Workspace};
@@ -93,7 +94,12 @@ fn in_workspace(cx: &mut App, then: Then) {
 }
 
 fn open(cx: &mut App) {
-    let bounds = Bounds::centered(None, size(px(REFERENCE_WIDTH), px(REFERENCE_HEIGHT)), cx);
+    // Where it was when it was last open, if that place can still be seen (the plan,
+    // section 3.4); otherwise the middle of the screen at the reference size.
+    let bounds =
+        layout::remembered_bounds((MINIMUM_WIDTH, MINIMUM_HEIGHT), cx).unwrap_or_else(|| {
+            Bounds::centered(None, size(px(REFERENCE_WIDTH), px(REFERENCE_HEIGHT)), cx)
+        });
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: Some(TitlebarOptions {

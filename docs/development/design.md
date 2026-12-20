@@ -18,7 +18,7 @@ Russ.MD is a notebook on a pane of glass. The window itself is frosted and lets 
 
 ## 3. Window anatomy
 
-Reference size 1200 × 760 points. All three columns are to be resizable; these are the defaults. Resizing is not built yet (milestone 8 of the plan), so the sidebar and the note list are fixed at these widths.
+Reference size 1200 × 760 points. These are the defaults. The sidebar and the note list are each resized by dragging their right-hand edge, and the sheet takes what is left: the sidebar from 180 to 340 points, the note list from 220 to 460, and the sheet never less than 440. Nothing is drawn for a divider. The pointer becomes the column-resize pointer within 4 points of an edge, as in Finder and Notes, and the hairline between the sidebar and the note list is the only line there is, as before. A double click on an edge puts the column back to its default width.
 
 ```mermaid
 flowchart LR
@@ -45,7 +45,7 @@ flowchart LR
 | Note column | Maximum 640 wide, centred; padding 30 top, 48 sides, 60 bottom | The measure never grows past 640 however wide the window is. |
 | Window corner radius | 14 in the mockup | In the app, macOS sets this. |
 
-Collapsing (not built yet; milestone 8 of the plan): the sidebar and the note list each slide away. With both hidden the sheet keeps its 10-point inset on all sides, so the glass still frames it.
+Collapsing: the sidebar and the note list each slide away. With both hidden the sheet keeps its 10-point inset on all sides, so the glass still frames it. The traffic lights stay where they are, so whatever is then under them makes room: with the sidebar hidden the note list starts 28 points lower, with no hairline at its left; in focus mode the week strip starts 56 points further in.
 
 ## 4. Surfaces
 
@@ -605,7 +605,7 @@ Short and functional. Nothing moves for decoration.
 
 | Change | Motion |
 |--------|--------|
-| Sidebar or note list collapsing (not built yet; milestone 8 of the plan) | 180 ms ease-out slide; the sheet resizes with it |
+| Sidebar or note list collapsing | 180 ms ease-out slide; the sheet resizes with it. With Reduce Motion the change is immediate |
 | Capture panel appearing | 120 ms fade with a 6-point rise; disappears in 80 ms |
 | Edit/read switch | The active segment slides, 120 ms; the note cross-fades, 100 ms |
 | Week strip moving a week | 160 ms slide in the direction of travel |

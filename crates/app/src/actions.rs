@@ -42,6 +42,13 @@ actions!(
         /// Expand the month calendar at the foot of the sidebar, or minimise it: a click
         /// on the Calendar row, and View → Show Calendar.
         ToggleCalendar,
+        /// Hide the sidebar, or show it.
+        ToggleSidebar,
+        /// Hide the note list, or show it.
+        ToggleNoteList,
+        /// Hide the sidebar and the note list, leaving the sheet alone, or bring back
+        /// the ones that were on show.
+        ToggleFocusMode,
         /// Show the month before the one the sidebar calendar shows.
         PreviousMonth,
         /// Show the month after the one the sidebar calendar shows.
@@ -598,6 +605,13 @@ pub fn register(cx: &mut App) {
         // search panel; the editor is not given one, so it passes them up and the window
         // answers them the same way (see `Workspace::render`).
         KeyBinding::new("cmd-k", OpenPalette, Some(workspace::KEY_CONTEXT)),
+        // Milestone 8: the columns.
+        KeyBinding::new("cmd-\\", ToggleSidebar, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new(
+            "cmd-shift-\\",
+            ToggleFocusMode,
+            Some(workspace::KEY_CONTEXT),
+        ),
         KeyBinding::new("cmd-shift-f", SearchNotes, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-f", FindInNote, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-g", FindNext, Some(workspace::KEY_CONTEXT)),
@@ -630,6 +644,9 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Next Day", Box::new(NextDay)),
         ("Previous Week", Box::new(PreviousWeek)),
         ("Next Week", Box::new(NextWeek)),
+        ("Show or Hide Sidebar", Box::new(ToggleSidebar)),
+        ("Show or Hide Note List", Box::new(ToggleNoteList)),
+        ("Enter or Exit Focus Mode", Box::new(ToggleFocusMode)),
         ("Show or Hide Calendar", Box::new(ToggleCalendar)),
         ("Show All Notes", Box::new(ShowAllNotes)),
         ("Show Inbox", Box::new(ShowInbox)),
