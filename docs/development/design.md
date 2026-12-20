@@ -195,7 +195,7 @@ In a diagram, emphasis is a wash of the accent (section 7.7). That is the diagra
 
 The status colours of a callout (sections 5.2 and 7.11) are not the accent, in the same way as the misspelling mark: they are fixed values borrowed from the accent table, they do not follow the accent the user chose, and they appear only on a callout.
 
-The list is about the window. The app icon is outside it, and is the one place the accent is a fill (section 14.3).
+The list is about the window. The app icon is outside it: while the app runs, the notebook in the Dock is covered in the accent chosen, as cloth, which is the one place the accent is a fill (section 14.3).
 
 ### 5.6 Bundled themes
 
@@ -449,7 +449,7 @@ As built in milestone 4:
 
 **Menu bar icon and quick entry box.** Added on 19 December 2026 (the plan, decision 27). Neither is in the mockup; this is their specification.
 
-- The icon is the mark of section 14.2, the drawing in `assets/brand/mark.svg`: the outlined pane with the solid sheet on its right. It is drawn 16 points across, the mark's smallest size, centred in an 18-point square, as a template image. A template image has no colour of its own: macOS draws it in the menu bar's own text colour, light or dark, and reverses it while the icon is pressed. So the mark stays one colour, is never the accent, and is not redrawn for the menu bar.
+- The icon is the mark of section 14.2, the drawing in `assets/brand/mark.svg`: the notebook as an outline, with its band and its ribbon, drawn for this size. It is drawn in an 18-point square as a template image. Until 20 December 2026 the mark was the outlined pane with the solid sheet on its right, drawn 16 points across (section 13). A template image has no colour of its own: macOS draws it in the menu bar's own text colour, light or dark, and reverses it while the icon is pressed. So the mark stays one colour, is never the accent, and is not redrawn for the menu bar.
 - A click opens the quick entry box under the icon: its top edge 6 below the menu bar, centred on the icon, and moved left or right as far as it must be to stay 8 inside the edge of that display.
 - The box is the capture panel's surface in a smaller form: 420 wide, the capture-panel tint over blur, and the same window, so the same system corners and shadow.
 - Top to bottom: the title, a hairline, the text, a hairline, the options, a hairline, the footer.
@@ -462,7 +462,7 @@ As built in milestone 4:
 
 As built in milestone 4, the same day. Seen in Paper Light and Paper Dark; what could not be seen is in the plan's notes on milestone 4.
 
-- The icon is drawn from `assets/brand/mark.svg` itself, its 512-unit square scaled to the 18-point one. The mark has its own margin in that file, so it comes out 15.6 points across and centred, which is the 16 asked for. Its two paths are filled in a template image; the pane's inner edge cuts its outer one out.
+- The icon is drawn from `assets/brand/mark.svg` itself, its 512-unit square scaled to the 18-point one. The mark has its own margin in that file, so the notebook comes out 11 points across and 13 tall, 16.5 with the ribbon, centred across the square. Its three paths, the outline, the band and the ribbon, are filled in a template image with the even-odd rule the file gives, by which the outline's inner edge cuts its outer one out. When the mark was the pane and the sheet it came out 15.6 points across, and the pane's inner edge cut its outer one out.
 - The box opens 420 wide and 244 high: the title 54, the text 105, the options 47 and the footer 37, with their hairlines. It grows with the text to ten lines.
 - The title and the text start on the same line down the box, 20 from its edge. GPUI Kit's fields keep 10 of that themselves.
 - The checkbox is GPUI Kit's, as in section 7.5 as built: 16 square at this size, the accent fill and the border from the theme. Its label is drawn by the app, so that it can be 12-point secondary text.
@@ -785,53 +785,60 @@ As built in milestone 6:
 - Tags were added on 20 December 2026, at the user's asking (the plan, decision 31; section 7.13). They were drawn in the mockup first: a chip in each view, a Tags list under the folders, and the note list for a tag. The chip was kept to neutral colours so that the accent's list in section 5.5 did not grow.
 - Before the first release, the same day, the user asked for tags in front matter to be drawn as chips, as they had first chosen ("Fix it first"). Front matter stopped being drawn as a code block in the read view and the inline style (sections 6.2, 6.3 and 7.13); a row of its tags stands in its place. A click on a chip in the inline style, which had put the caret in it, was made to list the tag's notes as section 7.13 says.
 - The mark and the app icon were chosen on 19 December 2026 (section 14). Four directions were drawn first: Sheet, the window as a pane of glass with the sheet on it; Full stop, a serif R and the stop from the name; Today, the week strip; and Extension, `.md` on an ink blue tile. The choice was Sheet, and a second round brought two things across from Extension: its blue tile and its letters. The drafts are kept in `assets/brand/concepts/`, with their sheets in `mockups/logo-concepts.html` and `mockups/logo-concepts-round-2.html`.
+- On 20 December 2026, with 0.0.1 installed, the user saw the icon in the Dock and found that it did not work: it was too busy at small sizes, its ink blue tile disappeared into a blue desktop and Dock, and it was a picture of the window rather than an idea. They asked for a rethink rather than a revisit of the first round: its choice, in their words, had been "the best of a bad bunch". Four new directions were drawn from scratch and are kept in `mockups/icon-rethink.html`: a red pilcrow on paper, a white hash on ochre, a cloth notebook with a ribbon on paper, and a brass pen nib on black. The choice was the notebook (section 14). The user then asked for it in each of the seven accents and for the icon to follow the accent setting; the running app's Dock icon does, and the bundle's icon stays forest (section 14.3). The window, the sheet, the week strip and the `.md` letters left the mark and the icon. The mark was first the notebook solid, scaled down to the menu bar, where it was a narrow slab with a hairline for the band; seen there, the user said it needed "ALOT of work". Four versions drawn for 18 points were put to them, in `mockups/menu-bar-mark.html`, and the choice was the outline with the band and the ribbon (section 14.2).
 
 ## 14. Mark and app icon
 
-Added on 19 December 2026, after the sections above were numbered, which is why it follows the history. The finished artwork is in `assets/brand/` and is shown in [`mockups/brand.html`](mockups/brand.html).
+Added on 19 December 2026, after the sections above were numbered, which is why it follows the history. The first mark and icon, the window and its sheet on an ink blue tile, were replaced on 20 December 2026 by the notebook described here (section 13). The artwork is in `assets/brand/` and is shown in [`mockups/brand.html`](mockups/brand.html); the directions it was chosen from are in [`mockups/icon-rethink.html`](mockups/icon-rethink.html), and the menu bar versions of the mark in [`mockups/menu-bar-mark.html`](mockups/menu-bar-mark.html).
 
 ### 14.1 The idea
 
-The mark is the window reduced to two shapes: a pane of glass, drawn as an outline, and the one solid thing on it, the sheet. The icon is the same picture with more in it: rows of the sidebar on the glass, the week strip across the top of the sheet with today filled in, and `.md` on the sheet, for the files, the end of the name and the domain.
+The icon is a cloth-bound notebook, closed, with an elastic band down its fore-edge and a ribbon marking today's page, on a tile of paper. The daily note is the centre of the app, and the ribbon is the day it opens on. It is an object rather than a picture of the window. At 16 points it is still a coloured book on a light tile, and the paper tile stands out on a blue desktop and Dock, where the first icon disappeared.
+
+The mark is the same notebook as an outline, in one colour, drawn for the menu bar.
 
 ### 14.2 The mark
 
 - One colour, always `fg`: `#26221e` on a light ground and `#ebe5dd` on a dark one. It is never drawn in the accent, in a tint or with an effect.
-- The smallest size is 16 points. Keep clear space of one eighth of its width on every side.
-- The sheet stays on the right. The mark is not redrawn, stretched, rotated or mirrored.
+- The notebook is an outline with rounded corners, the band a solid line down its right side and the ribbon hanging from its foot with a notch cut in the end. It is not redrawn, stretched, rotated or mirrored.
+- It was drawn for the menu bar, at 18 points on a half-point grid, so that every edge falls on a pixel of a Retina display: the outline 1.5 points thick, the band 1.5 points wide. That is also its smallest size. Larger, it is the same drawing scaled.
+- In its file it fills the height of its square, as a menu bar icon does. Set anywhere else, keep clear space of one eighth of its height on every side.
+- The menu bar icon is the mark at 18 points, drawn by the app from `assets/brand/mark.svg` as a template image, so that macOS colours it for the menu bar.
 - There is no wordmark artwork. Where the name sits beside the mark it is set as text, "Russ.MD", in the title serif.
 
 ### 14.3 The app icon
 
 | Part | Default | Dark |
 |------|---------|------|
-| Tile | Ink blue, `#486db2` at the top to `#2f5aa8` | `#294882` at the top to `#253e6c` |
-| Sidebar rows | Light `bg` at 34%; the current row at 80% on a pill at 20% | Dark `fg` at the same strengths |
-| Sheet | Light `bg` | Dark `bg` |
-| Days in the week strip | `muted` | `muted` |
-| Today, and the stop before `md` | `accent` | `accent` |
-| Letters | `fg` | `fg` |
+| Tile | `#fdfbf6` at the top to `#ece3d3`, the light `bg` and `panel` warmed | `#262320` at the top to `#141210` |
+| Cover | The accent's light value as cloth: lighter at the top, darker at the foot | The same cloth, a shade deeper |
+| Groove by the spine, and the band | The accent, darker | The accent, darker |
+| Ribbon | Red, `#c4432e`; ochre, `#a8690f`, on the red cover | Red, `#f0705a`; ochre, `#e3b262`, on the red cover |
 
-- The tile is the accent used as a fill. This is the only place that happens; in the window the accent stays a mark (principle 2 and section 5.5).
-- The icon is always ink blue. It does not follow the accent setting.
-- Three colours on the tile are not theme tokens, and each is a mix of two that are. The top of the default tile is the light ink blue with 12% of light `bg` mixed in. The dark tile is the light ink blue mixed into dark `panel`, 75% at the top and 60% at the bottom, so the icon keeps its blue on a dark Dock.
-- The letters were drawn for the icon as plain shapes. No font was outlined.
-- macOS has four more appearances, clear and tinted, each light and dark, and makes them itself from a mono version of the icon. In the mono version the sheet is white and everything else is a tone of grey.
+- The icon has one notebook for each of the seven accents. The bundle's own icon, which Finder, Launchpad and the Dock show while the app is not running, is the forest one. While the app runs, its Dock icon is the notebook in the accent chosen in Settings, in the default or the dark appearance as macOS is set, and it changes when either does; the About panel shows the same. The user asked for this on 20 December 2026. macOS lets a running app change its own icon but not the signed bundle's, so outside the running app the notebook is forest whatever the accent. With the default accent, ink blue, the Dock shows a blue notebook while the app runs and the green one when it is closed.
+- The cover is the accent used as a fill, as cloth. This is the only place that happens; in the window the accent stays a mark (principle 2 and section 5.5).
+- The cover takes the accent's light value in both appearances, because a notebook does not change colour in the dark. Graphite is the exception: it is nearly the colour of the dark tile, so its cover is lifted there.
+- The shades of each part, and every value for every accent, are in `assets/brand/icon/README.md`.
+- Every shape was drawn for the icon as a plain path. No font was outlined.
+- macOS has four more appearances, clear and tinted, each light and dark, and makes them itself from a mono version of the icon. In the mono version the cover is white and everything else is a tone of grey.
 
 ### 14.4 Files and what is left
 
 ```
 assets/brand/
-├── mark.svg               ink, for light grounds
+├── mark.svg               ink, for light grounds; the menu bar icon is drawn from it
 ├── mark-reversed.svg      for dark grounds
 ├── icon/
-│   ├── icon-default.svg   the icon as it should look, shape cut
+│   ├── icon-default.svg   the bundle's icon, forest, shape cut
 │   ├── icon-dark.svg
+│   ├── accents/           the icon in each accent, default and dark, for the Dock
 │   ├── icon-mono.svg      the values clear and tinted are made from
 │   ├── preview-*.svg      approximations of clear and tinted
-│   ├── layers/            nine flat layers in four groups, for Icon Composer
-│   └── README.md          the colour of every layer in every appearance
-└── concepts/              the drafts the choice was made from
+│   ├── layers/            four flat layers in three groups, for Icon Composer
+│   └── README.md          the colour of every part in every appearance
+└── concepts/              the drafts of the first round, 19 December 2026
 ```
 
-The Icon Composer file is not made yet, and the clear and tinted appearances have not been seen as macOS renders them: Icon Composer is not on the Mac this was drawn on. That, and the icon for versions of macOS before 26, belong to packaging in milestone 8 of the plan. Apple does not publish the corner radius or margin of the icon shape; the shape in the files that show it was traced from the system icons on macOS 27.3, and the layers do not depend on it.
+`packaging/AppIcon.icns` is made from `icon/icon-default.svg` by `scripts/make-icon.sh`. The Dock icon of the running app is drawn by AppKit from the files in `icon/accents/` as they are (`crates/app/src/dock_icon.rs`).
+
+The Icon Composer file is not made yet, and the clear and tinted appearances have not been seen as macOS renders them: Icon Composer is not on the Mac this was drawn on. An Icon Composer icon would be the forest notebook, as the `.icns` is; the accent reaches only the running app's Dock icon. Apple does not publish the corner radius or margin of the icon shape; the shape in the files that show it was traced from the system icons on macOS 27.3, and the layers do not depend on it.

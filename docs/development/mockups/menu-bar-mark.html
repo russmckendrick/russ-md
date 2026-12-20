@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Russ.MD menu bar mark</title>
+<style>
+:root{--bg:#fcfbf8;--panel:#ece4d8;--fg:#26221e;--muted:#a0968a;--line:color-mix(in srgb,var(--fg) 10%,transparent);
+--ink2:color-mix(in srgb,var(--fg) 64%,var(--bg));--serif:ui-serif,"New York","Iowan Old Style",Georgia,serif}
+*{box-sizing:border-box;margin:0}
+body{font:13px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;background:var(--panel);color:var(--fg);padding:32px 28px 64px;-webkit-font-smoothing:antialiased}
+main{max-width:1200px;margin:0 auto}
+h1{font:700 30px/1.2 var(--serif);letter-spacing:-.012em}
+.lede{max-width:780px;color:var(--ink2);margin:6px 0 4px;font-size:14px}
+a{color:#2f5aa8}
+section{margin-top:30px}
+h2{font:600 19px/1.3 var(--serif);display:flex;align-items:baseline;gap:10px;margin-bottom:4px}
+h2 b{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--fg);color:var(--bg);font:600 12px/1 -apple-system,sans-serif;transform:translateY(-2px)}
+h2::after{content:"";flex:1;height:1px;background:var(--line);align-self:center}
+.idea{max-width:760px;color:var(--ink2);font-size:13.5px;margin-bottom:10px}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) 180px 180px;gap:14px}
+figure{border-radius:12px;display:grid;place-items:center;padding:30px 14px 16px;position:relative;min-height:96px}
+figcaption{position:absolute;left:12px;top:8px;font-size:10.5px}
+.blue{background:radial-gradient(120% 90% at 30% 10%,#5b86cf,#2c5598 55%,#1f3f78)} .blue figcaption{color:rgba(255,255,255,.7)}
+.white{background:linear-gradient(135deg,#f3efe9,#dcd7e8)} .white figcaption{color:var(--muted)}
+.dusk{background:radial-gradient(120% 90% at 30% 10%,#3a3f4c,#1d2029 60%,#121419)} .dusk figcaption{color:rgba(255,255,255,.5)}
+.menubar{display:flex;align-items:center;justify-content:flex-end;gap:16px;height:24px;padding:0 12px;border-radius:6px;width:100%;
+  font:500 13px/1 -apple-system,sans-serif;white-space:nowrap}
+.blue .menubar{background:rgba(70,110,170,.55);color:#fff}
+.white .menubar{background:rgba(255,255,255,.6);color:#111}
+.dusk .menubar{background:rgba(25,25,28,.6);color:#f2f2f2}
+svg{display:block}
+.zoom{display:flex;gap:16px;align-items:flex-end}
+.zoom span{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:10.5px}
+.white .zoom span{color:var(--muted)} .dusk .zoom span{color:rgba(255,255,255,.5)}
+canvas{image-rendering:pixelated;width:108px;height:108px}
+.white canvas{color:#111} .dusk canvas{color:#f2f2f2}
+.notes{max-width:820px} .notes h2::after{display:none}
+.notes ul{padding-left:18px;color:var(--ink2);font-size:13.5px;line-height:1.6}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="m-now" viewBox="0 0 512 512"><g fill="currentColor"><path fill-rule="evenodd" d="M148.4 64L320.5 64L320.5 395.3L148.4 395.3C141.9 395.3 136.6 390 136.6 383.5L136.6 75.8C136.6 69.3 141.9 64 148.4 64Z"/><path fill-rule="evenodd" d="M345.3 64L350.7 64C364.3 64 375.4 75.1 375.4 88.7L375.4 370.6C375.4 384.2 364.3 395.3 350.7 395.3L345.3 395.3L345.3 64Z"/><path fill-rule="evenodd" d="M213 345.8L242 345.8L242 448L227.5 430.8L213 448Z"/></g></symbol><symbol id="m-a" viewBox="0 0 512 512"><g fill="currentColor"><path fill-rule="evenodd" d="M170.7 28.4L341.3 28.4C380.6 28.4 412.4 60.3 412.4 99.6L412.4 327.1C412.4 366.4 380.6 398.2 341.3 398.2L170.7 398.2C131.4 398.2 99.6 366.4 99.6 327.1L99.6 99.6C99.6 60.3 131.4 28.4 170.7 28.4ZM170.7 71.1L341.3 71.1C357 71.1 369.8 83.8 369.8 99.6L369.8 327.1C369.8 342.8 357 355.6 341.3 355.6L170.7 355.6C155 355.6 142.2 342.8 142.2 327.1L142.2 99.6C142.2 83.8 155 71.1 170.7 71.1Z"/><path fill-rule="evenodd" d="M284.4 28.4L327.1 28.4L327.1 398.2L284.4 398.2Z"/><path fill-rule="evenodd" d="M170.7 369.8L241.8 369.8L241.8 497.8L206.2 462.2L170.7 497.8Z"/></g></symbol><symbol id="m-b" viewBox="0 0 512 512"><g fill="currentColor"><path fill-rule="evenodd" d="M170.7 28.4L341.3 28.4C380.6 28.4 412.4 60.3 412.4 99.6L412.4 327.1C412.4 366.4 380.6 398.2 341.3 398.2L170.7 398.2C131.4 398.2 99.6 366.4 99.6 327.1L99.6 99.6C99.6 60.3 131.4 28.4 170.7 28.4ZM170.7 71.1L341.3 71.1C357 71.1 369.8 83.8 369.8 99.6L369.8 327.1C369.8 342.8 357 355.6 341.3 355.6L170.7 355.6C155 355.6 142.2 342.8 142.2 327.1L142.2 99.6C142.2 83.8 155 71.1 170.7 71.1Z"/><path fill-rule="evenodd" d="M170.7 28.4L199.1 28.4L199.1 398.2L170.7 398.2Z"/><path fill-rule="evenodd" d="M270.2 28.4L334.2 28.4L334.2 497.8L302.2 466.5L270.2 497.8Z"/></g></symbol><symbol id="m-c" viewBox="0 0 512 512"><g fill="currentColor"><path fill-rule="evenodd" d="M170.7 28.4L270.2 28.4L270.2 398.2L170.7 398.2C131.4 398.2 99.6 366.4 99.6 327.1L99.6 99.6C99.6 60.3 131.4 28.4 170.7 28.4Z"/><path fill-rule="evenodd" d="M298.7 28.4L341.3 28.4L341.3 398.2L298.7 398.2Z"/><path fill-rule="evenodd" d="M369.8 28.4L369.8 28.4C393.3 28.4 412.4 47.5 412.4 71.1L412.4 355.6C412.4 379.1 393.3 398.2 369.8 398.2L369.8 398.2L369.8 28.4Z"/><path fill-rule="evenodd" d="M156.4 369.8L227.6 369.8L227.6 497.8L192 462.2L156.4 497.8Z"/></g></symbol><symbol id="m-d" viewBox="0 0 512 512"><g fill="currentColor"><path fill-rule="evenodd" d="M170.7 28.4L341.3 28.4C380.6 28.4 412.4 60.3 412.4 99.6L412.4 327.1C412.4 366.4 380.6 398.2 341.3 398.2L170.7 398.2C131.4 398.2 99.6 366.4 99.6 327.1L99.6 99.6C99.6 60.3 131.4 28.4 170.7 28.4ZM170.7 71.1L341.3 71.1C357 71.1 369.8 83.8 369.8 99.6L369.8 327.1C369.8 342.8 357 355.6 341.3 355.6L170.7 355.6C155 355.6 142.2 342.8 142.2 327.1L142.2 99.6C142.2 83.8 155 71.1 170.7 71.1Z"/><path fill-rule="evenodd" d="M188.4 128L309.3 128C319.2 128 327.1 136 327.1 145.8L327.1 145.8C327.1 155.6 319.2 163.6 309.3 163.6L188.4 163.6C178.6 163.6 170.7 155.6 170.7 145.8L170.7 145.8C170.7 136 178.6 128 188.4 128Z"/><path fill-rule="evenodd" d="M188.4 206.2L266.7 206.2C276.5 206.2 284.4 214.2 284.4 224L284.4 224C284.4 233.8 276.5 241.8 266.7 241.8L188.4 241.8C178.6 241.8 170.7 233.8 170.7 224L170.7 224C170.7 214.2 178.6 206.2 188.4 206.2Z"/><path fill-rule="evenodd" d="M170.7 369.8L241.8 369.8L241.8 497.8L206.2 462.2L170.7 497.8Z"/></g></symbol></defs></svg>
+<main>
+<h1>Russ.MD menu bar mark</h1>
+<p class="lede">Four versions of the notebook drawn for the menu bar at 18 points, on a half-point grid, rather than scaled down from the large mark. Each is shown as macOS draws a template image: one colour, the menu bar's own. The other glyphs are placeholders of the usual weight. The choice, the same day, was A, which is now the mark in <a href="brand.html">brand.html</a>.</p>
+
+<section>
+  <h2><b>–</b>As first drawn</h2>
+  <p class="idea">The mark as it was first drawn for the icon, scaled down: a narrow slab, a hairline for the band and a stub of ribbon.</p>
+  <div class="row">
+    <figure class="blue"><figcaption>On a blue desktop</figcaption><div class="menubar"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8.5" cy="8" r="5.8"/><path d="M8.5 4.8V8l2.2 1.6"/></svg><svg class="g" width="18" height="18" viewBox="0 0 512 512" role="img" aria-label="As first drawn in the menu bar"><use href="#m-now"/></svg><svg width="17" height="16" viewBox="0 0 17 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 6.2a9.2 9.2 0 0 1 13 0M4.6 9a5.4 5.4 0 0 1 7.8 0"/><circle cx="8.5" cy="12.2" r="1.1" fill="currentColor" stroke="none"/></svg><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="9" width="2" height="5" rx="1"/><rect x="5.5" y="6" width="2" height="8" rx="1"/><rect x="9.5" y="3" width="2" height="11" rx="1"/></svg><svg width="25" height="13" viewBox="0 0 25 13"><rect x=".75" y=".75" width="20.5" height="11.5" rx="3.2" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.3"/><rect x="2.6" y="2.6" width="13" height="7.8" rx="1.7" fill="currentColor"/><rect x="22.3" y="4.4" width="1.6" height="4.2" rx=".8" fill="currentColor" fill-opacity=".45"/></svg><span>15:20</span></div></figure>
+    <figure class="white"><figcaption>Light</figcaption><div class="menubar"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8.5" cy="8" r="5.8"/><path d="M8.5 4.8V8l2.2 1.6"/></svg><svg class="g" width="18" height="18" viewBox="0 0 512 512" role="img" aria-label="As first drawn in the menu bar"><use href="#m-now"/></svg><svg width="17" height="16" viewBox="0 0 17 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 6.2a9.2 9.2 0 0 1 13 0M4.6 9a5.4 5.4 0 0 1 7.8 0"/><circle cx="8.5" cy="12.2" r="1.1" fill="currentColor" stroke="none"/></svg><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="9" width="2" height="5" rx="1"/><rect x="5.5" y="6" width="2" height="8" rx="1"/><rect x="9.5" y="3" width="2" height="11" rx="1"/></svg><svg width="25" height="13" viewBox="0 0 25 13"><rect x=".75" y=".75" width="20.5" height="11.5" rx="3.2" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.3"/><rect x="2.6" y="2.6" width="13" height="7.8" rx="1.7" fill="currentColor"/><rect x="22.3" y="4.4" width="1.6" height="4.2" rx=".8" fill="currentColor" fill-opacity=".45"/></svg><span>15:20</span></div></figure>
+    <figure class="white"><figcaption>Two pixels a point, enlarged</figcaption><div class="zoom"><span><canvas width="36" height="36" data-sym="m-now"></canvas></span></div></figure>
+    <figure class="dusk"><figcaption>Dark</figcaption><div class="zoom"><span><canvas width="36" height="36" data-sym="m-now"></canvas></span></div></figure>
+  </div>
+</section>
+<section>
+  <h2><b>A</b>Outline, band and ribbon</h2>
+  <p class="idea">The notebook as an outline, the weight of the glyphs beside it, with the band down the right and the ribbon below.</p>
+  <div class="row">
+    <figure class="blue"><figcaption>On a blue desktop</figcaption><div class="menubar"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8.5" cy="8" r="5.8"/><path d="M8.5 4.8V8l2.2 1.6"/></svg><svg class="g" width="18" height="18" viewBox="0 0 512 512" role="img" aria-label="Outline, band and ribbon in the menu bar"><use href="#m-a"/></svg><svg width="17" height="16" viewBox="0 0 17 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 6.2a9.2 9.2 0 0 1 13 0M4.6 9a5.4 5.4 0 0 1 7.8 0"/><circle cx="8.5" cy="12.2" r="1.1" fill="currentColor" stroke="none"/></svg><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="9" width="2" height="5" rx="1"/><rect x="5.5" y="6" width="2" height="8" rx="1"/><rect x="9.5" y="3" width="2" height="11" rx="1"/></svg><svg width="25" height="13" viewBox="0 0 25 13"><rect x=".75" y=".75" width="20.5" height="11.5" rx="3.2" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.3"/><rect x="2.6" y="2.6" width="13" height="7.8" rx="1.7" fill="currentColor"/><rect x="22.3" y="4.4" width="1.6" height="4.2" rx=".8" fill="currentColor" fill-opacity=".45"/></svg><span>15:20</span></div></figure>
+    <figure class="white"><figcaption>Light</figcaption><div class="menubar"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8.5" cy="8" r="5.8"/><path d="M8.5 4.8V8l2.2 1.6"/></svg><svg class="g" width="18" height="18" viewBox="0 0 512 512" role="img" aria-label="Outline, band and ribbon in the menu bar"><use href="#m-a"/></svg><svg width="17" height="16" viewBox="0 0 17 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 6.2a9.2 9.2 0 0 1 13 0M4.6 9a5.4 5.4 0 0 1 7.8 0"/><circle cx="8.5" cy="12.2" r="1.1" fill="currentColor" stroke="none"/></svg><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="9" width="2" height="5" rx="1"/><rect x="5.5" y="6" width="2" height="8" rx="1"/><rect x="9.5" y="3" width="2" height="11" rx="1"/></svg><svg width="25" height="13" viewBox="0 0 25 13"><rect x=".75" y=".75" width="20.5" height="11.5" rx="3.2" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.3"/><rect x="2.6" y="2.6" width="13" height="7.8" rx="1.7" fill="currentColor"/><rect x="22.3" y="4.4" width="1.6" height="4.2" rx=".8" fill="currentColor" fill-opacity=".45"/></svg><span>15:20</span></div></figure>
+    <figure class="white"><figcaption>Two pixels a point, enlarged</figcaption><div class="zoom"><span><canvas width="36" height="36" data-sym="m-a"></canvas></span></div></figure>
+    <figure class="dusk"><figcaption>Dark</figcaption><div class="zoom"><span><canvas width="36" height="36" data-sym="m-a"></canvas></span></div></figure>
+  </div>
+</section>
+<section>
+  <h2><b>B</b>Outline, spine and ribbon through</h2>
+  <p class="idea">An outline with a line for the spine, and the ribbon running down the cover and out of the foot, as a bookmark does.</p>
+  <div class="row">
+    <figure class="blue"><figcaption>On a blue desktop</figcaption><div class="menubar"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8.5" cy="8" r="5.8"/><path d="M8.5 4.8V8l2.2 1.6"/></svg><svg class="g" width="18" height="18" viewBox="0 0 512 512" role="img" aria-label="Outline, spine and ribbon through in the menu bar"><use href="#m-b"/></svg><svg width="17" height="16" viewBox="0 0 17 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 6.2a9.2 9.2 0 0 1 13 0M4.6 9a5.4 5.4 0 0 1 7.8 0"/><circle cx="8.5" cy="12.2" r="1.1" fill="currentColor" stroke="none"/></svg><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="9" width="2" height="5" rx="1"/><rect x="5.5" y="6" width="2" height="8" rx="1"/><rect x="9.5" y="3" width="2" height="11" rx="1"/></svg><svg width="25" height="13" viewBox="0 0 25 13"><rect x=".75" y=".75" width="20.5" height="11.5" rx="3.2" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.3"/><rect x="2.6" y="2.6" width="13" height="7.8" rx="1.7" fill="currentColor"/><rect x="22.3" y="4.4" width="1.6" height="4.2" rx=".8" fill="currentColor" fill-opacity=".45"/></svg><span>15:20</span></div></figure>
+    <figure class="white"><figcaption>Light</figcaption><div class="menubar"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8.5" cy="8" r="5.8"/><path d="M8.5 4.8V8l2.2 1.6"/></svg><svg class="g" width="18" height="18" viewBox="0 0 512 512" role="img" aria-label="Outline, spine and ribbon through in the menu bar"><use href="#m-b"/></svg><svg width="17" height="16" viewBox="0 0 17 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 6.2a9.2 9.2 0 0 1 13 0M4.6 9a5.4 5.4 0 0 1 7.8 0"/><circle cx="8.5" cy="12.2" r="1.1" fill="currentColor" stroke="none"/></svg><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="9" width="2" height="5" rx="1"/><rect x="5.5" y="6" width="2" height="8" rx="1"/><rect x="9.5" y="3" width="2" height="11" rx="1"/></svg><svg width="25" height="13" viewBox="0 0 25 13"><rect x=".75" y=".75" width="20.5" height="11.5" rx="3.2" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.3"/><rect x="2.6" y="2.6" width="13" height="7.8" rx="1.7" fill="currentColor"/><rect x="22.3" y="4.4" width="1.6" height="4.2" rx=".8" fill="currentColor" fill-opacity=".45"/></svg><span>15:20</span></div></figure>
+    <figure class="white"><figcaption>Two pixels a point, enlarged</figcaption><div class="zoom"><span><canvas width="36" height="36" data-sym="m-b"></canvas></span></div></figure>
+    <figure class="dusk"><figcaption>Dark</figcaption><div class="zoom"><span><canvas width="36" height="36" data-sym="m-b"></canvas></span></div></figure>
+  </div>
+</section>
+<section>
+  <h2><b>C</b>Solid, recut</h2>
+  <p class="idea">The solid notebook redrawn for the size: wider, the band a solid strip with a clear gap either side, and a longer ribbon.</p>
+  <div class="row">
+    <figure class="blue"><figcaption>On a blue desktop</figcaption><div class="menubar"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8.5" cy="8" r="5.8"/><path d="M8.5 4.8V8l2.2 1.6"/></svg><svg class="g" width="18" height="18" viewBox="0 0 512 512" role="img" aria-label="Solid, recut in the menu bar"><use href="#m-c"/></svg><svg width="17" height="16" viewBox="0 0 17 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 6.2a9.2 9.2 0 0 1 13 0M4.6 9a5.4 5.4 0 0 1 7.8 0"/><circle cx="8.5" cy="12.2" r="1.1" fill="currentColor" stroke="none"/></svg><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="9" width="2" height="5" rx="1"/><rect x="5.5" y="6" width="2" height="8" rx="1"/><rect x="9.5" y="3" width="2" height="11" rx="1"/></svg><svg width="25" height="13" viewBox="0 0 25 13"><rect x=".75" y=".75" width="20.5" height="11.5" rx="3.2" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.3"/><rect x="2.6" y="2.6" width="13" height="7.8" rx="1.7" fill="currentColor"/><rect x="22.3" y="4.4" width="1.6" height="4.2" rx=".8" fill="currentColor" fill-opacity=".45"/></svg><span>15:20</span></div></figure>
+    <figure class="white"><figcaption>Light</figcaption><div class="menubar"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8.5" cy="8" r="5.8"/><path d="M8.5 4.8V8l2.2 1.6"/></svg><svg class="g" width="18" height="18" viewBox="0 0 512 512" role="img" aria-label="Solid, recut in the menu bar"><use href="#m-c"/></svg><svg width="17" height="16" viewBox="0 0 17 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 6.2a9.2 9.2 0 0 1 13 0M4.6 9a5.4 5.4 0 0 1 7.8 0"/><circle cx="8.5" cy="12.2" r="1.1" fill="currentColor" stroke="none"/></svg><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="9" width="2" height="5" rx="1"/><rect x="5.5" y="6" width="2" height="8" rx="1"/><rect x="9.5" y="3" width="2" height="11" rx="1"/></svg><svg width="25" height="13" viewBox="0 0 25 13"><rect x=".75" y=".75" width="20.5" height="11.5" rx="3.2" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.3"/><rect x="2.6" y="2.6" width="13" height="7.8" rx="1.7" fill="currentColor"/><rect x="22.3" y="4.4" width="1.6" height="4.2" rx=".8" fill="currentColor" fill-opacity=".45"/></svg><span>15:20</span></div></figure>
+    <figure class="white"><figcaption>Two pixels a point, enlarged</figcaption><div class="zoom"><span><canvas width="36" height="36" data-sym="m-c"></canvas></span></div></figure>
+    <figure class="dusk"><figcaption>Dark</figcaption><div class="zoom"><span><canvas width="36" height="36" data-sym="m-c"></canvas></span></div></figure>
+  </div>
+</section>
+<section>
+  <h2><b>D</b>Outline, label and ribbon</h2>
+  <p class="idea">An outline with two lines of a label on the cover, which says notes more than the band does, and the ribbon below.</p>
+  <div class="row">
+    <figure class="blue"><figcaption>On a blue desktop</figcaption><div class="menubar"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8.5" cy="8" r="5.8"/><path d="M8.5 4.8V8l2.2 1.6"/></svg><svg class="g" width="18" height="18" viewBox="0 0 512 512" role="img" aria-label="Outline, label and ribbon in the menu bar"><use href="#m-d"/></svg><svg width="17" height="16" viewBox="0 0 17 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 6.2a9.2 9.2 0 0 1 13 0M4.6 9a5.4 5.4 0 0 1 7.8 0"/><circle cx="8.5" cy="12.2" r="1.1" fill="currentColor" stroke="none"/></svg><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="9" width="2" height="5" rx="1"/><rect x="5.5" y="6" width="2" height="8" rx="1"/><rect x="9.5" y="3" width="2" height="11" rx="1"/></svg><svg width="25" height="13" viewBox="0 0 25 13"><rect x=".75" y=".75" width="20.5" height="11.5" rx="3.2" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.3"/><rect x="2.6" y="2.6" width="13" height="7.8" rx="1.7" fill="currentColor"/><rect x="22.3" y="4.4" width="1.6" height="4.2" rx=".8" fill="currentColor" fill-opacity=".45"/></svg><span>15:20</span></div></figure>
+    <figure class="white"><figcaption>Light</figcaption><div class="menubar"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8.5" cy="8" r="5.8"/><path d="M8.5 4.8V8l2.2 1.6"/></svg><svg class="g" width="18" height="18" viewBox="0 0 512 512" role="img" aria-label="Outline, label and ribbon in the menu bar"><use href="#m-d"/></svg><svg width="17" height="16" viewBox="0 0 17 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 6.2a9.2 9.2 0 0 1 13 0M4.6 9a5.4 5.4 0 0 1 7.8 0"/><circle cx="8.5" cy="12.2" r="1.1" fill="currentColor" stroke="none"/></svg><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="9" width="2" height="5" rx="1"/><rect x="5.5" y="6" width="2" height="8" rx="1"/><rect x="9.5" y="3" width="2" height="11" rx="1"/></svg><svg width="25" height="13" viewBox="0 0 25 13"><rect x=".75" y=".75" width="20.5" height="11.5" rx="3.2" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.3"/><rect x="2.6" y="2.6" width="13" height="7.8" rx="1.7" fill="currentColor"/><rect x="22.3" y="4.4" width="1.6" height="4.2" rx=".8" fill="currentColor" fill-opacity=".45"/></svg><span>15:20</span></div></figure>
+    <figure class="white"><figcaption>Two pixels a point, enlarged</figcaption><div class="zoom"><span><canvas width="36" height="36" data-sym="m-d"></canvas></span></div></figure>
+    <figure class="dusk"><figcaption>Dark</figcaption><div class="zoom"><span><canvas width="36" height="36" data-sym="m-d"></canvas></span></div></figure>
+  </div>
+</section>
+<section class="notes">
+  <h2>Notes</h2>
+  <ul>
+    <li>Whichever is chosen becomes the mark, <code>assets/brand/mark.svg</code>, which the app draws the menu bar icon from.</li>
+    <li>The enlarged pictures are drawn at 36 pixels, as on a Retina display, and enlarged three times without smoothing.</li>
+  </ul>
+</section>
+</main>
+<script>
+// Draws each glyph as macOS would at two pixels a point, 36 pixels square, so that the
+// enlarged picture shows the real pixels.
+for (const c of document.querySelectorAll('canvas[data-sym]')) {
+  const sym = document.getElementById(c.dataset.sym);
+  const colour = getComputedStyle(c).color;
+  const paths = [...sym.querySelectorAll('path')].map(p => p.getAttribute('d'));
+  const ctx = c.getContext('2d');
+  ctx.scale(36 / 512, 36 / 512);
+  ctx.fillStyle = colour;
+  for (const d of paths) ctx.fill(new Path2D(d), 'evenodd');
+}
+</script>
+</body>
+</html>

@@ -76,7 +76,7 @@ You can open the same panel from **File → Quick Capture**, from the command pa
 
 ## The menu bar icon
 
-While the app is running, its mark is in the menu bar, unless you have turned the icon off. It is also the sign that the app is still running after you have closed its window.
+While the app is running, its mark, the outline of a notebook, is in the menu bar, unless you have turned the icon off. It is also the sign that the app is still running after you have closed its window.
 
 Click it to open a quick entry box under the icon. It has:
 

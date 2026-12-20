@@ -6,117 +6,134 @@
 <title>Russ.MD mark and app icon</title>
 <style>
 /* Paper Light and Paper Dark tokens, from design.md sections 5.3 and 5.4. */
-:root{
-  --bg:#fcfbf8; --panel:#ece4d8; --fg:#26221e; --muted:#a0968a; --accent:#2f5aa8;
-  --d-bg:#211f1d; --d-muted:#7a7168;
-  --ink2:color-mix(in srgb,var(--fg) 64%,var(--bg));
-  --line:color-mix(in srgb,var(--fg) 10%,transparent);
-  --serif:ui-serif,"New York","Iowan Old Style",Georgia,serif;
-}
+:root{--bg:#fcfbf8;--panel:#ece4d8;--fg:#26221e;--muted:#a0968a;--accent:#2f5aa8;--d-bg:#211f1d;--d-muted:#7a7168;
+--ink2:color-mix(in srgb,var(--fg) 64%,var(--bg));--line:color-mix(in srgb,var(--fg) 10%,transparent);
+--serif:ui-serif,"New York","Iowan Old Style",Georgia,serif}
 *{box-sizing:border-box;margin:0}
 body{font:13px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;background:var(--panel);color:var(--fg);padding:32px 28px 64px;-webkit-font-smoothing:antialiased}
-main{min-width:1100px;max-width:1320px;margin:0 auto}
+main{max-width:1320px;margin:0 auto}
 h1{font:700 30px/1.2 var(--serif);letter-spacing:-.012em}
-.lede{max-width:760px;color:var(--ink2);margin:6px 0 4px;font-size:14px}
+.lede{max-width:800px;color:var(--ink2);margin:6px 0 4px;font-size:14px}
 a{color:var(--accent);text-decoration-color:color-mix(in srgb,var(--accent) 35%,transparent);text-underline-offset:3px}
 section{margin-top:32px}
 h2{font:600 17px/1.3 var(--serif);display:flex;align-items:baseline;gap:12px;margin-bottom:10px}
 h2 span{font:400 12px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;color:var(--muted)}
 h2::after{content:"";flex:1;height:1px;background:var(--line);align-self:center}
 .row{display:grid;gap:14px}
-.c2{grid-template-columns:1fr 1fr} .c4{grid-template-columns:repeat(4,1fr)} .c5{grid-template-columns:repeat(5,1fr)} .c9{grid-template-columns:repeat(9,1fr);gap:10px}
+.c2{grid-template-columns:repeat(2,minmax(0,1fr))} .c4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.c5{grid-template-columns:repeat(5,minmax(0,1fr))} .c7{grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
 .cell{display:flex;flex-direction:column;gap:8px;min-width:0}
-figure{border-radius:12px;display:grid;place-items:center;padding:22px 12px}
-.paper{background:var(--bg);box-shadow:0 0 0 .5px var(--line)}
-.night{background:var(--d-bg)}
+figure{border-radius:12px;display:grid;place-items:center;padding:22px 12px;position:relative}
+figcaption{position:absolute;left:12px;top:8px;font-size:10.5px}
+.paper{background:var(--bg);box-shadow:0 0 0 .5px var(--line)} .paper figcaption{color:var(--muted)}
+.night{background:var(--d-bg)} .night figcaption{color:var(--d-muted)}
+.blue{background:radial-gradient(120% 90% at 30% 10%,#5b86cf,#2c5598 55%,#1f3f78)} .blue figcaption{color:rgba(255,255,255,.7)}
+.dusk{background:radial-gradient(120% 90% at 30% 10%,#3a3f4c,#1d2029 60%,#121419)} .dusk figcaption{color:rgba(255,255,255,.5)}
 .desk.light{background:linear-gradient(135deg,color-mix(in srgb,#9a5f14 40%,#fff),color-mix(in srgb,#8f3f8c 28%,#fff) 48%,color-mix(in srgb,#2f5aa8 40%,#fff))}
-.desk.dark{background:linear-gradient(135deg,color-mix(in srgb,#dfb074 26%,#000),color-mix(in srgb,#dd98d4 24%,#000) 48%,color-mix(in srgb,#8fb4ee 32%,#000))}
-.layer{background:#5f7fbd;padding:0;overflow:hidden}
+.layer{background:#d9cfc0;padding:0;overflow:hidden}
 .layer img{width:100%;height:auto}
-.c4 .cell>figure:only-child{flex:1}
-.sizes{display:flex;align-items:flex-end;justify-content:center;gap:24px;padding:16px 12px 10px}
+.sizes{display:flex;align-items:flex-end;justify-content:center;gap:22px;padding:30px 12px 12px}
 .sizes span{display:flex;flex-direction:column;align-items:center;gap:6px}
 .sizes i{font-style:normal;font-size:10.5px;color:var(--muted)}
-.night i,.desk.dark i{color:var(--d-muted)}
-.desk.light i{color:var(--ink2)}
+.night i,.dusk i{color:var(--d-muted)} .blue i{color:rgba(255,255,255,.7)}
 img,svg{display:block}
 /* Stands in for the shadow macOS draws under an icon. It is not in the files. */
 .icon{filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.28))}
-.icon[width="200"],.icon[width="256"]{filter:drop-shadow(0 5px 8px rgba(0,0,0,.26))}
+.icon[width="200"],.icon[width="128"]{filter:drop-shadow(0 4px 8px rgba(0,0,0,.26))}
 .scroll .icon{filter:drop-shadow(0 14px 22px rgba(0,0,0,.3))}
-.dockwrap{padding:26px 10px 14px}
-.dock{display:flex;gap:2px;padding:5px 7px;border-radius:22px;background:rgba(255,255,255,.34);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.5),0 0 0 .5px rgba(0,0,0,.14),0 8px 24px rgba(0,0,0,.16)}
-.desk.dark .dock{background:rgba(40,36,34,.5);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.16),0 0 0 .5px rgba(0,0,0,.5),0 8px 24px rgba(0,0,0,.4)}
-.desk.dark .dock svg{filter:brightness(.5) drop-shadow(0 1px 1.5px rgba(0,0,0,.4))}
+.pair{display:flex;justify-content:center;align-items:center;gap:28px;padding-top:34px}
+.pair .sizes{padding:0}
+.dock{display:flex;gap:4px;align-items:flex-end;padding:6px 8px;border-radius:24px;margin-top:14px;
+  background:rgba(150,185,235,.28);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.45),0 8px 24px rgba(0,0,0,.18)}
+.dusk .dock{background:rgba(60,60,66,.45);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.18),0 8px 24px rgba(0,0,0,.4)}
+.menubar{display:flex;align-items:center;justify-content:flex-end;gap:16px;height:24px;padding:0 12px;border-radius:6px;width:100%;margin-top:14px;
+  font:500 13px/1 -apple-system,sans-serif;white-space:nowrap}
+.blue .menubar{background:rgba(70,110,170,.55);color:#fff}
+.paper .menubar{background:rgba(255,255,255,.7);color:#111;box-shadow:0 0 0 .5px var(--line)}
+.dusk .menubar{background:rgba(25,25,28,.6);color:#f2f2f2}
 .cap{font-size:12.5px;line-height:1.5;color:var(--ink2)}
 .cap b{color:var(--fg);font-weight:600}
 .scroll{display:flex;gap:16px;overflow-x:auto;padding-bottom:10px}
 .scroll figure{flex:none;padding:40px}
-.notes{max-width:820px}
-.notes h2::after{display:none}
+.notes{max-width:840px} .notes h2::after{display:none}
 .notes ul{padding-left:18px;color:var(--ink2);font-size:13.5px;line-height:1.6}
 .notes li{margin:4px 0}
 code{font:12px ui-monospace,"SF Mono",Menlo,monospace;background:color-mix(in srgb,var(--fg) 7%,transparent);padding:1px 4px;border-radius:4px}
 </style>
 </head>
 <body>
-<!-- Neutral placeholder icons for the Dock rows. Drawn here, not shipped. -->
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <defs>
-    <symbol id="ph1" viewBox="0 0 1024 1024"><path d="M330 100H694C854 100 924 170 924 330V694C924 854 854 924 694 924H330C170 924 100 854 100 694V330C100 170 170 100 330 100Z" fill="#c9c5c0"/><circle cx="512" cy="512" r="190" fill="#f1efec"/></symbol>
-    <symbol id="ph2" viewBox="0 0 1024 1024"><path d="M330 100H694C854 100 924 170 924 330V694C924 854 854 924 694 924H330C170 924 100 854 100 694V330C100 170 170 100 330 100Z" fill="#77726d"/><rect x="322" y="322" width="380" height="380" rx="70" fill="#d8d4cf"/></symbol>
-    <symbol id="ph3" viewBox="0 0 1024 1024"><path d="M330 100H694C854 100 924 170 924 330V694C924 854 854 924 694 924H330C170 924 100 854 100 694V330C100 170 170 100 330 100Z" fill="#a9a49e"/><path d="M512 300L724 668H300Z" fill="#efedea"/></symbol>
-  </defs>
-</svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="ph1" viewBox="0 0 1024 1024"><path d="M330 100H694C854 100 924 170 924 330V694C924 854 854 924 694 924H330C170 924 100 854 100 694V330C100 170 170 100 330 100Z" fill="#f6f6f4"/><path d="M300 760L470 260H560L380 760Z" fill="#e2574c"/><path d="M470 260H560L730 760H640Z" fill="#4a7fd6"/></symbol>
+<symbol id="ph2" viewBox="0 0 1024 1024"><path d="M330 100H694C854 100 924 170 924 330V694C924 854 854 924 694 924H330C170 924 100 854 100 694V330C100 170 170 100 330 100Z" fill="#8e9096"/><circle cx="512" cy="512" r="220" fill="#d9dadd"/><circle cx="512" cy="512" r="90" fill="#8e9096"/></symbol>
+<symbol id="ph3" viewBox="0 0 1024 1024"><path d="M120 250Q120 200 170 200H400L460 260H854Q904 260 904 310V780Q904 830 854 830H170Q120 830 120 780Z" fill="#4f9be6"/><path d="M120 360Q120 320 160 320H864Q904 320 904 360V780Q904 830 854 830H170Q120 830 120 780Z" fill="#79b9f2"/></symbol>
+</defs></svg>
 <main>
 <h1>Russ.MD mark and app icon</h1>
-<p class="lede">The chosen direction: the sheet of paper on glass, on an ink blue tile, with <code>.md</code> on the sheet. Every picture is one of the SVG files in <code>assets/brand/</code>, apart from the grey placeholders in the Dock. The rounds that led here are in <a href="logo-concepts.html">logo-concepts.html</a> and <a href="logo-concepts-round-2.html">logo-concepts-round-2.html</a>.</p>
+<p class="lede">The notebook, chosen on 20 December 2026: a cloth notebook with its band and a ribbon for today's page, on a paper tile, in the colour of the accent. Every picture is one of the SVG files in <code>assets/brand/</code>, apart from the placeholders in the Dock and the menu bar. The directions it was chosen from are in <a href="icon-rethink.html">icon-rethink.html</a>, and the menu bar versions in <a href="menu-bar-mark.html">menu-bar-mark.html</a>. The first icon, the window and its sheet, came from <a href="logo-concepts.html">logo-concepts.html</a> and <a href="logo-concepts-round-2.html">logo-concepts-round-2.html</a>.</p>
 
 <section>
-  <h2>Mark <span>one colour: ink on paper, and reversed</span></h2>
+  <h2>Mark <span>the notebook as an outline, drawn for the menu bar at 18 points; one colour</span></h2>
   <div class="row c4">
     <div class="cell"><figure class="paper"><img src="../../../assets/brand/mark.svg" width="150" height="150" alt="The mark, ink on paper"></figure></div>
-    <div class="cell"><figure class="paper sizes"><span><img src="../../../assets/brand/mark.svg" width="64" height="64" alt="The mark at 64 points"><i>64</i></span><span><img src="../../../assets/brand/mark.svg" width="32" height="32" alt="The mark at 32 points"><i>32</i></span><span><img src="../../../assets/brand/mark.svg" width="16" height="16" alt="The mark at 16 points"><i>16</i></span></figure></div>
+    <div class="cell"><figure class="paper"><div class="sizes"><span><img src="../../../assets/brand/mark.svg" width="64" height="64" alt="The mark at 64 points"><i>64</i></span><span><img src="../../../assets/brand/mark.svg" width="32" height="32" alt="The mark at 32 points"><i>32</i></span><span><img src="../../../assets/brand/mark.svg" width="18" height="18" alt="The mark at 18 points"><i>18</i></span></div></figure></div>
     <div class="cell"><figure class="night"><img src="../../../assets/brand/mark-reversed.svg" width="150" height="150" alt="The mark, reversed"></figure></div>
-    <div class="cell"><figure class="night sizes"><span><img src="../../../assets/brand/mark-reversed.svg" width="64" height="64" alt="The mark, reversed at 64 points"><i>64</i></span><span><img src="../../../assets/brand/mark-reversed.svg" width="32" height="32" alt="The mark, reversed at 32 points"><i>32</i></span><span><img src="../../../assets/brand/mark-reversed.svg" width="16" height="16" alt="The mark, reversed at 16 points"><i>16</i></span></figure></div>
+    <div class="cell"><figure class="night"><div class="sizes"><span><img src="../../../assets/brand/mark-reversed.svg" width="64" height="64" alt="The mark, reversed at 64 points"><i>64</i></span><span><img src="../../../assets/brand/mark-reversed.svg" width="32" height="32" alt="The mark, reversed at 32 points"><i>32</i></span><span><img src="../../../assets/brand/mark-reversed.svg" width="18" height="18" alt="The mark, reversed at 18 points"><i>18</i></span></div></figure></div>
   </div>
 </section>
 
 <section>
-  <h2>App icon <span>default and dark appearance</span></h2>
+  <h2>Menu bar <span>the mark as a template image: macOS draws it in the menu bar's own colour</span></h2>
   <div class="row c4">
-    <div class="cell"><figure class="desk light"><img class="icon" src="../../../assets/brand/icon/icon-default.svg" width="256" height="256" alt="The icon, default appearance"></figure></div>
-    <div class="cell"><figure class="desk light sizes"><span><img class="icon" src="../../../assets/brand/icon/icon-default.svg" width="128" height="128" alt="The icon at 128 points"><i>128</i></span><span><img class="icon" src="../../../assets/brand/icon/icon-default.svg" width="32" height="32" alt="The icon at 32 points"><i>32</i></span><span><img class="icon" src="../../../assets/brand/icon/icon-default.svg" width="16" height="16" alt="The icon at 16 points"><i>16</i></span></figure><figure class="desk light dockwrap"><div class="dock"><svg class="icon" viewBox="0 0 1024 1024" width="56" height="56" aria-hidden="true"><use href="#ph1"/></svg><svg class="icon" viewBox="0 0 1024 1024" width="56" height="56" aria-hidden="true"><use href="#ph2"/></svg><img class="icon" src="../../../assets/brand/icon/icon-default.svg" width="56" height="56" alt="The icon in a Dock, light"><svg class="icon" viewBox="0 0 1024 1024" width="56" height="56" aria-hidden="true"><use href="#ph3"/></svg></div></figure></div>
-    <div class="cell"><figure class="desk dark"><img class="icon" src="../../../assets/brand/icon/icon-dark.svg" width="256" height="256" alt="The icon, dark appearance"></figure></div>
-    <div class="cell"><figure class="desk dark sizes"><span><img class="icon" src="../../../assets/brand/icon/icon-dark.svg" width="128" height="128" alt="The icon, dark at 128 points"><i>128</i></span><span><img class="icon" src="../../../assets/brand/icon/icon-dark.svg" width="32" height="32" alt="The icon, dark at 32 points"><i>32</i></span><span><img class="icon" src="../../../assets/brand/icon/icon-dark.svg" width="16" height="16" alt="The icon, dark at 16 points"><i>16</i></span></figure><figure class="desk dark dockwrap"><div class="dock"><svg class="icon" viewBox="0 0 1024 1024" width="56" height="56" aria-hidden="true"><use href="#ph1"/></svg><svg class="icon" viewBox="0 0 1024 1024" width="56" height="56" aria-hidden="true"><use href="#ph2"/></svg><img class="icon" src="../../../assets/brand/icon/icon-dark.svg" width="56" height="56" alt="The icon in a Dock, dark"><svg class="icon" viewBox="0 0 1024 1024" width="56" height="56" aria-hidden="true"><use href="#ph3"/></svg></div></figure></div>
+    <figure class="blue"><figcaption>On a blue desktop</figcaption><div class="menubar"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8.5" cy="8" r="5.8"/><path d="M8.5 4.8V8l2.2 1.6"/></svg><img src="../../../assets/brand/mark-reversed.svg" width="18" height="18" alt="The menu bar icon on a blue desktop"><svg width="17" height="16" viewBox="0 0 17 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 6.2a9.2 9.2 0 0 1 13 0M4.6 9a5.4 5.4 0 0 1 7.8 0"/><circle cx="8.5" cy="12.2" r="1.1" fill="currentColor" stroke="none"/></svg><svg width="25" height="13" viewBox="0 0 25 13" aria-hidden="true"><rect x=".75" y=".75" width="20.5" height="11.5" rx="3.2" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.3"/><rect x="2.6" y="2.6" width="13" height="7.8" rx="1.7" fill="currentColor"/><rect x="22.3" y="4.4" width="1.6" height="4.2" rx=".8" fill="currentColor" fill-opacity=".45"/></svg><span>15:20</span></div></figure>
+    <figure class="paper"><figcaption>Light</figcaption><div class="menubar"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8.5" cy="8" r="5.8"/><path d="M8.5 4.8V8l2.2 1.6"/></svg><img src="../../../assets/brand/mark.svg" width="18" height="18" alt="The menu bar icon, light"><svg width="17" height="16" viewBox="0 0 17 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 6.2a9.2 9.2 0 0 1 13 0M4.6 9a5.4 5.4 0 0 1 7.8 0"/><circle cx="8.5" cy="12.2" r="1.1" fill="currentColor" stroke="none"/></svg><svg width="25" height="13" viewBox="0 0 25 13" aria-hidden="true"><rect x=".75" y=".75" width="20.5" height="11.5" rx="3.2" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.3"/><rect x="2.6" y="2.6" width="13" height="7.8" rx="1.7" fill="currentColor"/><rect x="22.3" y="4.4" width="1.6" height="4.2" rx=".8" fill="currentColor" fill-opacity=".45"/></svg><span>15:20</span></div></figure>
+    <figure class="dusk"><figcaption>Dark</figcaption><div class="menubar"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8.5" cy="8" r="5.8"/><path d="M8.5 4.8V8l2.2 1.6"/></svg><img src="../../../assets/brand/mark-reversed.svg" width="18" height="18" alt="The menu bar icon, dark"><svg width="17" height="16" viewBox="0 0 17 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 6.2a9.2 9.2 0 0 1 13 0M4.6 9a5.4 5.4 0 0 1 7.8 0"/><circle cx="8.5" cy="12.2" r="1.1" fill="currentColor" stroke="none"/></svg><svg width="25" height="13" viewBox="0 0 25 13" aria-hidden="true"><rect x=".75" y=".75" width="20.5" height="11.5" rx="3.2" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.3"/><rect x="2.6" y="2.6" width="13" height="7.8" rx="1.7" fill="currentColor"/><rect x="22.3" y="4.4" width="1.6" height="4.2" rx=".8" fill="currentColor" fill-opacity=".45"/></svg><span>15:20</span></div></figure>
+    <figure class="paper"><figcaption>Enlarged</figcaption><img src="../../../assets/brand/mark.svg" width="72" height="72" alt="The menu bar icon enlarged four times"></figure>
   </div>
+</section>
+
+<section>
+  <h2>App icon <span>the bundle's icon, forest, in the default and dark appearance</span></h2>
+  <div class="row c2">
+    <figure class="blue pair"><figcaption>Default</figcaption><img class="icon" src="../../../assets/brand/icon/icon-default.svg" width="200" height="200" alt="The icon, default appearance"><div class="sizes"><span><img class="icon" src="../../../assets/brand/icon/icon-default.svg" width="128" height="128" alt="The icon at 128 points"><i>128</i></span><span><img class="icon" src="../../../assets/brand/icon/icon-default.svg" width="32" height="32" alt="The icon at 32 points"><i>32</i></span><span><img class="icon" src="../../../assets/brand/icon/icon-default.svg" width="16" height="16" alt="The icon at 16 points"><i>16</i></span></div></figure>
+    <figure class="dusk pair"><figcaption>Dark</figcaption><img class="icon" src="../../../assets/brand/icon/icon-dark.svg" width="200" height="200" alt="The icon, dark appearance"><div class="sizes"><span><img class="icon" src="../../../assets/brand/icon/icon-dark.svg" width="128" height="128" alt="The icon, dark at 128 points"><i>128</i></span><span><img class="icon" src="../../../assets/brand/icon/icon-dark.svg" width="32" height="32" alt="The icon, dark at 32 points"><i>32</i></span><span><img class="icon" src="../../../assets/brand/icon/icon-dark.svg" width="16" height="16" alt="The icon, dark at 16 points"><i>16</i></span></div></figure>
+  </div>
+  <div class="row c2" style="margin-top:14px">
+    <figure class="blue"><figcaption>Dock, on a blue desktop</figcaption><div class="dock"><svg class="icon" width="56" height="56" viewBox="0 0 1024 1024" aria-hidden="true"><use href="#ph1"/></svg><svg class="icon" width="56" height="56" viewBox="0 0 1024 1024" aria-hidden="true"><use href="#ph2"/></svg><img class="icon" src="../../../assets/brand/icon/icon-default.svg" width="56" height="56" alt="The icon in a Dock"><svg class="icon" width="56" height="56" viewBox="0 0 1024 1024" aria-hidden="true"><use href="#ph3"/></svg></div></figure>
+    <figure class="dusk"><figcaption>Dock, dark</figcaption><div class="dock"><svg class="icon" width="56" height="56" viewBox="0 0 1024 1024" aria-hidden="true"><use href="#ph1"/></svg><svg class="icon" width="56" height="56" viewBox="0 0 1024 1024" aria-hidden="true"><use href="#ph2"/></svg><img class="icon" src="../../../assets/brand/icon/icon-dark.svg" width="56" height="56" alt="The icon in a dark Dock"><svg class="icon" width="56" height="56" viewBox="0 0 1024 1024" aria-hidden="true"><use href="#ph3"/></svg></div></figure>
+  </div>
+</section>
+
+<section>
+  <h2>In each accent <span>what the Dock shows while the app runs, for the accent chosen in Settings</span></h2>
+  <div class="row c7"><div class="cell"><figure class="paper"><img class="icon" src="../../../assets/brand/icon/accents/ink-blue-default.svg" width="112" height="112" alt="Ink blue, default"></figure><figure class="night"><img class="icon" src="../../../assets/brand/icon/accents/ink-blue-dark.svg" width="112" height="112" alt="Ink blue, dark"></figure><p class="cap"><b>Ink blue</b></p></div><div class="cell"><figure class="paper"><img class="icon" src="../../../assets/brand/icon/accents/petrol-default.svg" width="112" height="112" alt="Petrol, default"></figure><figure class="night"><img class="icon" src="../../../assets/brand/icon/accents/petrol-dark.svg" width="112" height="112" alt="Petrol, dark"></figure><p class="cap"><b>Petrol</b></p></div><div class="cell"><figure class="paper"><img class="icon" src="../../../assets/brand/icon/accents/forest-default.svg" width="112" height="112" alt="Forest, default"></figure><figure class="night"><img class="icon" src="../../../assets/brand/icon/accents/forest-dark.svg" width="112" height="112" alt="Forest, dark"></figure><p class="cap"><b>Forest</b> The bundle's icon.</p></div><div class="cell"><figure class="paper"><img class="icon" src="../../../assets/brand/icon/accents/ochre-default.svg" width="112" height="112" alt="Ochre, default"></figure><figure class="night"><img class="icon" src="../../../assets/brand/icon/accents/ochre-dark.svg" width="112" height="112" alt="Ochre, dark"></figure><p class="cap"><b>Ochre</b></p></div><div class="cell"><figure class="paper"><img class="icon" src="../../../assets/brand/icon/accents/plum-default.svg" width="112" height="112" alt="Plum, default"></figure><figure class="night"><img class="icon" src="../../../assets/brand/icon/accents/plum-dark.svg" width="112" height="112" alt="Plum, dark"></figure><p class="cap"><b>Plum</b></p></div><div class="cell"><figure class="paper"><img class="icon" src="../../../assets/brand/icon/accents/graphite-default.svg" width="112" height="112" alt="Graphite, default"></figure><figure class="night"><img class="icon" src="../../../assets/brand/icon/accents/graphite-dark.svg" width="112" height="112" alt="Graphite, dark"></figure><p class="cap"><b>Graphite</b></p></div><div class="cell"><figure class="paper"><img class="icon" src="../../../assets/brand/icon/accents/red-default.svg" width="112" height="112" alt="Red, default"></figure><figure class="night"><img class="icon" src="../../../assets/brand/icon/accents/red-dark.svg" width="112" height="112" alt="Red, dark"></figure><p class="cap"><b>Red</b></p></div></div>
 </section>
 
 <section>
   <h2>Mono, clear and tinted <span>macOS makes the last four from the mono values; these four are drawn by hand to show the intent</span></h2>
-  <div class="row c5"><div class="cell"><figure class="desk dark"><img class="icon" src="../../../assets/brand/icon/icon-mono.svg" width="200" height="200" alt="Mono"></figure><figure class="desk dark sizes"><span><img class="icon" src="../../../assets/brand/icon/icon-mono.svg" width="64" height="64" alt="Mono at 64 points"><i>64</i></span><span><img class="icon" src="../../../assets/brand/icon/icon-mono.svg" width="32" height="32" alt="Mono at 32 points"><i>32</i></span><span><img class="icon" src="../../../assets/brand/icon/icon-mono.svg" width="16" height="16" alt="Mono at 16 points"><i>16</i></span></figure><p class="cap"><b>Mono</b> What is supplied: the sheet white, everything else a tone of grey.</p></div><div class="cell"><figure class="desk light"><img class="icon" src="../../../assets/brand/icon/preview-clear-light.svg" width="200" height="200" alt="Clear light"></figure><figure class="desk light sizes"><span><img class="icon" src="../../../assets/brand/icon/preview-clear-light.svg" width="64" height="64" alt="Clear light at 64 points"><i>64</i></span><span><img class="icon" src="../../../assets/brand/icon/preview-clear-light.svg" width="32" height="32" alt="Clear light at 32 points"><i>32</i></span><span><img class="icon" src="../../../assets/brand/icon/preview-clear-light.svg" width="16" height="16" alt="Clear light at 16 points"><i>16</i></span></figure><p class="cap"><b>Clear light</b> Approximation. Monochrome glass, light.</p></div><div class="cell"><figure class="desk dark"><img class="icon" src="../../../assets/brand/icon/preview-clear-dark.svg" width="200" height="200" alt="Clear dark"></figure><figure class="desk dark sizes"><span><img class="icon" src="../../../assets/brand/icon/preview-clear-dark.svg" width="64" height="64" alt="Clear dark at 64 points"><i>64</i></span><span><img class="icon" src="../../../assets/brand/icon/preview-clear-dark.svg" width="32" height="32" alt="Clear dark at 32 points"><i>32</i></span><span><img class="icon" src="../../../assets/brand/icon/preview-clear-dark.svg" width="16" height="16" alt="Clear dark at 16 points"><i>16</i></span></figure><p class="cap"><b>Clear dark</b> Approximation. Monochrome glass, dark.</p></div><div class="cell"><figure class="desk light"><img class="icon" src="../../../assets/brand/icon/preview-tinted-light.svg" width="200" height="200" alt="Tinted light"></figure><figure class="desk light sizes"><span><img class="icon" src="../../../assets/brand/icon/preview-tinted-light.svg" width="64" height="64" alt="Tinted light at 64 points"><i>64</i></span><span><img class="icon" src="../../../assets/brand/icon/preview-tinted-light.svg" width="32" height="32" alt="Tinted light at 32 points"><i>32</i></span><span><img class="icon" src="../../../assets/brand/icon/preview-tinted-light.svg" width="16" height="16" alt="Tinted light at 16 points"><i>16</i></span></figure><p class="cap"><b>Tinted light</b> Approximation. The tint goes into the glass.</p></div><div class="cell"><figure class="desk dark"><img class="icon" src="../../../assets/brand/icon/preview-tinted-dark.svg" width="200" height="200" alt="Tinted dark"></figure><figure class="desk dark sizes"><span><img class="icon" src="../../../assets/brand/icon/preview-tinted-dark.svg" width="64" height="64" alt="Tinted dark at 64 points"><i>64</i></span><span><img class="icon" src="../../../assets/brand/icon/preview-tinted-dark.svg" width="32" height="32" alt="Tinted dark at 32 points"><i>32</i></span><span><img class="icon" src="../../../assets/brand/icon/preview-tinted-dark.svg" width="16" height="16" alt="Tinted dark at 16 points"><i>16</i></span></figure><p class="cap"><b>Tinted dark</b> Approximation. The tint goes on the foreground.</p></div></div>
+  <div class="row c5"><div class="cell"><figure class="dusk"><img class="icon" src="../../../assets/brand/icon/icon-mono.svg" width="160" height="160" alt="Mono"></figure><figure class="dusk"><div class="sizes"><span><img class="icon" src="../../../assets/brand/icon/icon-mono.svg" width="64" height="64" alt="Mono at 64 points"><i>64</i></span><span><img class="icon" src="../../../assets/brand/icon/icon-mono.svg" width="32" height="32" alt="Mono at 32 points"><i>32</i></span><span><img class="icon" src="../../../assets/brand/icon/icon-mono.svg" width="16" height="16" alt="Mono at 16 points"><i>16</i></span></div></figure><p class="cap"><b>Mono</b> What is supplied: the cover white, everything else a tone of grey.</p></div><div class="cell"><figure class="desk light"><img class="icon" src="../../../assets/brand/icon/preview-clear-light.svg" width="160" height="160" alt="Clear light"></figure><figure class="desk light"><div class="sizes"><span><img class="icon" src="../../../assets/brand/icon/preview-clear-light.svg" width="64" height="64" alt="Clear light at 64 points"><i>64</i></span><span><img class="icon" src="../../../assets/brand/icon/preview-clear-light.svg" width="32" height="32" alt="Clear light at 32 points"><i>32</i></span><span><img class="icon" src="../../../assets/brand/icon/preview-clear-light.svg" width="16" height="16" alt="Clear light at 16 points"><i>16</i></span></div></figure><p class="cap"><b>Clear light</b> Approximation. Monochrome glass, light.</p></div><div class="cell"><figure class="dusk"><img class="icon" src="../../../assets/brand/icon/preview-clear-dark.svg" width="160" height="160" alt="Clear dark"></figure><figure class="dusk"><div class="sizes"><span><img class="icon" src="../../../assets/brand/icon/preview-clear-dark.svg" width="64" height="64" alt="Clear dark at 64 points"><i>64</i></span><span><img class="icon" src="../../../assets/brand/icon/preview-clear-dark.svg" width="32" height="32" alt="Clear dark at 32 points"><i>32</i></span><span><img class="icon" src="../../../assets/brand/icon/preview-clear-dark.svg" width="16" height="16" alt="Clear dark at 16 points"><i>16</i></span></div></figure><p class="cap"><b>Clear dark</b> Approximation. Monochrome glass, dark.</p></div><div class="cell"><figure class="desk light"><img class="icon" src="../../../assets/brand/icon/preview-tinted-light.svg" width="160" height="160" alt="Tinted light"></figure><figure class="desk light"><div class="sizes"><span><img class="icon" src="../../../assets/brand/icon/preview-tinted-light.svg" width="64" height="64" alt="Tinted light at 64 points"><i>64</i></span><span><img class="icon" src="../../../assets/brand/icon/preview-tinted-light.svg" width="32" height="32" alt="Tinted light at 32 points"><i>32</i></span><span><img class="icon" src="../../../assets/brand/icon/preview-tinted-light.svg" width="16" height="16" alt="Tinted light at 16 points"><i>16</i></span></div></figure><p class="cap"><b>Tinted light</b> Approximation. The tint goes into the glass.</p></div><div class="cell"><figure class="dusk"><img class="icon" src="../../../assets/brand/icon/preview-tinted-dark.svg" width="160" height="160" alt="Tinted dark"></figure><figure class="dusk"><div class="sizes"><span><img class="icon" src="../../../assets/brand/icon/preview-tinted-dark.svg" width="64" height="64" alt="Tinted dark at 64 points"><i>64</i></span><span><img class="icon" src="../../../assets/brand/icon/preview-tinted-dark.svg" width="32" height="32" alt="Tinted dark at 32 points"><i>32</i></span><span><img class="icon" src="../../../assets/brand/icon/preview-tinted-dark.svg" width="16" height="16" alt="Tinted dark at 16 points"><i>16</i></span></div></figure><p class="cap"><b>Tinted dark</b> Approximation. The tint goes on the foreground.</p></div></div>
 </section>
 
 <section>
-  <h2>Layers <span>square and unmasked, one colour each, for Icon Composer; shown on a blue ground so the pale ones can be seen</span></h2>
-  <div class="row c9"><div class="cell"><figure class="layer"><img src="../../../assets/brand/icon/layers/1-sidebar/selection.svg" width="150" height="150" alt="Layer selection"></figure><p class="cap"><b>selection</b> sidebar</p></div><div class="cell"><figure class="layer"><img src="../../../assets/brand/icon/layers/1-sidebar/rows.svg" width="150" height="150" alt="Layer rows"></figure><p class="cap"><b>rows</b> sidebar</p></div><div class="cell"><figure class="layer"><img src="../../../assets/brand/icon/layers/1-sidebar/current.svg" width="150" height="150" alt="Layer current"></figure><p class="cap"><b>current</b> sidebar</p></div><div class="cell"><figure class="layer"><img src="../../../assets/brand/icon/layers/2-sheet/sheet.svg" width="150" height="150" alt="Layer sheet"></figure><p class="cap"><b>sheet</b> sheet</p></div><div class="cell"><figure class="layer"><img src="../../../assets/brand/icon/layers/3-week/rule.svg" width="150" height="150" alt="Layer rule"></figure><p class="cap"><b>rule</b> week</p></div><div class="cell"><figure class="layer"><img src="../../../assets/brand/icon/layers/3-week/days.svg" width="150" height="150" alt="Layer days"></figure><p class="cap"><b>days</b> week</p></div><div class="cell"><figure class="layer"><img src="../../../assets/brand/icon/layers/3-week/today.svg" width="150" height="150" alt="Layer today"></figure><p class="cap"><b>today</b> week</p></div><div class="cell"><figure class="layer"><img src="../../../assets/brand/icon/layers/4-extension/letters.svg" width="150" height="150" alt="Layer letters"></figure><p class="cap"><b>letters</b> extension</p></div><div class="cell"><figure class="layer"><img src="../../../assets/brand/icon/layers/4-extension/stop.svg" width="150" height="150" alt="Layer stop"></figure><p class="cap"><b>stop</b> extension</p></div></div>
+  <h2>Layers <span>square and unmasked, one colour each, for Icon Composer</span></h2>
+  <div class="row c4"><div class="cell"><figure class="layer"><img src="../../../assets/brand/icon/layers/1-ribbon/ribbon.svg" width="200" height="200" alt="Layer ribbon"></figure><p class="cap"><b>ribbon</b> ribbon</p></div><div class="cell"><figure class="layer"><img src="../../../assets/brand/icon/layers/2-cover/cover.svg" width="200" height="200" alt="Layer cover"></figure><p class="cap"><b>cover</b> cover</p></div><div class="cell"><figure class="layer"><img src="../../../assets/brand/icon/layers/3-binding/groove.svg" width="200" height="200" alt="Layer groove"></figure><p class="cap"><b>groove</b> binding</p></div><div class="cell"><figure class="layer"><img src="../../../assets/brand/icon/layers/3-binding/band.svg" width="200" height="200" alt="Layer band"></figure><p class="cap"><b>band</b> binding</p></div></div>
 </section>
 
 <section>
   <h2>App icon at 1024 points <span>scroll sideways for the dark appearance</span></h2>
   <div class="scroll">
-    <figure class="desk light"><img class="icon" src="../../../assets/brand/icon/icon-default.svg" width="1024" height="1024" alt="The icon at 1024 points"></figure>
-    <figure class="desk dark"><img class="icon" src="../../../assets/brand/icon/icon-dark.svg" width="1024" height="1024" alt="The dark icon at 1024 points"></figure>
+    <figure class="blue"><img class="icon" src="../../../assets/brand/icon/icon-default.svg" width="1024" height="1024" alt="The icon at 1024 points"></figure>
+    <figure class="dusk"><img class="icon" src="../../../assets/brand/icon/icon-dark.svg" width="1024" height="1024" alt="The dark icon at 1024 points"></figure>
   </div>
 </section>
 
 <section class="notes">
   <h2>Notes</h2>
   <ul>
-    <li>The icon files here have the rounded shape cut so they can be looked at, and a stand-in for the shadow macOS puts under the sheet. The layers have neither: macOS cuts the corners and adds the glass and the shadows.</li>
+    <li>Finder, Launchpad and the Dock show the forest notebook while the app is not running; that is the bundle's icon. While it runs, the Dock shows the notebook in the accent chosen in Settings, light or dark as macOS is set. macOS does not let an app change its signed bundle's icon, so the accent cannot reach the icon outside the running app.</li>
+    <li>The icon files have the rounded shape cut so they can be looked at, and a stand-in for the shadow under the notebook. The layers have neither: macOS cuts the corners and adds the glass and the shadows.</li>
     <li>Clear and tinted are rendered by macOS, and the tint is the user's choice. The four pictures above are approximations, with ink blue as the example tint. The real ones are seen in Icon Composer, which is not on this Mac yet.</li>
     <li>The shape is traced from the system icons on macOS 27.3: 824 points square inside the 1024 canvas. Apple does not publish the radius or the margin.</li>
-    <li>The letters were drawn for this icon as plain shapes. No font was outlined.</li>
+    <li>Every shape was drawn for the icon and the mark as plain paths. No font was outlined.</li>
   </ul>
 </section>
 </main>

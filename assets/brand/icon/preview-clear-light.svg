@@ -9,43 +9,10 @@
   </defs>
   <g clip-path="url(#tile)">
     <rect id="background" x="100" y="100" width="824" height="824" fill="url(#ground)" fill-opacity="0.34"/>
-    <g id="foreground" transform="translate(100 100) scale(0.8046875)">
-      <g id="selection" fill="#ffffff" fill-opacity="0.25">
-        <rect x="80" y="169" width="218" height="64" rx="20"/>
-      </g>
-      <g id="rows" fill="#ffffff" fill-opacity="0.5">
-        <rect x="102" y="284" width="140" height="28" rx="14"/>
-        <rect x="102" y="366" width="168" height="28" rx="14"/>
-        <rect x="102" y="448" width="120" height="28" rx="14"/>
-      </g>
-      <g id="current" fill="#ffffff" fill-opacity="0.9">
-        <rect x="102" y="187" width="154" height="28" rx="14"/>
-      </g>
-      <g id="sheet" fill="#ffffff" fill-opacity="0.9">
-        <path d="M502 80H820A124 124 0 0 1 944 204V820A124 124 0 0 1 820 944H502A124 124 0 0 1 378 820V204A124 124 0 0 1 502 80Z"/>
-      </g>
-      <g id="rule" fill="#1c1c1e" fill-opacity="0.1">
-        <rect x="378" y="281" width="566" height="2.5"/>
-      </g>
-      <g id="days" fill="#1c1c1e" fill-opacity="0.3">
-        <circle cx="446" cy="202" r="14"/>
-        <circle cx="518" cy="202" r="14"/>
-        <circle cx="590" cy="202" r="14"/>
-        <circle cx="662" cy="202" r="14"/>
-        <circle cx="806" cy="202" r="14"/>
-        <circle cx="878" cy="202" r="14"/>
-      </g>
-      <g id="today" fill="#1c1c1e" fill-opacity="0.7">
-        <circle cx="734" cy="202" r="34"/>
-      </g>
-      <g id="letters" fill="#1c1c1e" fill-opacity="0.85">
-        <path d="M513.2 553.2H559.3V793.2H513.2ZM513.2 616.6A63.4 63.4 0 0 1 639.9 616.6V793.2H593.9V616.6A17.3 17.3 0 0 0 559.3 616.6ZM593.9 616.6A63.4 63.4 0 0 1 720.6 616.6V793.2H674.5V616.6A17.3 17.3 0 0 0 639.9 616.6Z"/>
-        <path fill-rule="evenodd" d="M841.5 438H887.6V793.2H814.7A73 73 0 0 1 741.7 720.2V626.2A73 73 0 0 1 814.7 553.2H841.5ZM814.7 599.3A26.9 26.9 0 0 0 787.8 626.2V720.2A26.9 26.9 0 0 0 814.7 747.1H841.5V599.3Z"/>
-      </g>
-      <g id="stop" fill="#1c1c1e" fill-opacity="0.85">
-        <circle cx="463.3" cy="764.4" r="28.8"/>
-      </g>
-    </g>
+    <g id="ribbon"><path d="M432 700L486 700L486 890L459 858L432 890Z" fill="#ffffff" fill-opacity="0.6"/></g>
+    <g id="cover"><path d="M312 176L688 176C713.4 176 734 196.6 734 222L734 746C734 771.4 713.4 792 688 792L312 792C299.8 792 290 782.2 290 770L290 198C290 185.8 299.8 176 312 176Z" fill="#ffffff" fill-opacity="0.9"/></g>
+    <g id="groove"><path d="M334 176L344 176L344 792L334 792Z" fill="#1c1c1e" fill-opacity="0.1"/></g>
+    <g id="band"><path d="M640 176L670 176L670 792L640 792Z" fill="#1c1c1e" fill-opacity="0.3"/></g>
   </g>
   <path d="M330 100H694C854 100 924 170 924 330V694C924 854 854 924 694 924H330C170 924 100 854 100 694V330C100 170 170 100 330 100Z" fill="none" stroke="#ffffff" stroke-opacity="0.7" stroke-width="2"/>
 </svg>

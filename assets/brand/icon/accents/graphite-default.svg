@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-labelledby="t">
+  <title id="t">Russ.MD app icon, graphite, default appearance</title>
+  <defs>
+    <clipPath id="tile"><path d="M330 100H694C854 100 924 170 924 330V694C924 854 854 924 694 924H330C170 924 100 854 100 694V330C100 170 170 100 330 100Z"/></clipPath>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fdfbf6"/>
+      <stop offset="1" stop-color="#ece3d3"/>
+    </linearGradient>
+    <linearGradient id="cloth" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#504a43"/>
+      <stop offset="1" stop-color="#322e2a"/>
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect id="background" x="100" y="100" width="824" height="824" fill="url(#ground)"/>
+    <g id="stand-in-shadow">
+      <path d="M312 182L688 182C715.6 182 738 204.4 738 232L738 756C738 783.6 715.6 806 688 806L312 806C297.6 806 286 794.4 286 780L286 208C286 193.6 297.6 182 312 182Z" fill="#000000" fill-opacity="0.07"/>
+      <path d="M312 186L688 186C717.8 186 742 210.2 742 240L742 764C742 793.8 717.8 818 688 818L312 818C295.4 818 282 804.6 282 788L282 216C282 199.4 295.4 186 312 186Z" fill="#000000" fill-opacity="0.05"/>
+      <path d="M312 190L688 190C720 190 746 216 746 248L746 772C746 804 720 830 688 830L312 830C293.2 830 278 814.8 278 796L278 224C278 205.2 293.2 190 312 190Z" fill="#000000" fill-opacity="0.03"/>
+    </g>
+    <g id="ribbon"><path d="M432 700L486 700L486 890L459 858L432 890Z" fill="#c4432e"/></g>
+    <g id="cover"><path d="M312 176L688 176C713.4 176 734 196.6 734 222L734 746C734 771.4 713.4 792 688 792L312 792C299.8 792 290 782.2 290 770L290 198C290 185.8 299.8 176 312 176Z" fill="url(#cloth)"/></g>
+    <g id="groove"><path d="M334 176L344 176L344 792L334 792Z" fill="#2a2623"/></g>
+    <g id="band"><path d="M640 176L670 176L670 792L640 792Z" fill="#131210"/></g>
+  </g>
+  <path d="M330 100H694C854 100 924 170 924 330V694C924 854 854 924 694 924H330C170 924 100 854 100 694V330C100 170 170 100 330 100Z" fill="none" stroke="#000000" stroke-opacity="0.12" stroke-width="2"/>
+</svg>

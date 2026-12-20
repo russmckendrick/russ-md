@@ -372,7 +372,8 @@ mod native {
             NSColor::blackColor().setFill();
             for path in &paths {
                 let outline = NSBezierPath::bezierPath();
-                // The pane is an outline: the inner edge cuts the outer one out.
+                // Even-odd, as the drawing's file says, so that a contour inside
+                // another would cut it out.
                 outline.setWindingRule(NSWindingRule::EvenOdd);
                 let mut last = Point::ZERO;
                 for element in path.elements() {
@@ -456,8 +457,8 @@ mod tests {
     #[test]
     fn the_mark_is_the_drawing_in_the_brand_folder() {
         let paths = mark_paths(MARK);
-        // The pane, then the sheet.
-        assert_eq!(paths.len(), 2);
+        // The notebook's outline, its band and its ribbon.
+        assert_eq!(paths.len(), 3);
         for data in paths {
             let parsed = kurbo::BezPath::from_svg(data);
             assert!(parsed.is_ok(), "the path could not be read: {data}");

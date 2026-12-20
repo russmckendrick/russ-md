@@ -1,57 +1,27 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-labelledby="t">
-  <title id="t">Russ.MD app icon, default appearance</title>
+  <title id="t">Russ.MD app icon, forest, default appearance</title>
   <defs>
     <clipPath id="tile"><path d="M330 100H694C854 100 924 170 924 330V694C924 854 854 924 694 924H330C170 924 100 854 100 694V330C100 170 170 100 330 100Z"/></clipPath>
     <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#486db2"/>
-      <stop offset="1" stop-color="#2f5aa8"/>
+      <stop offset="0" stop-color="#fdfbf6"/>
+      <stop offset="1" stop-color="#ece3d3"/>
+    </linearGradient>
+    <linearGradient id="cloth" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3a8861"/>
+      <stop offset="1" stop-color="#296145"/>
     </linearGradient>
   </defs>
   <g clip-path="url(#tile)">
     <rect id="background" x="100" y="100" width="824" height="824" fill="url(#ground)"/>
-    <g id="foreground" transform="translate(100 100) scale(0.8046875)">
-      <g id="selection" fill="#fcfbf8" fill-opacity="0.2">
-        <rect x="80" y="169" width="218" height="64" rx="20"/>
-      </g>
-      <g id="rows" fill="#fcfbf8" fill-opacity="0.34">
-        <rect x="102" y="284" width="140" height="28" rx="14"/>
-        <rect x="102" y="366" width="168" height="28" rx="14"/>
-        <rect x="102" y="448" width="120" height="28" rx="14"/>
-      </g>
-      <g id="current" fill="#fcfbf8" fill-opacity="0.8">
-        <rect x="102" y="187" width="154" height="28" rx="14"/>
-      </g>
-      <g id="stand-in-shadow">
-        <path d="M502 90H820A126 126 0 0 1 946 216V832A126 126 0 0 1 820 958H502A126 126 0 0 1 376 832V216A126 126 0 0 1 502 90Z" fill="#000000" fill-opacity="0.1"/>
-        <path d="M502 82H820A134 134 0 0 1 954 216V832A134 134 0 0 1 820 966H502A134 134 0 0 1 368 832V216A134 134 0 0 1 502 82Z" fill="#000000" fill-opacity="0"/>
-        <path d="M502 72H820A144 144 0 0 1 964 216V832A144 144 0 0 1 820 976H502A144 144 0 0 1 358 832V216A144 144 0 0 1 502 72Z" fill="#000000" fill-opacity="0"/>
-        <path d="M502 60H820A156 156 0 0 1 976 216V832A156 156 0 0 1 820 988H502A156 156 0 0 1 346 832V216A156 156 0 0 1 502 60Z" fill="#000000" fill-opacity="0"/>
-      </g>
-      <g id="sheet" fill="#fcfbf8">
-        <path d="M502 80H820A124 124 0 0 1 944 204V820A124 124 0 0 1 820 944H502A124 124 0 0 1 378 820V204A124 124 0 0 1 502 80Z"/>
-      </g>
-      <g id="rule" fill="#26221e" fill-opacity="0.1">
-        <rect x="378" y="281" width="566" height="2.5"/>
-      </g>
-      <g id="days" fill="#a0968a">
-        <circle cx="446" cy="202" r="14"/>
-        <circle cx="518" cy="202" r="14"/>
-        <circle cx="590" cy="202" r="14"/>
-        <circle cx="662" cy="202" r="14"/>
-        <circle cx="806" cy="202" r="14"/>
-        <circle cx="878" cy="202" r="14"/>
-      </g>
-      <g id="today" fill="#2f5aa8">
-        <circle cx="734" cy="202" r="34"/>
-      </g>
-      <g id="letters" fill="#26221e">
-        <path d="M513.2 553.2H559.3V793.2H513.2ZM513.2 616.6A63.4 63.4 0 0 1 639.9 616.6V793.2H593.9V616.6A17.3 17.3 0 0 0 559.3 616.6ZM593.9 616.6A63.4 63.4 0 0 1 720.6 616.6V793.2H674.5V616.6A17.3 17.3 0 0 0 639.9 616.6Z"/>
-        <path fill-rule="evenodd" d="M841.5 438H887.6V793.2H814.7A73 73 0 0 1 741.7 720.2V626.2A73 73 0 0 1 814.7 553.2H841.5ZM814.7 599.3A26.9 26.9 0 0 0 787.8 626.2V720.2A26.9 26.9 0 0 0 814.7 747.1H841.5V599.3Z"/>
-      </g>
-      <g id="stop" fill="#2f5aa8">
-        <circle cx="463.3" cy="764.4" r="28.8"/>
-      </g>
+    <g id="stand-in-shadow">
+      <path d="M312 182L688 182C715.6 182 738 204.4 738 232L738 756C738 783.6 715.6 806 688 806L312 806C297.6 806 286 794.4 286 780L286 208C286 193.6 297.6 182 312 182Z" fill="#000000" fill-opacity="0.07"/>
+      <path d="M312 186L688 186C717.8 186 742 210.2 742 240L742 764C742 793.8 717.8 818 688 818L312 818C295.4 818 282 804.6 282 788L282 216C282 199.4 295.4 186 312 186Z" fill="#000000" fill-opacity="0.05"/>
+      <path d="M312 190L688 190C720 190 746 216 746 248L746 772C746 804 720 830 688 830L312 830C293.2 830 278 814.8 278 796L278 224C278 205.2 293.2 190 312 190Z" fill="#000000" fill-opacity="0.03"/>
     </g>
+    <g id="ribbon"><path d="M432 700L486 700L486 890L459 858L432 890Z" fill="#c4432e"/></g>
+    <g id="cover"><path d="M312 176L688 176C713.4 176 734 196.6 734 222L734 746C734 771.4 713.4 792 688 792L312 792C299.8 792 290 782.2 290 770L290 198C290 185.8 299.8 176 312 176Z" fill="url(#cloth)"/></g>
+    <g id="groove"><path d="M334 176L344 176L344 792L334 792Z" fill="#24563d"/></g>
+    <g id="band"><path d="M640 176L670 176L670 792L640 792Z" fill="#183929"/></g>
   </g>
   <path d="M330 100H694C854 100 924 170 924 330V694C924 854 854 924 694 924H330C170 924 100 854 100 694V330C100 170 170 100 330 100Z" fill="none" stroke="#000000" stroke-opacity="0.12" stroke-width="2"/>
 </svg>

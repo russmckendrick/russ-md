@@ -85,6 +85,8 @@ On this Mac it passes the ad hoc bundle on 25 checks and the unsigned image on t
 
 `packaging/AppIcon.icns` is committed. `scripts/make-icon.sh` made it from `assets/brand/icon/icon-default.svg`: `sips` draws the SVG at the ten sizes of an icon set, from 16 to 1024 pixels, and `iconutil` packs them into one file. Both are part of macOS and need no Xcode. It is run again only when the artwork changes.
 
+While the app runs it puts a drawing of its own in the Dock in place of that icon: the notebook in the accent chosen in Settings, light or dark (`crates/app/src/dock_icon.rs`, design section 14.3). Those drawings are compiled into the program from `assets/brand/icon/accents/`, so the bundle, its icon and its signature are not changed by it, and the Finder and Launchpad always show the forest notebook.
+
 That file is the icon for macOS before 26, and what later versions show for an app with nothing newer. It carries the stand-in shadow that the artwork has, and it is one appearance: it does not change in dark mode, and macOS makes no clear or tinted version of it.
 
 **The Icon Composer file is not made.** The layered icon macOS 26 and later can show, with dark, clear and tinted appearances, is an Icon Composer document (`.icon`), built from the layers in `assets/brand/icon/layers/`. It is authored by hand in the Icon Composer app, which has no documented command line. That could not be done in this part and is left; `assets/brand/icon/README.md` lists what is ready for it. Icon Composer is a separate download from Apple that asks for macOS 26.4 or later and does not need Xcode, so it can be installed on this Mac.

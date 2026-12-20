@@ -16,6 +16,7 @@ mod assets;
 mod callout;
 mod capture;
 mod code_tokens;
+mod dock_icon;
 mod document;
 mod first_run;
 mod folder_choice;

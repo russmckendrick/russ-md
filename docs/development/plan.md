@@ -845,6 +845,7 @@ russ-md/
 │       ├── pdf            printing a page to a PDF with the system's web view (built)
 │       ├── capture        the floating capture panel, and the menu bar's quick entry box, which is the same view in a second form (built)
 │       ├── status_item    the menu bar icon and its menu, made with AppKit's `NSStatusItem` (built)
+│       ├── dock_icon      the running app's Dock icon: the notebook in the accent chosen, light or dark (built)
 │       ├── system         what macOS says about Reduce Transparency, Increase Contrast and Reduce Motion (built)
 │       ├── motion         how long each change on screen lasts, whether it moves at all, and the tick of a ticked task (built)
 │       ├── login_item     opening at login: asking macOS, registering the installed app with `SMAppService` (built)
@@ -1152,7 +1153,7 @@ Settled here without being asked. Any of them can be changed.
 - The icon answers on the press.
 - The box and the panel are never open together.
 - The setting is in the Shortcuts pane, in a group of its own.
-- The icon is drawn from the mark's own file at 18 points, not from a second drawing made for the menu bar.
+- The icon is drawn from the mark's own file at 18 points, not from a second drawing made for the menu bar. Since 20 December 2026 the mark itself is drawn for that size (the note on the icon, after milestone 8e).
 
 Not checked, because each needs a person at the mouse:
 
@@ -1944,6 +1945,12 @@ Left, and why:
 - The update check and a universal build: both wait on the user's answer (section 10), and the brief for this part said not to build them.
 - Whether to strip the programs, and the check of the bundled themes against their sources with each one's licence recorded (the design document, section 5.6): neither was asked for in this part, and both are listed for the user.
 - The release itself: the token for the cask, the repository's visibility, and the tag.
+
+**The icon rethought.** After 0.0.1 was released on 20 December 2026 the user said the icon did not work: too busy when small, the colour, and the idea. They asked for new directions rather than another round of the old one, chose a notebook from four ([`mockups/icon-rethink.html`](mockups/icon-rethink.html)), asked for it in each accent with the Dock following the accent, and chose an outline of it for the menu bar from four more ([`mockups/menu-bar-mark.html`](mockups/menu-bar-mark.html)). The design document, section 14, describes it, and [`mockups/brand.html`](mockups/brand.html) shows it.
+
+- Built: the mark, the icon in its two appearances and in each of the seven accents, the mono and preview files, four layers for Icon Composer in place of the nine old ones, and `packaging/AppIcon.icns` made again by `scripts/make-icon.sh`, from the forest notebook. `crates/app/src/dock_icon.rs` sets the running app's Dock icon from the accent and the system's appearance whenever `theme::refresh` runs, through `NSApplication.setApplicationIconImage`, which reads the SVG directly. No dependency was added.
+- The bundle's icon is forest, though the default accent is ink blue, so with the default the Dock shows a blue notebook while the app runs and a green one when it is closed. macOS gives an app no way to change its signed bundle's icon.
+- Checked on this Mac: the ten sizes in the `.icns`; every accent in both appearances, drawn by a browser and by AppKit's own SVG reader; the menu bar icon in a driver build, among the other icons in the menu bar. Not seen: the Dock icon of a running build changing with the accent, because no Dock was on screen; the About panel; and the clear and tinted appearances as macOS draws them, which wait on the Icon Composer file.
 
 ```mermaid
 flowchart LR

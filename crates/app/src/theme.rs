@@ -297,7 +297,8 @@ impl Palette {
 }
 
 /// Applies the theme the session calls for, given how macOS is set now. Called at launch,
-/// when a setting changes and when macOS switches between light and dark.
+/// when a setting changes and when macOS switches between light and dark. The Dock icon
+/// follows the accent and the appearance too, so it is brought up to date here.
 pub fn refresh(cx: &mut App) {
     let reduce_transparency = system::reduce_transparency();
     let session = Session::global(cx);
@@ -305,6 +306,7 @@ pub fn refresh(cx: &mut App) {
     let glass = session.glass(reduce_transparency);
     let contrast = session.contrast(system::increase_contrast());
     apply(&tokens, glass, reduce_transparency, contrast, cx);
+    crate::dock_icon::refresh(cx);
 }
 
 /// Applies the theme again if Reduce Transparency or Increase Contrast has been switched
