@@ -69,8 +69,9 @@ html[data-mode=edit] .doc,html[data-mode=read] .src{display:none}
 
 .side{padding:16px 8px 12px 12px;display:flex;flex-direction:column;gap:2px}
 .side .lights{padding:2px 4px 22px}
-/* month calendar in the sidebar, under the Calendar row that follows Today: every day of the month, a dot under the
-   days that have a daily note. A click on the Calendar row opens it, and another closes it. */
+/* the foot of the sidebar, fixed below the folder tree: the Calendar row, the month calendar it opens and closes
+   (every day of the month, a dot under the days that have a daily note), and Settings last of all */
+.side .foot{margin-top:auto;padding-top:8px;display:flex;flex-direction:column;gap:2px}
 .cal{padding:4px 3px 10px}
 .side.calshut .cal{display:none}
 .side a .ic.dis{margin-left:auto;width:10px;height:10px;color:var(--ink3);transform:rotate(90deg)}
@@ -169,6 +170,7 @@ html[data-capture=on] .cap{display:flex}
 <svg width="0" height="0" style="position:absolute"><defs>
 <symbol id="i-cal" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="11" rx="2.5"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></symbol>
 <symbol id="i-mon" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="2.5"/><path d="M2 6h12M5.2 8.6h.01M8 8.6h.01M10.8 8.6h.01M5.2 11h.01M8 11h.01M10.8 11h.01"/></symbol>
+<symbol id="i-set" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.1"/><path d="M8 1.6l1 1.9 2.1-.5.6 2.1 2.1.6-.5 2.1 1.1 1.8-1.9 1 .1 2.2-2.2.1-1 1.9-1.8-1.1-1.8 1.1-1-1.9-2.2-.1.1-2.2-1.9-1L2.8 8l-.5-2.1 2.1-.6.6-2.1 2.1.5z" transform="translate(.55 .5) scale(.93)"/></symbol>
 <symbol id="i-all" viewBox="0 0 16 16"><rect x="3" y="2" width="10" height="12" rx="2"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3"/></symbol>
 <symbol id="i-in" viewBox="0 0 16 16"><path d="M2 9.5l2-6h8l2 6v3a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12.5z"/><path d="M2 9.5h3.5a2.5 2.5 0 0 0 5 0H14"/></symbol>
 <symbol id="i-fo" viewBox="0 0 16 16"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.5 1.5h4.5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/></symbol>
@@ -190,11 +192,6 @@ html[data-capture=on] .cap{display:flex}
     <aside class="side">
       <div class="lights"><i></i><i></i><i></i></div>
       <a><svg class="ic"><use href="#i-cal"/></svg>Today</a>
-      <a data-cal title="Show or hide the calendar"><svg class="ic"><use href="#i-mon"/></svg>Calendar<svg class="ic dis"><use href="#i-ch"/></svg></a>
-      <div class="cal">
-        <header><b>December 2026</b><button class="nav back" title="Previous month"><svg class="ic"><use href="#i-ch"/></svg></button><button class="nav" title="Next month"><svg class="ic"><use href="#i-ch"/></svg></button></header>
-        <div class="grid"><small>M</small><small>T</small><small>W</small><small>T</small><small>F</small><small>S</small><small>S</small><i class="out">30</i><i class="has">1</i><i class="has">2</i><i class="has">3</i><i class="has">4</i><i>5</i><i>6</i><i class="has">7</i><i class="has">8</i><i class="has">9</i><i class="has">10</i><i class="has">11</i><i>12</i><i>13</i><i class="has">14</i><i class="has">15</i><i class="has">16</i><i class="has">17</i><i class="has">18</i><i class="has on">19</i><i class="next">20</i><i class="next">21</i><i class="next">22</i><i class="next">23</i><i class="next">24</i><i class="next">25</i><i class="next">26</i><i class="next">27</i><i class="next">28</i><i class="next">29</i><i class="next">30</i><i class="next">31</i><i class="out">1</i><i class="out">2</i><i class="out">3</i></div>
-      </div>
       <a class="on"><svg class="ic"><use href="#i-all"/></svg>All notes<span class="n">128</span></a>
       <a><svg class="ic"><use href="#i-in"/></svg>Inbox<span class="n">3</span></a>
       <h6>Folders</h6>
@@ -204,6 +201,14 @@ html[data-capture=on] .cap{display:flex}
       <a class="sub"><svg class="ic"><use href="#i-fo"/></svg>Projects</a>
       <a><svg class="ic chev"><use href="#i-ch"/></svg><svg class="ic"><use href="#i-fo"/></svg>Personal</a>
       <a><svg class="ic chev"><use href="#i-ch"/></svg><svg class="ic"><use href="#i-fo"/></svg>Reading</a>
+      <div class="foot">
+        <a data-cal title="Show or hide the calendar"><svg class="ic"><use href="#i-mon"/></svg>Calendar<svg class="ic dis"><use href="#i-ch"/></svg></a>
+        <div class="cal">
+          <header><b>December 2026</b><button class="nav back" title="Previous month"><svg class="ic"><use href="#i-ch"/></svg></button><button class="nav" title="Next month"><svg class="ic"><use href="#i-ch"/></svg></button></header>
+          <div class="grid"><small>M</small><small>T</small><small>W</small><small>T</small><small>F</small><small>S</small><small>S</small><i class="out">30</i><i class="has">1</i><i class="has">2</i><i class="has">3</i><i class="has">4</i><i>5</i><i>6</i><i class="has">7</i><i class="has">8</i><i class="has">9</i><i class="has">10</i><i class="has">11</i><i>12</i><i>13</i><i class="has">14</i><i class="has">15</i><i class="has">16</i><i class="has">17</i><i class="has">18</i><i class="has on">19</i><i class="next">20</i><i class="next">21</i><i class="next">22</i><i class="next">23</i><i class="next">24</i><i class="next">25</i><i class="next">26</i><i class="next">27</i><i class="next">28</i><i class="next">29</i><i class="next">30</i><i class="next">31</i><i class="out">1</i><i class="out">2</i><i class="out">3</i></div>
+        </div>
+        <a data-prefs title="Open Settings"><svg class="ic"><use href="#i-set"/></svg>Settings</a>
+      </div>
     </aside>
 
     <section class="list">

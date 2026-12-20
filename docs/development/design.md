@@ -24,7 +24,7 @@ Reference size 1200 × 760 points. All three columns are to be resizable; these 
 flowchart LR
     subgraph window["Window: glass, 1200 × 760 at reference size"]
         direction LR
-        sidebar["Sidebar<br/>198 wide<br/><br/>Traffic lights<br/>Today, All notes, Inbox<br/>Folder tree"]
+        sidebar["Sidebar<br/>198 wide<br/><br/>Traffic lights<br/>Today, All notes, Inbox<br/>Folder tree<br/><br/>Calendar<br/>Settings"]
         list["Note list<br/>280 wide<br/><br/>Search field and new-note button<br/>Notes, with hairlines between"]
         subgraph sheet["Sheet: solid, inset 10 from the window, radius 12"]
             direction TB
@@ -301,6 +301,7 @@ Read mode shows the rendered note (section 6.2), from milestone 3. For the momen
 - Folder rows carry a 10-point chevron, rotated 90° when open. Child folders are indented to 30.
 - Selected row: selection tint, weight 600, icon in the accent. All other icons are secondary text colour.
 - Icons are 16-point line icons, 1.4 stroke, round caps and joins, no fills.
+- The foot (not built yet; milestone 8 of the plan, decisions 28 and 30). Two rows are fixed at the bottom of the sidebar, below the folder tree and at least 8 points clear of it: Calendar, with its month calendar beneath it when expanded (section 7.12), and last of all Settings. They are built as the other rows are, 2 apart. The Settings row is a gear icon and the word "Settings", with nothing at the right; a click opens the Settings window, the same action as `⌘,`. Neither row is ever drawn selected, and their icons stay neutral. The folder tree scrolls in the space above the foot, and the foot does not scroll with it. Asked for by the user on 20 December 2026: "move the calendar to the bottom on the side rather then where we have it - also add a settings button at the very bottom below the calendar".
 - A folder being named, when it is new or on Rename, keeps its row: the name becomes a field in the row's own 13-point text with the name selected, on the field tint, radius 5, reaching 5 beyond the text on each side. Return or a click elsewhere takes the name; Escape leaves the folder with the name it had, which for a new folder is "New Folder".
 
 ### 7.2 Note list
@@ -559,14 +560,14 @@ Milestone 6 added what is said about images and exports.
 
 ### 7.12 Sidebar calendar
 
-Asked for by the user on 19 December 2026 (decision 28 of the plan) and drawn in the mockup. It is built in milestone 8 of the plan. The user settled its place and its toggle: "Have the calendar under Today as a row marked calendar - and click in that expands it and then again mimises it". The measurements are the mockup's, proposed by the coordinating session, shown to the user and not changed. The plan's section 3.2 says how it behaves.
+Asked for by the user on 19 December 2026 (decision 28 of the plan) and drawn in the mockup. It is built in milestone 8 of the plan. The user settled its toggle on 19 December, "Have the calendar under Today as a row marked calendar - and click in that expands it and then again mimises it", and moved it to the foot of the sidebar on 20 December: "move the calendar to the bottom on the side rather then where we have it - also add a settings button at the very bottom below the calendar". The measurements are the mockup's, proposed by the coordinating session, shown to the user and not changed. The plan's section 3.2 says how it behaves.
 
 | Part | Value |
 |------|-------|
-| The Calendar row | The second row of the sidebar, after Today and before All notes, built as the other rows are (section 7.1): an icon, the word "Calendar", and at the right, where a count would be, the sidebar's folder chevron at 10 points in `muted`, pointing right while the calendar is minimised and down while it is expanded. The icon is a month: the Today icon's outline without its two rings, with two rows of three dots under the rule. The row has the usual hover and is never drawn selected, and its icon stays neutral |
-| Place | Directly under the Calendar row, when expanded. It spans the sidebar's content width, 178 points, with 3 points of padding at each side, 4 above and 10 below |
+| The Calendar row | The first row of the sidebar's foot (section 7.1), above the Settings row, built as the other rows are: an icon, the word "Calendar", and at the right, where a count would be, the sidebar's folder chevron at 10 points in `muted`, pointing right while the calendar is minimised and down while it is expanded. The icon is a month: the Today icon's outline without its two rings, with two rows of three dots under the rule. The row has the usual hover and is never drawn selected, and its icon stays neutral |
+| Place | Directly under the Calendar row and above the Settings row, when expanded. Settings keeps its place at the very bottom, and the Calendar row rises by the calendar's height. It spans the sidebar's content width, 178 points, with 3 points of padding at each side, 4 above and 10 below |
 | Header | 24 points high. The month and year, "December 2026", in the title serif at 13.5 points, semibold, in `fg`. At the right, two arrows in 20-point circles, the week strip's chevron at 11 points, in `muted` |
-| Minimised | The Calendar row alone. Nothing of the calendar is drawn, and All notes follows the row directly. Expanded again, it shows the month it was showing |
+| Minimised | The Calendar row alone. Nothing of the calendar is drawn, and Settings follows the row directly. Expanded again, it shows the month it was showing |
 | Weekday row | One letter for each day, Monday first: 9.5 points, semibold, tracked 0.06 em, in `muted`, in a row 18 points high |
 | Day | A 23-point circle in each of seven equal columns, with 1 point between rows. The number is 11.5 points with tabular figures, in the secondary text colour |
 | Day with a note | The number in `fg`, semibold, with a 3-point dot in `muted` 1.5 points above the bottom of the circle |
@@ -575,7 +576,7 @@ Asked for by the user on 19 December 2026 (decision 28 of the plan) and drawn in
 | Days after today | The number in `muted` |
 | Days of the months either side | The number in `muted` at half strength |
 
-- The grid has as many rows as the month needs, four to six, and what is below it in the sidebar moves to fit. It does not scroll with the folder tree: when the tree is longer than the sidebar, the tree scrolls under it.
+- The grid has as many rows as the month needs, four to six, and the Calendar row above it moves to fit. It does not scroll with the folder tree: when the tree is longer than the space above the foot, the tree scrolls there.
 - A change of month is immediate; no slide is proposed.
 - Every day is a button whose label for assistive tools is its long date, as in the week strip, and says whether the day has a note. The arrows are buttons labelled "Previous month" and "Next month".
 - Minimising and expanding is immediate, like the folder tree's own chevrons. The Calendar row is a button for assistive tools, labelled "Calendar", that says whether it is expanded, and View → Show Calendar is the same action.
@@ -665,6 +666,7 @@ As built in milestone 6:
 - Milestone 7 built AI access on 19 December 2026 and specified its pane in Settings as built (section 7.10). It added three things the Settings window did not have: the ring and dot that mark one choice of several, a box of monospaced text for a snippet or a command, and a change that is shown under its row and waits for a second press. The first build showed the whole of an assistant's configuration file as it would be after the change, in a box that scrolled inside the scrolling pane; it was cut down to the one entry being added. The names of notes in the list of changes were kept neutral, where a link elsewhere is in the accent, because Settings has no accent in it.
 - The Settings window was specified on 19 December 2026 (section 7.10), when its first two panes were built in milestone 1. Until then it was one row in section 7.9. The light and dark choices under "Follow the system" were first stacked, which pushed the swatch row below the fold of a 520-point window, so they were put side by side.
 - The glass was 64% of the panel colour until 19 December 2026. Tried on screen at 80%, the choice was 70% as the default, with the value made a setting from 50% to 100% (the plan, decision 25). The mockup was changed to 70% to match. The Settings window grew from 520 to 620 points tall to hold the Window group without scrolling.
+- The sidebar calendar was first drawn on 19 December 2026 at the top of the sidebar with a chevron beside the month, then as a Calendar row under Today. On 20 December the user moved it to the foot of the sidebar and asked for a Settings row under it (sections 7.1 and 7.12), which gave the sidebar a fixed foot it did not have.
 - The mark and the app icon were chosen on 19 December 2026 (section 14). Four directions were drawn first: Sheet, the window as a pane of glass with the sheet on it; Full stop, a serif R and the stop from the name; Today, the week strip; and Extension, `.md` on an ink blue tile. The choice was Sheet, and a second round brought two things across from Extension: its blue tile and its letters. The drafts are kept in `assets/brand/concepts/`, with their sheets in `mockups/logo-concepts.html` and `mockups/logo-concepts-round-2.html`.
 
 ## 14. Mark and app icon

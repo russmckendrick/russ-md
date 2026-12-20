@@ -33,7 +33,8 @@ These were described in the plan or asked for by the user, and given to this mil
 
 | Item | What it is | Specified in |
 |------|------------|--------------|
-| Sidebar calendar | A Calendar row after Today; a click opens a month calendar beneath it and another closes it. A dot under days with a daily note, today in the accent, a click on a day opens that day's note | Decision 28; plan 3.2; design 7.12; the mockup |
+| Sidebar calendar | A Calendar row at the foot of the sidebar; a click opens a month calendar beneath it and another closes it. A dot under days with a daily note, today in the accent, a click on a day opens that day's note | Decision 28; plan 3.2; design 7.12; the mockup |
+| Settings row | The last row of the sidebar, under the calendar, opening Settings | Decision 30; design 7.1; the mockup |
 | Moving a folder | Dragging a folder into another, with links fixed as for a renamed folder | Plan 3.1 |
 | Pinned notes | A pinned group at the top of the note list. To be drawn in the mockup before it is built | Plan 3.1 |
 | Resizing and collapsing | The sidebar and the note list resize and collapse; with both hidden the window is the sheet alone (focus mode). `⌘\` and `⌘⇧\` | Plan 3.1 and 3.9; design 3 and 9 |
