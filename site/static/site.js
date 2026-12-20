@@ -1,13 +1,3 @@
-const theme = document.querySelector('#theme');
-const system = matchMedia('(prefers-color-scheme: dark)');
-function setDark(dark) {
-  document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
-  theme.setAttribute('aria-pressed', dark);
-}
-setDark(system.matches);
-system.onchange = event => setDark(event.matches);
-theme.onclick = () => setDark(theme.getAttribute('aria-pressed') !== 'true');
-
 const copy = document.querySelector('#copy');
 const message = document.querySelector('output');
 let clear;
@@ -67,7 +57,7 @@ for (const button of colours) {
     }
   };
 }
-for (const control of [theme, copy, document.querySelector('.hint'), document.querySelector('.palette')]) control.hidden = false;
+for (const control of [copy, document.querySelector('.hint'), document.querySelector('.palette')]) control.hidden = false;
 
 const notes = Array.from(page.querySelectorAll('article'));
 // Each sheet keeps its own note, footer and reverse side throughout a turn.

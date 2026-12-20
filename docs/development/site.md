@@ -2,7 +2,7 @@
 
 russ.md is a single page with a Mac download, a Homebrew command and links to the guide, releases and repository. The download points to the Apple silicon disk image for the release shown on the page.
 
-The page lives in `site/static/`. It follows the system appearance until the reader switches between Paper Light and Paper Dark. The notebook starts in Graphite. The animated flowchart and waving robot beside the cover open the Mermaid example and AI instructions directly. The notebook is drawn in CSS with a grain texture and SVG details. Each sheet has a note and navigation on its front and ruled paper on the back. The whole sheet turns at the spine.
+The page lives in `site/static/`. The page and the notes follow the system appearance by default. The appearance menu offers System, Light and Dark. Reloading restores System. The notebook starts in Graphite. The animated flowchart and waving robot beside the cover open the Mermaid example and AI instructions directly. The notebook is drawn in CSS with a grain texture and SVG details. Each sheet has a note and navigation on its front and ruled paper on the back. The whole sheet turns at the spine.
 
 [The website artwork](../../assets/brand/website/) is also available as standalone SVGs. The two Graphite notebooks are static drawings of the closed cover. The wordmarks and the handwritten “Open me” are outlines, so they need no installed fonts. The illustrations use ink blue. The website keeps its interactive drawings inline so that the parts can move independently.
 
