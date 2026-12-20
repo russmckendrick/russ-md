@@ -224,13 +224,26 @@ input:checked + span { text-decoration: line-through; opacity: .6 }
   *, *::before, *::after { animation: none !important; transition: none !important }
 }
 
-.notes { height: 83% }
+.notes {
+  position: relative;
+  height: 83%;
+  perspective: 220cqw;
+  perspective-origin: -12% 50%;
+}
+.notes .turning {
+  z-index: 1;
+  pointer-events: none;
+  backface-visibility: hidden;
+}
 .notes article {
-  height: 100%;
+  position: absolute;
+  inset: -8.6% -8.5% 0 -12%;
+  padding: 11% 8.5% 0 12%;
+  border-radius: 4% 9% 0 0;
   overflow: auto;
   scrollbar-width: thin;
   transform-origin: left center;
-  background: #fffaf0;
+  background: linear-gradient(90deg,#cbbda5, #fffaf0 9%);
 }
 .notes ul { padding-left: 1.2em }
 .notes li { margin-bottom: .6em }

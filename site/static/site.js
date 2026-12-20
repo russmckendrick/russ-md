@@ -29,6 +29,7 @@ const page = document.querySelector('#page');
 const cover = document.querySelector('.cover');
 const closeBook = document.querySelector('#close');
 function openNote(open) {
+  finishTurn();
   book.classList.toggle('open', open);
   cover.setAttribute('aria-expanded', open);
   cover.setAttribute('aria-label', open ? 'Close sample note' : 'Open sample note');
@@ -74,19 +75,43 @@ for (const control of [theme, copy, document.querySelector('.hint'), document.qu
 const notes = Array.from(page.querySelectorAll('article'));
 const count = page.querySelector('.turn span');
 let current = 0;
+// Keep the outgoing sheet in place until the turn finishes. Settle it
+// synchronously if another click arrives before the animation ends.
+let finishTurn = () => {};
 function showPage(index, direction) {
-  notes[current].hidden = true;
+  finishTurn();
+  const previous = notes[current];
+  const next = notes[index];
   current = index;
-  const note = notes[current];
-  note.hidden = false;
-  note.scrollTop = 0;
+  next.hidden = false;
+  next.scrollTop = 0;
   count.textContent = `${current + 1} / ${notes.length}`;
-  if (direction && !reduced.matches) {
-    note.animate([
-      { transform: `perspective(700px) rotateY(${direction * -85}deg)`, opacity: 0 },
-      { transform: 'perspective(700px) rotateY(0deg)', opacity: 1 }
-    ], {duration: 480, easing: 'ease-out'});
+  if (!direction || reduced.matches || previous === next) {
+    previous.hidden = previous !== next;
+    return;
   }
+
+  previous.inert = true;
+  const sheet = direction > 0 ? previous : next;
+  sheet.classList.add('turning');
+  const flip = sheet.animate([
+    { transform: 'rotateY(0deg)', boxShadow: '0 0 0 #38240d00' },
+    { transform: 'rotateY(-92deg)', boxShadow: '12px 0 24px #38240d40' }
+  ], {
+    direction: direction > 0 ? 'normal' : 'reverse',
+    duration: 460,
+    easing: 'cubic-bezier(.25, .45, .55, 1)',
+    fill: 'both',
+  });
+  finishTurn = () => {
+    flip.onfinish = null;
+    flip.cancel();
+    sheet.classList.remove('turning');
+    previous.hidden = true;
+    previous.inert = false;
+    finishTurn = () => {};
+  };
+  flip.onfinish = finishTurn;
 }
 function turn(direction) {
   showPage((current + direction + notes.length) % notes.length, direction);
