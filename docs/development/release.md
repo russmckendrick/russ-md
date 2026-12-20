@@ -1,8 +1,8 @@
 # Russ.MD — building, signing and releasing the app
 
-How `Russ.MD.app` is put together, checked and signed, as far as that has been built. It was written on 20 December 2026 with the first bundle, the part of milestone 8 that [`milestones-8-and-9.md`](milestones-8-and-9.md) calls 8b. [The plan](plan.md) is the authority for what the app does; this page is the working reference for the scripts in `scripts/`, the files in `packaging/` and the three workflows in `.github/workflows/`.
+How `Russ.MD.app` is put together, checked and signed, as far as that has been built. It was written on 20 December 2026 with the first bundle, the part of milestone 8 that [`milestones-8-and-9.md`](milestones-8-and-9.md) calls 8b. [The plan](plan.md) is the authority for what the app does; this page is the working reference for the scripts in `scripts/`, the files in `packaging/` and the two workflows in `.github/workflows/`.
 
-What exists: a bundle that assembles and runs on this Mac, checks that run on GitHub for every push, a workflow started by hand that hands back a signed and notarised disk image, and a release workflow that a version tag starts. What does not exist yet: an update notice, and a real version number. Nothing here creates a tag; pushing one is the release.
+What exists: a bundle that assembles and runs on this Mac, a workflow started by hand that hands back a signed and notarised disk image, and a release workflow that a version tag starts. The format check, clippy and the tests run on this Mac before each push, and not on GitHub: a workflow that ran them on every push was removed on 20 December 2026 at the user's word (section 4). What does not exist yet: an update notice, and a real version number. Nothing here creates a tag; pushing one is the release.
 
 **The signed build works.** The user added the six secrets on 20 December 2026, and run 50609011901 built the app, signed it with the Developer ID certificate, had Apple notarise the app and then the disk image, stapled both, and passed every check, on the runner and again on this Mac (section 10). It took three tries to get the secrets right, and the workflow now tries them in about a minute before building, so that a wrong one costs a minute and not a quarter of an hour.
 
@@ -116,30 +116,25 @@ What the app does do needs permission of another kind or none: reading a notes f
 
 If a later feature needs one, it goes in a file under `packaging/` with its reason beside it, `scripts/bundle.sh` passes it to `codesign`, and `scripts/verify.sh`, which today fails a bundle that has any, is changed to expect it.
 
-## 4. The checks workflow
+## 4. The checks: on this Mac, not on GitHub
 
-`.github/workflows/checks.yml`, named "Checks", runs what `AGENTS.md` asks for before a commit. On GitHub each workflow, job and step name starts with an emoji, at the user's request, as in their Token Use repository; the names are given here without them.
+The format check, clippy with warnings as errors and the tests are run on this Mac before a commit is pushed, as `AGENTS.md` says:
 
-| Job | Runner | What it runs |
-|-----|--------|--------------|
-| Format | `ubuntu-latest` | `cargo fmt --all --check` |
-| Clippy and tests | `macos-26` | `cargo clippy --workspace --all-targets --locked -- -D warnings`, then the tests are built (`cargo test --workspace --locked --no-run`), what was built is kept for the next run, and the tests are run (`cargo test --workspace --locked`) |
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+```
 
-- It runs on a push to `main` and on a pull request.
-- A push that touches only `docs/**`, the top-level markdown files, `packaging/**`, `scripts/**`, the signing workflow or the release workflow starts nothing: none of the three checks reads those. A push that touches anything else as well is checked, and so is a change to the checks workflow itself.
-- A newer push to the same branch or pull request cancels a run still going.
-- It can read the repository and nothing else (`permissions: contents: read`), and it uses no secret.
-- Warnings are errors for clippy only. They are not made errors for the compiler as a whole, because a debug build prints a linker warning about the size of a section that is not the project's to fix.
-- The second job starts only if the first passes, so a push that is not formatted costs a few seconds on Linux and no macOS time.
-- The runner's own Rust is used and its version printed. Nothing pins the compiler, so when GitHub's image moves to a newer Rust than the one on this Mac, clippy may find something new. On 20 December 2026 the image had Rust 1.100.1 and this Mac 1.100.0.
+No workflow runs them, and no workflow starts on a push to a branch or on a pull request.
 
-**What stays on macOS, and why.** The task of running these for less was looked at honestly. The format check needs no Mac and moved to Linux. Clippy and the tests cannot follow without losing checks: `crates/app` builds only on macOS, and `crates/core` compiles its code for the Trash, for notes still in the cloud, for fetching an image and for the paper size only on a Mac, with a stand-in elsewhere, so on Linux clippy would read the stand-ins and those tests would not run. The macOS job has to build `core` and `mcp` anyway to build the app, so their tests cost it seconds.
+**The checks workflow, for the record.** From 20 December 2026 until later that day, `.github/workflows/checks.yml`, named "Checks", ran the same three on GitHub. A format job on `ubuntu-latest` ran `cargo fmt --all --check`, and when it passed a job on `macos-26` ran clippy, built the tests, kept what it had built in GitHub's `actions/cache`, and ran the tests. It started on every push to `main` that touched code and on pull requests, ignored pushes that touched only documents, packaging, scripts or the other two workflows, and was cancelled by a newer push. Clippy and the tests stayed on macOS because `crates/app` builds only there and `crates/core` compiles part of its code only on a Mac. From nothing the macOS job took about seven minutes; from its saved build, between 1 min 9 s and 1 min 21 s. Thirteen checks runs were made in all, ten passed and three cancelled, using about 38 macOS minutes; section 9 has those this part saw, and the saved cache on GitHub is left to expire.
 
-**The cache.** The job keeps cargo's downloads and the build folder between runs with GitHub's own `actions/cache`, keyed by the runner's system, the compiler's version and the lock file; a run whose lock file is new starts from the latest cache for the same compiler. The action is used in its two halves, `restore` and `save`, with the save placed after the tests are built and before they are run. Used whole, the action saves only when the job has ended and passed, and the first two runs here showed what that costs: each was cancelled by a newer push after its building was done, kept nothing, and left the next run to build every crate again. Saved early, a run that is cancelled or fails during the tests still leaves its build behind. A run that is given back the cache for its own lock file saves nothing. `Swatinem/rust-cache` is the usual choice and prunes what it keeps, and it is LGPL-3.0. The project keeps to permissive licences, and with GitHub's own action no workflow here runs third-party code at all. The build is made without debugging information, which takes the build folder from 4.8 GB to 3 GB on this Mac. A lock file that changes leaves the old dependencies' output in the cache it starts from; GitHub drops a cache nobody has used for seven days and the oldest when a repository passes 10 GB, and deleting the caches by hand resets it.
+**Why it was removed.** With two sessions pushing to `main` often, every push that touched code started a macOS run, and each macOS minute uses up the account's Actions allowance at about ten times the rate of Linux while the repository is private. The user asked on 20 December 2026 for the tests to be run on this Mac and then pushed, and for them to be taken out of the workflows. The workflow was deleted that day (`57a32a1`) and `AGENTS.md` changed to match (`93184b9`).
 
 ## 5. The signing workflow
 
-`.github/workflows/signed-build.yml`, named "Signed build", is started by hand, or by the release workflow (section 8), and on its own releases nothing. It has one choice, `kind`:
+`.github/workflows/signed-build.yml`, named "Signed build", is started by hand, or by the release workflow (section 8), and on its own releases nothing. On GitHub each workflow, job and step name starts with an emoji, at the user's request, as in their Token Use repository; the names are given here without them. It has one choice, `kind`:
 
 - `signed`, the default: the app, signed and notarised, in a signed and notarised disk image.
 - `secrets-check`: tries the six secrets and builds nothing. About a minute.
@@ -182,7 +177,7 @@ The first signed run built for twelve minutes and then found that the certificat
 
 ### The cache
 
-The release build keeps cargo's downloads and `target/release` between runs, with GitHub's own `actions/cache` as the checks do (section 4), keyed by the runner, the compiler and the lock file. It is saved straight after the build and before any secret reaches the runner, and only from a run on `main`. GitHub gives a run the caches of its own branch and of `main`, never those of a pull request, so a signed build from `main` and a release from a tag both start from what `main` built, and nothing built on another branch can end up inside the signed app. Russ.MD's own three crates are always built again. Without a cache the release build takes about twelve minutes. The first signed build from `main` after this was added will save the cache, and none has run since; how much it saves has not been measured.
+The release build keeps cargo's downloads and `target/release` between runs, with GitHub's own `actions/cache`, used in its two halves, `restore` and `save`, so that what is built is kept even if a later step fails, and keyed by the runner, the compiler and the lock file. It is saved straight after the build and before any secret reaches the runner, and only from a run on `main`. GitHub gives a run the caches of its own branch and of `main`, never those of a pull request, so a signed build from `main` and a release from a tag both start from what `main` built, and nothing built on another branch can end up inside the signed app. Russ.MD's own three crates are always built again. Without a cache the release build takes about twelve minutes. The first signed build from `main` after this was added will save the cache, and none has run since; how much it saves has not been measured.
 
 ### How the secrets are handled
 
@@ -349,17 +344,15 @@ What the runs made for this part took, measured from their own times:
 
 Thirteen runs: about 75 macOS minutes, 7 Linux minutes and 6 on the small Linux runner, which is about $4.70 at the prices above. Trying the secrets before building turned three failures that would each have cost 13 macOS minutes into three that cost one.
 
-**The checks run on every push to `main` that touches code.** With two sessions pushing often, that is the cost to watch.
+**What a run costs now.** The checks no longer run on GitHub (section 4), so nothing runs unless someone starts it: a signed build, a `secrets-check` or a release.
 
 | | macOS time | About |
 |---|---|---|
-| A checks run from the saved build | 1 min 9 s to 1 min 21 s, billed as 2 | $0.13 |
-| A checks run from nothing: the first after the runner's Rust moves, or after seven days with no run | 7 minutes, billed as 8 | $0.50 |
 | A `secrets-check` | under 20 seconds, billed as 1 | $0.07 |
 | A signed build, or a release, from nothing | 13 minutes and the two waits on Apple, billed as 14 | $0.87 |
 | A signed build, or a release, from `main`'s cache | not yet measured | less |
 
-On GitHub Free's $12 a month that is about ninety checks runs from the saved build, or thirteen signed builds from nothing, and half as many again on GitHub Pro. Three things keep it down. Two were seen working: a push that touches only documents, packaging, scripts or the signing and release workflows starts nothing, and a newer push cancels the run before it. The third was not seen, because no unformatted push was made: the macOS job waits for the format check and does not start if it fails. A run whose lock file has changed starts from the last saved build and builds only what is new. Cancelling cuts both ways: the first two checks runs were cancelled after their building was done and kept nothing, which is why the cache is now saved before the tests run (section 4). That step has been skipped in every run since, as it should be when the cache that came back is the one for this lock file; it has not yet been seen to save.
+On GitHub Free's $12 a month that is about thirteen signed builds from nothing, and half as many again on GitHub Pro. The checks were what made most of the cost: thirteen runs in one day, one for each push that touched code, came to about 38 macOS minutes, and the table above shows only those this part saw.
 
 ## 10. What has and has not been proven
 
@@ -367,7 +360,7 @@ Proven on this Mac: the bundle assembles from a release build, runs under its ow
 
 Proven in a real run on GitHub:
 
-- The checks workflow passes: the format check on Linux, then clippy and the tests on `macos-26`.
+- The checks workflow, while it existed, passed: the format check on Linux, then clippy and the tests on `macos-26`. It was removed the same day (section 4).
 - The signing workflow with no secret set stops after three seconds on Linux, before a macOS runner is started, with one error for each of the six secrets by name and a summary that says none of them is set. Nothing is attached to the run.
 - As an unsigned proof, the release build of both programs completes from clean on the runner, and the bundle, its checks, the image and its checks all pass.
 - Trying the secrets finds a wrong password, tells it from a wrong file, and finds a key ID that holds the key's text, each in under twenty seconds and before any building.
@@ -381,7 +374,6 @@ Not proven:
 - What a person sees on opening the app downloaded from the internet: the image was not opened in the Finder and the app was not copied to Applications here, which `AGENTS.md` leaves to the user. A file fetched with `gh` carries the quarantine flag as a browser download does, so Gatekeeper's answer above is the answer it gives a download.
 - The release workflow, the GitHub Release and the cask (section 8): no tag has been pushed.
 - The signing workflow's cache: added after the run that worked, and not yet saved or used.
-- The checks on a pull request: none has been opened. And the step that keeps the checks' build before the tests run has not yet had anything to save (section 9).
 
 ## 11. Left for later
 
