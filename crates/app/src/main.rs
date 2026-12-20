@@ -57,6 +57,7 @@ Options for development and testing. None of them is saved.
   --theme <name>         system or a theme such as paper-dark or dracula, or the name of
                          a file in the themes folder without .json, for this run
   --glass <percent>      How opaque the window's glass is, 0 to 100, for this run
+  --increase-contrast    Draw this run as it is drawn when macOS Increase Contrast is on
   --settings             Open the Settings window at launch
   --now <date and time>  Start the clock at this local time, such as 2026-12-19T23:59:30
   --no-hotkeys           Leave the system-wide shortcuts alone
@@ -72,6 +73,8 @@ struct Launch {
     data_dir: Option<PathBuf>,
     theme: Option<ThemeOverride>,
     glass: Option<f32>,
+    /// Draw this run as macOS Increase Contrast would have it, whatever macOS says.
+    increase_contrast: bool,
     settings: bool,
     /// The clock for this run, when it does not start at the time it is.
     now: Option<Clock>,
@@ -104,6 +107,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = String>) -> Result<Launch
                     _ => return Err(format!("{percent} is not a percentage from 0 to 100")),
                 };
             }
+            "--increase-contrast" => launch.increase_contrast = true,
             "--settings" => launch.settings = true,
             "--now" => {
                 let time = value("--now")?;
@@ -214,6 +218,7 @@ fn main() -> ExitCode {
     session.notes_override = notes;
     session.theme_override = launch.theme;
     session.glass_override = launch.glass;
+    session.contrast_override = launch.increase_contrast;
     session.clock = launch.now.unwrap_or_default();
     session.hotkeys = !launch.no_hotkeys;
     let open_settings = launch.settings;
@@ -288,6 +293,7 @@ mod tests {
                 data_dir: Some(PathBuf::from("target/dev-data")),
                 theme: Some(ThemeOverride::Theme("paper-dark".to_owned())),
                 glass: None,
+                increase_contrast: false,
                 settings: false,
                 now: None,
                 no_hotkeys: false,
@@ -364,5 +370,10 @@ mod tests {
             Ok(Some(0.8))
         );
         assert_eq!(parse(&["--help"]).map(|launch| launch.help), Ok(true));
+        assert_eq!(
+            parse(&["--increase-contrast"]).map(|launch| launch.increase_contrast),
+            Ok(true)
+        );
+        assert_eq!(parse(&[]).map(|launch| launch.increase_contrast), Ok(false));
     }
 }

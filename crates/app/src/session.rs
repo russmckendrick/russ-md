@@ -12,7 +12,7 @@ use russmd_core::clients::Places;
 use russmd_core::dates::Clock;
 use russmd_core::locations;
 use russmd_core::settings::Settings;
-use russmd_core::theme::{self as themes, Appearance, ThemeInfo, ThemeTokens, Themes};
+use russmd_core::theme::{self as themes, Appearance, Contrast, ThemeInfo, ThemeTokens, Themes};
 
 use crate::theme;
 
@@ -61,6 +61,9 @@ pub struct Session {
     pub theme_override: Option<ThemeOverride>,
     /// The opacity of the glass for this run only (`--glass`). It is never saved.
     pub glass_override: Option<f32>,
+    /// Set by `--increase-contrast`: this run is drawn as macOS Increase Contrast has
+    /// it, whatever macOS says. There is no setting for it; the setting is macOS's.
+    pub contrast_override: bool,
     /// The clock the date and the time are read from. It is the system's, unless this
     /// run was started at a time of its own (`--now`).
     pub clock: Clock,
@@ -97,6 +100,7 @@ impl Session {
             notes_override: None,
             theme_override: None,
             glass_override: None,
+            contrast_override: false,
             clock: Clock::default(),
             hotkeys: true,
             clients,
@@ -169,6 +173,12 @@ impl Session {
         } else {
             self.glass_override.unwrap_or_else(|| self.settings.glass())
         }
+    }
+
+    /// How much contrast to draw with: what macOS asks for, or more for a run started
+    /// with `--increase-contrast`.
+    pub fn contrast(&self, system_increases: bool) -> Contrast {
+        Contrast::from_system(system_increases || self.contrast_override)
     }
 
     /// The colours of the theme in use.

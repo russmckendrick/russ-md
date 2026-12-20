@@ -9,6 +9,13 @@ pub fn reduce_transparency() -> bool {
     NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceTransparency()
 }
 
+/// Whether Increase Contrast is on (System Settings → Accessibility → Display). With it
+/// on, hairlines and tints are stronger and secondary text is the text colour (the design
+/// document, section 10).
+pub fn increase_contrast() -> bool {
+    NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast()
+}
+
 /// Whether Reduce Motion is on (System Settings → Accessibility → Motion). With it on,
 /// slides and scales become short plain fades (the design document, section 9).
 pub fn reduce_motion() -> bool {

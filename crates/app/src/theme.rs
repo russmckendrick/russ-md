@@ -12,7 +12,7 @@ use gpui_kit::{
 };
 use russmd_core::colour;
 use russmd_core::settings::NoteFont;
-use russmd_core::theme::{Accent, Appearance, Status, ThemeTokens};
+use russmd_core::theme::{Accent, Appearance, Contrast, Status, ThemeTokens};
 
 use crate::reader::Diagrams;
 use crate::session::Session;
@@ -86,6 +86,9 @@ pub struct Palette {
     pub panel: Hsla,
     /// Whether macOS Reduce Transparency has made the glass solid.
     pub reduce_transparency: bool,
+    /// Whether this is drawn as macOS Increase Contrast has it: stronger hairlines and
+    /// tints, and secondary text in the text colour (the design document, section 10).
+    pub increase_contrast: bool,
     pub hairline: Hsla,
     pub selection: Hsla,
     pub hover: Hsla,
@@ -144,8 +147,14 @@ fn translucent(colour: colour::Rgba) -> Hsla {
 }
 
 impl Palette {
+    /// The theme at the usual contrast, which is how a preview of it is drawn.
     pub fn new(theme: &ThemeTokens) -> Self {
-        let derived = theme.derived();
+        Palette::at(theme, Contrast::Standard)
+    }
+
+    /// The theme at the contrast macOS asks for.
+    pub fn at(theme: &ThemeTokens, contrast: Contrast) -> Self {
+        let derived = theme.derived_at(contrast);
         Palette {
             dark: theme.appearance == Appearance::Dark,
             bg: solid(theme.bg),
@@ -156,6 +165,7 @@ impl Palette {
             glass: translucent(derived.glass),
             panel: solid(theme.panel),
             reduce_transparency: false,
+            increase_contrast: contrast.increased(),
             hairline: translucent(derived.hairline),
             selection: translucent(derived.selection),
             hover: translucent(derived.hover),
@@ -173,7 +183,7 @@ impl Palette {
             scrim: translucent(derived.scrim),
             capture_panel: translucent(derived.capture_panel),
             status: Status::ALL.map(|status| {
-                let tint = status.tint(theme.appearance);
+                let tint = status.tint_at(theme.appearance, contrast);
                 Tint {
                     mark: solid(tint.mark),
                     wash: translucent(tint.wash),
@@ -293,13 +303,19 @@ pub fn refresh(cx: &mut App) {
     let session = Session::global(cx);
     let tokens = session.tokens(cx.window_appearance());
     let glass = session.glass(reduce_transparency);
-    apply(&tokens, glass, reduce_transparency, cx);
+    let contrast = session.contrast(system::increase_contrast());
+    apply(&tokens, glass, reduce_transparency, contrast, cx);
 }
 
-/// Applies the theme again if Reduce Transparency has been switched since it was last
-/// applied. macOS does not tell GPUI, so each window asks when it comes to the front.
+/// Applies the theme again if Reduce Transparency or Increase Contrast has been switched
+/// since it was last applied. macOS does not tell GPUI, so each window asks when it
+/// comes to the front.
 pub fn refresh_if_system_changed(cx: &mut App) {
-    if system::reduce_transparency() != Palette::global(cx).reduce_transparency {
+    let contrast = Session::global(cx).contrast(system::increase_contrast());
+    let palette = Palette::global(cx);
+    if system::reduce_transparency() != palette.reduce_transparency
+        || contrast.increased() != palette.increase_contrast
+    {
         refresh(cx);
     }
 }
@@ -308,8 +324,14 @@ pub fn refresh_if_system_changed(cx: &mut App) {
 /// that the Kit components we use (the editor, scrollbars) take the same colours.
 ///
 /// `glass` is how opaque the window's glass is, from 0 to 1.
-pub fn apply(theme: &ThemeTokens, glass: f32, reduce_transparency: bool, cx: &mut App) {
-    let mut palette = Palette::new(theme);
+pub fn apply(
+    theme: &ThemeTokens,
+    glass: f32,
+    reduce_transparency: bool,
+    contrast: Contrast,
+    cx: &mut App,
+) {
+    let mut palette = Palette::at(theme, contrast);
     palette.glass = translucent(theme.panel.alpha(glass));
     palette.reduce_transparency = reduce_transparency;
     if reduce_transparency {

@@ -116,11 +116,59 @@ impl Status {
 
     /// The colours of a callout with this status, against a light or a dark sheet.
     pub fn tint(self, appearance: Appearance) -> StatusTint {
+        self.tint_at(appearance, Contrast::Standard)
+    }
+
+    /// The same, at the contrast macOS asks for. With Increase Contrast the fill and
+    /// the edge are twice as strong; the mark is the same.
+    pub fn tint_at(self, appearance: Appearance, contrast: Contrast) -> StatusTint {
         let mark = self.accent().colour(appearance);
+        let tints = contrast.tints();
         StatusTint {
             mark,
-            wash: mark.alpha(0.09),
-            edge: mark.alpha(0.28),
+            wash: mark.alpha(0.09 * tints),
+            edge: mark.alpha(0.28 * tints),
+        }
+    }
+}
+
+/// How much contrast macOS asks for: its Increase Contrast setting (System Settings →
+/// Accessibility → Display), which the design document's section 10 answers with
+/// stronger hairlines, stronger tints and secondary text in the text colour.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Contrast {
+    #[default]
+    Standard,
+    Increased,
+}
+
+impl Contrast {
+    /// From what macOS says.
+    pub fn from_system(increase: bool) -> Self {
+        if increase {
+            Contrast::Increased
+        } else {
+            Contrast::Standard
+        }
+    }
+
+    pub fn increased(self) -> bool {
+        self == Contrast::Increased
+    }
+
+    /// How opaque a hairline is: `fg` at 10%, or at 30%.
+    fn hairline(self) -> f32 {
+        match self {
+            Contrast::Standard => 0.10,
+            Contrast::Increased => 0.30,
+        }
+    }
+
+    /// What a tint's strength is multiplied by: tints double.
+    fn tints(self) -> f32 {
+        match self {
+            Contrast::Standard => 1.,
+            Contrast::Increased => 2.,
         }
     }
 }
@@ -573,27 +621,40 @@ impl ThemeTokens {
 
     /// The colours the app computes from the nine. A theme cannot override them.
     pub fn derived(&self) -> Derived {
-        let selection = self.fg.alpha(0.08);
+        self.derived_at(Contrast::Standard)
+    }
+
+    /// The same, at the contrast macOS asks for. With Increase Contrast, hairlines rise
+    /// from 10% to 30%, the tints double and secondary text is `fg` (the design
+    /// document, section 10). Everything else is as it was: the glass, the code
+    /// background, the washes behind selected text and under links, and the shadows.
+    pub fn derived_at(&self, contrast: Contrast) -> Derived {
+        let tints = contrast.tints();
+        let hairline = self.fg.alpha(contrast.hairline());
+        let selection = self.fg.alpha(0.08 * tints);
         Derived {
             glass: self.panel.alpha(DEFAULT_GLASS_OPACITY),
-            secondary: self.fg.mix(self.bg, 0.64),
-            hairline: self.fg.alpha(0.10),
+            secondary: match contrast {
+                Contrast::Standard => self.fg.mix(self.bg, 0.64),
+                Contrast::Increased => self.fg,
+            },
+            hairline,
             selection,
-            hover: self.fg.alpha(0.04),
-            field: self.fg.alpha(0.07),
-            pressed: self.fg.alpha(0.14),
+            hover: self.fg.alpha(0.04 * tints),
+            field: self.fg.alpha(0.07 * tints),
+            pressed: self.fg.alpha(0.14 * tints),
             focus_ring: self.fg.alpha(0.30),
             code_background: self.panel.mix(self.bg, 0.5),
-            accent_wash: self.accent.alpha(0.12),
+            accent_wash: self.accent.alpha(0.12 * tints),
             link_underline: self.accent.alpha(0.35),
             text_selection: self.accent.alpha(0.22),
             capture_panel: self.bg.alpha(0.82),
             selected_note: match self.appearance {
-                Appearance::Light => self.bg.alpha(0.38),
+                Appearance::Light => self.bg.alpha(0.38 * tints),
                 Appearance::Dark => selection,
             },
             selected_note_edge: match self.appearance {
-                Appearance::Light => Some(self.fg.alpha(0.10)),
+                Appearance::Light => Some(hairline),
                 Appearance::Dark => None,
             },
             sheet_shadow_near: Rgb::BLACK.alpha(0.05),
@@ -1011,5 +1072,66 @@ mod tests {
         assert!(fs::write(&readme, "mine").is_ok());
         assert!(ensure_themes_folder(dir.path()).is_ok());
         assert_eq!(fs::read_to_string(&readme).ok().as_deref(), Some("mine"));
+    }
+
+    #[test]
+    fn increase_contrast_strengthens_hairlines_and_tints_and_darkens_secondary_text() {
+        for theme in [
+            ThemeTokens::paper_light(Accent::default()),
+            ThemeTokens::paper_dark(Accent::default()),
+        ] {
+            let usual = theme.derived();
+            let more = theme.derived_at(Contrast::Increased);
+            assert_eq!(theme.derived_at(Contrast::Standard), usual);
+            // Hairlines rise from 10% to 30%.
+            assert_eq!(usual.hairline, theme.fg.alpha(0.10));
+            assert_eq!(more.hairline, theme.fg.alpha(0.30));
+            // Tints double.
+            assert_eq!(more.selection, theme.fg.alpha(0.16));
+            assert_eq!(more.hover, theme.fg.alpha(0.08));
+            assert_eq!(more.field, theme.fg.alpha(0.14));
+            assert_eq!(more.pressed, theme.fg.alpha(0.28));
+            assert_eq!(more.accent_wash, theme.accent.alpha(0.24));
+            // Secondary text is the text colour.
+            assert_ne!(usual.secondary, theme.fg);
+            assert_eq!(more.secondary, theme.fg);
+            // The selected note follows: its tint doubles and its edge is a hairline.
+            match theme.appearance {
+                Appearance::Light => {
+                    assert_eq!(more.selected_note, theme.bg.alpha(0.76));
+                    assert_eq!(more.selected_note_edge, Some(more.hairline));
+                }
+                Appearance::Dark => {
+                    assert_eq!(more.selected_note, more.selection);
+                    assert_eq!(more.selected_note_edge, None);
+                }
+            }
+            // Nothing else moves.
+            assert_eq!(more.glass, usual.glass);
+            assert_eq!(more.code_background, usual.code_background);
+            assert_eq!(more.text_selection, usual.text_selection);
+            assert_eq!(more.link_underline, usual.link_underline);
+            assert_eq!(more.focus_ring, usual.focus_ring);
+            assert_eq!(more.capture_panel, usual.capture_panel);
+            assert_eq!(more.scrim, usual.scrim);
+            assert_eq!(more.panel_shadow, usual.panel_shadow);
+        }
+    }
+
+    #[test]
+    fn increase_contrast_doubles_a_callout_s_fill_and_edge_and_keeps_its_mark() {
+        for status in Status::ALL {
+            for appearance in [Appearance::Light, Appearance::Dark] {
+                let usual = status.tint(appearance);
+                let more = status.tint_at(appearance, Contrast::Increased);
+                assert_eq!(status.tint_at(appearance, Contrast::Standard), usual);
+                assert_eq!(more.mark, usual.mark);
+                assert_eq!(more.wash, usual.mark.alpha(0.18));
+                assert_eq!(more.edge, usual.mark.alpha(0.56));
+            }
+        }
+        assert!(Contrast::from_system(true).increased());
+        assert!(!Contrast::from_system(false).increased());
+        assert_eq!(Contrast::default(), Contrast::Standard);
     }
 }
