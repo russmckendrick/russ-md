@@ -19,8 +19,9 @@ use gpui_kit::{
     px,
 };
 use russmd_core::dates::{self, LocalTime};
+use russmd_core::settings::EditorStyle;
 use russmd_core::vault::{self, Saved};
-use russmd_core::{Error, library, markdown, note, spelling, text};
+use russmd_core::{Error, library, markdown, note, passage, spelling, text};
 
 use russmd_core::theme::Status;
 
@@ -186,8 +187,15 @@ impl Workspace {
                         this.doc = Some(Document::new(open.clone(), contents, format, &text));
                         Spelling::set_current(Some(&open), cx);
                         let end = text.len();
-                        this.editor
-                            .update(cx, |editor, cx| editor.set_value(text, window, cx));
+                        // The caret starts at the body, so that front matter is drawn
+                        // as the read view draws it and not as its markdown.
+                        let body = passage::body_start(&text);
+                        this.editor.update(cx, |editor, cx| {
+                            editor.set_value(text, window, cx);
+                            if body > 0 && editor.selected_range() == (0..0) {
+                                editor.set_selected_range(body..body, cx);
+                            }
+                        });
                         this.sheet = SheetState::Note;
                         this.remember_open(cx);
                         this.restyle(cx);
@@ -970,6 +978,25 @@ impl Workspace {
     pub(super) fn set_mode(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
         if self.mode == mode {
             return;
+        }
+        // The inline view and the read view keep the same text at the top across the
+        // switch. (The source style keeps a place of its own.)
+        if Session::global(cx).settings.editor_style() == EditorStyle::Inline {
+            match mode {
+                Mode::Read if self.read_show == super::reading::Show::Editor => {
+                    self.mode_anchor = self.inline.read(cx).top();
+                    self.read_scroll = None;
+                }
+                Mode::Edit if self.read_show == super::reading::Show::Reader => {
+                    self.mode_anchor = None;
+                    self.read_scroll = None;
+                    if let Some(anchor) = self.read_top(cx) {
+                        self.inline
+                            .update(cx, |inline, cx| inline.scroll_to(anchor, cx));
+                    }
+                }
+                _ => {}
+            }
         }
         self.mode = mode;
         self.mode_turn += 1;

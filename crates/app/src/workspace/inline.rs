@@ -17,7 +17,7 @@
 //! markdown by [`Alignment`], which is an estimate. It decides where a click lands and
 //! where a found word is marked, never what the note holds.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ops::Range;
 use std::panic::Location;
@@ -33,6 +33,7 @@ use gpui_kit::{
     Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Style, Styled,
     Subscription, Task, TextStyleRefinement, UTF16Selection, UnderlineStyle, WeakEntity, Window,
     anchored,
+    base::Scrollbar,
     base::text::{
         MarkdownExtensions,
         editor_host::{
@@ -86,10 +87,12 @@ enum Kind {
     Heading(u8),
     /// Fenced or indented code.
     Code,
+    /// Drawn as the read view draws it, a code block, and shown as written while the
+    /// caret is in it.
     FrontMatter,
-    /// Text that no drawn block covers, such as a footnote's definition, which the read
-    /// view draws at the end of the page or, if nothing refers to it, not at all. It
-    /// always shows its markdown, where it is written.
+    /// Text that no drawn block covers: a link's definition, an HTML comment, or a
+    /// footnote that nothing cites, none of which the read view draws. It always shows
+    /// its markdown, where it is written.
     Loose,
 }
 
@@ -399,7 +402,18 @@ pub struct InlineEditor {
     dragging: bool,
     hover: Option<Hover>,
     offer: Option<Offer>,
+    /// Where the view is to be scrolled to once it is next laid out.
+    anchor: Rc<Cell<Option<Anchor>>>,
     _subscriptions: Vec<Subscription>,
+}
+
+/// A place in the note at the top of a view: the offset where a block begins, and how
+/// far the block's top is above the top of the view. Both views lay a block out to the
+/// same height, so the same place keeps the same text under the eye across `⌘E`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Anchor {
+    pub at: usize,
+    pub within: Pixels,
 }
 
 impl InlineEditor {
@@ -426,8 +440,30 @@ impl InlineEditor {
             dragging: false,
             hover: None,
             offer: None,
+            anchor: Rc::default(),
             _subscriptions: subscriptions,
         }
+    }
+
+    /// The place at the top of the view as it was last drawn: the first block whose foot
+    /// is below the top.
+    pub(super) fn top(&self) -> Option<Anchor> {
+        let frame = self.frame.borrow();
+        let top = frame.viewport.top();
+        frame
+            .parts
+            .iter()
+            .find(|part| part.bounds.size.height > px(0.) && part.bounds.bottom() > top)
+            .map(|part| Anchor {
+                at: part.content.start,
+                within: (top - part.bounds.top()).max(px(0.)),
+            })
+    }
+
+    /// Scrolls the view, when it is next laid out, so that `anchor` is at its top.
+    pub(super) fn scroll_to(&mut self, anchor: Anchor, cx: &mut Context<Self>) {
+        self.anchor.set(Some(anchor));
+        cx.notify();
     }
 
     /// Reads the note's blocks again if its text has changed.
@@ -842,17 +878,56 @@ fn parts(
     let mut blocks: Vec<(Range<usize>, Kind, BlockNode, Vec<Leaf>)> = Vec::new();
     if body > 0 {
         let end = text[..body].trim_end().len();
-        blocks.push((
-            0..end,
-            Kind::FrontMatter,
-            BlockNode::Paragraph(Paragraph::default()),
-            Vec::new(),
-        ));
+        // Front matter is drawn as the read view draws it, a code block with a title bar,
+        // from the same parse of the same text.
+        let head = Place {
+            note: text,
+            read: &read,
+            from: 0,
+        };
+        let mut leaves = Vec::new();
+        let node = parse_markdown(&read.text()[..from], extensions.clone())
+            .ok()
+            .and_then(|nodes| nodes.into_iter().next())
+            .filter(|node| matches!(node, BlockNode::CodeBlock(_)))
+            .map(|mut node| {
+                key_leaves(&mut node, &head, None, &mut key, &mut leaves);
+                node
+            })
+            .unwrap_or_else(|| BlockNode::Paragraph(Paragraph::default()));
+        blocks.push((0..end, Kind::FrontMatter, node, leaves));
     }
-    let nodes = parse_markdown(&read.text()[from..], extensions.clone()).unwrap_or_else(|error| {
-        eprintln!("russmd: the note could not be read as markdown: {error}");
-        Vec::new()
-    });
+    let mut nodes =
+        parse_markdown(&read.text()[from..], extensions.clone()).unwrap_or_else(|error| {
+            eprintln!("russmd: the note could not be read as markdown: {error}");
+            Vec::new()
+        });
+    // The Kit gathers the footnotes into a numbered list at the end, a list that stands
+    // for no one place in the note. Each is drawn where it is written instead, as an item
+    // of that list, numbered as there, so that what is edited is where it is seen.
+    if let Some(BlockNode::List {
+        span: None,
+        ordered: true,
+        ..
+    }) = nodes.last()
+        && let Some(BlockNode::List { children, .. }) = nodes.pop()
+    {
+        for (number, item) in (1..).zip(children) {
+            let BlockNode::ListItem {
+                span: Some(span), ..
+            } = &item
+            else {
+                continue;
+            };
+            let span = Some(*span);
+            nodes.push(BlockNode::List {
+                children: vec![item],
+                ordered: true,
+                start: Some(number),
+                span,
+            });
+        }
+    }
     for mut node in nodes {
         let Some(content) = node
             .span()
@@ -1465,7 +1540,8 @@ impl Render for InlineEditor {
             .iter()
             .enumerate()
             .map(|(ix, part)| {
-                if part.kind == Kind::FrontMatter {
+                // Front matter the parser could not read as a block shows its markdown.
+                if part.kind == Kind::FrontMatter && part.leaves.is_empty() {
                     let end = if selection.start < part.source.end {
                         selection.end.clamp(part.content.end, part.source.end)
                     } else {
@@ -1860,7 +1936,8 @@ impl Render for InlineEditor {
                         div()
                             .flex()
                             .justify_center()
-                            .pb(px(120.))
+                            // The note ends with the read view's space below it.
+                            .pb(px(reader::END_SPACE))
                             .px(px(48.))
                             .child(
                                 div()
@@ -1891,7 +1968,34 @@ impl Render for InlineEditor {
                                         scroll: self.scroll.clone(),
                                         floats,
                                         corners,
+                                        anchor: self.anchor.clone(),
                                     }),
+                            ),
+                    ),
+            )
+            // The read view's scroll bar, over the same column.
+            .child(
+                div()
+                    .absolute()
+                    .top(px(30.))
+                    .bottom_0()
+                    .left_0()
+                    .right_0()
+                    .flex()
+                    .justify_center()
+                    .px(px(48.))
+                    .child(
+                        div()
+                            .relative()
+                            .w_full()
+                            .max_w(px(note_type.width))
+                            .h_full()
+                            .child(
+                                div().absolute().inset_0().child(
+                                    Scrollbar::vertical(&self.scroll)
+                                        .id("inline-scrollbar")
+                                        .viewport_from_layout(),
+                                ),
                             ),
                     ),
             )
@@ -1924,6 +2028,8 @@ struct Host {
     floats: Vec<(Pin, AnyElement)>,
     /// What goes in the corner of a code block: the block's part, its leaf, and the thing.
     corners: Vec<(usize, u64, AnyElement)>,
+    /// A place to scroll to, as the view is laid out next.
+    anchor: Rc<Cell<Option<Anchor>>>,
 }
 
 /// What the host keeps between laying out and painting.
@@ -2030,9 +2136,30 @@ impl Element for Host {
         for (part, bounds) in parts.iter_mut().zip(&bounds) {
             part.bounds = *bounds;
         }
+        // A place given by the read view as `⌘E` came here is put at the top, where the
+        // read view had it. The caret is left where it is, and is not scrolled to.
+        let jumped = if let Some(anchor) = self.anchor.take()
+            && let Some(ix) = parts
+                .iter()
+                .rposition(|part| part.content.start <= anchor.at)
+            && let Some(block) = bounds.get(ix)
+        {
+            let mut offset = self.scroll.offset();
+            offset.y += viewport.top() - (block.top() + anchor.within);
+            let lowest = -self.scroll.max_offset().y;
+            offset.y = offset.y.clamp(lowest.min(px(0.)), px(0.));
+            if offset != self.scroll.offset() {
+                self.scroll.set_offset(offset);
+                window.refresh();
+            }
+            true
+        } else {
+            false
+        };
         // The caret has moved: if it is not in view, the note scrolls until it is. The
         // scroll is seen in the next frame, which is asked for.
         if self.reveal
+            && !jumped
             && let Some((key, caret)) = self.head
             && let Some(geometry) = leaves.get(&key)
         {

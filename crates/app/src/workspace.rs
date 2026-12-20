@@ -303,6 +303,12 @@ pub struct Workspace {
     tick: Option<reading::Tick>,
     /// The number of the last request to make the read view's text.
     read_job: u64,
+    /// The place the inline view had at its top as the switch was thrown to Read, for
+    /// the read view to show at its top.
+    mode_anchor: Option<inline::Anchor>,
+    /// The row the read view is to scroll to once it has laid out its text, and how many
+    /// frames it has waited for that.
+    read_scroll: Option<(gpui_kit::ListOffset, u8)>,
     /// The diagram shown larger, over the window.
     zoom: Option<reading::Zoom>,
     zoom_showing: u64,
@@ -496,6 +502,8 @@ impl Workspace {
             mode_fade: None,
             tick: None,
             read_job: 0,
+            mode_anchor: None,
+            read_scroll: None,
             zoom: None,
             zoom_showing: 0,
             callouts: Vec::new(),
@@ -1662,6 +1670,7 @@ impl Render for Workspace {
         let palette = Palette::global(cx).clone();
         let frame = self.frame(window, cx);
         self.tell_menu_bar_of_pin(cx);
+        self.settle_read_scroll(window, cx);
         let mut context = KeyContext::default();
         context.add(KEY_CONTEXT);
         if matches!(self.sheet, SheetState::EmptyDay(_)) {

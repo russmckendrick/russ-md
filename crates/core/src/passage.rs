@@ -45,6 +45,22 @@ pub fn front_matter(text: &str) -> Option<Range<usize>> {
     None
 }
 
+/// Where a note's body begins: after its front matter and the blank lines below it, or
+/// at the start when it has none. A note opens with the caret here.
+pub fn body_start(text: &str) -> usize {
+    let Some(front) = front_matter(text) else {
+        return 0;
+    };
+    let mut start = front.end;
+    for line in text[front.end..].split_inclusive('\n') {
+        if !line.trim().is_empty() || !line.ends_with('\n') {
+            break;
+        }
+        start += line.len();
+    }
+    start
+}
+
 /// One heading in a note.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Heading {
@@ -370,6 +386,19 @@ pub fn set_task(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_body_begins_after_front_matter_and_the_blank_lines_below_it() {
+        assert_eq!(body_start("# Title\n"), 0);
+        assert_eq!(body_start("---\ntags: [a]\n---\n# Title\n"), 18);
+        assert_eq!(body_start("---\ntags: [a]\n---\n\n\n# Title\n"), 20);
+        assert_eq!(body_start("---\r\na: 1\r\n---\r\n\r\nText"), 18);
+        // A note that is only front matter, and one whose last line is blank.
+        assert_eq!(body_start("---\na: 1\n---\n"), 13);
+        assert_eq!(body_start("---\na: 1\n---\n\n  "), 14);
+        // An opening rule with no close is not front matter.
+        assert_eq!(body_start("---\nnot closed\n"), 0);
+    }
 
     const NOTE: &str = "---\ntitle: Kickoff\ntags: [work]\n---\n# Kickoff\n\nIntro.\n\n## Decisions\n\n- Start on the 8th\n\n### Open\n\n- [ ] Book the room\n- [x] Send the agenda\n\n## Actions\n\n- [ ] Book the room\n\n```\n## Not a heading\n- [ ] Not a task\n```\n";
 

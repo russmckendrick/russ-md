@@ -46,6 +46,9 @@ use crate::theme::{MONO, NoteType, Palette, SANS, SERIF};
 const SPACE_BELOW: f32 = 54.;
 /// The gap between blocks, which the design gives as 6 above and below a paragraph.
 const BLOCK_GAP: f32 = 6.;
+/// The space below the last block of a note, which both views leave (the design
+/// document, section 6.2).
+pub const END_SPACE: f32 = BLOCK_GAP + SPACE_BELOW;
 /// The clear space `merman` leaves round a diagram inside its own picture.
 const DIAGRAM_INSET: f32 = 8.;
 /// The font diagrams are labelled in. Diagrams are painted from SVG by `resvg`, which

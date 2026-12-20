@@ -15,13 +15,14 @@ use gpui_kit::{
     ImageSource, InteractiveElement, IntoElement, LineCap, LineJoin, ListOffset, ParentElement,
     PathBuilder, PathStyle, Pixels, RenderImage, Role, ScrollEvent, SharedString,
     StatefulInteractiveElement, StrokeOptions, Styled, Window,
-    base::text::{CaretAffinity, TextView},
+    base::text::{CaretAffinity, MarkdownExtensions, TextView, editor_host::parse_markdown},
     canvas, div, ease_out_quint, fill, img, point, px, relative, size,
 };
 use russmd_core::reading::{self, LinkTarget, ReadSource};
 use russmd_core::theme::Status;
 
 use super::finding::Jump;
+use super::inline;
 use super::{Mode, Workspace};
 use crate::actions::{CloseDiagram, EditCode, EnlargeDiagram, OpenLink, OpenWikiLink, ToggleTask};
 use crate::motion;
@@ -122,6 +123,9 @@ pub(super) struct ReadCopy {
     /// The editor's text it was made from.
     text: SharedString,
     source: ReadSource,
+    /// Where each block of the view begins in its text, in order: the view's list has a
+    /// row for each.
+    blocks: Vec<usize>,
     /// The diagram theme it was drawn in.
     theme: u64,
 }
@@ -173,6 +177,7 @@ impl Workspace {
             .as_ref()
             .is_some_and(|read| read.note == note && read.text == text && read.theme == theme)
         {
+            self.anchor_read();
             if self.read_show != Show::Reader {
                 self.show_reader(cx);
                 self.read_marks = None;
@@ -195,11 +200,12 @@ impl Workspace {
                 for diagram in source.diagrams() {
                     painter.draw(diagram);
                 }
-                source
+                let blocks = block_starts(source.text());
+                (source, blocks)
             }
         });
         cx.spawn(async move |this, cx| {
-            let source = prepared.await;
+            let (source, blocks) = prepared.await;
             let _ = this.update(cx, |this, cx| {
                 // The text, the theme or the mode has changed again since.
                 if this.read_job != job || this.mode != Mode::Read {
@@ -222,8 +228,11 @@ impl Workspace {
                     note,
                     text,
                     source,
+                    blocks,
                     theme,
                 });
+                // The place the inline view had, as the switch was thrown, is this note's.
+                this.anchor_read();
                 this.show_reader(cx);
                 // What is marked is drawn once the view has parsed this text.
                 this.read_marks = None;
@@ -232,6 +241,62 @@ impl Workspace {
             });
         })
         .detach();
+    }
+
+    // ----- Keeping the place across the switch -----------------------------------------
+
+    /// Turns the place the inline view had at its top, as the switch was thrown, into the
+    /// row of the read view to scroll to, now that the view's text is known.
+    fn anchor_read(&mut self) {
+        let (Some(anchor), Some(read)) = (self.mode_anchor.take(), self.read.as_ref()) else {
+            return;
+        };
+        let at = read.source.from_note(anchor.at);
+        let row = read
+            .blocks
+            .partition_point(|start| *start <= at)
+            .saturating_sub(1);
+        self.read_scroll = Some((
+            ListOffset {
+                item_ix: row,
+                offset_in_item: anchor.within,
+            },
+            0,
+        ));
+    }
+
+    /// Scrolls the read view to the row it is to show, once the view has laid out the
+    /// text the row was found in. Until then it asks for another frame.
+    pub(super) fn settle_read_scroll(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((offset, frames)) = self.read_scroll else {
+            return;
+        };
+        if self.mode != Mode::Read {
+            self.read_scroll = None;
+            return;
+        }
+        let rows = self.read.as_ref().map_or(0, |read| read.blocks.len());
+        let reader = self.reader.read(cx);
+        // A count that never agrees, which would be a fault, is not waited for long.
+        let waiting = reader.is_parsing() || reader.list_state().item_count() != rows;
+        if waiting && frames < 30 {
+            self.read_scroll = Some((offset, frames + 1));
+            window.request_animation_frame();
+            return;
+        }
+        reader.list_state().scroll_to(offset);
+        self.read_scroll = None;
+    }
+
+    /// The place at the top of the read view, as the inline view is to show it.
+    pub(super) fn read_top(&self, cx: &App) -> Option<inline::Anchor> {
+        let read = self.read.as_ref()?;
+        let top = self.reader.read(cx).list_state().logical_scroll_top();
+        let start = *read.blocks.get(top.item_ix)?;
+        Some(inline::Anchor {
+            at: read.source.to_note(start),
+            within: top.offset_in_item,
+        })
     }
 
     // ----- Clicks ----------------------------------------------------------------------
@@ -739,4 +804,20 @@ fn paint_tick(
     if let Ok(path) = path.build() {
         window.paint_path(path, stroke.opacity(strength));
     }
+}
+
+/// Where each block the read view lays out begins in `text`, in order. GPUI Kit's own
+/// parser finds them, with front matter read as the view reads it. The view's plugins
+/// each draw one block in place of one, so they are not needed to count them. The
+/// footnotes, which the Kit gathers into a list at the end, begin at the end.
+fn block_starts(text: &str) -> Vec<usize> {
+    let extensions = Arc::new(MarkdownExtensions::default().frontmatter());
+    parse_markdown(text, extensions)
+        .map(|blocks| {
+            blocks
+                .iter()
+                .map(|block| block.span().map_or(text.len(), |span| span.start))
+                .collect()
+        })
+        .unwrap_or_default()
 }
