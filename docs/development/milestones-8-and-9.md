@@ -1,10 +1,10 @@
 # Milestones 8 and 9: what is left
 
-Written on 19 December 2026, after milestone 7 was built and checked, so that the next piece of work can start from one page. The release route was added on 20 December 2026, when the user settled it, and the page was brought up to date later that day, when the window features of milestone 8 had been built; it now lists only what is left. It was brought up to date once more that day, when the first bundle, 8b, had been built. It gathers what [plan.md](plan.md) and [design.md](design.md) already give to milestones 8 and 9; it decides nothing. Where it suggests an order or a split, that is the coordinating session's suggestion and is marked as one. The plan remains the authority: if the two disagree, the plan is right and this page is out of date.
+Written on 19 December 2026, after milestone 7 was built and checked, so that the next piece of work can start from one page. The release route was added on 20 December 2026, when the user settled it, and the page was brought up to date later that day, when the window features of milestone 8 had been built; it now lists only what is left. It was brought up to date once more that day, when the first bundle, 8b, had been built, and again when the polish, 8d, had been. It gathers what [plan.md](plan.md) and [design.md](design.md) already give to milestones 8 and 9; it decides nothing. Where it suggests an order or a split, that is the coordinating session's suggestion and is marked as one. The plan remains the authority: if the two disagree, the plan is right and this page is out of date.
 
 ## Where things stand
 
-Milestones 0 to 7 are built and pushed, and so is the first part of milestone 8, the window features, called 8a below. The app opens a notes folder, edits and reads notes, keeps a daily note, captures from anywhere, searches, follows and rewrites links, takes images, exports web pages and PDFs, and gives AI assistants the folder through `russmd-mcp` within limits the user sets. With 8a it also has a month calendar and a Settings row at the foot of the sidebar, folders that move, pinned notes, columns that resize and hide, the editor's `⌘L`, `⌘B` and `⌘I`, a mark on notes a sync client has not downloaded, and a window that reopens as it was left. The settings and themes, called 8c below, were built the same day: a General pane with opening at login, reopening the last note and the daily folder's name; the font, size and line width of a note; the thirteen bundled themes; and themes as files in a themes folder. `cargo test` passes with 435 tests in `core`, 47 in the app and 58 in `crates/mcp`; clippy and the format check are clean.
+Milestones 0 to 7 are built and pushed, and so is the first part of milestone 8, the window features, called 8a below. The app opens a notes folder, edits and reads notes, keeps a daily note, captures from anywhere, searches, follows and rewrites links, takes images, exports web pages and PDFs, and gives AI assistants the folder through `russmd-mcp` within limits the user sets. With 8a it also has a month calendar and a Settings row at the foot of the sidebar, folders that move, pinned notes, columns that resize and hide, the editor's `⌘L`, `⌘B` and `⌘I`, a mark on notes a sync client has not downloaded, and a window that reopens as it was left. The settings and themes, called 8c below, were built the same day: a General pane with opening at login, reopening the last note and the daily folder's name; the font, size and line width of a note; the thirteen bundled themes; and themes as files in a themes folder. The polish, called 8d below, was built the same day too: Increase Contrast, the last of the motion, a menu bar with what macOS expects, a name for every control, and the app's stray temporary files cleared at start-up. `cargo test` passes with 448 tests in `core`, 51 in the app and 58 in `crates/mcp`; clippy and the format check are clean.
 
 Until 8b everything was run as a bare program from `cargo`, driven by GPUI Kit's test driver against sample folders. 8b, built on 20 December 2026, made it a bundled app: `Russ.MD.app` is assembled by scripts and has been run on this Mac from inside the bundle, the checks run on GitHub for every push that touches code, and a workflow started by hand builds, signs and notarises it there ([release.md](release.md)). That workflow's signed half has not run, because the six secrets it reads are the user's to add. So it has still never been a signed app, and the things that can only be settled once it is are still open. Adding the secrets and running the workflow is the next step, and it is the user's; the steps are at the end of the plan's note on milestone 8b.
 
@@ -17,7 +17,7 @@ Until 8b everything was run as a bare program from `cargo`, driven by GPUI Kit's
 | Is there an Apple Developer Program membership? | Signing and notarising need one. Without it there is no signed app, and the LanguageTool check, launch at login and the real check of AI access all wait. Token Use is released signed, so there appears to be one; to confirm | Section 9, question 1 |
 | Will the signing certificate and the notarising key be added to this repository's secrets? | The signing workflow is built and reads six secrets, which it names when one is missing. Until they are added it cannot sign, and everything that waits for a signed app waits with it. Only the user can add them; no session should handle them | Decision 29; [release.md](release.md), section 6; step 1 of the note on milestone 8b |
 | Apple silicon only, or a universal build for Intel Macs too? | It changes the build and the size of the download | Section 9, question 2 |
-| Should the rest of milestone 8 be split, and in what order? | It still holds polish and the release. The window features were built first, as 8a, and the settings and themes as 8c. A suggestion for the rest is below | Not in the plan |
+| Should the rest of milestone 8 be split, and in what order? | It still holds the release. The window features were built first, as 8a, then the settings and themes as 8c and the polish as 8d. A suggestion for the rest is below | Not in the plan |
 | When does the repository become public? | The Homebrew cask downloads the disk image from a GitHub Release, which nobody else can reach while the repository is private | Section 10; decision 29 |
 | Does the app still need its own notice of a new version? | With Homebrew installing it, `brew upgrade` is the update | Section 10 |
 | May a step need full Xcode? | Largely answered by decision 29: the release is built on GitHub's macOS runners, which have Xcode, so signing, notarising and the icon's compiling happen there and this Mac still needs only the Command Line Tools. The runner's Xcode can compile an Icon Composer file: 8b tried it in a run ([release.md](release.md), section 2). The file itself is still to be made, by hand | `AGENTS.md`; the design document, section 14.4, on the icon |
@@ -31,11 +31,7 @@ The row in section 6 of the plan is the full list. It is grouped here by kind of
 
 ### New things in the window
 
-Built on 20 December 2026 as 8a: the sidebar calendar and the Settings row, moving a folder, pinned notes, resizing and collapsing with focus mode, the editor's three keys, notes still in the cloud, and the window's layout. The plan's note on milestone 8a says what was checked and what was not. One item of this kind is left:
-
-| Item | What it is | Specified in |
-|------|------------|--------------|
-| Increase Contrast | Stronger hairlines and tints and darker secondary text when macOS asks for it | Design 10 |
+Built on 20 December 2026 as 8a: the sidebar calendar and the Settings row, moving a folder, pinned notes, resizing and collapsing with focus mode, the editor's three keys, notes still in the cloud, and the window's layout. The plan's note on milestone 8a says what was checked and what was not. Increase Contrast, the one item of this kind that 8a left, was built with the polish, 8d.
 
 ### Settings still to come
 
@@ -52,14 +48,12 @@ Built on 20 December 2026 as 8c: the thirteen bundled themes, each a file writte
 
 ### Polish
 
-- A typography pass against section 4 of the plan and the design document.
-- The menus, as macOS draws them. No session has ever opened one: the test driver cannot. Every menu item added since milestone 2 is untried on screen, and 8a added a Format menu, four items in View that change their names, Pin Note in File and a Move To submenu on a folder.
-- Motion: the slide of the edit and read switch and the drawn tick of a checkbox (design 9). Other motion is built and has been seen only as its first and last frame.
-- Removing the app's own stray temporary files from the notes folder at start-up, which a save cut short can leave (plan section 7).
-- Measuring what compiling shaders at launch costs (plan section 7).
-- The "Duplicate a11y node id" stop. A debug build has stopped on it three times, in milestone 4, in milestone 7 and once while 8a was being checked, that time as the read view was laid out, and it has not been reproduced on demand. It is a debug check and is not in a release build, but it points at something. To be looked for with VoiceOver running.
-- VoiceOver throughout. It has not been tried anywhere, and section 10 says it matters more once the app is shared.
-- The traffic lights over a hidden sidebar and in focus mode. 8a moved the note list and the week strip clear of where the app places them, and no screenshot shows them.
+Built on 20 December 2026 as 8d: Increase Contrast, the typography pass, the slide of the edit and read switch with the cross-fade and the drawn tick, moving the app's own stray temporary files to the Trash at start-up, the measure of what compiling shaders at launch costs, the menu bar, and a name and a role for every control. The "Duplicate a11y node id" stop was found, without VoiceOver, and fixed: the read view gave every second-level heading in a note the same element id. The plan's note on milestone 8d says what was checked and what was not. What is left is for a person:
+
+- The menus, as macOS draws them. No session has ever opened one: the test driver cannot. 8d read every item, key and dimmed state back from AppKit and corrected them, and added About, Services, Hide, Minimise, Zoom and full screen. Step 2 of the plan's note on milestone 8d.
+- VoiceOver throughout. Every control now has a name, a role and its state in the tree macOS reads, and nothing has been listened to. Step 6 of that note. One thing is known not to be reached: a task's checkbox in the read view, which is GPUI Kit's.
+- The traffic lights as macOS draws them. Their place was read from the window and is clear of the search field with the sidebar hidden and of the week strip in focus mode; they have not been looked at. Step 3 of that note.
+- Motion at its real speed, and Increase Contrast and Reduce Motion with the real system settings. Steps 4 and 5 of that note.
 
 ### The release
 
@@ -131,7 +125,8 @@ These need hands on the keyboard and mouse, the real clipboard or the real deskt
 | Milestone 6 | A paste from the real clipboard; a drag from Finder; the save panel; Show in Finder on the callout; a PDF on US Letter; a very long note as a PDF; a link clicked in the PDF |
 | Milestone 7 | Copy to the real clipboard; two assistants at once; an assistant and the app changing the same open note; a very large folder |
 | Milestone 8c | The themes over a real desktop, Solarized Dark and One Dark most of all; a theme file added through the Finder; the three text size items in the View menu on screen; opening at login, which also needs the signed app |
-| Milestone 8a | Whether the pinned group is right as drawn; the View, Format and File menus and a folder's Move To on screen; the traffic lights with the sidebar hidden and in focus mode; moving and resizing the window by hand and finding it there at the next launch; dragging a divider and a folder with a real pointer; a pinned note sent to the Trash |
+| Milestone 8d | Every menu on screen, with About, Services filling, Minimise, Zoom and full screen; VoiceOver in every window; the traffic lights with the sidebar hidden and in focus mode; the switch, the cross-fade and the tick at their real speed; Increase Contrast and Reduce Motion from System Settings |
+| Milestone 8a | Whether the pinned group is right as drawn; the View, Format and File menus and a folder's Move To on screen; moving and resizing the window by hand and finding it there at the next launch; dragging a divider and a folder with a real pointer; a pinned note sent to the Trash |
 
 ## A suggested order for milestone 8
 
@@ -143,12 +138,13 @@ flowchart TD
     a["8a · The window (built)<br/>calendar, pinned notes, moving a folder,<br/>resize and collapse, editor keys,<br/>cloud state, window layout"] --> c
     b["8b · A first bundle, built in GitHub (built;<br/>its signed run waits for the secrets)<br/>checks on every push, Info.plist, icon,<br/>signing, notarising, russmd-mcp inside"] --> k["Checks with the signed app<br/>LanguageTool, Claude Desktop,<br/>Claude Code, a real image fetch"]
     k --> c["8c · Settings and themes (built)<br/>editor font and width, daily folder name,<br/>thirteen themes, themes as files"]
-    c --> d["8d · Polish<br/>typography, menus, motion, Increase Contrast,<br/>VoiceOver, stray files, shader cost"]
+    c --> d["8d · Polish (built; the menus on screen<br/>and VoiceOver are the user's to try)<br/>typography, menus, motion, Increase Contrast,<br/>accessibility names, stray files, shader cost"]
     d --> e["8e · Release<br/>version tag, GitHub Release, Homebrew cask,<br/>licence notices, release notes"]
 ```
 
 - **8a is built**, on 20 December 2026. It leaves the user two things to look at, both in the table at the top: the pinned group as drawn, and a note that is not downloaded in a real sync folder.
 - **8c is built**, on 20 December 2026, before the signed bundle and not after it as drawn: the user asked for the rest of the plan to be built while the signing secrets were still to come. It leaves the checks in the table above, and the update check undecided.
+- **8d is built**, on 20 December 2026, also before the signed bundle. It leaves the checks in the table above: the menus on screen and VoiceOver most of all.
 - **8b is built**, on 20 December 2026, as far as it can be without the secrets: the bundle, the checks, and the workflow that is run by hand and hands back a signed, notarised app without cutting a release. It leaves the user one thing to do before anything can follow from it: add the six secrets and run the workflow. Opening at login was listed under 8b and was built with the settings of 8c.
 - The sessions share one checkout, so they run one after another, not side by side. 8b and 8c were run side by side all the same, on 20 December 2026. It worked because 8b kept to files of its own and did its building in a copy of the repository under `target/`, and it cost one thing: both built opening at login, and one of the two was thrown away.
 
