@@ -4,8 +4,10 @@
 //! Nothing here reads a clock. The date and the time are arguments, so that a note made
 //! just before midnight and an entry added just after it can be tested without waiting.
 //!
-//! A daily note is `Daily/2026-12-19.md`. It is made the first time it is needed, with its
-//! date as its heading, and never made twice. An entry is added to the end of it under a
+//! A daily note is `Daily/2026-12-19.md`, where `Daily` is the folder the user has named
+//! for the days in Settings; every function here that needs the folder is given its name.
+//! The note is made the first time it is needed, with its date as its heading, and never
+//! made twice. An entry is added to the end of it under a
 //! heading that gives the time:
 //!
 //! ```markdown
@@ -37,9 +39,10 @@ const TRIES: usize = 5;
 /// The most characters of an assistant's name an entry is signed with.
 const SIGNATURE_LENGTH: usize = 40;
 
-/// Where the daily note for `date` is, inside the notes folder: `Daily/2026-12-19.md`.
-pub fn rel(date: Date) -> PathBuf {
-    Path::new(dates::DAILY_FOLDER).join(format!("{}.{EXTENSION}", dates::daily_stem(date)))
+/// Where the daily note for `date` is, inside the notes folder: `Daily/2026-12-19.md`,
+/// when `folder`, the folder named for the days, is `Daily`.
+pub fn rel(folder: &str, date: Date) -> PathBuf {
+    Path::new(folder).join(format!("{}.{EXTENSION}", dates::daily_stem(date)))
 }
 
 /// The heading a daily note is made with: `# Saturday 19 December 2026`.
@@ -54,8 +57,8 @@ pub fn new_text(date: Date) -> String {
 
 /// Makes the daily note for `date` if there is none, and says whether it made one. A note
 /// that is already there is left exactly as it is, whatever it holds.
-pub fn ensure(root: &Path, date: Date) -> Result<bool> {
-    let path = vault::resolve(root, &rel(date))?;
+pub fn ensure(root: &Path, folder: &str, date: Date) -> Result<bool> {
+    let path = vault::resolve(root, &rel(folder, date))?;
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| Error::io("create", parent, error))?;
     }
@@ -171,14 +174,15 @@ pub fn with_entry_by(
 /// The note is read, the entry is added to what was read, and the result is written only
 /// if the file still holds what was read. So an edit made by something else in between is
 /// never overwritten: the entry is added again to the newer text.
-pub fn capture(root: &Path, when: LocalTime, typed: &str) -> Result<Option<PathBuf>> {
-    capture_by(root, when, typed, None)
+pub fn capture(root: &Path, folder: &str, when: LocalTime, typed: &str) -> Result<Option<PathBuf>> {
+    capture_by(root, folder, when, typed, None)
 }
 
 /// As [`capture`], with the entry signed by whoever made it: the MCP server's
 /// `append_to_daily` passes the assistant's name.
 pub fn capture_by(
     root: &Path,
+    folder: &str,
     when: LocalTime,
     typed: &str,
     by: Option<&str>,
@@ -186,10 +190,10 @@ pub fn capture_by(
     if captured(typed).is_none() {
         return Ok(None);
     }
-    let rel = rel(when.date);
+    let rel = rel(folder, when.date);
     let path = vault::resolve(root, &rel)?;
     for _ in 0..TRIES {
-        ensure(root, when.date)?;
+        ensure(root, folder, when.date)?;
         let contents = library::read_note(&path)?;
         let Some(added) = with_entry_by(&contents, when, typed, by) else {
             return Ok(None);
@@ -299,16 +303,22 @@ mod tests {
     #[test]
     fn a_daily_note_is_named_for_its_date_and_headed_with_it() {
         let day = date(2026, 12, 19);
-        assert_eq!(rel(day), Path::new("Daily/2026-12-19.md"));
+        assert_eq!(rel("Daily", day), Path::new("Daily/2026-12-19.md"));
         assert_eq!(heading(day), "# Saturday 19 December 2026");
         assert_eq!(new_text(day), "# Saturday 19 December 2026\n\n");
-        assert_eq!(rel(date(2027, 1, 3)), Path::new("Daily/2027-01-03.md"));
+        assert_eq!(
+            rel("Daily", date(2027, 1, 3)),
+            Path::new("Daily/2027-01-03.md")
+        );
         assert_eq!(heading(date(2027, 1, 3)), "# Sunday 3 January 2027");
     }
 
     #[test]
     fn a_daily_note_is_not_renamed_after_its_heading() {
-        assert!(!vault::follows_title(&rel(date(2026, 12, 19))));
+        assert!(!vault::follows_title(
+            "Daily",
+            &rel("Daily", date(2026, 12, 19))
+        ));
     }
 
     #[test]
@@ -317,17 +327,17 @@ mod tests {
         let day = date(2026, 12, 19);
         let path = dir.path().join("Daily/2026-12-19.md");
 
-        assert!(ensure(dir.path(), day)?);
+        assert!(ensure(dir.path(), "Daily", day)?);
         assert_eq!(read(&path)?, "# Saturday 19 December 2026\n\n");
 
         // Written in since: asking again changes nothing.
         write(&path, "# Saturday 19 December 2026\n\nMine.\n")?;
-        assert!(!ensure(dir.path(), day)?);
+        assert!(!ensure(dir.path(), "Daily", day)?);
         assert_eq!(read(&path)?, "# Saturday 19 December 2026\n\nMine.\n");
 
         // Emptied by the user: still theirs, still not made again.
         write(&path, "")?;
-        assert!(!ensure(dir.path(), day)?);
+        assert!(!ensure(dir.path(), "Daily", day)?);
         assert_eq!(read(&path)?, "");
         Ok(())
     }
@@ -335,7 +345,7 @@ mod tests {
     #[test]
     fn only_the_daily_folder_and_the_note_are_made() -> Result<()> {
         let dir = temporary()?;
-        ensure(dir.path(), date(2026, 12, 19))?;
+        ensure(dir.path(), "Daily", date(2026, 12, 19))?;
         let mut found = Vec::new();
         for entry in fs::read_dir(dir.path()).map_err(|e| Error::io("list", dir.path(), e))? {
             let entry = entry.map_err(|e| Error::io("list", dir.path(), e))?;
@@ -433,14 +443,19 @@ mod tests {
         let dir = temporary()?;
         let path = dir.path().join("Daily/2026-12-19.md");
 
-        let first = capture(dir.path(), afternoon(), "Call with Sam.")?;
+        let first = capture(dir.path(), "Daily", afternoon(), "Call with Sam.")?;
         assert_eq!(first.as_deref(), Some(Path::new("Daily/2026-12-19.md")));
         assert_eq!(
             read(&path)?,
             "# Saturday 19 December 2026\n\n## 14:32\n\nCall with Sam.\n"
         );
 
-        capture(dir.path(), at(date(2026, 12, 19), 16, 10), "Retro notes.")?;
+        capture(
+            dir.path(),
+            "Daily",
+            at(date(2026, 12, 19), 16, 10),
+            "Retro notes.",
+        )?;
         assert_eq!(
             read(&path)?,
             "# Saturday 19 December 2026\n\n## 14:32\n\nCall with Sam.\n\n## 16:10\n\nRetro notes.\n"
@@ -451,8 +466,18 @@ mod tests {
     #[test]
     fn a_capture_after_midnight_goes_to_the_new_day() -> Result<()> {
         let dir = temporary()?;
-        capture(dir.path(), at(date(2026, 12, 31), 23, 59), "Last thing.")?;
-        capture(dir.path(), at(date(2027, 1, 1), 0, 0), "First thing.")?;
+        capture(
+            dir.path(),
+            "Daily",
+            at(date(2026, 12, 31), 23, 59),
+            "Last thing.",
+        )?;
+        capture(
+            dir.path(),
+            "Daily",
+            at(date(2027, 1, 1), 0, 0),
+            "First thing.",
+        )?;
         assert_eq!(
             read(&dir.path().join("Daily/2026-12-31.md"))?,
             "# Thursday 31 December 2026\n\n## 23:59\n\nLast thing.\n"
@@ -470,7 +495,7 @@ mod tests {
         let path = dir.path().join("Daily/2026-12-19.md");
         let before = "\u{feff}---\r\nmood: good\r\n---\r\n# Saturday\r\n\r\nNo final line break";
         write(&path, before)?;
-        capture(dir.path(), afternoon(), "Added.")?;
+        capture(dir.path(), "Daily", afternoon(), "Added.")?;
         assert_eq!(
             read(&path)?,
             format!("{before}\r\n\r\n## 14:32\r\n\r\nAdded.")
@@ -481,7 +506,7 @@ mod tests {
     #[test]
     fn an_empty_capture_writes_nothing() -> Result<()> {
         let dir = temporary()?;
-        assert_eq!(capture(dir.path(), afternoon(), " \n ")?, None);
+        assert_eq!(capture(dir.path(), "Daily", afternoon(), " \n ")?, None);
         assert_eq!(capture_to_inbox(dir.path(), "")?, None);
         assert!(!dir.path().join("Daily").exists());
         assert!(!dir.path().join("Inbox").exists());
@@ -491,8 +516,8 @@ mod tests {
     #[test]
     fn a_capture_leaves_no_temporary_file_behind() -> Result<()> {
         let dir = temporary()?;
-        capture(dir.path(), afternoon(), "One.")?;
-        capture(dir.path(), afternoon(), "Two.")?;
+        capture(dir.path(), "Daily", afternoon(), "One.")?;
+        capture(dir.path(), "Daily", afternoon(), "Two.")?;
         let daily = dir.path().join("Daily");
         let count = fs::read_dir(&daily)
             .map_err(|e| Error::io("list", &daily, e))?
@@ -666,7 +691,7 @@ mod tests {
     fn a_signed_capture_lands_in_the_daily_note() -> Result<()> {
         let dir = temporary()?;
         let when = at(date(2026, 12, 19), 9, 5);
-        let rel = capture_by(dir.path(), when, "Remembered", Some("Claude"))?;
+        let rel = capture_by(dir.path(), "Daily", when, "Remembered", Some("Claude"))?;
         let rel =
             rel.ok_or_else(|| Error::io("add to", dir.path(), std::io::Error::other("nothing")))?;
         let text = library::read_note(&dir.path().join(&rel))?;
@@ -674,6 +699,27 @@ mod tests {
             text.ends_with("\n## 09:05 · Claude\n\nRemembered\n"),
             "{text}"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn the_days_go_in_the_folder_named_for_them() -> Result<()> {
+        let dir = temporary()?;
+        assert_eq!(
+            rel("Journal", date(2026, 12, 19)),
+            PathBuf::from("Journal/2026-12-19.md")
+        );
+        let made = capture(dir.path(), "Journal", afternoon(), "Call with Sam.")?;
+        assert_eq!(made.as_deref(), Some(Path::new("Journal/2026-12-19.md")));
+        assert_eq!(
+            read(&dir.path().join("Journal/2026-12-19.md"))?,
+            "# Saturday 19 December 2026\n\n## 14:32\n\nCall with Sam.\n"
+        );
+        // Nothing is made under the name the folder has by default.
+        assert!(!dir.path().join("Daily").exists());
+        // A name that would leave the notes folder is refused by the path check, and
+        // nothing is written anywhere.
+        assert!(capture(dir.path(), "../outside", afternoon(), "No.").is_err());
         Ok(())
     }
 }

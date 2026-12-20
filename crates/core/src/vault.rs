@@ -200,9 +200,9 @@ pub fn create_note(root: &Path, folder: &Path) -> Result<PathBuf> {
 }
 
 /// Whether the note at `rel` takes its file name from its title. A daily note does not:
-/// its name is its date (the plan, section 3.2).
-pub fn follows_title(rel: &Path) -> bool {
-    crate::library::daily_date(rel).is_none()
+/// its name is its date (the plan, section 3.2). `daily` is the folder named for the days.
+pub fn follows_title(daily: &str, rel: &Path) -> bool {
+    crate::library::daily_date(daily, rel).is_none()
 }
 
 /// Renames the note at `rel` to the name its title asks for, and returns its new path
@@ -609,10 +609,13 @@ mod tests {
 
     #[test]
     fn a_daily_note_keeps_its_date_for_a_name() {
-        assert!(!follows_title(Path::new("Daily/2026-12-19.md")));
-        assert!(follows_title(Path::new("Daily/Notes on the week.md")));
-        assert!(follows_title(Path::new("Work/2026-12-19.md")));
-        assert!(follows_title(Path::new("Plan.md")));
+        assert!(!follows_title("Daily", Path::new("Daily/2026-12-19.md")));
+        assert!(follows_title(
+            "Daily",
+            Path::new("Daily/Notes on the week.md")
+        ));
+        assert!(follows_title("Daily", Path::new("Work/2026-12-19.md")));
+        assert!(follows_title("Daily", Path::new("Plan.md")));
     }
 
     #[test]

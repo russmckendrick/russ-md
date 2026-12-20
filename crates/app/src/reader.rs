@@ -30,7 +30,7 @@ use russmd_core::reading::{self, END_OF_NOTE, ImageTarget, MERMAID};
 use russmd_core::theme::ThemeTokens;
 
 use crate::actions::{EnlargeDiagram, OpenLink};
-use crate::theme::{MONO, Palette, SANS, SERIF};
+use crate::theme::{MONO, NoteType, Palette, SERIF};
 
 /// The space below the last line of a note: 60, less the gap the last block leaves.
 const SPACE_BELOW: f32 = 54.;
@@ -171,6 +171,7 @@ impl MarkdownPlugin for DiagramPlugin {
 
     fn render(&self, node: &MarkdownNode, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = Palette::global(cx);
+        let note_type = NoteType::global(cx);
         let Some(block) = node.data::<DiagramBlock>() else {
             return div();
         };
@@ -213,20 +214,20 @@ impl MarkdownPlugin for DiagramPlugin {
                         .rounded(px(10.))
                         .bg(palette.code_background)
                         .font_family(MONO)
-                        .text_size(px(13.5))
+                        .text_size(note_type.scaled(13.5))
                         .line_height(relative(1.65))
                         .text_color(palette.fg)
                         .children(block.source.lines().map(|line| {
                             // An empty line still takes a line's height.
                             div()
-                                .min_h(px(13.5 * 1.65))
+                                .min_h(note_type.scaled(13.5) * 1.65)
                                 .child(SharedString::from(line.to_owned()))
                         })),
                 )
                 .child(
                     div()
                         .pt(px(6.))
-                        .text_size(px(13.))
+                        .text_size(note_type.scaled(13.))
                         .line_height(relative(1.4))
                         .text_color(palette.muted)
                         .child(error.clone()),
@@ -411,7 +412,7 @@ impl MarkdownPlugin for HeadingPlugin {
             .items_center()
             .gap(px(12.))
             .font_family(SERIF)
-            .text_size(px(19.))
+            .text_size(NoteType::global(cx).scaled(19.))
             .line_height(relative(1.3))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(palette.fg)
@@ -495,6 +496,10 @@ pub fn extensions(painter: &Painter) -> MarkdownExtensions {
 /// The read view's type scale and colours (the design document, section 6.2).
 pub fn style(palette: &Palette, cx: &App) -> TextViewStyle {
     let muted = palette.muted;
+    // The sizes are the design's at the default text size, and keep their proportion to
+    // the body at any other. The fourth to sixth headings are in the body's family.
+    let note_type = NoteType::global(cx);
+    let family = note_type.family;
     TextViewStyle::from_theme(&gpui_kit::base::Theme::global(cx))
         .with_dark(palette.dark)
         .with_foreground(palette.fg)
@@ -510,7 +515,7 @@ pub fn style(palette: &Palette, cx: &App) -> TextViewStyle {
             match level {
                 1 => heading
                     .font_family(SERIF)
-                    .text_size(px(32.))
+                    .text_size(note_type.scaled(32.))
                     .line_height(relative(1.18))
                     .font_weight(FontWeight::BOLD)
                     // The gap between blocks is all that follows the title: the mockup's
@@ -520,25 +525,25 @@ pub fn style(palette: &Palette, cx: &App) -> TextViewStyle {
                 // a list or a quotation falls back to.
                 2 => heading
                     .font_family(SERIF)
-                    .text_size(px(19.))
+                    .text_size(note_type.scaled(19.))
                     .line_height(relative(1.3))
                     .font_weight(FontWeight::SEMIBOLD),
                 3 => heading
                     .font_family(SERIF)
-                    .text_size(px(17.))
+                    .text_size(note_type.scaled(17.))
                     .line_height(relative(1.35))
                     .font_weight(FontWeight::SEMIBOLD),
                 4 => heading
-                    .font_family(SANS)
-                    .text_size(px(16.))
+                    .font_family(family)
+                    .text_size(note_type.scaled(16.))
                     .font_weight(FontWeight::SEMIBOLD),
                 5 => heading
-                    .font_family(SANS)
-                    .text_size(px(14.))
+                    .font_family(family)
+                    .text_size(note_type.scaled(14.))
                     .font_weight(FontWeight::SEMIBOLD),
                 _ => heading
-                    .font_family(SANS)
-                    .text_size(px(13.))
+                    .font_family(family)
+                    .text_size(note_type.scaled(13.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(muted),
             }
@@ -548,7 +553,7 @@ pub fn style(palette: &Palette, cx: &App) -> TextViewStyle {
         .with_code_block(
             StyleRefinement::default()
                 .font_family(MONO)
-                .text_size(px(13.5))
+                .text_size(note_type.scaled(13.5))
                 .line_height(relative(1.65))
                 .px(px(16.))
                 .py(px(14.))

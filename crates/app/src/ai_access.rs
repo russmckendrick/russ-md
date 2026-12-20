@@ -427,8 +427,10 @@ pub fn ensure_instructions(cx: &mut App, then: impl FnOnce(PathBuf, &mut App) + 
         return;
     };
     let folder = session.settings.ai_folder().to_owned();
+    let daily = session.settings.daily_folder().to_owned();
     let rel = assistant::instructions_rel(&folder);
-    let made = cx.background_spawn(async move { assistant::ensure_instructions(&root, &folder) });
+    let made =
+        cx.background_spawn(async move { assistant::ensure_instructions(&root, &folder, &daily) });
     cx.spawn(async move |cx| {
         let made = made.await;
         cx.update(|cx| match made {

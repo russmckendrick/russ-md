@@ -86,7 +86,7 @@ impl Workspace {
             move || vault::create_note(&root, &into),
             move |this, note, window, cx| {
                 // Show the folder the note is in, if the list is showing another.
-                let listed = match this.selection.scope() {
+                let listed = match this.selection.scope(&this.daily_folder) {
                     Scope::All => true,
                     Scope::Folder(shown) => is_within(&note, &shown),
                 };
@@ -109,7 +109,7 @@ impl Workspace {
     /// in the list if the list is showing another, the note on the sheet, the caret at
     /// its end.
     pub fn show_saved_note(&mut self, note: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        let listed = match self.selection.scope() {
+        let listed = match self.selection.scope(&self.daily_folder) {
             Scope::All => true,
             Scope::Folder(shown) => is_within(&note, &shown),
         };

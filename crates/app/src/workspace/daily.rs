@@ -21,7 +21,7 @@ use gpui_kit::{
 use russmd_core::dates::{self, Date, LocalTime};
 use russmd_core::settings::Hotkey;
 use russmd_core::theme::Status;
-use russmd_core::{Result, daily, library, vault};
+use russmd_core::{Result, daily, vault};
 
 use super::{Selection, SheetState, Workspace, icon};
 use crate::actions::{
@@ -88,7 +88,7 @@ impl Workspace {
         self.going_to
             .map(|(day, _)| day)
             .or(self.day)
-            .or_else(|| self.open.as_deref().and_then(library::daily_date))
+            .or_else(|| self.open.as_deref().and_then(|open| self.daily_date(open)))
     }
 
     // ----- Going to a day --------------------------------------------------------------
@@ -225,13 +225,14 @@ impl Workspace {
         let caret = caret || self.going_to == Some((date, true));
         self.going_to = Some((date, caret));
         let make = make || date == self.today;
-        let rel = daily::rel(date);
+        let folder = self.daily_folder.clone();
+        let rel = daily::rel(&folder, date);
         let root = self.root.clone();
         let looked = cx.background_spawn({
             let rel = rel.clone();
             async move {
                 if make {
-                    daily::ensure(&root, date).map(|_| true)
+                    daily::ensure(&root, &folder, date).map(|_| true)
                 } else {
                     Ok(vault::resolve(&root, &rel)?.is_file())
                 }
@@ -321,7 +322,7 @@ impl Workspace {
     fn week_anchor(&self) -> Date {
         self.week
             .or(self.day)
-            .or_else(|| self.open.as_deref().and_then(library::daily_date))
+            .or_else(|| self.open.as_deref().and_then(|open| self.daily_date(open)))
             .unwrap_or(self.today)
     }
 
@@ -331,7 +332,7 @@ impl Workspace {
         // with the selection tint if it is another day. A standalone note fills none.
         let on_sheet = self
             .day
-            .or_else(|| self.open.as_deref().and_then(library::daily_date));
+            .or_else(|| self.open.as_deref().and_then(|open| self.daily_date(open)));
         let mut days = div().flex().flex_none().gap(px(4.));
         for day in dates::week_of(self.week_anchor()) {
             let today = day == self.today;
@@ -509,7 +510,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let rel = daily::rel(capture.when.date);
+        let rel = daily::rel(&self.daily_folder, capture.when.date);
         if self.doc.as_ref().is_some_and(|doc| doc.rel == rel) {
             self.type_capture(&capture, window, cx);
             let _ = capture.told.try_send(Ok(()));

@@ -610,7 +610,7 @@ mod tests {
         }
 
         let since = Instant::now();
-        let library = match crate::library::scan(&root) {
+        let library = match crate::library::scan(&root, "Daily") {
             Ok(library) => library,
             Err(error) => {
                 eprintln!("{error}");
@@ -976,7 +976,7 @@ mod tests {
         fs::write(root.join("Away.md"), "# Away\n\nAgenda, never seen.\n").unwrap();
         let away = |path: &Path, _: &fs::Metadata| path.ends_with("Away.md");
 
-        let library = library::scan_with(root, &away).unwrap();
+        let library = library::scan_with(root, "Daily", &away).unwrap();
         let index = Index::build(&library);
         // Only the note that is here was read, and nothing is reported about the other.
         assert!(index.problems.is_empty());
@@ -986,7 +986,7 @@ mod tests {
         assert_eq!(rels(&index.search("away", Limits::default())).len(), 2);
         assert!(index.backlinks(Path::new("Here.md")).is_empty());
         // Still away at the next scan: nothing is read then either.
-        let again = index.updated(&library::scan_with(root, &away).unwrap());
+        let again = index.updated(&library::scan_with(root, "Daily", &away).unwrap());
         assert_eq!(again.text(Path::new("Away.md")), None);
         assert_eq!(again.len(), 2);
         assert_eq!(
@@ -1001,14 +1001,14 @@ mod tests {
         );
 
         // Once it has been downloaded the next scan says so, and it is read.
-        let library = library::scan(root).unwrap();
+        let library = library::scan(root, "Daily").unwrap();
         let index = index.updated(&library);
         assert_eq!(index.len(), 2);
         assert_eq!(rels(&index.search("agenda", Limits::default())).len(), 2);
         assert!(index.text(Path::new("Away.md")).is_some());
 
         // And what was read of a note the sync client has put away again is let go.
-        let index = index.updated(&library::scan_with(root, &away).unwrap());
+        let index = index.updated(&library::scan_with(root, "Daily", &away).unwrap());
         assert_eq!(index.text(Path::new("Away.md")), None);
         assert_eq!(
             rels(&index.search("agenda", Limits::default())),
@@ -1025,7 +1025,7 @@ mod tests {
         fs::write(root.join("Plan.md"), "# Plan\n\nSee [[Kickoff]].\n").unwrap();
         fs::write(root.join("Binary.md"), [0xff, 0xfe, 0x00]).unwrap();
 
-        let library = library::scan(root).unwrap();
+        let library = library::scan(root, "Daily").unwrap();
         let index = Index::build(&library);
         // The note that is not text is left out and said so.
         assert_eq!(index.len(), library.notes.len() - 1);
@@ -1055,7 +1055,7 @@ mod tests {
             .unwrap();
         fs::write(root.join("New.md"), "# New\n\nAgenda again\n").unwrap();
         fs::remove_file(root.join("Binary.md")).unwrap();
-        let library = library::scan(root).unwrap();
+        let library = library::scan(root, "Daily").unwrap();
         let next = index.updated(&library);
         assert_eq!(next.len(), 3);
         assert!(next.problems.is_empty());

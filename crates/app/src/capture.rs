@@ -657,11 +657,10 @@ impl CaptureView {
                 cx,
             )),
             To::Today => {
-                let when = Session::global(cx).clock.now();
-                Wait::Today(
-                    capture_to_today(root, when, typed, cx),
-                    daily::rel(when.date),
-                )
+                let session = Session::global(cx);
+                let when = session.clock.now();
+                let rel = daily::rel(session.settings.daily_folder(), when.date);
+                Wait::Today(capture_to_today(root, when, typed, cx), rel)
             }
         };
         self.sending = true;

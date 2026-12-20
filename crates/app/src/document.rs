@@ -18,6 +18,8 @@ use russmd_core::text::Format;
 use russmd_core::vault::{self, Saved};
 use russmd_core::{Result, note};
 
+use crate::session::Session;
+
 /// Writes to notes that no window has open: a note being put away as the window moves on
 /// from it, and a capture added to today's note while another note is on show.
 ///
@@ -137,12 +139,13 @@ pub fn capture_to_file(
     cx: &mut App,
 ) -> async_channel::Receiver<Outcome> {
     let (told, outcome) = async_channel::bounded(1);
-    let path = root.join(daily::rel(when.date));
+    let folder = Session::global(cx).settings.daily_folder().to_owned();
+    let path = root.join(daily::rel(&folder, when.date));
     let before = InFlight::settled(&path, cx);
     let write = InFlight::begin(path, cx);
     cx.background_spawn(async move {
         before.await;
-        let done = daily::capture(&root, when, &typed)
+        let done = daily::capture(&root, &folder, when, &typed)
             .map(|_| ())
             .map_err(|error| {
                 eprintln!("russmd: {error}");
@@ -252,9 +255,10 @@ impl Document {
     }
 
     /// The title the file name should follow, if it should: the title was edited here,
-    /// gives a name, and the note is not a daily note.
-    pub fn title_to_follow(&self, text: &str) -> Option<String> {
-        if !self.retitled || !vault::follows_title(&self.rel) {
+    /// gives a name, and the note is not a daily note. `daily` is the folder named for
+    /// the days.
+    pub fn title_to_follow(&self, daily: &str, text: &str) -> Option<String> {
+        if !self.retitled || !vault::follows_title(daily, &self.rel) {
             return None;
         }
         note::title(text).filter(|title| note::file_stem(title).is_some())
@@ -406,8 +410,8 @@ mod tests {
     fn a_capture_into_the_open_note_keeps_unsaved_edits_and_makes_no_conflict() -> Test {
         let dir = tempfile::tempdir()?;
         let day = when()?.date;
-        let rel = daily::rel(day);
-        daily::ensure(dir.path(), day)?;
+        let rel = daily::rel("Daily", day);
+        daily::ensure(dir.path(), "Daily", day)?;
         let path = dir.path().join(&rel);
         let on_disk = fs::read_to_string(&path)?;
         let (mut editor, format) = text::decode(&on_disk);
@@ -463,14 +467,14 @@ mod tests {
         // the capture are run one after the other (see `InFlight`).
         let dir = tempfile::tempdir()?;
         let day = when()?.date;
-        daily::ensure(dir.path(), day)?;
-        let path = dir.path().join(daily::rel(day));
+        daily::ensure(dir.path(), "Daily", day)?;
+        let path = dir.path().join(daily::rel("Daily", day));
         let on_disk = fs::read_to_string(&path)?;
-        let disk = SharedDisk::new(daily::rel(day), on_disk.clone());
+        let disk = SharedDisk::new(daily::rel("Daily", day), on_disk.clone());
         let edited = format!("{on_disk}Unsaved when the window moved on.\n");
         let done = put_away(dir.path(), &disk, Some(&edited), None, when()?)?;
         assert_eq!(done, PutAway::default());
-        daily::capture(dir.path(), when()?, "From the panel.")?;
+        daily::capture(dir.path(), "Daily", when()?, "From the panel.")?;
         assert_eq!(
             fs::read_to_string(&path)?,
             format!("{edited}\n## 09:05\n\nFrom the panel.\n")
@@ -643,15 +647,15 @@ mod tests {
             "# ",
         );
         assert_eq!(document.title, None);
-        assert_eq!(document.title_to_follow("# Shopping"), None);
+        assert_eq!(document.title_to_follow("Daily", "# Shopping"), None);
         document.retitled = true;
         assert_eq!(
-            document.title_to_follow("# Shopping").as_deref(),
+            document.title_to_follow("Daily", "# Shopping").as_deref(),
             Some("Shopping")
         );
         // A title that gives no file name is not followed.
-        assert_eq!(document.title_to_follow("# /"), None);
-        assert_eq!(document.title_to_follow(""), None);
+        assert_eq!(document.title_to_follow("Daily", "# /"), None);
+        assert_eq!(document.title_to_follow("Daily", ""), None);
 
         let mut daily = Document::new(
             "Daily/2026-12-19.md".into(),
@@ -660,6 +664,9 @@ mod tests {
             "# Saturday\n",
         );
         daily.retitled = true;
-        assert_eq!(daily.title_to_follow("# A better Saturday\n"), None);
+        assert_eq!(
+            daily.title_to_follow("Daily", "# A better Saturday\n"),
+            None
+        );
     }
 }

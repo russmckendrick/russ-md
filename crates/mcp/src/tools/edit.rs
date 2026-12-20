@@ -268,7 +268,7 @@ pub fn move_note(vault: &mut Vault, given: Value, who: &str) -> Outcome {
                 .to_owned(),
         );
     }
-    let daily = library::daily_date(&from).is_some();
+    let daily = library::daily_date(&open.daily_folder, &from).is_some();
     let stem = match &title {
         None => None,
         Some(_) if daily => {

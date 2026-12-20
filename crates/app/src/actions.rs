@@ -5,7 +5,9 @@ use std::path::PathBuf;
 
 use gpui_kit::{Action, App, KeyBinding, PathPromptOptions, SharedString, actions};
 use russmd_core::access::AccessLevel;
-use russmd_core::settings::{GLASS_DEFAULT, Hotkey, ThemeSlot};
+use russmd_core::settings::{
+    GLASS_DEFAULT, Hotkey, LINE_WIDTH_DEFAULT, NoteFont, TEXT_SIZE_DEFAULT, ThemeSlot,
+};
 use russmd_core::shortcut::Shortcut;
 use russmd_core::theme::Accent;
 
@@ -145,8 +147,51 @@ actions!(
         CopyClientSnippet,
         /// Open the note that is handed to every assistant, making it if it is not there.
         OpenAssistantInstructions,
+        /// Draw a note's text a point larger: View → Make Text Bigger.
+        IncreaseTextSize,
+        /// Draw a note's text a point smaller.
+        DecreaseTextSize,
+        /// Put a note's text back to the size it started at.
+        ResetTextSize,
+        /// Put the note's column back to the width it started at.
+        ResetLineWidth,
     ]
 );
+
+/// Choose the family a note's body is set in.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetNoteFont {
+    pub font: NoteFont,
+}
+
+/// Set the size of a note's text, in points.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetTextSize {
+    pub points: u8,
+}
+
+/// Set how wide the note's column may grow, in points.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetLineWidth {
+    pub points: u16,
+}
+
+/// Name the folder the daily notes are in.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetDailyFolder {
+    pub name: SharedString,
+}
+
+/// Open on the note that was open when the app was last quit, or on today's.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetReopenLastNote {
+    pub on: bool,
+}
 
 /// Let AI assistants use the notes folder, or stop (the plan, section 3.10).
 #[derive(Clone, Debug, PartialEq, Action)]
@@ -515,6 +560,40 @@ pub fn register(cx: &mut App) {
         Session::change(cx, |session| session.settings.export_in_current_theme = on);
     });
 
+    // How a note's text is set (the plan, sections 3.12 and 4). The settings keep each
+    // value within its range.
+    cx.on_action(|action: &SetNoteFont, cx| {
+        let font = action.font;
+        Session::change(cx, |session| session.settings.set_note_font(font));
+    });
+    cx.on_action(|action: &SetTextSize, cx| set_text_size(|_| action.points, cx));
+    cx.on_action(|_: &IncreaseTextSize, cx| set_text_size(|now| now.saturating_add(1), cx));
+    cx.on_action(|_: &DecreaseTextSize, cx| set_text_size(|now| now.saturating_sub(1), cx));
+    cx.on_action(|_: &ResetTextSize, cx| set_text_size(|_| TEXT_SIZE_DEFAULT, cx));
+    cx.on_action(|action: &SetLineWidth, cx| {
+        let points = action.points;
+        Session::change(cx, |session| session.settings.set_line_width(points));
+    });
+    cx.on_action(|_: &ResetLineWidth, cx| {
+        Session::change(cx, |session| {
+            session.settings.set_line_width(LINE_WIDTH_DEFAULT);
+        });
+    });
+
+    // The daily note (the plan, section 3.2).
+    cx.on_action(|action: &SetDailyFolder, cx| {
+        // Checked where it was typed as well, which is where a refusal is explained.
+        // Only the setting changes: no folder is renamed and no note is moved.
+        let name = action.name.clone();
+        Session::change(cx, |session| {
+            let _ = session.settings.set_daily_folder(&name);
+        });
+    });
+    cx.on_action(|action: &SetReopenLastNote, cx| {
+        let on = action.on;
+        Session::change(cx, |session| session.settings.reopen_last_note = on);
+    });
+
     // AI access (the plan, section 3.10). The settings are read by the MCP server each
     // time an assistant asks it for something, so a change here needs nothing more.
     cx.on_action(|action: &SetAiAccess, cx| {
@@ -646,6 +725,11 @@ pub fn register(cx: &mut App) {
         KeyBinding::new("cmd-g", FindNext, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-shift-g", FindPrevious, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("alt-enter", FollowLink, Some(workspace::KEY_CONTEXT)),
+        // Milestone 8: the size of a note's text. `⌘+` is `⌘=` with or without `⇧`.
+        KeyBinding::new("cmd-=", IncreaseTextSize, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new("cmd-+", IncreaseTextSize, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new("cmd--", DecreaseTextSize, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new("cmd-0", ResetTextSize, Some(workspace::KEY_CONTEXT)),
         // In the search field, the arrows move through the results. These come after
         // the field's own keys for the arrows, so these are the ones taken.
         KeyBinding::new("down", NextSearchResult, Some(workspace::SEARCH_FIELD_KEYS)),
@@ -682,6 +766,9 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Search All Notes", Box::new(SearchNotes)),
         ("Find in Note", Box::new(FindInNote)),
         ("Switch Between Edit and Read", Box::new(ToggleEditRead)),
+        ("Make Text Bigger", Box::new(IncreaseTextSize)),
+        ("Make Text Smaller", Box::new(DecreaseTextSize)),
+        ("Actual Size", Box::new(ResetTextSize)),
         ("Bold", Box::new(ToggleBold)),
         ("Italic", Box::new(ToggleItalic)),
         ("Toggle Task", Box::new(ToggleTaskAtCaret)),
@@ -772,6 +859,12 @@ pub fn register_for_driver(cx: &mut App) {
             Some("Input"),
         ),
     ]);
+}
+
+/// Sets the size of a note's text from the size it is now.
+fn set_text_size(to: impl FnOnce(u8) -> u8, cx: &mut App) {
+    let points = to(Session::global(cx).settings.text_size());
+    Session::change(cx, |session| session.settings.set_text_size(points));
 }
 
 fn set_glass(percent: u8, cx: &mut App) {

@@ -115,7 +115,12 @@ As built in milestone 4:
 - The app opens on today's note with "All notes" selected, as the mockup shows it. `⌘T` and "Today" in the sidebar show today's note in the list of daily notes.
 - Midnight: the app reads the date every ten seconds and each time its window comes forward. From then on "Today", the week strip, the relative dates in the list, both system-wide shortcuts and the capture panel go by the new date. The note on the sheet is not changed under the user: yesterday's stays open until they ask for today's.
 - In the note list a daily note's line shows its latest entry, the time and the text, as the mockup does.
-- The folder is `Daily` and cannot be changed yet, and the app always opens on today's note. The two settings in this section (the folder's name, and reopening the last note) are left for milestone 8 with the other settings still to come (section 3.12).
+- Until milestone 8 the folder was `Daily` and could not be changed, and the app always opened on today's note.
+
+As built in milestone 8, the two settings of this section are in Settings → General (section 3.12):
+
+- **The folder's name.** One plain folder name at the top of the notes folder, `Daily` by default. The app, the capture panel and the MCP server all read it from the settings file, so they agree. Changing it renames and moves nothing: the notes in the folder that had the name before stay where they are and become ordinary notes, listed and searched like any other, no longer marked in the week strip or the calendar and no longer exempt from the title-to-filename rule; naming the folder back makes them daily notes again. A name that is the Inbox's, the `assets` folder's or the assistant's folder's is refused, as is one with a path separator in it, and Settings says why. Moving the old notes into the new folder is the user's to do, in the app or in the Finder.
+- **Reopen the last note.** Off by default, so the app opens on today's note as before. On, it opens on the note that was on the sheet when it was last used, in whichever view the app starts in, and falls back to today's note when there is no such note any more or the notes folder has changed. Which note that is is kept in `last-note.json` beside the settings, never in the notes folder, and is written whenever another note is opened, so it survives a crash as well as a quit.
 
 ### 3.3 Quick capture
 
@@ -325,6 +330,7 @@ As built in milestone 5:
 | `⌘L` | Toggle task on current line |
 | `⌘B` / `⌘I` | Bold / italic |
 | `⌘⌥←` / `⌘⌥→` | Previous / next day |
+| `⌘+` / `⌘−` / `⌘0` | Make the note's text bigger, smaller, or its usual size. The size is the setting in Settings → Editor |
 | `⌘\` | Show or hide sidebar |
 | `⌘⇧\` | Focus mode: the sheet alone, and back |
 | `⌘,` | Settings |
@@ -456,7 +462,13 @@ flowchart LR
 
 Settings is a window of its own, opened with `⌘,` or from the app menu (Russ.MD → Settings…) and closed with `⌘W`. From milestone 8 the Settings row at the foot of the sidebar opens it too (decision 30). Asking for it again brings the open one forward. Every change is applied at once to every open window and written at once to the settings file; nothing needs a restart and there is no Apply button (decision 24).
 
-Five panes are built. A pane is added when the thing it controls exists, so the window never shows an empty one.
+Six panes are built. A pane is added when the thing it controls exists, so the window never shows an empty one.
+
+**General**
+
+- Built in milestone 8, first in the list, for what the app does when it starts and where the daily notes are.
+- "When Russ.MD opens" holds "Reopen the last note", a switch, off by default (section 3.2).
+- "Daily notes" holds the folder's name, a text field. Its caption names today's note as the setting has it, and says that a new name renames and moves nothing. A name that cannot be used is refused with the reason (section 3.2).
 
 **Appearance**
 
@@ -469,7 +481,7 @@ Five panes are built. A pane is added when the thing it controls exists, so the 
 **Editor**
 
 - Built in milestone 2 with one group, Spelling, and one setting in it: "Check spelling while typing", a switch, on by default. Off, the underlines go and the context menu loses its guesses, Learn Spelling and Ignore Spelling.
-- Font, size and line width (section 4.1) were listed for this pane in milestone 2 and were not built there: milestone 2's own row in section 6 does not ask for them, and the editor's measurements are the design's until they are. They move to milestone 8 with the other settings still to come.
+- Font, size and line width (section 4.1) were listed for this pane in milestone 2 and were built in milestone 8, as a Text group above Spelling. Font is one of the three families macOS ships, System, Serif or Monospaced, for the body of a note in both views; headings stay in the serif and code in the monospace. Size is the body of the read view in whole points, 13 to 22, 16 by default, and everything else in a note keeps its proportion to it. Line width is the widest the note's column grows, 480 to 960 points, 640 by default. Size and line width are sliders with their value beside them and a Reset button each. Each applies as it is changed. View → Make Text Bigger, Make Text Smaller and Actual Size (`⌘+`, `⌘−`, `⌘0`) change the same size setting. The capture panel, the quick entry box and exports are not affected: an exported page keeps the design's type and measure. The design document has the detail (sections 6.1 and 7.10).
 
 **Shortcuts**
 
@@ -531,7 +543,12 @@ Every setting that had been waiting for a pane now has one: exporting in the cur
   "ai_access_level": "add",
   "ai_private_folders": [],
   "ai_folder": "AI",
-  "show_calendar": false
+  "show_calendar": false,
+  "editor_font": "system",
+  "editor_text_size": 16,
+  "editor_line_width": 640,
+  "daily_folder": "Daily",
+  "reopen_last_note": false
 }
 ```
 
@@ -541,7 +558,11 @@ A shortcut is written as its modifiers and its key joined with `+`; an empty str
 
 **The pinned notes** are `pins.json` beside it: for each notes folder the app has been pointed at, the pinned notes as paths inside that folder, so that choosing another notes folder and coming back loses nothing. It is written a moment after a change and when the app quits, and read once at launch; a file that cannot be read is reported on standard error and nothing is pinned.
 
+**The last note** is `last-note.json` beside them: the notes folder and the path of the note inside it that was last on the sheet, for "Reopen the last note" (section 3.2). It is written, off the main thread, each time another note is opened, and read once at launch when the setting is on. A file that cannot be read is reported on standard error and the app opens on today's note.
+
 `show_calendar` is whether the month calendar at the foot of the sidebar is expanded (section 3.2); the Calendar row and View → Show Calendar change it.
+
+`editor_font` is `system`, `serif` or `mono`; anything else is read as `system`. `editor_text_size` is a whole number of points and `editor_line_width` a number of points; a value outside 13 to 22, or 480 to 960, which only a hand-edited file can hold, is treated as the nearest end of the range. `daily_folder` is one folder name, read by the app and by the MCP server; one that cannot be used is read as `Daily`.
 
 The four `ai_` keys are the whole of what the MCP server is allowed (section 3.10), and the server reads them from this file and from nowhere else. `ai_access_level` is `read`, `add` or `full`. `ai_private_folders` holds paths written from the top of the notes folder, such as `Work/Clients`. `ai_folder` is one folder name; one that cannot be used, which only a hand-edited file can hold, is read as `AI`. A file the server cannot read, or a level it does not know, means access is off, so a damaged file never gives an assistant more than the user chose.
 
@@ -660,7 +681,7 @@ flowchart TB
         mcp --> core
     end
     folder[("Notes folder<br/>plain markdown files")]
-    state[("Application Support<br/>settings, window layout, pins, activity list, configuration backups")]
+    state[("Application Support<br/>settings, window layout, pins, last note, activity list, configuration backups")]
     config[("The assistants' own configuration")]
     sync["Sync clients and other editors"]
     clients -- "MCP over standard input and output" --> mcp
@@ -688,7 +709,7 @@ russ-md/
 │   │   ├── trash          the macOS Trash (built)
 │   │   ├── note           titles and snippets, filenames from titles (built)
 │   │   ├── dates          weeks, months for the sidebar calendar, daily note names, relative dates, a clock that can be started elsewhere (built)
-│   │   ├── daily          the daily note's path and heading, making it once, adding a capture to it or to Inbox (built)
+│   │   ├── daily          the daily note's path in the folder the settings name and its heading, making it once, adding a capture to it or to Inbox (built)
 │   │   ├── shortcut       a system-wide shortcut: reading one, its glyphs, which are allowed (built)
 │   │   ├── draft          the capture panel's unsent text, kept beside the settings (built)
 │   │   ├── theme, colour  the list of themes, the nine colours and the derived set (built)
@@ -711,6 +732,7 @@ russ-md/
 │   │   ├── clients        Claude Desktop and Claude Code: where each keeps its configuration, the change Connect makes, the copy kept, the snippet (built)
 │   │   ├── layout         the window's frame, the column widths and their limits, which columns are on show: `window.json` (built)
 │   │   ├── pins           the pinned notes of each notes folder, and what a move, a rename and the Trash do to them: `pins.json` (built)
+│   │   ├── resume         the note that was last on the sheet, for opening on it again: `last-note.json` (built)
 │   │   ├── error          the error type, which carries the path that failed (built)
 │   │   └── settings       load, save, defaults, which theme is in use (built)
 │   ├── mcp/               the `russmd-mcp` program: `core` plus `rmcp` and Tokio, no GPUI
@@ -762,8 +784,8 @@ russ-md/
 │       ├── assets         the app's own icons, compiled in (built)
 │       ├── hotkeys        the system-wide shortcuts: registering them, and saying when one is taken (built)
 │       ├── ai_access      what the AI access pane shows and does: the clients' state, the change waiting to be confirmed, the activity list (built)
-│       ├── settings_window  the Settings window: Appearance, Editor, Shortcuts, Notes folder and AI access (built)
-│       └── theme          the theme as GPUI colours (built)
+│       ├── settings_window  the Settings window: General, Appearance, Editor, Shortcuts, Notes folder and AI access (built)
+│       └── theme          the theme as GPUI colours, and the font, size and column a note is set in (built)
 ├── assets/                the mark and the app icon artwork, in `brand/`; bundled themes later. No fonts: the app uses the system's
 ├── tmp/                   scratch output for a person to look at, such as exports made while checking; ignored by git
 ├── packaging/             what goes into `Russ.MD.app` that is not a program: `Info.plist`, and `AppIcon.icns`, made from the artwork by `scripts/make-icon.sh`

@@ -1,9 +1,8 @@
 //! The Settings window (the plan, section 3.12; the design document, section 7.10).
 //!
 //! It is GPUI Kit's `Settings` component, a sidebar of panes beside the pane on show,
-//! wearing the theme. Five panes exist so far, Appearance, Editor, Shortcuts, Notes
-//! folder and AI access; the others arrive with the milestones that need them. Nothing
-//! here changes a setting itself:
+//! wearing the theme. There are six panes: General, Appearance, Editor, Shortcuts, Notes
+//! folder and AI access. Nothing here changes a setting itself:
 //! every control dispatches a named action, and `actions::register` holds the handlers.
 
 use std::path::{Path, PathBuf};
@@ -29,24 +28,30 @@ use russmd_core::access::AccessLevel;
 use russmd_core::activity;
 use russmd_core::assistant;
 use russmd_core::clients::{self, Server, State};
+use russmd_core::daily;
 use russmd_core::locations::{self, Location};
-use russmd_core::settings::{GLASS_DEFAULT, GLASS_MAX, GLASS_MIN, GLASS_STEP, Hotkey, ThemeSlot};
+use russmd_core::settings::{
+    GLASS_DEFAULT, GLASS_MAX, GLASS_MIN, GLASS_STEP, Hotkey, LINE_WIDTH_DEFAULT, LINE_WIDTH_MAX,
+    LINE_WIDTH_MIN, LINE_WIDTH_STEP, NoteFont, TEXT_SIZE_DEFAULT, TEXT_SIZE_MAX, TEXT_SIZE_MIN,
+    ThemeSlot,
+};
 use russmd_core::shortcut::{Refused, Shortcut};
 use russmd_core::theme::{self as themes, Accent, Appearance, Status, ThemeInfo, ThemeTokens};
 
 use crate::actions::{
     CancelClientChange, CancelHotkeyRecording, ChangeNotesFolder, ConfirmClientChange,
     ConnectClient, CopyClientSnippet, DisconnectClient, OpenAssistantInstructions, RecordHotkey,
-    ResetGlass, ResetHotkey, RevealInFinder, SetAccent, SetAiAccess, SetAiAccessLevel,
-    SetAssistantFolder, SetExportInCurrentTheme, SetFolderPrivate, SetFollowSystem, SetGlass,
-    SetHotkey, SetMenuBarIcon, SetSpellChecking, SetTheme, ShowNote,
+    ResetGlass, ResetHotkey, ResetLineWidth, ResetTextSize, RevealInFinder, SetAccent, SetAiAccess,
+    SetAiAccessLevel, SetAssistantFolder, SetDailyFolder, SetExportInCurrentTheme,
+    SetFolderPrivate, SetFollowSystem, SetGlass, SetHotkey, SetLineWidth, SetMenuBarIcon,
+    SetNoteFont, SetReopenLastNote, SetSpellChecking, SetTextSize, SetTheme, ShowNote,
 };
 use crate::ai_access::{self, AiAccess, Client, Pending, Said, Step};
 use crate::folder_choice;
 use crate::hotkeys::{self, Hotkeys};
 use crate::session::Session;
 use crate::theme::{self, MONO, Palette, SANS};
-use crate::workspace::LibraryCounts;
+use crate::workspace::{LibraryCounts, segment_shape};
 
 /// The key context of the window, for the keys that belong to it alone.
 pub const KEY_CONTEXT: &str = "SettingsWindow";
@@ -204,6 +209,13 @@ pub struct SettingsView {
     assistant_folder: Entity<InputState>,
     /// Why the name last typed for it was not taken.
     folder_refused: Option<SharedString>,
+    /// The sliders for the size of a note's text and the width of its column. Each holds
+    /// the position of its thumb; the settings are the session's.
+    text_size: Entity<SliderState>,
+    line_width: Entity<SliderState>,
+    /// The name of the daily folder, as it is typed, and why the last one was not taken.
+    daily_folder: Entity<InputState>,
+    daily_refused: Option<SharedString>,
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
     /// Looks, while the window is open, for what an assistant has changed.
@@ -265,6 +277,59 @@ impl SettingsView {
                 }
             },
         );
+        let settings = &Session::global(cx).settings;
+        let (size, width) = (settings.text_size(), settings.line_width());
+        let named = settings.daily_folder().to_owned();
+        let text_size = cx.new(|_| {
+            SliderState::new()
+                .min(f32::from(TEXT_SIZE_MIN))
+                .max(f32::from(TEXT_SIZE_MAX))
+                .step(1.)
+                .default_value(f32::from(size))
+        });
+        let size_moved = cx.subscribe_in(
+            &text_size,
+            window,
+            |_, _, event: &SliderEvent, window, cx| {
+                // Applied while the thumb is dragged, so the note is its own preview.
+                if let SliderEvent::Change(value) = event {
+                    let points = value.start().round().clamp(0., 255.) as u8;
+                    if points != Session::global(cx).settings.text_size() {
+                        window.dispatch_action(Box::new(SetTextSize { points }), cx);
+                    }
+                }
+            },
+        );
+        let line_width = cx.new(|_| {
+            SliderState::new()
+                .min(f32::from(LINE_WIDTH_MIN))
+                .max(f32::from(LINE_WIDTH_MAX))
+                .step(f32::from(LINE_WIDTH_STEP))
+                .default_value(f32::from(width))
+        });
+        let width_moved = cx.subscribe_in(
+            &line_width,
+            window,
+            |_, _, event: &SliderEvent, window, cx| {
+                if let SliderEvent::Change(value) = event {
+                    let points = value.start().round().clamp(0., 65535.) as u16;
+                    if points != Session::global(cx).settings.line_width() {
+                        window.dispatch_action(Box::new(SetLineWidth { points }), cx);
+                    }
+                }
+            },
+        );
+        let daily_folder = cx.new(|cx| InputState::new(window, cx).default_value(named));
+        let daily_typed = cx.subscribe_in(
+            &daily_folder,
+            window,
+            |this, _, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                    this.name_daily_folder(window, cx);
+                }
+            },
+        );
+
         // The clients' configuration and the list of changes are read off the main
         // thread, now and whenever they change while the window is open.
         ai_access::look(false, cx);
@@ -284,10 +349,17 @@ impl SettingsView {
             refused: None,
             assistant_folder,
             folder_refused: None,
+            text_size,
+            line_width,
+            daily_folder,
+            daily_refused: None,
             focus,
             _looking: looking,
             _subscriptions: vec![
                 folder_typed,
+                size_moved,
+                width_moved,
+                daily_typed,
                 cx.observe_global::<AiAccess>(|_, cx| cx.notify()),
                 // The main window does this too, but it may have been closed.
                 cx.observe_window_appearance(window, |_, _, cx| theme::refresh(cx)),
@@ -315,6 +387,20 @@ impl SettingsView {
                     if this.glass.read(cx).value().start() != percent {
                         this.glass.update(cx, |glass, cx| {
                             glass.set_value(percent, window, cx);
+                        });
+                    }
+                    // So do Reset and the View menu's text sizes.
+                    let settings = &Session::global(cx).settings;
+                    let size = f32::from(settings.text_size());
+                    let width = f32::from(settings.line_width());
+                    if this.text_size.read(cx).value().start() != size {
+                        this.text_size.update(cx, |slider, cx| {
+                            slider.set_value(size, window, cx);
+                        });
+                    }
+                    if this.line_width.read(cx).value().start() != width {
+                        this.line_width.update(cx, |slider, cx| {
+                            slider.set_value(width, window, cx);
                         });
                     }
                     cx.notify();
@@ -399,6 +485,25 @@ impl SettingsView {
                 if name != now {
                     let name = name.to_owned().into();
                     window.dispatch_action(Box::new(SetAssistantFolder { name }), cx);
+                }
+                None
+            }
+            Err(why) => Some(sentence(why).into()),
+        };
+        cx.notify();
+    }
+
+    /// Takes the name typed for the daily folder, or says why it cannot be one. The
+    /// check is `core`'s, tried on a copy of the settings, so that what is refused here
+    /// and what the action would refuse are the same thing.
+    fn name_daily_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let typed = self.daily_folder.read(cx).value().to_string();
+        let mut tried = Session::global(cx).settings.clone();
+        self.daily_refused = match tried.set_daily_folder(&typed) {
+            Ok(changed) => {
+                if changed {
+                    let name = tried.daily_folder().to_owned().into();
+                    window.dispatch_action(Box::new(SetDailyFolder { name }), cx);
                 }
                 None
             }
@@ -520,6 +625,17 @@ impl SettingsView {
             glass_percent: session_glass(cx),
             reduce_transparency: Palette::global(cx).reduce_transparency,
             spell_check: session.settings.spell_check,
+            note_font: session.settings.note_font(),
+            text_size: session.settings.text_size(),
+            text_size_slider: self.text_size.clone(),
+            line_width: session.settings.line_width(),
+            line_width_slider: self.line_width.clone(),
+            daily_today: daily::rel(session.settings.daily_folder(), session.clock.today())
+                .display()
+                .to_string(),
+            daily_input: self.daily_folder.clone(),
+            daily_refused: self.daily_refused.clone(),
+            reopen_last_note: session.settings.reopen_last_note,
             export_in_current_theme: session.settings.export_in_current_theme,
             menu_bar_icon: session.settings.menu_bar_icon,
             hotkeys: Hotkey::ALL
@@ -571,6 +687,18 @@ struct Model {
     /// macOS Reduce Transparency is on, so the glass is solid whatever the setting.
     reduce_transparency: bool,
     spell_check: bool,
+    /// How a note's text is set: the family, the size in points and the column's width.
+    note_font: NoteFont,
+    text_size: u8,
+    text_size_slider: Entity<SliderState>,
+    line_width: u16,
+    line_width_slider: Entity<SliderState>,
+    /// Where today's note is, inside the notes folder: the daily folder as the settings
+    /// name it, and the day.
+    daily_today: String,
+    daily_input: Entity<InputState>,
+    daily_refused: Option<SharedString>,
+    reopen_last_note: bool,
     export_in_current_theme: bool,
     menu_bar_icon: bool,
     hotkeys: Vec<HotkeyRow>,
@@ -666,6 +794,11 @@ impl Render for SettingsView {
             }))
         };
 
+        let general = SettingPage::new("General")
+            .icon(IconName::Settings2)
+            .resettable(false)
+            .group(group("When Russ.MD opens".into(), start_up))
+            .group(group("Daily notes".into(), daily_notes));
         let appearance = SettingPage::new("Appearance")
             .icon(IconName::Palette)
             .resettable(false)
@@ -676,6 +809,7 @@ impl Render for SettingsView {
         let editor = SettingPage::new("Editor")
             .icon(IconName::FileText)
             .resettable(false)
+            .group(group("Text".into(), note_text))
             .group(group("Spelling".into(), spelling));
         let shortcuts = SettingPage::new("Shortcuts")
             .icon(IconName::Settings)
@@ -735,6 +869,7 @@ impl Render for SettingsView {
                         .sidebar_width(px(SIDEBAR_WIDTH))
                         .sidebar_size_range(px(SIDEBAR_WIDTH)..px(SIDEBAR_WIDTH))
                         .with_group_variant(GroupBoxVariant::Normal)
+                        .page(general)
                         .page(appearance)
                         .page(editor)
                         .page(shortcuts)
@@ -1045,6 +1180,147 @@ fn exports(model: &Model) -> AnyElement {
         palette,
     )
     .into_any_element()
+}
+
+/// What the app does when it starts (the plan, sections 3.2 and 3.3).
+fn start_up(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let reopen = Switch::new("reopen-last-note")
+        .checked(model.reopen_last_note)
+        .color(palette.secondary)
+        .on_click(|on, window, cx| {
+            window.dispatch_action(Box::new(SetReopenLastNote { on: *on }), cx);
+        });
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(14.))
+        .child(setting_row(
+            "Reopen the last note",
+            "When this is off, Russ.MD opens on today’s note, making it if there is none yet",
+            reopen,
+            palette,
+        ))
+        .into_any_element()
+}
+
+/// The folder the daily notes are in (the plan, section 3.2).
+fn daily_notes(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let warning = palette.status(Status::Warning).mark;
+    let (about, colour): (SharedString, _) = match &model.daily_refused {
+        Some(refused) => (refused.clone(), warning),
+        None => (
+            format!(
+                "Daily notes are read from this folder and made in it: today’s is {}. \
+                 A new name does not rename or move the notes that are already there",
+                model.daily_today
+            )
+            .into(),
+            palette.secondary,
+        ),
+    };
+    labelled_row(
+        "Folder name",
+        caption(about, palette).text_color(colour),
+        name_field(&model.daily_input, palette),
+    )
+    .into_any_element()
+}
+
+/// The field a folder's name is typed in.
+fn name_field(input: &Entity<InputState>, palette: &Palette) -> Div {
+    div()
+        .w(px(NAME_WIDTH))
+        .h(px(26.))
+        .px(px(8.))
+        .flex()
+        .items_center()
+        .rounded(px(6.))
+        .bg(palette.field)
+        .child(
+            Input::new(input)
+                .appearance(false)
+                .bordered(false)
+                .px_0()
+                .py_0()
+                .h_5()
+                .text_size(px(13.)),
+        )
+}
+
+/// How a note's text is set: its family, its size and the width of its column (the plan,
+/// sections 3.12 and 4; the design document, section 6.1).
+fn note_text(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    // The three families, as a row of segments with the one in force raised.
+    let font = div()
+        .flex()
+        .flex_none()
+        .p(px(2.))
+        .rounded(px(8.))
+        .bg(palette.field)
+        .children(NoteFont::ALL.into_iter().map(|font| {
+            segment_shape(font.label(), font == model.note_font, palette).on_click(
+                move |_, window, cx| {
+                    window.dispatch_action(Box::new(SetNoteFont { font }), cx);
+                },
+            )
+        }));
+    let slider =
+        |state: &Entity<SliderState>, value: String, reset: Option<Box<dyn Action>>, id| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .child(div().w(px(SLIDER_WIDTH)).child(Slider::new(state)))
+                .child(
+                    div()
+                        .w(px(44.))
+                        .flex()
+                        .justify_end()
+                        .text_size(px(12.5))
+                        .text_color(palette.secondary)
+                        .child(value),
+                )
+                .child(button(id, "Reset", reset, palette))
+        };
+    let size = slider(
+        &model.text_size_slider,
+        format!("{} pt", model.text_size),
+        (model.text_size != TEXT_SIZE_DEFAULT).then(|| Box::new(ResetTextSize) as Box<dyn Action>),
+        "reset-text-size",
+    );
+    let width = slider(
+        &model.line_width_slider,
+        format!("{} pt", model.line_width),
+        (model.line_width != LINE_WIDTH_DEFAULT)
+            .then(|| Box::new(ResetLineWidth) as Box<dyn Action>),
+        "reset-line-width",
+    );
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(14.))
+        .child(setting_row(
+            "Font",
+            "The body of a note. Headings stay in the serif and code in the monospace",
+            font,
+            palette,
+        ))
+        .child(setting_row(
+            "Size",
+            "Of the body in the read view. Everything else in a note keeps its proportion",
+            size,
+            palette,
+        ))
+        .child(setting_row(
+            "Line width",
+            "The widest the note’s column grows in a wide window",
+            width,
+            palette,
+        ))
+        .into_any_element()
 }
 
 /// Spell checking in the note editor (the plan, section 3.11).
@@ -1478,23 +1754,7 @@ fn ai_private(model: &Model) -> AnyElement {
 fn ai_folder(model: &Model) -> AnyElement {
     let palette = &model.palette;
     let warning = palette.status(Status::Warning).mark;
-    let field = div()
-        .w(px(NAME_WIDTH))
-        .h(px(26.))
-        .px(px(8.))
-        .flex()
-        .items_center()
-        .rounded(px(6.))
-        .bg(palette.field)
-        .child(
-            Input::new(&model.ai.folder_input)
-                .appearance(false)
-                .bordered(false)
-                .px_0()
-                .py_0()
-                .h_5()
-                .text_size(px(13.)),
-        );
+    let field = name_field(&model.ai.folder_input, palette);
     let (about, colour): (SharedString, _) = match &model.ai.folder_refused {
         Some(refused) => (refused.clone(), warning),
         None => (

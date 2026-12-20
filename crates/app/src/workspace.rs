@@ -53,6 +53,7 @@ use russmd_core::index::Index;
 use russmd_core::library::{self, Folder, INBOX_FOLDER, Library, Scope};
 use russmd_core::links::Renames;
 use russmd_core::markdown::Scan;
+use russmd_core::resume::LastNote;
 use russmd_core::watch::{self, FolderWatcher};
 
 use crate::actions::{
@@ -67,7 +68,7 @@ use crate::pins;
 use crate::reader::{self, Diagrams};
 use crate::session::Session;
 use crate::spelling::Spelling;
-use crate::theme::{Palette, SANS, SERIF};
+use crate::theme::{NoteType, Palette, SANS, SERIF};
 
 /// The key context of the main window, for the keys that belong to it.
 pub const KEY_CONTEXT: &str = "Workspace";
@@ -115,9 +116,6 @@ fn folder_paths(folders: &[russmd_core::library::Folder]) -> Vec<PathBuf> {
     paths
 }
 
-/// Column widths from the design document, section 3. They become resizable later.
-/// The note column never grows past this, however wide the window is.
-const NOTE_MEASURE: f32 = 640.;
 /// How long the folder must be quiet before it is read again. A save is several events.
 const SETTLE: Duration = Duration::from_millis(150);
 
@@ -131,9 +129,10 @@ enum Selection {
 }
 
 impl Selection {
-    fn scope(&self) -> Scope {
+    /// The notes the list shows. `daily` is the folder named for the days.
+    fn scope(&self, daily: &str) -> Scope {
         match self {
-            Selection::Today => Scope::Folder(PathBuf::from(dates::DAILY_FOLDER)),
+            Selection::Today => Scope::Folder(PathBuf::from(daily)),
             Selection::AllNotes => Scope::All,
             Selection::Inbox => Scope::inbox(),
             Selection::Folder(folder) => Scope::Folder(folder.clone()),
@@ -215,6 +214,9 @@ enum SheetState {
 
 pub struct Workspace {
     root: PathBuf,
+    /// The folder the daily notes are in, as Settings names it. The notes folder was
+    /// last read with this name.
+    daily_folder: String,
     library: Arc<Library>,
     scanned: bool,
     selection: Selection,
@@ -327,6 +329,12 @@ pub struct Workspace {
     /// Counts the changes to what is marked, and what the read view last drew.
     marks_version: u64,
     read_marks: Option<(RenderedText, u64)>,
+    /// The note the app's own record of the last note names, and the write of it that
+    /// is under way. The next write waits for it, so the file ends up with the latest.
+    remembered: Option<PathBuf>,
+    remembering: Option<gpui_kit::Task<()>>,
+    /// The record of the last note is being read, to open on it (the plan, section 3.2).
+    resuming: bool,
     /// Asks for the notes folder to be read again, as a change in it does.
     rescan: Option<async_channel::Sender<()>>,
     _watcher: Option<FolderWatcher>,
@@ -386,6 +394,8 @@ impl Workspace {
             // was switched in Settings.
             cx.observe_global_in::<Spelling>(window, Self::respell),
             cx.observe_global_in::<Session>(window, Self::respell),
+            // The daily folder was named otherwise in Settings.
+            cx.observe_global::<Session>(Self::daily_folder_renamed),
             // A system-wide shortcut was taken, or could not be.
             cx.observe_global::<crate::hotkeys::Hotkeys>(Self::tell_of_hotkeys),
             // Nothing typed is lost when the app quits or the window goes. GPUI gives its
@@ -393,6 +403,11 @@ impl Workspace {
             // take longer than that, so the last save is waited for here, however long
             // it takes. It still runs on a background thread, under the note's lock.
             cx.on_app_quit(|this, cx| {
+                // The record of the last note first, so that a note renamed on its way
+                // out is what the record ends up naming.
+                if let Some(remembering) = this.remembering.take() {
+                    cx.foreground_executor().block_on(remembering);
+                }
                 if let Some(saving) = this.put_away(cx) {
                     cx.foreground_executor().block_on(saving);
                 }
@@ -407,6 +422,7 @@ impl Workspace {
 
         let mut workspace = Workspace {
             root: root.clone(),
+            daily_folder: Session::global(cx).settings.daily_folder().to_owned(),
             library: Arc::new(Library::default()),
             scanned: false,
             selection: Selection::AllNotes,
@@ -467,6 +483,9 @@ impl Workspace {
             reveal: None,
             marks_version: 0,
             read_marks: None,
+            remembered: None,
+            remembering: None,
+            resuming: false,
             rescan: None,
             _watcher: None,
             _subscriptions: subscriptions,
@@ -508,8 +527,12 @@ impl Workspace {
 
             loop {
                 let scan_root = root.clone();
+                // The name the days' folder has now: it can be changed between reads.
+                let Ok(daily) = this.read_with(cx, |this, _| this.daily_folder.clone()) else {
+                    return;
+                };
                 let scanned = cx
-                    .background_spawn(async move { cloud::scan(&scan_root) })
+                    .background_spawn(async move { cloud::scan(&scan_root, &daily) })
                     .await;
                 let shown = this.update_in(cx, |this, window, cx| match scanned {
                     Ok(library) => {
@@ -597,10 +620,14 @@ impl Workspace {
                 // which.
                 _ => self.check_disk(window, cx),
             },
-            // The app opens on today's note (the plan, section 3.2).
-            None if first => self.open_today_at_launch(window, cx),
+            // The app opens on today's note, or on the note it was last on if Settings
+            // asks for that (the plan, section 3.2).
+            None if first => self.open_at_launch(window, cx),
             None => {
-                if matches!(self.sheet, SheetState::Loading) && self.going_to.is_none() {
+                if matches!(self.sheet, SheetState::Loading)
+                    && self.going_to.is_none()
+                    && !self.resuming
+                {
                     self.sheet = self.empty_state();
                 }
             }
@@ -611,7 +638,7 @@ impl Workspace {
     /// Recomputes which notes the list shows. The scroll position is kept unless the
     /// notes themselves changed.
     fn refresh_list(&mut self, previous: Option<&Library>, cx: &App) {
-        let scope = self.selection.scope();
+        let scope = self.selection.scope(&self.daily_folder);
         let library = self.library.clone();
         let listed = library
             .notes
@@ -644,6 +671,89 @@ impl Workspace {
                 self.list.scroll_to(top);
             }
         }
+    }
+
+    /// What the app opens on: the note it was last on, when Settings asks for that and
+    /// the note is still in the notes folder, and otherwise today's note. The record of
+    /// the last note is read off the main thread.
+    fn open_at_launch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let session = Session::global(cx);
+        if !session.settings.reopen_last_note {
+            self.open_today_at_launch(window, cx);
+            return;
+        }
+        let dir = session.data_dir.clone();
+        self.resuming = true;
+        let read = cx.background_spawn(async move { LastNote::load(&dir) });
+        cx.spawn_in(window, async move |this, cx| {
+            let last = read.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.resuming = false;
+                // Something was asked for while the record was being read: a shortcut
+                // for today's note, or a click in the list.
+                if this.open.is_some() || this.going_to.is_some() || this.day.is_some() {
+                    return;
+                }
+                let last = last.unwrap_or_else(|error| {
+                    eprintln!("russmd: {error}");
+                    None
+                });
+                let note = last
+                    .as_ref()
+                    .and_then(|last| last.in_folder(&this.root))
+                    .filter(|note| this.library.note_at(note).is_some())
+                    .map(Path::to_path_buf);
+                match note {
+                    Some(note) => this.show_note(note, window, cx),
+                    None => this.open_today_at_launch(window, cx),
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Notes which note is on the sheet in the app's own folder, so that the next launch
+    /// can open on it. Written off the main thread, after any earlier write.
+    fn remember_open(&mut self, cx: &mut Context<Self>) {
+        let Some(open) = self.open.clone() else {
+            return;
+        };
+        if self.remembered.as_ref() == Some(&open) {
+            return;
+        }
+        self.remembered = Some(open.clone());
+        let last = LastNote {
+            folder: self.root.clone(),
+            note: open,
+        };
+        let dir = Session::global(cx).data_dir.clone();
+        let before = self.remembering.take();
+        self.remembering = Some(cx.background_spawn(async move {
+            if let Some(before) = before {
+                before.await;
+            }
+            if let Err(error) = last.save(&dir) {
+                eprintln!("russmd: {error}");
+            }
+        }));
+    }
+
+    /// The day the note at `rel` is the daily note for, if it is one.
+    fn daily_date(&self, rel: &Path) -> Option<Date> {
+        library::daily_date(&self.daily_folder, rel)
+    }
+
+    /// Settings changed. If the daily folder has another name the notes folder is read
+    /// again, since which notes are the days has changed with it. Nothing on the disk is
+    /// renamed: the notes in the folder named before stay there, as ordinary notes.
+    fn daily_folder_renamed(&mut self, cx: &mut Context<Self>) {
+        let named = Session::global(cx).settings.daily_folder();
+        if named == self.daily_folder {
+            return;
+        }
+        self.daily_folder = named.to_owned();
+        self.read_folder_again();
+        cx.notify();
     }
 
     fn empty_state(&self) -> SheetState {
@@ -717,7 +827,7 @@ impl Workspace {
         // The strip goes back to the week of what is on the sheet, and the calendar
         // shows the month of a daily note.
         self.week = None;
-        if let Some(day) = library::daily_date(&note) {
+        if let Some(day) = self.daily_date(&note) {
             self.calendar_follows(day);
         }
         self.going_to = None;
@@ -1275,6 +1385,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let weak = cx.weak_entity();
+        let note_type = NoteType::global(cx);
         let page = match &self.sheet {
             SheetState::Note if self.read_show == reading::Show::Reader => {
                 self.render_read_page(palette, cx).into_any_element()
@@ -1294,7 +1405,7 @@ impl Workspace {
                 .pt(px(30.))
                 .px(px(48.))
                 .child(
-                    div().w_full().max_w(px(NOTE_MEASURE)).h_full().child(
+                    div().w_full().max_w(px(note_type.width)).h_full().child(
                         // Never made read-only: GPUI Kit clears an editor's undo history
                         // when it is, and a tick made in the read view is an edit that
                         // `⌘Z` should take back. See the cover below.
@@ -1319,8 +1430,8 @@ impl Workspace {
                             })
                             .appearance(false)
                             .bordered(false)
-                            .font_family(SANS)
-                            .text_size(px(15.5))
+                            .font_family(note_type.family)
+                            .text_size(note_type.edit_size())
                             .line_height(relative(1.75))
                             .h_full(),
                     ),

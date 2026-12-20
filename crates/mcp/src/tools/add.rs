@@ -65,15 +65,21 @@ pub fn append_to_daily(vault: &mut Vault, given: Value, who: &str) -> Outcome {
     }
     // The day's note is checked like any other path: the daily folder may be private,
     // or a link that leads out of the notes folder.
-    let rel = daily::rel(when.date);
+    let rel = daily::rel(&open.daily_folder, when.date);
     let given = shown(&rel);
     let place = open
         .guard
         .note_place(&given)
         .map_err(|why| refused(&given, why))?;
     let made = !place.exists;
-    daily::capture_by(open.guard.root(), when, &asked.text, Some(who))
-        .map_err(|problem| problem.to_string())?;
+    daily::capture_by(
+        open.guard.root(),
+        &open.daily_folder,
+        when,
+        &asked.text,
+        Some(who),
+    )
+    .map_err(|problem| problem.to_string())?;
     vault.changed();
     let warning = record(vault, who, Change::DailyEntry, &rel, None);
     let mut reply = json!({
@@ -613,6 +619,52 @@ mod tests {
                 "{tool}"
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn the_days_are_in_the_folder_the_settings_name() -> Test {
+        let mut sample = Sample::new(AccessLevel::Full)?;
+        sample.set(|settings| {
+            let _ = settings.set_daily_folder("Days");
+        })?;
+        let added = sample.ask("append_to_daily", json!({"text": "Renamed."}))?;
+        assert_eq!(added["path"], "Days/2026-12-19.md");
+        assert_eq!(
+            sample.read("Days/2026-12-19.md")?,
+            "# Saturday 19 December 2026\n\n## 14:32 · Claude\n\nRenamed.\n"
+        );
+        // Nothing is added under the old name, and the note there is no longer a day:
+        // it is not what get_daily_note reads, and it can be given a title.
+        assert!(!sample.root.join("Daily/2026-12-19.md").exists());
+        let friday = sample.ask("get_daily_note", json!({"date": "2026-12-18"}))?;
+        assert_eq!(friday["exists"], false);
+        assert_eq!(friday["path"], "Days/2026-12-18.md");
+        let today = sample.ask("get_daily_note", json!({}))?;
+        assert_eq!(today["path"], "Days/2026-12-19.md");
+        assert!(
+            sample
+                .call(
+                    "move_note",
+                    json!({"path": "Days/2026-12-19.md", "new_title": "Saturday"})
+                )
+                .is_err_and(|why| why.contains("daily note"))
+        );
+        assert!(
+            sample
+                .call(
+                    "move_note",
+                    json!({"path": "Daily/2026-12-18.md", "new_title": "Friday"})
+                )
+                .is_ok()
+        );
+        // What an assistant is told when it connects names the folder in force.
+        assert!(
+            sample
+                .vault
+                .instructions()
+                .contains("\"Days/\" holds one note a day")
+        );
         Ok(())
     }
 }

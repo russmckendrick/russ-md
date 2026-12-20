@@ -32,6 +32,9 @@ pub struct Note {
     /// A sync client has not downloaded the file yet. It was not read: the title is its
     /// file name and it has no snippet.
     pub cloud: bool,
+    /// The day this note is the daily note for, if it is in the folder that was named
+    /// for the days when the notes folder was read.
+    pub daily: Option<Date>,
 }
 
 impl Note {
@@ -55,7 +58,7 @@ impl Note {
 
     /// The day this note is the daily note for, if it is one: `Daily/2026-12-19.md`.
     pub fn daily_date(&self) -> Option<Date> {
-        daily_date(&self.rel)
+        self.daily
     }
 }
 
@@ -151,14 +154,18 @@ impl Library {
 ///
 /// A note a sync client has not downloaded yet is listed by its file name and is not
 /// read, because reading it would fetch it (see [`crate::cloud`]).
-pub fn scan(root: &Path) -> Result<Library> {
-    scan_with(root, &|_, metadata| cloud::is_dataless(metadata))
+pub fn scan(root: &Path, daily: &str) -> Result<Library> {
+    scan_with(root, daily, &|_, metadata| cloud::is_dataless(metadata))
 }
 
 /// [`scan`], with the question of whether a note is still in the cloud put to `in_cloud`.
 /// It is given the note's path and the details the folder listing has for it. For tests,
 /// which cannot make a file that is really not downloaded.
-pub fn scan_with(root: &Path, in_cloud: &dyn Fn(&Path, &Metadata) -> bool) -> Result<Library> {
+pub fn scan_with(
+    root: &Path,
+    daily: &str,
+    in_cloud: &dyn Fn(&Path, &Metadata) -> bool,
+) -> Result<Library> {
     let mut library = Library {
         root: root.to_path_buf(),
         ..Library::default()
@@ -166,6 +173,7 @@ pub fn scan_with(root: &Path, in_cloud: &dyn Fn(&Path, &Metadata) -> bool) -> Re
     library.folders = scan_folder(
         root,
         Path::new(""),
+        daily,
         &mut library.notes,
         &mut library.problems,
         in_cloud,
@@ -192,6 +200,7 @@ pub fn read_note(path: &Path) -> Result<String> {
 fn scan_folder(
     dir: &Path,
     rel: &Path,
+    daily: &str,
     notes: &mut Vec<Note>,
     problems: &mut Vec<String>,
     in_cloud: &dyn Fn(&Path, &Metadata) -> bool,
@@ -226,7 +235,7 @@ fn scan_folder(
         };
         let child_rel = rel.join(name);
         if kind.is_dir() {
-            match scan_folder(&path, &child_rel, notes, problems, in_cloud) {
+            match scan_folder(&path, &child_rel, daily, notes, problems, in_cloud) {
                 Ok(children) => folders.push(Folder {
                     name: name.to_string(),
                     rel: child_rel,
@@ -248,6 +257,7 @@ fn scan_folder(
                         title: stem_of(name).to_owned(),
                         snippet: String::new(),
                         path,
+                        daily: daily_date(daily, &child_rel),
                         rel: child_rel,
                         modified,
                         cloud: true,
@@ -258,9 +268,11 @@ fn scan_folder(
                 }
                 continue;
             }
-            match read_summary(&path, name, daily_date(&child_rel).is_some()) {
+            let day = daily_date(daily, &child_rel);
+            match read_summary(&path, name, day.is_some()) {
                 Ok((summary, modified)) => notes.push(Note {
                     path,
+                    daily: day,
                     rel: child_rel,
                     title: summary.title,
                     snippet: summary.snippet,
@@ -298,9 +310,11 @@ fn is_note_name(name: &str) -> bool {
         })
 }
 
-/// The day the note at `rel` is the daily note for, if it is one: `Daily/2026-12-19.md`.
-pub fn daily_date(rel: &Path) -> Option<Date> {
-    if rel.parent()? != Path::new(dates::DAILY_FOLDER) {
+/// The day the note at `rel` is the daily note for, if it is one: `Daily/2026-12-19.md`,
+/// when `folder`, the folder named for the days, is `Daily`. The folder is at the top of
+/// the notes folder, and a folder of the same name further down is not it.
+pub fn daily_date(folder: &str, rel: &Path) -> Option<Date> {
+    if folder.is_empty() || rel.parent()? != Path::new(folder) {
         return None;
     }
     dates::parse_daily_stem(rel.file_stem()?.to_str()?)
@@ -391,7 +405,7 @@ mod tests {
     #[test]
     fn an_empty_folder_is_an_empty_library() -> Result<()> {
         let sample = Sample::new()?;
-        let library = scan(sample.root())?;
+        let library = scan(sample.root(), "Daily")?;
         assert!(library.notes.is_empty());
         assert!(library.folders.is_empty());
         assert!(library.problems.is_empty());
@@ -400,7 +414,7 @@ mod tests {
 
     #[test]
     fn a_missing_folder_is_an_error_that_names_it() {
-        let message = scan(Path::new("/nonexistent-russmd-test"))
+        let message = scan(Path::new("/nonexistent-russmd-test"), "Daily")
             .err()
             .map(|error| error.to_string());
         assert!(message.is_some_and(|m| m.contains("nonexistent-russmd-test")));
@@ -412,7 +426,7 @@ mod tests {
         sample.note("Old.md", "# Old\n", 3000)?;
         sample.note("New.md", "# New\n", 10)?;
         sample.note("Work/Middle.md", "# Middle\n", 500)?;
-        let library = scan(sample.root())?;
+        let library = scan(sample.root(), "Daily")?;
         assert_eq!(titles(library.notes.iter()), ["New", "Middle", "Old"]);
         Ok(())
     }
@@ -425,7 +439,7 @@ mod tests {
         sample.folder("personal")?;
         sample.folder("Daily")?;
         sample.folder("assets")?;
-        let library = scan(sample.root())?;
+        let library = scan(sample.root(), "Daily")?;
         let names: Vec<_> = library.folders.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, ["assets", "Daily", "personal", "Work"]);
         assert_eq!(library.folder_count(), 6);
@@ -451,7 +465,7 @@ mod tests {
         sample.note("notes.txt", "# Not a note\n", 3)?;
         sample.note("assets/picture.png", "not text", 4)?;
         sample.note("README", "# No extension\n", 5)?;
-        let library = scan(sample.root())?;
+        let library = scan(sample.root(), "Daily")?;
         assert_eq!(titles(library.notes.iter()), ["One", "Two"]);
         Ok(())
     }
@@ -464,7 +478,7 @@ mod tests {
         sample.note(".obsidian/workspace.md", "# Config\n", 1)?;
         sample.note(".git/description.md", "# Git\n", 1)?;
         sample.note("Work/.Draft.md.icloud", "", 1)?;
-        let library = scan(sample.root())?;
+        let library = scan(sample.root(), "Daily")?;
         assert_eq!(titles(library.notes.iter()), ["Seen"]);
         let names: Vec<_> = library.folders.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, ["Work"]);
@@ -484,7 +498,7 @@ mod tests {
             sample.root().join("Linked.md"),
         )
         .map_err(|e| Error::io("link", sample.root(), e))?;
-        let library = scan(sample.root())?;
+        let library = scan(sample.root(), "Daily")?;
         assert_eq!(titles(library.notes.iter()), ["Inside"]);
         assert!(library.folders.is_empty());
         Ok(())
@@ -498,7 +512,7 @@ mod tests {
         sample.note("Work/Projects/Kickoff.md", "# Kickoff\n", 3)?;
         sample.note("Workshop/Other.md", "# Other\n", 4)?;
         sample.note("Inbox/Call.md", "# Call\n", 5)?;
-        let library = scan(sample.root())?;
+        let library = scan(sample.root(), "Daily")?;
         assert_eq!(library.count(&Scope::All), 5);
         let work = Scope::Folder(PathBuf::from("Work"));
         assert_eq!(titles(library.notes_in(&work)), ["Plan", "Kickoff"]);
@@ -533,7 +547,7 @@ mod tests {
                 .is_some_and(|name| away.contains(&name))
         };
 
-        let library = scan_with(sample.root(), &in_cloud)?;
+        let library = scan_with(sample.root(), "Daily", &in_cloud)?;
         assert_eq!(library.problems, Vec::<String>::new());
         assert_eq!(
             titles(library.notes.iter()),
@@ -556,7 +570,7 @@ mod tests {
 
         // The ordinary scan asks the system, which says these files are all here, and
         // so tries to read the two it cannot open.
-        let plain = scan(sample.root())?;
+        let plain = scan(sample.root(), "Daily")?;
         assert_eq!(plain.notes.len(), 1);
         assert_eq!(plain.problems.len(), 2);
         assert!(plain.notes.iter().all(|note| !note.cloud));
@@ -572,7 +586,7 @@ mod tests {
             1,
         )?;
         sample.note("Untitled.md", "", 2)?;
-        let library = scan(sample.root())?;
+        let library = scan(sample.root(), "Daily")?;
         let kickoff = &library.notes[0];
         assert_eq!(kickoff.title, "Project kickoff");
         assert_eq!(kickoff.snippet, "Agreed the scope with Sam.");
@@ -596,7 +610,7 @@ mod tests {
         sample.note("Daily/2026-12-18.md", "# Friday 18 December 2026\n", 2)?;
         sample.note("Daily/Notes on dailies.md", "# Notes on dailies\n", 3)?;
         sample.note("Work/2026-12-19.md", "# Not a daily note\n", 4)?;
-        let library = scan(sample.root())?;
+        let library = scan(sample.root(), "Daily")?;
         let saturday = Date::new(2026, 12, 19).map_err(|e| Error::Format {
             what: "a date",
             path: PathBuf::new(),
@@ -645,7 +659,7 @@ mod tests {
         long.push_str("\n\n## 17:45\n\nThe last thing.\n");
         sample.note("Daily/2026-12-17.md", &long, 30)?;
 
-        let library = scan(sample.root())?;
+        let library = scan(sample.root(), "Daily")?;
         let snippet = |rel: &str| {
             library
                 .note_at(Path::new(rel))
@@ -676,7 +690,7 @@ mod tests {
         let sample = Sample::new()?;
         let text = format!("# Long\n\n{}", "é🦀 ".repeat(20_000));
         sample.note("Long.md", &text, 1)?;
-        let library = scan(sample.root())?;
+        let library = scan(sample.root(), "Daily")?;
         assert_eq!(library.notes[0].title, "Long");
         assert!(library.notes[0].snippet.starts_with("é🦀 é🦀"));
         assert!(!library.notes[0].snippet.contains('\u{fffd}'));
@@ -689,7 +703,7 @@ mod tests {
         let sample = Sample::new()?;
         let path = sample.root().join("Latin.md");
         fs::write(&path, b"# Caf\xe9\n").map_err(|e| Error::io("write", &path, e))?;
-        let library = scan(sample.root())?;
+        let library = scan(sample.root(), "Daily")?;
         assert_eq!(library.notes.len(), 1);
         let message = read_note(&path).err().map(|error| error.to_string());
         assert!(message.is_some_and(|m| m.contains("not UTF-8") && m.contains("Latin.md")));
@@ -700,13 +714,83 @@ mod tests {
     fn scanning_writes_nothing_into_the_notes_folder() -> Result<()> {
         let sample = Sample::new()?;
         sample.note("One.md", "# One\n", 1)?;
-        scan(sample.root())?;
+        scan(sample.root(), "Daily")?;
         let names: Vec<_> = fs::read_dir(sample.root())
             .map_err(|e| Error::io("list", sample.root(), e))?
             .filter_map(|entry| entry.ok())
             .map(|entry| entry.file_name())
             .collect();
         assert_eq!(names, vec![std::ffi::OsString::from("One.md")]);
+        Ok(())
+    }
+
+    #[test]
+    fn the_daily_notes_are_the_dated_ones_in_the_folder_named_for_them() -> Result<()> {
+        let sample = Sample::new()?;
+        sample.note(
+            "Daily/2026-12-19.md",
+            "# Saturday\n\n## 09:00\n\nIn Daily.\n",
+            1,
+        )?;
+        sample.note(
+            "Journal/2026-12-18.md",
+            "# Friday\n\n## 10:00\n\nFirst.\n\n## 11:00\n\nSecond.\n",
+            2,
+        )?;
+        sample.note("Journal/Plans.md", "# Plans\n", 3)?;
+        sample.note("Work/Journal/2026-12-17.md", "# Not a day\n", 4)?;
+
+        let by_default = scan(sample.root(), "Daily")?;
+        let days = |library: &Library| -> Vec<PathBuf> {
+            let mut days: Vec<PathBuf> = library
+                .notes
+                .iter()
+                .filter(|note| note.daily_date().is_some())
+                .map(|note| note.rel.clone())
+                .collect();
+            days.sort();
+            days
+        };
+        assert_eq!(days(&by_default), [PathBuf::from("Daily/2026-12-19.md")]);
+
+        // Named otherwise, the days are read from there, and only from the folder at the
+        // top of the notes folder. A note in it that is not named by a date is not a day.
+        let renamed = scan(sample.root(), "Journal")?;
+        assert_eq!(days(&renamed), [PathBuf::from("Journal/2026-12-18.md")]);
+        let friday = dates::parse_daily_stem("2026-12-18");
+        assert!(friday.is_some_and(|day| renamed.daily_note(day).is_some()));
+        // A daily note's line in the list is its latest entry; any other note's is its
+        // first lines.
+        let snippet = |library: &Library, rel: &str| {
+            library
+                .note_at(Path::new(rel))
+                .map(|note| note.snippet.clone())
+        };
+        assert_eq!(
+            snippet(&renamed, "Journal/2026-12-18.md").as_deref(),
+            Some("11:00 Second.")
+        );
+        assert_ne!(
+            snippet(&by_default, "Journal/2026-12-18.md").as_deref(),
+            Some("11:00 Second.")
+        );
+
+        assert_eq!(
+            daily_date("Journal", Path::new("Journal/2026-12-18.md")),
+            friday
+        );
+        assert_eq!(
+            daily_date("Journal", Path::new("Daily/2026-12-18.md")),
+            None
+        );
+        assert_eq!(
+            daily_date("Journal", Path::new("journal/2026-12-18.md")),
+            None
+        );
+        assert_eq!(daily_date("Journal", Path::new("Journal/Plans.md")), None);
+        assert_eq!(daily_date("Journal", Path::new("2026-12-18.md")), None);
+        // No name means no daily folder, not the top of the notes folder.
+        assert_eq!(daily_date("", Path::new("2026-12-18.md")), None);
         Ok(())
     }
 }

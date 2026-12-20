@@ -6,7 +6,8 @@ use std::time::SystemTime;
 pub use jiff::civil::Date;
 use jiff::{ToSpan, tz::TimeZone};
 
-/// The folder daily notes live in (the plan, section 3.4).
+/// The folder daily notes live in until the user names another (the plan, sections 3.2
+/// and 3.4). The name in force is the setting: see `Settings::daily_folder`.
 pub const DAILY_FOLDER: &str = "Daily";
 
 /// A moment in the user's time zone, to the minute.

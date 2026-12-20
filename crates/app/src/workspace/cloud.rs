@@ -22,14 +22,15 @@ use crate::document::sentence;
 pub(super) const FETCHING: &str = "Downloading this note from the cloud…";
 
 /// Reads the notes folder. A note that has not been downloaded is listed and not read.
-pub(super) fn scan(root: &Path) -> Result<Library> {
+/// `daily` is the folder named for the days.
+pub(super) fn scan(root: &Path, daily: &str) -> Result<Library> {
     #[cfg(feature = "driver")]
     if pretend::any() {
-        return library::scan_with(root, &|path, metadata| {
+        return library::scan_with(root, daily, &|path, metadata| {
             cloud::is_dataless(metadata) || pretend::in_cloud(path)
         });
     }
-    library::scan_with(root, &|_, metadata| cloud::is_dataless(metadata))
+    library::scan_with(root, daily, &|_, metadata| cloud::is_dataless(metadata))
 }
 
 /// Reads a note to show it. For one that has not been downloaded this is the fetch: the

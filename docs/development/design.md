@@ -42,7 +42,7 @@ flowchart LR
 | Note list | 280 wide; padding 12 vertical, 8 horizontal | Separated from the sidebar by a single hairline. |
 | Sheet | Fills the rest; margin 10 top, right and bottom, 2 on the left | Corner radius 12. |
 | Week strip | 74 high, across the top of the sheet | Hairline below it. |
-| Note column | Maximum 640 wide, centred; padding 30 top, 48 sides, 60 bottom | The measure never grows past 640 however wide the window is. |
+| Note column | Maximum 640 wide, centred; padding 30 top, 48 sides, 60 bottom | The measure never grows past 640 however wide the window is. The 640 is the default of a setting, the line width (section 6.1). |
 | Window corner radius | 14 in the mockup | In the app, macOS sets this. |
 
 Collapsing: the sidebar and the note list each slide away. With both hidden the sheet keeps its 10-point inset on all sides, so the glass still frames it. The traffic lights stay where they are, so whatever is then under them makes room: with the sidebar hidden the note list starts 28 points lower, with no hairline at its left; in focus mode the week strip starts 56 points further in.
@@ -229,7 +229,14 @@ These values were chosen from each theme's published palette for the mockup. Bef
 | Body and interface | SF Pro Text (the system sans-serif) | Helvetica Neue |
 | Code | SF Mono (the system monospace) | Menlo |
 
-All three ship with macOS, so the app bundles no fonts. Body font, size and line width are to be settings, in milestone 8 of the plan; the values below are the defaults, and until then the only values.
+All three ship with macOS, so the app bundles no fonts.
+
+The font, the size and the line width of a note are settings (Settings → Editor, section 7.10), built in milestone 8 of the plan. The values in the tables below are the defaults. What the settings change, and what they leave alone:
+
+- **Font** is one of the three families above: System, the default, Serif or Monospaced. It is the family of a note's body, in the edit view and the read view: paragraphs, lists, tasks, tables, quotations, and the fourth to sixth headings. The first three headings stay in the serif and code stays in the monospace, whatever is chosen.
+- **Size** is the size of the body in the read view, in whole points from 13 to 22, 16 by default. Every other size in a note keeps its proportion to it, rounded to half a point: at 20 the first heading is 40 and a code block 17. The edit view's one size is half a point under the body's, 15.5 at the default, as it always was. Line heights are proportions and do not change; the spaces between blocks stay as they are.
+- **Line width** is the widest the note's column grows, from 480 to 960 points in steps of 40, 640 by default.
+- The settings are for the note in the window. The capture panel, the quick entry box and the interface keep their own type (sections 6.4 and 7.6), and a web page or PDF made from a note keeps the design's 16 points and 640 measure (section 11), so what is sent to someone else does not depend on how its writer likes to read.
 
 ### 6.2 Read view
 
@@ -460,7 +467,19 @@ A window of its own, on the sheet colour throughout. It is solid, not glass: it 
 | Caption | 12 points, line height 1.45, secondary text. Used for explanations and counts |
 | Button | 26 points tall, 11 points of padding either side, 6-point radius, the field tint, 12.5-point weight 500 text. Hover is the selection tint and pressed the pressed tint. A button with nothing to do keeps its place and is drawn in `muted` |
 
-Only panes that have something in them are listed. In milestone 1 those are Appearance and Notes folder. Milestone 7 added AI access, last, specified at the end of this section. Milestone 2 added Editor between them, with a document icon and one group, "Spelling", holding one setting row: "Check spelling while typing", captioned "Uses the macOS spelling checker and its languages. Code, links and front matter are not checked", with a switch.
+Only panes that have something in them are listed. In milestone 1 those are Appearance and Notes folder. Milestone 7 added AI access, last, specified at the end of this section. Milestone 2 added Editor between them, with a document icon and one group, "Spelling", holding one setting row: "Check spelling while typing", captioned "Uses the macOS spelling checker and its languages. Code, links and front matter are not checked", with a switch. Milestone 8 added General, first in the list, and the Editor pane's "Text" group; both are specified below. The list is now General, Appearance, Editor, Shortcuts, Notes folder, AI access.
+
+**General pane.** Added in milestone 8, first in the list, with an icon of two sliders. It is not in the mockup. It holds what the app does when it starts and where the daily notes are. Like the rest of the window it is neutral.
+
+- "When Russ.MD opens". A setting row, "Reopen the last note", captioned "When this is off, Russ.MD opens on today’s note, making it if there is none yet", with the neutral switch. It is off by default.
+- "Daily notes". One setting row, "Folder name", with a text field 150 points wide on the field tint, as the assistant's folder has in the AI access pane. Its caption names today's note as the setting has it: "Daily notes are read from this folder and made in it: today’s is Daily/2026-12-19.md. A new name does not rename or move the notes that are already there". The name is taken when ↩ is pressed or the field is left. A name that cannot be used replaces the caption with the reason in the warning mark colour, and the setting does not change: a name with a path separator in it, an empty one, and the names of the Inbox, the `assets` folder and the assistant's folder.
+
+**Text group.** Added in milestone 8, the first group of the Editor pane, above Spelling. Three setting rows for how a note is set (section 6.1).
+
+- Font: captioned "The body of a note. Headings stay in the serif and code in the monospace". At the right, three segments, System, Serif and Monospaced, drawn as the Edit and Read switch of the note header is (section 7.3): the field tint behind, the chosen segment raised on `bg`. The chosen segment is not in the accent.
+- Size: captioned "Of the body in the read view. Everything else in a note keeps its proportion". At the right, the slider of the Window group, 150 wide, from 13 to 22 in steps of 1, then the value as "16 pt" in 12.5-point secondary text, right-aligned in a 44-point space, then Reset, which is unavailable at 16.
+- Line width: captioned "The widest the note’s column grows in a wide window". The same slider, from 480 to 960 in steps of 40, its value as "640 pt", and Reset, unavailable at 640.
+- Each applies as it is changed, to every open note window, so the note is the preview. The size also has three items in the View menu, Make Text Bigger (⌘+), Make Text Smaller (⌘−) and Actual Size (⌘0), which change the same setting.
 
 **Shortcuts pane.** Added in milestone 4, third in the list, with a cog icon and a group, "Anywhere on this Mac". A second group, "Menu bar", came with the menu bar icon (section 7.8). It is not in the mockup.
 

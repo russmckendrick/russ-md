@@ -26,6 +26,66 @@ pub const GLASS_MAX: u8 = 100;
 /// The step of the slider in Settings. The file may hold any whole number in the range.
 pub const GLASS_STEP: u8 = 5;
 
+/// The size of a note's body text in the read view, in points, until the user chooses
+/// another (the design document, section 6.2). The edit view is half a point smaller and
+/// everything else in the note keeps its proportion to this.
+pub const TEXT_SIZE_DEFAULT: u8 = 16;
+/// The smallest and the largest the text may be set.
+pub const TEXT_SIZE_MIN: u8 = 13;
+pub const TEXT_SIZE_MAX: u8 = 22;
+
+/// How wide the column a note is read and written in may grow, in points, until the user
+/// chooses another (the design document, section 3).
+pub const LINE_WIDTH_DEFAULT: u16 = 640;
+/// The narrowest and the widest the column may be set.
+pub const LINE_WIDTH_MIN: u16 = 480;
+pub const LINE_WIDTH_MAX: u16 = 960;
+/// The step of the slider in Settings. The file may hold any whole number in the range.
+pub const LINE_WIDTH_STEP: u16 = 40;
+
+/// The family the body of a note is set in (the plan, section 4.1). All three ship with
+/// macOS, so the app bundles no font. Titles and headings stay in the serif and code in
+/// the monospace whatever this is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum NoteFont {
+    /// The system sans-serif, SF Pro.
+    #[default]
+    System,
+    /// The system serif, New York.
+    Serif,
+    /// The system monospace, SF Mono.
+    Mono,
+}
+
+impl NoteFont {
+    pub const ALL: [NoteFont; 3] = [NoteFont::System, NoteFont::Serif, NoteFont::Mono];
+
+    /// How the font is written in the settings file.
+    pub fn id(self) -> &'static str {
+        match self {
+            NoteFont::System => "system",
+            NoteFont::Serif => "serif",
+            NoteFont::Mono => "mono",
+        }
+    }
+
+    /// What Settings calls it.
+    pub fn label(self) -> &'static str {
+        match self {
+            NoteFont::System => "System",
+            NoteFont::Serif => "Serif",
+            NoteFont::Mono => "Monospaced",
+        }
+    }
+
+    /// The font with this id, if there is one.
+    pub fn from_id(id: &str) -> Option<NoteFont> {
+        NoteFont::ALL
+            .into_iter()
+            .find(|font| font.id() == id.trim())
+    }
+}
+
 /// The system-wide shortcut that opens the capture panel, until the user chooses another
 /// (the plan, section 3.3).
 pub const CAPTURE_HOTKEY_DEFAULT: &str = "ctrl+alt+space";
@@ -115,6 +175,21 @@ pub struct Settings {
     /// Whether the month calendar at the foot of the sidebar is expanded (the plan,
     /// decision 28). Minimised until the Calendar row is first clicked.
     pub show_calendar: bool,
+    /// The family a note's body is set in: `system`, `serif` or `mono`. Read it with
+    /// [`Settings::note_font`].
+    pub editor_font: String,
+    /// The size of a note's body text in the read view, in points. Read it with
+    /// [`Settings::text_size`], which keeps it in range.
+    pub editor_text_size: u8,
+    /// How wide the note's column may grow, in points. Read it with
+    /// [`Settings::line_width`], which keeps it in range.
+    pub editor_line_width: u16,
+    /// The folder the daily notes are in (the plan, section 3.2). Read it with
+    /// [`Settings::daily_folder`].
+    pub daily_folder: String,
+    /// Whether the app opens on the note that was open when it was last quit, in place
+    /// of today's (the plan, section 3.2).
+    pub reopen_last_note: bool,
 }
 
 impl Default for Settings {
@@ -138,6 +213,11 @@ impl Default for Settings {
             ai_private_folders: Vec::new(),
             ai_folder: AI_FOLDER_DEFAULT.to_owned(),
             show_calendar: false,
+            editor_font: NoteFont::default().id().to_owned(),
+            editor_text_size: TEXT_SIZE_DEFAULT,
+            editor_line_width: LINE_WIDTH_DEFAULT,
+            daily_folder: crate::dates::DAILY_FOLDER.to_owned(),
+            reopen_last_note: false,
         }
     }
 }
@@ -276,6 +356,78 @@ impl Settings {
             Ok(name) if !name.starts_with('.') => name,
             _ => AI_FOLDER_DEFAULT,
         }
+    }
+
+    /// The family a note's body is set in. A setting that names none of the three, which
+    /// only a hand-edited file can hold, gives the system font, and the file is left as
+    /// it is.
+    pub fn note_font(&self) -> NoteFont {
+        NoteFont::from_id(&self.editor_font).unwrap_or_default()
+    }
+
+    pub fn set_note_font(&mut self, font: NoteFont) {
+        self.editor_font = font.id().to_owned();
+    }
+
+    /// The size of a note's body text in the read view, in points. A value outside the
+    /// range, which only a hand-edited file can hold, is brought into it.
+    pub fn text_size(&self) -> u8 {
+        self.editor_text_size.clamp(TEXT_SIZE_MIN, TEXT_SIZE_MAX)
+    }
+
+    /// Sets the text size in points, kept within the range.
+    pub fn set_text_size(&mut self, points: u8) {
+        self.editor_text_size = points.clamp(TEXT_SIZE_MIN, TEXT_SIZE_MAX);
+    }
+
+    /// How much larger or smaller than the design's sizes a note's type is drawn: 1 at
+    /// the default size.
+    pub fn text_scale(&self) -> f32 {
+        f32::from(self.text_size()) / f32::from(TEXT_SIZE_DEFAULT)
+    }
+
+    /// How wide the note's column may grow, in points, brought into its range.
+    pub fn line_width(&self) -> u16 {
+        self.editor_line_width.clamp(LINE_WIDTH_MIN, LINE_WIDTH_MAX)
+    }
+
+    /// Sets the width of the note's column in points, kept within the range.
+    pub fn set_line_width(&mut self, points: u16) {
+        self.editor_line_width = points.clamp(LINE_WIDTH_MIN, LINE_WIDTH_MAX);
+    }
+
+    /// The name of the folder the daily notes are in. A setting that is not a plain
+    /// folder name (an empty one, a path, a hidden name) gives the default, and the file
+    /// is left as it is.
+    pub fn daily_folder(&self) -> &str {
+        match crate::vault::folder_name(&self.daily_folder) {
+            Ok(name) if !name.starts_with('.') => name,
+            _ => crate::dates::DAILY_FOLDER,
+        }
+    }
+
+    /// Names the folder the daily notes are in, and says whether that changed anything.
+    /// A name that is not one plain folder name is refused with the reason, and so is the
+    /// name of a folder that is kept for something else: the Inbox, the images and the
+    /// assistant's folder. Nothing on the disk is renamed or moved: the notes in the
+    /// folder that was named before stay where they are.
+    pub fn set_daily_folder(&mut self, name: &str) -> std::result::Result<bool, &'static str> {
+        let name = crate::vault::folder_name(name)?;
+        let taken = |other: &str| name.to_lowercase() == other.to_lowercase();
+        if taken(crate::library::INBOX_FOLDER) {
+            return Err(
+                "the Inbox holds what was captured, so the days need a folder of their own",
+            );
+        }
+        if taken(crate::images::ASSETS_FOLDER) {
+            return Err("that folder holds the notes' images");
+        }
+        if taken(self.ai_folder()) {
+            return Err("that is the assistant's folder");
+        }
+        let changed = self.daily_folder() != name;
+        self.daily_folder = name.to_owned();
+        Ok(changed)
     }
 
     /// Whether a folder, as a path relative to the notes folder, is private or inside a
@@ -727,5 +879,110 @@ mod tests {
         settings.set_private(Path::new("Journal"), false);
         settings.set_private(Path::new(""), true);
         assert_eq!(settings.ai_private_folders, [PathBuf::from("Work")]);
+    }
+
+    #[test]
+    fn a_note_starts_in_the_design_s_type() {
+        let settings = Settings::default();
+        assert_eq!(settings.note_font(), NoteFont::System);
+        assert_eq!(settings.text_size(), 16);
+        assert_eq!(settings.text_scale(), 1.);
+        assert_eq!(settings.line_width(), 640);
+    }
+
+    #[test]
+    fn the_type_settings_stay_within_their_ranges() -> Result<()> {
+        let mut settings = Settings::default();
+        settings.set_text_size(40);
+        assert_eq!(settings.text_size(), TEXT_SIZE_MAX);
+        settings.set_text_size(2);
+        assert_eq!(settings.text_size(), TEXT_SIZE_MIN);
+        settings.set_line_width(2000);
+        assert_eq!(settings.line_width(), LINE_WIDTH_MAX);
+        settings.set_line_width(10);
+        assert_eq!(settings.line_width(), LINE_WIDTH_MIN);
+        settings.set_text_size(20);
+        assert_eq!(settings.text_scale(), 1.25);
+
+        // A hand-edited file may hold anything: it is read into the range and the font
+        // falls back, and the file itself is left as it is.
+        let dir = temporary()?;
+        fs::write(
+            dir.path().join(FILE_NAME),
+            r#"{"editor_font": "comic", "editor_text_size": 200, "editor_line_width": 1}"#,
+        )
+        .map_err(|error| Error::io("write", dir.path(), error))?;
+        let loaded = Settings::load(dir.path())?;
+        assert_eq!(loaded.note_font(), NoteFont::System);
+        assert_eq!(loaded.editor_font, "comic");
+        assert_eq!(loaded.text_size(), TEXT_SIZE_MAX);
+        assert_eq!(loaded.line_width(), LINE_WIDTH_MIN);
+        Ok(())
+    }
+
+    #[test]
+    fn the_type_settings_survive_a_save() -> Result<()> {
+        let dir = temporary()?;
+        let mut settings = Settings::default();
+        settings.set_note_font(NoteFont::Serif);
+        settings.set_text_size(18);
+        settings.set_line_width(720);
+        settings.reopen_last_note = true;
+        settings.save(dir.path())?;
+        let loaded = Settings::load(dir.path())?;
+        assert_eq!(loaded.note_font(), NoteFont::Serif);
+        assert_eq!(loaded.text_size(), 18);
+        assert_eq!(loaded.line_width(), 720);
+        assert!(loaded.reopen_last_note);
+        for font in NoteFont::ALL {
+            assert_eq!(NoteFont::from_id(font.id()), Some(font));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn the_app_opens_on_today_s_note_until_asked_otherwise() {
+        assert!(!Settings::default().reopen_last_note);
+    }
+
+    #[test]
+    fn the_daily_folder_is_one_plain_name() {
+        let mut settings = Settings::default();
+        assert_eq!(settings.daily_folder(), "Daily");
+        for (set, read) in [
+            ("Journal", "Journal"),
+            ("  Journal  ", "Journal"),
+            ("", "Daily"),
+            ("   ", "Daily"),
+            (".hidden", "Daily"),
+            ("../outside", "Daily"),
+            ("Journal/Days", "Daily"),
+            ("/tmp", "Daily"),
+        ] {
+            settings.daily_folder = set.to_owned();
+            assert_eq!(settings.daily_folder(), read, "{set:?}");
+        }
+    }
+
+    #[test]
+    fn naming_the_daily_folder_refuses_what_cannot_be_one() {
+        let mut settings = Settings::default();
+        assert_eq!(settings.set_daily_folder("Journal"), Ok(true));
+        assert_eq!(settings.daily_folder(), "Journal");
+        // The same name again changes nothing.
+        assert_eq!(settings.set_daily_folder(" Journal "), Ok(false));
+        for refused in ["", "  ", ".days", "a/b", "../up", "a:b"] {
+            assert!(settings.set_daily_folder(refused).is_err(), "{refused:?}");
+        }
+        // The folders kept for something else, however they are capitalised.
+        for taken in ["Inbox", "inbox", "assets", "Assets", "AI", "ai"] {
+            assert!(settings.set_daily_folder(taken).is_err(), "{taken:?}");
+        }
+        settings.ai_folder = "Assistant".to_owned();
+        assert!(settings.set_daily_folder("assistant").is_err());
+        assert_eq!(settings.set_daily_folder("AI"), Ok(true));
+        // A refusal leaves the name as it was.
+        assert!(settings.set_daily_folder("Inbox").is_err());
+        assert_eq!(settings.daily_folder(), "AI");
     }
 }

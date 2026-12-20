@@ -11,7 +11,6 @@ use gpui_kit::{
     StatefulInteractiveElement, Styled, Window, div, px, relative,
 };
 use russmd_core::dates::{self, Date};
-use russmd_core::library;
 
 use super::{RowStyle, Workspace, icon};
 use crate::actions::{
@@ -149,7 +148,7 @@ impl Workspace {
     fn render_calendar(&self, palette: &Palette) -> impl IntoElement + use<> {
         let on_sheet = self
             .day
-            .or_else(|| self.open.as_deref().and_then(library::daily_date));
+            .or_else(|| self.open.as_deref().and_then(|open| self.daily_date(open)));
         let hover = palette.hover;
 
         let header = div()

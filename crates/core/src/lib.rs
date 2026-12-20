@@ -29,7 +29,9 @@
 //! (`formatting`), what is remembered of the window (`layout`), the pinned notes (`pins`)
 //! and telling a note that a sync client has not downloaded (`cloud`); `dates` learnt the
 //! month calendar, `vault` to move a folder into another, and `library` and `index` to
-//! leave an undownloaded note unread.
+//! leave an undownloaded note unread. Milestone 8's settings brought the note the app was
+//! last on (`resume`); the settings learnt the note's font, size and column, the name of
+//! the daily folder and whether the last note is opened again.
 
 pub mod access;
 pub mod activity;
@@ -59,6 +61,7 @@ pub mod passage;
 pub mod pins;
 pub mod rank;
 pub mod reading;
+pub mod resume;
 pub mod settings;
 pub mod shortcut;
 pub mod spelling;

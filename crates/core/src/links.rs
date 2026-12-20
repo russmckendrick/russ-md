@@ -571,8 +571,9 @@ pub struct NewNote {
 /// A target that is a date as daily notes are named (`2026-12-25`) is that day's daily
 /// note. A target with folders is made in those folders, from the top of the notes
 /// folder. Any other is made beside the note the link is in; a link in a daily note makes
-/// its note in the Inbox, because the daily folder holds only the days.
-pub fn new_note(from: &Path, target: &str) -> Option<NewNote> {
+/// its note in the Inbox, because the daily folder holds only the days. `daily` is the
+/// name of that folder.
+pub fn new_note(daily: &str, from: &Path, target: &str) -> Option<NewNote> {
     let mut pieces: Vec<&str> = target
         .split('/')
         .map(str::trim)
@@ -588,16 +589,16 @@ pub fn new_note(from: &Path, target: &str) -> Option<NewNote> {
     let title = title.trim();
     note::file_stem(title)?;
     let daily_folder = pieces.is_empty()
-        || (pieces.len() == 1 && pieces[0].eq_ignore_ascii_case(dates::DAILY_FOLDER));
+        || (pieces.len() == 1 && pieces[0].to_lowercase() == daily.to_lowercase());
     if daily_folder && let Some(day) = dates::parse_daily_stem(title) {
         return Some(NewNote {
-            folder: PathBuf::from(dates::DAILY_FOLDER),
+            folder: PathBuf::from(daily),
             title: title.to_owned(),
             day: Some(day),
         });
     }
     let folder = if pieces.is_empty() {
-        if crate::library::daily_date(from).is_some() {
+        if crate::library::daily_date(daily, from).is_some() {
             PathBuf::from(crate::library::INBOX_FOLDER)
         } else {
             from.parent().unwrap_or(Path::new("")).to_path_buf()
@@ -620,9 +621,9 @@ pub fn new_note(from: &Path, target: &str) -> Option<NewNote> {
 /// note is made as daily notes are. If a file of that name is already there it is left
 /// exactly as it is, and its path is returned: the link was to that file all along.
 pub fn create(root: &Path, new: &NewNote) -> Result<PathBuf> {
-    if let Some(day) = new.day {
-        daily::ensure(root, day)?;
-        return Ok(daily::rel(day));
+    if let (Some(day), Some(folder)) = (new.day, new.folder.to_str()) {
+        daily::ensure(root, folder, day)?;
+        return Ok(daily::rel(folder, day));
     }
     let stem = note::file_stem(&new.title).ok_or_else(|| Error::Format {
         what: "the link",
@@ -1474,7 +1475,7 @@ mod tests {
     #[test]
     fn where_following_a_missing_link_makes_its_note() {
         let made = |from: &str, target: &str| {
-            new_note(Path::new(from), target).map(|new| (new.folder, new.title))
+            new_note("Daily", Path::new(from), target).map(|new| (new.folder, new.title))
         };
         assert_eq!(
             made("Work/Projects/Kickoff.md", "Retrospective"),
@@ -1503,20 +1504,20 @@ mod tests {
     fn a_link_to_a_date_makes_that_day_s_daily_note() {
         let day = Date::new(2026, 12, 25).unwrap();
         for target in ["2026-12-25", "Daily/2026-12-25", "daily/2026-12-25.md"] {
-            let new = new_note(Path::new("Work/A.md"), target).unwrap();
+            let new = new_note("Daily", Path::new("Work/A.md"), target).unwrap();
             assert_eq!(new.day, Some(day), "{target}");
             assert_eq!(new.folder, PathBuf::from("Daily"));
         }
         // In any other folder a date is just a title.
         assert_eq!(
-            new_note(Path::new("Work/A.md"), "Trips/2026-12-25")
+            new_note("Daily", Path::new("Work/A.md"), "Trips/2026-12-25")
                 .unwrap()
                 .day,
             None
         );
 
         let dir = tempfile::tempdir().unwrap();
-        let new = new_note(Path::new("Work/A.md"), "2026-12-25").unwrap();
+        let new = new_note("Daily", Path::new("Work/A.md"), "2026-12-25").unwrap();
         let rel = create(dir.path(), &new).unwrap();
         assert_eq!(rel, PathBuf::from("Daily/2026-12-25.md"));
         assert_eq!(
@@ -1535,7 +1536,12 @@ mod tests {
     fn following_a_missing_link_makes_a_note_with_its_title() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        let new = new_note(Path::new("Work/Projects/Kickoff.md"), "Budget: 2027").unwrap();
+        let new = new_note(
+            "Daily",
+            Path::new("Work/Projects/Kickoff.md"),
+            "Budget: 2027",
+        )
+        .unwrap();
         let rel = create(root, &new).unwrap();
         assert_eq!(rel, PathBuf::from("Work/Projects/Budget 2027.md"));
         assert_eq!(
@@ -1998,6 +2004,32 @@ mod tests {
         assert_eq!(
             fs::read_to_string(root.join("Home/Plan.md")).unwrap(),
             "\u{feff}---\nimage: ../../assets/c.png\n---\r\n# Plan\r\n\r\n![c](../assets/c.png)\r\nEnd"
+        );
+    }
+
+    #[test]
+    fn a_link_to_a_date_follows_the_folder_named_for_the_days() {
+        let day = Date::new(2026, 12, 25).unwrap();
+        for target in ["2026-12-25", "Journal/2026-12-25", "journal/2026-12-25.md"] {
+            let new = new_note("Journal", Path::new("Work/A.md"), target).unwrap();
+            assert_eq!(new.day, Some(day), "{target}");
+            assert_eq!(new.folder, PathBuf::from("Journal"));
+        }
+        // `Daily` is then a folder like any other.
+        let other = new_note("Journal", Path::new("Work/A.md"), "Daily/2026-12-25").unwrap();
+        assert_eq!(other.day, None);
+        assert_eq!(other.folder, PathBuf::from("Daily"));
+        // A link in a daily note makes its note in the Inbox.
+        let from_day = new_note("Journal", Path::new("Journal/2026-12-19.md"), "Retro").unwrap();
+        assert_eq!(from_day.folder, PathBuf::from("Inbox"));
+
+        let dir = tempfile::tempdir().unwrap();
+        let new = new_note("Journal", Path::new("Work/A.md"), "2026-12-25").unwrap();
+        let rel = create(dir.path(), &new).unwrap();
+        assert_eq!(rel, PathBuf::from("Journal/2026-12-25.md"));
+        assert_eq!(
+            fs::read_to_string(dir.path().join(&rel)).unwrap(),
+            daily::new_text(day)
         );
     }
 }

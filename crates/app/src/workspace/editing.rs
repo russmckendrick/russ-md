@@ -189,6 +189,7 @@ impl Workspace {
                         this.editor
                             .update(cx, |editor, cx| editor.set_value(text, window, cx));
                         this.sheet = SheetState::Note;
+                        this.remember_open(cx);
                         this.restyle(cx);
                         if std::mem::take(&mut this.focus_on_load) {
                             this.mode = Mode::Edit;
@@ -499,7 +500,7 @@ impl Workspace {
         if doc.busy || doc.dirty {
             return;
         }
-        let Some(title) = doc.title_to_follow(&self.text) else {
+        let Some(title) = doc.title_to_follow(&self.daily_folder, &self.text) else {
             return;
         };
         if !paused {
@@ -587,6 +588,8 @@ impl Workspace {
         }
         self.linked.set_note(Some(rel.clone()));
         self.open = Some(rel);
+        // The note the next launch would open on has this name now.
+        self.remember_open(cx);
         cx.notify();
     }
 
@@ -737,7 +740,7 @@ impl Workspace {
         Spelling::set_current(None, cx);
         let text = self.editor.read(cx).value();
         let contents = doc.dirty.then(|| text::encode(&text, doc.format));
-        let title = doc.title_to_follow(&text);
+        let title = doc.title_to_follow(&self.daily_folder, &text);
         if contents.is_none() && title.is_none() {
             return None;
         }
@@ -779,6 +782,14 @@ impl Workspace {
             {
                 super::linking::relink_at_exit(&library, index.as_deref(), &rel, &renamed);
                 crate::pins::note_moved_at_exit(&data_dir, &library.root, &rel, &renamed);
+                // The note the next launch may open on has its new name.
+                let last = russmd_core::resume::LastNote {
+                    folder: library.root.clone(),
+                    note: renamed,
+                };
+                if let Err(error) = last.save(&data_dir) {
+                    eprintln!("russmd: {error}");
+                }
             }
         }))
     }

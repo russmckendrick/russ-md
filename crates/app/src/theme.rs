@@ -7,10 +7,11 @@
 use std::sync::Arc;
 
 use gpui_kit::{
-    App, BoxShadow, Global, Hsla, Rgba, Window, base::Root, component::Theme, component::ThemeMode,
-    component::highlighter::HighlightTheme, point, px,
+    App, BoxShadow, Global, Hsla, Pixels, Rgba, Window, base::Root, component::Theme,
+    component::ThemeMode, component::highlighter::HighlightTheme, point, px,
 };
 use russmd_core::colour;
+use russmd_core::settings::NoteFont;
 use russmd_core::theme::{Accent, Appearance, Status, ThemeTokens};
 
 use crate::reader::Diagrams;
@@ -23,6 +24,50 @@ pub const SERIF: &str = ".AppleSystemUIFontSerif";
 pub const SANS: &str = ".SystemUIFont";
 /// The system monospace, SF Mono.
 pub const MONO: &str = ".AppleSystemUIFontMonospaced";
+
+/// How a note's text is set, as Settings → Editor has it: the family of its body, its
+/// size, and how wide its column may grow (the plan, section 4; the design document,
+/// section 6.1). The design's values are the defaults.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NoteType {
+    /// The family of the body. Titles and headings stay in the serif, code in the
+    /// monospace.
+    pub family: &'static str,
+    /// The body's size in the read view, in points.
+    pub size: f32,
+    /// What the design's other sizes in a note are multiplied by: 1 at the default size.
+    pub scale: f32,
+    /// The widest the note's column grows, in points.
+    pub width: f32,
+}
+
+impl NoteType {
+    pub fn global(cx: &App) -> NoteType {
+        let settings = &Session::global(cx).settings;
+        NoteType {
+            family: match settings.note_font() {
+                NoteFont::System => SANS,
+                NoteFont::Serif => SERIF,
+                NoteFont::Mono => MONO,
+            },
+            size: f32::from(settings.text_size()),
+            scale: settings.text_scale(),
+            width: f32::from(settings.line_width()),
+        }
+    }
+
+    /// One of the design's sizes for a note, at the size the user has set, to the
+    /// nearest half point.
+    pub fn scaled(&self, points: f32) -> Pixels {
+        px((points * self.scale * 2.).round() / 2.)
+    }
+
+    /// The size of the text in the edit view: half a point under the read view's, as
+    /// the design has them (15.5 and 16).
+    pub fn edit_size(&self) -> Pixels {
+        px(self.size - 0.5)
+    }
+}
 
 /// The theme in use, as GPUI colours.
 #[derive(Clone, Debug)]

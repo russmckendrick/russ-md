@@ -21,11 +21,11 @@ use russmd_core::reading::{self, LinkTarget, ReadSource};
 use russmd_core::theme::Status;
 
 use super::finding::Jump;
-use super::{Mode, NOTE_MEASURE, Workspace};
+use super::{Mode, Workspace};
 use crate::actions::{CloseDiagram, EnlargeDiagram, OpenLink, OpenWikiLink, ToggleTask};
 use crate::reader::{self, Diagrams};
 use crate::system;
-use crate::theme::{Palette, SANS};
+use crate::theme::{NoteType, Palette};
 
 /// The key context of the enlarged diagram, where `Esc` puts it away.
 pub const DIAGRAM_CONTEXT: &str = "EnlargedDiagram";
@@ -401,6 +401,7 @@ impl Workspace {
             .as_ref()
             .map(|read| read.note.clone())
             .unwrap_or_default();
+        let note_type = NoteType::global(cx);
         TextView::new(&self.reader)
             .style(reader::style(palette, cx))
             .markdown_extensions(self.read_extensions.clone())
@@ -428,8 +429,8 @@ impl Workspace {
                     cx,
                 );
             })
-            .font_family(SANS)
-            .text_size(px(16.))
+            .font_family(note_type.family)
+            .text_size(px(note_type.size))
             .line_height(relative(1.72))
     }
 
@@ -460,7 +461,7 @@ impl Workspace {
             .child(
                 div()
                     .w_full()
-                    .max_w(px(NOTE_MEASURE))
+                    .max_w(px(NoteType::global(cx).width))
                     .h_full()
                     .child(self.render_reader(palette, cx)),
             )

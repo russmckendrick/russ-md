@@ -488,7 +488,7 @@ pub fn get_daily_note(vault: &mut Vault, given: Value, _who: &str) -> Outcome {
     };
     let Some(until) = asked.until.as_deref() else {
         // One day: the note as read_note gives it, or word that there is none.
-        let rel = daily::rel(first);
+        let rel = daily::rel(&open.daily_folder, first);
         let given = shown(&rel);
         let place = open
             .guard
@@ -525,7 +525,7 @@ pub fn get_daily_note(vault: &mut Vault, given: Value, _who: &str) -> Outcome {
     let mut room = TEXT_LIMIT;
     let mut day = first;
     loop {
-        let rel = daily::rel(day);
+        let rel = daily::rel(&open.daily_folder, day);
         let given = shown(&rel);
         let place = open
             .guard

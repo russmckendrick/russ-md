@@ -347,7 +347,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(new) = links::new_note(from, target) else {
+        let Some(new) = links::new_note(&self.daily_folder, from, target) else {
             self.call_out(
                 Status::Info,
                 "This link cannot name a note",

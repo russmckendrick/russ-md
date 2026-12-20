@@ -10,11 +10,11 @@ use gpui_kit::{
 };
 
 use crate::actions::{
-    AddImageFromUrl, CloseWindow, ExportHtml, ExportPdf, FindInNote, FindNext, FindPrevious,
-    FollowLink, NewFolder, NewNote, NextDay, OpenPalette, OpenSettings, PreviousDay, Quit,
-    SearchNotes, ShowMainWindow, ShowToday, ToggleBold, ToggleCalendar, ToggleCapture,
-    ToggleEditRead, ToggleFocusMode, ToggleItalic, ToggleNoteList, TogglePinOpenNote,
-    ToggleSidebar, ToggleTaskAtCaret, TrashOpenNote,
+    AddImageFromUrl, CloseWindow, DecreaseTextSize, ExportHtml, ExportPdf, FindInNote, FindNext,
+    FindPrevious, FollowLink, IncreaseTextSize, NewFolder, NewNote, NextDay, OpenPalette,
+    OpenSettings, PreviousDay, Quit, ResetTextSize, SearchNotes, ShowMainWindow, ShowToday,
+    ToggleBold, ToggleCalendar, ToggleCapture, ToggleEditRead, ToggleFocusMode, ToggleItalic,
+    ToggleNoteList, TogglePinOpenNote, ToggleSidebar, ToggleTaskAtCaret, TrashOpenNote,
 };
 use crate::layout;
 use crate::pins;
@@ -124,6 +124,11 @@ fn menus(shown: Shown) -> Vec<Menu> {
             items: vec![
                 MenuItem::action("Switch Between Edit and Read", ToggleEditRead),
                 MenuItem::separator(),
+                // The size of a note's text, which is a setting (Settings → Editor).
+                MenuItem::action("Make Text Bigger", IncreaseTextSize),
+                MenuItem::action("Make Text Smaller", DecreaseTextSize),
+                MenuItem::action("Actual Size", ResetTextSize),
+                MenuItem::separator(),
                 MenuItem::action(show_or_hide(shown.sidebar, "Sidebar"), ToggleSidebar),
                 MenuItem::action(show_or_hide(shown.list, "Note List"), ToggleNoteList),
                 MenuItem::action(
@@ -197,6 +202,10 @@ mod tests {
             [
                 "Switch Between Edit and Read",
                 "-",
+                "Make Text Bigger",
+                "Make Text Smaller",
+                "Actual Size",
+                "-",
                 "Hide Sidebar",
                 "Hide Note List",
                 "Enter Focus Mode",
@@ -216,6 +225,10 @@ mod tests {
             [
                 "Switch Between Edit and Read",
                 "-",
+                "Make Text Bigger",
+                "Make Text Smaller",
+                "Actual Size",
+                "-",
                 "Show Sidebar",
                 "Show Note List",
                 "Exit Focus Mode",
@@ -229,6 +242,6 @@ mod tests {
             list: true,
             pinned: false,
         };
-        assert_eq!(names(&menus(list_only), "View")[4], "Enter Focus Mode");
+        assert_eq!(names(&menus(list_only), "View")[8], "Enter Focus Mode");
     }
 }
