@@ -70,6 +70,18 @@ objc2-web-kit = { version = "=0.3.2", default-features = false, features = [
     "objc2-app-kit",
     "objc2-core-foundation",
 ] }
+# Opening at login: `SMAppService.mainApp` (plan, sections 3.3 and 3.12). Zlib, Apache-2.0
+# or MIT, from the same project and at the same version as objc2-app-kit, and the one
+# crate milestone 8's settings add to the lock file. Generated bindings and not messages
+# written by hand, because registering is the one call that cannot be tried on the Mac
+# this is built on. Only the service object is switched on. It links ServiceManagement,
+# which is part of macOS.
+objc2-service-management = { version = "=0.3.2", default-features = false, features = [
+    "std",
+    "SMAppService",
+    "objc2",
+    "objc2-foundation",
+] }
 # Reads the path data of the mark's drawing for the menu bar icon. MIT or Apache-2.0;
 # already locked at this version through GPUI Kit's SVG renderer.
 kurbo = "=0.13.2"

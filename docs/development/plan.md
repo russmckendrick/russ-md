@@ -200,7 +200,7 @@ flowchart TB
 
 **The shortcuts.** They are registered with macOS when the app starts, through Carbon's hot key call, which needs no Accessibility permission. A shortcut needs `⌃` or `⌥` in it, or to be a function key, so that one cannot be set that takes an ordinary typing key or a standard `⌘` shortcut away from every other app. Either can be turned off. If macOS refuses one, because another app or a second copy of Russ.MD has it, the app says so in three places and carries on: on standard error, in a warning callout on the sheet, and beside the shortcut in Settings. Keys are matched by their position on a US keyboard, which is how the crate names them; on another layout the key that works is the one in that position.
 
-**Staying alive.** The app no longer quits when its last window closes. `⌘W` closes the main window, both shortcuts go on working, and a click on the Dock icon, the `⌃⌥T` shortcut or Window → Russ.MD brings the window back. `⌘Q` quits. Launch at login needs a bundled app to register with macOS and is left for milestone 8.
+**Staying alive.** The app no longer quits when its last window closes. `⌘W` closes the main window, both shortcuts go on working, and a click on the Dock icon, the `⌃⌥T` shortcut or Window → Russ.MD brings the window back. `⌘Q` quits. Launch at login needs a bundled app to register with macOS and was left for milestone 8, which built it (section 3.12, General).
 
 ### 3.4 Notes folder
 
@@ -467,7 +467,8 @@ Six panes are built. A pane is added when the thing it controls exists, so the w
 **General**
 
 - Built in milestone 8, first in the list, for what the app does when it starts and where the daily notes are.
-- "When Russ.MD opens" holds "Reopen the last note", a switch, off by default (section 3.2).
+- "When Russ.MD opens" holds two switches. "Reopen the last note" is off by default (section 3.2).
+- "Open at login" is the other. macOS keeps the list of what opens at login, and the user can change it in System Settings → General → Login Items without the app hearing of it, so there is no key for this in the settings file: the switch shows what macOS says, asked when the window opens, each time it comes forward and after every change. Turning it on registers the app with `SMAppService.mainApp`, the ServiceManagement interface Apple gives for this since macOS 13 (GPUI Kit needs macOS 15, so every Mac that runs the app has it); turning it off takes the registration away. Where macOS has the app registered but waits for the user to allow it, the row says so and offers a button that opens Login Items. Where macOS refuses, the row gives its reason. Only the installed app registers itself: a release build running from an app bundle. A development build, or a program run from a build folder, never asks macOS for anything here, and its switch is unavailable and says why. The framework expects the app to be code signed.
 - "Daily notes" holds the folder's name, a text field. Its caption names today's note as the setting has it, and says that a new name renames and moves nothing. A name that cannot be used is refused with the reason (section 3.2).
 
 **Appearance**
@@ -490,7 +491,7 @@ Six panes are built. A pane is added when the thing it controls exists, so the w
 - A key press that cannot be used says why in the row and goes on recording: one without `⌃` or `⌥`, or the other row's shortcut.
 - Reset puts a shortcut back to its default and is unavailable when it is already there.
 - A shortcut macOS refused is marked in its row: "In use by another app, or by another copy of Russ.MD".
-- Launch at login was listed beside these in section 3.3. It needs the bundled app and stays with milestone 8.
+- Launch at login was listed beside these in section 3.3. It was built in milestone 8 and is in General, with the other things the app does when it starts.
 - A second group, "Menu bar", holds the setting that follows from decision 27: "Show Russ.MD in the menu bar", a switch, on by default. Off, the icon goes at once; the shortcuts and the capture panel are unaffected. It is here because no pane is given to capture and this one already holds the ways in to it. Built in milestone 4, with the line "A click opens a quick entry box. A right click shows a menu" under its name. The box's own "Open in Russ.MD after saving" is kept in the same file and is changed in the box, not here.
 
 **Notes folder**
@@ -517,8 +518,8 @@ Connect writes the full path of the `russmd-mcp` that sits beside the app. The a
 
 | Pane | Holds | Arrives with |
 |------|-------|--------------|
-| Editor, the rest of it | Font, size and line width (section 4.1); later, the inline editing style | Milestone 8; the inline style in milestone 9 |
-| Whatever is left | Launch at login, the daily folder's name, reopening the last note at launch (both section 3.2), the update check, and anything else that turns out to need a setting | Milestone 8 |
+| Editor, the rest of it | The inline editing style | Milestone 9 |
+| Whatever is left | The update check, if the app is to have one beside `brew upgrade` (section 10 and decision 29: an open question for the user, and not built) | Not decided |
 
 Every setting that had been waiting for a pane now has one: exporting in the current theme went to Appearance in milestone 6, and the name of the `AI/` folder to AI access in milestone 7.
 
@@ -645,6 +646,7 @@ Versions were checked on crates.io on 19 December 2026. Section 11 lists the sou
 | Adding an image by its address | `NSURLSession`, through `objc2-foundation` 0.3.2, with `block2` 0.6.2 and `objc2` 0.6.5 | Zlib, Apache-2.0 or MIT (`objc2-foundation`), MIT (`block2`, `objc2`). Built in milestone 6. All three were already direct dependencies or in the lock file; `core` gained `objc2` and `block2` as direct dependencies for macOS, pinned at the locked versions, and no crate arrived. The system's loader was chosen over an HTTP crate such as `ureq` or `reqwest` because it adds nothing to the tree, uses the certificates and proxies macOS is set up with, and keeps Tokio out of `core`. The session is an ephemeral one. |
 | HTML export | A writer of our own in `core::export`, over `pulldown-cmark` | Built in milestone 6, with no new dependency. The page has to carry its images and diagrams inside it, turn links to notes into text and colour code with the app's highlighter, so it is written directly from the parser's events and not with the parser's own HTML output. The highlighter is the app's (GPUI Kit's Tree-sitter one), handed to `core` behind a small trait so that `core` still does not depend on GPUI. |
 | PDF export | The exported HTML printed to a file by an off-screen `WKWebView`, through `objc2-web-kit` 0.3.2; then CoreGraphics for the paper colour | `objc2-web-kit` is Zlib, Apache-2.0 or MIT, and is the one crate milestone 6 added to the lock file. It is pinned exactly, with its default features off and only the web view, its configuration and its print operation turned on. WebKit, AppKit and CoreGraphics are part of macOS; nothing here needs Xcode. As built: the page is loaded with JavaScript off, and the view's print operation (`printOperationWithPrintInfo:`) is run with the save-to-file disposition and no panels, which is what cuts the note into pages of the paper's size; WebKit's "make a PDF of this view" gives one page as tall as the note. WebKit paints nothing in a printed page's margins, so `core::paper` then makes the finished file from the printed one: each page filled with the sheet colour from edge to edge, the printed page drawn over it, and the links written again. That step calls CoreGraphics and CoreFoundation directly, through declarations of our own, so it adds no crate. WebKit lays a printed page out at the paper's width whatever scale the print settings ask for, so the scale that fits the measure to the paper is in the page's own print style sheet. |
+| Opening at login | `SMAppService.mainApp`, through `objc2-service-management` 0.3.2 | Zlib, Apache-2.0 or MIT, from the same project and at the same version as `objc2-app-kit`; the one crate milestone 8's settings added to the lock file. Pinned exactly, with its default features off and only the service object turned on. ServiceManagement is part of macOS, and `SMAppService` is there from macOS 13. The alternative was to send the four messages by hand through `objc2`, which adds nothing to the lock file; the generated bindings were taken because registering is the one call that cannot be tried on the Mac the app is built on, so its types had better not be ours. Built in milestone 8: `core::login` says what the system's answer means and is tested without a system; the app's `login_item` makes the calls, off the main thread, and only from a release build inside an app bundle. |
 | Packaging | A hand-built `.app` bundle and `Info.plist`, following GPUI Kit's packaging guide | Signing and notarising use the standard `codesign`, `notarytool` and `stapler` steps if needed (section 10). |
 
 Zed's own `editor` and `markdown` crates are deliberately not used: both are GPL-3.0-or-later, unpublished, and depend on Zed's internals. Everything in the table is permissively licensed. A few crates further down the dependency tree are MPL-2.0, which is accepted for unmodified use (decision 19); GPL, AGPL and EPL code is not.
@@ -733,6 +735,7 @@ russ-md/
 │   │   ├── layout         the window's frame, the column widths and their limits, which columns are on show: `window.json` (built)
 │   │   ├── pins           the pinned notes of each notes folder, and what a move, a rename and the Trash do to them: `pins.json` (built)
 │   │   ├── resume         the note that was last on the sheet, for opening on it again: `last-note.json` (built)
+│   │   ├── login          what macOS's answer about opening at login means, and whether a program is in an app bundle (built)
 │   │   ├── error          the error type, which carries the path that failed (built)
 │   │   └── settings       load, save, defaults, which theme is in use (built)
 │   ├── mcp/               the `russmd-mcp` program: `core` plus `rmcp` and Tokio, no GPUI
@@ -781,6 +784,7 @@ russ-md/
 │       ├── capture        the floating capture panel, and the menu bar's quick entry box, which is the same view in a second form (built)
 │       ├── status_item    the menu bar icon and its menu, made with AppKit's `NSStatusItem` (built)
 │       ├── system         what macOS says about Reduce Transparency and Reduce Motion (built)
+│       ├── login_item     opening at login: asking macOS, registering the installed app with `SMAppService` (built)
 │       ├── assets         the app's own icons, compiled in (built)
 │       ├── hotkeys        the system-wide shortcuts: registering them, and saying when one is taken (built)
 │       ├── ai_access      what the AI access pane shows and does: the clients' state, the change waiting to be confirmed, the activity list (built)

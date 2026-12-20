@@ -30,6 +30,7 @@ use russmd_core::assistant;
 use russmd_core::clients::{self, Server, State};
 use russmd_core::daily;
 use russmd_core::locations::{self, Location};
+use russmd_core::login::LoginItem;
 use russmd_core::settings::{
     GLASS_DEFAULT, GLASS_MAX, GLASS_MIN, GLASS_STEP, Hotkey, LINE_WIDTH_DEFAULT, LINE_WIDTH_MAX,
     LINE_WIDTH_MIN, LINE_WIDTH_STEP, NoteFont, TEXT_SIZE_DEFAULT, TEXT_SIZE_MAX, TEXT_SIZE_MIN,
@@ -40,15 +41,17 @@ use russmd_core::theme::{self as themes, Accent, Appearance, Status, ThemeInfo, 
 
 use crate::actions::{
     CancelClientChange, CancelHotkeyRecording, ChangeNotesFolder, ConfirmClientChange,
-    ConnectClient, CopyClientSnippet, DisconnectClient, OpenAssistantInstructions, RecordHotkey,
-    ResetGlass, ResetHotkey, ResetLineWidth, ResetTextSize, RevealInFinder, SetAccent, SetAiAccess,
-    SetAiAccessLevel, SetAssistantFolder, SetDailyFolder, SetExportInCurrentTheme,
-    SetFolderPrivate, SetFollowSystem, SetGlass, SetHotkey, SetLineWidth, SetMenuBarIcon,
-    SetNoteFont, SetReopenLastNote, SetSpellChecking, SetTextSize, SetTheme, ShowNote,
+    ConnectClient, CopyClientSnippet, DisconnectClient, OpenAssistantInstructions, OpenLoginItems,
+    RecordHotkey, ResetGlass, ResetHotkey, ResetLineWidth, ResetTextSize, RevealInFinder,
+    SetAccent, SetAiAccess, SetAiAccessLevel, SetAssistantFolder, SetDailyFolder,
+    SetExportInCurrentTheme, SetFolderPrivate, SetFollowSystem, SetGlass, SetHotkey,
+    SetLaunchAtLogin, SetLineWidth, SetMenuBarIcon, SetNoteFont, SetReopenLastNote,
+    SetSpellChecking, SetTextSize, SetTheme, ShowNote,
 };
 use crate::ai_access::{self, AiAccess, Client, Pending, Said, Step};
 use crate::folder_choice;
 use crate::hotkeys::{self, Hotkeys};
+use crate::login_item::{self, LoginState};
 use crate::session::Session;
 use crate::theme::{self, MONO, Palette, SANS};
 use crate::workspace::{LibraryCounts, segment_shape};
@@ -333,6 +336,8 @@ impl SettingsView {
         // The clients' configuration and the list of changes are read off the main
         // thread, now and whenever they change while the window is open.
         ai_access::look(false, cx);
+        // What macOS says about opening at login, asked each time the window opens.
+        login_item::refresh(cx);
         let looking = cx.spawn(async move |_, cx| {
             loop {
                 cx.background_executor().timer(LOOK_EVERY).await;
@@ -361,6 +366,7 @@ impl SettingsView {
                 width_moved,
                 daily_typed,
                 cx.observe_global::<AiAccess>(|_, cx| cx.notify()),
+                cx.observe_global::<LoginState>(|_, cx| cx.notify()),
                 // The main window does this too, but it may have been closed.
                 cx.observe_window_appearance(window, |_, _, cx| theme::refresh(cx)),
                 cx.observe_window_activation(window, |this, window, cx| {
@@ -368,6 +374,8 @@ impl SettingsView {
                         theme::refresh_if_system_changed(cx);
                         // A client may have been set up, or taken away, meanwhile.
                         ai_access::look(false, cx);
+                        // And opening at login may have been changed in System Settings.
+                        login_item::refresh(cx);
                     } else if this.recording.is_some() {
                         // The shortcuts are not left let go behind another app.
                         window.dispatch_action(Box::new(CancelHotkeyRecording), cx);
@@ -636,6 +644,8 @@ impl SettingsView {
             daily_input: self.daily_folder.clone(),
             daily_refused: self.daily_refused.clone(),
             reopen_last_note: session.settings.reopen_last_note,
+            login: LoginState::global(cx).item,
+            login_problem: LoginState::global(cx).problem.clone(),
             export_in_current_theme: session.settings.export_in_current_theme,
             menu_bar_icon: session.settings.menu_bar_icon,
             hotkeys: Hotkey::ALL
@@ -699,6 +709,10 @@ struct Model {
     daily_input: Entity<InputState>,
     daily_refused: Option<SharedString>,
     reopen_last_note: bool,
+    /// Whether the app opens at login, as macOS has it, and why the last change to that
+    /// was not made.
+    login: LoginItem,
+    login_problem: Option<SharedString>,
     export_in_current_theme: bool,
     menu_bar_icon: bool,
     hotkeys: Vec<HotkeyRow>,
@@ -1191,10 +1205,56 @@ fn start_up(model: &Model) -> AnyElement {
         .on_click(|on, window, cx| {
             window.dispatch_action(Box::new(SetReopenLastNote { on: *on }), cx);
         });
+    // Opening at login is the system's to say: the switch shows its answer.
+    let warning = palette.status(Status::Warning).mark;
+    let (about, colour): (SharedString, _) = match (&model.login_problem, model.login) {
+        (Some(problem), _) => (
+            format!("macOS did not make the change: {problem}").into(),
+            warning,
+        ),
+        (None, LoginItem::NeedsApproval) => (
+            "macOS is waiting for you to allow this in System Settings → General → Login Items"
+                .into(),
+            warning,
+        ),
+        (None, LoginItem::NotInstalled) => (
+            "Only the installed app can be opened at login".into(),
+            palette.secondary,
+        ),
+        (None, LoginItem::Off | LoginItem::On) => (
+            "Starts Russ.MD when you log in, so capture is ready from the start".into(),
+            palette.secondary,
+        ),
+    };
+    let at_login = Switch::new("open-at-login")
+        .checked(model.login.registered())
+        .color(palette.secondary)
+        .disabled(!model.login.can_change())
+        .on_click(|on, window, cx| {
+            window.dispatch_action(Box::new(SetLaunchAtLogin { on: *on }), cx);
+        });
+    let approve = (model.login == LoginItem::NeedsApproval).then(|| {
+        button(
+            "open-login-items",
+            "Login Items…",
+            Some(Box::new(OpenLoginItems)),
+            palette,
+        )
+    });
     div()
         .flex()
         .flex_col()
         .gap(px(14.))
+        .child(labelled_row(
+            "Open at login",
+            caption(about, palette).text_color(colour),
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .children(approve)
+                .child(at_login),
+        ))
         .child(setting_row(
             "Reopen the last note",
             "When this is off, Russ.MD opens on today’s note, making it if there is none yet",

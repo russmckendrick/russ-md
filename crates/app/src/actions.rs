@@ -155,6 +155,8 @@ actions!(
         ResetTextSize,
         /// Put the note's column back to the width it started at.
         ResetLineWidth,
+        /// Open System Settings at Login Items, where opening at login is allowed.
+        OpenLoginItems,
     ]
 );
 
@@ -184,6 +186,13 @@ pub struct SetLineWidth {
 #[action(namespace = russmd, no_json)]
 pub struct SetDailyFolder {
     pub name: SharedString,
+}
+
+/// Open Russ.MD when the user logs in, or stop doing so. The system keeps the list.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetLaunchAtLogin {
+    pub on: bool,
 }
 
 /// Open on the note that was open when the app was last quit, or on today's.
@@ -589,6 +598,8 @@ pub fn register(cx: &mut App) {
             let _ = session.settings.set_daily_folder(&name);
         });
     });
+    cx.on_action(|action: &SetLaunchAtLogin, cx| crate::login_item::set(action.on, cx));
+    cx.on_action(|_: &OpenLoginItems, _| crate::login_item::open_system_settings());
     cx.on_action(|action: &SetReopenLastNote, cx| {
         let on = action.on;
         Session::change(cx, |session| session.settings.reopen_last_note = on);

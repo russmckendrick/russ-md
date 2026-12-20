@@ -30,7 +30,8 @@
 //! and telling a note that a sync client has not downloaded (`cloud`); `dates` learnt the
 //! month calendar, `vault` to move a folder into another, and `library` and `index` to
 //! leave an undownloaded note unread. Milestone 8's settings brought the note the app was
-//! last on (`resume`); the settings learnt the note's font, size and column, the name of
+//! last on (`resume`) and what the system's answer about opening at login means (`login`);
+//! the settings learnt the note's font, size and column, the name of
 //! the daily folder and whether the last note is opened again.
 
 pub mod access;
@@ -54,6 +55,7 @@ pub mod layout;
 pub mod library;
 pub mod links;
 pub mod locations;
+pub mod login;
 pub mod markdown;
 pub mod note;
 pub mod paper;

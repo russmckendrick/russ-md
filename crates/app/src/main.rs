@@ -21,6 +21,7 @@ mod first_run;
 mod folder_choice;
 mod hotkeys;
 mod layout;
+mod login_item;
 mod main_window;
 mod menu_bar;
 mod menus;
@@ -223,6 +224,7 @@ fn main() -> ExitCode {
         spelling::Spelling::init(cx);
         capture::init(cx);
         ai_access::init(cx);
+        login_item::init(cx);
         #[cfg(feature = "driver")]
         {
             menus::register(cx);
