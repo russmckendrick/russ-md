@@ -1,0 +1,417 @@
+# Builds Russ.MD.app on GitHub, signs it with the Developer ID certificate, has Apple
+# notarise it, and hands it back as a disk image attached to the run. It is started by
+# hand and it releases nothing: no tag, no GitHub Release, no cask.
+#
+# docs/development/release.md describes it: the six secrets, how to run it, what comes
+# back and what to do with that.
+#
+# How the secrets are handled, so that a change here keeps to it:
+#   - They are named, never written out, and no step prints one.
+#   - The job that looks for them is told only whether each is set.
+#   - The programs are built before any secret reaches the runner, so that nothing a
+#     dependency runs while it is built can find one.
+#   - The certificate goes into a keychain made for this run under the runner's
+#     temporary folder, and the notarising key into a file only the runner's user can
+#     read. Both are deleted at the end, whether the run worked or not.
+name: Signed build
+run-name: ${{ inputs.kind == 'signed' && 'Signed build' || 'Unsigned proof of assembly' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: "signed: the app, signed and notarised. unsigned-proof: shows that the build and the assembly work without the secrets; what it hands back is NOT the app to install"
+        type: choice
+        options:
+          - signed
+          - unsigned-proof
+        default: signed
+
+# Read the repository, and nothing else.
+permissions:
+  contents: read
+
+# One at a time, and a run that has started is left to finish.
+concurrency:
+  group: signed-build
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # A minute on the cheapest runner there is, so that a missing secret is found before a
+  # macOS runner is started and a quarter of an hour of building is paid for.
+  preflight:
+    name: The secrets are there
+    if: inputs.kind == 'signed'
+    runs-on: ubuntu-slim
+    timeout-minutes: 3
+    steps:
+      - name: Name any secret that is missing
+        env:
+          # Whether each secret is set: true or false. Nothing of what it holds.
+          HAS_APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE != '' }}
+          HAS_APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD != '' }}
+          HAS_KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD != '' }}
+          HAS_APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER != '' }}
+          HAS_APPLE_API_KEY: ${{ secrets.APPLE_API_KEY != '' }}
+          HAS_APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY != '' }}
+        run: |
+          missing=0
+          list="$RUNNER_TEMP/missing.md"
+          : > "$list"
+          need() {
+            if [ "$2" = "true" ]; then
+              echo "$1 is set"
+            else
+              missing=$((missing + 1))
+              echo "::error title=The secret $1 is missing::$1 is not set in this repository. It is $3"
+              echo "- \`$1\`: $3" >> "$list"
+            fi
+          }
+          need APPLE_CERTIFICATE "$HAS_APPLE_CERTIFICATE" \
+            "the Developer ID Application certificate with its private key, exported as a .p12 file and encoded as base64"
+          need APPLE_CERTIFICATE_PASSWORD "$HAS_APPLE_CERTIFICATE_PASSWORD" \
+            "the password that .p12 file was exported with"
+          need KEYCHAIN_PASSWORD "$HAS_KEYCHAIN_PASSWORD" \
+            "any password of your choosing: it locks the keychain made for one run and deleted at the end of it"
+          need APPLE_API_ISSUER "$HAS_APPLE_API_ISSUER" \
+            "the issuer ID of the App Store Connect team the notarising key belongs to"
+          need APPLE_API_KEY "$HAS_APPLE_API_KEY" \
+            "the key ID of the App Store Connect API key used for notarising"
+          need APPLE_API_PRIVATE_KEY "$HAS_APPLE_API_PRIVATE_KEY" \
+            "the contents of that key's .p8 file"
+
+          if [ "$missing" -gt 0 ]; then
+            {
+              echo "## Nothing was built: $missing of the six secrets are missing"
+              echo
+              echo "A signed build needs all six, and these are not set in this repository:"
+              echo
+              cat "$list"
+              echo
+              echo "Add them under Settings → Secrets and variables → Actions → New repository secret, as \`docs/development/release.md\` describes, and run this workflow again."
+              echo
+              echo "To see that the build and the assembly work without them, run it again and choose \`unsigned-proof\`. What that hands back is not signed, and is not the app to install."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "Nothing was built: $missing of the six secrets are missing, and each is named above."
+            exit 1
+          fi
+          echo "All six secrets are set. Whether they hold the right things is found out when they are used."
+
+  build:
+    name: ${{ inputs.kind == 'signed' && 'Build, sign and notarise' || 'Build and assemble, unsigned' }}
+    needs: preflight
+    # The job above is skipped for an unsigned proof, and a job whose need was skipped is
+    # skipped too unless it says otherwise.
+    if: ${{ !cancelled() && (needs.preflight.result == 'success' || (needs.preflight.result == 'skipped' && inputs.kind == 'unsigned-proof')) }}
+    # Apple silicon, macOS 26. Named, not `macos-latest`, so that the system and the
+    # tools under the build change when this line does and not when the label moves.
+    runs-on: macos-26
+    # Building takes about a quarter of an hour, and the notary service is waited for
+    # twice, for up to half an hour each time, though it usually answers in minutes.
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Say what is on the runner
+        run: |
+          sw_vers
+          xcodebuild -version
+          rustc --version
+          echo "Gatekeeper: $(spctl --status 2>&1 || true)"
+
+      # Asked once, and to be taken out when it has answered: could the Xcode here
+      # compile an Icon Composer icon, if the project had one? Nothing depends on it.
+      - name: Find out whether Xcode here can compile an Icon Composer icon
+        if: inputs.kind == 'unsigned-proof'
+        continue-on-error: true
+        run: |
+          set +e
+          xcode="$(dirname "$(xcode-select -p)")"
+          echo "Xcode is at $xcode"
+          echo "actool is at $(xcrun --find actool)"
+          xcrun actool --version
+          echo "--- the apps inside Xcode"
+          ls "$xcode/Applications"
+          echo "--- Icon Composer's own command line tools, if any"
+          find "$xcode/Applications" -maxdepth 4 \( -name ictool -o -name icontool \) -print
+          echo "--- Icon Composer icons that come with Xcode, if any"
+          find "$xcode/Applications" "$xcode/Developer/Library/Xcode/Templates" -name '*.icon' -prune -print 2> /dev/null | head -5
+
+          compile() {
+            # compile <icon> <name>
+            out="$RUNNER_TEMP/icon-probe/out-$2"
+            mkdir -p "$out"
+            xcrun actool "$1" --compile "$out" --app-icon "$2" --platform macosx --target-device mac \
+              --minimum-deployment-target 15.0 --output-partial-info-plist "$out/partial.plist" \
+              --output-format human-readable-text --notices --warnings
+            echo "actool ended with $? for $1"
+            ls -la "$out"
+            if [ -f "$out/partial.plist" ]; then plutil -p "$out/partial.plist"; fi
+          }
+
+          echo "--- an icon written by hand for this question, from the project's own artwork"
+          probe="$RUNNER_TEMP/icon-probe/Probe.icon"
+          mkdir -p "$probe/Assets"
+          cp assets/brand/icon/icon-default.svg "$probe/Assets/front.svg"
+          cat > "$probe/icon.json" <<'JSON'
+          {
+            "fill" : "automatic",
+            "groups" : [
+              {
+                "layers" : [
+                  { "image-name" : "front.svg", "name" : "front" }
+                ]
+              }
+            ],
+            "supported-platforms" : { "squares" : "shared" }
+          }
+          JSON
+          compile "$probe" Probe
+
+          shipped="$(find "$xcode/Applications" "$xcode/Developer/Library/Xcode/Templates" -name '*.icon' -prune -print 2> /dev/null | head -1)"
+          if [ -n "$shipped" ]; then
+            echo "--- an icon that came with Xcode"
+            compile "$shipped" "$(basename "$shipped" .icon)"
+          fi
+          exit 0
+
+      # Before a quarter of an hour of building: are the secrets the right kind of
+      # thing? Only their form is looked at, and nothing is written anywhere. Whether
+      # the certificate's password is right cannot be told until it is imported.
+      - name: See that the secrets have the right form
+        if: inputs.kind == 'signed'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+        run: |
+          wrong=0
+          decoded="$(printf '%s' "$APPLE_CERTIFICATE" | base64 --decode 2> /dev/null | wc -c | tr -d ' ' || true)"
+          if [ "${decoded:-0}" -lt 1000 ]; then
+            echo "::error title=APPLE_CERTIFICATE is not a certificate::APPLE_CERTIFICATE should be the whole .p12 file as base64 text, as printed by: base64 -i certificate.p12"
+            wrong=1
+          fi
+          if ! [[ "$APPLE_API_ISSUER" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]]; then
+            echo "::error title=APPLE_API_ISSUER is not an issuer ID::APPLE_API_ISSUER should be the issuer ID shown above the list of keys in App Store Connect: 36 characters, as five groups of letters and digits joined by hyphens"
+            wrong=1
+          fi
+          case "$APPLE_API_PRIVATE_KEY" in
+            *"BEGIN PRIVATE KEY"*) ;;
+            *)
+              echo "::error title=APPLE_API_PRIVATE_KEY is not a key::APPLE_API_PRIVATE_KEY should be everything in the key's .p8 file, from the line -----BEGIN PRIVATE KEY----- to the line -----END PRIVATE KEY-----"
+              wrong=1
+              ;;
+          esac
+          if [ "$wrong" -ne 0 ]; then
+            echo "Nothing was built: a secret is set but does not hold what it should."
+            exit 1
+          fi
+          echo "The certificate, the issuer ID and the key have the right form"
+
+      # A clean build every time: nothing is carried over from an earlier run.
+      - name: Build the two programs
+        run: cargo build --release --locked -p russmd-app -p russmd-mcp
+
+      # ---- An unsigned proof of assembly ------------------------------------------
+
+      - name: Assemble the app, unsigned
+        if: inputs.kind == 'unsigned-proof'
+        run: |
+          scripts/bundle.sh --bin-dir target/release --out target/bundle
+          scripts/verify.sh target/bundle/Russ.MD.app
+
+      - name: Pack it in a disk image that says it is unsigned
+        if: inputs.kind == 'unsigned-proof'
+        run: |
+          scripts/dmg.sh --app target/bundle/Russ.MD.app --out target/bundle
+          image="$(ls target/bundle/*-UNSIGNED.dmg)"
+          scripts/verify.sh "$image"
+          {
+            echo "This is NOT the Russ.MD app to install."
+            echo
+            echo "It was made by the \"Signed build\" workflow run as an unsigned proof: the"
+            echo "programs were built and put together as the signed app is, to show that those"
+            echo "steps work. It is not signed with a Developer ID and Apple has not notarised"
+            echo "it, so macOS will refuse to open it on any Mac but the one that built it."
+            echo
+            echo "Built from commit $GITHUB_SHA."
+          } > target/bundle/UNSIGNED-READ-ME.txt
+
+      # ---- The signed app -----------------------------------------------------------
+
+      - name: Put the certificate in a keychain made for this run
+        if: inputs.kind == 'signed'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/russmd-signing.keychain-db"
+          certificate="$RUNNER_TEMP/russmd-certificate.p12"
+          # Files made here can be read by the runner's user and nobody else, and the
+          # .p12 is gone as soon as this step ends, however it ends.
+          umask 077
+          trap 'rm -f "$certificate"' EXIT
+
+          printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$certificate"
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$keychain"
+          # Stays unlocked for six hours, which is far longer than the job may run.
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$keychain"
+          if ! security import "$certificate" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign > /dev/null 2>&1; then
+            echo "::error title=The certificate could not be imported::The .p12 file in APPLE_CERTIFICATE could not be imported. The usual cause is that APPLE_CERTIFICATE_PASSWORD is not the password the file was exported with"
+            exit 1
+          fi
+          # codesign looks for an identity in the keychains on this list.
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          # Lets codesign use the key without a prompt nobody is there to answer.
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$keychain" > /dev/null
+
+          usable="$(security find-identity -v -p codesigning "$keychain" || true)"
+          identity="$(printf '%s\n' "$usable" | awk '/"Developer ID Application: / && !found { print $2; found = 1 }')"
+          if [ -z "$identity" ]; then
+            kinds="$(security find-identity -p codesigning "$keychain" | sed -n 's/.*"\([^:"]*\):.*/\1/p' | sort -u | paste -sd, - || true)"
+            echo "::error title=No usable Developer ID Application certificate::The .p12 file in APPLE_CERTIFICATE holds no Developer ID Application certificate that macOS will sign with"
+            case "$kinds" in
+              "")
+                echo "It holds no certificate with its private key. Export it from Keychain Access, under My Certificates, so that the key goes with the certificate." >&2
+                ;;
+              *"Developer ID Application"*)
+                echo "It holds a Developer ID Application certificate, and macOS does not accept it: it has expired or been revoked, or its private key is not in the file." >&2
+                ;;
+              *)
+                echo "It holds this kind of certificate: $kinds. An app that people download is signed with a Developer ID Application certificate; the others are for the App Store, for installer packages or for development." >&2
+                ;;
+            esac
+            exit 1
+          fi
+          echo "A Developer ID Application certificate and its key are in the keychain"
+          # The certificate's fingerprint and the keychain's path. Neither is a secret.
+          echo "SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
+          echo "SIGNING_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+
+      # The server first, then the app around it, both with the hardened runtime and a
+      # secure timestamp (scripts/bundle.sh).
+      - name: Assemble the app and sign it
+        if: inputs.kind == 'signed'
+        run: |
+          scripts/bundle.sh --bin-dir target/release --out target/bundle \
+            --identity "$SIGNING_IDENTITY" --keychain "$SIGNING_KEYCHAIN"
+
+      - name: Write the notarising key where only this run can read it
+        if: inputs.kind == 'signed'
+        env:
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+        run: |
+          key="$RUNNER_TEMP/russmd-notary-key.p8"
+          umask 077
+          printf '%s\n' "$APPLE_API_PRIVATE_KEY" > "$key"
+          chmod 600 "$key"
+          echo "NOTARY_KEY_FILE=$key" >> "$GITHUB_ENV"
+
+      - name: Have Apple notarise the app, and staple the ticket to it
+        if: inputs.kind == 'signed'
+        env:
+          NOTARY_KEY_ID: ${{ secrets.APPLE_API_KEY }}
+          NOTARY_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          # The notary service takes an archive, not a folder. The ticket cannot be
+          # stapled to a zip, so it is stapled to the app the zip was made from.
+          ditto -c -k --keepParent target/bundle/Russ.MD.app "$RUNNER_TEMP/Russ.MD.zip"
+          scripts/notarise.sh "$RUNNER_TEMP/Russ.MD.zip"
+          xcrun stapler staple target/bundle/Russ.MD.app
+
+      - name: Check the app, and the MCP server inside it on its own
+        if: inputs.kind == 'signed'
+        run: scripts/verify.sh --notarised target/bundle/Russ.MD.app
+
+      - name: Pack the app in a disk image, sign it, and have Apple notarise that too
+        if: inputs.kind == 'signed'
+        env:
+          NOTARY_KEY_ID: ${{ secrets.APPLE_API_KEY }}
+          NOTARY_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          scripts/dmg.sh --app target/bundle/Russ.MD.app --out target/bundle \
+            --identity "$SIGNING_IDENTITY" --keychain "$SIGNING_KEYCHAIN"
+          image="$(ls target/bundle/*.dmg)"
+          scripts/notarise.sh "$image"
+          xcrun stapler staple "$image"
+          # Stapling changed the file, so its checksum is written again.
+          (cd target/bundle && shasum -a 256 "$(basename "$image")" > "$(basename "$image").sha256")
+
+      # The image as it will be downloaded, and the app as it is inside it.
+      - name: Check the disk image, and the app inside it
+        if: inputs.kind == 'signed'
+        run: scripts/verify.sh --notarised "$(ls target/bundle/*.dmg)"
+
+      - name: Delete the keychain and the key
+        if: always() && inputs.kind == 'signed'
+        run: |
+          keychain="$RUNNER_TEMP/russmd-signing.keychain-db"
+          if [ -f "$keychain" ]; then
+            security delete-keychain "$keychain"
+          fi
+          rm -f "$RUNNER_TEMP/russmd-certificate.p12" "$RUNNER_TEMP/russmd-notary-key.p8" "$RUNNER_TEMP/Russ.MD.zip"
+          echo "The keychain, the certificate file and the key file are gone from the runner"
+
+      # ---- What comes back ----------------------------------------------------------
+
+      - name: Say what was made
+        id: made
+        env:
+          INPUT_KIND: ${{ inputs.kind }}
+        run: |
+          version="$(plutil -extract CFBundleShortVersionString raw -o - target/bundle/Russ.MD.app/Contents/Info.plist)"
+          image="$(basename "$(ls target/bundle/*.dmg)")"
+          sum="$(cut -d' ' -f1 "target/bundle/$image.sha256")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "commit=${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
+          {
+            if [ "$INPUT_KIND" = "signed" ]; then
+              echo "## Russ.MD $version, signed and notarised"
+              echo
+              echo "The disk image is attached to this run, under Artifacts. \`docs/development/release.md\` says what to do with it."
+            else
+              echo "## UNSIGNED proof of assembly: this is not the app to install"
+              echo
+              echo "The programs were built and put together as the signed app is, to show that those steps work. Nothing here is signed with a Developer ID or notarised, and macOS will refuse to open it on another Mac."
+            fi
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Disk image | \`$image\` |"
+            echo "| SHA-256 | \`$sum\` |"
+            echo "| Built from | \`$GITHUB_SHA\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Attach the signed disk image to this run
+        if: inputs.kind == 'signed'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Russ.MD-${{ steps.made.outputs.version }}-arm64-signed-${{ steps.made.outputs.commit }}
+          path: |
+            target/bundle/*.dmg
+            target/bundle/*.dmg.sha256
+          if-no-files-found: error
+          # The image is compressed already.
+          compression-level: 0
+          retention-days: 14
+
+      - name: Attach the unsigned proof to this run
+        if: inputs.kind == 'unsigned-proof'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: UNSIGNED-proof-of-assembly-Russ.MD-${{ steps.made.outputs.version }}-arm64-${{ steps.made.outputs.commit }}
+          path: |
+            target/bundle/*-UNSIGNED.dmg
+            target/bundle/*-UNSIGNED.dmg.sha256
+            target/bundle/UNSIGNED-READ-ME.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3

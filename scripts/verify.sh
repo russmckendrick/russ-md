@@ -1,0 +1,391 @@
+#!/bin/sh
+# Checks what scripts/bundle.sh and scripts/dmg.sh made: that Russ.MD.app is put together
+# as the app expects, that both programs in it start, and that it is signed the way it
+# should be.
+#
+# Given a disk image, it checks the image, then opens it read-only, without showing it in
+# the Finder, and checks the app inside: that is the copy a person receives.
+#
+# Without --notarised it accepts any signature that verifies, an ad hoc one included, and
+# says which kind it found. With it, the app and the image must carry a Developer ID
+# signature with a secure timestamp and a stapled notarisation ticket, Gatekeeper must
+# accept them, and Apple is asked whether it has notarised them, and the MCP server
+# inside the app on its own. That question needs the network.
+#
+# Every check is run, and the failures are counted at the end. It installs nothing and
+# changes nothing: the two programs are started only to print their usage and to answer
+# one question, against an empty folder made for the purpose and removed afterwards.
+#
+# It uses codesign, spctl, hdiutil, plutil and shasum, which are part of macOS, and
+# stapler, lipo and otool, which come with the Command Line Tools.
+#
+# Usage: scripts/verify.sh [--notarised] [<Russ.MD.app or its .dmg>]
+#   Default: target/bundle/Russ.MD.app
+
+set -eu
+
+start="$PWD"
+cd "$(dirname "$0")/.."
+
+identifier="md.russ.RussMD"
+server_identifier="md.russ.RussMD.mcp"
+program="russmd"
+server="russmd-mcp"
+
+notarised=0
+subject=""
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --notarised) notarised=1 ;;
+        --help|-h)
+            sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'
+            exit 0
+            ;;
+        -*)
+            echo "verify: $1 is not an option" >&2
+            exit 1
+            ;;
+        *)
+            [ -z "$subject" ] || { echo "verify: give one app or one image" >&2; exit 1; }
+            # A path as it was typed, from the folder it was typed in.
+            case "$1" in
+                /*) subject="$1" ;;
+                *) subject="$start/$1" ;;
+            esac
+            ;;
+    esac
+    shift
+done
+[ -n "$subject" ] || subject="target/bundle/Russ.MD.app"
+
+failures=0
+work=""
+mount=""
+
+tidy() {
+    if [ -n "$mount" ]; then
+        hdiutil detach "$mount" -quiet 2>/dev/null || hdiutil detach "$mount" -force -quiet 2>/dev/null || true
+        rmdir "$mount" 2>/dev/null || true
+    fi
+    if [ -n "$work" ]; then
+        rm -rf "$work"
+    fi
+}
+trap tidy EXIT
+
+ok() {
+    echo "verify:   ok      $1"
+}
+
+bad() {
+    echo "verify:   FAILED  $1"
+    failures=$((failures + 1))
+}
+
+said() {
+    printf '%s\n' "$1" | sed 's/^/verify:             /'
+}
+
+# check <what is being checked> <command...>: what the command printed is shown only
+# when it fails.
+check() {
+    what="$1"
+    shift
+    if printed="$("$@" 2>&1)"; then
+        ok "$what"
+    else
+        bad "$what"
+        said "$printed"
+    fi
+}
+
+# As check, and what the command printed is shown either way, because it is the evidence.
+check_showing() {
+    what="$1"
+    shift
+    if printed="$("$@" 2>&1)"; then
+        ok "$what"
+    else
+        bad "$what"
+    fi
+    said "$printed"
+}
+
+# The value of a line "Name=value" in what `codesign -dvv` prints.
+field() {
+    printf '%s\n' "$2" | sed -n "s/^$1=//p" | head -n 1
+}
+
+# What signs one piece of code, and whether that is what it should be.
+check_signature() {
+    code="$1"
+    called="$2"
+    wanted_identifier="$3"
+
+    signature="$(codesign -dvv "$code" 2>&1 || true)"
+
+    found="$(field Identifier "$signature")"
+    if [ "$found" = "$wanted_identifier" ]; then
+        ok "$called is signed as $wanted_identifier"
+    else
+        bad "$called is signed as \"$found\", not as $wanted_identifier"
+    fi
+
+    case "$(printf '%s\n' "$signature" | sed -n 's/.* flags=//p' | head -n 1)" in
+        *runtime*) ok "$called has the hardened runtime" ;;
+        *) bad "$called does not have the hardened runtime" ;;
+    esac
+
+    # The app needs no entitlements (docs/development/release.md), so any that appear
+    # were not meant.
+    if [ -z "$(codesign -d --entitlements - "$code" 2>/dev/null)" ]; then
+        ok "$called has no entitlements"
+    else
+        bad "$called has entitlements, and it should have none"
+        said "$(codesign -d --entitlements - "$code" 2>/dev/null)"
+    fi
+
+    authority="$(field Authority "$signature")"
+    if [ "$notarised" -eq 0 ]; then
+        if [ "$(field Signature "$signature")" = "adhoc" ]; then
+            echo "verify:           $called is signed ad hoc: for this Mac only"
+        else
+            echo "verify:           $called is signed by: $authority"
+        fi
+        return
+    fi
+
+    case "$authority" in
+        "Developer ID Application: "*) ok "$called is signed with a Developer ID Application certificate" ;;
+        *) bad "$called is not signed with a Developer ID Application certificate (found: \"$authority\")" ;;
+    esac
+    if [ -n "$(field Timestamp "$signature")" ]; then
+        ok "$called has a secure timestamp"
+    else
+        bad "$called has no secure timestamp"
+    fi
+    team="$(field TeamIdentifier "$signature")"
+    case "$team" in
+        ""|"not set") bad "$called names no team" ;;
+        *)
+            if [ -z "$app_team" ]; then
+                app_team="$team"
+            elif [ "$team" != "$app_team" ]; then
+                bad "$called is signed by another team than the app"
+            else
+                ok "$called is signed by the same team as the app"
+            fi
+            ;;
+    esac
+}
+
+check_bundle() {
+    app="$1"
+    plist="$app/Contents/Info.plist"
+    app_team=""
+
+    echo "verify: the app, $app"
+    if [ ! -d "$app" ]; then
+        bad "it is not there"
+        return
+    fi
+
+    # How it is put together.
+    check "Info.plist is a property list" plutil -lint "$plist"
+    for pair in "CFBundleIdentifier=$identifier" "CFBundleExecutable=$program" "CFBundlePackageType=APPL"; do
+        key="${pair%%=*}"
+        wanted="${pair#*=}"
+        found="$(plutil -extract "$key" raw -o - "$plist" 2>/dev/null || true)"
+        if [ "$found" = "$wanted" ]; then
+            ok "$key is $wanted"
+        else
+            bad "$key is \"$found\", not $wanted"
+        fi
+    done
+
+    version="$(plutil -extract CFBundleShortVersionString raw -o - "$plist" 2>/dev/null || true)"
+    if [ -n "$version" ]; then
+        ok "the version is $version"
+    else
+        bad "Info.plist gives no version"
+    fi
+
+    icon="$(plutil -extract CFBundleIconFile raw -o - "$plist" 2>/dev/null || true)"
+    if [ -n "$icon" ] && { [ -f "$app/Contents/Resources/$icon" ] || [ -f "$app/Contents/Resources/$icon.icns" ]; }; then
+        ok "the icon Info.plist names is in the bundle"
+    else
+        bad "the icon Info.plist names, \"$icon\", is not in Contents/Resources"
+    fi
+
+    # Whether plain http is let through is the user's question and is open
+    # (docs/development/release.md): until it is answered, nothing lets it through.
+    if plutil -extract NSAppTransportSecurity xml1 -o /dev/null "$plist" 2>/dev/null; then
+        bad "Info.plist has an App Transport Security exception, which has not been decided"
+    else
+        ok "Info.plist has no App Transport Security exception"
+    fi
+
+    oldest="$(plutil -extract LSMinimumSystemVersion raw -o - "$plist" 2>/dev/null || true)"
+    for built in "$program" "$server"; do
+        file="$app/Contents/MacOS/$built"
+        if [ ! -x "$file" ]; then
+            bad "Contents/MacOS/$built is not there, or cannot be run"
+            continue
+        fi
+        if [ "$(lipo -archs "$file" 2>/dev/null)" = "arm64" ]; then
+            ok "$built is built for Apple silicon, and for nothing else"
+        else
+            bad "$built is built for \"$(lipo -archs "$file" 2>/dev/null)\", not for Apple silicon alone"
+        fi
+        # A library from anywhere but the system would not be on another Mac.
+        foreign="$(otool -L "$file" | awk 'NR > 1 { print $1 }' | grep -v -e '^/usr/lib/' -e '^/System/Library/' || true)"
+        if [ -z "$foreign" ]; then
+            ok "$built uses only libraries that are part of macOS"
+        else
+            bad "$built uses libraries that are not part of macOS"
+            said "$foreign"
+        fi
+        # The program must not ask for a newer macOS than the bundle says it runs on.
+        needs="$(otool -l "$file" | awk '/LC_BUILD_VERSION/ { seen = 1 } seen && $1 == "minos" { print $2; exit }')"
+        if [ -n "$needs" ] && [ -n "$oldest" ] && [ "${needs%%.*}" -le "${oldest%%.*}" ]; then
+            ok "$built runs on macOS $needs and later; the bundle asks for $oldest"
+        else
+            bad "$built needs macOS \"$needs\", and the bundle says it runs on \"$oldest\""
+        fi
+    done
+
+    # The signatures. The server is checked on its own as well as inside the app, because
+    # an AI client starts it on its own.
+    check "the app's signature verifies, with everything inside it" \
+        codesign --verify --deep --strict --verbose=2 "$app"
+    check "the MCP server's signature verifies on its own" \
+        codesign --verify --strict --verbose=2 "$app/Contents/MacOS/$server"
+    check_signature "$app" "the app" "$identifier"
+    check_signature "$app/Contents/MacOS/$server" "the MCP server" "$server_identifier"
+
+    if [ "$notarised" -eq 1 ]; then
+        check_showing "a notarisation ticket is stapled to the app" xcrun stapler validate "$app"
+        echo "verify:           Gatekeeper on this Mac: $(spctl --status 2>&1 || true)"
+        check_showing "Gatekeeper accepts the app" spctl -a -vv -t execute "$app"
+        check "Apple has notarised the app" \
+            codesign --verify --deep --strict -R=notarized --check-notarization "$app"
+        check "Apple has notarised the MCP server on its own" \
+            codesign --verify --strict -R=notarized --check-notarization "$app/Contents/MacOS/$server"
+    fi
+
+    # Both programs start. The app prints its usage and stops before it opens anything;
+    # the server is given an empty notes folder and settings folder of its own.
+    check "the app's program starts" "$app/Contents/MacOS/$program" --help
+    says="$("$app/Contents/MacOS/$server" --version 2>&1 || true)"
+    if [ -n "$version" ] && [ "$says" = "$server $version" ]; then
+        ok "the MCP server says it is version $version, as the bundle does"
+    else
+        bad "the MCP server says \"$says\", and the bundle is version \"$version\""
+    fi
+    work="$(mktemp -d "${TMPDIR:-/tmp}/russmd-verify.XXXXXX")"
+    mkdir "$work/data" "$work/notes"
+    hello='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"verify","version":"1"}}}'
+    answer="$(printf '%s\n' "$hello" | "$app/Contents/MacOS/$server" --data-dir "$work/data" --notes "$work/notes" 2>&1 || true)"
+    case "$answer" in
+        *'"serverInfo"'*'"name":"russmd"'*) ok "the MCP server inside the app answers a client" ;;
+        *)
+            bad "the MCP server inside the app did not answer a client"
+            said "$answer"
+            ;;
+    esac
+    rm -rf "$work"
+    work=""
+}
+
+check_image() {
+    image="$1"
+    name="$(basename "$image")"
+
+    echo "verify: the disk image, $image"
+    if [ ! -f "$image" ]; then
+        bad "it is not there"
+        return
+    fi
+
+    check "the image is intact" hdiutil verify -quiet "$image"
+    if [ -f "$image.sha256" ]; then
+        check "the checksum beside it is the image's" \
+            sh -c 'cd "$1" && shasum -a 256 -c "$2"' sh "$(dirname "$image")" "$name.sha256"
+    else
+        echo "verify:           there is no checksum file beside it"
+    fi
+
+    signed=0
+    if codesign --verify --strict "$image" 2>/dev/null; then
+        signed=1
+    fi
+    # An image is named as the app's only when it is signed; one that is not says so in
+    # its name, so that the two cannot be mistaken (scripts/dmg.sh).
+    case "$name" in
+        *UNSIGNED*)
+            if [ "$signed" -eq 1 ] || [ "$notarised" -eq 1 ]; then
+                bad "the image is named UNSIGNED, and a signed one was expected"
+            else
+                ok "the image is not signed, and its name says so"
+            fi
+            ;;
+        *)
+            if [ "$signed" -eq 1 ]; then
+                ok "the image is signed, and its signature verifies"
+            else
+                bad "the image is not signed, and its name does not say so"
+            fi
+            ;;
+    esac
+
+    if [ "$notarised" -eq 1 ]; then
+        signature="$(codesign -dvv "$image" 2>&1 || true)"
+        authority="$(field Authority "$signature")"
+        case "$authority" in
+            "Developer ID Application: "*) ok "the image is signed with a Developer ID Application certificate" ;;
+            *) bad "the image is not signed with a Developer ID Application certificate (found: \"$authority\")" ;;
+        esac
+        if [ -n "$(field Timestamp "$signature")" ]; then
+            ok "the image has a secure timestamp"
+        else
+            bad "the image has no secure timestamp"
+        fi
+        check_showing "a notarisation ticket is stapled to the image" xcrun stapler validate "$image"
+        check_showing "Gatekeeper accepts the image" \
+            spctl -a -vv -t open --context context:primary-signature "$image"
+        check "Apple has notarised the image" \
+            codesign --verify --strict -R=notarized --check-notarization "$image"
+    fi
+
+    # The app as it arrives: inside the image.
+    mount="$(mktemp -d "${TMPDIR:-/tmp}/russmd-image.XXXXXX")"
+    if hdiutil attach "$image" -readonly -nobrowse -noautoopen -mountpoint "$mount" -quiet; then
+        if [ -L "$mount/Applications" ]; then
+            ok "the image holds a link to the Applications folder"
+        else
+            bad "the image holds no link to the Applications folder"
+        fi
+        check_bundle "$mount/Russ.MD.app"
+        hdiutil detach "$mount" -quiet || hdiutil detach "$mount" -force -quiet || true
+    else
+        bad "the image could not be opened"
+    fi
+    rmdir "$mount" 2>/dev/null || true
+    mount=""
+}
+
+case "$subject" in
+    *.dmg) check_image "$subject" ;;
+    *) check_bundle "$subject" ;;
+esac
+
+if [ "$failures" -gt 0 ]; then
+    echo "verify: $failures of the checks FAILED" >&2
+    exit 1
+fi
+if [ "$notarised" -eq 1 ]; then
+    echo "verify: every check passed: signed with a Developer ID, notarised and stapled"
+else
+    echo "verify: every check passed. This says nothing about notarisation: run it with --notarised for that"
+fi
