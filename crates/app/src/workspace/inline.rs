@@ -1552,7 +1552,6 @@ impl Render for InlineEditor {
                 )
             }));
             if let Some(range) = shown
-                && selection.is_empty()
                 && (range.start..=range.end).contains(&head)
                 && caret.is_none()
                 && (part.source.contains(&head) || head >= part.source.end)
@@ -1793,7 +1792,12 @@ impl Render for InlineEditor {
                                         frame: self.frame.clone(),
                                         view: weak,
                                         focus,
-                                        caret: caret.filter(|_| focused),
+                                        // The caret is drawn while the note has the
+                                        // keyboard and nothing is selected; the head of
+                                        // the selection is brought into view whenever it
+                                        // moves, as Find moves it from its own field.
+                                        caret: caret.filter(|_| focused && selection.is_empty()),
+                                        head: caret,
                                         caret_colour: palette.accent,
                                         wavy,
                                         wavy_colour: palette.misspelling,
@@ -1820,7 +1824,10 @@ struct Host {
     frame: Rc<RefCell<Frame>>,
     view: WeakEntity<InlineEditor>,
     focus: FocusHandle,
+    /// The caret as it is drawn.
     caret: Option<(u64, Caret)>,
+    /// Where the head of the selection is, drawn or not: what `reveal` brings into view.
+    head: Option<(u64, Caret)>,
     caret_colour: Hsla,
     wavy: Vec<(u64, Range<usize>)>,
     wavy_colour: Hsla,
@@ -1911,6 +1918,18 @@ impl Element for Host {
                     && bounds.top() <= viewport.bottom() + reach
             })
             .collect();
+        // The block the caret has gone to is drawn wherever it is, so that it can be
+        // scrolled to: a jump to the end of a long note, or a match Find has gone to.
+        if self.reveal
+            && let Some((key, _)) = self.head
+            && let Some(ix) = self
+                .parts
+                .iter()
+                .position(|part| part.leaves.iter().any(|leaf| leaf.key == key))
+            && let Some(near) = laid.near.get_mut(ix)
+        {
+            *near = true;
+        }
         let behind = std::mem::take(&mut self.behind);
         let near = laid.near.clone();
         let blocks = &mut laid.blocks;
@@ -1928,7 +1947,7 @@ impl Element for Host {
         // The caret has moved: if it is not in view, the note scrolls until it is. The
         // scroll is seen in the next frame, which is asked for.
         if self.reveal
-            && let Some((key, caret)) = self.caret
+            && let Some((key, caret)) = self.head
             && let Some(geometry) = leaves.get(&key)
         {
             let at = geometry.position_for_caret(caret);
