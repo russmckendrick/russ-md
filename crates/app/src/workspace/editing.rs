@@ -1018,7 +1018,74 @@ impl Workspace {
         };
         if let Some(misspelling) = self.editor.read(cx).context_menu_misspelling(cx) {
             Spelling::ignore(&doc.rel, &misspelling.word, cx);
+        } else if let Some(word) = self.misspelt_at(self.editor.read(cx).cursor()) {
+            // The inline style has no menu of the editor's: the word is the caret's.
+            let word = word.to_owned();
+            Spelling::ignore(&doc.rel, &word, cx);
         }
+    }
+
+    /// The misspelt word at `offset` of the note, if one is there.
+    fn misspelt_at(&self, offset: usize) -> Option<&str> {
+        self.misspelt
+            .iter()
+            .find(|range| range.start <= offset && offset <= range.end)
+            .and_then(|range| self.text.get(range.clone()))
+    }
+
+    /// The inline style's context menu for a click at `offset` of the note: the same
+    /// entries as the source view's. The caret has been put at the click, which is where
+    /// the editor looks for the word to correct when it has no menu of its own open.
+    pub(super) fn inline_menu(&self, offset: usize, cx: &App) -> Vec<Entry> {
+        let mut entries = Vec::new();
+        if let Some(word) = self.misspelt_at(offset) {
+            let guesses = crate::spelling::guesses(word);
+            if guesses.is_empty() {
+                entries.push(Entry::disabled("No Guesses Found", IgnoreSpelling));
+            }
+            for guess in guesses {
+                entries.push(Entry::item(
+                    guess.clone(),
+                    gpui_kit::component::input::CorrectSpelling { replacement: guess },
+                ));
+            }
+            entries.push(Entry::Separator);
+            entries.push(Entry::item(
+                "Learn Spelling",
+                gpui_kit::component::input::LearnSpelling,
+            ));
+            entries.push(Entry::item("Ignore Spelling", IgnoreSpelling));
+            entries.push(Entry::Separator);
+        }
+        // The rest is the source view's menu, which finds no misspelt word of its own.
+        entries.extend(self.editor_menu(cx).into_iter().skip_while(|entry| {
+            self.editor.read(cx).context_menu_misspelling(cx).is_some()
+                && !matches!(entry, Entry::Item { label, .. } if label.as_ref() == "Cut")
+        }));
+        entries
+    }
+
+    /// Ticks or clears the task whose `[ ]` is at `marker` of the note: a click on its
+    /// box in the inline style. One character changes, and the note is saved.
+    pub(super) fn tick_in_place(
+        &mut self,
+        marker: Range<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let text = self.editor.read(cx).value();
+        let Some(flip) = russmd_core::reading::flip_task(&text, marker) else {
+            return;
+        };
+        self.editor.update(cx, |editor, cx| {
+            let selection = editor.selected_range();
+            editor.set_selected_range(flip.range.clone(), cx);
+            // Recorded in the editor's history, so it can be undone.
+            editor.replace(flip.with, window, cx);
+            editor.set_selected_range(selection, cx);
+        });
+        self.text_changed(window, cx);
+        self.save(window, cx);
     }
 
     /// The editor's context menu: what can be done about a misspelt word, then the usual

@@ -194,7 +194,7 @@ fn learn(word: &str, cx: &mut App) {
 
 /// What `word` may have been meant to be, best first. One word, asked for by a right
 /// click: the system answers this at once.
-fn guesses(word: &str) -> Vec<SharedString> {
+pub fn guesses(word: &str) -> Vec<SharedString> {
     let string = NSString::from_str(word);
     let range = NSRange::new(0, string.length());
     NSSpellChecker::sharedSpellChecker()

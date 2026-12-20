@@ -1,0 +1,2103 @@
+//! The inline editing style (the plan, section 5.2; the design document, section 6.3):
+//! the note drawn block by block as the read view draws it, with the block the caret is
+//! in showing its markdown.
+//!
+//! The markdown stays the document, and the document stays where the source editor
+//! keeps it: in GPUI Kit's editor state. That state is in the tree here too, out of
+//! sight and with the keyboard, so typing, deleting, the clipboard, undo and the
+//! movement of the caret by character and by word are the source editor's own, and so
+//! are saving, spell checking and everything else the workspace hangs on that state.
+//! What is here is the other half: drawing the note through GPUI Kit's `editor_host`,
+//! which lays out and paints blocks and says where their text went; the caret and the
+//! selection drawn over that; the mouse; the moves that depend on how the text is laid
+//! out (up, down, the ends of a row, a page); and telling macOS where the text is while
+//! an input method composes.
+//!
+//! A drawn block has lost its marks, so a place in one is matched to a place in the
+//! markdown by [`Alignment`], which is an estimate. It decides where a click lands and
+//! where a found word is marked, never what the note holds.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::ops::Range;
+use std::panic::Location;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Duration;
+
+use gpui_kit::{
+    Action, Anchor as Corner, AnyElement, App, AvailableSpace, Bounds, Context, Element, ElementId,
+    ElementInputHandler, Entity, EntityInputHandler, FocusHandle, Focusable, FontWeight,
+    GlobalElementId, Hsla, InspectorElementId, InteractiveElement, IntoElement, LayoutId,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point,
+    Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Style, Styled,
+    Subscription, Task, UTF16Selection, UnderlineStyle, WeakEntity, Window, anchored,
+    base::text::{
+        MarkdownExtensions,
+        editor_host::{
+            BlockNode, Caret, CaretAffinity, CodeBlock, FlowPosition, InlineNode, LeafGeometry,
+            Paragraph, RenderContext, TextMark, collect_leaf_geometry, parse_markdown,
+        },
+    },
+    component::input::{
+        Editor, EditorState, Enter, Escape, MoveDown, MoveEnd, MoveHome, MovePageDown, MovePageUp,
+        MoveUp, SelectToEndOfLine, SelectToStartOfLine,
+    },
+    deferred, div, fill, point,
+    prelude::FluentBuilder,
+    px, relative, size,
+};
+use lsp_types::CompletionItem;
+use russmd_core::inline::{self, Alignment};
+use russmd_core::markdown::{self, Scan};
+use russmd_core::passage;
+use russmd_core::reading::{self, ReadSource};
+
+use super::linking::Linked;
+use super::{Mode, Workspace};
+use crate::actions::{
+    MakeLink, OpenLink, ToggleBold, ToggleCode, ToggleItalic, ToggleStrikethrough,
+    ToggleTaskAtCaret,
+};
+use crate::theme::{MONO, NoteType, Palette, SANS, SERIF};
+use crate::{menus, reader};
+
+const CARET_WIDTH: f32 = 1.5;
+/// How far inside the edge of the view the caret is kept when the view scrolls to it.
+const REVEAL_MARGIN: f32 = 28.;
+/// How long the pointer rests on a link before the link's popover comes up.
+const HOVER_DELAY: Duration = Duration::from_millis(500);
+/// How long the popover stays once the pointer has left it and its link, which is the
+/// time there is to move from one to the other.
+const HOVER_GRACE: Duration = Duration::from_millis(280);
+/// The most characters of an address the popover shows.
+const ADDRESS_LENGTH: usize = 56;
+
+/// What kind of block a part of the note is, which decides how its markdown is drawn
+/// while it is being edited.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Text,
+    Heading(u8),
+    /// Fenced or indented code.
+    Code,
+    FrontMatter,
+}
+
+/// One text leaf of a drawn block: a paragraph, a heading, a list item's text, the code
+/// of a code block.
+struct Leaf {
+    key: u64,
+    /// Where in the note the leaf's markdown begins.
+    base: usize,
+    align: Rc<Alignment>,
+    /// The `[ ]` or `[x]` of the task this leaf is the text of.
+    task: Option<Range<usize>>,
+    links: Links,
+}
+
+/// The links in a drawn leaf: the bytes of its drawn text each covers, and its address.
+type Links = Rc<Vec<(Range<usize>, SharedString)>>;
+
+/// One block of the note and the blank lines after it. The parts are in order and cover
+/// the whole text, so every offset is in exactly one.
+struct Part {
+    source: Range<usize>,
+    /// The block itself.
+    content: Range<usize>,
+    kind: Kind,
+    /// The block as the read view draws it, its leaves keyed.
+    node: BlockNode,
+    leaves: Vec<Leaf>,
+    /// The key of the one leaf the block is while it shows its markdown.
+    raw_key: u64,
+}
+
+struct Parsed {
+    text: SharedString,
+    parts: Vec<Part>,
+}
+
+/// A part as the last frame drew it.
+struct Shown {
+    bounds: Bounds<Pixels>,
+    source: Range<usize>,
+    content: Range<usize>,
+    /// The part showed its markdown: it is one leaf, and this is the stretch shown.
+    raw: Option<Range<usize>>,
+    leaves: Vec<ShownLeaf>,
+}
+
+struct ShownLeaf {
+    key: u64,
+    base: usize,
+    align: Rc<Alignment>,
+    task: Option<Range<usize>>,
+    links: Links,
+}
+
+/// A link in a drawn block, found under the pointer.
+#[derive(Clone, PartialEq)]
+struct LinkHit {
+    /// The leaf it is in, and the bytes of the leaf's drawn text it covers.
+    key: u64,
+    range: Range<usize>,
+    address: SharedString,
+    /// Where its text begins in the note.
+    source: usize,
+}
+
+/// The notes offered while the target of a wiki link is typed.
+struct Offer {
+    /// Where the caret was when they were found.
+    at: usize,
+    items: Vec<CompletionItem>,
+    selected: usize,
+}
+
+/// A link the pointer is on, or has just left for the popover.
+struct Hover {
+    link: LinkHit,
+    /// The pointer has rested long enough: the popover is up.
+    shown: bool,
+    over_link: bool,
+    over_popover: bool,
+    _timer: Task<()>,
+}
+
+/// Where something that floats over the note is put: under the caret, or under a place
+/// in a drawn leaf.
+enum Pin {
+    Caret,
+    Leaf {
+        key: u64,
+        index: usize,
+    },
+    /// Over a place in the note's markdown, where a block shows it.
+    Above {
+        offset: usize,
+    },
+}
+
+/// What the last frame drew, which the keys and the mouse are answered from. Places in
+/// it are in the window's coordinates and are good until the next frame.
+#[derive(Default)]
+struct Frame {
+    length: usize,
+    parts: Vec<Shown>,
+    leaves: HashMap<u64, LeafGeometry>,
+    viewport: Bounds<Pixels>,
+}
+
+/// A place in the note found from a place in the window.
+struct Hit {
+    offset: usize,
+    affinity: CaretAffinity,
+    /// The point is on the box of this task.
+    task: Option<Range<usize>>,
+}
+
+impl Frame {
+    /// The part that holds `offset`.
+    fn part_at(&self, offset: usize) -> Option<usize> {
+        let found = self.parts.partition_point(|part| part.source.end <= offset);
+        if found < self.parts.len() {
+            Some(found)
+        } else {
+            self.parts.len().checked_sub(1)
+        }
+    }
+
+    /// The leaf that shows the markdown at `offset`, the index of `offset` in it and
+    /// where it was laid out. `None` if the part that holds `offset` was drawn as the
+    /// read view draws it, or was out of sight.
+    fn raw_at(&self, offset: usize) -> Option<(usize, usize, &LeafGeometry)> {
+        let ix = self.part_at(offset)?;
+        let part = &self.parts[ix];
+        let raw = part.raw.as_ref()?;
+        let leaf = part.leaves.first()?;
+        let geometry = self.leaves.get(&leaf.key)?;
+        let index = offset.clamp(raw.start, raw.end) - raw.start;
+        Some((ix, index.min(geometry.len()), geometry))
+    }
+
+    /// The place in the note that is drawn at `position`, or nearest it.
+    fn hit(&self, position: Point<Pixels>) -> Option<Hit> {
+        let ix = self
+            .parts
+            .iter()
+            .position(|part| position.y < part.bounds.bottom())
+            .or_else(|| self.parts.len().checked_sub(1))?;
+        Some(self.hit_in(ix, position))
+    }
+
+    fn hit_in(&self, ix: usize, position: Point<Pixels>) -> Hit {
+        let part = &self.parts[ix];
+        // The leaf the point is in, or the one nearest above or below it.
+        let nearest = part
+            .leaves
+            .iter()
+            .filter_map(|leaf| Some((leaf, self.leaves.get(&leaf.key)?)))
+            .min_by_key(|(_, geometry)| {
+                let bounds = geometry.bounds();
+                let away = if position.y < bounds.top() {
+                    bounds.top() - position.y
+                } else if position.y > bounds.bottom() {
+                    position.y - bounds.bottom()
+                } else {
+                    px(0.)
+                };
+                (f32::from(away) * 16.) as i64
+            });
+        let Some((leaf, geometry)) = nearest else {
+            // A block with no text of its own, such as a rule or a diagram, or one that
+            // is out of sight: its start, or its end from below its middle.
+            let below = position.y > part.bounds.center().y;
+            return Hit {
+                offset: if below {
+                    part.content.end
+                } else {
+                    part.content.start
+                },
+                affinity: CaretAffinity::Downstream,
+                task: None,
+            };
+        };
+        let bounds = geometry.bounds();
+        let rem = geometry.line_height();
+        let on_box = leaf.task.is_some()
+            && position.x < bounds.left()
+            && position.x > bounds.left() - rem * 2.
+            && position.y >= bounds.top()
+            && position.y <= bounds.top() + rem;
+        let caret = geometry.caret_for_position(position);
+        Hit {
+            offset: leaf.base + leaf.align.to_source(caret.index),
+            affinity: caret.affinity,
+            task: leaf.task.clone().filter(|_| on_box),
+        }
+    }
+
+    /// The link drawn under `position`, in a block that is drawn as the read view draws
+    /// it. The nearest place a caret could be is known; the character under the pointer
+    /// is the one after it if the pointer is to its right, and the one before it if not.
+    fn link_at(&self, position: Point<Pixels>) -> Option<LinkHit> {
+        let part = self
+            .parts
+            .iter()
+            .find(|part| part.bounds.contains(&position))?;
+        if part.raw.is_some() {
+            return None;
+        }
+        part.leaves.iter().find_map(|leaf| {
+            if leaf.links.is_empty() {
+                return None;
+            }
+            let geometry = self.leaves.get(&leaf.key)?;
+            if !geometry.bounds().contains(&position) {
+                return None;
+            }
+            let caret = geometry.caret_for_position(position);
+            let at = geometry.position_for_caret(caret);
+            if position.y < at.y || position.y > at.y + geometry.line_height() {
+                return None;
+            }
+            let index = if position.x >= at.x {
+                // Past the end of a row there is no character.
+                if caret.affinity == CaretAffinity::Upstream {
+                    return None;
+                }
+                caret.index
+            } else {
+                caret.index.checked_sub(1)?
+            };
+            let (range, address) = leaf
+                .links
+                .iter()
+                .find(|(range, _)| range.contains(&index))?;
+            Some(LinkHit {
+                key: leaf.key,
+                range: range.clone(),
+                address: address.clone(),
+                source: leaf.base + leaf.align.to_source(range.start),
+            })
+        })
+    }
+
+    /// Where the caret goes when it comes into part `ix` from the part above it
+    /// (`from_above`) or below it, keeping to the column `x`.
+    fn enter(&self, ix: usize, x: Pixels, from_above: bool) -> Hit {
+        let part = &self.parts[ix];
+        let mut leaves = part
+            .leaves
+            .iter()
+            .filter_map(|leaf| self.leaves.get(&leaf.key));
+        let edge = if from_above {
+            leaves.next()
+        } else {
+            leaves.next_back()
+        };
+        let y = match edge {
+            Some(geometry) if from_above => geometry.bounds().top() + geometry.line_height() / 2.,
+            Some(geometry) => geometry.bounds().bottom() - geometry.line_height() / 2.,
+            None if from_above => part.bounds.top(),
+            None => part.bounds.bottom(),
+        };
+        let mut hit = self.hit_in(ix, point(x, y));
+        hit.task = None;
+        hit
+    }
+}
+
+/// The note in the inline style. It is a view of the workspace's editor state.
+pub struct InlineEditor {
+    editor: Entity<EditorState>,
+    workspace: WeakEntity<Workspace>,
+    /// What the notes offered after `[[` are found from.
+    linked: Rc<Linked>,
+    parsed: Option<Parsed>,
+    frame: Rc<RefCell<Frame>>,
+    scroll: ScrollHandle,
+    next_key: u64,
+    /// The column the caret keeps to as it goes up and down.
+    column: Option<Pixels>,
+    /// Which row the caret is on where a row wraps and one offset is the end of one row
+    /// and the start of the next.
+    affinity: CaretAffinity,
+    /// Where this view last put the caret. A caret found anywhere else was moved by the
+    /// editor state: by a key of its own, by typing or by the workspace.
+    placed: Option<usize>,
+    /// Where the caret was when the view was last drawn.
+    seen: Option<usize>,
+    /// The mouse button is down and the selection follows the pointer.
+    dragging: bool,
+    hover: Option<Hover>,
+    offer: Option<Offer>,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl InlineEditor {
+    pub(super) fn new(
+        editor: Entity<EditorState>,
+        workspace: WeakEntity<Workspace>,
+        linked: Rc<Linked>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let subscriptions = vec![cx.observe(&editor, |_, _, cx| cx.notify())];
+        InlineEditor {
+            editor,
+            workspace,
+            linked,
+            parsed: None,
+            frame: Rc::default(),
+            scroll: ScrollHandle::new(),
+            next_key: 1,
+            column: None,
+            affinity: CaretAffinity::Downstream,
+            placed: None,
+            seen: None,
+            dragging: false,
+            hover: None,
+            offer: None,
+            _subscriptions: subscriptions,
+        }
+    }
+
+    /// Reads the note's blocks again if its text has changed.
+    fn parse(&mut self, text: &SharedString, extensions: &Arc<MarkdownExtensions>) {
+        if self
+            .parsed
+            .as_ref()
+            .is_some_and(|parsed| parsed.text == *text)
+        {
+            return;
+        }
+        let parts = parts(text, extensions, &mut self.next_key);
+        self.parsed = Some(Parsed {
+            text: text.clone(),
+            parts,
+        });
+    }
+
+    fn text(&self) -> SharedString {
+        self.parsed
+            .as_ref()
+            .map(|parsed| parsed.text.clone())
+            .unwrap_or_default()
+    }
+
+    /// Puts the caret at `offset`, or with `extend` takes the selection to it.
+    fn move_to(&mut self, offset: usize, affinity: CaretAffinity, extend: bool, cx: &mut App) {
+        let offset = inline::floor(&self.text(), offset);
+        self.editor.update(cx, |editor, cx| {
+            let anchor = if extend {
+                let selection = editor.selected_range();
+                if editor.is_selection_reversed() {
+                    selection.end
+                } else {
+                    selection.start
+                }
+            } else {
+                offset
+            };
+            editor.set_selected_range_with_direction(
+                anchor.min(offset)..anchor.max(offset),
+                offset < anchor,
+                cx,
+            );
+        });
+        self.placed = Some(offset);
+        self.affinity = affinity;
+    }
+
+    /// The caret one row up or down, keeping to its column. Says whether it could be
+    /// done from what the last frame drew.
+    fn vertical(&mut self, down: bool, extend: bool, rows: Option<Pixels>, cx: &mut App) -> bool {
+        let head = self.editor.read(cx).cursor();
+        let target = {
+            let frame = self.frame.borrow();
+            let Some((ix, index, geometry)) = frame.raw_at(head) else {
+                return false;
+            };
+            let Some(raw) = frame.parts[ix].raw.clone() else {
+                return false;
+            };
+            let at = geometry.position_for_caret(Caret {
+                index,
+                affinity: self.affinity,
+            });
+            let column = *self.column.get_or_insert(at.x);
+            let row = geometry.line_height();
+            let step = rows.unwrap_or(row);
+            let y = at.y + row / 2. + if down { step } else { -step };
+            let bounds = geometry.bounds();
+            if rows.is_some() {
+                // A page: whatever is drawn that far away.
+                match frame.hit(point(column, y)) {
+                    Some(hit) => (hit.offset, hit.affinity),
+                    None => return false,
+                }
+            } else if y >= bounds.top() && y <= bounds.bottom() {
+                let caret = geometry.caret_for_position(point(column, y));
+                (raw.start + caret.index, caret.affinity)
+            } else if down && ix + 1 < frame.parts.len() {
+                let hit = frame.enter(ix + 1, column, true);
+                (hit.offset, hit.affinity)
+            } else if !down && ix > 0 {
+                let hit = frame.enter(ix - 1, column, false);
+                (hit.offset, hit.affinity)
+            } else if down {
+                (frame.length, CaretAffinity::Downstream)
+            } else {
+                (0, CaretAffinity::Downstream)
+            }
+        };
+        let column = self.column;
+        self.move_to(target.0, target.1, extend, cx);
+        self.column = column;
+        true
+    }
+
+    /// The caret to the start or the end of the row it is on.
+    fn row_edge(&mut self, end: bool, extend: bool, cx: &mut App) -> bool {
+        let head = self.editor.read(cx).cursor();
+        let target = {
+            let frame = self.frame.borrow();
+            let Some((ix, index, geometry)) = frame.raw_at(head) else {
+                return false;
+            };
+            let Some(raw) = frame.parts[ix].raw.clone() else {
+                return false;
+            };
+            let at = geometry.position_for_caret(Caret {
+                index,
+                affinity: self.affinity,
+            });
+            let bounds = geometry.bounds();
+            let x = if end {
+                bounds.right() + px(1.)
+            } else {
+                bounds.left() - px(1.)
+            };
+            let caret = geometry.caret_for_position(point(x, at.y + geometry.line_height() / 2.));
+            (raw.start + caret.index, caret.affinity)
+        };
+        self.move_to(target.0, target.1, extend, cx);
+        self.column = None;
+        true
+    }
+
+    fn mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.editor
+            .update(cx, |editor, cx| editor.focus(window, cx));
+        // A link in a drawn block is a link: the click that follows it, which GPUI Kit
+        // reports, does not also put the caret in the block.
+        let link = self.frame.borrow().link_at(event.position);
+        self.hover = None;
+        self.offer = None;
+        if link.is_some() && !event.modifiers.shift {
+            cx.notify();
+            return;
+        }
+        let Some(hit) = self.frame.borrow().hit(event.position) else {
+            return;
+        };
+        if let Some(marker) = hit.task {
+            let _ = self.workspace.update(cx, |workspace, cx| {
+                workspace.tick_in_place(marker, window, cx);
+            });
+            return;
+        }
+        let text = self.text();
+        if event.modifiers.platform {
+            // As in the source view: the link under a ⌘ click is followed.
+            let followed = self
+                .workspace
+                .update(cx, |workspace, cx| {
+                    workspace.follow_link_at(hit.offset, window, cx)
+                })
+                .unwrap_or(false);
+            if followed {
+                return;
+            }
+        }
+        match event.click_count {
+            2 => {
+                let word = inline::word_at(&text, hit.offset);
+                self.move_to(word.start, CaretAffinity::Downstream, false, cx);
+                self.move_to(word.end, CaretAffinity::Downstream, true, cx);
+            }
+            count if count >= 3 => {
+                let line = inline::line_at(&text, hit.offset);
+                self.move_to(line.start, CaretAffinity::Downstream, false, cx);
+                self.move_to(line.end, CaretAffinity::Downstream, true, cx);
+            }
+            _ => self.move_to(hit.offset, hit.affinity, event.modifiers.shift, cx),
+        }
+        self.dragging = event.click_count == 1;
+        self.column = None;
+        cx.notify();
+    }
+
+    fn mouse_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if !self.dragging {
+            if event.pressed_button.is_none() {
+                let link = self.frame.borrow().link_at(event.position);
+                self.point_at(link, cx);
+            }
+            return;
+        }
+        if event.pressed_button != Some(MouseButton::Left) {
+            self.dragging = false;
+            return;
+        }
+        let Some(hit) = self.frame.borrow().hit(event.position) else {
+            return;
+        };
+        if hit.offset != self.editor.read(cx).cursor() {
+            self.move_to(hit.offset, hit.affinity, true, cx);
+            self.column = None;
+            cx.notify();
+        }
+    }
+
+    fn mouse_up(&mut self, _: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.dragging) {
+            // The formatting bar waits for the button to come up.
+            cx.notify();
+        }
+    }
+
+    /// Notes what the pointer is on: a link it stays on gets its popover after a while,
+    /// and one it has left loses it unless the pointer has gone to the popover.
+    fn point_at(&mut self, link: Option<LinkHit>, cx: &mut Context<Self>) {
+        match (link, self.hover.as_mut()) {
+            (Some(link), Some(hover)) if hover.link == link => hover.over_link = true,
+            (Some(link), _) => {
+                let timer = cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(HOVER_DELAY).await;
+                    let _ = this.update(cx, |this, cx| {
+                        if let Some(hover) = this.hover.as_mut()
+                            && hover.over_link
+                            && !hover.shown
+                        {
+                            hover.shown = true;
+                            cx.notify();
+                        }
+                    });
+                });
+                let replaced = self.hover.replace(Hover {
+                    link,
+                    shown: false,
+                    over_link: true,
+                    over_popover: false,
+                    _timer: timer,
+                });
+                if replaced.is_some_and(|hover| hover.shown) {
+                    cx.notify();
+                }
+            }
+            (None, Some(hover)) if hover.shown => {
+                if hover.over_link {
+                    hover.over_link = false;
+                    self.leave_soon(cx);
+                }
+            }
+            (None, Some(_)) => self.hover = None,
+            (None, None) => {}
+        }
+    }
+
+    /// Takes the popover down in a moment, unless the pointer is on it or back on its
+    /// link by then.
+    fn leave_soon(&mut self, cx: &mut Context<Self>) {
+        let timer = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(HOVER_GRACE).await;
+            let _ = this.update(cx, |this, cx| {
+                if this
+                    .hover
+                    .as_ref()
+                    .is_some_and(|hover| !hover.over_link && !hover.over_popover)
+                {
+                    this.hover = None;
+                    cx.notify();
+                }
+            });
+        });
+        if let Some(hover) = self.hover.as_mut() {
+            hover._timer = timer;
+        }
+    }
+
+    /// Edit, in a link's popover: the caret goes into the link's text in the markdown,
+    /// so the block shows its markdown with the link as it is written.
+    fn edit_link(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(hover) = self.hover.take() else {
+            return;
+        };
+        let text = self.text();
+        let mut at = hover.link.source.min(text.len());
+        // A wiki link is found by where it begins: the caret goes inside its brackets.
+        if text.get(at..).is_some_and(|rest| rest.starts_with("[[")) {
+            at += 2;
+        }
+        self.editor
+            .update(cx, |editor, cx| editor.focus(window, cx));
+        self.move_to(at, CaretAffinity::Downstream, false, cx);
+        self.column = None;
+        cx.notify();
+    }
+
+    /// Moves the choice in the list of notes offered, if it is up. Says whether it was.
+    fn choose(&mut self, down: bool, cx: &mut Context<Self>) -> bool {
+        let Some(offer) = self.offer.as_mut() else {
+            return false;
+        };
+        let count = offer.items.len().max(1);
+        offer.selected = if down {
+            (offer.selected + 1) % count
+        } else {
+            (offer.selected + count - 1) % count
+        };
+        cx.notify();
+        true
+    }
+
+    /// Writes the link to the note chosen from those offered.
+    fn accept(&mut self, chosen: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(offer) = self.offer.take() else {
+            return;
+        };
+        if let Some(item) = offer.items.get(chosen) {
+            self.editor.update(cx, |editor, cx| {
+                editor.insert_completion(item, offer.at..offer.at, window, cx);
+            });
+        }
+        cx.notify();
+    }
+
+    /// A right click: the caret goes to the place clicked, unless the click is inside
+    /// what is selected, so that the menu acts on what is under the pointer.
+    fn secondary_down(
+        &mut self,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.editor
+            .update(cx, |editor, cx| editor.focus(window, cx));
+        let Some(hit) = self.frame.borrow().hit(event.position) else {
+            return;
+        };
+        let selection = self.editor.read(cx).selected_range();
+        if !(selection.start..=selection.end).contains(&hit.offset) || selection.is_empty() {
+            self.move_to(hit.offset, hit.affinity, false, cx);
+        }
+        let entries = self
+            .workspace
+            .update(cx, |workspace, cx| workspace.inline_menu(hit.offset, cx))
+            .unwrap_or_default();
+        menus::show(entries, event.position, window, cx);
+        cx.notify();
+    }
+}
+
+/// The text the note's blocks are read from, and how a place in it is a place in the
+/// note. It is the text the read view is given (`core::reading`): the note, with each
+/// wiki link written as a link and each done task struck through.
+struct Place<'a> {
+    note: &'a str,
+    read: &'a ReadSource,
+    /// Where in the read view's text the note's body begins.
+    from: usize,
+}
+
+impl Place<'_> {
+    /// The stretch of the read view's text a block came from, given where the parser
+    /// says it is in the body.
+    fn range(&self, start: usize, end: usize) -> Option<Range<usize>> {
+        let text = self.read.text();
+        let range = self.from + start..(self.from + end).min(text.len());
+        (range.start <= range.end
+            && text.is_char_boundary(range.start)
+            && text.is_char_boundary(range.end))
+        .then_some(range)
+    }
+
+    /// The place in the note that a place in the read view's text stands for.
+    fn to_note(&self, offset: usize) -> usize {
+        inline::floor(self.note, self.read.to_note(offset))
+    }
+}
+
+/// Divides the note into its parts.
+fn parts(
+    text: &SharedString,
+    extensions: &Arc<MarkdownExtensions>,
+    next_key: &mut u64,
+) -> Vec<Part> {
+    let mut key = || {
+        *next_key += 1;
+        *next_key
+    };
+    let read = reading::prepare(text);
+    let body = passage::front_matter(text).map_or(0, |front| front.end);
+    let from = Some(read.from_note(body))
+        .filter(|from| read.text().is_char_boundary(*from))
+        .unwrap_or(0);
+    let place = Place {
+        note: text,
+        read: &read,
+        from,
+    };
+    let mut blocks: Vec<(Range<usize>, Kind, BlockNode, Vec<Leaf>)> = Vec::new();
+    if body > 0 {
+        let end = text[..body].trim_end().len();
+        blocks.push((
+            0..end,
+            Kind::FrontMatter,
+            BlockNode::Paragraph(Paragraph::default()),
+            Vec::new(),
+        ));
+    }
+    let nodes = parse_markdown(&read.text()[from..], extensions.clone()).unwrap_or_else(|error| {
+        eprintln!("russmd: the note could not be read as markdown: {error}");
+        Vec::new()
+    });
+    for mut node in nodes {
+        let Some(content) = node
+            .span()
+            .and_then(|span| place.range(span.start, span.end))
+            .map(|range| place.to_note(range.start)..place.to_note(range.end))
+        else {
+            continue;
+        };
+        // What the read view's text ends with, after the note, is not part of the note.
+        if content.start >= text.len() || content.start < body {
+            continue;
+        }
+        // A block ends with its last character, not with the line break after it.
+        let content = content.start
+            ..content.start + text[content.clone()].trim_end_matches(['\n', '\r']).len();
+        let kind = match &node {
+            BlockNode::Heading { level, .. } => Kind::Heading(*level),
+            BlockNode::CodeBlock(_) => Kind::Code,
+            // A second-level heading is drawn by the reader's own plugin.
+            BlockNode::Custom { .. } if text[content.clone()].starts_with("## ") => {
+                Kind::Heading(2)
+            }
+            // So is a diagram, which is fenced code.
+            BlockNode::Custom { .. }
+                if text[content.clone()].starts_with("```")
+                    || text[content.clone()].starts_with("~~~") =>
+            {
+                Kind::Code
+            }
+            _ => Kind::Text,
+        };
+        let mut leaves = Vec::new();
+        key_leaves(&mut node, &place, None, &mut key, &mut leaves);
+        blocks.push((content, kind, node, leaves));
+    }
+    if blocks.is_empty() {
+        blocks.push((
+            0..0,
+            Kind::Text,
+            BlockNode::Paragraph(Paragraph::default()),
+            Vec::new(),
+        ));
+    }
+    let starts: Vec<usize> = blocks
+        .iter()
+        .skip(1)
+        .map(|(content, ..)| content.start)
+        .chain(std::iter::once(text.len()))
+        .collect();
+    let mut from = 0;
+    blocks
+        .into_iter()
+        .zip(starts)
+        .map(|((content, kind, node, leaves), next)| {
+            let source = from..next.max(from);
+            from = source.end;
+            Part {
+                source,
+                content,
+                kind,
+                node,
+                leaves,
+                raw_key: key(),
+            }
+        })
+        .collect()
+}
+
+/// Gives every text leaf of a drawn block a key, and works out where its characters
+/// came from in the note and which of them are links.
+fn key_leaves(
+    node: &mut BlockNode,
+    place: &Place<'_>,
+    task: Option<Range<usize>>,
+    key: &mut impl FnMut() -> u64,
+    leaves: &mut Vec<Leaf>,
+) {
+    let span = node
+        .span()
+        .and_then(|span| place.range(span.start, span.end));
+    let mut leaf = |paragraph: &mut Paragraph, leaves: &mut Vec<Leaf>| {
+        let Some(span) = span.clone() else {
+            return;
+        };
+        let mut drawn = String::new();
+        let mut links: Vec<(Range<usize>, SharedString)> = Vec::new();
+        for run in paragraph.children() {
+            if run.as_image().is_some() || run.as_custom().is_some() {
+                drawn.push(inline::ATOM);
+                continue;
+            }
+            for (range, mark) in run.mark_runs() {
+                let Some(link) = &mark.link else {
+                    continue;
+                };
+                let range = drawn.len() + range.start..drawn.len() + range.end;
+                match links.last_mut() {
+                    // One link in several runs, as where part of it is bold.
+                    Some((last, address)) if last.end == range.start && *address == link.url => {
+                        last.end = range.end;
+                    }
+                    _ => links.push((range, link.url.clone())),
+                }
+            }
+            drawn.push_str(run.text());
+        }
+        let base = place.to_note(span.start);
+        let align = Alignment::new(&place.read.text()[span.clone()], &drawn)
+            .mapped(|offset| place.to_note(span.start + offset).saturating_sub(base));
+        let leaf_key = key();
+        *paragraph = std::mem::take(paragraph).with_leaf_key(leaf_key);
+        leaves.push(Leaf {
+            key: leaf_key,
+            base,
+            align: Rc::new(align),
+            task: task.clone(),
+            links: Rc::new(links),
+        });
+    };
+    match node {
+        BlockNode::Paragraph(paragraph) => leaf(paragraph, leaves),
+        BlockNode::Heading { children, .. } => leaf(children, leaves),
+        BlockNode::CodeBlock(code) => {
+            let Some(span) = span else {
+                return;
+            };
+            let drawn = code.code();
+            let source = &place.read.text()[span.clone()];
+            // The code is in the block as it is drawn, after the opening fence.
+            let (at, align) = match source.find(drawn.as_ref()) {
+                Some(at) if !drawn.is_empty() => (at, Alignment::same(drawn.len())),
+                _ => (0, Alignment::new(source, &drawn)),
+            };
+            let leaf_key = key();
+            *code = code.clone().with_leaf_key(leaf_key);
+            leaves.push(Leaf {
+                key: leaf_key,
+                base: place.to_note(span.start + at),
+                align: Rc::new(align),
+                task: None,
+                links: Rc::default(),
+            });
+        }
+        BlockNode::ListItem {
+            children,
+            task_marker,
+            ..
+        } => {
+            let mut task = task_marker
+                .as_ref()
+                .and_then(|marker| place.range(marker.start, marker.end))
+                .map(|marker| place.to_note(marker.start)..place.to_note(marker.end));
+            for child in children {
+                // The box belongs to the first line of the task's text.
+                key_leaves(child, place, task.take(), key, leaves);
+            }
+        }
+        BlockNode::Root { children, .. }
+        | BlockNode::Blockquote { children, .. }
+        | BlockNode::Surface { children, .. }
+        | BlockNode::List { children, .. } => {
+            for child in children {
+                key_leaves(child, place, None, key, leaves);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// What a link's popover says of where the link goes.
+fn link_label(address: &str) -> String {
+    match reading::wiki_target(address) {
+        Some((target, Some(heading))) if target.is_empty() => heading,
+        Some((target, Some(heading))) => format!("{target} › {heading}"),
+        Some((target, None)) => target,
+        None => inline::shortened(address, ADDRESS_LENGTH),
+    }
+}
+
+/// Something that floats over the note: the sheet's colour, edge and shadow, as the
+/// find bar has them, and the interface's type.
+fn floating(id: &'static str, palette: &Palette) -> gpui_kit::Stateful<gpui_kit::Div> {
+    div()
+        .id(id)
+        .occlude()
+        .rounded(px(9.))
+        .bg(palette.bg)
+        .shadow(palette.sheet_shadow())
+        .font_family(SANS)
+        .text_size(px(12.5))
+        .line_height(px(18.))
+        .text_color(palette.fg)
+}
+
+/// The formatting bar that comes up over a selection. Each button is the action of the
+/// same name in the Format menu.
+fn formatting_bar(palette: &Palette, cx: &mut Context<InlineEditor>) -> AnyElement {
+    let button = |id: &'static str, name: &'static str, action: Box<dyn Action>| {
+        div()
+            .id(id)
+            .role(Role::Button)
+            .aria_label(name)
+            .flex()
+            .items_center()
+            .justify_center()
+            .min_w(px(26.))
+            .h(px(26.))
+            .px(px(7.))
+            .rounded(px(6.))
+            .hover(|button| button.bg(palette.hover))
+            .active(|button| button.bg(palette.pressed))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |_, _, window, cx| {
+                    window.dispatch_action(action.boxed_clone(), cx);
+                    cx.stop_propagation();
+                }),
+            )
+    };
+    floating("inline-format", palette)
+        .flex()
+        .items_center()
+        .gap(px(2.))
+        .p(px(3.))
+        .child(
+            button("inline-format-bold", "Bold", Box::new(ToggleBold))
+                .font_weight(FontWeight::BOLD)
+                .child("B"),
+        )
+        .child(
+            button("inline-format-italic", "Italic", Box::new(ToggleItalic))
+                .font_family(SERIF)
+                .italic()
+                .child("I"),
+        )
+        .child(
+            button(
+                "inline-format-strike",
+                "Strikethrough",
+                Box::new(ToggleStrikethrough),
+            )
+            .line_through()
+            .child("S"),
+        )
+        .child(
+            button("inline-format-code", "Code", Box::new(ToggleCode))
+                .font_family(MONO)
+                .text_size(px(11.))
+                .child("<>"),
+        )
+        .child(div().w(px(1.)).h(px(16.)).mx(px(3.)).bg(palette.hairline))
+        .child(button("inline-format-link", "Link", Box::new(MakeLink)).child("Link"))
+        .child(
+            button(
+                "inline-format-task",
+                "Toggle Task",
+                Box::new(ToggleTaskAtCaret),
+            )
+            .child("Task"),
+        )
+        .into_any_element()
+}
+
+/// The list of notes offered after `[[`, as the source view's list shows them.
+fn offered(offer: &Offer, palette: &Palette, cx: &mut Context<InlineEditor>) -> AnyElement {
+    floating("inline-offer", palette)
+        .flex()
+        .flex_col()
+        .min_w(px(220.))
+        .max_w(px(460.))
+        .p(px(4.))
+        .children(offer.items.iter().enumerate().map(|(ix, item)| {
+            div()
+                .id(("inline-offer-row", ix))
+                .role(Role::Button)
+                .aria_label(item.label.clone())
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(18.))
+                .h(px(26.))
+                .px(px(8.))
+                .rounded(px(5.))
+                .when(ix == offer.selected, |row| row.bg(palette.selection))
+                .child(
+                    div()
+                        .whitespace_nowrap()
+                        .child(SharedString::from(item.label.clone())),
+                )
+                .children(item.detail.clone().map(|detail| {
+                    div()
+                        .flex_none()
+                        .whitespace_nowrap()
+                        .italic()
+                        .text_color(palette.muted)
+                        .child(SharedString::from(detail))
+                }))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _, window, cx| {
+                        this.accept(ix, window, cx);
+                        cx.stop_propagation();
+                    }),
+                )
+        }))
+        .into_any_element()
+}
+
+/// A link's popover: where the link goes, and the way to its markdown.
+fn link_popover(link: &LinkHit, palette: &Palette, cx: &mut Context<InlineEditor>) -> AnyElement {
+    floating("inline-link", palette)
+        .flex()
+        .items_center()
+        .gap(px(10.))
+        .pl(px(11.))
+        .pr(px(5.))
+        .py(px(5.))
+        .on_hover(cx.listener(|this, over: &bool, _, cx| {
+            if let Some(hover) = this.hover.as_mut() {
+                hover.over_popover = *over;
+            }
+            if !*over {
+                this.leave_soon(cx);
+            }
+        }))
+        .child(
+            div()
+                .whitespace_nowrap()
+                .text_color(palette.secondary)
+                .child(SharedString::from(link_label(&link.address))),
+        )
+        .child(
+            div()
+                .id("inline-link-edit")
+                .role(Role::Button)
+                .aria_label("Edit link")
+                .px(px(9.))
+                .py(px(2.))
+                .rounded(px(6.))
+                .bg(palette.field)
+                .hover(|edit| edit.bg(palette.hover))
+                .active(|edit| edit.bg(palette.pressed))
+                .cursor_pointer()
+                .child("Edit")
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, window, cx| {
+                        this.edit_link(window, cx);
+                        cx.stop_propagation();
+                    }),
+                ),
+        )
+        .into_any_element()
+}
+
+/// A block as its markdown: one leaf holding `shown`.
+fn raw_node(
+    kind: Kind,
+    shown: &str,
+    key: u64,
+    composing: Option<Range<usize>>,
+    styled: &[(Range<usize>, markdown::Style)],
+) -> BlockNode {
+    if matches!(kind, Kind::Code | Kind::FrontMatter) {
+        let code = CodeBlock::from_code(shown.to_owned(), None::<SharedString>);
+        return BlockNode::CodeBlock(code.with_leaf_key(key));
+    }
+    let sound = |range: &Range<usize>| {
+        range.start < range.end
+            && range.end <= shown.len()
+            && shown.is_char_boundary(range.start)
+            && shown.is_char_boundary(range.end)
+    };
+    let composing = composing.filter(|range| sound(range));
+    // The text between two marks is drawn as the marks make it, as the source view
+    // draws it, and what an input method is composing is underlined. The stretches are
+    // cut where either begins or ends, so that no two overlap.
+    let mut cuts: Vec<usize> = styled
+        .iter()
+        .filter(|(range, _)| sound(range))
+        .flat_map(|(range, _)| [range.start, range.end])
+        .chain(composing.iter().flat_map(|range| [range.start, range.end]))
+        .collect();
+    cuts.sort_unstable();
+    cuts.dedup();
+    let marks: Vec<(Range<usize>, TextMark)> = cuts
+        .windows(2)
+        .filter_map(|cut| {
+            let range = cut[0]..cut[1];
+            let style = styled
+                .iter()
+                .find(|(styled, _)| styled.start <= range.start && range.end <= styled.end)
+                .map(|(_, style)| *style)
+                .unwrap_or_default();
+            let underline = composing.as_ref().is_some_and(|composing| {
+                composing.start <= range.start && range.end <= composing.end
+            });
+            let mark = TextMark {
+                bold: style.bold,
+                italic: style.italic,
+                strikethrough: style.strike,
+                code: style.code && !style.muted,
+                underline,
+                ..TextMark::default()
+            };
+            (mark != TextMark::default()).then_some((range, mark))
+        })
+        .collect();
+    let mut run = InlineNode::new(shown.to_owned());
+    if !marks.is_empty() {
+        run = run.marks(marks);
+    }
+    let mut paragraph = Paragraph::default();
+    paragraph.push(run);
+    let paragraph = paragraph.with_leaf_key(key);
+    match kind {
+        Kind::Heading(level) => BlockNode::Heading {
+            level,
+            children: paragraph,
+            span: None,
+        },
+        _ => BlockNode::Paragraph(paragraph),
+    }
+}
+
+/// The stretches of `ranges`, which are in order, that overlap `within`.
+fn overlapping<'a>(
+    ranges: &'a [Range<usize>],
+    within: &Range<usize>,
+) -> impl Iterator<Item = &'a Range<usize>> {
+    let first = ranges.partition_point(|range| range.end <= within.start);
+    let end = within.end;
+    ranges[first..]
+        .iter()
+        .take_while(move |range| range.start < end)
+}
+
+impl Render for InlineEditor {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let palette = Palette::global(cx).clone();
+        let note_type = NoteType::global(cx);
+        let (text, selection, reversed, head, focus) = {
+            let editor = self.editor.read(cx);
+            (
+                editor.value(),
+                editor.selected_range(),
+                editor.is_selection_reversed(),
+                editor.cursor(),
+                editor.focus_handle(cx),
+            )
+        };
+        let composing = self
+            .editor
+            .update(cx, |editor, cx| editor.marked_text_range(window, cx))
+            .map(|units| {
+                inline::from_utf16(&text, units.start)..inline::from_utf16(&text, units.end)
+            });
+        // What the workspace knows of the note: its styles, its misspelt words, what
+        // Find has found, and where its images are.
+        struct Known {
+            extensions: Arc<MarkdownExtensions>,
+            scan: Option<Rc<Scan>>,
+            misspelt: Vec<Range<usize>>,
+            found: Vec<Range<usize>>,
+            current: Option<Range<usize>>,
+            root: std::path::PathBuf,
+            note: std::path::PathBuf,
+            editing: bool,
+        }
+        let Some(known) = self
+            .workspace
+            .read_with(cx, |workspace, _| {
+                let current = text == workspace.text;
+                let (found, at) = workspace.found();
+                Known {
+                    extensions: Arc::new(workspace.read_extensions.clone()),
+                    scan: current.then(|| workspace.scan.clone()),
+                    misspelt: if current {
+                        russmd_core::spelling::to_underline(
+                            &workspace.misspelt,
+                            workspace.seen_caret,
+                        )
+                    } else {
+                        Vec::new()
+                    },
+                    found: if current { found.to_vec() } else { Vec::new() },
+                    current: at.and_then(|at| found.get(at).cloned()).filter(|_| current),
+                    root: workspace.root.clone(),
+                    note: workspace
+                        .doc
+                        .as_ref()
+                        .map(|doc| doc.rel.clone())
+                        .unwrap_or_default(),
+                    editing: workspace.mode == Mode::Edit,
+                }
+            })
+            .ok()
+        else {
+            return div().into_any_element();
+        };
+        let changed = self
+            .parsed
+            .as_ref()
+            .is_none_or(|parsed| parsed.text != text);
+        let loaded = self.parsed.is_some();
+        self.parse(&text, &known.extensions);
+
+        // A caret this view did not put where it is has been moved by a key of the
+        // editor's, by typing or by the workspace: it is on the later row of a wrap, and
+        // keeps no column.
+        if self.placed != Some(head) {
+            self.placed = None;
+            self.column = None;
+            self.affinity = CaretAffinity::Downstream;
+        }
+        let reveal = self.seen != Some(head);
+        self.seen = Some(head);
+
+        let focused = focus.is_focused(window) && known.editing;
+        if changed {
+            // What was offered, and what the pointer was on, were of the text as it was.
+            self.hover = None;
+            self.offer = None;
+            if loaded && focused && selection.is_empty() && composing.is_none() {
+                let items = self.linked.offer(self.editor.read(cx).text(), head);
+                if !items.is_empty() {
+                    self.offer = Some(Offer {
+                        at: head,
+                        items,
+                        selected: 0,
+                    });
+                }
+            }
+        } else if self.offer.as_ref().is_some_and(|offer| offer.at != head) {
+            self.offer = None;
+        }
+        let Some(parsed) = self.parsed.as_ref() else {
+            return div().into_any_element();
+        };
+        let last = parsed.parts.len().saturating_sub(1);
+        // The parts that show their markdown, and how much of each: the block, and any
+        // blank lines after it as far as the caret or the selection goes into them.
+        let shown: Vec<Option<Range<usize>>> = parsed
+            .parts
+            .iter()
+            .enumerate()
+            .map(|(ix, part)| {
+                if part.kind == Kind::FrontMatter {
+                    let end = if selection.start < part.source.end {
+                        selection.end.clamp(part.content.end, part.source.end)
+                    } else {
+                        part.content.end
+                    };
+                    return Some(part.source.start..end);
+                }
+                let holds = |offset: usize| {
+                    part.source.contains(&offset) || (ix == last && offset >= part.source.end)
+                };
+                let touched = holds(head)
+                    || (selection.start < part.source.end && selection.end > part.source.start);
+                if !touched || !known.editing {
+                    return None;
+                }
+                let from = selection.start.clamp(part.source.start, part.content.start);
+                let to = selection
+                    .end
+                    .clamp(part.content.end, part.source.end.max(part.content.end));
+                Some(from..to)
+            })
+            .collect();
+        let style = reader::style(&palette, cx);
+        let (root, note) = (known.root.clone(), known.note.clone());
+        let mut context = RenderContext::from_app(cx)
+            .with_style(style)
+            .with_markdown_extensions(known.extensions.clone())
+            .with_body_font_size(px(note_type.size))
+            .with_image_source(move |address| reader::image(&root, &note, address))
+            // A link in a drawn block is followed as the read view follows it.
+            .on_link_click(|address, _, window, cx| {
+                window.dispatch_action(
+                    Box::new(OpenLink {
+                        address: address.clone(),
+                    }),
+                    cx,
+                );
+            });
+
+        let mut behind: HashMap<u64, Vec<(Range<usize>, Hsla)>> = HashMap::new();
+        let mut wavy: Vec<(u64, Range<usize>)> = Vec::new();
+        let mut frame_parts = Vec::with_capacity(parsed.parts.len());
+        let mut raws: Vec<Option<BlockNode>> = Vec::with_capacity(parsed.parts.len());
+        let mut caret = None;
+        for (part, shown) in parsed.parts.iter().zip(&shown) {
+            let leaves: Vec<ShownLeaf> = match shown {
+                Some(range) => vec![ShownLeaf {
+                    key: part.raw_key,
+                    base: range.start,
+                    align: Rc::new(Alignment::same(range.len())),
+                    task: None,
+                    links: Rc::default(),
+                }],
+                None => part
+                    .leaves
+                    .iter()
+                    .map(|leaf| ShownLeaf {
+                        key: leaf.key,
+                        base: leaf.base,
+                        align: leaf.align.clone(),
+                        task: leaf.task.clone(),
+                        links: leaf.links.clone(),
+                    })
+                    .collect(),
+            };
+            // What is painted behind the text and under it, leaf by leaf.
+            for leaf in &leaves {
+                let within = leaf.base..leaf.base + leaf.align.to_source(leaf.align.drawn_len());
+                let within = within.start..within.end.max(within.start + 1);
+                let local = |range: &Range<usize>| {
+                    let from = range.start.max(leaf.base) - leaf.base;
+                    let to = range.end.max(leaf.base) - leaf.base;
+                    leaf.align.drawn_range(&(from..to))
+                };
+                let mut tints = Vec::new();
+                for found in overlapping(&known.found, &within) {
+                    let strong = known.current.as_ref() == Some(found);
+                    let range = local(found);
+                    if !range.is_empty() {
+                        tints.push((
+                            range,
+                            if strong {
+                                palette.current_match
+                            } else {
+                                palette.accent_wash
+                            },
+                        ));
+                    }
+                }
+                if shown.is_some() && !selection.is_empty() {
+                    let range = local(&selection);
+                    if !range.is_empty() {
+                        tints.push((range, palette.text_selection));
+                    }
+                }
+                if !tints.is_empty() {
+                    behind.insert(leaf.key, tints);
+                }
+                for word in overlapping(&known.misspelt, &within) {
+                    let range = local(word);
+                    if !range.is_empty() {
+                        wavy.push((leaf.key, range));
+                    }
+                }
+            }
+            raws.push(shown.as_ref().map(|range| {
+                let composing = composing.as_ref().and_then(|composing| {
+                    (composing.start >= range.start && composing.end <= range.end)
+                        .then(|| composing.start - range.start..composing.end - range.start)
+                });
+                // The marks are dimmed, and the text between them drawn as they make it,
+                // as the source view does both.
+                let mut styled: Vec<(Range<usize>, markdown::Style)> = Vec::new();
+                if let Some(scan) = &known.scan {
+                    styled = scan
+                        .spans
+                        .iter()
+                        .skip_while(|span| span.range.end <= range.start)
+                        .take_while(|span| span.range.start < range.end)
+                        .filter_map(|span| {
+                            let from = span.range.start.max(range.start) - range.start;
+                            let to = span.range.end.min(range.end) - range.start;
+                            (from < to).then_some((from..to, span.style))
+                        })
+                        .collect();
+                    let dimmed: Vec<(Range<usize>, Hsla)> = styled
+                        .iter()
+                        .filter_map(|(range, style)| {
+                            let colour = if style.muted {
+                                palette.muted
+                            } else if style.link {
+                                palette.accent
+                            } else {
+                                return None;
+                            };
+                            Some((range.clone(), colour))
+                        })
+                        .collect();
+                    if part.kind == Kind::FrontMatter {
+                        context = std::mem::replace(&mut context, RenderContext::from_app(cx))
+                            .with_foreground_ranges(
+                                part.raw_key,
+                                vec![(0..range.len(), palette.secondary)],
+                            );
+                    } else if !dimmed.is_empty() {
+                        context = std::mem::replace(&mut context, RenderContext::from_app(cx))
+                            .with_foreground_ranges(part.raw_key, dimmed);
+                    }
+                }
+                raw_node(
+                    part.kind,
+                    &text[range.clone()],
+                    part.raw_key,
+                    composing,
+                    &styled,
+                )
+            }));
+            if let Some(range) = shown
+                && selection.is_empty()
+                && (range.start..=range.end).contains(&head)
+                && caret.is_none()
+                && (part.source.contains(&head) || head >= part.source.end)
+            {
+                caret = Some((
+                    part.raw_key,
+                    Caret {
+                        index: head - range.start,
+                        affinity: self.affinity,
+                    },
+                ));
+            }
+            frame_parts.push(Shown {
+                bounds: Bounds::default(),
+                source: part.source.clone(),
+                content: part.content.clone(),
+                raw: shown.clone(),
+                leaves,
+            });
+        }
+        let _ = reversed;
+
+        let nodes: Vec<&BlockNode> = parsed
+            .parts
+            .iter()
+            .zip(&raws)
+            .map(|(part, raw)| raw.as_ref().unwrap_or(&part.node))
+            .collect();
+        let blocks: Vec<AnyElement> = nodes
+            .iter()
+            .enumerate()
+            .map(|(ix, node)| {
+                node.render_with_id(
+                    ("inline-block", ix),
+                    FlowPosition::at(&nodes, ix, ix + 1 == nodes.len()),
+                    &context,
+                    window,
+                    cx,
+                )
+            })
+            .collect();
+        let mut floats: Vec<(Pin, AnyElement)> = Vec::new();
+        if let Some(offer) = self.offer.as_ref().filter(|_| focused) {
+            floats.push((Pin::Caret, offered(offer, &palette, cx)));
+        }
+        if focused && !selection.is_empty() && !self.dragging && composing.is_none() {
+            floats.push((
+                Pin::Above {
+                    offset: selection.start,
+                },
+                formatting_bar(&palette, cx),
+            ));
+        }
+        if let Some(hover) = self.hover.as_ref().filter(|hover| hover.shown) {
+            floats.push((
+                Pin::Leaf {
+                    key: hover.link.key,
+                    index: hover.link.range.start,
+                },
+                link_popover(&hover.link, &palette, cx),
+            ));
+        }
+
+        let weak = cx.weak_entity();
+        let workspace = self.workspace.clone();
+        div()
+            .id("inline-editor")
+            .size_full()
+            .relative()
+            // The moves that depend on how the text is laid out here are taken before
+            // the editor state, which would make them in its own layout, sees them.
+            .capture_action(cx.listener(|this, _: &MoveUp, _, cx| {
+                if this.choose(false, cx) || this.vertical(false, false, None, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &MoveDown, _, cx| {
+                if this.choose(true, cx) || this.vertical(true, false, None, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(
+                cx.listener(|this, _: &gpui_kit::base::actions::SelectUp, _, cx| {
+                    if this.vertical(false, true, None, cx) {
+                        cx.stop_propagation();
+                    }
+                }),
+            )
+            .capture_action(
+                cx.listener(|this, _: &gpui_kit::base::actions::SelectDown, _, cx| {
+                    if this.vertical(true, true, None, cx) {
+                        cx.stop_propagation();
+                    }
+                }),
+            )
+            .capture_action(cx.listener(|this, _: &MovePageUp, _, cx| {
+                let page = this.frame.borrow().viewport.size.height * 0.9;
+                if this.vertical(false, false, Some(page), cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &MovePageDown, _, cx| {
+                let page = this.frame.borrow().viewport.size.height * 0.9;
+                if this.vertical(true, false, Some(page), cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &MoveHome, _, cx| {
+                if this.row_edge(false, false, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &MoveEnd, _, cx| {
+                if this.row_edge(true, false, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &SelectToStartOfLine, _, cx| {
+                if this.row_edge(false, true, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &SelectToEndOfLine, _, cx| {
+                if this.row_edge(true, true, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            // While notes are offered, the keys that choose among them are the list's.
+            .capture_action(cx.listener(|this, _: &Enter, window, cx| {
+                if let Some(chosen) = this.offer.as_ref().map(|offer| offer.selected) {
+                    this.accept(chosen, window, cx);
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &Escape, _, cx| {
+                if this.offer.take().is_some() {
+                    cx.notify();
+                    cx.stop_propagation();
+                }
+            }))
+            // The editor state, out of sight. It has the keyboard, so its keys, its
+            // clipboard and its undo are the ones in force. It is laid out, at a size of
+            // its own, because it does nothing when it is not; nothing of it is seen.
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .w(px(320.))
+                    .h(px(120.))
+                    .opacity(0.)
+                    .child(
+                        Editor::new(&self.editor)
+                            .aria_label("Note")
+                            .on_paste(move |item, window, cx| {
+                                workspace
+                                    .update(cx, |this, cx| this.pasted(item, window, cx))
+                                    .unwrap_or(false)
+                            })
+                            .appearance(false)
+                            .bordered(false),
+                    ),
+            )
+            .child(
+                div()
+                    .id("inline-scroll")
+                    .size_full()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.scroll)
+                    .cursor_text()
+                    .occlude()
+                    .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
+                    .on_mouse_down(MouseButton::Right, cx.listener(Self::secondary_down))
+                    .on_mouse_move(cx.listener(Self::mouse_move))
+                    .on_mouse_up(MouseButton::Left, cx.listener(Self::mouse_up))
+                    .on_mouse_up_out(MouseButton::Left, cx.listener(Self::mouse_up))
+                    .on_hover(cx.listener(|this, over: &bool, _, cx| {
+                        if !*over {
+                            this.point_at(None, cx);
+                        }
+                    }))
+                    .child(
+                        div()
+                            .flex()
+                            .justify_center()
+                            .pt(px(30.))
+                            .pb(px(120.))
+                            .px(px(48.))
+                            .child(
+                                div()
+                                    .w_full()
+                                    .max_w(px(note_type.width))
+                                    .font_family(note_type.family)
+                                    .text_size(px(note_type.size))
+                                    .line_height(relative(1.72))
+                                    .text_color(palette.fg)
+                                    .child(Host {
+                                        blocks,
+                                        behind,
+                                        parts: frame_parts,
+                                        length: text.len(),
+                                        frame: self.frame.clone(),
+                                        view: weak,
+                                        focus,
+                                        caret: caret.filter(|_| focused),
+                                        caret_colour: palette.accent,
+                                        wavy,
+                                        wavy_colour: palette.misspelling,
+                                        reveal,
+                                        scroll: self.scroll.clone(),
+                                        floats,
+                                    }),
+                            ),
+                    ),
+            )
+            .into_any_element()
+    }
+}
+
+/// What stands where an editor's own element would: it lays the blocks out inside the
+/// host module's scope, keeps the geometry that comes back, gives macOS the view to send
+/// text to, and paints the caret and the wavy lines.
+struct Host {
+    blocks: Vec<AnyElement>,
+    behind: HashMap<u64, Vec<(Range<usize>, Hsla)>>,
+    parts: Vec<Shown>,
+    length: usize,
+    frame: Rc<RefCell<Frame>>,
+    view: WeakEntity<InlineEditor>,
+    focus: FocusHandle,
+    caret: Option<(u64, Caret)>,
+    caret_colour: Hsla,
+    wavy: Vec<(u64, Range<usize>)>,
+    wavy_colour: Hsla,
+    /// The caret has moved since the last frame: bring it into view.
+    reveal: bool,
+    scroll: ScrollHandle,
+    /// What floats over the note, and what each is put under.
+    floats: Vec<(Pin, AnyElement)>,
+}
+
+/// What the host keeps between laying out and painting.
+struct Laid {
+    blocks: Vec<(AnyElement, LayoutId)>,
+    /// Which blocks are near enough the visible part of the note to be drawn.
+    near: Vec<bool>,
+    floats: Vec<AnyElement>,
+}
+
+impl Element for Host {
+    type RequestLayoutState = Laid;
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        let blocks: Vec<(AnyElement, LayoutId)> = std::mem::take(&mut self.blocks)
+            .into_iter()
+            .map(|mut block| {
+                let layout = block.request_layout(window, cx);
+                (block, layout)
+            })
+            .collect();
+        let mut style = Style {
+            display: gpui_kit::Display::Flex,
+            flex_direction: gpui_kit::FlexDirection::Column,
+            ..Style::default()
+        };
+        style.size.width = relative(1.).into();
+        let layout = window.request_layout(style, blocks.iter().map(|(_, layout)| *layout), cx);
+        (
+            layout,
+            Laid {
+                blocks,
+                near: Vec::new(),
+                floats: Vec::new(),
+            },
+        )
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        laid: &mut Self::RequestLayoutState,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self::PrepaintState {
+        // A block a screen or more away is laid out, so the note keeps its height, and
+        // is not drawn.
+        let viewport = self.scroll.bounds();
+        let reach = viewport.size.height.max(px(400.));
+        let bounds: Vec<Bounds<Pixels>> = laid
+            .blocks
+            .iter()
+            .map(|(_, layout)| window.layout_bounds(*layout))
+            .collect();
+        laid.near = bounds
+            .iter()
+            .map(|bounds| {
+                bounds.bottom() >= viewport.top() - reach
+                    && bounds.top() <= viewport.bottom() + reach
+            })
+            .collect();
+        let behind = std::mem::take(&mut self.behind);
+        let near = laid.near.clone();
+        let blocks = &mut laid.blocks;
+        let ((), leaves) = collect_leaf_geometry(behind, || {
+            for ((block, _), near) in blocks.iter_mut().zip(&near) {
+                if *near {
+                    block.prepaint(window, cx);
+                }
+            }
+        });
+        let mut parts = std::mem::take(&mut self.parts);
+        for (part, bounds) in parts.iter_mut().zip(&bounds) {
+            part.bounds = *bounds;
+        }
+        // The caret has moved: if it is not in view, the note scrolls until it is. The
+        // scroll is seen in the next frame, which is asked for.
+        if self.reveal
+            && let Some((key, caret)) = self.caret
+            && let Some(geometry) = leaves.get(&key)
+        {
+            let at = geometry.position_for_caret(caret);
+            let row = geometry.line_height();
+            let margin = px(REVEAL_MARGIN).min(viewport.size.height / 4.);
+            let mut offset = self.scroll.offset();
+            if at.y < viewport.top() + margin {
+                offset.y += viewport.top() + margin - at.y;
+            } else if at.y + row > viewport.bottom() - margin {
+                offset.y -= at.y + row - (viewport.bottom() - margin);
+            }
+            let lowest = -self.scroll.max_offset().y;
+            offset.y = offset.y.clamp(lowest.min(px(0.)), px(0.));
+            if offset != self.scroll.offset() {
+                self.scroll.set_offset(offset);
+                window.refresh();
+            }
+        }
+        *self.frame.borrow_mut() = Frame {
+            length: self.length,
+            parts,
+            leaves,
+            viewport,
+        };
+        let frame = self.frame.borrow();
+        for (anchor, float) in std::mem::take(&mut self.floats) {
+            // Where it goes, and which of its corners goes there.
+            let (at, corner) = match anchor {
+                Pin::Caret => (
+                    self.caret.and_then(|(key, caret)| {
+                        let geometry = frame.leaves.get(&key)?;
+                        let at = geometry.position_for_caret(caret);
+                        Some(point(at.x, at.y + geometry.line_height() + px(2.)))
+                    }),
+                    Corner::TopLeft,
+                ),
+                Pin::Leaf { key, index } => (
+                    frame.leaves.get(&key).map(|geometry| {
+                        let at = geometry.position_for_index(index.min(geometry.len()));
+                        point(at.x, at.y + geometry.line_height() + px(3.))
+                    }),
+                    Corner::TopLeft,
+                ),
+                Pin::Above { offset } => (
+                    frame.raw_at(offset).map(|(_, index, geometry)| {
+                        let at = geometry.position_for_index(index);
+                        // Kept in the view where the selection begins above it.
+                        let highest = frame.viewport.top() + px(44.);
+                        let lowest = frame.viewport.bottom() - px(8.);
+                        point(at.x, (at.y - px(4.)).clamp(highest, lowest.max(highest)))
+                    }),
+                    Corner::BottomLeft,
+                ),
+            };
+            let Some(at) = at else {
+                continue;
+            };
+            // Drawn after everything else in the window, and kept inside it.
+            let mut float = deferred(
+                anchored()
+                    .position(at)
+                    .anchor(corner)
+                    .snap_to_window_with_margin(px(8.))
+                    .child(float),
+            )
+            .with_priority(1)
+            .into_any_element();
+            float.prepaint_as_root(at, AvailableSpace::min_size(), window, cx);
+            laid.floats.push(float);
+        }
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        laid: &mut Self::RequestLayoutState,
+        _: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        // After the editor state's own element, which is earlier in the tree: the last
+        // to offer itself is the one macOS talks to.
+        if let Some(view) = self.view.upgrade() {
+            window.handle_input(&self.focus, ElementInputHandler::new(bounds, view), cx);
+        }
+        for ((block, _), near) in laid.blocks.iter_mut().zip(&laid.near) {
+            if *near {
+                block.paint(window, cx);
+            }
+        }
+        for float in &mut laid.floats {
+            float.paint(window, cx);
+        }
+        let frame = self.frame.borrow();
+        for (key, range) in &self.wavy {
+            let Some(geometry) = frame.leaves.get(key) else {
+                continue;
+            };
+            let from = geometry.position_for_index(range.start.min(geometry.len()));
+            let to = geometry.position_for_caret(Caret::upstream(range.end.min(geometry.len())));
+            if to.y != from.y || to.x <= from.x {
+                continue;
+            }
+            let row = geometry.line_height();
+            let under = from.y + row / 2. + geometry.caret_height() / 2. - px(1.);
+            window.paint_underline(
+                point(from.x, under),
+                to.x - from.x,
+                &UnderlineStyle {
+                    thickness: px(1.),
+                    color: Some(self.wavy_colour),
+                    wavy: true,
+                },
+            );
+        }
+        let Some((key, caret)) = self.caret else {
+            return;
+        };
+        let Some(geometry) = frame.leaves.get(&key) else {
+            return;
+        };
+        // The caret is as tall as the type and sits in the middle of its row.
+        let at = geometry.position_for_caret(caret);
+        let height = geometry.caret_height();
+        let top = at.y + (geometry.line_height() - height) / 2.;
+        window.paint_quad(fill(
+            Bounds::new(
+                point(at.x - px(CARET_WIDTH / 2.), top),
+                size(px(CARET_WIDTH), height),
+            ),
+            self.caret_colour,
+        ));
+    }
+}
+
+/// macOS asks the view with the keyboard about its text, most of all while an input
+/// method composes. The text is the editor state's, which answers; where the text is on
+/// the screen is this view's to say.
+impl EntityInputHandler for InlineEditor {
+    fn text_for_range(
+        &mut self,
+        range_utf16: Range<usize>,
+        adjusted: &mut Option<Range<usize>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<String> {
+        self.editor.update(cx, |editor, cx| {
+            editor.text_for_range(range_utf16, adjusted, window, cx)
+        })
+    }
+
+    fn selected_text_range(
+        &mut self,
+        ignore_disabled_input: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<UTF16Selection> {
+        self.editor.update(cx, |editor, cx| {
+            editor.selected_text_range(ignore_disabled_input, window, cx)
+        })
+    }
+
+    fn marked_text_range(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Range<usize>> {
+        self.editor
+            .update(cx, |editor, cx| editor.marked_text_range(window, cx))
+    }
+
+    fn unmark_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.editor
+            .update(cx, |editor, cx| editor.unmark_text(window, cx));
+    }
+
+    fn replace_text_in_range(
+        &mut self,
+        range_utf16: Option<Range<usize>>,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.editor.update(cx, |editor, cx| {
+            editor.replace_text_in_range(range_utf16, text, window, cx);
+        });
+    }
+
+    fn replace_and_mark_text_in_range(
+        &mut self,
+        range_utf16: Option<Range<usize>>,
+        new_text: &str,
+        new_selected_range_utf16: Option<Range<usize>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.editor.update(cx, |editor, cx| {
+            editor.replace_and_mark_text_in_range(
+                range_utf16,
+                new_text,
+                new_selected_range_utf16,
+                window,
+                cx,
+            );
+        });
+    }
+
+    /// Where a stretch of the text is on screen: an input method puts its list of
+    /// candidates under it. The places are the last frame's, which is the frame the
+    /// stretch was drawn in unless the text has changed since; then its start, which
+    /// composing does not move, is still right.
+    fn bounds_for_range(
+        &mut self,
+        range_utf16: Range<usize>,
+        _: Bounds<Pixels>,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Bounds<Pixels>> {
+        let text = self.editor.read(cx).value();
+        let start = inline::from_utf16(&text, range_utf16.start);
+        let end = inline::from_utf16(&text, range_utf16.end);
+        let frame = self.frame.borrow();
+        let (ix, index, geometry) = frame.raw_at(start)?;
+        let raw = frame.parts[ix].raw.as_ref()?;
+        let from = geometry.position_for_index(index);
+        let last = end.clamp(raw.start, raw.end) - raw.start;
+        let to = geometry.position_for_caret(Caret::upstream(last.min(geometry.len())));
+        // A stretch that runs over a row's end is answered with its first row.
+        let right = if to.y == from.y {
+            to.x
+        } else {
+            geometry.bounds().right()
+        };
+        Some(Bounds::from_corners(
+            from,
+            point(right.max(from.x), from.y + geometry.line_height()),
+        ))
+    }
+
+    fn character_index_for_point(
+        &mut self,
+        point: Point<Pixels>,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<usize> {
+        let offset = self.frame.borrow().hit(point)?.offset;
+        Some(inline::to_utf16(&self.editor.read(cx).value(), offset))
+    }
+
+    fn accepts_text_input(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.editor.read(cx).focus_handle(cx).is_focused(window)
+    }
+}

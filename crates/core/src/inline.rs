@@ -296,6 +296,178 @@ impl Buffer {
 
 /// The byte offset in `text` of the character that begins at or before `units` UTF-16
 /// units from its start.
+/// `offset` moved back to the start of the character it falls in, and to the end of
+/// `text` if it is past it.
+pub fn floor(text: &str, offset: usize) -> usize {
+    let mut offset = offset.min(text.len());
+    while !text.is_char_boundary(offset) {
+        offset -= 1;
+    }
+    offset
+}
+
+/// The word, the run of spaces or the mark at `offset` in `text`: what a double click
+/// selects.
+pub fn word_at(text: &str, offset: usize) -> Range<usize> {
+    let offset = floor(text, offset);
+    let mut last = 0..0;
+    for (start, piece) in text.split_word_bound_indices() {
+        let range = start..start + piece.len();
+        if offset < range.end {
+            return range;
+        }
+        last = range;
+    }
+    last
+}
+
+/// The line of `text` that `offset` is on, without the line break that ends it.
+pub fn line_at(text: &str, offset: usize) -> Range<usize> {
+    let offset = floor(text, offset);
+    let start = text[..offset].rfind('\n').map_or(0, |at| at + 1);
+    let end = text[offset..]
+        .find('\n')
+        .map_or(text.len(), |at| offset + at);
+    start..end
+}
+
+/// What stands in a rendered block's text where an image or another drawn thing is:
+/// the object replacement character.
+pub const ATOM: char = '\u{fffc}';
+
+/// Where each character of a block as it is drawn came from in the block's markdown.
+///
+/// A drawn block has lost its marks: `**bold** and [a link](there)` is drawn as "bold
+/// and a link". Nothing GPUI Kit gives back says which drawn character was which source
+/// character, so this works it out: the drawn characters are looked for in the source in
+/// order, each from where the last was found, and white space matches any white space,
+/// since a line break in a paragraph is drawn as a space. It is an estimate. Where a
+/// drawn character is not in the source as itself (`&amp;` drawn as `&`) it is taken to
+/// be where the search stood, and the characters after it line up again. It decides
+/// only where a click puts the caret and where a found word is marked in a block that is
+/// not being edited; no text is changed by it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Alignment {
+    /// The source offset of each byte of the drawn text, and of its end.
+    source: Vec<u32>,
+}
+
+impl Alignment {
+    /// Lines `drawn` up with `source`, the stretch of markdown it was drawn from.
+    pub fn new(source: &str, drawn: &str) -> Self {
+        let mut offsets = Vec::with_capacity(drawn.len() + 1);
+        let mut at = 0;
+        for character in drawn.chars() {
+            let found = if character == ATOM {
+                // An image is drawn where its mark begins, and the mark is all of it.
+                source[at..].find("![").map(|skip| {
+                    let from = at + skip;
+                    let rest = &source[from..];
+                    let length = rest
+                        .find(')')
+                        .or_else(|| rest.rfind(']'))
+                        .map_or(2, |close| close + 1);
+                    (from, length)
+                })
+            } else if character.is_whitespace() {
+                source[at..]
+                    .char_indices()
+                    .find(|(_, candidate)| candidate.is_whitespace())
+                    .map(|(skip, candidate)| (at + skip, candidate.len_utf8()))
+            } else {
+                source[at..]
+                    .find(character)
+                    .map(|skip| (at + skip, character.len_utf8()))
+            };
+            let from = match found {
+                Some((from, length)) => {
+                    at = from + length;
+                    from
+                }
+                None => at,
+            };
+            offsets.extend(std::iter::repeat_n(from as u32, character.len_utf8()));
+        }
+        offsets.push(at as u32);
+        Alignment { source: offsets }
+    }
+
+    /// The same alignment with every source offset passed through `map`, for a source
+    /// that itself stands for another text. A place `map` puts before the one in front
+    /// of it stays where that one is, so the order is kept.
+    pub fn mapped(&self, map: impl Fn(usize) -> usize) -> Self {
+        let mut last = 0;
+        Alignment {
+            source: self
+                .source
+                .iter()
+                .map(|&offset| {
+                    last = last.max(map(offset as usize) as u32);
+                    last
+                })
+                .collect(),
+        }
+    }
+
+    /// For a block drawn as its own source: every character is where it is.
+    pub fn same(length: usize) -> Self {
+        Alignment {
+            source: (0..=length as u32).collect(),
+        }
+    }
+
+    /// The length of the drawn text.
+    pub fn drawn_len(&self) -> usize {
+        self.source.len().saturating_sub(1)
+    }
+
+    /// The source offset of the drawn text's byte `index`.
+    pub fn to_source(&self, index: usize) -> usize {
+        let last = self.source.len().saturating_sub(1);
+        self.source.get(index.min(last)).copied().unwrap_or(0) as usize
+    }
+
+    /// The index in the drawn text of the first character that came from `offset` or
+    /// after it.
+    pub fn to_drawn(&self, offset: usize) -> usize {
+        let drawn = self.drawn_len();
+        self.source[..drawn].partition_point(|&from| (from as usize) < offset)
+    }
+
+    /// The stretch of the drawn text that came from `range` of the source. Empty when
+    /// none of it is drawn.
+    pub fn drawn_range(&self, range: &Range<usize>) -> Range<usize> {
+        let start = self.to_drawn(range.start);
+        start..self.to_drawn(range.end).max(start)
+    }
+}
+
+/// `text` in at most `most` characters: one longer than that loses its middle to an
+/// ellipsis, so an address keeps its site and its last part.
+pub fn shortened(text: &str, most: usize) -> String {
+    let length = text.chars().count();
+    if length <= most || most < 3 {
+        return text.to_owned();
+    }
+    let kept = most - 1;
+    let head = kept.div_ceil(2);
+    let tail = kept - head;
+    let mut short: String = text.chars().take(head).collect();
+    short.push('…');
+    short.extend(text.chars().skip(length - tail));
+    short
+}
+
+/// `offset` in `text` counted in UTF-16 code units, as macOS counts.
+pub fn to_utf16(text: &str, offset: usize) -> usize {
+    text[..floor(text, offset)].encode_utf16().count()
+}
+
+/// The offset in `text` of a place counted in UTF-16 code units.
+pub fn from_utf16(text: &str, units: usize) -> usize {
+    utf8_offset(text, units)
+}
+
 fn utf8_offset(text: &str, units: usize) -> usize {
     let mut seen = 0;
     for (offset, character) in text.char_indices() {
@@ -315,6 +487,89 @@ mod tests {
     fn caret(buffer: &Buffer) -> usize {
         assert_eq!(buffer.anchor(), buffer.head(), "nothing should be selected");
         buffer.head()
+    }
+
+    #[test]
+    fn a_drawn_block_is_lined_up_with_its_marks_left_out() {
+        let source = "**bold** and [a link](https://example.com/a) here";
+        let drawn = "bold and a link here";
+        let alignment = Alignment::new(source, drawn);
+        assert_eq!(alignment.drawn_len(), drawn.len());
+        // The b of bold is after the two stars, and the d before the closing two.
+        assert_eq!(alignment.to_source(0), 2);
+        assert_eq!(alignment.to_source(3), 5);
+        // "a link" is inside the square brackets, and "here" after the address.
+        assert_eq!(alignment.to_source(9), 14);
+        assert_eq!(&source[alignment.to_source(16)..], "here");
+        // The end of the drawn text is the end of the last word.
+        assert_eq!(alignment.to_source(drawn.len()), source.len());
+        // And back: a word found in the source is marked where it is drawn.
+        let link = source.find("link").unwrap_or_default();
+        let found = alignment.drawn_range(&(link..link + 4));
+        assert_eq!(&drawn[found], "link");
+        // Marks alone are drawn as nothing.
+        assert!(alignment.drawn_range(&(0..2)).is_empty());
+    }
+
+    #[test]
+    fn a_line_break_in_a_paragraph_lines_up_with_the_space_it_is_drawn_as() {
+        let source = "one\ntwo  three";
+        let drawn = "one two three";
+        let alignment = Alignment::new(source, drawn);
+        assert_eq!(alignment.to_source(3), 3);
+        assert_eq!(alignment.to_source(4), 4);
+        assert_eq!(&source[alignment.to_source(8)..], "three");
+    }
+
+    #[test]
+    fn a_character_that_is_not_in_the_source_does_not_throw_the_rest_out() {
+        let source = "fish &amp; chips, **twice**";
+        let drawn = "fish & chips, twice";
+        let alignment = Alignment::new(source, drawn);
+        assert_eq!(&source[alignment.to_source(7)..], "chips, **twice**");
+        assert_eq!(&source[alignment.to_source(14)..], "twice**");
+        // Nothing of the drawn text is in the source at all: every character is at the
+        // start, and nothing is out of range.
+        let nothing = Alignment::new("---", "abc");
+        assert_eq!(nothing.to_source(0), 0);
+        assert_eq!(nothing.to_source(3), 0);
+        assert_eq!(nothing.to_source(99), 0);
+    }
+
+    #[test]
+    fn an_image_is_where_its_mark_begins() {
+        let source = "See ![a cat](cat.png) there";
+        let drawn = "See \u{fffc} there";
+        let alignment = Alignment::new(source, drawn);
+        assert_eq!(alignment.to_source(4), 4);
+        assert_eq!(&source[alignment.to_source(8)..], "there");
+    }
+
+    #[test]
+    fn a_block_drawn_as_its_source_lines_up_with_itself() {
+        let alignment = Alignment::same(5);
+        assert_eq!(alignment.to_source(0), 0);
+        assert_eq!(alignment.to_source(5), 5);
+        assert_eq!(alignment.to_source(9), 5);
+        assert_eq!(alignment.drawn_range(&(1..3)), 1..3);
+        assert_eq!(alignment.drawn_range(&(4..9)), 4..5);
+        let empty = Alignment::same(0);
+        assert_eq!(empty.to_source(0), 0);
+        assert_eq!(empty.to_drawn(3), 0);
+    }
+
+    #[test]
+    fn the_word_and_the_line_at_an_offset() {
+        let text = "one two\nthree é four\n";
+        assert_eq!(word_at(text, 5), 4..7);
+        assert_eq!(word_at(text, 3), 3..4);
+        assert_eq!(line_at(text, 5), 0..7);
+        assert_eq!(line_at(text, 7), 0..7);
+        assert_eq!(line_at(text, 8), 8..21);
+        // Inside the two bytes of the accented letter.
+        assert_eq!(line_at(text, 15), 8..21);
+        assert_eq!(line_at(text, text.len()), 22..22);
+        assert_eq!(line_at("", 0), 0..0);
     }
 
     #[test]
@@ -472,6 +727,43 @@ mod tests {
             "at the end, the last word"
         );
         assert_eq!(Buffer::new("").word_at(0), 0..0);
+    }
+
+    #[test]
+    fn an_alignment_follows_a_source_that_stands_for_another() {
+        // The source is the read view's text, where `[[b]]` is written `[b](x:b)`.
+        let align = Alignment::new("a [b](x:b) c", "a b c");
+        // In the note the link is five characters at 2; everything in it is its start.
+        let to_note = |offset: usize| match offset {
+            0..=2 => offset,
+            3..=9 => 2,
+            _ => offset - 3,
+        };
+        let mapped = align.mapped(to_note);
+        assert_eq!(mapped.to_source(0), 0);
+        assert_eq!(mapped.to_source(2), 2);
+        assert_eq!(mapped.to_source(4), 8);
+        assert_eq!(mapped.to_source(5), 9);
+        // A map that goes backwards does not take the alignment backwards.
+        let backwards = align.mapped(|offset| 10usize.saturating_sub(offset));
+        assert!((0..5).all(|at| backwards.to_source(at) <= backwards.to_source(at + 1)));
+    }
+
+    #[test]
+    fn a_long_address_loses_its_middle() {
+        assert_eq!(shortened("short", 10), "short");
+        assert_eq!(
+            shortened("https://example.com/a/long/way/down", 15),
+            "https:/…ay/down"
+        );
+        assert_eq!(
+            shortened("https://example.com/a/long/way/down", 15)
+                .chars()
+                .count(),
+            15
+        );
+        assert_eq!(shortened("ünïcödé text here", 8), "ünïc…ere");
+        assert_eq!(shortened("abc", 2), "abc");
     }
 
     #[test]

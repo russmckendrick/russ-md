@@ -22,6 +22,7 @@ mod exporting;
 mod finding;
 mod formatting;
 mod images;
+mod inline;
 mod linking;
 mod organise;
 mod palette;
@@ -55,6 +56,7 @@ use russmd_core::library::{self, Folder, INBOX_FOLDER, Library, Scope};
 use russmd_core::links::Renames;
 use russmd_core::markdown::Scan;
 use russmd_core::resume::LastNote;
+use russmd_core::settings::EditorStyle;
 use russmd_core::watch::{self, FolderWatcher};
 
 use crate::actions::{
@@ -256,6 +258,8 @@ pub struct Workspace {
     /// Captures for the open note, which is still being read.
     waiting: Vec<daily::Waiting>,
     editor: Entity<EditorState>,
+    /// The same note in the inline style, which is a second view of `editor`.
+    inline: Entity<inline::InlineEditor>,
     focus: FocusHandle,
     /// The open note as the disk knows it. `None` while it is being read.
     doc: Option<Document>,
@@ -368,6 +372,9 @@ impl Workspace {
                 .searchable(false)
         });
         let linked = Rc::new(linking::Linked::default());
+        let this = cx.weak_entity();
+        let inline =
+            cx.new(|cx| inline::InlineEditor::new(editor.clone(), this, linked.clone(), cx));
         let (underlines, styles, code_rows, marks) = editor.update(cx, |editor, cx| {
             // Where two collections set the same property the first wins, and no style
             // here sets an underline, so the order only matters if one ever does.
@@ -395,6 +402,9 @@ impl Workspace {
         let subscriptions = vec![
             cx.subscribe_in(&editor, window, Self::on_editor_event),
             cx.observe_in(&editor, window, Self::on_editor_moved),
+            // The inline view draws what the workspace knows of the note: its misspelt
+            // words and what Find has found.
+            cx.observe_self(|this, cx| this.inline.update(cx, |_, cx| cx.notify())),
             // The read view parses its text a moment after it is given it; what is
             // marked in it is drawn when it has.
             cx.observe(&reader, |this, _, cx| this.draw_read_marks(cx)),
@@ -458,6 +468,7 @@ impl Workspace {
             slide: None,
             waiting: Vec::new(),
             editor,
+            inline,
             focus,
             doc: None,
             mode: Mode::Edit,
@@ -1476,6 +1487,18 @@ impl Workspace {
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let inline = Session::global(cx).settings.editor_style() == EditorStyle::Inline;
+        self.linked.set_inline(inline);
+        if inline {
+            return div()
+                .relative()
+                .children(with_reader.then(|| self.render_reader_unseen(palette, cx)))
+                .flex_1()
+                .min_h_0()
+                .child(self.inline.clone())
+                .children((self.mode == Mode::Read).then(|| div().absolute().inset_0().occlude()))
+                .into_any_element();
+        }
         let weak = cx.weak_entity();
         let note_type = NoteType::global(cx);
         div()
@@ -1684,6 +1707,9 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::toggle_task_at_caret))
             .on_action(cx.listener(Self::toggle_bold))
             .on_action(cx.listener(Self::toggle_italic))
+            .on_action(cx.listener(Self::toggle_strikethrough))
+            .on_action(cx.listener(Self::toggle_code))
+            .on_action(cx.listener(Self::make_link))
             .on_action(cx.listener(Self::toggle_pin_open_note))
             .on_action(cx.listener(Self::set_note_pinned))
             .on_action(cx.listener(Self::toggle_sidebar))

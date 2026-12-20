@@ -1,5 +1,6 @@
-//! What the editor's formatting keys do to the source: `⌘L` for a task, `⌘B` for bold and
-//! `⌘I` for italic (the plan, sections 3.7 and 3.9).
+//! What the editor's formatting does to the source: `⌘L` for a task, `⌘B` for bold and
+//! `⌘I` for italic (the plan, sections 3.7 and 3.9), and strikethrough, code and a link,
+//! which have no keys and are in the Format menu and the inline style's formatting bar.
 //!
 //! Each function is given the note's text and the selection and returns one change: the
 //! stretch to replace, what replaces it, and where the selection is afterwards. One
@@ -20,13 +21,17 @@ pub struct Change {
     pub select: Range<usize>,
 }
 
-/// The two kinds of emphasis the keys make.
+/// The kinds of emphasis: a mark either side of the words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Emphasis {
     /// `**bold**`
     Bold,
     /// `*italic*`
     Italic,
+    /// `~~struck through~~`
+    Strike,
+    /// `` `code` ``
+    Code,
 }
 
 impl Emphasis {
@@ -34,15 +39,27 @@ impl Emphasis {
         match self {
             Emphasis::Bold => "**",
             Emphasis::Italic => "*",
+            Emphasis::Strike => "~~",
+            Emphasis::Code => "`",
         }
     }
 
-    /// Whether a run of `stars` asterisks holds this emphasis: two or three for bold,
-    /// one or three for italic.
+    /// The character its mark is written with.
+    fn sign(self) -> u8 {
+        match self {
+            Emphasis::Bold | Emphasis::Italic => b'*',
+            Emphasis::Strike => b'~',
+            Emphasis::Code => b'`',
+        }
+    }
+
+    /// Whether a run of `stars` of its sign holds this emphasis: two or three asterisks
+    /// for bold, one or three for italic, two tildes or more, one backtick or more.
     fn in_run(self, stars: usize) -> bool {
         match self {
-            Emphasis::Bold => stars >= 2,
+            Emphasis::Bold | Emphasis::Strike => stars >= 2,
             Emphasis::Italic => stars % 2 == 1,
+            Emphasis::Code => stars >= 1,
         }
     }
 }
@@ -293,13 +310,13 @@ pub fn toggle_task(
 }
 
 /// How many asterisks end `text`.
-fn stars_before(text: &str) -> usize {
-    text.bytes().rev().take_while(|byte| *byte == b'*').count()
+fn stars_before(text: &str, sign: u8) -> usize {
+    text.bytes().rev().take_while(|byte| *byte == sign).count()
 }
 
 /// How many asterisks start `text`.
-fn stars_after(text: &str) -> usize {
-    text.bytes().take_while(|byte| *byte == b'*').count()
+fn stars_after(text: &str, sign: u8) -> usize {
+    text.bytes().take_while(|byte| *byte == sign).count()
 }
 
 /// Whether the end of `line_before`, the part of a line before the caret, is inside this
@@ -308,7 +325,7 @@ fn is_open(line_before: &str, kind: Emphasis) -> bool {
     let mut marks = 0;
     let mut run = 0;
     for byte in line_before.bytes().chain(std::iter::once(b' ')) {
-        if byte == b'*' {
+        if byte == kind.sign() {
             run += 1;
         } else {
             if run > 0 && kind.in_run(run) {
@@ -342,6 +359,7 @@ pub fn toggle_emphasis(
 ) -> Option<Change> {
     let selection = sound(text, selection)?;
     let mark = kind.mark();
+    let sign = kind.sign();
     let size = mark.len();
     let lines = lines_of(text, &selection);
     if selection.is_empty() {
@@ -350,7 +368,10 @@ pub fn toggle_emphasis(
             return None;
         }
         let at = selection.start;
-        let (before, after) = (stars_before(&text[..at]), stars_after(&text[at..]));
+        let (before, after) = (
+            stars_before(&text[..at], sign),
+            stars_after(&text[at..], sign),
+        );
         // Between the two halves of an empty pair: take the pair away.
         if kind.in_run(before) && kind.in_run(after) && before == after {
             return Some(Change {
@@ -410,14 +431,14 @@ pub fn toggle_emphasis(
     }
     let marked = |stretch: &Range<usize>| {
         let (before, after) = (
-            stars_before(&text[..stretch.start]),
-            stars_after(&text[stretch.end..]),
+            stars_before(&text[..stretch.start], sign),
+            stars_after(&text[stretch.end..], sign),
         );
         if kind.in_run(before) && kind.in_run(after) {
             return Marked::Outside;
         }
         let part = &text[stretch.clone()];
-        let (starts, ends) = (stars_after(part), stars_before(part));
+        let (starts, ends) = (stars_after(part, sign), stars_before(part, sign));
         if kind.in_run(starts) && kind.in_run(ends) && part.len() > starts + ends {
             return Marked::Inside;
         }
@@ -467,7 +488,7 @@ pub fn toggle_emphasis(
             }
             // Emphasised already, among stretches that are not: left as it is.
             (false, Marked::Inside) => {
-                let run = stars_after(&text[start..end]);
+                let run = stars_after(&text[start..end], sign);
                 words.push(start + run..end - run);
             }
             (false, Marked::Outside) => words.push(start..end),
@@ -476,6 +497,54 @@ pub fn toggle_emphasis(
     let (first, last) = (words.first()?, words.last()?);
     let select = moved(first.start, &edits, true)..moved(last.end, &edits, false);
     change(text, &edits, select)
+}
+
+/// What an address begins with, for [`link`] to tell one from words.
+const SCHEMES: [&str; 3] = ["https://", "http://", "mailto:"];
+
+/// Link: writes a link round what is selected on one line. Words become the link's
+/// text, `[words]()`, with the caret where its address goes. An address becomes the
+/// link's address, `[](address)`, with the caret where its text goes. With nothing
+/// selected an empty link is written, with the caret in its text.
+///
+/// `None` if the selection is on more than one line or in a code block.
+pub fn link(text: &str, selection: Range<usize>, code_blocks: &[Range<usize>]) -> Option<Change> {
+    let selection = sound(text, selection)?;
+    let chosen = &text[selection.clone()];
+    if chosen.contains('\n') {
+        return None;
+    }
+    let lines = lines_of(text, &selection);
+    if in_code(lines.first()?, code_blocks) {
+        return None;
+    }
+    let words = chosen.trim();
+    if words.is_empty() {
+        let at = selection.start + 1;
+        return Some(Change {
+            range: selection.start..selection.start,
+            with: "[]()".to_owned(),
+            select: at..at,
+        });
+    }
+    let start = selection.start + (chosen.len() - chosen.trim_start().len());
+    let range = start..start + words.len();
+    let address = SCHEMES.iter().any(|scheme| words.starts_with(scheme))
+        && !words.contains(char::is_whitespace);
+    if address {
+        Some(Change {
+            range,
+            with: format!("[]({words})"),
+            select: start + 1..start + 1,
+        })
+    } else {
+        let at = start + words.len() + 3;
+        Some(Change {
+            range,
+            with: format!("[{words}]()"),
+            select: at..at,
+        })
+    }
 }
 
 #[cfg(test)]
@@ -524,6 +593,82 @@ mod tests {
             &text,
             toggle_emphasis(&text, selection, Emphasis::Bold, &[]),
         )
+    }
+
+    fn strike(text: &str) -> String {
+        let (text, selection) = marked(text);
+        applied(
+            &text,
+            toggle_emphasis(&text, selection, Emphasis::Strike, &[]),
+        )
+    }
+
+    fn code(text: &str) -> String {
+        let (text, selection) = marked(text);
+        applied(
+            &text,
+            toggle_emphasis(&text, selection, Emphasis::Code, &[]),
+        )
+    }
+
+    fn linked(text: &str) -> String {
+        let (text, selection) = marked(text);
+        applied(&text, link(&text, selection, &[]))
+    }
+
+    #[test]
+    fn a_selection_is_struck_through_and_restored() {
+        assert_eq!(strike("one ‹two› three"), "one ~~‹two›~~ three");
+        assert_eq!(strike("one ~~‹two›~~ three"), "one ‹two› three");
+        assert_eq!(strike("one ‹~~two~~› three"), "one ‹two› three");
+        // Inside a list marker and a box, as bold is.
+        assert_eq!(strike("‹- [ ] done with›"), "- [ ] ~~‹done with›~~");
+        // Asterisks are not its marks, and its marks are not bold's.
+        assert_eq!(strike("**‹two›**"), "**~~‹two›~~**");
+        assert_eq!(bold("~~‹two›~~"), "~~**‹two›**~~");
+        // With only a caret: an empty pair, and out of it again.
+        assert_eq!(strike("one |"), "one ~~|~~");
+        assert_eq!(strike("one ~~|~~"), "one |");
+    }
+
+    #[test]
+    fn a_selection_becomes_code_and_words_again() {
+        assert_eq!(code("run ‹cargo test› now"), "run `‹cargo test›` now");
+        assert_eq!(code("run `‹cargo test›` now"), "run ‹cargo test› now");
+        assert_eq!(code("run ‹`cargo test`› now"), "run ‹cargo test› now");
+        assert_eq!(code("run |"), "run `|`");
+        assert_eq!(code("run `|`"), "run |");
+        // On each line of several, as bold is.
+        assert_eq!(code("‹one\ntwo›"), "`‹one`\n`two›`");
+        // Not in a code block.
+        let text = "```\nlet a;\n```";
+        let fenced = vec![Range { start: 0, end: 3 }];
+        assert_eq!(toggle_emphasis(text, 4..7, Emphasis::Code, &fenced), None);
+    }
+
+    #[test]
+    fn a_link_is_written_round_words_or_an_address() {
+        // Words become the link's text, and the caret waits for the address.
+        assert_eq!(linked("see ‹the plan› today"), "see [the plan](|) today");
+        // An address becomes the link's address, and the caret waits for the text.
+        assert_eq!(
+            linked("see ‹https://example.com/a› today"),
+            "see [|](https://example.com/a) today"
+        );
+        assert_eq!(
+            linked("‹mailto:a@example.com›"),
+            "[|](mailto:a@example.com)"
+        );
+        // Blanks at either end stay outside the link.
+        assert_eq!(linked("see‹ the plan ›today"), "see [the plan](|) today");
+        // Words that only begin like an address are words.
+        assert_eq!(linked("‹https://a and b›"), "[https://a and b](|)");
+        // Nothing selected: an empty link.
+        assert_eq!(linked("see |"), "see [|]()");
+        // Not across lines, and not in a code block.
+        assert_eq!(linked("‹one\ntwo›"), "nothing");
+        let fenced = vec![Range { start: 0, end: 3 }];
+        assert_eq!(link("```\nabc\n```", 4..7, &fenced), None);
     }
 
     fn italic(text: &str) -> String {

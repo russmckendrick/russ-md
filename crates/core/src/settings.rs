@@ -86,6 +86,44 @@ impl NoteFont {
     }
 }
 
+/// How a note is edited (the plan, section 5.2).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum EditorStyle {
+    /// The note's markdown as it is written, styled: the editor the app was built with.
+    #[default]
+    Source,
+    /// Each block drawn as the read view draws it, but for the one being edited, which
+    /// shows its markdown. Experimental.
+    Inline,
+}
+
+impl EditorStyle {
+    pub const ALL: [EditorStyle; 2] = [EditorStyle::Source, EditorStyle::Inline];
+
+    /// How the style is written in the settings file.
+    pub fn id(self) -> &'static str {
+        match self {
+            EditorStyle::Source => "source",
+            EditorStyle::Inline => "inline",
+        }
+    }
+
+    /// What Settings calls it.
+    pub fn label(self) -> &'static str {
+        match self {
+            EditorStyle::Source => "Source",
+            EditorStyle::Inline => "Inline (experimental)",
+        }
+    }
+
+    /// The style with this id, if there is one.
+    pub fn from_id(id: &str) -> Option<EditorStyle> {
+        EditorStyle::ALL
+            .into_iter()
+            .find(|style| style.id() == id.trim())
+    }
+}
+
 /// The system-wide shortcut that opens the capture panel, until the user chooses another
 /// (the plan, section 3.3).
 pub const CAPTURE_HOTKEY_DEFAULT: &str = "ctrl+alt+space";
@@ -190,6 +228,9 @@ pub struct Settings {
     /// Whether the app opens on the note that was open when it was last quit, in place
     /// of today's (the plan, section 3.2).
     pub reopen_last_note: bool,
+    /// How a note is edited: `source` or `inline`. Read it with
+    /// [`Settings::editor_style`].
+    pub editor_style: String,
 }
 
 impl Default for Settings {
@@ -218,6 +259,7 @@ impl Default for Settings {
             editor_line_width: LINE_WIDTH_DEFAULT,
             daily_folder: crate::dates::DAILY_FOLDER.to_owned(),
             reopen_last_note: false,
+            editor_style: EditorStyle::default().id().to_owned(),
         }
     }
 }
@@ -371,6 +413,17 @@ impl Settings {
 
     pub fn set_note_font(&mut self, font: NoteFont) {
         self.editor_font = font.id().to_owned();
+    }
+
+    /// How a note is edited. A setting that names neither style, which only a
+    /// hand-edited file can hold, gives the source editor, and the file is left as it
+    /// is.
+    pub fn editor_style(&self) -> EditorStyle {
+        EditorStyle::from_id(&self.editor_style).unwrap_or_default()
+    }
+
+    pub fn set_editor_style(&mut self, style: EditorStyle) {
+        self.editor_style = style.id().to_owned();
     }
 
     /// The size of a note's body text in the read view, in points. A value outside the
@@ -959,6 +1012,38 @@ mod tests {
         assert!(loaded.reopen_last_note);
         for font in NoteFont::ALL {
             assert_eq!(NoteFont::from_id(font.id()), Some(font));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn the_editor_style_is_source_until_inline_is_chosen() -> Result<()> {
+        let dir = temporary()?;
+        assert_eq!(Settings::default().editor_style(), EditorStyle::Source);
+        // A settings file from before the style could be chosen.
+        let write = |contents: &str| {
+            fs::write(dir.path().join(FILE_NAME), contents)
+                .map_err(|error| Error::io("write", dir.path(), error))
+        };
+        write(r#"{"spell_check": false}"#)?;
+        assert_eq!(
+            Settings::load(dir.path())?.editor_style(),
+            EditorStyle::Source
+        );
+        let mut settings = Settings::default();
+        settings.set_editor_style(EditorStyle::Inline);
+        settings.save(dir.path())?;
+        assert_eq!(
+            Settings::load(dir.path())?.editor_style(),
+            EditorStyle::Inline
+        );
+        // A style nobody has heard of is the source editor, and is not written over.
+        write(r#"{"editor_style": "wysiwyg"}"#)?;
+        let loaded = Settings::load(dir.path())?;
+        assert_eq!(loaded.editor_style(), EditorStyle::Source);
+        assert_eq!(loaded.editor_style, "wysiwyg");
+        for style in EditorStyle::ALL {
+            assert_eq!(EditorStyle::from_id(style.id()), Some(style));
         }
         Ok(())
     }

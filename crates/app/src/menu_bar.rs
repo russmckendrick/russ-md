@@ -18,11 +18,12 @@ use gpui_kit::{
 
 use crate::actions::{
     AddImageFromUrl, CloseWindow, DecreaseTextSize, ExportHtml, ExportPdf, FindInNote, FindNext,
-    FindPrevious, FollowLink, HideApp, HideOtherApps, IncreaseTextSize, MinimiseWindow, NewFolder,
-    NewNote, NextDay, OpenPalette, OpenSettings, PreviousDay, Quit, ResetTextSize, SearchNotes,
-    ShowAbout, ShowAllApps, ShowMainWindow, ShowToday, ToggleBold, ToggleCalendar, ToggleCapture,
-    ToggleEditRead, ToggleFocusMode, ToggleFullScreen, ToggleItalic, ToggleNoteList,
-    TogglePinOpenNote, ToggleSidebar, ToggleTaskAtCaret, TrashOpenNote, ZoomWindow,
+    FindPrevious, FollowLink, HideApp, HideOtherApps, IncreaseTextSize, MakeLink, MinimiseWindow,
+    NewFolder, NewNote, NextDay, OpenPalette, OpenSettings, PreviousDay, Quit, ResetTextSize,
+    SearchNotes, ShowAbout, ShowAllApps, ShowMainWindow, ShowToday, ToggleBold, ToggleCalendar,
+    ToggleCapture, ToggleCode, ToggleEditRead, ToggleFocusMode, ToggleFullScreen, ToggleItalic,
+    ToggleNoteList, TogglePinOpenNote, ToggleSidebar, ToggleStrikethrough, ToggleTaskAtCaret,
+    TrashOpenNote, ZoomWindow,
 };
 use crate::layout;
 use crate::main_window;
@@ -143,6 +144,9 @@ fn menus(shown: Shown) -> Vec<Menu> {
             items: vec![
                 MenuItem::action("Bold", ToggleBold),
                 MenuItem::action("Italic", ToggleItalic),
+                MenuItem::action("Strikethrough", ToggleStrikethrough),
+                MenuItem::action("Code", ToggleCode),
+                MenuItem::action("Link", MakeLink),
                 MenuItem::separator(),
                 MenuItem::action("Toggle Task", ToggleTaskAtCaret),
             ],

@@ -327,6 +327,14 @@ impl Workspace {
         self.show_current_match(cx);
     }
 
+    /// Where Find has found what it looks for, and which of those it is on.
+    pub(super) fn found(&self) -> (&[Range<usize>], Option<usize>) {
+        match &self.find {
+            Some(find) => (&find.matches, find.current),
+            None => (&[], None),
+        }
+    }
+
     /// Brings the current match into view in both views. The keyboard stays where it is.
     fn show_current_match(&mut self, cx: &mut Context<Self>) {
         let current = self

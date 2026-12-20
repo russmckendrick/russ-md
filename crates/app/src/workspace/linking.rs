@@ -7,7 +7,7 @@
 //! out in `core::links`. This file is the part that needs the window: which note is in
 //! front, what is in the editor, and where to say that something went wrong.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -45,6 +45,10 @@ pub(super) struct Linked {
     index: RefCell<Arc<Index>>,
     note: RefCell<Option<PathBuf>>,
     scan: RefCell<Rc<Scan>>,
+    /// The note is being edited in the inline style, which draws the list of notes
+    /// offered after `[[` itself, under its own caret; the editor is then told that
+    /// there is nothing to offer, so its list stays shut.
+    inline: Cell<bool>,
 }
 
 impl Linked {
@@ -58,6 +62,102 @@ impl Linked {
 
     pub(super) fn set_scan(&self, scan: Rc<Scan>) {
         *self.scan.borrow_mut() = scan;
+    }
+
+    pub(super) fn set_inline(&self, inline: bool) {
+        self.inline.set(inline);
+    }
+
+    /// The notes to offer where the caret, at `offset` of `text`, is typing the target
+    /// of a wiki link. Each says what to write and where.
+    pub(super) fn offer(&self, text: &Rope, offset: usize) -> Vec<CompletionItem> {
+        let row = text.offset_to_point(offset).row;
+        // In a fenced code block the brackets are code: a shell test is written `[[ ... ]]`.
+        // The scan is the one made after the last change, which is recent enough to say
+        // which lines are in a block.
+        let in_code = self
+            .scan
+            .borrow()
+            .code_blocks
+            .iter()
+            .any(|block| block.contains(&row));
+        if in_code {
+            return Vec::new();
+        }
+        let line_start = text.line_start_offset(row);
+        let before = text.slice(line_start..offset).to_string();
+        let Some(at) = links::typing(&before) else {
+            return Vec::new();
+        };
+        let typed = &before[at..];
+        let closed = text
+            .slice(offset..text.len())
+            .chars()
+            .take(2)
+            .eq("]]".chars());
+
+        let index = self.index.borrow().clone();
+        let from = self.note.borrow().clone().unwrap_or_default();
+        // A note is offered by its file name, which is what a link is written with, and
+        // found by its title too where the two differ, as they do for a daily note.
+        let notes: Vec<(&Path, &str)> = index.titles().collect();
+        let stems: Vec<String> = notes
+            .iter()
+            .map(|(rel, _)| {
+                rel.file_stem()
+                    .map(|stem| stem.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            })
+            .collect();
+        let candidates = notes.iter().enumerate().flat_map(|(at, (_, title))| {
+            let stem = stems[at].as_str();
+            let by_title = (!title.eq_ignore_ascii_case(stem)).then_some((at, *title));
+            std::iter::once((at, stem)).chain(by_title)
+        });
+        let mut offered: Vec<usize> = Vec::new();
+        for (at, _) in rank::rank(typed, candidates, OFFERED * 3) {
+            if !offered.contains(&at) {
+                offered.push(at);
+            }
+            if offered.len() == OFFERED {
+                break;
+            }
+        }
+
+        let range = lsp_types::Range {
+            start: text.offset_to_position(line_start + at),
+            end: text.offset_to_position(offset),
+        };
+        offered
+            .into_iter()
+            .map(|at| {
+                let (rel, title) = notes[at];
+                let target = index.names().target_for(&from, rel, false, false);
+                let folder = rel
+                    .parent()
+                    .map(|folder| folder.to_string_lossy().into_owned())
+                    .filter(|folder| !folder.is_empty());
+                let detail = if title.eq_ignore_ascii_case(&stems[at]) {
+                    folder
+                } else {
+                    Some(title.to_owned())
+                };
+                CompletionItem {
+                    label: target.clone(),
+                    detail,
+                    kind: Some(CompletionItemKind::FILE),
+                    text_edit: Some(CompletionTextEdit::Edit(TextEdit {
+                        range,
+                        new_text: if closed {
+                            target
+                        } else {
+                            format!("{target}]]")
+                        },
+                    })),
+                    ..Default::default()
+                }
+            })
+            .collect()
     }
 }
 
@@ -110,95 +210,11 @@ impl CompletionProvider for Completions {
         _: &mut Window,
         _: &mut App,
     ) -> Task<Result<CompletionResponse>> {
-        let nothing = || Task::ready(Ok(CompletionResponse::Array(Vec::new())));
-        let row = text.offset_to_point(offset).row;
-        // In a fenced code block the brackets are code: a shell test is written `[[ ... ]]`.
-        // The scan is the one made after the last change, which is recent enough to say
-        // which lines are in a block.
-        let in_code = self
-            .0
-            .scan
-            .borrow()
-            .code_blocks
-            .iter()
-            .any(|block| block.contains(&row));
-        if in_code {
-            return nothing();
-        }
-        let line_start = text.line_start_offset(row);
-        let before = text.slice(line_start..offset).to_string();
-        let Some(at) = links::typing(&before) else {
-            return nothing();
+        let items = if self.0.inline.get() {
+            Vec::new()
+        } else {
+            self.0.offer(text, offset)
         };
-        let typed = &before[at..];
-        let closed = text
-            .slice(offset..text.len())
-            .chars()
-            .take(2)
-            .eq("]]".chars());
-
-        let index = self.0.index.borrow().clone();
-        let from = self.0.note.borrow().clone().unwrap_or_default();
-        // A note is offered by its file name, which is what a link is written with, and
-        // found by its title too where the two differ, as they do for a daily note.
-        let notes: Vec<(&Path, &str)> = index.titles().collect();
-        let stems: Vec<String> = notes
-            .iter()
-            .map(|(rel, _)| {
-                rel.file_stem()
-                    .map(|stem| stem.to_string_lossy().into_owned())
-                    .unwrap_or_default()
-            })
-            .collect();
-        let candidates = notes.iter().enumerate().flat_map(|(at, (_, title))| {
-            let stem = stems[at].as_str();
-            let by_title = (!title.eq_ignore_ascii_case(stem)).then_some((at, *title));
-            std::iter::once((at, stem)).chain(by_title)
-        });
-        let mut offered: Vec<usize> = Vec::new();
-        for (at, _) in rank::rank(typed, candidates, OFFERED * 3) {
-            if !offered.contains(&at) {
-                offered.push(at);
-            }
-            if offered.len() == OFFERED {
-                break;
-            }
-        }
-
-        let range = lsp_types::Range {
-            start: text.offset_to_position(line_start + at),
-            end: text.offset_to_position(offset),
-        };
-        let items = offered
-            .into_iter()
-            .map(|at| {
-                let (rel, title) = notes[at];
-                let target = index.names().target_for(&from, rel, false, false);
-                let folder = rel
-                    .parent()
-                    .map(|folder| folder.to_string_lossy().into_owned())
-                    .filter(|folder| !folder.is_empty());
-                let detail = if title.eq_ignore_ascii_case(&stems[at]) {
-                    folder
-                } else {
-                    Some(title.to_owned())
-                };
-                CompletionItem {
-                    label: target.clone(),
-                    detail,
-                    kind: Some(CompletionItemKind::FILE),
-                    text_edit: Some(CompletionTextEdit::Edit(TextEdit {
-                        range,
-                        new_text: if closed {
-                            target
-                        } else {
-                            format!("{target}]]")
-                        },
-                    })),
-                    ..Default::default()
-                }
-            })
-            .collect();
         Task::ready(Ok(CompletionResponse::Array(items)))
     }
 
@@ -311,6 +327,26 @@ impl Workspace {
             heading: parts.heading.map(str::to_owned),
         };
         window.dispatch_action(Box::new(action), cx);
+    }
+
+    /// Follows the wiki link at `offset` of the note, if there is one there: a ⌘ click
+    /// in the inline style. Says whether there was.
+    pub(super) fn follow_link_at(
+        &mut self,
+        offset: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some((_, inner)) = link_at(&self.text, &self.scan, offset) else {
+            return false;
+        };
+        let parts = links::parts(&inner);
+        let action = OpenWikiLink {
+            target: parts.target.to_owned(),
+            heading: parts.heading.map(str::to_owned),
+        };
+        window.dispatch_action(Box::new(action), cx);
+        true
     }
 
     /// Opens the note a wiki link names, at the heading it names if it names one. A

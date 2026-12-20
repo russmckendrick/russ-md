@@ -282,6 +282,30 @@ The source view shows the markdown itself, lightly styled. Everything is one siz
 | Caret | Accent, 1.5 wide |
 | Front matter | As written, with no styling |
 
+**Inline style.** Milestone 9 of the plan adds a second way to draw the edit view, chosen in Settings → Editor (section 7.10) and marked experimental; the source view above stays the default. In it the note is drawn as the read view draws it (section 6.2), block by block, with one difference: the block the caret is in shows its markdown. The mockup's Inline button shows it.
+
+| Element | Treatment |
+|---------|-----------|
+| A block the caret is not in | As the read view draws it: the same type, images, diagrams, checkboxes and code |
+| The block the caret is in, and every block a selection touches | Its markdown as written, in the body type of the read view, with the marks in `muted` |
+| A heading being edited | Its markdown at the size, family and weight the read view gives that level, so the line does not change height when the caret enters it. A second-level heading loses its rule and its time badge while it is edited |
+| Fenced code being edited | Its markdown, fences included, in the monospace on the code background, as section 7.6 draws code. This is the monospaced code in the edit view that the table above could not have |
+| Front matter | Always as written, in the monospace on the code background, in `secondary` |
+| Blank lines between blocks | Not drawn, as in the read view, until the caret is on one: then the lines up to the caret are |
+| Caret | Accent, 1.5 wide, as tall as the type |
+| Selection | The text selection tint behind the text, as in the read view |
+| A selection, once the mouse button is up | A formatting bar above its first row: **B**, *I*, ~~S~~ and `<>` for bold, italic, strikethrough and code, then Link and Task. Each is the action of the same name in the Format menu, so a second press takes the format away again. The bar is the sheet colour with the find bar's edge and shadow, its buttons 26 high with the `hover` and `pressed` tints, 12.5 type, no accent. It goes when the selection does, and stays inside the note's view when the selection's first row has scrolled out of it |
+| Text being composed by an input method | Underlined in the text colour |
+| A misspelt word | The same wavy line as the source view, in every block |
+| What Find has found | The same tints as the read view (section 7.9), in every block |
+| A link in a block the caret is not in, external or wiki | A link, as in the read view: the pointer is a hand over it and a click follows it. The click does not put the caret in the block |
+| The pointer resting on such a link for half a second | A small popover under the link: where the link goes in `secondary`, a wiki link by its note and heading and any other by its address, shortened in the middle if long, and an Edit button. It is the sheet colour with the find bar's edge and shadow, 12.5 type, and goes when the pointer leaves both it and the link |
+| Edit in that popover | Puts the caret in the link's text in the markdown, so the block shows its markdown with the link as written |
+| A link in the block the caret is in | Markdown like the rest of the block. `⌘` and a click follows a wiki link there, as in the source view |
+| Notes offered after `[[` | The same list as the source view's (section 7.2), drawn by the app under the caret here: the sheet colour, a hairline edge, the selected row in the selection tint, the folder or title at the right in italic `muted`. `↑` and `↓` choose, `↩` writes the link, `esc` closes it |
+
+A click anywhere but on a link or a checkbox puts the caret in the block clicked, at the character clicked as nearly as the app can tell: a drawn block has lost its marks, and where its characters came from in the markdown is worked out, not known. The block then shows its markdown, which moves the text after the marks; that is the nature of the style and is why it is not the default. Nothing animates when a block changes between the two.
+
 Read mode shows the rendered note (section 6.2), from milestone 3. For the moment that takes to make, which is too short to see in an ordinary note, the sheet still shows this view; it does not take the keyboard or the pointer then.
 
 ### 6.4 Interface
@@ -480,7 +504,9 @@ Only panes that have something in them are listed. In milestone 1 those are Appe
   - "Reopen the last note", captioned "When this is off, Russ.MD opens on today’s note, making it if there is none yet", with the neutral switch. It is off by default.
 - "Daily notes". One setting row, "Folder name", with a text field 150 points wide on the field tint, as the assistant's folder has in the AI access pane. Its caption names today's note as the setting has it: "Daily notes are read from this folder and made in it: today’s is Daily/2026-12-19.md. A new name does not rename or move the notes that are already there". The name is taken when ↩ is pressed or the field is left. A name that cannot be used replaces the caption with the reason in the warning mark colour, and the setting does not change: a name with a path separator in it, an empty one, and the names of the Inbox, the `assets` folder and the assistant's folder.
 
-**Text group.** Added in milestone 8, the first group of the Editor pane, above Spelling. Three setting rows for how a note is set (section 6.1).
+**Editing group.** Added in milestone 9, the first group of the Editor pane. One setting row, "Editor style", captioned "Inline draws each block as it will read and shows the markdown of the one you are typing in. It is experimental". At the right, two segments, Source and Inline (experimental), drawn as the Font row's are. Source is the default. The change applies at once to every open note window; the note, its unsaved edits and the place of the caret are kept.
+
+**Text group.** Added in milestone 8, the second group of the Editor pane, above Spelling. Three setting rows for how a note is set (section 6.1).
 
 - Font: captioned "The body of a note. Headings stay in the serif and code in the monospace". At the right, three segments, System, Serif and Monospaced, drawn as the Edit and Read switch of the note header is (section 7.3): the field tint behind, the chosen segment raised on `bg`. The chosen segment is not in the accent.
 - Size: captioned "Of the body in the read view. Everything else in a note keeps its proportion". At the right, the slider of the Window group, 150 wide, from 13 to 22 in steps of 1, then the value as "16 pt" in 12.5-point secondary text, right-aligned in a 44-point space, then Reset, which is unavailable at 16.

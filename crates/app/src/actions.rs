@@ -8,7 +8,7 @@ use gpui_kit::{
 };
 use russmd_core::access::AccessLevel;
 use russmd_core::settings::{
-    GLASS_DEFAULT, Hotkey, LINE_WIDTH_DEFAULT, NoteFont, TEXT_SIZE_DEFAULT, ThemeSlot,
+    EditorStyle, GLASS_DEFAULT, Hotkey, LINE_WIDTH_DEFAULT, NoteFont, TEXT_SIZE_DEFAULT, ThemeSlot,
 };
 use russmd_core::shortcut::Shortcut;
 use russmd_core::theme::Accent;
@@ -62,6 +62,12 @@ actions!(
         ToggleBold,
         /// Make the selection italic, or take the italic away.
         ToggleItalic,
+        /// Strike the selection through, or take that away.
+        ToggleStrikethrough,
+        /// Make the selection code, or words again.
+        ToggleCode,
+        /// Write a link round the selection.
+        MakeLink,
         /// Show the month before the one the sidebar calendar shows.
         PreviousMonth,
         /// Show the month after the one the sidebar calendar shows.
@@ -179,6 +185,13 @@ actions!(
         OpenThemesFolder,
     ]
 );
+
+/// Choose how a note is edited: as styled source, or inline.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetEditorStyle {
+    pub style: EditorStyle,
+}
 
 /// Choose the family a note's body is set in.
 #[derive(Clone, Debug, PartialEq, Action)]
@@ -612,6 +625,10 @@ pub fn register(cx: &mut App) {
 
     // How a note's text is set (the plan, sections 3.12 and 4). The settings keep each
     // value within its range.
+    cx.on_action(|action: &SetEditorStyle, cx| {
+        let style = action.style;
+        Session::change(cx, |session| session.settings.set_editor_style(style));
+    });
     cx.on_action(|action: &SetNoteFont, cx| {
         let font = action.font;
         Session::change(cx, |session| session.settings.set_note_font(font));
@@ -842,6 +859,9 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Actual Size", Box::new(ResetTextSize)),
         ("Bold", Box::new(ToggleBold)),
         ("Italic", Box::new(ToggleItalic)),
+        ("Strikethrough", Box::new(ToggleStrikethrough)),
+        ("Code", Box::new(ToggleCode)),
+        ("Link", Box::new(MakeLink)),
         ("Toggle Task", Box::new(ToggleTaskAtCaret)),
         ("Add Image from Address…", Box::new(AddImageFromUrl)),
         ("Export as Web Page…", Box::new(ExportHtml)),
