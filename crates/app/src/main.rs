@@ -40,6 +40,7 @@ mod spelling;
 mod status_item;
 mod system;
 mod theme;
+mod updates;
 mod workspace;
 
 use std::path::PathBuf;
@@ -259,6 +260,7 @@ fn main() -> ExitCode {
         capture::init(cx);
         ai_access::init(cx);
         login_item::init(cx);
+        updates::init(cx);
         #[cfg(feature = "driver")]
         {
             menus::register(cx);

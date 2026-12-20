@@ -2,7 +2,7 @@
 //!
 //! It is GPUI Kit's `Settings` component, a sidebar of panes beside the pane on show,
 //! wearing the theme. There are six panes: General, Appearance, Editor, Shortcuts, Notes
-//! folder and AI access. Nothing here changes a setting itself:
+//! folder and AI access. General also holds updates (the plan, section 10). Nothing here changes a setting itself:
 //! every control dispatches a named action, and `actions::register` holds the handlers.
 
 use std::path::{Path, PathBuf};
@@ -39,15 +39,17 @@ use russmd_core::settings::{
 };
 use russmd_core::shortcut::{Refused, Shortcut};
 use russmd_core::theme::{Accent, Appearance, Status};
+use russmd_core::update::{Install, UPGRADE_COMMAND};
 
 use crate::actions::{
-    CancelClientChange, CancelHotkeyRecording, ChangeNotesFolder, ConfirmClientChange,
-    ConnectClient, CopyClientSnippet, DisconnectClient, OpenAssistantInstructions, OpenLoginItems,
-    OpenThemesFolder, RecordHotkey, ResetGlass, ResetHotkey, ResetLineWidth, ResetTextSize,
-    RevealInFinder, SetAccent, SetAiAccess, SetAiAccessLevel, SetAssistantFolder, SetDailyFolder,
-    SetEditorStyle, SetExportInCurrentTheme, SetFolderPrivate, SetFollowSystem, SetGlass,
-    SetHotkey, SetLaunchAtLogin, SetLineWidth, SetMenuBarIcon, SetNoteFont, SetReopenLastNote,
-    SetSpellChecking, SetTextSize, SetTheme, ShowNote,
+    CancelClientChange, CancelHotkeyRecording, ChangeNotesFolder, CheckForUpdates,
+    ConfirmClientChange, ConnectClient, CopyClientSnippet, CopyUpgradeCommand, DisconnectClient,
+    InstallUpdate, OpenAssistantInstructions, OpenLoginItems, OpenReleasePage, OpenThemesFolder,
+    RecordHotkey, ResetGlass, ResetHotkey, ResetLineWidth, ResetTextSize, RestartToUpdate,
+    RevealInFinder, SetAccent, SetAiAccess, SetAiAccessLevel, SetAssistantFolder,
+    SetCheckForUpdates, SetDailyFolder, SetEditorStyle, SetExportInCurrentTheme, SetFolderPrivate,
+    SetFollowSystem, SetGlass, SetHotkey, SetLaunchAtLogin, SetLineWidth, SetMenuBarIcon,
+    SetNoteFont, SetReopenLastNote, SetSpellChecking, SetTextSize, SetTheme, ShowNote,
 };
 use crate::ai_access::{self, AiAccess, Client, Pending, Said, Step};
 use crate::folder_choice;
@@ -55,6 +57,7 @@ use crate::hotkeys::{self, Hotkeys};
 use crate::login_item::{self, LoginState};
 use crate::session::Session;
 use crate::theme::{self, MONO, Palette, SANS};
+use crate::updates::{Phase, Updates};
 use crate::workspace::{LibraryCounts, segment_shape};
 
 /// The key context of the window, for the keys that belong to it alone.
@@ -370,6 +373,7 @@ impl SettingsView {
                 daily_typed,
                 cx.observe_global::<AiAccess>(|_, cx| cx.notify()),
                 cx.observe_global::<LoginState>(|_, cx| cx.notify()),
+                cx.observe_global::<Updates>(|_, cx| cx.notify()),
                 // The main window does this too, but it may have been closed.
                 cx.observe_window_appearance(window, |_, _, cx| theme::refresh(cx)),
                 cx.observe_window_activation(window, |this, window, cx| {
@@ -681,6 +685,14 @@ impl SettingsView {
             daily_input: self.daily_folder.clone(),
             daily_refused: self.daily_refused.clone(),
             reopen_last_note: session.settings.reopen_last_note,
+            updates: UpdatesModel {
+                install: Updates::global(cx).install.clone(),
+                current: Updates::global(cx)
+                    .current
+                    .map_or_else(String::new, |version| version.to_string()),
+                phase: Updates::global(cx).phase.clone(),
+                automatic: session.settings.check_for_updates,
+            },
             login: LoginState::global(cx).item,
             login_problem: LoginState::global(cx).problem.clone(),
             export_in_current_theme: session.settings.export_in_current_theme,
@@ -761,6 +773,7 @@ struct Model {
     daily_input: Entity<InputState>,
     daily_refused: Option<SharedString>,
     reopen_last_note: bool,
+    updates: UpdatesModel,
     /// Whether the app opens at login, as macOS has it, and why the last change to that
     /// was not made.
     login: LoginItem,
@@ -781,6 +794,16 @@ struct Model {
     existing: Vec<PathBuf>,
     problem: Option<SharedString>,
     ai: AiModel,
+}
+
+/// What the updates group shows.
+struct UpdatesModel {
+    install: Install,
+    /// This build's version.
+    current: String,
+    phase: Phase,
+    /// The setting: whether the app looks by itself.
+    automatic: bool,
 }
 
 /// What the AI access pane shows.
@@ -864,7 +887,8 @@ impl Render for SettingsView {
             .icon(IconName::Settings2)
             .resettable(false)
             .group(group("When Russ.MD opens".into(), start_up))
-            .group(group("Daily notes".into(), daily_notes));
+            .group(group("Daily notes".into(), daily_notes))
+            .group(group("Updates".into(), updates_group));
         let appearance = SettingPage::new("Appearance")
             .icon(IconName::Palette)
             .resettable(false)
@@ -1386,6 +1410,163 @@ fn start_up(model: &Model) -> AnyElement {
             reopen,
             palette,
         ))
+        .into_any_element()
+}
+
+/// Looking for and taking updates (the plan, section 10).
+fn updates_group(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let updates = &model.updates;
+    let warning = palette.status(Status::Warning).mark;
+    let can_check = updates.install.can_check();
+    let homebrew = matches!(updates.install, Install::Homebrew(_));
+
+    let about_automatic: SharedString = match &updates.install {
+        Install::NotInstalled => "Only the installed app looks for updates".into(),
+        Install::Translocated => "macOS is running this copy from a temporary place. Move \
+                                  Russ.MD to your Applications folder and open it from there \
+                                  to update it"
+            .into(),
+        Install::Direct(_) | Install::Homebrew(_) => {
+            "Looks for a new release when Russ.MD opens and once a day after that".into()
+        }
+    };
+    let automatic = Switch::new("check-for-updates")
+        .accessibility_label("Check for updates automatically")
+        .checked(updates.automatic && can_check)
+        .color(palette.secondary)
+        .disabled(!can_check)
+        .on_click(|on, window, cx| {
+            window.dispatch_action(Box::new(SetCheckForUpdates { on: *on }), cx);
+        });
+
+    let (status, colour): (String, _) = match &updates.phase {
+        Phase::Idle => (
+            "Not looked for since Russ.MD opened".into(),
+            palette.secondary,
+        ),
+        Phase::Checking => ("Looking for a new release…".into(), palette.secondary),
+        Phase::Latest => ("This is the latest version".into(), palette.secondary),
+        Phase::Available(release) => (
+            format!("Russ.MD {} is available", release.version),
+            palette.fg,
+        ),
+        Phase::Downloading {
+            release,
+            received,
+            total,
+        } => (
+            format!(
+                "Downloading Russ.MD {}: {}",
+                release.version,
+                crate::workspace::update_progress(*received, *total)
+            ),
+            palette.secondary,
+        ),
+        Phase::Installing(release) => (
+            format!(
+                "Checking Russ.MD {} and putting it in place…",
+                release.version
+            ),
+            palette.secondary,
+        ),
+        Phase::Ready(release) => (
+            format!(
+                "Russ.MD {} is installed. Restart to start using it",
+                release.version
+            ),
+            palette.fg,
+        ),
+        Phase::Failed { problem, .. } => {
+            let mut characters = problem.chars();
+            let problem: String = match characters.next() {
+                Some(first) => first.to_uppercase().chain(characters).collect(),
+                None => String::new(),
+            };
+            (problem, warning)
+        }
+    };
+    let status = if homebrew {
+        format!("{status}. Homebrew installed this copy, so it is updated with {UPGRADE_COMMAND}")
+    } else {
+        status
+    };
+
+    let busy = updates.phase.busy();
+    let primary = match (&updates.phase, homebrew) {
+        (Phase::Available(_), true) => Some(button(
+            "copy-upgrade-command",
+            "Copy Command",
+            Some(Box::new(CopyUpgradeCommand)),
+            palette,
+        )),
+        (Phase::Available(_), false) => Some(button(
+            "install-update",
+            "Install Update",
+            Some(Box::new(InstallUpdate)),
+            palette,
+        )),
+        (
+            Phase::Failed {
+                release: Some(_), ..
+            },
+            false,
+        ) => Some(button(
+            "install-update",
+            "Try Again",
+            Some(Box::new(InstallUpdate)),
+            palette,
+        )),
+        (Phase::Ready(_), _) => Some(button(
+            "restart-to-update",
+            "Restart",
+            Some(Box::new(RestartToUpdate)),
+            palette,
+        )),
+        _ => None,
+    };
+    let notes = matches!(updates.phase, Phase::Available(_) | Phase::Ready(_)).then(|| {
+        button(
+            "release-notes",
+            "Release Notes",
+            Some(Box::new(OpenReleasePage)),
+            palette,
+        )
+    });
+    let check_now = button(
+        "check-for-updates-now",
+        "Check Now",
+        (can_check && !busy).then(|| Box::new(CheckForUpdates) as Box<dyn Action>),
+        palette,
+    );
+
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(14.))
+        .child(labelled_row(
+            "Check for updates automatically",
+            caption(about_automatic, palette),
+            automatic,
+        ))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .child(div().child(format!("Russ.MD {}", updates.current)))
+                .child(caption(status, palette).text_color(colour))
+                .child(
+                    div()
+                        .mt(px(8.))
+                        .flex()
+                        .flex_wrap()
+                        .gap(px(8.))
+                        .children(primary)
+                        .children(notes)
+                        .child(check_now),
+                ),
+        )
         .into_any_element()
 }
 

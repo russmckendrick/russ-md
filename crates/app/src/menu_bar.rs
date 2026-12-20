@@ -4,8 +4,9 @@
 //! that shows or hides something names what it would do next, as such items do on macOS,
 //! so the bar is made again whenever one of those states changes.
 //!
-//! The bar follows what macOS expects of every app. The app's own menu has About,
-//! Settings, Services, the three items that hide and show apps, and Quit, in that order.
+//! The bar follows what macOS expects of every app. The app's own menu has About, Check
+//! for Updates, Settings, Services, the three items that hide and show apps, and Quit, in
+//! that order.
 //! The Window menu has Minimise and Zoom, and macOS lists the open windows under them.
 //! An item that needs something typed before it does anything ends in an ellipsis. GPUI
 //! dims an item whose action nothing in the window in front would answer, and shows
@@ -17,13 +18,14 @@ use gpui_kit::{
 };
 
 use crate::actions::{
-    AddImageFromUrl, CloseWindow, DecreaseTextSize, EmptyTrash, ExportHtml, ExportPdf, FindInNote,
-    FindNext, FindPrevious, FollowLink, HideApp, HideOtherApps, IncreaseTextSize, MakeLink,
-    MinimiseWindow, NewFolder, NewNote, NextDay, OpenPalette, OpenSettings, PreviousDay, Quit,
-    ResetTextSize, SearchNotes, ShowAbout, ShowAllApps, ShowMainWindow, ShowToday, ShowTodo,
-    ToggleBold, ToggleCalendar, ToggleCapture, ToggleCode, ToggleEditRead, ToggleFocusMode,
-    ToggleFullScreen, ToggleItalic, ToggleNoteList, TogglePinOpenNote, ToggleSidebar,
-    ToggleStrikethrough, ToggleTaskAtCaret, TrashOpenNote, ZoomWindow,
+    AddImageFromUrl, CheckForUpdates, CloseWindow, DecreaseTextSize, EmptyTrash, ExportHtml,
+    ExportPdf, FindInNote, FindNext, FindPrevious, FollowLink, HideApp, HideOtherApps,
+    IncreaseTextSize, MakeLink, MinimiseWindow, NewFolder, NewNote, NextDay, OpenPalette,
+    OpenSettings, PreviousDay, Quit, ResetTextSize, SearchNotes, ShowAbout, ShowAllApps,
+    ShowMainWindow, ShowToday, ShowTodo, ToggleBold, ToggleCalendar, ToggleCapture, ToggleCode,
+    ToggleEditRead, ToggleFocusMode, ToggleFullScreen, ToggleItalic, ToggleNoteList,
+    TogglePinOpenNote, ToggleSidebar, ToggleStrikethrough, ToggleTaskAtCaret, TrashOpenNote,
+    ZoomWindow,
 };
 use crate::layout;
 use crate::main_window;
@@ -80,6 +82,7 @@ fn menus(shown: Shown) -> Vec<Menu> {
             name: app.into(),
             items: vec![
                 MenuItem::action(format!("About {app}"), ShowAbout),
+                MenuItem::action("Check for Updates", CheckForUpdates),
                 MenuItem::separator(),
                 MenuItem::action("Settings…", OpenSettings),
                 MenuItem::separator(),
@@ -459,6 +462,7 @@ mod tests {
             names(&menus, "Russ.MD"),
             [
                 "About Russ.MD",
+                "Check for Updates",
                 "-",
                 "Settings…",
                 "-",

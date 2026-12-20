@@ -38,6 +38,8 @@ pub struct Callout {
     /// The system-wide shortcut it is about, if it says that one could not be taken. It
     /// goes when the shortcut is taken after all, changed or turned off.
     pub hotkey: Option<Hotkey>,
+    /// Whether it is the one about an update, which changes as the update goes on.
+    pub update: bool,
 }
 
 /// The one thing a callout offers to do about what it says.
@@ -46,6 +48,11 @@ pub enum Offer {
     Open { label: &'static str, note: PathBuf },
     /// Show a file in Finder: an export, which is wherever the user saved it.
     Reveal(PathBuf),
+    /// Anything else, by its named action: what an update offers.
+    Do {
+        label: &'static str,
+        action: Box<dyn Action>,
+    },
 }
 
 impl Offer {
@@ -59,9 +66,17 @@ impl Offer {
         Offer::Reveal(path)
     }
 
+    /// A button that sends `action`.
+    pub fn action_button(label: &'static str, action: impl Action) -> Self {
+        Offer::Do {
+            label,
+            action: Box::new(action),
+        }
+    }
+
     pub fn label(&self) -> &'static str {
         match self {
-            Offer::Open { label, .. } => label,
+            Offer::Open { label, .. } | Offer::Do { label, .. } => label,
             Offer::Reveal(_) => "Show in Finder",
         }
     }
@@ -71,6 +86,7 @@ impl Offer {
         match self {
             Offer::Open { note, .. } => Box::new(OpenNote { note: note.clone() }),
             Offer::Reveal(path) => Box::new(RevealInFinder { path: path.clone() }),
+            Offer::Do { action, .. } => action.boxed_clone(),
         }
     }
 
@@ -78,7 +94,7 @@ impl Offer {
     pub fn note(&self) -> Option<&PathBuf> {
         match self {
             Offer::Open { note, .. } => Some(note),
-            Offer::Reveal(_) => None,
+            Offer::Reveal(_) | Offer::Do { .. } => None,
         }
     }
 

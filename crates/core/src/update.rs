@@ -953,6 +953,48 @@ mod tests {
         assert_eq!(fs::read_dir(&applications).unwrap().count(), 1);
     }
 
+    /// The whole of it against GitHub: finds the latest release, downloads its image,
+    /// checks it against the published checksum, and installs it over a copy of the app
+    /// taken from that image, in a temporary folder. Run by hand:
+    /// `cargo test -p russmd-core -- --ignored published`.
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "reads the network and downloads the latest release"]
+    fn the_published_release_is_found_downloaded_and_installed() {
+        let release = check().unwrap();
+        assert!(release.checksum.is_some());
+        let root = tempfile::tempdir().unwrap();
+        let mut heard = 0;
+        let image = download(
+            &release,
+            &root.path().join("Updates"),
+            &mut |received, _| {
+                heard = heard.max(received);
+            },
+        )
+        .unwrap();
+        assert!(heard > 0);
+        let applications = root.path().join("Applications");
+        fs::create_dir_all(&applications).unwrap();
+        let bundle = applications.join(APP_BUNDLE);
+        {
+            let mount = Mount::attach(&image).unwrap();
+            let status = Command::new("/usr/bin/ditto")
+                .arg(mount.dir.join(APP_BUNDLE))
+                .arg(&bundle)
+                .status()
+                .unwrap();
+            assert!(status.success());
+        }
+        fs::write(bundle.join("Contents/marker"), "the old copy").unwrap();
+        install(&image, &bundle, release.version).unwrap();
+        assert!(!bundle.join("Contents/marker").exists());
+        assert_eq!(
+            bundle_version(&bundle).unwrap(),
+            release.version.to_string()
+        );
+    }
+
     #[cfg(target_os = "macos")]
     #[test]
     fn the_latest_release_is_asked_for_and_read() {

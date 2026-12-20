@@ -881,6 +881,7 @@ impl Workspace {
             offer,
             until_saved: false,
             hotkey: None,
+            update: false,
         });
         cx.notify();
     }
@@ -947,6 +948,7 @@ impl Workspace {
                 }),
                 until_saved: false,
                 hotkey: None,
+                update: false,
             })
             .collect();
         self.last_callout = 4;

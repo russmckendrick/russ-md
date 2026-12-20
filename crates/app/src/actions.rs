@@ -16,7 +16,7 @@ use russmd_core::theme::Accent;
 use crate::ai_access::{self, Client};
 use crate::session::Session;
 use crate::workspace;
-use crate::{about_window, capture, hotkeys, main_window, settings_window};
+use crate::{about_window, capture, hotkeys, main_window, settings_window, updates};
 
 actions!(
     russmd,
@@ -95,6 +95,16 @@ actions!(
         ShowAbout,
         /// Close the About window.
         CloseAbout,
+        /// Look for a newer release now, and say what was found (the plan, section 10).
+        CheckForUpdates,
+        /// Download the release that was found and put it in place of this copy.
+        InstallUpdate,
+        /// Quit and open the version that was just put in place.
+        RestartToUpdate,
+        /// Put the command that updates a Homebrew install on the clipboard.
+        CopyUpgradeCommand,
+        /// Open the release's page on GitHub, with its notes.
+        OpenReleasePage,
         /// Open the website, russ.md, in the browser.
         OpenWebsite,
         /// Hide the app's windows, as `⌘H` does in every app.
@@ -243,6 +253,13 @@ pub struct SetDailyFolder {
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
 pub struct SetLaunchAtLogin {
+    pub on: bool,
+}
+
+/// Look for a new release by itself, when the app opens and once a day.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetCheckForUpdates {
     pub on: bool,
 }
 
@@ -871,6 +888,17 @@ pub fn register(cx: &mut App) {
     // What every app's own menu and Window menu have (the plan, section 3.9).
     cx.on_action(|_: &ShowAbout, cx| about_window::open(cx));
     cx.on_action(|_: &CloseAbout, cx| about_window::close(cx));
+
+    // Updates (the plan, section 10).
+    cx.on_action(|_: &CheckForUpdates, cx| updates::check(true, cx));
+    cx.on_action(|_: &InstallUpdate, cx| updates::install(cx));
+    cx.on_action(|_: &RestartToUpdate, cx| updates::restart(cx));
+    cx.on_action(|_: &CopyUpgradeCommand, cx| updates::copy_command(cx));
+    cx.on_action(|_: &OpenReleasePage, cx| updates::open_release_page(cx));
+    cx.on_action(|action: &SetCheckForUpdates, cx| {
+        let on = action.on;
+        Session::change(cx, |session| session.settings.check_for_updates = on);
+    });
     cx.on_action(|_: &OpenWebsite, cx| cx.open_url(about_window::WEBSITE));
     cx.on_action(|_: &HideApp, cx| cx.hide());
     cx.on_action(|_: &HideOtherApps, cx| cx.hide_other_apps());
@@ -1013,6 +1041,7 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Minimise Window", Box::new(MinimiseWindow)),
         ("Zoom Window", Box::new(ZoomWindow)),
         ("About Russ.MD", Box::new(ShowAbout)),
+        ("Check for Updates", Box::new(CheckForUpdates)),
         ("Hide Russ.MD", Box::new(HideApp)),
         ("Hide Other Apps", Box::new(HideOtherApps)),
         ("Show All Apps", Box::new(ShowAllApps)),
