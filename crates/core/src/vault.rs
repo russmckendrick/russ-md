@@ -268,9 +268,29 @@ pub fn delete_note(root: &Path, rel: &Path) -> Result<()> {
 
 // ----- Folders ---------------------------------------------------------------------------
 
+/// The characters a wiki link reads as its own marks: `#` starts a heading, `|` the
+/// shown text, and brackets open and close the link. A title's file name leaves them out
+/// ([`note::file_stem`]), and a folder name given in the app may not hold them, because
+/// a link that has to name the folder would not find its note: `[[Z# work/Kickoff]]` is
+/// the heading "work/Kickoff" of a note "Z".
+const LINK_MARKS: [char; 4] = ['#', '|', '[', ']'];
+
 /// A folder name as typed, checked: trimmed, not empty, not hidden, one name and not a
-/// path.
+/// path, and without the marks a wiki link reads as its own (`#`, `|`, `[` and `]`).
 pub fn folder_name(name: &str) -> std::result::Result<&str, &'static str> {
+    let name = plain_folder_name(name)?;
+    if name.contains(LINK_MARKS) {
+        Err("a folder name cannot contain #, |, [ or ], which a wiki link reads as its own marks")
+    } else {
+        Ok(name)
+    }
+}
+
+/// A folder name as a setting holds it: checked as [`folder_name`] checks a typed one,
+/// but with a wiki link's marks allowed. A daily folder or an assistant's folder named
+/// with them before they were refused is still the folder the setting names, and does
+/// not quietly become the default. A name being given goes through [`folder_name`].
+pub fn plain_folder_name(name: &str) -> std::result::Result<&str, &'static str> {
     let name = name.trim();
     if name.is_empty() {
         Err("a folder needs a name")
@@ -847,12 +867,37 @@ mod tests {
         assert!(message("").contains("needs a name"));
         assert!(message("a/b").contains("cannot contain"));
         assert!(message(".hidden").contains("full stop"));
+        for marked in ["C# work", "A | B", "[x] work", "Work ]] old", "Work [[2]]"] {
+            assert!(message(marked).contains("wiki link"), "{marked:?}");
+        }
         // Nothing moved.
         assert_eq!(names(dir.path()), ["Personal", "Work"]);
         // The notes folder itself is not a folder in it.
         assert!(rename_folder(dir.path(), Path::new(""), "Other").is_err());
         assert!(rename_folder(dir.path(), Path::new("Work/Note.md"), "Other").is_err());
         Ok(())
+    }
+
+    #[test]
+    fn a_folder_name_holds_none_of_a_wiki_link_s_marks() {
+        for marked in [
+            "C# work",
+            "Issue #42",
+            "A | B",
+            "[x] work",
+            "work ]]",
+            "Q[3]",
+        ] {
+            assert!(folder_name(marked).is_err(), "{marked:?}");
+            // A setting that already names such a folder still names it.
+            assert_eq!(plain_folder_name(marked), Ok(marked), "{marked:?}");
+        }
+        assert_eq!(folder_name("  Q3 plans  "), Ok("Q3 plans"));
+        // What both refuse.
+        for refused in ["", " ", ".hidden", "a/b", "a:b", "a\tb"] {
+            assert!(folder_name(refused).is_err(), "{refused:?}");
+            assert!(plain_folder_name(refused).is_err(), "{refused:?}");
+        }
     }
 
     #[test]

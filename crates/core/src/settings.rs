@@ -398,7 +398,7 @@ impl Settings {
     /// The name of the assistant's folder. A setting that is not a plain folder name (an
     /// empty one, a path, a hidden name) gives the default, and the file is left as it is.
     pub fn ai_folder(&self) -> &str {
-        match crate::vault::folder_name(&self.ai_folder) {
+        match crate::vault::plain_folder_name(&self.ai_folder) {
             Ok(name) if !name.starts_with('.') => name,
             _ => AI_FOLDER_DEFAULT,
         }
@@ -457,7 +457,7 @@ impl Settings {
     /// folder name (an empty one, a path, a hidden name) gives the default, and the file
     /// is left as it is.
     pub fn daily_folder(&self) -> &str {
-        match crate::vault::folder_name(&self.daily_folder) {
+        match crate::vault::plain_folder_name(&self.daily_folder) {
             Ok(name) if !name.starts_with('.') => name,
             _ => crate::dates::DAILY_FOLDER,
         }
@@ -891,6 +891,7 @@ mod tests {
             (".hidden", "AI"),
             ("Work/AI", "AI"),
             ("../Elsewhere", "AI"),
+            ("[AI] notes", "[AI] notes"),
         ] {
             settings.ai_folder = set.to_owned();
             assert_eq!(settings.ai_folder(), read, "{set:?}");
@@ -1066,6 +1067,8 @@ mod tests {
             ("../outside", "Daily"),
             ("Journal/Days", "Daily"),
             ("/tmp", "Daily"),
+            // Named before a wiki link's marks were refused: still the folder it names.
+            ("Days #1", "Days #1"),
         ] {
             settings.daily_folder = set.to_owned();
             assert_eq!(settings.daily_folder(), read, "{set:?}");
@@ -1079,7 +1082,9 @@ mod tests {
         assert_eq!(settings.daily_folder(), "Journal");
         // The same name again changes nothing.
         assert_eq!(settings.set_daily_folder(" Journal "), Ok(false));
-        for refused in ["", "  ", ".days", "a/b", "../up", "a:b"] {
+        for refused in [
+            "", "  ", ".days", "a/b", "../up", "a:b", "Days #1", "a|b", "[days]",
+        ] {
             assert!(settings.set_daily_folder(refused).is_err(), "{refused:?}");
         }
         // The folders kept for something else, however they are capitalised.
