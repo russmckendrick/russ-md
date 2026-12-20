@@ -114,7 +114,7 @@ On first launch the app asks where your notes should live. It offers the iCloud 
 | `⌘+` `⌘−` `⌘0` | Larger text, smaller text, the usual size |
 | `⌘\` | Show or hide the sidebar |
 | `⇧⌘\` | Focus mode: the note alone |
-| `⌘⌫` | Move the note to the Trash |
+| `⌘⌫` | Move the open note to the Trash, when the text does not have the focus (in the text it deletes to the start of the line) |
 | `⌘,` | Settings |
 | `⌃⌥Space` | Open the capture panel, from any app |
 | `⌃⌥T` | Bring up today's note, from any app |
@@ -125,8 +125,8 @@ In the capture panel, `⌘↩` adds the text to today's note, `⌥⌘↩` saves 
 
 - A note is a `.md` file. Its title is its first heading, and the file is named after it.
 - Daily notes go in `Daily/`, captures in `Inbox/` and images in `assets/`. The daily folder's name can be changed.
-- The app writes nothing else into your notes folder: no index, no hidden files. Its own settings are in `~/Library/Application Support/Russ.MD/` and its caches in `~/Library/Caches/Russ.MD/`.
-- Every save writes a whole new file and then swaps it in, so a crash cannot leave half a note. YAML front matter is never changed, and a file's line endings are kept.
+- The app keeps nothing of its own in your notes folder: no index, no database, no settings. Its settings are in `~/Library/Application Support/Russ.MD/` and its caches in `~/Library/Caches/Russ.MD/`.
+- Every save writes the new version to a hidden temporary file beside the note and then renames it over the original, so a crash cannot leave half a note. A temporary file left behind by a crash is moved to the Trash the next time the app starts. YAML front matter is never changed, and a file's line endings are kept.
 - Tags are read from a note's text and its front matter each time the folder is read, and kept only in memory. A tag is added by typing it in the note; the front matter is never changed to add or remove one.
 - Changes made by other programs show straight away. If a note changes on disk while it has unsaved edits in the app, both versions are kept.
 - A note that iCloud Drive or another sync service has not downloaded yet is marked with a cloud and fetched when you open it.
