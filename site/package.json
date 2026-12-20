@@ -1,12 +1,9 @@
 {
   "name": "russmd-site",
   "private": true,
-  "description": "The website at russ.md, built from the user guide and release notes",
+  "description": "Publishes the website at russ.md",
   "license": "MIT",
-  "type": "module",
   "dependencies": {
-    "marked": "18.4.2",
-    "mermaid": "13.0.0",
     "wrangler": "4.176.0"
   }
 }

@@ -1,30 +1,42 @@
 #!/bin/sh
-# Builds the website at russ.md into target/site, and with "deploy" publishes it.
+# Puts together the website at russ.md in target/site, and with "deploy" publishes it.
 #
-# The pages are made from the user guide (docs/guide), the release notes of each tagged
-# version (docs/releases) and the home page (site/pages). The tools, pinned in
-# site/package.json, are installed under target/site-build, so this writes only under
-# target/.
+# The site is one page, in site/static, with the notebook icons from assets/brand and the
+# version of the latest release, read from GitHub each time this runs. Wrangler,
+# pinned in site/package.json, is installed under target/site-build, so this writes only
+# under target/. Deploying uses the Wrangler login already on this Mac.
 #
-# Deploying replaces what russ.md serves. It uses the Wrangler login already on this Mac
-# and handles no secret itself.
-#
-# Usage: scripts/site.sh           build into target/site
-#        scripts/site.sh deploy    build, then publish to russ.md
+# Usage: scripts/site.sh           put the site together in target/site
+#        scripts/site.sh deploy    then publish it to russ.md
 
 set -eu
 
 cd "$(dirname "$0")/.."
+out=target/site
 tools=target/site-build
 
-mkdir -p "$tools"
-cp site/package.json site/pnpm-lock.yaml site/pnpm-workspace.yaml site/build.mjs site/wrangler.jsonc "$tools/"
-(cd "$tools" && pnpm install --frozen-lockfile --silent)
-node "$tools/build.mjs" "$(pwd)"
+# The latest published release, such as 0.0.2
+version=$(curl -fsSL https://api.github.com/repos/russmckendrick/russ-md/releases/latest \
+    | sed -n 's/.*"tag_name": *"v\([0-9][0-9.]*\)".*/\1/p')
+if [ -z "$version" ]; then
+    echo "site: could not read the latest release from GitHub" >&2
+    exit 1
+fi
+
+rm -rf "$out"
+mkdir -p "$out/icons"
+cp site/static/* site/static/_headers site/static/_redirects "$out/"
+sed "s/{{version}}/$version/g" site/static/index.html > "$out/index.html"
+cp assets/brand/icon/accents/*.svg assets/brand/icon/icon-default.svg assets/brand/icon/icon-dark.svg "$out/icons/"
+sips -s format png -z 180 180 packaging/AppIcon.icns --out "$out/apple-touch-icon.png" >/dev/null
+echo "site: put together in $out, for version $version"
 
 case "${1:-}" in
     "") ;;
     deploy)
+        mkdir -p "$tools"
+        cp site/package.json site/pnpm-lock.yaml site/pnpm-workspace.yaml site/wrangler.jsonc "$tools/"
+        (cd "$tools" && pnpm install --frozen-lockfile --silent)
         (cd "$tools" && WRANGLER_HIDE_BANNER=true ./node_modules/.bin/wrangler deploy --config wrangler.jsonc)
         ;;
     *) echo "site: unknown command '$1'" >&2; exit 1 ;;

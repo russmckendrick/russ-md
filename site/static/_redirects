@@ -1,0 +1,4 @@
+/guide https://github.com/russmckendrick/russ-md/blob/main/docs/guide/README.md 302
+/guide/* https://github.com/russmckendrick/russ-md/blob/main/docs/guide/README.md 302
+/releases https://github.com/russmckendrick/russ-md/releases 302
+/releases/* https://github.com/russmckendrick/russ-md/releases 302
