@@ -1459,7 +1459,7 @@ fn updates_group(model: &Model) -> AnyElement {
             format!(
                 "Downloading Russ.MD {}: {}",
                 release.version,
-                crate::workspace::update_progress(*received, *total)
+                crate::update_notices::progress(*received, *total)
             ),
             palette.secondary,
         ),

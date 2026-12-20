@@ -1,5 +1,6 @@
 //! Callouts: what the app has to tell the user about the note in front of them (the
-//! design document, section 7.11).
+//! design document, section 7.11). Anything else, such as an update or an export, is said
+//! in a notification or the system's alert (`crate::notices`, section 7.15).
 //!
 //! A callout is a card at the top of the sheet with an icon, a title, a sentence or two
 //! and, where there is something to do about it, one button. Its status (info, success,
@@ -17,7 +18,7 @@ use gpui_kit::{
 use russmd_core::settings::Hotkey;
 use russmd_core::theme::Status;
 
-use crate::actions::{DismissCallout, OpenNote, RevealInFinder};
+use crate::actions::{DismissCallout, OpenNote};
 use crate::assets::Icon;
 use crate::theme::Palette;
 
@@ -38,21 +39,13 @@ pub struct Callout {
     /// The system-wide shortcut it is about, if it says that one could not be taken. It
     /// goes when the shortcut is taken after all, changed or turned off.
     pub hotkey: Option<Hotkey>,
-    /// Whether it is the one about an update, which changes as the update goes on.
-    pub update: bool,
 }
 
-/// The one thing a callout offers to do about what it says.
+/// The one thing a callout offers to do about what it says: open a note, which is inside
+/// the notes folder. What used to offer other things, an update or an export, is now
+/// said in a notification or an alert (`crate::notices`).
 pub enum Offer {
-    /// Open a note, which is inside the notes folder.
     Open { label: &'static str, note: PathBuf },
-    /// Show a file in Finder: an export, which is wherever the user saved it.
-    Reveal(PathBuf),
-    /// Anything else, by its named action: what an update offers.
-    Do {
-        label: &'static str,
-        action: Box<dyn Action>,
-    },
 }
 
 impl Offer {
@@ -61,23 +54,9 @@ impl Offer {
         Offer::Open { label, note }
     }
 
-    /// A button that shows a file in Finder.
-    pub fn reveal(path: PathBuf) -> Self {
-        Offer::Reveal(path)
-    }
-
-    /// A button that sends `action`.
-    pub fn action_button(label: &'static str, action: impl Action) -> Self {
-        Offer::Do {
-            label,
-            action: Box::new(action),
-        }
-    }
-
     pub fn label(&self) -> &'static str {
         match self {
-            Offer::Open { label, .. } | Offer::Do { label, .. } => label,
-            Offer::Reveal(_) => "Show in Finder",
+            Offer::Open { label, .. } => label,
         }
     }
 
@@ -85,16 +64,13 @@ impl Offer {
     pub fn action(&self) -> Box<dyn Action> {
         match self {
             Offer::Open { note, .. } => Box::new(OpenNote { note: note.clone() }),
-            Offer::Reveal(path) => Box::new(RevealInFinder { path: path.clone() }),
-            Offer::Do { action, .. } => action.boxed_clone(),
         }
     }
 
-    /// The note it offers to open, if that is what it offers.
+    /// The note it offers to open.
     pub fn note(&self) -> Option<&PathBuf> {
         match self {
             Offer::Open { note, .. } => Some(note),
-            Offer::Reveal(_) | Offer::Do { .. } => None,
         }
     }
 

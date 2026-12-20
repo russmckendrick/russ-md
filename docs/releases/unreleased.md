@@ -8,7 +8,10 @@ Nothing yet.
 
 ## Changed
 
-Nothing yet.
+- Messages that are not about the note you are writing are no longer shown above it. A new release found while you work is a macOS notification with Install Update, or Copy Command if you installed Russ.MD with Homebrew. Check for Updates answers in a system alert, including "Russ.MD is up to date".
+- A row at the bottom of the sidebar follows an update from the moment one is found: Update available, Downloading with its progress, Installing, and Restart to update. Clicking it does the next thing.
+- A finished export is a notification with Show in Finder, and an export that fails is an alert.
+- Putting a note back from the Trash no longer shows a message, unless its name had been taken and it was put back under another.
 
 ## Fixed
 

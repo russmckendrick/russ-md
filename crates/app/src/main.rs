@@ -30,6 +30,7 @@ mod main_window;
 mod menu_bar;
 mod menus;
 mod motion;
+mod notices;
 mod pdf;
 mod pins;
 mod reader;
@@ -40,6 +41,7 @@ mod spelling;
 mod status_item;
 mod system;
 mod theme;
+mod update_notices;
 mod updates;
 mod workspace;
 
@@ -261,6 +263,8 @@ fn main() -> ExitCode {
         ai_access::init(cx);
         login_item::init(cx);
         updates::init(cx);
+        update_notices::init(cx);
+        notices::init(cx);
         #[cfg(feature = "driver")]
         {
             menus::register(cx);

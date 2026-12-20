@@ -105,6 +105,9 @@ actions!(
         CopyUpgradeCommand,
         /// Open the release's page on GitHub, with its notes.
         OpenReleasePage,
+        /// Say what the update that was found is, or why it could not be installed, with
+        /// what can be done about it: a click on the sidebar's update row.
+        ShowUpdate,
         /// Open the website, russ.md, in the browser.
         OpenWebsite,
         /// Hide the app's windows, as `⌘H` does in every app.
@@ -895,6 +898,7 @@ pub fn register(cx: &mut App) {
     cx.on_action(|_: &RestartToUpdate, cx| updates::restart(cx));
     cx.on_action(|_: &CopyUpgradeCommand, cx| updates::copy_command(cx));
     cx.on_action(|_: &OpenReleasePage, cx| updates::open_release_page(cx));
+    cx.on_action(|_: &ShowUpdate, cx| crate::update_notices::show(cx));
     cx.on_action(|action: &SetCheckForUpdates, cx| {
         let on = action.on;
         Session::change(cx, |session| session.settings.check_for_updates = on);

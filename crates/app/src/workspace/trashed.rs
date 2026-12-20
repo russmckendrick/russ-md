@@ -18,18 +18,17 @@ use gpui_kit::{
     div, px, relative,
 };
 use russmd_core::deleted::{Discarded, Entry, Trash};
-use russmd_core::theme::Status;
 use russmd_core::{dates, library, reading};
 
 use super::{
     DraggedFolder, DraggedNote, RowStyle, Selection, SheetState, Workspace, columns, icon, nav_row,
 };
 use crate::actions::{
-    DeleteNow, EmptyTrash, PutBack, ShowTrash, ShowTrashed, TrashFolder, TrashNote,
+    DeleteNow, EmptyTrash, OpenNote, PutBack, ShowTrash, ShowTrashed, TrashFolder, TrashNote,
 };
 use crate::assets::Icon;
-use crate::callout::Offer;
 use crate::menus::{self, Entry as MenuEntry};
+use crate::notices::{self, Answer, Level};
 use crate::reader::{self, Diagrams, NoteFolder};
 use crate::session::Session;
 use crate::theme::{NoteType, Palette, SERIF};
@@ -198,13 +197,14 @@ impl Workspace {
     /// What became of moving a note or a folder, called `name`, to the Trash.
     pub(super) fn discarded(&mut self, name: &str, done: Discarded, cx: &mut Context<Self>) {
         if done.to_finder {
-            self.call_out(
-                Status::Info,
+            notices::alert(
+                Level::Info,
                 format!("“{name}” is in the Finder’s Trash"),
                 "The notes folder is on another disk, so it could not be kept in the \
                  app’s Trash. You can put it back from the Finder.",
-                None,
+                &[],
                 cx,
+                |_, _| {},
             );
         }
         for problem in &done.problems {
@@ -269,25 +269,35 @@ impl Workspace {
             false,
             move || bin.put_back(&root, &id),
             move |this, back, window, cx| {
-                let place = place_in_a_sentence(&back.rel);
-                let renamed = back.rel.file_name() != entry.rel.file_name();
-                let text = if renamed {
+                // Put back where it was, it goes without saying, as it does in the Finder.
+                // Put back under another name, it is said, since it would not be found
+                // where it is looked for.
+                if back.rel.file_name() != entry.rel.file_name() {
+                    let place = place_in_a_sentence(&back.rel);
                     let name = back
                         .rel
                         .file_stem()
                         .map(|stem| stem.to_string_lossy().into_owned())
                         .unwrap_or_default();
-                    format!("It is in {place}, as “{name}”, since its name had been taken.")
-                } else {
-                    format!("It is in {place}.")
-                };
-                this.call_out(
-                    Status::Success,
-                    format!("“{}” was put back", entry.title),
-                    text,
-                    (!entry.folder).then(|| Offer::open("Open", back.rel.clone())),
-                    cx,
-                );
+                    let note = (!entry.folder).then(|| back.rel.clone());
+                    let answers: &[Answer] = if note.is_some() {
+                        &[Answer::Default("OK"), Answer::Other("Open")]
+                    } else {
+                        &[]
+                    };
+                    notices::alert(
+                        Level::Info,
+                        format!("“{}” was put back as “{name}”", entry.title),
+                        format!("Its name had been taken, so it is in {place} as “{name}”."),
+                        answers,
+                        cx,
+                        move |chosen, cx| {
+                            if let (1, Some(note)) = (chosen, note) {
+                                cx.dispatch_action(&OpenNote { note });
+                            }
+                        },
+                    );
+                }
                 for problem in &back.problems {
                     this.report(problem, cx);
                 }

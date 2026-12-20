@@ -139,6 +139,7 @@ impl Workspace {
             .gap(px(2.))
             // At least 8 clear of the folder tree above.
             .pt(px(8.))
+            .children(super::updating::render_update_row(palette, cx))
             .child(calendar_row)
             .children(expanded.then(|| self.render_calendar(palette)))
             .child(self.render_trash_row(palette, cx))

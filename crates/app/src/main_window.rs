@@ -51,6 +51,11 @@ fn open_window(cx: &mut App) -> Option<AnyWindowHandle> {
     }
 }
 
+/// The main window, if it is open: what an alert is shown on when no window is in front.
+pub fn handle(cx: &mut App) -> Option<AnyWindowHandle> {
+    open_window(cx)
+}
+
 /// Whether the main window is the one in front.
 pub fn is_in_front(cx: &mut App) -> bool {
     let window = cx.default_global::<MainWindow>().window;

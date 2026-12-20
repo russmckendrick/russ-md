@@ -33,8 +33,6 @@ mod todos;
 mod trashed;
 mod updating;
 
-pub use updating::progress as update_progress;
-
 use std::collections::HashSet;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -344,8 +342,6 @@ pub struct Workspace {
     /// The system-wide shortcuts that a callout has said could not be taken, and what it
     /// said, so that putting the callout away is not answered with another.
     hotkeys_told: Vec<(russmd_core::settings::Hotkey, SharedString)>,
-    /// Which callout about an update was last put up (`updating.rs`).
-    update_told: Option<updating::UpdateTold>,
     /// The number the last callout was given.
     last_callout: u64,
     renaming: Option<Renaming>,
@@ -469,7 +465,8 @@ impl Workspace {
             cx.observe_global::<Session>(Self::daily_folder_renamed),
             // A system-wide shortcut was taken, or could not be.
             cx.observe_global::<crate::hotkeys::Hotkeys>(Self::tell_of_hotkeys),
-            cx.observe_global::<crate::updates::Updates>(Self::tell_of_update),
+            // The sidebar's update row follows the update.
+            cx.observe_global::<crate::updates::Updates>(|_, cx| cx.notify()),
             // Nothing typed is lost when the app quits or the window goes. GPUI gives its
             // quit handlers 200 ms between them, and a save that syncs to the disk can
             // take longer than that, so the last save is waited for here, however long
@@ -550,7 +547,6 @@ impl Workspace {
             callouts: Vec::new(),
             last_callout: 0,
             hotkeys_told: Vec::new(),
-            update_told: None,
             renaming: None,
             index: Arc::new(Index::default()),
             indexed: false,

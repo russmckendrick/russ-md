@@ -94,7 +94,7 @@ fn now() -> LocalTime {
 /// What the callout for an image that could not be fetched is headed.
 pub(super) const FETCH_FAILED: &str = "Could not fetch the image";
 
-fn failure(error: &Error) -> (SharedString, SharedString) {
+pub(super) fn failure(error: &Error) -> (SharedString, SharedString) {
     match error {
         Error::Io {
             action,
@@ -881,7 +881,6 @@ impl Workspace {
             offer,
             until_saved: false,
             hotkey: None,
-            update: false,
         });
         cx.notify();
     }
@@ -915,7 +914,7 @@ impl Workspace {
             ),
             (
                 Status::Success,
-                "Exported “Project kickoff” as a PDF",
+                "“Project kickoff” has finished downloading",
                 "",
                 false,
             ),
@@ -948,7 +947,6 @@ impl Workspace {
                 }),
                 until_saved: false,
                 hotkey: None,
-                update: false,
             })
             .collect();
         self.last_callout = 4;

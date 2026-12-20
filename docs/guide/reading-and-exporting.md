@@ -54,7 +54,7 @@ Choose **File → Export as Web Page…** or **File → Export as PDF…**. Neit
 
 The open note is exported as it stands in the editor, saved or not. The macOS save panel asks where to put it. The first time it starts in Downloads, and after that in the folder you last exported to while the app stays open. The file is named after the note's file.
 
-When it is done, a message above the note says where the file is, with a **Show in Finder** button. If anything was left out, the message is a warning that says what, such as an image that could not be read or a diagram that could not be drawn.
+When it is done, a macOS notification says where the file is, with a **Show in Finder** button. If anything was left out, it also says what, such as an image that could not be read or a diagram that could not be drawn. An export that fails is explained in an alert.
 
 ### A web page
 

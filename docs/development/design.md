@@ -605,7 +605,7 @@ Only panes that have something in them are listed. In milestone 1 those are Appe
 
 ### 7.11 Callouts
 
-A callout is how the app tells the user something about the note in front of them: that a save failed, or that the note changed underneath them. It is not in the mockup; this section is its specification.
+A callout is how the app tells the user something about the note in front of them: that a save failed, or that the note changed underneath them. It is not in the mockup; this section is its specification. It is for the note and nothing else: what is about the app, an update or an export, is said in a notification or the system's alert (section 7.15). Until 20 December 2026 callouts said those too; the user asked for them to go, since a callout is "pinned in the editor window which is not really the place for them".
 
 **Where.** At the top of the sheet, below the week strip and above the note, 12 below the strip's hairline and 16 in from each side of the sheet. The note moves down to make room. More than one stack with 8 between them, newest last, and never more than three: a fourth takes the place of the oldest. Saying the same thing again replaces the first telling, so a save that keeps failing shows once.
 
@@ -616,7 +616,7 @@ A callout is how the app tells the user something about the note in front of the
 | Icon | 16 points, in the status mark, level with the title |
 | Title | 13 points, weight 600, `fg`, line height 18. Says what happened in a few words, and can be read alone |
 | Text | Optional. 12.5 points, line height 1.45, secondary text, 2 below the title |
-| Button | Optional, and at most one. It opens a note or, since milestone 6, shows a file in Finder. 9 below the text. The Settings window's button: 26 tall, 11 either side, radius 6, the field tint, 12.5-point weight 500 text in `fg`; hover is the selection tint and pressed the pressed tint |
+| Button | Optional, and at most one. It opens a note. 9 below the text. The Settings window's button: 26 tall, 11 either side, radius 6, the field tint, 12.5-point weight 500 text in `fg`; hover is the selection tint and pressed the pressed tint |
 | Close | A 22-point square at the top right with a 12-point cross in secondary text, radius 6. Hover is the field tint. Every callout has one |
 
 **Statuses.** The status chooses the icon and the three colours (section 5.2) and nothing else.
@@ -642,10 +642,8 @@ Milestone 4 added a third warning, for a system-wide shortcut macOS would not gi
 
 Information has been used since milestone 3, in the read view: a link to a note that is not there says that the note is not in the notes folder, and a link that is neither a web address nor a note says so. Neither has a button. Success had no occasion until milestone 6.
 
-Milestone 6 added what is said about images and exports.
+Milestone 6 added what is said about images. What it said about exports moved to section 7.15 on 20 December 2026, and Success has no use in a callout now.
 
-- After an export, success: "Exported “Kitchen sink” as a PDF" (or "as a web page"), then "It is at ~/Downloads/Kitchen sink.pdf.", with a "Show in Finder" button. The path is shortened with a tilde here, unlike in Settings, because it is there to be recognised and the button is how it is reached. When the export could not carry everything it is a warning with the same title and button, and the text goes on to say what was left out, each kind once with its count.
-- A PDF that could not be made is an error: "Could not export “Kitchen sink” as a PDF", then the reason and "Nothing was saved." A web page that could not be written is the usual failure, "Could not save" with the file's name.
 - An image that could not be fetched is an error: "Could not fetch the image", then the reason, that nothing was added to the note, and the address. It goes when a later fetch works.
 - A file that is not an image is information: "“notes.txt” is not an image", "Only images can be added to a note this way." So is an image offered in the read view: "Images are added in the edit view", "Press ⌘E to edit the note, then add the image where the caret is."
 
@@ -657,7 +655,7 @@ Asked for by the user on 19 December 2026 (decision 28 of the plan) and drawn in
 
 | Part | Value |
 |------|-------|
-| The Calendar row | The first row of the sidebar's foot (section 7.1), above the Settings row, built as the other rows are: an icon, the word "Calendar", and at the right, where a count would be, the sidebar's folder chevron at 10 points in `muted`, pointing right while the calendar is minimised and down while it is expanded. The icon is a month: the Today icon's outline without its two rings, with two rows of three dots under the rule. The row has the usual hover and is never drawn selected, and its icon stays neutral |
+| The Calendar row | The first row of the sidebar's foot (section 7.1), under the update row while there is one (section 7.15), above the Settings row, built as the other rows are: an icon, the word "Calendar", and at the right, where a count would be, the sidebar's folder chevron at 10 points in `muted`, pointing right while the calendar is minimised and down while it is expanded. The icon is a month: the Today icon's outline without its two rings, with two rows of three dots under the rule. The row has the usual hover and is never drawn selected, and its icon stays neutral |
 | Place | Directly under the Calendar row and above the Settings row, when expanded. Settings keeps its place at the very bottom, and the Calendar row rises by the calendar's height. It spans the sidebar's content width, 178 points, with 3 points of padding at each side, 4 above and 10 below |
 | Header | 24 points high. The month and year, "December 2026", in the title serif at 13.5 points, semibold, in `fg`. At the right, two arrows in 20-point circles, the week strip's chevron at 11 points, in `muted` |
 | Minimised | The Calendar row alone. Nothing of the calendar is drawn, and Settings follows the row directly. Expanded again, it shows the month it was showing |
@@ -698,6 +696,31 @@ Added on 20 December 2026 (decision 33 of the plan, section 3.14). Neither the r
   - Each item: a GPUI Kit checkbox, as in section 7.5, then the text 10 away in 15-point `fg`, 3 above and below. A done item's text is `muted` and struck through; its checkbox is ticked in the accent, which section 5.5 already allows for a ticked checkbox.
   - With nothing to list, 40 below the field, 13-point `muted`, centred: "No todos yet. Add one above, or write - [ ] in any note", or "Everything is done".
 - The accent is used nowhere that section 5.5 does not already list.
+
+### 7.15 Notifications, alerts and the update row
+
+Asked for by the user on 20 December 2026 (decision 34 of the plan): what is not about the open note is said where macOS says such things, and not above the note. None of it is in the mockup; this is its specification. The plan's section 3.15 says when each is used for an update.
+
+- **A notification** is macOS's own, in Notification Centre, for what happened while the user was doing something else: a release the app found by itself, an update that is installed, an export that is written. Its title is a sentence without a full stop, as a callout's is; its text is ordinary sentences; it has at most one button. A click on the notification itself brings the main window forward. The buttons are Install Update, Copy Command, Restart and Show in Finder. A newer notification about an update takes the place of the one before. macOS draws it, so nothing here is themed.
+- **An alert** is the system's sheet on the window in front, or on the main window when none of the app's is, for the answer to something the user has just asked for: Check for Updates, an export that could not be made, a note put back under a new name. Its first button is the default; a button named Later or Cancel is pressed by `⎋`. With no window open it is said in a notification instead, without its buttons. Where a notification cannot be shown, in a development build, what it would say is said in an alert.
+- **What is said.**
+  - A release: "Russ.MD 0.0.5 is available". As a notification, "You have 0.0.4." with Install Update, or "You have 0.0.4. Update it with Homebrew." with Copy Command. As an alert, the same with what Install Update does, or the command for Homebrew, and the buttons Install Update or Copy Command, Release Notes and Later.
+  - Installed: "Russ.MD 0.0.5 is installed", "Restart to start using it. What you have open is saved first.", with Restart.
+  - Up to date: "Russ.MD is up to date", "0.0.4 is the latest version."
+  - A failed install: "Russ.MD 0.0.5 could not be installed", the reason, and OK, Try Again and Open Release Page. A failed look: "Russ.MD could not look for updates" and the reason.
+  - An export: "Exported “Kitchen sink” as a PDF" (or "as a web page"), "It is at ~/Downloads/Kitchen sink.pdf.", with Show in Finder. When the export could not carry everything, the text goes on to say what was left out, each kind once with its count. One that could not be made is an alert: "Could not export “Kitchen sink” as a PDF", the reason and "Nothing was saved." Saving an image or a diagram is said the same way, "Saved the image".
+  - The Trash: something sent to the Finder's Trash because the notes folder is on another disk is said in an alert. A note put back under another name because its own was taken is an alert, "“Ideas” was put back as “Ideas 2”", with OK and Open. Put back under its own name, nothing is said, as in the Finder.
+- **The update row** is the first row of the sidebar's foot (section 7.1), above Calendar, from the moment a release is found until the update is done. It is built as the other rows are: the icon, the words, and at the right, where a count would be, the version or the progress in 11-point `muted`. The words give way, ending in an ellipsis, before what is at the right does. It is never drawn selected and its icon stays neutral; it uses no accent and no status colour.
+
+| Step | Icon | Words | At the right | A click |
+|------|------|-------|--------------|---------|
+| Found | An arrow down into a circle | Update available | The version | The alert about the release |
+| Downloading | The same | Downloading | The percentage, or megabytes when the size is not known | Nothing, and no hover |
+| Installing | The same | Installing | Nothing | Nothing, and no hover |
+| Installed | The same | Restart to update | Nothing | Restarts into it |
+| Failed | The warning triangle | Update failed | Nothing | The alert saying why |
+
+For assistive tools the row is a button labelled with its words and what is at the right, "Update available, 0.0.5", and while nothing can be done it has the status role instead.
 
 ## 8. States
 

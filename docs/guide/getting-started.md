@@ -22,15 +22,15 @@ macOS may ask whether Russ.MD can use the folder your notes are in, such as Docu
 
 ### Updating
 
-Russ.MD looks for a new release when it opens and once a day, and you can ask it to with **Russ.MD → Check for Updates**. When there is one, a note at the top of the main window says so.
+Russ.MD looks for a new release when it opens and once a day, and you can ask it to with **Russ.MD → Check for Updates**. When it finds one by itself it tells you in a macOS notification; the first time, macOS asks whether Russ.MD may send them. When you asked, the answer comes in an alert, even when you already have the latest version. Either way, a row at the bottom of the sidebar says **Update available** until the update is done. Click it to see what you can do.
 
-If you installed it with Homebrew, Homebrew updates it. The note gives you the command to copy:
+If you installed it with Homebrew, Homebrew updates it. **Copy Command**, on the notification or the alert, copies the command:
 
 ```bash
 brew upgrade --cask russ-md
 ```
 
-If you downloaded the disk image yourself and put the app in place, **Install Update** downloads the new version, checks that it is the file the release describes and that it is signed by the same developer and notarised by Apple, and puts it in place of the old one. **Restart** then starts it, saving what you have open first. If something does not check out, the app you have is left as it is. This needs an account that can write to the folder the app is in.
+If you downloaded the disk image yourself and put the app in place, **Install Update** downloads the new version, checks that it is the file the release describes and that it is signed by the same developer and notarised by Apple, and puts it in place of the old one. The row in the sidebar shows how far it has got. When it is done, it says **Restart to update**, and a notification offers **Restart**; either starts the new version, saving what you have open first. If something does not check out, the app you have is left as it is. This needs an account that can write to the folder the app is in.
 
 Looking by itself can be turned off in Settings → General → Updates.
 

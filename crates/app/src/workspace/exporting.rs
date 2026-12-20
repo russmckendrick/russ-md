@@ -19,13 +19,12 @@ use std::time::Duration;
 use gpui_kit::{AppContext, ClipboardItem, Context, Window};
 use russmd_core::colour::Rgb;
 use russmd_core::export::{self, Highlighter, Options, Page};
-use russmd_core::theme::Status;
 use russmd_core::{Error, fs, locations, note, paper};
 
 use super::{SheetState, Workspace};
 use crate::actions::{CopyCode, ExportHtml, ExportPdf, SaveDiagram, SaveImage};
-use crate::callout::Offer;
 use crate::code_tokens::KitHighlighter;
+use crate::notices::{self, Level};
 use crate::pdf::{self, Progress};
 use crate::reader::{COPIED_FOR, Copied, Diagrams};
 use crate::session::Session;
@@ -207,18 +206,52 @@ impl Workspace {
             .and_then(|from| from.file_name())
             .map(|name| name.to_string_lossy().into_owned());
         let (Some(from), Some(name)) = (from, name) else {
-            self.call_out(
-                Status::Info,
+            notices::alert(
+                Level::Info,
                 "The image cannot be saved",
                 "It is not a file in the notes folder.",
-                None,
+                &[],
                 cx,
+                |_, _| {},
             );
             return;
         };
         self.save_as(name, "image", window, cx, move |path| {
             fs::copy_atomic(&from, path)
         });
+    }
+
+    /// Runs `job` off the main thread and hands what it made to `done`, as `run` does,
+    /// but says a failure in the system's alert and not above the note: what is saved
+    /// outside the notes folder is not about the note in front (the design document,
+    /// section 7.15).
+    fn run_alone<T: Send + 'static>(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        job: impl FnOnce() -> russmd_core::Result<T> + Send + 'static,
+        done: impl FnOnce(&mut Self, T, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let job = cx.background_spawn(async move { job() });
+        cx.spawn_in(window, async move |this, cx| {
+            let made = job.await;
+            let _ = this.update_in(cx, |this, window, cx| match made {
+                Ok(made) => done(this, made, window, cx),
+                Err(error) => {
+                    eprintln!("russmd: {error}");
+                    let (title, text) = super::editing::failure(&error);
+                    notices::alert(
+                        Level::Error,
+                        title.to_string(),
+                        format!("{text} Nothing was saved."),
+                        &[],
+                        cx,
+                        |_, _| {},
+                    );
+                }
+            });
+        })
+        .detach();
     }
 
     /// Asks where to save something called `name`, and has `write` write it there, off
@@ -251,12 +284,13 @@ impl Workspace {
                 Ok(Ok(None)) | Err(_) => {}
                 Ok(Err(error)) => {
                     eprintln!("russmd: the save panel failed: {error}");
-                    this.call_out(
-                        Status::Error,
+                    notices::alert(
+                        Level::Error,
                         "Could not ask where to save",
                         "The save panel could not be shown. Nothing was saved.",
-                        None,
+                        &[],
                         cx,
+                        |_, _| {},
                     );
                 }
             });
@@ -274,18 +308,17 @@ impl Workspace {
     ) {
         self.export_folder = path.parent().map(Path::to_path_buf);
         let destination = path.clone();
-        self.run(
+        self.run_alone(
             window,
             cx,
-            false,
             move || write(&destination),
-            move |this, (), _, cx| {
+            move |_, (), _, cx| {
                 let place = locations::display_path(&path, &Session::global(cx).home);
-                this.call_out(
-                    Status::Success,
+                notices::saved(
                     format!("Saved the {noun}"),
                     format!("It is at {place}."),
-                    Some(Offer::reveal(path.clone())),
+                    &path,
+                    false,
                     cx,
                 );
             },
@@ -299,12 +332,13 @@ impl Workspace {
             .as_ref()
             .filter(|_| matches!(self.sheet, SheetState::Note));
         let Some(doc) = open else {
-            self.call_out(
-                Status::Info,
+            notices::alert(
+                Level::Info,
                 "There is no note to export",
                 "Open a note, then export it.",
-                None,
+                &[],
                 cx,
+                |_, _| {},
             );
             return;
         };
@@ -345,12 +379,13 @@ impl Workspace {
                 Ok(Ok(None)) | Err(_) => {}
                 Ok(Err(error)) => {
                     eprintln!("russmd: the save panel failed: {error}");
-                    this.call_out(
-                        Status::Error,
+                    notices::alert(
+                        Level::Error,
                         "Could not ask where to save",
                         "The save panel could not be shown. Nothing was exported.",
-                        None,
+                        &[],
                         cx,
+                        |_, _| {},
                     );
                 }
             });
@@ -384,10 +419,9 @@ impl Workspace {
         } = export;
         let destination = path.clone();
         let page_title = title.clone();
-        self.run(
+        self.run_alone(
             window,
             cx,
-            false,
             move || {
                 if !as_given && destination.exists() {
                     return Err(Error::Io {
@@ -456,12 +490,13 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         if self.printing {
-            self.call_out(
-                Status::Info,
+            notices::alert(
+                Level::Info,
                 "A PDF is already being made",
                 "Export this note again when that one is finished.",
-                None,
+                &[],
                 cx,
+                |_, _| {},
             );
             return;
         }
@@ -521,12 +556,13 @@ impl Workspace {
 
     fn could_not_print(&mut self, title: &str, reason: &str, cx: &mut Context<Self>) {
         eprintln!("russmd: PDF export: {reason}");
-        self.call_out(
-            Status::Error,
+        notices::alert(
+            Level::Error,
             format!("Could not export “{title}” as a PDF"),
             format!("{reason}. Nothing was saved."),
-            None,
+            &[],
             cx,
+            |_, _| {},
         );
     }
 
@@ -542,19 +578,19 @@ impl Workspace {
     ) {
         let place = locations::display_path(path, &Session::global(cx).home);
         let left_out = left_out(page);
-        let (status, text) = if left_out.is_empty() {
-            (Status::Success, format!("It is at {place}."))
+        let (warning, text) = if left_out.is_empty() {
+            (false, format!("It is at {place}."))
         } else {
             (
-                Status::Warning,
+                true,
                 format!("It is at {place}. {}.", sentence_of(&left_out)),
             )
         };
-        self.call_out(
-            status,
+        notices::saved(
             format!("Exported “{title}” as a {}", kind.noun()),
             text,
-            Some(Offer::reveal(path.to_path_buf())),
+            path,
+            warning,
             cx,
         );
     }
