@@ -66,6 +66,10 @@ use crate::{menus, reader};
 const CARET_WIDTH: f32 = 1.5;
 /// How far inside the edge of the view the caret is kept when the view scrolls to it.
 const REVEAL_MARGIN: f32 = 28.;
+/// How far inside the top of the view a selection is kept when the view scrolls up to
+/// it: room for the formatting bar above its first row, which would cover the row
+/// otherwise. The bar's foot is this less the gap between it and the row.
+const BAR_ROOM: f32 = 48.;
 /// How long the pointer rests on a link before the link's popover comes up.
 const HOVER_DELAY: Duration = Duration::from_millis(500);
 /// How long the popover stays once the pointer has left it and its link, which is the
@@ -2031,9 +2035,16 @@ impl Element for Host {
             let at = geometry.position_for_caret(caret);
             let row = geometry.line_height();
             let margin = px(REVEAL_MARGIN).min(viewport.size.height / 4.);
+            // No caret is drawn where there is a selection, or where Find has the keyboard
+            // and will leave what it found selected.
+            let above = if self.caret.is_some() {
+                margin
+            } else {
+                px(BAR_ROOM).min(viewport.size.height / 4.)
+            };
             let mut offset = self.scroll.offset();
-            if at.y < viewport.top() + margin {
-                offset.y += viewport.top() + margin - at.y;
+            if at.y < viewport.top() + above {
+                offset.y += viewport.top() + above - at.y;
             } else if at.y + row > viewport.bottom() - margin {
                 offset.y -= at.y + row - (viewport.bottom() - margin);
             }
@@ -2094,7 +2105,7 @@ impl Element for Host {
                     frame.raw_at(offset).map(|(_, index, geometry)| {
                         let at = geometry.position_for_index(index);
                         // Kept in the view where the selection begins above it.
-                        let highest = frame.viewport.top() + px(44.);
+                        let highest = frame.viewport.top() + px(BAR_ROOM - 4.);
                         let lowest = frame.viewport.bottom() - px(8.);
                         point(at.x, (at.y - px(4.)).clamp(highest, lowest.max(highest)))
                     }),
