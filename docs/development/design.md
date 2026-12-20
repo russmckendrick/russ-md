@@ -658,9 +658,16 @@ With Reduce Motion turned on in macOS, slides and scales become plain fades of 8
 
 As built in milestone 5: the jump-to palette, which the table does not list, fades in over 140 ms, or 80 ms under Reduce Motion, and closes at once. It was not watched in motion, for the reason given under milestone 4 below.
 
-As built in milestone 3: the diagram overlay opens as the table says, with the 80 ms fade under Reduce Motion, and closes at once. The edit and read switch and the checkbox change at once, with no slide, cross-fade or drawn tick; those two rows are still to build, and belong with the polish pass in milestone 8 of the plan.
+As built in milestone 3: the diagram overlay opens as the table says, with the 80 ms fade under Reduce Motion, and closes at once. The edit and read switch and the checkbox changed at once until milestone 8, which built those two rows; see below.
 
 As built in milestone 4: the capture panel appears and disappears as the table says, and under Reduce Motion fades in 80 ms without the rise. The week strip slides 28 points in the direction of travel over 160 ms, fading in as it goes, and under Reduce Motion fades in 80 ms without the slide. Neither was watched in motion: the test driver draws a frame only when asked, so the frames at each end were seen and nothing between.
+
+As built in milestone 8:
+
+- **The edit/read switch.** The raised segment is one shape drawn under both labels, and it slides from one to the other in 120 ms, changing width as it goes, since "Read" is the wider word. The labels change colour at once. With Reduce Motion it is where it ends up from the start and fades in over 80 ms. The other switches built from the same segment, the quick entry box's destination and the font in Settings, change at once: the table gives motion to this one only.
+- **The note cross-fading.** For 100 ms both views of the note are on the sheet, the one that is going fading out under the one that is coming, which fades in. Going to the read view, it starts when the rendered note is ready and not when the switch is thrown, so the two can start a few milliseconds apart. With Reduce Motion it is the same fade over 80 ms.
+- **The tick.** GPUI Kit's text view draws a ticked box whole and gives no say in how. So for 80 ms the app paints over that box: the same box filled with the accent, and the same tick drawn only so far, in the `bg` colour, down its short stroke and then up its long one at an even pace. When the tick is whole the app stops painting and the view's own is what is left. The view's tick is white in a light theme and black in a dark one, not `bg`; in the Paper themes the difference cannot be seen. A box that is cleared empties at once. With Reduce Motion the tick is whole from the start and fades in over 80 ms. A task with no text after its box is ticked at once, because the view cannot say where it is.
+- **Seen between the two ends.** A development build takes `RUSSMD_DRIVER_SLOW_MOTION`, a number every duration is multiplied by, and `RUSSMD_DRIVER_REDUCE_MOTION`, which stands in for the system setting. With them the frames in between were looked at for the first time: these three, and the week strip, the jump-to palette and a column sliding from earlier milestones, each with and without Reduce Motion where it differs. None was seen at its real speed by a person.
 
 ## 10. Accessibility and system settings
 

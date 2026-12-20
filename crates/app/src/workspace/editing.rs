@@ -972,8 +972,19 @@ impl Workspace {
             return;
         }
         self.mode = mode;
+        self.mode_turn += 1;
+        self.tick = None;
         // The editor stays on show until the rendered note is ready.
-        self.read_show = super::reading::Show::Editor;
+        let showed = std::mem::replace(&mut self.read_show, super::reading::Show::Editor);
+        // The note cross-fades from the view that was on show to the other (the design
+        // document, section 9): now, if the editor is what comes, and when the rendered
+        // note is ready if that is.
+        self.mode_turning = mode == Mode::Read;
+        if mode == Mode::Edit && showed == super::reading::Show::Reader {
+            self.fade_from(showed, cx);
+        } else {
+            self.mode_fade = None;
+        }
         self.put_away_diagram(window, cx);
         // The keyboard follows the view. Only one of the two is on the sheet at a time, and
         // a key pressed with neither in focus would not reach the workspace's bindings.

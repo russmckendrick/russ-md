@@ -37,16 +37,17 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::{
-    Action, AnyElement, AnyWindowHandle, App, AppContext, Context, Entity, ExternalPaths,
-    FocusHandle, Focusable, FontWeight, Global, Hsla, InteractiveElement, IntoElement, KeyContext,
-    ListAlignment, ListState, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Render,
-    Role, SharedString, StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window,
+    Action, Animation, AnimationExt, AnyElement, AnyWindowHandle, App, AppContext, Context, Entity,
+    ExternalPaths, FocusHandle, Focusable, FontWeight, Global, Hsla, InteractiveElement,
+    IntoElement, KeyContext, ListAlignment, ListState, MouseButton, MouseDownEvent, ParentElement,
+    Pixels, Point, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription,
+    TextRun, WeakEntity, Window,
     base::text::{MarkdownExtensions, RenderedText, TextViewState},
     component::input::{
         Editor, EditorState, Escape, Input, InputState, RangeDecorationCollection, Replace, Search,
         TextDecorationCollection,
     },
-    div, list, px, relative, svg,
+    div, ease_out_quint, font, list, px, relative, svg,
 };
 use russmd_core::dates::{self, Date};
 use russmd_core::index::Index;
@@ -64,6 +65,7 @@ use crate::assets::Icon;
 use crate::callout::{Callout, Offer};
 use crate::document::Document;
 use crate::menus;
+use crate::motion;
 use crate::pins;
 use crate::reader::{self, Diagrams};
 use crate::session::Session;
@@ -281,6 +283,16 @@ pub struct Workspace {
     read: Option<reading::ReadCopy>,
     /// What stands on the sheet while the read view is being made ready.
     read_show: reading::Show,
+    /// How many times the edit/read switch has been thrown. It names the motion that
+    /// follows, and nothing moves until it has been thrown once.
+    mode_turn: usize,
+    /// The switch has been thrown to Read and the rendered note is not on show yet.
+    mode_turning: bool,
+    /// The view the sheet is cross-fading from, for the moment after the switch is
+    /// thrown.
+    mode_fade: Option<reading::Fade>,
+    /// The tick being drawn in a task that was ticked a moment ago.
+    tick: Option<reading::Tick>,
     /// The number of the last request to make the read view's text.
     read_job: u64,
     /// The diagram shown larger, over the window.
@@ -374,7 +386,9 @@ impl Workspace {
             lsp.set_completion_highlighter(Rc::new(|_, _| Vec::new()));
             (underlines, styles, code_rows, marks)
         });
-        let reader = cx.new(|cx| TextViewState::markdown("", cx));
+        // It keeps where it painted its text, which is how a tick is drawn in the box of
+        // the task that was ticked (`reading::Tick`).
+        let reader = cx.new(|cx| TextViewState::markdown("", cx).hit_testable(true));
         let read_extensions = reader::extensions(&Diagrams::painter(cx));
         let focus = cx.focus_handle();
         focus.focus(window, cx);
@@ -459,6 +473,10 @@ impl Workspace {
             read_extensions,
             read: None,
             read_show: reading::Show::Editor,
+            mode_turn: 0,
+            mode_turning: false,
+            mode_fade: None,
+            tick: None,
             read_job: 0,
             zoom: None,
             zoom_showing: 0,
@@ -1318,6 +1336,7 @@ impl Workspace {
         &self,
         frame: &columns::Frame,
         palette: &Palette,
+        window: &mut Window,
     ) -> impl IntoElement + use<> {
         let open_note = self
             .open
@@ -1349,16 +1368,69 @@ impl Workspace {
                     .truncate()
                     .children(open_note.map(|note| note.crumb())),
             )
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .p(px(2.))
-                    .rounded(px(8.))
-                    .bg(palette.field)
-                    .child(segment("Edit", false, self.mode == Mode::Edit, palette))
-                    .child(segment("Read", true, self.mode == Mode::Read, palette)),
-            )
+            .child(self.render_mode_switch(palette, window))
+    }
+
+    /// The edit/read switch (the design document, section 7.4). The raised segment is
+    /// drawn under the two labels and not by either of them, so that it can slide from
+    /// one to the other when the switch is thrown: 120 ms, or with Reduce Motion a plain
+    /// fade where it ends up (section 9).
+    fn render_mode_switch(
+        &self,
+        palette: &Palette,
+        window: &mut Window,
+    ) -> impl IntoElement + use<> {
+        let edit = segment_width("Edit", palette, window);
+        let read = segment_width("Read", palette, window);
+        let reading = self.mode == Mode::Read;
+        // Where the raised segment is, and how wide, under each label.
+        let place = |read_side: bool| {
+            if read_side {
+                (SWITCH_INSET + edit, read)
+            } else {
+                (SWITCH_INSET, edit)
+            }
+        };
+        let (left, width) = place(reading);
+        let (from_left, from_width) = place(!reading);
+        let raised = div()
+            .absolute()
+            .top(px(SWITCH_INSET))
+            .bottom(px(SWITCH_INSET))
+            .rounded(px(6.))
+            .bg(palette.bg)
+            .shadow(palette.control_shadow());
+        let raised = if self.mode_turn == 0 {
+            // Not thrown yet: it is simply there.
+            raised.left(px(left)).w(px(width)).into_any_element()
+        } else {
+            let still = motion::still();
+            raised
+                .with_animation(
+                    ("mode-switch", self.mode_turn),
+                    Animation::new(motion::moving(120)).with_easing(ease_out_quint()),
+                    move |raised, delta| {
+                        if still {
+                            raised.left(px(left)).w(px(width)).opacity(delta)
+                        } else {
+                            raised
+                                .left(px(from_left + (left - from_left) * delta))
+                                .w(px(from_width + (width - from_width) * delta))
+                        }
+                    },
+                )
+                .into_any_element()
+        };
+        div()
+            .relative()
+            .flex()
+            .flex_none()
+            .p(px(SWITCH_INSET))
+            .rounded(px(8.))
+            .bg(palette.field)
+            .child(raised)
+            .child(segment("Edit", false, !reading, palette))
+            .child(segment("Read", true, reading, palette))
     }
 
     /// The callouts above the note, if there are any.
@@ -1378,69 +1450,98 @@ impl Workspace {
         )
     }
 
+    /// The note's source in the editor. `with_reader` keeps the rendered note in the tree
+    /// beside it, out of sight; it is left out while the rendered note is itself on the
+    /// sheet, during the cross-fade between the two.
+    fn render_edit_page(
+        &self,
+        with_reader: bool,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let weak = cx.weak_entity();
+        let note_type = NoteType::global(cx);
+        div()
+            .relative()
+            .children(with_reader.then(|| self.render_reader_unseen(palette, cx)))
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .justify_center()
+            .pt(px(30.))
+            .px(px(48.))
+            .child(
+                div().w_full().max_w(px(note_type.width)).h_full().child(
+                    // Never made read-only: GPUI Kit clears an editor's undo history
+                    // when it is, and a tick made in the read view is an edit that
+                    // `⌘Z` should take back. See the cover below.
+                    Editor::new(&self.editor)
+                        .context_menu({
+                            let weak = weak.clone();
+                            move |menu, _, cx| {
+                                let entries = weak
+                                    .read_with(cx, |this, cx| this.editor_menu(cx))
+                                    .unwrap_or_default();
+                                menus::for_editor(menu, entries, cx)
+                            }
+                        })
+                        // An image on the clipboard, or image files copied in
+                        // Finder, go into `assets/`. Anything else is pasted as text.
+                        .on_paste({
+                            let weak = weak.clone();
+                            move |item, window, cx| {
+                                weak.update(cx, |this, cx| this.pasted(item, window, cx))
+                                    .unwrap_or(false)
+                            }
+                        })
+                        .appearance(false)
+                        .bordered(false)
+                        .font_family(note_type.family)
+                        .text_size(note_type.edit_size())
+                        .line_height(relative(1.75))
+                        .h_full(),
+                ),
+            )
+            // In read mode the editor is on show only for the moment the rendered
+            // note takes to make. The keyboard has already left it; this keeps the
+            // pointer off it too.
+            .children((self.mode == Mode::Read).then(|| div().absolute().inset_0().occlude()))
+            .into_any_element()
+    }
+
     fn render_sheet(
         &self,
         frame: &columns::Frame,
         palette: &Palette,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let weak = cx.weak_entity();
-        let note_type = NoteType::global(cx);
         let page = match &self.sheet {
-            SheetState::Note if self.read_show == reading::Show::Reader => {
-                self.render_read_page(palette, cx).into_any_element()
-            }
-            SheetState::Note if self.read_show == reading::Show::Nothing => div()
-                .relative()
-                .flex_1()
-                .child(self.render_reader_unseen(palette, cx))
-                .into_any_element(),
-            SheetState::Note => div()
-                .relative()
-                .child(self.render_reader_unseen(palette, cx))
-                .flex_1()
-                .min_h_0()
-                .flex()
-                .justify_center()
-                .pt(px(30.))
-                .px(px(48.))
-                .child(
-                    div().w_full().max_w(px(note_type.width)).h_full().child(
-                        // Never made read-only: GPUI Kit clears an editor's undo history
-                        // when it is, and a tick made in the read view is an edit that
-                        // `⌘Z` should take back. See the cover below.
-                        Editor::new(&self.editor)
-                            .context_menu({
-                                let weak = weak.clone();
-                                move |menu, _, cx| {
-                                    let entries = weak
-                                        .read_with(cx, |this, cx| this.editor_menu(cx))
-                                        .unwrap_or_default();
-                                    menus::for_editor(menu, entries, cx)
-                                }
-                            })
-                            // An image on the clipboard, or image files copied in
-                            // Finder, go into `assets/`. Anything else is pasted as text.
-                            .on_paste({
-                                let weak = weak.clone();
-                                move |item, window, cx| {
-                                    weak.update(cx, |this, cx| this.pasted(item, window, cx))
-                                        .unwrap_or(false)
-                                }
-                            })
-                            .appearance(false)
-                            .bordered(false)
-                            .font_family(note_type.family)
-                            .text_size(note_type.edit_size())
-                            .line_height(relative(1.75))
-                            .h_full(),
-                    ),
-                )
-                // In read mode the editor is on show only for the moment the rendered
-                // note takes to make. The keyboard has already left it; this keeps the
-                // pointer off it too.
-                .children((self.mode == Mode::Read).then(|| div().absolute().inset_0().occlude()))
-                .into_any_element(),
+            // Just after the switch is thrown the two views of the note are both on the
+            // sheet, one fading out under the other fading in.
+            SheetState::Note => match (self.read_show, self.mode_fade) {
+                (reading::Show::Reader, Some(fade)) if fade.from == reading::Show::Editor => {
+                    reading::cross_fade(
+                        fade.number,
+                        self.render_edit_page(false, palette, cx),
+                        self.render_read_page(palette, cx).into_any_element(),
+                    )
+                }
+                (reading::Show::Editor, Some(fade)) if fade.from == reading::Show::Reader => {
+                    reading::cross_fade(
+                        fade.number,
+                        self.render_read_page(palette, cx).into_any_element(),
+                        self.render_edit_page(false, palette, cx),
+                    )
+                }
+                (reading::Show::Reader, _) => self.render_read_page(palette, cx).into_any_element(),
+                (reading::Show::Nothing, _) => div()
+                    .relative()
+                    .flex_1()
+                    .child(self.render_reader_unseen(palette, cx))
+                    .into_any_element(),
+                (reading::Show::Editor, _) => self.render_edit_page(true, palette, cx),
+            },
             SheetState::EmptyDay(day) => self
                 .render_day_without_note(*day, palette)
                 .into_any_element(),
@@ -1491,7 +1592,7 @@ impl Workspace {
                 this.dropped(paths, window, cx);
             }))
             .text_color(palette.fg)
-            .child(self.render_week_strip(frame, palette))
+            .child(self.render_week_strip(frame, palette, window))
             .children(self.render_callouts(palette))
             .child(
                 // The find bar sits over the note, at its top right.
@@ -1615,7 +1716,7 @@ impl Render for Workspace {
                 frame.list(list.into_any_element())
             }))
             .child(frame.sheet_inset())
-            .child(self.render_sheet(&frame, &palette, cx))
+            .child(self.render_sheet(&frame, &palette, window, cx))
             .children(self.render_dividers(&frame))
             .children(self.render_zoom(&palette, cx))
             .children(self.render_palette(&palette, cx))
@@ -1676,44 +1777,79 @@ fn nav_row(
         .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
 }
 
-/// One half of the edit/read switch.
+/// The room between a switch's edge and its segments, and the room either side of a
+/// segment's label (the design document, section 7.4).
+const SWITCH_INSET: f32 = 2.;
+const SEGMENT_PADDING: f32 = 13.;
+const SEGMENT_TEXT: f32 = 12.;
+
+/// One half of the edit/read switch: its label alone. What raises the half in force is
+/// drawn under both, by [`Workspace::render_mode_switch`].
 fn segment(
     label: &'static str,
     read: bool,
     active: bool,
     palette: &Palette,
 ) -> impl IntoElement + use<> {
-    segment_shape(label, active, palette).on_click(move |_, window, cx| {
+    segment_label(label, active, palette).on_click(move |_, window, cx| {
         window.dispatch_action(SetNoteMode { read }.boxed_clone(), cx);
     })
 }
 
-/// One segment of a two-way switch (the design document, section 7.4), without what a
-/// click on it does. The quick entry box's choice of destination is built from it too.
+/// How wide a segment with this label is: its text and the room either side of it.
+fn segment_width(label: &'static str, palette: &Palette, window: &mut Window) -> f32 {
+    let run = TextRun {
+        len: label.len(),
+        font: font(SANS),
+        color: palette.fg,
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let line = window
+        .text_system()
+        .shape_line(label.into(), px(SEGMENT_TEXT), &[run], None);
+    f32::from(line.width) + SEGMENT_PADDING * 2.
+}
+
+/// One segment of a switch (the design document, section 7.4), without what a click on
+/// it does: raised when it is the one in force. The quick entry box's choice of
+/// destination and the font choice in Settings are built from it.
 pub fn segment_shape(
     label: &'static str,
     active: bool,
     palette: &Palette,
 ) -> gpui_kit::Stateful<gpui_kit::Div> {
-    let segment = div()
+    let segment = segment_label(label, active, palette);
+    if active {
+        segment.bg(palette.bg).shadow(palette.control_shadow())
+    } else {
+        segment
+    }
+}
+
+/// A segment's label, in the colour of the one in force or of the others.
+fn segment_label(
+    label: &'static str,
+    active: bool,
+    palette: &Palette,
+) -> gpui_kit::Stateful<gpui_kit::Div> {
+    div()
         .id(label)
         // One of a pair: which is in force is its selected state.
         .role(Role::RadioButton)
         .aria_label(label)
         .aria_selected(active)
-        .px(px(13.))
+        .px(px(SEGMENT_PADDING))
         .py(px(3.))
         .rounded(px(6.))
-        .text_size(px(12.))
-        .child(label);
-    if active {
-        segment
-            .bg(palette.bg)
-            .text_color(palette.fg)
-            .shadow(palette.control_shadow())
-    } else {
-        segment.text_color(palette.secondary)
-    }
+        .text_size(px(SEGMENT_TEXT))
+        .text_color(if active {
+            palette.fg
+        } else {
+            palette.secondary
+        })
+        .child(label)
 }
 
 /// The states of a row, which differ only in which theme colours they take.

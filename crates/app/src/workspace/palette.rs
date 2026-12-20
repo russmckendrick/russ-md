@@ -9,7 +9,6 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
-use std::time::Duration;
 
 use gpui_kit::{
     Action, Animation, AnimationExt, AppContext, Context, Entity, FocusHandle, FontWeight,
@@ -25,8 +24,8 @@ use russmd_core::shortcut;
 use super::{Workspace, icon};
 use crate::actions::{self, ClosePalette, OpenNote, OpenPalette, ToggleCapture};
 use crate::assets::Icon;
+use crate::motion;
 use crate::session::Session;
-use crate::system;
 use crate::theme::Palette;
 
 /// The palette's width and how far down the window it sits (the capture panel's width;
@@ -362,7 +361,7 @@ impl Workspace {
         }
 
         // The design document, section 9: 140 ms, or a plain 80 ms with Reduce Motion.
-        let duration = Duration::from_millis(if system::reduce_motion() { 80 } else { 140 });
+        let duration = motion::moving(140);
         let panel = div()
             .id("palette")
             .mt(px(TOP))

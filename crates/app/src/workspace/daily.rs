@@ -30,8 +30,8 @@ use crate::actions::{
 use crate::assets::Icon;
 use crate::document::{self, Outcome};
 use crate::hotkeys::Hotkeys;
+use crate::motion;
 use crate::session::Session;
-use crate::system;
 use crate::theme::{Palette, SERIF};
 
 /// How often the date is looked at, so that the week strip and the dates in the note list
@@ -411,8 +411,8 @@ impl Workspace {
         // The design document, section 9: a 160 ms slide in the direction of travel, and
         // with Reduce Motion a plain fade of 80 ms.
         let moved = self.week_move;
-        let still = system::reduce_motion();
-        let duration = Duration::from_millis(if still { 80 } else { 160 });
+        let still = motion::still();
+        let duration = motion::moving(160);
         let travel = match moved {
             Some(moved) if !still => {
                 if moved.forward {

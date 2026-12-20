@@ -43,10 +43,10 @@ use crate::actions::{
 use crate::document::{self, NewNote, Outcome};
 use crate::main_window;
 use crate::menus::{self, Entry};
+use crate::motion;
 use crate::session::Session;
 use crate::spelling::{PANEL, PanelChecker, Spelling};
 use crate::status_item::{self, Anchor};
-use crate::system;
 use crate::theme::{Palette, SANS, SERIF};
 use crate::workspace;
 
@@ -141,8 +141,9 @@ const FOOTER_HEIGHT: f32 = 37.;
 /// the upper third, as the mockup places it.
 const FROM_TOP: f32 = 0.2;
 /// The design document, section 9.
-const APPEAR: Duration = Duration::from_millis(120);
-const DISAPPEAR: Duration = Duration::from_millis(80);
+/// In milliseconds.
+const APPEAR: u64 = 120;
+const DISAPPEAR: u64 = 80;
 const RISE: f32 = 6.;
 
 /// A click on the menu bar icon while the box is open takes the keyboard from the box,
@@ -306,7 +307,7 @@ fn toggle_form(form: Form, cx: &mut App) {
             // faded out, with the same text in it.
             cx.spawn(async move |cx| {
                 cx.background_executor()
-                    .timer(DISAPPEAR + Duration::from_millis(40))
+                    .timer(motion::lasting(DISAPPEAR) + Duration::from_millis(40))
                     .await;
                 cx.update(|cx| {
                     if open_panel(cx).is_none() {
@@ -706,7 +707,9 @@ impl CaptureView {
         }
         cx.notify();
         cx.spawn_in(window, async move |_, cx| {
-            cx.background_executor().timer(DISAPPEAR).await;
+            cx.background_executor()
+                .timer(motion::lasting(DISAPPEAR))
+                .await;
             let _ = cx.update(|window, cx| {
                 let panel = cx.default_global::<Panel>();
                 panel.window = None;
@@ -1004,9 +1007,9 @@ impl Render for CaptureView {
 
         // The design document, section 9: in with a 120 ms fade and a 6-point rise, out
         // in 80 ms; with Reduce Motion, plain fades of no more than 80 ms.
-        let still = system::reduce_motion();
+        let still = motion::still();
         let closing = self.closing;
-        let duration = if closing || still { DISAPPEAR } else { APPEAR };
+        let duration = motion::lasting(if closing || still { DISAPPEAR } else { APPEAR });
         let root = div()
             .id("capture-panel")
             .key_context(form.key_context())

@@ -25,6 +25,7 @@ mod login_item;
 mod main_window;
 mod menu_bar;
 mod menus;
+mod motion;
 mod pdf;
 mod pins;
 mod reader;

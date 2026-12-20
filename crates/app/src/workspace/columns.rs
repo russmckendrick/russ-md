@@ -8,7 +8,6 @@
 //! list is the note list's own edge, as it always was.
 
 use std::rc::Rc;
-use std::time::Duration;
 
 use gpui_kit::{
     Animation, AnimationExt, AnyElement, AppContext, Axis, Context, DragMoveEvent, Empty,
@@ -23,10 +22,11 @@ use crate::actions::{
     CancelFolderName, CloseSearch, ToggleFocusMode, ToggleNoteList, ToggleSidebar,
 };
 use crate::layout;
-use crate::system;
+use crate::motion;
 
 /// How long a column takes to slide away or back (the design document, section 9).
-const SLIDE: Duration = Duration::from_millis(180);
+/// The design document, section 9, in milliseconds.
+const SLIDE: u64 = 180;
 /// The room the traffic lights need above the note list when it is the first column.
 const LIGHTS_ABOVE_LIST: f32 = 28.;
 /// The room the traffic lights need at the left of the week strip in focus mode.
@@ -160,7 +160,7 @@ impl Frame {
                 holder
                     .with_animation(
                         (key, number),
-                        Animation::new(SLIDE).with_easing(ease_out_quint()),
+                        Animation::new(motion::lasting(SLIDE)).with_easing(ease_out_quint()),
                         move |holder, delta| holder.w(px(from + (to - from) * delta)),
                     )
                     .into_any_element()
@@ -202,7 +202,7 @@ impl Frame {
                 space
                     .with_animation(
                         ("slide-above-list", number),
-                        Animation::new(SLIDE).with_easing(ease_out_quint()),
+                        Animation::new(motion::lasting(SLIDE)).with_easing(ease_out_quint()),
                         move |space, delta| space.h(px(from + (to - from) * delta)),
                     )
                     .into_any_element()
@@ -277,14 +277,14 @@ impl Workspace {
         if !now.sidebar && self.renaming.is_some() {
             self.cancel_folder_name(&CancelFolderName, window, cx);
         }
-        if system::reduce_motion() {
+        if motion::still() {
             self.slide = None;
         } else {
             let number = self.slide.map_or(1, |slide| slide.number + 1);
             self.slide = Some(Slide { number, from });
             // When it has arrived, a hidden column is no longer drawn at all.
             cx.spawn_in(window, async move |this, cx| {
-                cx.background_executor().timer(SLIDE).await;
+                cx.background_executor().timer(motion::lasting(SLIDE)).await;
                 let _ = this.update(cx, |this, cx| {
                     if this.slide.is_some_and(|slide| slide.number == number) {
                         this.slide = None;

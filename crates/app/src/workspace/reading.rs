@@ -9,13 +9,14 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
 
 use gpui_kit::{
-    Animation, AnimationExt, App, AppContext, Context, FocusHandle, ImageSource,
-    InteractiveElement, IntoElement, ListOffset, ParentElement, Pixels, RenderImage, ScrollEvent,
-    SharedString, StatefulInteractiveElement, Styled, Window, base::text::TextView, div,
-    ease_out_quint, img, px, relative,
+    Animation, AnimationExt, AnyElement, App, AppContext, Bounds, Context, FocusHandle, Hsla,
+    ImageSource, InteractiveElement, IntoElement, LineCap, LineJoin, ListOffset, ParentElement,
+    PathBuilder, PathStyle, Pixels, RenderImage, ScrollEvent, SharedString,
+    StatefulInteractiveElement, StrokeOptions, Styled, Window,
+    base::text::{CaretAffinity, TextView},
+    canvas, div, ease_out_quint, fill, img, point, px, relative, size,
 };
 use russmd_core::reading::{self, LinkTarget, ReadSource};
 use russmd_core::theme::Status;
@@ -23,8 +24,8 @@ use russmd_core::theme::Status;
 use super::finding::Jump;
 use super::{Mode, Workspace};
 use crate::actions::{CloseDiagram, EnlargeDiagram, OpenLink, OpenWikiLink, ToggleTask};
+use crate::motion;
 use crate::reader::{self, Diagrams};
-use crate::system;
 use crate::theme::{NoteType, Palette};
 
 /// The key context of the enlarged diagram, where `Esc` puts it away.
@@ -54,6 +55,64 @@ pub(super) enum Show {
     Nothing,
     /// The rendered note.
     Reader,
+}
+
+/// The note changing from one view to the other, just after the edit/read switch is
+/// thrown: for a moment both are on the sheet, one fading out and the other in (the
+/// design document, section 9).
+#[derive(Clone, Copy)]
+pub(super) struct Fade {
+    /// Which throw of the switch this follows.
+    pub number: usize,
+    /// The view that is going.
+    pub from: Show,
+}
+
+/// How long the note takes to change from one view to the other, in milliseconds.
+const CROSS_FADE: u64 = 100;
+/// How long a tick takes to draw, in milliseconds.
+const TICK: u64 = 80;
+
+/// A tick being drawn in the box of a task that was ticked a moment ago (the design
+/// document, section 9).
+///
+/// GPUI Kit's text view draws a ticked box whole and gives no say in how. So for 80 ms
+/// the app paints over that box: the same filled box, with the same tick drawn only so
+/// far. When it is whole the app stops painting, and the view's own tick is what is left.
+#[derive(Clone, Copy)]
+pub(super) struct Tick {
+    number: usize,
+    /// Where the task's text starts in the read view's source.
+    offset: usize,
+    /// The row that text starts on, as it was painted when the box was clicked.
+    row: Bounds<Pixels>,
+}
+
+/// The two views of a note on the sheet at once, `incoming` fading in over `outgoing`
+/// fading out: 100 ms, or 80 ms with Reduce Motion, which this already is a plain fade
+/// for.
+pub(super) fn cross_fade(number: usize, outgoing: AnyElement, incoming: AnyElement) -> AnyElement {
+    let duration = motion::moving(CROSS_FADE);
+    let layer = || div().flex().flex_col();
+    div()
+        .relative()
+        .flex_1()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .child(layer().absolute().inset_0().child(outgoing).with_animation(
+            ("note-going", number),
+            Animation::new(duration),
+            |layer, delta| layer.opacity(1. - delta),
+        ))
+        // The view that is going is out of reach of the pointer from the start.
+        .child(div().absolute().inset_0().occlude())
+        .child(layer().flex_1().min_h_0().child(incoming).with_animation(
+            ("note-coming", number),
+            Animation::new(duration),
+            |layer, delta| layer.opacity(delta),
+        ))
+        .into_any_element()
 }
 
 /// The note as the read view was last given it.
@@ -115,7 +174,7 @@ impl Workspace {
             .is_some_and(|read| read.note == note && read.text == text && read.theme == theme)
         {
             if self.read_show != Show::Reader {
-                self.read_show = Show::Reader;
+                self.show_reader(cx);
                 self.read_marks = None;
                 cx.notify();
             }
@@ -164,7 +223,7 @@ impl Workspace {
                     source,
                     theme,
                 });
-                this.read_show = Show::Reader;
+                this.show_reader(cx);
                 // What is marked is drawn once the view has parsed this text.
                 this.read_marks = None;
                 this.draw_read_marks(cx);
@@ -198,6 +257,9 @@ impl Workspace {
         let Some(flip) = reading::flip_task(&text, marker) else {
             return;
         };
+        if flip.with == "x" {
+            self.draw_tick(action.end, cx);
+        }
         self.editor.update(cx, |editor, cx| {
             let selection = editor.selected_range();
             editor.set_selected_range(flip.range.clone(), cx);
@@ -208,6 +270,113 @@ impl Workspace {
         self.text_changed(window, cx);
         // A click is a finished edit: there is no pause in typing to wait for.
         self.save(window, cx);
+    }
+
+    // ----- Motion ----------------------------------------------------------------------
+
+    /// Puts the rendered note on the sheet. If that is because the switch was thrown,
+    /// the editor fades out under it.
+    fn show_reader(&mut self, cx: &mut Context<Self>) {
+        let from = std::mem::replace(&mut self.read_show, Show::Reader);
+        if std::mem::take(&mut self.mode_turning) && from == Show::Editor {
+            self.fade_from(Show::Editor, cx);
+        }
+    }
+
+    /// Starts the note changing from the view `from` to the other one. Both are on the
+    /// sheet until it is over.
+    pub(super) fn fade_from(&mut self, from: Show, cx: &mut Context<Self>) {
+        let number = self.mode_turn;
+        self.mode_fade = Some(Fade { number, from });
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(motion::moving(CROSS_FADE))
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if this.mode_fade.is_some_and(|fade| fade.number == number) {
+                    this.mode_fade = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// Starts a tick being drawn in the box of the task whose marker ends at `marker_end`
+    /// in the view's source. Nothing is drawn if the view cannot say where that is, as
+    /// when the task has no text: the box is then simply ticked.
+    fn draw_tick(&mut self, marker_end: usize, cx: &mut Context<Self>) {
+        let reader = self.reader.read(cx);
+        // The text of the task starts after the marker and the space that follows it.
+        // In source that draws nothing, the view answers with where the next text is.
+        let Some((offset, row)) = [marker_end + 1, marker_end].into_iter().find_map(|offset| {
+            reader
+                .bounds_for_source_offset(offset, CaretAffinity::Downstream)
+                .map(|row| (offset, row))
+        }) else {
+            self.tick = None;
+            return;
+        };
+        let number = self.tick.map_or(1, |tick| tick.number + 1);
+        self.tick = Some(Tick {
+            number,
+            offset,
+            row,
+        });
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(motion::moving(TICK)).await;
+            // The view's own tick has to be on the sheet before this one goes, or the
+            // box would stand empty between the two.
+            loop {
+                let waiting = this.update(cx, |this, cx| {
+                    let behind = this.read.as_ref().is_none_or(|read| read.text != this.text)
+                        || this.reader.read(cx).is_parsing();
+                    behind && this.tick.is_some_and(|tick| tick.number == number)
+                });
+                if !matches!(waiting, Ok(true)) {
+                    break;
+                }
+                cx.background_executor().timer(motion::lasting(16)).await;
+            }
+            let _ = this.update(cx, |this, cx| {
+                if this.tick.is_some_and(|tick| tick.number == number) {
+                    this.tick = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// The tick that is being drawn, over the box the view has drawn.
+    fn render_tick(&self, palette: &Palette, cx: &App) -> Option<impl IntoElement + use<>> {
+        let tick = self.tick?;
+        // Where the view painted the row last. Until it has painted the ticked task,
+        // that is where the row was when the box was clicked.
+        let row = self
+            .reader
+            .read(cx)
+            .bounds_for_source_offset(tick.offset, CaretAffinity::Downstream)
+            .unwrap_or(tick.row);
+        let still = motion::still();
+        let (fill_colour, stroke) = (palette.accent, palette.bg);
+        Some(div().absolute().inset_0().with_animation(
+            ("tick", tick.number),
+            Animation::new(motion::moving(TICK)),
+            move |layer, delta| {
+                layer.child(
+                    canvas(
+                        |_, _, _| (),
+                        move |_, (), window, _| {
+                            paint_tick(row, delta, still, fill_colour, stroke, window);
+                        },
+                    )
+                    .absolute()
+                    .size_full(),
+                )
+            },
+        ))
     }
 
     /// Follows a link: a web or mail address goes to the system, a note opens here.
@@ -344,8 +513,8 @@ impl Workspace {
         let zoom = self.zoom.as_ref()?;
         // The design document, section 9: 140 ms, fading in and growing from 96%; with
         // Reduce Motion, a plain fade of 80 ms.
-        let still = system::reduce_motion();
-        let duration = Duration::from_millis(if still { 80 } else { 140 });
+        let still = motion::still();
+        let duration = motion::moving(140);
         let (width, height) = (zoom.width, zoom.height);
         let image = zoom.image.clone();
         let panel = div()
@@ -442,6 +611,7 @@ impl Workspace {
     ) -> impl IntoElement + use<> {
         div()
             .id("read-page")
+            .relative()
             .flex_1()
             .min_h_0()
             .flex()
@@ -465,6 +635,8 @@ impl Workspace {
                     .h_full()
                     .child(self.render_reader(palette, cx)),
             )
+            // Over the view, which has drawn the box the tick is drawn in.
+            .children(self.render_tick(palette, cx))
     }
 
     /// The view, in the tree but out of sight. It is kept there whenever a note is open
@@ -481,5 +653,50 @@ impl Workspace {
             .overflow_hidden()
             .invisible()
             .child(self.render_reader(palette, cx))
+    }
+}
+
+/// Paints a task's box, ticked `drawn` of the way, where GPUI Kit's text view has it: a
+/// box 0.9375 rem on a side, half a rem before the task's text and centred on its first
+/// row, holding a tick 0.75 rem across.
+///
+/// With Reduce Motion the tick is whole from the start and fades in.
+fn paint_tick(
+    row: Bounds<Pixels>,
+    drawn: f32,
+    still: bool,
+    fill_colour: Hsla,
+    stroke: Hsla,
+    window: &mut Window,
+) {
+    let rem = f32::from(window.rem_size());
+    let side = 0.9375 * rem;
+    let left = f32::from(row.origin.x) - 0.5 * rem - side;
+    let top = f32::from(row.origin.y) + (f32::from(row.size.height) - side) / 2.;
+    let frame = Bounds::new(point(px(left), px(top)), size(px(side), px(side)));
+    window.paint_quad(fill(frame, fill_colour).corner_radii(px(4.)));
+
+    // The tick's own box is sixteen units on a side and sits in the middle of the frame.
+    let across = 0.75 * rem;
+    let unit = across / 16.;
+    let inset = (side - across) / 2.;
+    let (part, strength) = if still { (1., drawn) } else { (drawn, 1.) };
+    let mut path =
+        PathBuilder::stroke(px(1.8 * unit)).with_style(PathStyle::Stroke(StrokeOptions {
+            line_width: 1.8 * unit,
+            line_cap: LineCap::Round,
+            line_join: LineJoin::Round,
+            ..StrokeOptions::default()
+        }));
+    for (index, (x, y)) in motion::tick(part).into_iter().enumerate() {
+        let at = point(px(left + inset + x * unit), px(top + inset + y * unit));
+        if index == 0 {
+            path.move_to(at);
+        } else {
+            path.line_to(at);
+        }
+    }
+    if let Ok(path) = path.build() {
+        window.paint_path(path, stroke.opacity(strength));
     }
 }
