@@ -1,6 +1,6 @@
 # Milestones 8 and 9: what is left
 
-Written on 19 December 2026, after milestone 7 was built and checked, so that the next piece of work can start from one page. It gathers what [plan.md](plan.md) and [design.md](design.md) already give to milestones 8 and 9; it decides nothing. Where it suggests an order or a split, that is the coordinating session's suggestion and is marked as one. The plan remains the authority: if the two disagree, the plan is right and this page is out of date.
+Written on 19 December 2026, after milestone 7 was built and checked, so that the next piece of work can start from one page. The release route was added on 20 December 2026, when the user settled it. It gathers what [plan.md](plan.md) and [design.md](design.md) already give to milestones 8 and 9; it decides nothing. Where it suggests an order or a split, that is the coordinating session's suggestion and is marked as one. The plan remains the authority: if the two disagree, the plan is right and this page is out of date.
 
 ## Where things stand
 
@@ -12,11 +12,13 @@ Everything so far has been run as a bare program from `cargo`, driven by GPUI Ki
 
 | Question | Why it matters | Where it is in the plan |
 |----------|----------------|-------------------------|
-| Is there an Apple Developer Program membership? | Signing and notarising need one. Without it there is no signed app, and the LanguageTool check, launch at login and the real check of AI access all wait | Section 9, question 1 |
+| Is there an Apple Developer Program membership? | Signing and notarising need one. Without it there is no signed app, and the LanguageTool check, launch at login and the real check of AI access all wait. Token Use is released signed, so there appears to be one; to confirm | Section 9, question 1 |
+| Will the signing certificate and the notarising key be added to this repository's secrets? | The release workflow reads them. Only the user can add them; no session should handle them | Decision 29; the section on the release route below |
 | Apple silicon only, or a universal build for Intel Macs too? | It changes the build and the size of the download | Section 9, question 2 |
 | Should milestone 8 be split, and in what order? | It now holds new features, settings, thirteen themes, polish and the release. A suggestion is below | Not in the plan |
-| When does the repository become public, and is the download hosted at `russ.md`? | Section 10 has both as part of sharing the app. The repository is private today | Section 10 |
-| May a step need full Xcode? | This Mac has the Command Line Tools only. Whether `notarytool`, `stapler` and Icon Composer are available without Xcode has not been checked. `AGENTS.md` says a step that needs Xcode must be said aloud, so this is said here | `AGENTS.md`; the design document, section 14.4, on the icon |
+| When does the repository become public? | The Homebrew cask downloads the disk image from a GitHub Release, which nobody else can reach while the repository is private | Section 10; decision 29 |
+| Does the app still need its own notice of a new version? | With Homebrew installing it, `brew upgrade` is the update | Section 10 |
+| May a step need full Xcode? | Largely answered by decision 29: the release is built on GitHub's macOS runners, which have Xcode, so signing, notarising and the icon's compiling happen there and this Mac still needs only the Command Line Tools. Whether the runner's Xcode can compile an Icon Composer file has not been checked | `AGENTS.md`; the design document, section 14.4, on the icon |
 | Should the app be allowed to fetch an image over plain `http`? | macOS refuses it for a bundled app unless its `Info.plist` allows it. `https` is unaffected | Section 7, "Fetching an image over plain `http`" |
 
 One more only arises if the LanguageTool check fails with the signed app: whether an optional built-in checker that sends the note's text to a LanguageTool server is acceptable, and with which servers (section 9, question 3).
@@ -66,9 +68,9 @@ These were described in the plan or asked for by the user, and given to this mil
 ### The release
 
 - The app icon as an Icon Composer file, its clear and tinted appearances seen as macOS renders them, and an icon for versions of macOS before 26 (design section 14.4). The artwork is in `assets/brand/`.
-- `Russ.MD.app` with its `Info.plist`, signed with a Developer ID and notarised, with `russmd-mcp` signed inside it, in a disk image.
+- `Russ.MD.app` with its `Info.plist`, signed with a Developer ID and notarised, with `russmd-mcp` signed inside it, in a disk image. It is built by a GitHub Actions workflow and installed through a Homebrew cask (decision 29); the section on the release route below has the detail.
 - The third-party licence notices the dependencies require, including those of the MPL-2.0 crates (decision 19).
-- The update check: at first a notice that a new version exists, linking to the download.
+- The update check, if one is still wanted beside `brew upgrade`.
 - A universal build, if Intel Macs are wanted.
 
 ### Checks that wait for the signed app
@@ -77,6 +79,41 @@ These were described in the plan or asked for by the user, and given to this mil
 - **AI access from a real Claude Desktop and a real Claude Code.** Nine steps at the end of the plan's note on milestone 7. Steps 3 and 6 add one entry called `russmd` to the user's own configuration and steps 5 and 8 take it out. Two things in particular are unconfirmed: where Claude Code keeps a server added at user scope, and whether entries are signed "Claude" and "Claude Code" by the real clients.
 - **Launch at login**, and the app finding its own `russmd-mcp` after being moved.
 - **An image fetched from a real site.**
+
+## The release route: built in GitHub, installed through Homebrew
+
+Settled by the user on 20 December 2026 (decision 29 of the plan): "we will be deploying through Homebrew and building in github". They named Token Use, another of their apps, as the pattern. Its workflow was read that day from a local checkout: `.github/workflows/ci.yml`, `.github/workflows/update-tap.yml`, `.github/workflows/signing-check.yml` and `docs/development/deployments.md`. Nothing was copied from it into this repository; this is what it does and what follows for Russ.MD.
+
+**What Token Use does**
+
+- On every push and pull request: the format check, `cargo check`, clippy with warnings as errors, the tests, and an audit of the locked dependencies.
+- A release is a tag such as `v1.2.3`. A job refuses the release unless the tag matches the version in every manifest and a non-empty `docs/releases/<version>.md` exists; that file becomes the release's title and notes.
+- The macOS app is built on a GitHub macOS runner, for Apple silicon only. A Developer ID Application certificate is taken from the repository's secrets into a temporary keychain, and the app is notarised with an App Store Connect key, also from secrets.
+- The result is checked before it is published: the signature of the disk image, then, with it mounted, the app's signature, its notarisation ticket and Gatekeeper's verdict.
+- The disk image and a checksum file are attached to a GitHub Release.
+- A second workflow then writes a cask, with the version and the checksum, into the user's public tap, `homebrew-tap`, and pushes it with a token held as a secret.
+- A separate workflow, run by hand, proves that signing works without cutting a release.
+
+**What carries over, and what does not**
+
+| | Token Use | Russ.MD |
+|---|---|---|
+| The trigger | A version tag | The same |
+| Version and release notes | Tag checked against the manifests; notes in `docs/releases/` | The same shape. The workspace version is `0.0.0` today |
+| Signing and notarising | Certificate and key from secrets | The same secrets, added to this repository by the user |
+| Making the bundle | Tauri does all of it: the bundle, signing, notarising and the disk image | **GPUI has no bundler.** The workflow has to assemble `Russ.MD.app` itself (the `Info.plist`, the icon, `russmd` and `russmd-mcp`), sign each program with the hardened runtime and then the app, submit it for notarising, staple the ticket and make the disk image. Whether that is a script or a packaging tool is for the session that builds it; permissive licences only |
+| Checking the result | Signature, ticket and Gatekeeper | The same, and `russmd-mcp` inside the bundle checked too |
+| Platforms | macOS, Windows and Linux, a terminal program and a desktop app | macOS only, one app |
+| The cask | In the user's tap, Apple silicon only | The same tap. A cask installs to `/Applications`, so the path Connect writes for `russmd-mcp` stays the same across upgrades |
+| Updates | Tauri's updater | None of its own; `brew upgrade` |
+
+**What it changes above**
+
+- The membership question is probably answered, the Xcode question largely is, and the download is a GitHub Release, not a file at `russ.md`.
+- The repository has to be public, or the releases have to live somewhere public, before anyone else can install through the cask.
+- Token Use ships its desktop app for Apple silicon only. Unless the user says otherwise, the same is assumed here, which would answer the Intel question.
+- GitHub counts macOS runner time on a private repository at a higher rate than Linux. A full build of this workspace on every push is worth a thought while the repository is private. This is from memory and should be checked against GitHub's current pricing.
+- Still to name: the cask (`russ-md` is the obvious one).
 
 ## Checks only a person can make
 
@@ -100,14 +137,14 @@ This is a suggestion, not the plan. Milestone 8 is several sessions' work, and i
 flowchart TD
     q["The user's answers:<br/>Developer Program, Intel, Xcode"] --> b
     a["8a · The window<br/>calendar, pinned notes, moving a folder,<br/>resize and collapse, editor keys,<br/>cloud state, window layout"] --> c
-    b["8b · A first signed bundle<br/>Info.plist, icon, signing, notarising,<br/>russmd-mcp inside, launch at login"] --> k["Checks with the signed app<br/>LanguageTool, Claude Desktop,<br/>Claude Code, a real image fetch"]
+    b["8b · A first signed bundle, built in GitHub<br/>checks on every push, Info.plist, icon,<br/>signing, notarising, russmd-mcp inside,<br/>launch at login"] --> k["Checks with the signed app<br/>LanguageTool, Claude Desktop,<br/>Claude Code, a real image fetch"]
     k --> c["8c · Settings and themes<br/>editor font and width, daily folder name,<br/>thirteen themes, themes as files"]
     c --> d["8d · Polish<br/>typography, menus, motion, Increase Contrast,<br/>VoiceOver, stray files, shader cost"]
-    d --> e["8e · Release<br/>disk image, licence notices,<br/>update check, universal build if wanted"]
+    d --> e["8e · Release<br/>version tag, GitHub Release, Homebrew cask,<br/>licence notices, release notes"]
 ```
 
 - **8a needs nothing from the user** and can start at once. The pinned group is drawn in the mockup first, as the plan asks.
-- **8b waits for the answers** in the table at the top. It can follow 8a or go first if the answers are ready.
+- **8b waits for the answers** in the table at the top, and for the secrets. It can follow 8a or go first if they are ready. Its first aim is a workflow that can be run by hand and hands back a signed, notarised app without cutting a release, so that the checks that wait for a signed app can be made early.
 - The sessions share one checkout, so they run one after another, not side by side.
 
 ## Milestone 9: Inline editor option
