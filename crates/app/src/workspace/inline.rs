@@ -382,6 +382,8 @@ pub struct InlineEditor {
     placed: Option<usize>,
     /// Where the caret was when the view was last drawn.
     seen: Option<usize>,
+    /// Where the other end of the selection was then.
+    seen_tail: Option<usize>,
     /// The mouse button is down and the selection follows the pointer.
     dragging: bool,
     hover: Option<Hover>,
@@ -409,6 +411,7 @@ impl InlineEditor {
             affinity: CaretAffinity::Downstream,
             placed: None,
             seen: None,
+            seen_tail: None,
             dragging: false,
             hover: None,
             offer: None,
@@ -1361,8 +1364,19 @@ impl Render for InlineEditor {
             self.column = None;
             self.affinity = CaretAffinity::Downstream;
         }
-        let reveal = self.seen != Some(head);
+        // The view follows the caret, and the moving end of a selection while its other
+        // end stays put, as a selection grows by the keyboard or a drag. A selection made
+        // all at once, a word or all of the note, is left where it is drawn.
+        let tail = if reversed {
+            selection.end
+        } else {
+            selection.start
+        };
+        let reveal = (self.seen, self.seen_tail) != (Some(head), Some(tail))
+            && (selection.is_empty()
+                || (self.seen_tail == Some(tail) && selection != (0..text.len())));
         self.seen = Some(head);
+        self.seen_tail = Some(tail);
 
         let focused = focus.is_focused(window) && known.editing;
         if changed {
@@ -1572,7 +1586,6 @@ impl Render for InlineEditor {
                 leaves,
             });
         }
-        let _ = reversed;
 
         let nodes: Vec<&BlockNode> = parsed
             .parts
