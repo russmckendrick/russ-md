@@ -62,6 +62,7 @@ impl Workspace {
     pub(super) fn date_now(&mut self, cx: &mut Context<Self>) -> Date {
         let today = Session::global(cx).clock.today();
         if today != self.today {
+            self.calendar_at_midnight(self.today, today);
             self.today = today;
             cx.notify();
         }
@@ -270,6 +271,7 @@ impl Workspace {
     /// Shows the sheet for a day that has no note, with the offer to start one.
     fn show_day_without_note(&mut self, date: Date, window: &mut Window, cx: &mut Context<Self>) {
         self.week = None;
+        self.calendar_follows(date);
         self.day = Some(date);
         self.close_note(window, cx);
         // `↩` belongs to the sheet now; the keyboard must be in the window for it.

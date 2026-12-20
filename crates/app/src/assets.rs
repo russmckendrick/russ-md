@@ -33,6 +33,8 @@ const ICONS: &[(&str, &[u8])] = icons![
     "error",
     "close",
     "image",
+    "month",
+    "settings",
 ];
 
 /// An icon's asset path.
@@ -53,6 +55,10 @@ pub enum Icon {
     Error,
     Close,
     Image,
+    /// A month: the Calendar row at the foot of the sidebar.
+    Month,
+    /// A gear: the Settings row under it.
+    Settings,
 }
 
 impl Icon {
@@ -73,6 +79,8 @@ impl Icon {
             Icon::Error => "icons/error.svg",
             Icon::Close => "icons/close.svg",
             Icon::Image => "icons/image.svg",
+            Icon::Month => "icons/month.svg",
+            Icon::Settings => "icons/settings.svg",
         }
     }
 }
@@ -122,6 +130,8 @@ mod tests {
             Icon::Error,
             Icon::Close,
             Icon::Image,
+            Icon::Month,
+            Icon::Settings,
         ] {
             let loaded = Assets.load(icon.path()).ok().flatten();
             assert!(

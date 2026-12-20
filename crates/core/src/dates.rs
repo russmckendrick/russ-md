@@ -1,4 +1,5 @@
-//! Dates: the week strip, daily note names, and the relative dates in the note list.
+//! Dates: the week strip, the month calendar, daily note names, and the relative dates in
+//! the note list.
 
 use std::time::SystemTime;
 
@@ -128,6 +129,50 @@ pub fn week_of(date: Date) -> [Date; 7] {
     week
 }
 
+/// The first day of the month `date` is in.
+pub fn month_of(date: Date) -> Date {
+    date.first_of_month()
+}
+
+/// The first day of the month `months` after the one `date` is in, or before it when
+/// `months` is negative. A month that the calendar cannot hold gives `date`'s own.
+pub fn add_months(date: Date, months: i32) -> Date {
+    let first = month_of(date);
+    first.checked_add(months.months()).unwrap_or(first)
+}
+
+/// The weeks, Monday to Sunday, that hold the month `date` is in: four to six of them.
+/// The first and the last may begin or end in the months either side.
+pub fn month_weeks(date: Date) -> Vec<[Date; 7]> {
+    let first = month_of(date);
+    let last = date.last_of_month();
+    let mut weeks = Vec::with_capacity(6);
+    let mut week = week_of(first);
+    loop {
+        weeks.push(week);
+        let next = add_days(week[0], 7);
+        // The end of the calendar: a week that cannot be stepped past is the last.
+        if week[6] >= last || next == week[0] {
+            break;
+        }
+        week = week_of(next);
+    }
+    weeks
+}
+
+/// Whether two dates are in the same month of the same year.
+pub fn same_month(one: Date, other: Date) -> bool {
+    one.year() == other.year() && one.month() == other.month()
+}
+
+/// A month as the sidebar calendar heads it: `December 2026`.
+pub fn month_label(date: Date) -> String {
+    format!("{} {}", month_name(date), date.year())
+}
+
+/// The one-letter names over the calendar's columns, Monday first.
+pub const WEEKDAY_LETTERS: [&str; 7] = ["M", "T", "W", "T", "F", "S", "S"];
+
 /// The week strip's name for a day: MON to SUN.
 pub fn short_day_name(date: Date) -> &'static str {
     const NAMES: [&str; 7] = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
@@ -252,6 +297,56 @@ mod tests {
         let week = week_of(date(2027, 1, 1));
         assert_eq!(week[0], date(2026, 12, 28));
         assert_eq!(week[6], date(2027, 1, 3));
+    }
+
+    #[test]
+    fn a_month_is_laid_out_in_whole_weeks_from_monday() {
+        // December 2026, as the mockup draws it: 30 November to 3 January, five weeks.
+        let weeks = month_weeks(date(2026, 12, 19));
+        assert_eq!(weeks.len(), 5);
+        assert_eq!(weeks[0][0], date(2026, 11, 30));
+        assert_eq!(weeks[0][1], date(2026, 12, 1));
+        assert_eq!(weeks[4][3], date(2026, 12, 31));
+        assert_eq!(weeks[4][6], date(2027, 1, 3));
+        for week in &weeks {
+            assert_eq!(short_day_name(week[0]), "MON");
+            assert_eq!(short_day_name(week[6]), "SUN");
+        }
+    }
+
+    #[test]
+    fn a_month_needs_four_five_or_six_weeks() {
+        // February 2027 starts on a Monday and has 28 days.
+        let four = month_weeks(date(2027, 2, 10));
+        assert_eq!(four.len(), 4);
+        assert_eq!(four[0][0], date(2027, 2, 1));
+        assert_eq!(four[3][6], date(2027, 2, 28));
+        // August 2026 starts on a Saturday and has 31 days.
+        let six = month_weeks(date(2026, 8, 1));
+        assert_eq!(six.len(), 6);
+        assert_eq!(six[0][0], date(2026, 7, 27));
+        assert_eq!(six[5][6], date(2026, 9, 6));
+        // A month that ends on a Sunday has no week after it.
+        let ends_on_sunday = month_weeks(date(2027, 1, 15));
+        assert_eq!(ends_on_sunday.len(), 5);
+        assert_eq!(ends_on_sunday[4][6], date(2027, 1, 31));
+        // The last month the calendar holds still has its weeks.
+        assert!(!month_weeks(Date::MAX).is_empty());
+    }
+
+    #[test]
+    fn months_are_stepped_across_years() {
+        assert_eq!(month_of(date(2026, 12, 19)), date(2026, 12, 1));
+        assert_eq!(add_months(date(2026, 12, 19), 1), date(2027, 1, 1));
+        assert_eq!(add_months(date(2027, 1, 31), -1), date(2026, 12, 1));
+        assert_eq!(add_months(date(2026, 12, 19), 0), date(2026, 12, 1));
+        assert_eq!(add_months(date(2026, 3, 31), -1), date(2026, 2, 1));
+        assert_eq!(add_months(Date::MAX, 1), month_of(Date::MAX));
+        assert!(same_month(date(2026, 12, 1), date(2026, 12, 31)));
+        assert!(!same_month(date(2026, 12, 1), date(2027, 12, 1)));
+        assert!(!same_month(date(2026, 11, 30), date(2026, 12, 1)));
+        assert_eq!(month_label(date(2026, 12, 19)), "December 2026");
+        assert_eq!(month_label(date(2027, 1, 1)), "January 2027");
     }
 
     #[test]

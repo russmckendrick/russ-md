@@ -21,6 +21,7 @@ mod first_run;
 mod folder_choice;
 mod hotkeys;
 mod main_window;
+mod menu_bar;
 mod menus;
 mod pdf;
 mod reader;
@@ -36,19 +37,11 @@ mod workspace;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use gpui_kit::{
-    App, Menu, MenuItem, OsAction, QuitMode,
-    component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo},
-};
+use gpui_kit::{App, QuitMode};
 use russmd_core::clients::Places;
 use russmd_core::dates::Clock;
 use russmd_core::settings::{self, Settings};
 
-use crate::actions::{
-    AddImageFromUrl, CloseWindow, ExportHtml, ExportPdf, FindInNote, FindNext, FindPrevious,
-    FollowLink, NewFolder, NewNote, NextDay, OpenPalette, OpenSettings, PreviousDay, Quit,
-    SearchNotes, ShowMainWindow, ShowToday, ToggleCapture, ToggleEditRead, TrashOpenNote,
-};
 use crate::session::{Session, ThemeOverride};
 
 const USAGE: &str = "\
@@ -221,7 +214,7 @@ fn main() -> ExitCode {
             menus::register(cx);
             actions::register_for_driver(cx);
         }
-        cx.set_menus(menu_bar());
+        menu_bar::refresh(cx);
         // After the actions, which a press of a shortcut sends.
         hotkeys::init(cx);
         // The icon in the menu bar, if the setting asks for it.
@@ -237,85 +230,6 @@ fn main() -> ExitCode {
 }
 
 /// The menu bar. Every item sends a named action, the same one its key sends.
-fn menu_bar() -> Vec<Menu> {
-    let app = russmd_core::APP_NAME;
-    vec![
-        Menu {
-            name: app.into(),
-            items: vec![
-                MenuItem::action("Settings…", OpenSettings),
-                MenuItem::separator(),
-                MenuItem::action(format!("Quit {app}"), Quit),
-            ],
-            disabled: false,
-        },
-        Menu {
-            name: "File".into(),
-            items: vec![
-                MenuItem::action("New Note", NewNote),
-                MenuItem::action("New Folder", NewFolder),
-                MenuItem::action("Quick Capture", ToggleCapture),
-                MenuItem::separator(),
-                MenuItem::action("Close Window", CloseWindow),
-                MenuItem::separator(),
-                MenuItem::action("Export as Web Page…", ExportHtml),
-                MenuItem::action("Export as PDF…", ExportPdf),
-                MenuItem::separator(),
-                MenuItem::action("Move to Trash", TrashOpenNote),
-            ],
-            disabled: false,
-        },
-        Menu {
-            name: "Edit".into(),
-            items: vec![
-                MenuItem::os_action("Undo", Undo, OsAction::Undo),
-                MenuItem::os_action("Redo", Redo, OsAction::Redo),
-                MenuItem::separator(),
-                MenuItem::os_action("Cut", Cut, OsAction::Cut),
-                MenuItem::os_action("Copy", Copy, OsAction::Copy),
-                MenuItem::os_action("Paste", Paste, OsAction::Paste),
-                MenuItem::os_action("Select All", SelectAll, OsAction::SelectAll),
-                MenuItem::separator(),
-                MenuItem::action("Add Image from Address…", AddImageFromUrl),
-                MenuItem::separator(),
-                MenuItem::action("Find in Note", FindInNote),
-                MenuItem::action("Find Next", FindNext),
-                MenuItem::action("Find Previous", FindPrevious),
-                MenuItem::separator(),
-                MenuItem::action("Search All Notes", SearchNotes),
-            ],
-            disabled: false,
-        },
-        Menu {
-            name: "View".into(),
-            items: vec![MenuItem::action(
-                "Switch Between Edit and Read",
-                ToggleEditRead,
-            )],
-            disabled: false,
-        },
-        Menu {
-            name: "Go".into(),
-            items: vec![
-                MenuItem::action("Go to Note or Command…", OpenPalette),
-                MenuItem::action("Follow Link", FollowLink),
-                MenuItem::separator(),
-                MenuItem::action("Today", ShowToday),
-                MenuItem::separator(),
-                MenuItem::action("Previous Day", PreviousDay),
-                MenuItem::action("Next Day", NextDay),
-            ],
-            disabled: false,
-        },
-        Menu {
-            name: "Window".into(),
-            // Opens the main window again after it has been closed.
-            items: vec![MenuItem::action(app, ShowMainWindow)],
-            disabled: false,
-        },
-    ]
-}
-
 #[cfg(test)]
 mod tests {
     use russmd_core::theme as themes;

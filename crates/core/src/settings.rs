@@ -112,6 +112,9 @@ pub struct Settings {
     /// The folder an assistant makes its notes in when it is not told where, and where
     /// its instructions note lives. Read it with [`Settings::ai_folder`].
     pub ai_folder: String,
+    /// Whether the month calendar at the foot of the sidebar is expanded (the plan,
+    /// decision 28). Minimised until the Calendar row is first clicked.
+    pub show_calendar: bool,
 }
 
 impl Default for Settings {
@@ -134,6 +137,7 @@ impl Default for Settings {
             ai_access_level: AccessLevel::default(),
             ai_private_folders: Vec::new(),
             ai_folder: AI_FOLDER_DEFAULT.to_owned(),
+            show_calendar: false,
         }
     }
 }
@@ -350,6 +354,7 @@ mod tests {
         assert_eq!(settings.dark_theme, "paper-dark");
         assert_eq!(settings.accent, Accent::InkBlue);
         assert_eq!(settings.glass_opacity, 70);
+        assert!(!settings.show_calendar);
         Ok(())
     }
 
@@ -366,6 +371,7 @@ mod tests {
             spell_check: false,
             menu_bar_icon: false,
             open_after_quick_entry: true,
+            show_calendar: true,
             ..Settings::default()
         };
         settings.save(&state)?;

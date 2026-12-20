@@ -528,11 +528,14 @@ Every setting that had been waiting for a pane now has one: exporting in the cur
   "ai_access": false,
   "ai_access_level": "add",
   "ai_private_folders": [],
-  "ai_folder": "AI"
+  "ai_folder": "AI",
+  "show_calendar": false
 }
 ```
 
 A shortcut is written as its modifiers and its key joined with `+`; an empty string means it is turned off, and one that cannot be read falls back to the default. A setting that names a theme this version does not have falls back to the first theme of the right kind and is left as it is in the file. `glass_opacity` is a whole number of percent; a value outside 50 to 100, which only a hand-edited file can hold, is treated as the nearest end of the range.
+
+`show_calendar` is whether the month calendar at the foot of the sidebar is expanded (section 3.2); the Calendar row and View → Show Calendar change it.
 
 The four `ai_` keys are the whole of what the MCP server is allowed (section 3.10), and the server reads them from this file and from nowhere else. `ai_access_level` is `read`, `add` or `full`. `ai_private_folders` holds paths written from the top of the notes folder, such as `Work/Clients`. `ai_folder` is one folder name; one that cannot be used, which only a hand-edited file can hold, is read as `AI`. A file the server cannot read, or a level it does not know, means access is off, so a damaged file never gives an assistant more than the user chose.
 

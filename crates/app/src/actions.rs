@@ -39,6 +39,16 @@ actions!(
         PreviousWeek,
         /// Move the week strip on a week.
         NextWeek,
+        /// Expand the month calendar at the foot of the sidebar, or minimise it: a click
+        /// on the Calendar row, and View → Show Calendar.
+        ToggleCalendar,
+        /// Show the month before the one the sidebar calendar shows.
+        PreviousMonth,
+        /// Show the month after the one the sidebar calendar shows.
+        NextMonth,
+        /// Put the sidebar calendar back on the month that has today in it: a click on
+        /// the month's name.
+        ShowThisMonth,
         /// Make the daily note for the day on the sheet, which has none, and start writing.
         StartDayNote,
         /// Bring the main window forward on today's note, with the caret at its end.
@@ -620,6 +630,7 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Next Day", Box::new(NextDay)),
         ("Previous Week", Box::new(PreviousWeek)),
         ("Next Week", Box::new(NextWeek)),
+        ("Show or Hide Calendar", Box::new(ToggleCalendar)),
         ("Show All Notes", Box::new(ShowAllNotes)),
         ("Show Inbox", Box::new(ShowInbox)),
         ("Search All Notes", Box::new(SearchNotes)),

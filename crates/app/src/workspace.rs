@@ -13,6 +13,7 @@
 //! and fetching an image into `assets/`) and `exporting` (a web page or a PDF of the
 //! open note).
 
+mod calendar;
 mod daily;
 mod editing;
 mod exporting;
@@ -226,6 +227,8 @@ pub struct Workspace {
     /// shows the week of what is on the sheet.
     week: Option<Date>,
     week_move: Option<daily::WeekMove>,
+    /// The first day of the month the sidebar calendar shows.
+    month: Date,
     /// Captures for the open note, which is still being read.
     waiting: Vec<daily::Waiting>,
     editor: Entity<EditorState>,
@@ -396,6 +399,7 @@ impl Workspace {
             going_to: None,
             week: None,
             week_move: None,
+            month: dates::month_of(Session::global(cx).clock.today()),
             waiting: Vec::new(),
             editor,
             focus,
@@ -676,8 +680,12 @@ impl Workspace {
     }
 
     fn show_note(&mut self, note: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        // The strip goes back to the week of what is on the sheet.
+        // The strip goes back to the week of what is on the sheet, and the calendar
+        // shows the month of a daily note.
         self.week = None;
+        if let Some(day) = library::daily_date(&note) {
+            self.calendar_follows(day);
+        }
         self.going_to = None;
         if self.open.as_ref() == Some(&note) && matches!(self.sheet, SheetState::Note) {
             return;
@@ -812,6 +820,8 @@ impl Workspace {
             // The traffic lights sit here; macOS draws them.
             .child(div().h(px(36.)).flex_none())
             .child(rows)
+            // The foot stays where it is; the rows above scroll in what is left.
+            .child(self.render_foot(palette, cx))
     }
 
     fn folder_rows<E: ParentElement>(
@@ -1333,6 +1343,10 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::start_day_note))
             .on_action(cx.listener(Self::previous_week))
             .on_action(cx.listener(Self::next_week))
+            .on_action(cx.listener(Self::toggle_calendar))
+            .on_action(cx.listener(Self::previous_month))
+            .on_action(cx.listener(Self::next_month))
+            .on_action(cx.listener(Self::show_this_month))
             .on_action(cx.listener(Self::open_palette))
             .on_action(cx.listener(Self::close_palette))
             .on_action(cx.listener(Self::search_notes))
