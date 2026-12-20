@@ -175,6 +175,9 @@ struct Hover {
     shown: bool,
     over_link: bool,
     over_popover: bool,
+    /// Another link the pointer is on while the popover is up, whose own popover waits
+    /// until this one has gone.
+    next: Option<LinkHit>,
     _timer: Task<()>,
 }
 
@@ -628,32 +631,23 @@ impl InlineEditor {
     /// and one it has left loses it unless the pointer has gone to the popover.
     fn point_at(&mut self, link: Option<LinkHit>, cx: &mut Context<Self>) {
         match (link, self.hover.as_mut()) {
-            (Some(link), Some(hover)) if hover.link == link => hover.over_link = true,
-            (Some(link), _) => {
-                let timer = cx.spawn(async move |this, cx| {
-                    cx.background_executor().timer(HOVER_DELAY).await;
-                    let _ = this.update(cx, |this, cx| {
-                        if let Some(hover) = this.hover.as_mut()
-                            && hover.over_link
-                            && !hover.shown
-                        {
-                            hover.shown = true;
-                            cx.notify();
-                        }
-                    });
-                });
-                let replaced = self.hover.replace(Hover {
-                    link,
-                    shown: false,
-                    over_link: true,
-                    over_popover: false,
-                    _timer: timer,
-                });
-                if replaced.is_some_and(|hover| hover.shown) {
-                    cx.notify();
+            (Some(link), Some(hover)) if hover.link == link => {
+                hover.over_link = true;
+                hover.next = None;
+            }
+            // Another link while a popover is up. The popover sits under its link, over
+            // the line below, so the pointer can cross another link on its way there:
+            // that is leaving the link, and the popover has its moment as it would have.
+            (Some(link), Some(hover)) if hover.shown => {
+                hover.next = Some(link);
+                if hover.over_link {
+                    hover.over_link = false;
+                    self.leave_soon(cx);
                 }
             }
+            (Some(link), _) => self.rest_on(link, cx),
             (None, Some(hover)) if hover.shown => {
+                hover.next = None;
                 if hover.over_link {
                     hover.over_link = false;
                     self.leave_soon(cx);
@@ -664,8 +658,36 @@ impl InlineEditor {
         }
     }
 
+    /// The pointer is on `link`: its popover comes up if it stays there a while.
+    fn rest_on(&mut self, link: LinkHit, cx: &mut Context<Self>) {
+        let timer = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(HOVER_DELAY).await;
+            let _ = this.update(cx, |this, cx| {
+                if let Some(hover) = this.hover.as_mut()
+                    && hover.over_link
+                    && !hover.shown
+                {
+                    hover.shown = true;
+                    cx.notify();
+                }
+            });
+        });
+        let replaced = self.hover.replace(Hover {
+            link,
+            shown: false,
+            over_link: true,
+            over_popover: false,
+            next: None,
+            _timer: timer,
+        });
+        if replaced.is_some_and(|hover| hover.shown) {
+            cx.notify();
+        }
+    }
+
     /// Takes the popover down in a moment, unless the pointer is on it or back on its
-    /// link by then.
+    /// link by then. If the pointer has gone to another link, that link's popover is
+    /// then on its way.
     fn leave_soon(&mut self, cx: &mut Context<Self>) {
         let timer = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(HOVER_GRACE).await;
@@ -675,7 +697,10 @@ impl InlineEditor {
                     .as_ref()
                     .is_some_and(|hover| !hover.over_link && !hover.over_popover)
                 {
-                    this.hover = None;
+                    let next = this.hover.take().and_then(|hover| hover.next);
+                    if let Some(next) = next {
+                        this.rest_on(next, cx);
+                    }
                     cx.notify();
                 }
             });
