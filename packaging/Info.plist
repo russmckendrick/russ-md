@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+    The Info.plist of Russ.MD.app. scripts/bundle.sh copies it into the bundle and writes
+    the workspace's version over the two version keys, so the 0.0.0 here is never shipped
+    as it stands. docs/development/release.md says what each key is for.
+
+    The bundle identifier is decision 9 of the plan. It must not change once the app is in
+    use: macOS keeps the permissions a person has granted, the login item and the app's
+    saved state under it.
+
+    There is no App Transport Security exception here. Whether the app may fetch an image
+    over plain http is the user's question and is open (the plan, section 7).
+-->
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleDisplayName</key>
+    <string>Russ.MD</string>
+    <key>CFBundleExecutable</key>
+    <string>russmd</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>CFBundleIdentifier</key>
+    <string>md.russ.RussMD</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>Russ.MD</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.0.0</string>
+    <key>CFBundleVersion</key>
+    <string>0.0.0</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.productivity</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>15.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSHumanReadableCopyright</key>
+    <string>Copyright © 2026 Russ McKendrick. Released under the MIT licence.</string>
+    <key>NSPrincipalClass</key>
+    <string>NSApplication</string>
+    <key>NSDesktopFolderUsageDescription</key>
+    <string>Your notes are plain files in a folder you choose. Russ.MD needs this to read and save them in your Desktop folder.</string>
+    <key>NSDocumentsFolderUsageDescription</key>
+    <string>Your notes are plain files in a folder you choose. Russ.MD needs this to read and save them in your Documents folder.</string>
+    <key>NSDownloadsFolderUsageDescription</key>
+    <string>Your notes are plain files in a folder you choose. Russ.MD needs this to read and save them in your Downloads folder.</string>
+    <key>NSFileProviderDomainUsageDescription</key>
+    <string>Your notes are plain files in a folder you choose. Russ.MD needs this to read and save them in a folder kept by a sync service.</string>
+    <key>NSNetworkVolumesUsageDescription</key>
+    <string>Your notes are plain files in a folder you choose. Russ.MD needs this to read and save them on a network volume.</string>
+    <key>NSRemovableVolumesUsageDescription</key>
+    <string>Your notes are plain files in a folder you choose. Russ.MD needs this to read and save them on a removable volume.</string>
+</dict>
+</plist>

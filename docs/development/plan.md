@@ -766,7 +766,8 @@ russ-md/
 │       └── theme          the theme as GPUI colours (built)
 ├── assets/                the mark and the app icon artwork, in `brand/`; bundled themes later. No fonts: the app uses the system's
 ├── tmp/                   scratch output for a person to look at, such as exports made while checking; ignored by git
-├── scripts/               `sample-notes.sh`, which writes a sample notes folder under `target/`, and `many-notes.sh`, which writes a few thousand generated notes there for timing
+├── packaging/             what goes into `Russ.MD.app` that is not a program: `Info.plist`, and `AppIcon.icns`, made from the artwork by `scripts/make-icon.sh`
+├── scripts/               `sample-notes.sh`, which writes a sample notes folder under `target/`, and `many-notes.sh`, which writes a few thousand generated notes there for timing; `bundle.sh`, which assembles and signs `Russ.MD.app` under `target/`, `dmg.sh`, which packs it in a disk image with a checksum, and `make-icon.sh`
 ├── spikes/                milestone 0's throwaway experiments, in a workspace of their own
 └── docs/development/
 ```

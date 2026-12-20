@@ -1,0 +1,132 @@
+#!/bin/sh
+# Assembles Russ.MD.app from built programs, and signs it.
+#
+# GPUI has no bundler, so the bundle is put together here: Contents/Info.plist from
+# packaging/Info.plist with the workspace's version written into it, the icon, the app's
+# program `russmd`, and the MCP server `russmd-mcp` beside it in Contents/MacOS, which is
+# where the app looks for it (core::clients::Server::beside), wherever the app is moved.
+#
+# With no --identity the bundle is signed ad hoc, for trying on this Mac only. With one,
+# it is signed with that Developer ID Application identity and a secure timestamp, which
+# is what the release workflow does. Either way both programs get the hardened runtime,
+# and no entitlements: the app needs none (docs/development/release.md says why).
+#
+# Everything it uses is part of macOS or of the Command Line Tools. It writes only under
+# target/, and never installs anything.
+#
+# Usage: scripts/bundle.sh [options]
+#   --bin-dir <folder>    Use the russmd and russmd-mcp already built in this folder.
+#                         Without it, a release build is made first.
+#   --out <folder>        Where to put Russ.MD.app. Under target/. Default: target/bundle
+#   --identity <name>     A Developer ID Application identity to sign with, as codesign
+#                         takes it: its name or its SHA-1 hash. Default: ad hoc.
+#   --keychain <file>     The keychain that holds that identity, if not a default one.
+
+set -eu
+
+cd "$(dirname "$0")/.."
+
+app_name="Russ.MD"
+program="russmd"
+server="russmd-mcp"
+# The server's identifier in its signature. The app's own comes from its Info.plist.
+server_identifier="md.russ.RussMD.mcp"
+
+bin_dir=""
+out="target/bundle"
+identity="-"
+keychain=""
+
+fail() {
+    echo "bundle: $1" >&2
+    exit 1
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --bin-dir|--out|--identity|--keychain)
+            [ $# -ge 2 ] || fail "$1 needs a value"
+            case "$1" in
+                --bin-dir) bin_dir="$2" ;;
+                --out) out="$2" ;;
+                --identity) identity="$2" ;;
+                --keychain) keychain="$2" ;;
+            esac
+            shift 2
+            ;;
+        --help|-h)
+            sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
+            exit 0
+            ;;
+        *) fail "$1 is not an option" ;;
+    esac
+done
+
+# The bundle is only ever made under target/, so that a slip cannot put one in
+# /Applications or anywhere else that matters.
+case "$out" in
+    target/*) ;;
+    *) fail "the output folder must be under target/" ;;
+esac
+case "$out" in
+    *..*) fail "the output folder must be under target/" ;;
+esac
+
+if [ -z "$bin_dir" ]; then
+    cargo build --release --locked -p russmd-app -p russmd-mcp
+    bin_dir="${CARGO_TARGET_DIR:-target}/release"
+fi
+for built in "$program" "$server"; do
+    [ -f "$bin_dir/$built" ] || fail "$bin_dir/$built is not there"
+    # Apple silicon only (docs/development/release.md).
+    case "$(file -b "$bin_dir/$built")" in
+        *arm64*) ;;
+        *) fail "$bin_dir/$built is not built for Apple silicon" ;;
+    esac
+done
+
+# The workspace's version, which every crate shares: "…#russmd-app@0.0.0".
+version="$(cargo pkgid -p russmd-app | sed 's/.*[#@]//')"
+[ -n "$version" ] || fail "could not read the workspace's version"
+
+app="$out/$app_name.app"
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+
+cp "$bin_dir/$program" "$app/Contents/MacOS/$program"
+cp "$bin_dir/$server" "$app/Contents/MacOS/$server"
+chmod 755 "$app/Contents/MacOS/$program" "$app/Contents/MacOS/$server"
+cp packaging/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
+
+plist="$app/Contents/Info.plist"
+cp packaging/Info.plist "$plist"
+plutil -replace CFBundleShortVersionString -string "$version" "$plist"
+plutil -replace CFBundleVersion -string "$version" "$plist"
+plutil -lint "$plist" > /dev/null || fail "$plist is not a valid property list"
+
+# Sign from the inside out: the server first, then the bundle. Signing the bundle signs
+# its own program, `russmd`, because a bundle's signature is its main program's, and
+# seals Info.plist and the icon with it. `--deep` is not used: it is not how nested code
+# is meant to be signed.
+if [ "$identity" = "-" ]; then
+    # An ad hoc signature cannot carry a secure timestamp.
+    stamp="--timestamp=none"
+    kind="ad hoc"
+else
+    stamp="--timestamp"
+    kind="$identity"
+fi
+sign() {
+    if [ -n "$keychain" ]; then
+        codesign --force --options runtime "$stamp" --keychain "$keychain" --sign "$identity" "$@"
+    else
+        codesign --force --options runtime "$stamp" --sign "$identity" "$@"
+    fi
+}
+sign --identifier "$server_identifier" "$app/Contents/MacOS/$server"
+sign "$app"
+
+codesign --verify --deep --strict "$app" || fail "the signature of $app does not verify"
+
+echo "bundle: $app"
+echo "bundle: version $version, signed: $kind"
