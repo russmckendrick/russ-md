@@ -527,6 +527,10 @@ actions!(
         /// Send the proof's window what macOS sends a text view while an input method
         /// composes, and print what the view answers. Driver builds only.
         ComposeInInlineProof,
+        /// The same as [`ComposeInInlineProof`], sent to the main window: to the note in
+        /// the inline style, or the source editor, whichever has the keyboard. Driver
+        /// builds only.
+        ComposeInNote,
         /// Write each window's accessibility tree, as GPUI last built it, to the folder
         /// named by `RUSSMD_DRIVER_A11Y_OUT`. Driver builds only.
         PrintAccessibilityTree,
@@ -954,6 +958,28 @@ fn set_hotkey(hotkey: Hotkey, shortcut: Option<Shortcut>, cx: &mut App) {
 /// key that the system holds: the same keys, sent to one of the app's windows, and one
 /// that closes the main window and then acts as the capture shortcut would with no
 /// window open.
+/// Sends the view with the keyboard in the window called `title` what macOS sends while
+/// an input method composes, a step at a time. AppKit calls back into GPUI, which must
+/// be free to answer, and a frame is drawn between one step and the next, as between one
+/// key press and the next.
+#[cfg(feature = "driver")]
+fn compose_in(title: &'static str, cx: &mut App) {
+    let pause = std::env::var("RUSSMD_DRIVER_COMPOSE_MS")
+        .ok()
+        .and_then(|pause| pause.parse().ok())
+        .unwrap_or(150);
+    cx.spawn(async move |cx| {
+        for step in crate::system::COMPOSING {
+            crate::system::compose_step(title, step);
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(pause))
+                .await;
+        }
+        eprintln!("russmd: compose: end");
+    })
+    .detach();
+}
+
 #[cfg(feature = "driver")]
 pub fn register_for_driver(cx: &mut App) {
     crate::inline_proof::bind(cx);
@@ -991,24 +1017,8 @@ pub fn register_for_driver(cx: &mut App) {
     });
     cx.on_action(|_: &PrintMenuBar, cx| crate::menu_bar::print(cx));
     cx.on_action(|_: &OpenInlineProof, cx| crate::inline_proof::open(cx));
-    cx.on_action(|_: &ComposeInInlineProof, cx| {
-        // AppKit calls back into GPUI, which must be free to answer, and a frame is
-        // drawn between one step and the next, as between one key press and the next.
-        let pause = std::env::var("RUSSMD_DRIVER_COMPOSE_MS")
-            .ok()
-            .and_then(|pause| pause.parse().ok())
-            .unwrap_or(150);
-        cx.spawn(async move |cx| {
-            for step in crate::system::COMPOSING {
-                crate::system::compose_step("Inline proof", step);
-                cx.background_executor()
-                    .timer(std::time::Duration::from_millis(pause))
-                    .await;
-            }
-            eprintln!("russmd: compose: end");
-        })
-        .detach();
-    });
+    cx.on_action(|_: &ComposeInInlineProof, cx| compose_in("Inline proof", cx));
+    cx.on_action(|_: &ComposeInNote, cx| compose_in(russmd_core::APP_NAME, cx));
     cx.on_action(|_: &PrintWindowButtons, cx| {
         cx.spawn(async move |_| crate::system::print_window_buttons())
             .detach();
@@ -1051,6 +1061,7 @@ pub fn register_for_driver(cx: &mut App) {
         KeyBinding::new("ctrl-alt-shift-l", PrintWindowButtons, None),
         KeyBinding::new("ctrl-alt-shift-i", OpenInlineProof, None),
         KeyBinding::new("ctrl-alt-shift-j", ComposeInInlineProof, None),
+        KeyBinding::new("ctrl-alt-shift-k", ComposeInNote, None),
         KeyBinding::new("ctrl-alt-shift-t", PrintAccessibilityTree, None),
         KeyBinding::new("ctrl-alt-space", ToggleCapture, None),
         KeyBinding::new("ctrl-alt-t", BringUpToday, None),

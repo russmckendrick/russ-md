@@ -41,8 +41,8 @@ use gpui_kit::{
         },
     },
     component::input::{
-        Editor, EditorState, Enter, Escape, MoveDown, MoveEnd, MoveHome, MovePageDown, MovePageUp,
-        MoveUp, SelectToEndOfLine, SelectToStartOfLine,
+        Copy, Editor, EditorState, Enter, Escape, MoveDown, MoveEnd, MoveHome, MovePageDown,
+        MovePageUp, MoveUp, SelectToEndOfLine, SelectToStartOfLine,
     },
     deferred, div, fill, point,
     prelude::FluentBuilder,
@@ -1729,6 +1729,21 @@ impl Render for InlineEditor {
                     cx.stop_propagation();
                 }
             }))
+            // A driver run can ask for the user's clipboard to be left alone, as Copy on
+            // drawn code does, and is told what the editor state would have copied.
+            .when(
+                cfg!(feature = "driver")
+                    && std::env::var_os("RUSSMD_DRIVER_KEEP_CLIPBOARD").is_some(),
+                |this| {
+                    this.capture_action(cx.listener(|this, _: &Copy, _, cx| {
+                        let editor = this.editor.read(cx);
+                        let text = editor.value();
+                        let copied = text.get(editor.selected_range()).unwrap_or_default();
+                        eprintln!("russmd: copied: {}", copied.replace('\n', "\\n"));
+                        cx.stop_propagation();
+                    }))
+                },
+            )
             // While notes are offered, the keys that choose among them are the list's.
             .capture_action(cx.listener(|this, _: &Enter, window, cx| {
                 if let Some(chosen) = this.offer.as_ref().map(|offer| offer.selected) {
