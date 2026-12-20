@@ -1,0 +1,15 @@
+{
+  "name": "Monokai",
+  "appearance": "dark",
+  "colours": {
+    "bg": "#272822",
+    "panel": "#1e1f1c",
+    "fg": "#f8f8f2",
+    "muted": "#75715e",
+    "accent": "#a6e22e",
+    "keyword": "#f92672",
+    "function": "#a6e22e",
+    "type": "#66d9ef",
+    "string": "#e6db74"
+  }
+}

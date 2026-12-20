@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::access::AccessLevel;
 use crate::shortcut::Shortcut;
-use crate::theme::{self, Accent, Appearance, ThemeInfo};
+use crate::theme::{self, Accent, Appearance, ThemeInfo, Themes};
 use crate::{Error, Result};
 
 const FILE_NAME: &str = "settings.json";
@@ -267,25 +267,29 @@ pub fn dev_cache_dir(home: &Path) -> PathBuf {
 }
 
 impl Settings {
-    /// The theme to show, given how macOS is set. A setting that names a theme the app
-    /// does not have (a newer version's, or a mistyped one) gives the first theme of the
-    /// right appearance, and the file is left as it is.
-    pub fn theme_in_use(&self, system: Appearance) -> &'static ThemeInfo {
+    /// The theme to show, of the themes the app has, given how macOS is set. A setting
+    /// that names a theme the app does not have (a newer version's, a mistyped one, or
+    /// one whose file has been taken out of the themes folder) gives the first theme of
+    /// the right appearance, and the setting is left as it is, so the theme comes back
+    /// into use if its file does.
+    pub fn theme_in_use<'a>(&self, themes: &'a Themes, system: Appearance) -> &'a ThemeInfo {
         let (id, appearance) = match (self.follow_system, system) {
             (false, _) => (&self.theme, system),
             (true, Appearance::Light) => (&self.light_theme, Appearance::Light),
             (true, Appearance::Dark) => (&self.dark_theme, Appearance::Dark),
         };
-        theme::find(id).unwrap_or_else(|| theme::fallback(appearance))
+        themes
+            .find(id)
+            .unwrap_or_else(|| themes.fallback(appearance))
     }
 
     /// The theme a note is exported in: Paper Light, unless the user has asked for
     /// exports to follow the theme in use, which is then `in_use`.
-    pub fn export_theme(&self, in_use: &'static ThemeInfo) -> &'static ThemeInfo {
+    pub fn export_theme<'a>(&self, themes: &'a Themes, in_use: &'a ThemeInfo) -> &'a ThemeInfo {
         if self.export_in_current_theme {
             in_use
         } else {
-            theme::find(theme::PAPER_LIGHT).unwrap_or(in_use)
+            themes.find(theme::PAPER_LIGHT).unwrap_or(in_use)
         }
     }
 
@@ -710,46 +714,65 @@ mod tests {
 
     #[test]
     fn the_theme_follows_macos_or_stays_fixed() {
+        let themes = Themes::bundled();
         let mut settings = Settings::default();
-        assert_eq!(settings.theme_in_use(Appearance::Light).id, "paper-light");
-        assert_eq!(settings.theme_in_use(Appearance::Dark).id, "paper-dark");
+        let in_use =
+            |settings: &Settings, system| settings.theme_in_use(&themes, system).id.clone();
+        assert_eq!(in_use(&settings, Appearance::Light), "paper-light");
+        assert_eq!(in_use(&settings, Appearance::Dark), "paper-dark");
 
         settings.follow_system = false;
         settings.set_theme(ThemeSlot::Fixed, "paper-dark");
-        assert_eq!(settings.theme_in_use(Appearance::Light).id, "paper-dark");
-        assert_eq!(settings.theme_in_use(Appearance::Dark).id, "paper-dark");
+        assert_eq!(in_use(&settings, Appearance::Light), "paper-dark");
+        assert_eq!(in_use(&settings, Appearance::Dark), "paper-dark");
 
         settings.follow_system = true;
         settings.set_theme(ThemeSlot::Light, "paper-dark");
-        assert_eq!(settings.theme_in_use(Appearance::Light).id, "paper-dark");
+        assert_eq!(in_use(&settings, Appearance::Light), "paper-dark");
+
+        // A bundled theme is chosen the same way, for either slot.
+        settings.set_theme(ThemeSlot::Light, "solarized-light");
+        settings.set_theme(ThemeSlot::Dark, "tokyo-night");
+        assert_eq!(in_use(&settings, Appearance::Light), "solarized-light");
+        assert_eq!(in_use(&settings, Appearance::Dark), "tokyo-night");
     }
 
     #[test]
     fn an_export_is_in_paper_light_unless_asked_to_follow_the_theme() {
-        let dark =
-            theme::find(theme::PAPER_DARK).unwrap_or_else(|| theme::fallback(Appearance::Dark));
+        let themes = Themes::bundled();
+        let dark = themes.fallback(Appearance::Dark);
         let mut settings = Settings::default();
         assert!(!settings.export_in_current_theme);
-        assert_eq!(settings.export_theme(dark).id, "paper-light");
+        assert_eq!(settings.export_theme(&themes, dark).id, "paper-light");
         settings.export_in_current_theme = true;
-        assert_eq!(settings.export_theme(dark).id, "paper-dark");
+        assert_eq!(settings.export_theme(&themes, dark).id, "paper-dark");
     }
 
     #[test]
     fn a_theme_the_app_does_not_have_falls_back_without_changing_the_setting() {
+        let themes = Themes::bundled();
         let mut settings = Settings {
             follow_system: true,
-            dark_theme: "tokyo-night".into(),
+            dark_theme: "a-theme-whose-file-has-gone".into(),
             ..Settings::default()
         };
-        assert_eq!(settings.theme_in_use(Appearance::Dark).id, "paper-dark");
-        assert_eq!(settings.dark_theme, "tokyo-night");
+        assert_eq!(
+            settings.theme_in_use(&themes, Appearance::Dark).id,
+            "paper-dark"
+        );
+        assert_eq!(settings.dark_theme, "a-theme-whose-file-has-gone");
 
         // An older file said "system" where a theme id now goes.
         settings.follow_system = false;
         settings.theme = "system".into();
-        assert_eq!(settings.theme_in_use(Appearance::Dark).id, "paper-dark");
-        assert_eq!(settings.theme_in_use(Appearance::Light).id, "paper-light");
+        assert_eq!(
+            settings.theme_in_use(&themes, Appearance::Dark).id,
+            "paper-dark"
+        );
+        assert_eq!(
+            settings.theme_in_use(&themes, Appearance::Light).id,
+            "paper-light"
+        );
     }
 
     #[test]

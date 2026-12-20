@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use gpui_kit::{Action, App, KeyBinding, PathPromptOptions, SharedString, actions};
+use gpui_kit::{Action, App, AppContext, KeyBinding, PathPromptOptions, SharedString, actions};
 use russmd_core::access::AccessLevel;
 use russmd_core::settings::{
     GLASS_DEFAULT, Hotkey, LINE_WIDTH_DEFAULT, NoteFont, TEXT_SIZE_DEFAULT, ThemeSlot,
@@ -157,6 +157,8 @@ actions!(
         ResetLineWidth,
         /// Open System Settings at Login Items, where opening at login is allowed.
         OpenLoginItems,
+        /// Open the folder a theme file is put in, making it if it is not there.
+        OpenThemesFolder,
     ]
 );
 
@@ -553,6 +555,7 @@ pub fn register(cx: &mut App) {
             session.theme_override = None;
         });
     });
+    cx.on_action(|_: &OpenThemesFolder, cx| open_themes_folder(cx));
     cx.on_action(|action: &SetAccent, cx| {
         let accent = action.accent;
         Session::change(cx, |session| session.settings.accent = accent);
@@ -870,6 +873,36 @@ pub fn register_for_driver(cx: &mut App) {
             Some("Input"),
         ),
     ]);
+}
+
+/// Opens the themes folder in the Finder. It is made first if it is not there, with a
+/// note in it that sets out what a theme file holds; both are in the app's own folder,
+/// never the notes folder, and are made off the main thread.
+///
+/// A `driver` build with `RUSSMD_DRIVER_NO_FINDER` set says on standard error which
+/// folder it would open and leaves the Finder alone, so that a test run puts no window
+/// on the desktop.
+fn open_themes_folder(cx: &mut App) {
+    let data_dir = Session::global(cx).data_dir.clone();
+    let made =
+        cx.background_spawn(async move { russmd_core::theme::ensure_themes_folder(&data_dir) });
+    cx.spawn(async move |cx| match made.await {
+        Ok(folder) => {
+            if cfg!(feature = "driver") && std::env::var_os("RUSSMD_DRIVER_NO_FINDER").is_some() {
+                eprintln!("russmd: would open {}", folder.display());
+            } else {
+                cx.update(|cx| cx.open_with_system(folder.as_path()));
+            }
+        }
+        Err(error) => {
+            let problem = crate::document::sentence(&error);
+            cx.update(|cx| {
+                cx.global_mut::<Session>().problem = Some(problem);
+                cx.refresh_windows();
+            });
+        }
+    })
+    .detach();
 }
 
 /// Sets the size of a note's text from the size it is now.

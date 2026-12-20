@@ -44,6 +44,7 @@ use gpui_kit::{App, QuitMode};
 use russmd_core::clients::Places;
 use russmd_core::dates::Clock;
 use russmd_core::settings::{self, Settings};
+use russmd_core::theme::Themes;
 
 use crate::session::{Session, ThemeOverride};
 
@@ -53,7 +54,8 @@ Usage: russmd [options]
 Options for development and testing. None of them is saved.
   --notes <folder>       Use this notes folder for this run, skipping the first-run choice
   --data-dir <folder>    Keep the settings file in this folder
-  --theme <name>         system or a theme such as paper-dark, for this run
+  --theme <name>         system or a theme such as paper-dark or dracula, or the name of
+                         a file in the themes folder without .json, for this run
   --glass <percent>      How opaque the window's glass is, 0 to 100, for this run
   --settings             Open the Settings window at launch
   --now <date and time>  Start the clock at this local time, such as 2026-12-19T23:59:30
@@ -93,10 +95,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = String>) -> Result<Launch
             "--data-dir" => launch.data_dir = Some(PathBuf::from(value("--data-dir")?)),
             "--theme" => {
                 let name = value("--theme")?;
-                launch.theme = Some(
-                    ThemeOverride::parse(&name)
-                        .ok_or_else(|| format!("{name} is not a theme this build knows"))?,
-                );
+                launch.theme = Some(ThemeOverride::parse(&name));
             }
             "--glass" => {
                 let percent = value("--glass")?;
@@ -196,7 +195,20 @@ fn main() -> ExitCode {
         eprintln!("russmd: {error}");
         russmd_core::pins::Pins::default()
     });
+    // The themes: the app's own and any file in its themes folder. Read before the first
+    // window, so that it is drawn in the theme the settings name from its first frame.
+    let themes = Themes::with_folder(&russmd_core::theme::themes_folder(&data_dir));
+    for problem in themes.problems() {
+        eprintln!("russmd: theme {}: {}", problem.file, problem.reason);
+    }
+    if let Some(asked @ ThemeOverride::Theme(name)) = &launch.theme
+        && !asked.known(&themes)
+    {
+        eprintln!("russmd: {name} is not a theme this build has\n\n{USAGE}");
+        return ExitCode::FAILURE;
+    }
     let mut session = Session::new(home, data_dir, cache_dir, settings);
+    session.themes = themes;
     session.clients = clients;
     session.server_args = server_args;
     session.notes_override = notes;
@@ -248,8 +260,6 @@ fn main() -> ExitCode {
 /// The menu bar. Every item sends a named action, the same one its key sends.
 #[cfg(test)]
 mod tests {
-    use russmd_core::theme as themes;
-
     use super::*;
 
     fn parse(arguments: &[&str]) -> Result<Launch, String> {
@@ -276,7 +286,7 @@ mod tests {
             Ok(Launch {
                 notes: Some(PathBuf::from("target/sample-notes")),
                 data_dir: Some(PathBuf::from("target/dev-data")),
-                theme: themes::find("paper-dark").map(ThemeOverride::Theme),
+                theme: Some(ThemeOverride::Theme("paper-dark".to_owned())),
                 glass: None,
                 settings: false,
                 now: None,
@@ -293,12 +303,16 @@ mod tests {
             parse(&["--theme", "system"]).map(|launch| launch.theme),
             Ok(Some(ThemeOverride::System))
         );
-        for theme in themes::built_in() {
-            assert_eq!(
-                parse(&["--theme", theme.id]).map(|launch| launch.theme),
-                Ok(Some(ThemeOverride::Theme(theme)))
-            );
+        let themes = Themes::bundled();
+        for theme in themes.list() {
+            let asked = parse(&["--theme", &theme.id]).map(|launch| launch.theme);
+            assert_eq!(asked, Ok(Some(ThemeOverride::Theme(theme.id.clone()))));
+            assert!(asked.is_ok_and(|asked| asked.is_some_and(|asked| asked.known(&themes))));
         }
+        // A name is only known to be a theme once the themes folder has been read.
+        let unknown = ThemeOverride::parse("no-such-theme");
+        assert!(!unknown.known(&themes));
+        assert!(ThemeOverride::System.known(&themes));
         assert_eq!(
             parse(&["--settings"]).map(|launch| launch.settings),
             Ok(true)
@@ -334,10 +348,9 @@ mod tests {
     #[test]
     fn mistakes_are_explained() {
         assert_eq!(parse(&["--notes"]), Err("--notes needs a value".into()));
-        assert_eq!(
-            parse(&["--theme", "dracula"]),
-            Err("dracula is not a theme this build knows".into())
-        );
+        // A theme's name is checked later, against the themes folder; see
+        // `a_theme_for_one_run_is_a_theme_the_app_has_or_the_system`.
+        assert_eq!(parse(&["--theme"]), Err("--theme needs a value".into()));
         assert_eq!(
             parse(&["--verbose"]),
             Err("--verbose is not an option".into())

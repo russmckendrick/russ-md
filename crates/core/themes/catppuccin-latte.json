@@ -1,0 +1,15 @@
+{
+  "name": "Catppuccin Latte",
+  "appearance": "light",
+  "colours": {
+    "bg": "#eff1f5",
+    "panel": "#e6e9ef",
+    "fg": "#4c4f69",
+    "muted": "#9ca0b0",
+    "accent": "#8839ef",
+    "keyword": "#8839ef",
+    "function": "#1e66f5",
+    "type": "#df8e1d",
+    "string": "#40a02b"
+  }
+}

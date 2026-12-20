@@ -1,0 +1,15 @@
+{
+  "name": "Dracula",
+  "appearance": "dark",
+  "colours": {
+    "bg": "#282a36",
+    "panel": "#21222c",
+    "fg": "#f8f8f2",
+    "muted": "#6272a4",
+    "accent": "#bd93f9",
+    "keyword": "#ff79c6",
+    "function": "#50fa7b",
+    "type": "#8be9fd",
+    "string": "#f1fa8c"
+  }
+}

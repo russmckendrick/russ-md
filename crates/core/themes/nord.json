@@ -1,0 +1,15 @@
+{
+  "name": "Nord",
+  "appearance": "dark",
+  "colours": {
+    "bg": "#2e3440",
+    "panel": "#272c36",
+    "fg": "#d8dee9",
+    "muted": "#616e88",
+    "accent": "#88c0d0",
+    "keyword": "#81a1c1",
+    "function": "#88c0d0",
+    "type": "#8fbcbb",
+    "string": "#a3be8c"
+  }
+}

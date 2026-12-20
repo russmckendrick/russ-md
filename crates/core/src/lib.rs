@@ -69,6 +69,7 @@ pub mod shortcut;
 pub mod spelling;
 pub mod text;
 pub mod theme;
+pub mod theme_file;
 pub mod trash;
 pub mod vault;
 pub mod watch;

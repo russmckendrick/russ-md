@@ -2,10 +2,19 @@
 //!
 //! The values and formulas are those of the design document, section 5, which took them
 //! from the mockup. A view never holds a colour of its own; it asks for one of these.
+//!
+//! The list of themes is a value, [`Themes`]: the app's own two, the thirteen it is
+//! shipped with, and any file in the app's themes folder (`theme_file` has the format).
+
+use std::fs;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use crate::colour::{Rgb, Rgba};
+use crate::theme_file::{self, ThemeFile};
+use crate::{Error, Result};
 
 /// Whether a theme is light or dark. A few derived colours depend on it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -132,61 +141,384 @@ pub struct StatusTint {
 /// the one derived value a user can change, in Settings.
 pub const DEFAULT_GLASS_OPACITY: f32 = 0.70;
 
-/// A theme the app has, as the theme picker lists it.
+/// Where a theme comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Origin {
+    /// The app's own two themes, which take the accent setting.
+    Paper,
+    /// One of the themes the app is shipped with (the design document, section 5.6).
+    Bundled,
+    /// A file in the app's themes folder.
+    Added,
+}
+
+/// A theme the app has, as the theme picker lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ThemeInfo {
-    /// The name in the settings file: `paper-light`.
-    pub id: &'static str,
+    /// The name in the settings file: `paper-light`. For a theme from a file it is the
+    /// file's name without `.json`.
+    pub id: String,
     /// The name in the picker: `Paper Light`.
-    pub name: &'static str,
+    pub name: String,
     pub appearance: Appearance,
-    /// Whether the accent setting applies. The Paper themes take it; a bundled IDE theme
+    /// Whether the accent setting applies. The Paper themes take it; every other theme
     /// brings its own accent (the design document, section 5.4).
     pub uses_accent: bool,
+    pub origin: Origin,
 }
 
 pub const PAPER_LIGHT: &str = "paper-light";
 pub const PAPER_DARK: &str = "paper-dark";
 
-const BUILT_IN: [ThemeInfo; 2] = [
-    ThemeInfo {
-        id: PAPER_LIGHT,
-        name: "Paper Light",
-        appearance: Appearance::Light,
-        uses_accent: true,
-    },
-    ThemeInfo {
-        id: PAPER_DARK,
-        name: "Paper Dark",
-        appearance: Appearance::Dark,
-        uses_accent: true,
-    },
+/// The folder of theme files inside the folder the app keeps its state in. It is never
+/// in the notes folder.
+pub const THEMES_FOLDER: &str = "themes";
+
+/// Where the user's theme files are, given the folder the app keeps its state in.
+pub fn themes_folder(data_dir: &Path) -> PathBuf {
+    data_dir.join(THEMES_FOLDER)
+}
+
+/// The note left in a themes folder when the app makes it, so that the folder explains
+/// itself. It does not end in `.json`, so it is never read as a theme.
+const README_NAME: &str = "How to add a theme.txt";
+
+const README: &str = "\
+Russ.MD themes
+
+A theme is a small JSON file of nine colours. Put one in this folder, go back to
+Settings, and it is listed under Appearance with the others. Its file name, without
+.json, is how the settings remember it, so renaming the file makes it a different theme.
+
+{
+  \"name\": \"Harbour\",
+  \"appearance\": \"dark\",
+  \"colours\": {
+    \"bg\": \"#101820\",
+    \"panel\": \"#0b1118\",
+    \"fg\": \"#e8eef2\",
+    \"muted\": \"#6b7a86\",
+    \"accent\": \"#5fb3c8\",
+    \"keyword\": \"#c594c5\",
+    \"function\": \"#6699cc\",
+    \"type\": \"#fac863\",
+    \"string\": \"#99c794\"
+  }
+}
+
+bg        the sheet a note is written on
+panel     the glass behind it: the sidebar and the note list
+fg        text
+muted     dates, counts, markdown marks, placeholders
+accent    the caret, links, ticked boxes, today
+keyword, function, type, string    code
+
+All nine are needed, each written as #rrggbb. Every other colour in the window is worked
+out from these. \"name\" is what Settings shows; without it the file's name is shown.
+\"appearance\" is light or dark; without it a theme with a dark bg is a dark theme.
+\"colors\" is read as well as \"colours\". Anything else in the file is ignored.
+
+A file that cannot be used is named in Settings with the reason.
+";
+
+/// Makes the themes folder if it is not there, with a note in it that sets out the
+/// format, and returns the folder. A note that is already there is left as it is. This
+/// is the only thing the app ever writes into the themes folder.
+pub fn ensure_themes_folder(data_dir: &Path) -> Result<PathBuf> {
+    let folder = themes_folder(data_dir);
+    fs::create_dir_all(&folder).map_err(|error| Error::io("create", &folder, error))?;
+    let readme = folder.join(README_NAME);
+    if !readme.exists() {
+        crate::fs::write_atomic(&readme, README.as_bytes())?;
+    }
+    Ok(folder)
+}
+
+/// The most theme files read from the themes folder, and the largest one read. A theme
+/// is a few hundred bytes; these only keep a folder that is not a themes folder from
+/// being read whole.
+const MAX_ADDED: usize = 100;
+const MAX_FILE_BYTES: u64 = 64 * 1024;
+
+/// The themes the app is shipped with beside its own two, in the order of the design
+/// document's table (section 5.6), each as the file it is written in. They are read by
+/// the same code as a file in the themes folder, so the format a user writes is the one
+/// the app itself depends on.
+const BUNDLED: [(&str, &str); 13] = [
+    ("dracula", include_str!("../themes/dracula.json")),
+    ("nord", include_str!("../themes/nord.json")),
+    ("tokyo-night", include_str!("../themes/tokyo-night.json")),
+    ("one-dark", include_str!("../themes/one-dark.json")),
+    (
+        "catppuccin-mocha",
+        include_str!("../themes/catppuccin-mocha.json"),
+    ),
+    ("gruvbox-dark", include_str!("../themes/gruvbox-dark.json")),
+    (
+        "solarized-dark",
+        include_str!("../themes/solarized-dark.json"),
+    ),
+    ("monokai", include_str!("../themes/monokai.json")),
+    ("github-dark", include_str!("../themes/github-dark.json")),
+    ("github-light", include_str!("../themes/github-light.json")),
+    (
+        "solarized-light",
+        include_str!("../themes/solarized-light.json"),
+    ),
+    (
+        "catppuccin-latte",
+        include_str!("../themes/catppuccin-latte.json"),
+    ),
+    (
+        "gruvbox-light",
+        include_str!("../themes/gruvbox-light.json"),
+    ),
 ];
 
-/// Every theme the app has, in the order the picker shows them. A theme added here, with
-/// its colours in [`ThemeTokens::built_in`], appears in Settings with nothing else to do.
-pub fn built_in() -> &'static [ThemeInfo] {
-    &BUILT_IN
+/// A file in the themes folder that could not be used, and why, in words for the user.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ThemeProblem {
+    /// The file's name, such as `my-theme.json`.
+    pub file: String,
+    pub reason: String,
 }
 
-/// The theme with this id, if the app has one.
-pub fn find(id: &str) -> Option<&'static ThemeInfo> {
-    BUILT_IN.iter().find(|theme| theme.id == id)
+/// One theme of the list: what the picker shows and, for every theme but the app's own
+/// two, its nine colours.
+#[derive(Clone, Debug, PartialEq)]
+struct Entry {
+    info: ThemeInfo,
+    /// `None` for the Paper themes, whose accent is the setting's.
+    colours: Option<Nine>,
 }
 
-/// The theme used when a setting names one the app does not have: the first of that
-/// appearance.
-pub fn fallback(appearance: Appearance) -> &'static ThemeInfo {
-    BUILT_IN
-        .iter()
-        .find(|theme| theme.appearance == appearance)
-        .unwrap_or(&BUILT_IN[0])
+/// Every theme the app has: its own two, the bundled set, and the files in the themes
+/// folder. The picker in Settings is drawn from this, so a theme in the list appears
+/// there with nothing else to do.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Themes {
+    entries: Vec<Entry>,
+    problems: Vec<ThemeProblem>,
+}
+
+impl Default for Themes {
+    fn default() -> Self {
+        Themes::bundled()
+    }
+}
+
+impl Themes {
+    /// The themes the app is shipped with: Paper Light and Paper Dark, then the bundled
+    /// set in the order of the design document's table.
+    pub fn bundled() -> Themes {
+        let paper = |id: &str, name: &str, appearance| Entry {
+            info: ThemeInfo {
+                id: id.to_owned(),
+                name: name.to_owned(),
+                appearance,
+                uses_accent: true,
+                origin: Origin::Paper,
+            },
+            colours: None,
+        };
+        let mut entries = vec![
+            paper(PAPER_LIGHT, "Paper Light", Appearance::Light),
+            paper(PAPER_DARK, "Paper Dark", Appearance::Dark),
+        ];
+        // A bundled file that could not be read would be a mistake in the app, caught by
+        // the tests; it is left out and nothing else is lost.
+        entries.extend(
+            BUNDLED
+                .iter()
+                .filter_map(|(id, text)| Some((id, theme_file::parse(id, text).ok()?)))
+                .map(|(id, file)| entry(id, file, Origin::Bundled)),
+        );
+        Themes {
+            entries,
+            problems: Vec::new(),
+        }
+    }
+
+    /// The bundled themes and, after them, every theme file in `folder` that can be
+    /// used, in the order of their file names. A file that cannot be used is left out
+    /// and listed in [`Themes::problems`]. A folder that is not there adds nothing and
+    /// is not a problem. Nothing is written.
+    pub fn with_folder(folder: &Path) -> Themes {
+        let mut themes = Themes::bundled();
+        let mut files: Vec<PathBuf> = match fs::read_dir(folder) {
+            Ok(entries) => entries
+                .filter_map(|entry| entry.ok())
+                .map(|entry| entry.path())
+                .filter(|path| is_theme_file(path))
+                .collect(),
+            Err(error) if error.kind() == ErrorKind::NotFound => Vec::new(),
+            Err(error) => {
+                themes.problems.push(ThemeProblem {
+                    file: folder.display().to_string(),
+                    reason: format!("The themes folder could not be read: {error}"),
+                });
+                Vec::new()
+            }
+        };
+        files.sort();
+        for path in files {
+            let file = file_name(&path);
+            if themes.added().count() >= MAX_ADDED {
+                themes.problems.push(ThemeProblem {
+                    file,
+                    reason: format!("Only the first {MAX_ADDED} theme files are read"),
+                });
+                break;
+            }
+            match themes.read_file(&path) {
+                Ok(added) => themes.entries.push(added),
+                Err(reason) => themes.problems.push(ThemeProblem { file, reason }),
+            }
+        }
+        themes
+    }
+
+    /// Reads one file of the themes folder as a theme to add to this list.
+    fn read_file(&self, path: &Path) -> std::result::Result<Entry, String> {
+        let id = path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .map(str::trim)
+            .filter(|stem| !stem.is_empty())
+            .ok_or("The file's name cannot be used as a theme's name")?;
+        if let Some(taken) = self
+            .entries
+            .iter()
+            .find(|entry| entry.info.id.eq_ignore_ascii_case(id))
+        {
+            return Err(match taken.info.origin {
+                Origin::Added => format!("Another file is already the theme “{id}”"),
+                _ => {
+                    format!("Russ.MD already has a theme called “{id}”. Give the file another name")
+                }
+            });
+        }
+        let size = fs::metadata(path)
+            .map_err(|error| format!("The file could not be read: {error}"))?
+            .len();
+        if size > MAX_FILE_BYTES {
+            return Err("The file is too large to be a theme".to_owned());
+        }
+        let text = fs::read_to_string(path)
+            .map_err(|error| format!("The file could not be read: {error}"))?;
+        Ok(entry(id, theme_file::parse(id, &text)?, Origin::Added))
+    }
+
+    fn added(&self) -> impl Iterator<Item = &Entry> {
+        self.entries
+            .iter()
+            .filter(|entry| entry.info.origin == Origin::Added)
+    }
+
+    /// Every theme, in the order the picker shows them.
+    pub fn list(&self) -> impl Iterator<Item = &ThemeInfo> {
+        self.entries.iter().map(|entry| &entry.info)
+    }
+
+    /// The theme with this id, if the app has one.
+    pub fn find(&self, id: &str) -> Option<&ThemeInfo> {
+        self.list().find(|theme| theme.id == id)
+    }
+
+    /// The theme used when a setting names one the app does not have: the first of that
+    /// appearance, which is the Paper theme of that appearance.
+    pub fn fallback(&self, appearance: Appearance) -> &ThemeInfo {
+        self.list()
+            .find(|theme| theme.appearance == appearance)
+            .unwrap_or(&self.entries[0].info)
+    }
+
+    /// The colours of the theme with this id. The accent is used only by the themes
+    /// that take one.
+    pub fn tokens(&self, id: &str, accent: Accent) -> Option<ThemeTokens> {
+        let entry = self.entries.iter().find(|entry| entry.info.id == id)?;
+        Some(match &entry.colours {
+            Some(nine) => nine.tokens(&entry.info),
+            None => match entry.info.appearance {
+                Appearance::Light => ThemeTokens::paper_light(accent),
+                Appearance::Dark => ThemeTokens::paper_dark(accent),
+            },
+        })
+    }
+
+    /// The files in the themes folder that could not be used, in the order they were met.
+    pub fn problems(&self) -> &[ThemeProblem] {
+        &self.problems
+    }
+}
+
+fn entry(id: &str, file: ThemeFile, origin: Origin) -> Entry {
+    Entry {
+        info: ThemeInfo {
+            id: id.to_owned(),
+            name: file.name,
+            appearance: file.appearance,
+            uses_accent: false,
+            origin,
+        },
+        colours: Some(file.colours),
+    }
+}
+
+/// Whether a path in the themes folder is a theme file: a file ending in `.json` that is
+/// not hidden.
+fn is_theme_file(path: &Path) -> bool {
+    let json = path
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("json"));
+    let hidden = path
+        .file_name()
+        .is_some_and(|name| name.to_string_lossy().starts_with('.'));
+    json && !hidden && path.is_file()
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// The nine colours of a theme that brings all of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Nine {
+    pub bg: Rgb,
+    pub panel: Rgb,
+    pub fg: Rgb,
+    pub muted: Rgb,
+    pub accent: Rgb,
+    pub keyword: Rgb,
+    pub function: Rgb,
+    pub type_: Rgb,
+    pub string: Rgb,
+}
+
+impl Nine {
+    fn tokens(&self, info: &ThemeInfo) -> ThemeTokens {
+        ThemeTokens {
+            name: info.name.clone(),
+            appearance: info.appearance,
+            bg: self.bg,
+            panel: self.panel,
+            fg: self.fg,
+            muted: self.muted,
+            accent: self.accent,
+            keyword: self.keyword,
+            function: self.function,
+            type_: self.type_,
+            string: self.string,
+        }
+    }
 }
 
 /// The nine colours a theme supplies (the design document, section 5.1).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ThemeTokens {
-    pub name: &'static str,
+    pub name: String,
     pub appearance: Appearance,
     /// The sheet. Also the text colour on accent-filled marks.
     pub bg: Rgb,
@@ -205,20 +537,10 @@ pub struct ThemeTokens {
 }
 
 impl ThemeTokens {
-    /// The colours of the theme with this id. The accent is used only by themes that
-    /// take one.
-    pub fn built_in(id: &str, accent: Accent) -> Option<Self> {
-        match id {
-            PAPER_LIGHT => Some(Self::paper_light(accent)),
-            PAPER_DARK => Some(Self::paper_dark(accent)),
-            _ => None,
-        }
-    }
-
     /// Paper Light, the app's own light theme.
     pub fn paper_light(accent: Accent) -> Self {
         ThemeTokens {
-            name: "Paper Light",
+            name: "Paper Light".to_owned(),
             appearance: Appearance::Light,
             bg: Rgb::hex(0xfcfbf8),
             panel: Rgb::hex(0xece4d8),
@@ -235,7 +557,7 @@ impl ThemeTokens {
     /// Paper Dark, the app's own dark theme.
     pub fn paper_dark(accent: Accent) -> Self {
         ThemeTokens {
-            name: "Paper Dark",
+            name: "Paper Dark".to_owned(),
             appearance: Appearance::Dark,
             bg: Rgb::hex(0x211f1d),
             panel: Rgb::hex(0x161412),
@@ -426,25 +748,268 @@ mod tests {
 
     #[test]
     fn every_listed_theme_has_colours_of_its_own_appearance() {
-        assert!(!built_in().is_empty());
-        for theme in built_in() {
-            let tokens = ThemeTokens::built_in(theme.id, Accent::default());
+        let themes = Themes::bundled();
+        assert_eq!(themes.list().count(), 15);
+        for theme in themes.list() {
+            let tokens = themes.tokens(&theme.id, Accent::default());
             assert_eq!(
                 tokens.as_ref().map(|tokens| tokens.appearance),
                 Some(theme.appearance),
                 "{}",
                 theme.id
             );
-            assert_eq!(tokens.map(|tokens| tokens.name), Some(theme.name));
-            assert_eq!(find(theme.id), Some(theme));
+            assert_eq!(tokens.map(|tokens| tokens.name).as_ref(), Some(&theme.name));
+            assert_eq!(themes.find(&theme.id), Some(theme));
         }
-        assert_eq!(find("dracula"), None);
-        assert_eq!(ThemeTokens::built_in("dracula", Accent::default()), None);
+        assert_eq!(themes.find("no-such-theme"), None);
+        assert_eq!(themes.tokens("no-such-theme", Accent::default()), None);
+        assert!(themes.problems().is_empty());
+    }
+
+    #[test]
+    fn the_paper_themes_come_first_and_alone_take_the_accent() {
+        let themes = Themes::bundled();
+        let ids: Vec<&str> = themes.list().map(|theme| theme.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            [
+                "paper-light",
+                "paper-dark",
+                "dracula",
+                "nord",
+                "tokyo-night",
+                "one-dark",
+                "catppuccin-mocha",
+                "gruvbox-dark",
+                "solarized-dark",
+                "monokai",
+                "github-dark",
+                "github-light",
+                "solarized-light",
+                "catppuccin-latte",
+                "gruvbox-light",
+            ]
+        );
+        for theme in themes.list() {
+            let paper = theme.origin == Origin::Paper;
+            assert_eq!(theme.uses_accent, paper, "{}", theme.id);
+            // A theme that brings its own accent keeps it whatever the setting says.
+            let one = themes
+                .tokens(&theme.id, Accent::InkBlue)
+                .map(|theme| theme.accent);
+            let other = themes
+                .tokens(&theme.id, Accent::Red)
+                .map(|theme| theme.accent);
+            assert_eq!(one != other, paper, "{}", theme.id);
+        }
+        let dark = themes
+            .list()
+            .filter(|theme| theme.appearance == Appearance::Dark);
+        assert_eq!(dark.count(), 10);
+    }
+
+    /// The table of the design document's section 5.6, read from the document itself:
+    /// each row as a theme's name and its nine colours.
+    fn design_table() -> Vec<(String, Vec<String>)> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/development/design.md");
+        let text = fs::read_to_string(path).unwrap_or_default();
+        let section = text
+            .split("### 5.6 Bundled themes")
+            .nth(1)
+            .and_then(|rest| rest.split("\n## ").next())
+            .unwrap_or_default();
+        section
+            .lines()
+            .filter(|line| line.starts_with("| ") && line.contains("`#"))
+            .map(|line| {
+                let mut cells = line
+                    .trim_matches('|')
+                    .split('|')
+                    .map(|cell| cell.trim().trim_matches('`').to_owned());
+                (cells.next().unwrap_or_default(), cells.collect())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_bundled_themes_are_the_design_document_s_table_value_for_value() {
+        let table = design_table();
+        assert_eq!(table.len(), 13, "the table of section 5.6 was not found");
+        let themes = Themes::bundled();
+        let bundled: Vec<&ThemeInfo> = themes
+            .list()
+            .filter(|theme| theme.origin == Origin::Bundled)
+            .collect();
+        assert_eq!(bundled.len(), table.len());
+        for (theme, (name, colours)) in bundled.iter().zip(&table) {
+            assert_eq!(&theme.name, name);
+            let tokens = themes.tokens(&theme.id, Accent::default());
+            let got = tokens.map(|theme| {
+                [
+                    theme.bg,
+                    theme.panel,
+                    theme.fg,
+                    theme.muted,
+                    theme.accent,
+                    theme.keyword,
+                    theme.function,
+                    theme.type_,
+                    theme.string,
+                ]
+                .map(|colour| colour.to_string())
+                .to_vec()
+            });
+            assert_eq!(got.as_ref(), Some(colours), "{name}");
+        }
     }
 
     #[test]
     fn there_is_a_fallback_for_each_appearance() {
-        assert_eq!(fallback(Appearance::Light).appearance, Appearance::Light);
-        assert_eq!(fallback(Appearance::Dark).appearance, Appearance::Dark);
+        let themes = Themes::bundled();
+        assert_eq!(themes.fallback(Appearance::Light).id, PAPER_LIGHT);
+        assert_eq!(themes.fallback(Appearance::Dark).id, PAPER_DARK);
+    }
+
+    fn temporary() -> Option<tempfile::TempDir> {
+        tempfile::tempdir().ok()
+    }
+
+    const HARBOUR: &str = r##"{"name": "Harbour", "colours": {
+        "bg": "#101820", "panel": "#0b1118", "fg": "#e8eef2", "muted": "#6b7a86",
+        "accent": "#5fb3c8", "keyword": "#c594c5", "function": "#6699cc",
+        "type": "#fac863", "string": "#99c794"}}"##;
+
+    #[test]
+    fn a_folder_that_is_not_there_adds_nothing_and_is_not_a_problem() {
+        let Some(dir) = temporary() else { return };
+        let themes = Themes::with_folder(&themes_folder(dir.path()));
+        assert_eq!(themes, Themes::bundled());
+        // Looking made nothing.
+        assert!(!themes_folder(dir.path()).exists());
+    }
+
+    #[test]
+    fn a_file_in_the_themes_folder_is_a_theme_named_for_the_file() {
+        let Some(dir) = temporary() else { return };
+        let folder = themes_folder(dir.path());
+        assert!(fs::create_dir_all(&folder).is_ok());
+        assert!(fs::write(folder.join("harbour.json"), HARBOUR).is_ok());
+        assert!(
+            fs::write(
+                folder.join("Zed Light.JSON"),
+                HARBOUR.replace("#101820", "#f7f7f2")
+            )
+            .is_ok()
+        );
+
+        let themes = Themes::with_folder(&folder);
+        assert!(themes.problems().is_empty(), "{:?}", themes.problems());
+        let added: Vec<&ThemeInfo> = themes
+            .list()
+            .filter(|theme| theme.origin == Origin::Added)
+            .collect();
+        // After the bundled themes, in the order of the file names.
+        assert_eq!(themes.list().count(), 17);
+        assert_eq!(added.len(), 2);
+        assert_eq!(added[0].id, "Zed Light");
+        assert_eq!(added[0].appearance, Appearance::Light);
+        assert_eq!(added[1].id, "harbour");
+        assert_eq!(added[1].name, "Harbour");
+        assert_eq!(added[1].appearance, Appearance::Dark);
+        assert!(!added[1].uses_accent);
+        let tokens = themes.tokens("harbour", Accent::Red);
+        assert_eq!(
+            tokens.map(|theme| theme.accent.to_string()).as_deref(),
+            Some("#5fb3c8")
+        );
+        // The fallbacks are still the app's own.
+        assert_eq!(themes.fallback(Appearance::Dark).id, PAPER_DARK);
+    }
+
+    #[test]
+    fn what_is_not_a_theme_file_is_passed_over_and_what_is_a_bad_one_is_reported() {
+        let Some(dir) = temporary() else { return };
+        let folder = themes_folder(dir.path());
+        assert!(fs::create_dir_all(folder.join("nested.json")).is_ok());
+        assert!(fs::write(folder.join("notes.txt"), "not a theme").is_ok());
+        assert!(fs::write(folder.join(".hidden.json"), HARBOUR).is_ok());
+        assert!(fs::write(folder.join("nested.json").join("inner.json"), HARBOUR).is_ok());
+        // Three that are theme files and cannot be used.
+        assert!(fs::write(folder.join("broken.json"), "{ not json").is_ok());
+        assert!(fs::write(folder.join("Dracula.json"), HARBOUR).is_ok());
+        assert!(fs::write(folder.join("huge.json"), " ".repeat(70 * 1024)).is_ok());
+        // And one that can.
+        assert!(fs::write(folder.join("harbour.json"), HARBOUR).is_ok());
+
+        let themes = Themes::with_folder(&folder);
+        let added: Vec<&str> = themes
+            .list()
+            .filter(|theme| theme.origin == Origin::Added)
+            .map(|theme| theme.id.as_str())
+            .collect();
+        assert_eq!(added, ["harbour"]);
+        let problems: Vec<(&str, &str)> = themes
+            .problems()
+            .iter()
+            .map(|problem| (problem.file.as_str(), problem.reason.as_str()))
+            .collect();
+        assert_eq!(problems.len(), 3, "{problems:?}");
+        assert_eq!(problems[0].0, "Dracula.json");
+        assert!(
+            problems[0]
+                .1
+                .contains("already has a theme called “Dracula”")
+        );
+        assert_eq!(problems[1].0, "broken.json");
+        assert!(problems[1].1.starts_with("The file is not JSON"));
+        assert_eq!(
+            problems[2],
+            ("huge.json", "The file is too large to be a theme")
+        );
+        // The bundled theme of that name is untouched.
+        let dracula = themes.tokens("dracula", Accent::default());
+        assert_eq!(
+            dracula.map(|theme| theme.bg.to_string()).as_deref(),
+            Some("#282a36")
+        );
+        // Reading the folder changed nothing in it.
+        assert_eq!(
+            fs::read_dir(&folder).map(|entries| entries.count()).ok(),
+            Some(7)
+        );
+    }
+
+    #[test]
+    fn the_themes_folder_is_made_with_a_note_that_is_not_a_theme() {
+        let Some(dir) = temporary() else { return };
+        let folder = ensure_themes_folder(dir.path());
+        assert_eq!(folder.as_ref().ok(), Some(&themes_folder(dir.path())));
+        let names: Vec<String> = fs::read_dir(themes_folder(dir.path()))
+            .map(|entries| {
+                entries
+                    .filter_map(|entry| entry.ok())
+                    .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                    .collect()
+            })
+            .unwrap_or_default();
+        assert_eq!(names, ["How to add a theme.txt"]);
+        // The note adds no theme and is not reported as a bad one.
+        assert_eq!(
+            Themes::with_folder(&themes_folder(dir.path())),
+            Themes::bundled()
+        );
+        // The example in it is a theme the app can read.
+        let example = README
+            .find('{')
+            .zip(README.rfind('}'))
+            .map(|(start, end)| &README[start..=end])
+            .unwrap_or_default();
+        let read = theme_file::parse("harbour", example);
+        assert_eq!(read.map(|theme| theme.name), Ok("Harbour".to_owned()));
+        // A note the user has changed is not written over.
+        let readme = themes_folder(dir.path()).join("How to add a theme.txt");
+        assert!(fs::write(&readme, "mine").is_ok());
+        assert!(ensure_themes_folder(dir.path()).is_ok());
+        assert_eq!(fs::read_to_string(&readme).ok().as_deref(), Some("mine"));
     }
 }

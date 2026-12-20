@@ -1,0 +1,15 @@
+{
+  "name": "Catppuccin Mocha",
+  "appearance": "dark",
+  "colours": {
+    "bg": "#1e1e2e",
+    "panel": "#181825",
+    "fg": "#cdd6f4",
+    "muted": "#6c7086",
+    "accent": "#cba6f7",
+    "keyword": "#cba6f7",
+    "function": "#89b4fa",
+    "type": "#f9e2af",
+    "string": "#a6e3a1"
+  }
+}

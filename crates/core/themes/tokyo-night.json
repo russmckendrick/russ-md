@@ -1,0 +1,15 @@
+{
+  "name": "Tokyo Night",
+  "appearance": "dark",
+  "colours": {
+    "bg": "#1a1b26",
+    "panel": "#16161e",
+    "fg": "#c0caf5",
+    "muted": "#565f89",
+    "accent": "#7aa2f7",
+    "keyword": "#bb9af7",
+    "function": "#7aa2f7",
+    "type": "#2ac3de",
+    "string": "#9ece6a"
+  }
+}

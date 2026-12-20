@@ -11,9 +11,10 @@ use std::time::Duration;
 
 use gpui_kit::{
     Action, AnyElement, AnyWindowHandle, App, AppContext, Bounds, Context, Div, ElementId, Entity,
-    FocusHandle, FontWeight, Global, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
-    Render, SharedString, Stateful, StatefulInteractiveElement, Styled, Subscription, Task,
-    TaskExt, TitlebarOptions, WeakEntity, Window, WindowAppearance, WindowBounds, WindowOptions,
+    FocusHandle, FontWeight, Global, HighlightStyle, InteractiveElement, IntoElement, KeyDownEvent,
+    ParentElement, Render, SharedString, Stateful, StatefulInteractiveElement, Styled, StyledText,
+    Subscription, Task, TaskExt, TitlebarOptions, WeakEntity, Window, WindowAppearance,
+    WindowBounds, WindowOptions,
     component::Disableable,
     component::IconName,
     component::group_box::GroupBoxVariant,
@@ -37,13 +38,13 @@ use russmd_core::settings::{
     ThemeSlot,
 };
 use russmd_core::shortcut::{Refused, Shortcut};
-use russmd_core::theme::{self as themes, Accent, Appearance, Status, ThemeInfo, ThemeTokens};
+use russmd_core::theme::{Accent, Appearance, Status};
 
 use crate::actions::{
     CancelClientChange, CancelHotkeyRecording, ChangeNotesFolder, ConfirmClientChange,
     ConnectClient, CopyClientSnippet, DisconnectClient, OpenAssistantInstructions, OpenLoginItems,
-    RecordHotkey, ResetGlass, ResetHotkey, ResetLineWidth, ResetTextSize, RevealInFinder,
-    SetAccent, SetAiAccess, SetAiAccessLevel, SetAssistantFolder, SetDailyFolder,
+    OpenThemesFolder, RecordHotkey, ResetGlass, ResetHotkey, ResetLineWidth, ResetTextSize,
+    RevealInFinder, SetAccent, SetAiAccess, SetAiAccessLevel, SetAssistantFolder, SetDailyFolder,
     SetExportInCurrentTheme, SetFolderPrivate, SetFollowSystem, SetGlass, SetHotkey,
     SetLaunchAtLogin, SetLineWidth, SetMenuBarIcon, SetNoteFont, SetReopenLastNote,
     SetSpellChecking, SetTextSize, SetTheme, ShowNote,
@@ -338,6 +339,8 @@ impl SettingsView {
         ai_access::look(false, cx);
         // What macOS says about opening at login, asked each time the window opens.
         login_item::refresh(cx);
+        // And what is in the themes folder now.
+        Session::reload_themes(cx);
         let looking = cx.spawn(async move |_, cx| {
             loop {
                 cx.background_executor().timer(LOOK_EVERY).await;
@@ -376,6 +379,8 @@ impl SettingsView {
                         ai_access::look(false, cx);
                         // And opening at login may have been changed in System Settings.
                         login_item::refresh(cx);
+                        // A theme may have been put in the themes folder, or taken out.
+                        Session::reload_themes(cx);
                     } else if this.recording.is_some() {
                         // The shortcuts are not left let go behind another app.
                         window.dispatch_action(Box::new(CancelHotkeyRecording), cx);
@@ -623,9 +628,40 @@ impl SettingsView {
         Model {
             palette: Palette::global(cx).clone(),
             follow_system: session.settings.follow_system,
-            fixed_theme: fixed.theme_in_use(system).id,
-            light_theme: following.theme_in_use(Appearance::Light).id,
-            dark_theme: following.theme_in_use(Appearance::Dark).id,
+            themes: session
+                .themes
+                .list()
+                .filter_map(|theme| {
+                    let tokens = session.themes.tokens(&theme.id, session.settings.accent)?;
+                    Some(ThemeChoice {
+                        id: theme.id.clone().into(),
+                        name: theme.name.clone().into(),
+                        appearance: theme.appearance,
+                        colours: Palette::new(&tokens),
+                    })
+                })
+                .collect(),
+            theme_problems: session
+                .themes
+                .problems()
+                .iter()
+                .map(|problem| (problem.file.clone().into(), problem.reason.clone().into()))
+                .collect(),
+            fixed_theme: fixed
+                .theme_in_use(&session.themes, system)
+                .id
+                .clone()
+                .into(),
+            light_theme: following
+                .theme_in_use(&session.themes, Appearance::Light)
+                .id
+                .clone()
+                .into(),
+            dark_theme: following
+                .theme_in_use(&session.themes, Appearance::Dark)
+                .id
+                .clone()
+                .into(),
             accent: session.settings.accent,
             accent_applies: in_use.uses_accent,
             appearance: in_use.appearance,
@@ -680,12 +716,26 @@ impl SettingsView {
     }
 }
 
+/// A theme as the picker shows it.
+struct ThemeChoice {
+    id: SharedString,
+    name: SharedString,
+    appearance: Appearance,
+    /// The theme's own colours, which its preview is drawn in.
+    colours: Palette,
+}
+
 struct Model {
     palette: Palette,
     follow_system: bool,
-    fixed_theme: &'static str,
-    light_theme: &'static str,
-    dark_theme: &'static str,
+    /// Every theme the app has, in the order the picker shows them, each with the
+    /// colours its preview is drawn in.
+    themes: Vec<ThemeChoice>,
+    /// The files in the themes folder that could not be used: the file and the reason.
+    theme_problems: Vec<(SharedString, SharedString)>,
+    fixed_theme: SharedString,
+    light_theme: SharedString,
+    dark_theme: SharedString,
     accent: Accent,
     /// Whether the theme in use takes the accent setting.
     accent_applies: bool,
@@ -817,6 +867,7 @@ impl Render for SettingsView {
             .icon(IconName::Palette)
             .resettable(false)
             .group(group("Theme".into(), theme_picker))
+            .group(group("Your own themes".into(), own_themes))
             .group(group("Accent".into(), accent_row))
             .group(group("Window".into(), window_controls))
             .group(group("Exports".into(), exports));
@@ -935,55 +986,104 @@ fn theme_picker(model: &Model) -> AnyElement {
         palette,
     );
 
-    let row = |slot: ThemeSlot, chosen: &'static str, only: Option<Appearance>| {
+    let row = |slot: ThemeSlot, chosen: &SharedString, only: Option<Appearance>| {
         div().flex().flex_wrap().gap(px(10.)).children(
-            themes::built_in()
+            model
+                .themes
                 .iter()
-                .filter(|theme| only.is_none_or(|appearance| theme.appearance == appearance))
-                .map(|theme| preview(theme, slot, theme.id == chosen, model)),
+                .enumerate()
+                .filter(|(_, theme)| only.is_none_or(|appearance| theme.appearance == appearance))
+                .map(|(index, theme)| preview(theme, index, slot, &theme.id == chosen, model)),
         )
     };
     let mut picker = div().flex().flex_col().gap(px(14.)).child(heading);
     if follow {
-        // The two choices sit side by side, light on the left as in System Settings.
-        let column = |label: &'static str, row| {
+        // The two choices are one above the other, light first as in System Settings:
+        // with the whole bundled set, a column half the pane wide holds one to a line.
+        let set = |label: &'static str, row| {
             div()
-                .flex_1()
-                .min_w_0()
                 .flex()
                 .flex_col()
                 .gap(px(6.))
                 .child(caption(label, palette))
                 .child(row)
         };
-        picker = picker.child(
-            div()
-                .flex()
-                .items_start()
-                .gap(px(16.))
-                .child(column(
-                    "When macOS is light",
-                    row(ThemeSlot::Light, model.light_theme, Some(Appearance::Light)),
-                ))
-                .child(column(
-                    "When macOS is dark",
-                    row(ThemeSlot::Dark, model.dark_theme, Some(Appearance::Dark)),
-                )),
-        );
+        picker = picker
+            .child(set(
+                "When macOS is light",
+                row(
+                    ThemeSlot::Light,
+                    &model.light_theme,
+                    Some(Appearance::Light),
+                ),
+            ))
+            .child(set(
+                "When macOS is dark",
+                row(ThemeSlot::Dark, &model.dark_theme, Some(Appearance::Dark)),
+            ));
     } else {
-        picker = picker.child(row(ThemeSlot::Fixed, model.fixed_theme, None));
+        picker = picker.child(row(ThemeSlot::Fixed, &model.fixed_theme, None));
     }
     picker.into_any_element()
 }
 
+/// The themes folder, and the files in it that could not be used (the plan, section
+/// 4.1; the design document, section 7.10).
+fn own_themes(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let warning = palette.status(Status::Warning).mark;
+    let open = button(
+        "open-themes-folder",
+        "Open Folder",
+        Some(Box::new(OpenThemesFolder)),
+        palette,
+    );
+    let problems = model.theme_problems.iter().map(|(file, reason)| {
+        // One run of text, so that a long reason wraps on from the file's name.
+        let name = HighlightStyle {
+            font_weight: Some(FontWeight::SEMIBOLD),
+            ..Default::default()
+        };
+        let line = StyledText::new(SharedString::from(format!("{file}: {reason}")))
+            .with_highlights([(0..file.len() + 1, name)]);
+        div()
+            .text_size(px(12.))
+            .line_height(relative(1.45))
+            .text_color(warning)
+            .child(line)
+    });
+    div()
+        .flex()
+        .flex_col()
+        .child(setting_row(
+            "Themes folder",
+            "A theme is a small file of nine colours. One put in this folder is listed \
+             above when this window next comes forward",
+            open,
+            palette,
+        ))
+        .children((!model.theme_problems.is_empty()).then(|| {
+            div()
+                .pt(px(10.))
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .children(problems)
+        }))
+        .into_any_element()
+}
+
 /// One theme, drawn small in its own colours: the glass with the marks of a sidebar, and
 /// the sheet with a title and three lines of text.
-fn preview(theme: &'static ThemeInfo, slot: ThemeSlot, chosen: bool, model: &Model) -> AnyElement {
+fn preview(
+    theme: &ThemeChoice,
+    index: usize,
+    slot: ThemeSlot,
+    chosen: bool,
+    model: &Model,
+) -> AnyElement {
     let palette = &model.palette;
-    let Some(tokens) = ThemeTokens::built_in(theme.id, model.accent) else {
-        return div().into_any_element();
-    };
-    let colours = Palette::new(&tokens);
+    let colours = &theme.colours;
     let bar = |width: f32, height: f32, colour| {
         div()
             .w(px(width))
@@ -1037,7 +1137,7 @@ fn preview(theme: &'static ThemeInfo, slot: ThemeSlot, chosen: bool, model: &Mod
         ThemeSlot::Dark => "dark-theme",
     };
     div()
-        .id(ElementId::from((ElementId::from(slot_id), theme.id)))
+        .id(ElementId::from((slot_id, index)))
         .flex()
         .flex_col()
         .items_center()
@@ -1064,16 +1164,19 @@ fn preview(theme: &'static ThemeInfo, slot: ThemeSlot, chosen: bool, model: &Mod
                     palette.secondary
                 })
                 .when_chosen(chosen)
-                .child(theme.name),
+                .child(theme.name.clone()),
         )
-        .on_click(move |_, window, cx| {
-            window.dispatch_action(
-                Box::new(SetTheme {
-                    slot,
-                    theme: theme.id.into(),
-                }),
-                cx,
-            );
+        .on_click({
+            let theme = theme.id.clone();
+            move |_, window, cx| {
+                window.dispatch_action(
+                    Box::new(SetTheme {
+                        slot,
+                        theme: theme.clone(),
+                    }),
+                    cx,
+                );
+            }
         })
         .into_any_element()
 }

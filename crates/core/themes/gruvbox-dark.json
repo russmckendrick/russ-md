@@ -1,0 +1,15 @@
+{
+  "name": "Gruvbox Dark",
+  "appearance": "dark",
+  "colours": {
+    "bg": "#282828",
+    "panel": "#1d2021",
+    "fg": "#ebdbb2",
+    "muted": "#928374",
+    "accent": "#fe8019",
+    "keyword": "#fb4934",
+    "function": "#8ec07c",
+    "type": "#fabd2f",
+    "string": "#b8bb26"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "Solarized Dark",
+  "appearance": "dark",
+  "colours": {
+    "bg": "#002b36",
+    "panel": "#073642",
+    "fg": "#93a1a1",
+    "muted": "#586e75",
+    "accent": "#268bd2",
+    "keyword": "#859900",
+    "function": "#268bd2",
+    "type": "#b58900",
+    "string": "#2aa198"
+  }
+}

@@ -219,6 +219,8 @@ Each is expressed in the same nine tokens.
 
 These values were chosen from each theme's published palette for the mockup. Before release they are checked against the upstream definitions, and each theme's licence is recorded.
 
+As built in milestone 8: each row is a file of the app's theme format in `crates/core/themes/`, compiled into the app, and a test reads this table and compares it with the files value for value, so the table stays the one place the values are decided. The picker lists them in this order after the two Paper themes. A theme from a file brings its own accent, so the accent swatches of section 5.4 are unavailable while one is in use, as section 7.10 already had it. The check against the upstream definitions and the record of each theme's licence have not been made; they are still to do before release.
+
 ## 6. Typography
 
 ### 6.1 Families
@@ -500,17 +502,24 @@ Only panes that have something in them are listed. In milestone 1 those are Appe
 - At the top, "Follow the system" with a one-line caption under it and a switch at the right. The switch is neutral: its on state is the secondary text colour, not the accent.
 - Each theme is a preview with its name under it. The preview is 132 by 84 points with a 7-point radius and a hairline edge, and is drawn in the colours of the theme it stands for, not the theme in use: the theme's `panel` as the background, three short bars at the left for the sidebar, and at the right its sheet in `bg`, inset 9 points from the top, with one bar in `fg` for a title and three in the secondary text colour for lines of text. The previews do not show the accent.
 - The chosen theme has a 2-point ring in `fg`, 2 points clear of the preview, and its name in weight 600. The others have no ring and their names in the secondary text colour. Names are 12 points.
-- With the switch off there is one row of previews holding every theme, wrapping when there are more than fit. With it on there are two columns side by side, captioned "When macOS is light" and "When macOS is dark", each holding the themes of that kind with its own chosen one.
+- With the switch off there is one set of previews holding every theme, 10 points apart, wrapping to as many lines as it needs: three to a line in this window. With it on there are two sets, one above the other and 14 apart, captioned "When macOS is light" and "When macOS is dark", each holding the themes of that kind with its own chosen one and wrapping in the same way. Until milestone 8 the two were side by side, which suited one theme of each kind and does not suit fifteen: a column half the pane wide holds one preview to a line, and the dark column would be ten lines tall. The group is now taller than the window, so the pane scrolls to reach the groups under it.
+- The themes are in the order the app has them: Paper Light and Paper Dark, the bundled themes in the order of section 5.6, then any the user has added, by file name.
 - There is no separate preview area. Choosing a theme repaints every open window at once, the Settings window included, and that is the preview.
 
-**Swatch row.** The second group of Appearance.
+**Your own themes.** Added in milestone 8, the second group of Appearance, headed "Your own themes". A theme that is not bundled is a JSON file of the nine colours of section 5.1 in the app's themes folder (the plan, section 4.1).
+
+- One row: "Themes folder", captioned "A theme is a small file of nine colours. One put in this folder is listed above when this window next comes forward", with a button, Open Folder, at the right. The button makes the folder if it is not there, with a short text file in it that sets out the format, and opens it in the Finder.
+- Under the row, 10 points down and 6 apart, one line for each file in the folder that could not be used: the file's name in weight 600 and then the reason, in 12-point text in the warning mark colour, as "night.json: “accent” is not a colour written like #1a2b3c". With no such file there is nothing under the row.
+- A theme from the folder is drawn in the picker exactly as a bundled one is. Nothing marks it as the user's.
+
+**Swatch row.** The third group of Appearance.
 
 - Seven circles 20 points across, 6 points apart, in the order of section 5.4, each in the value that accent has under the theme in use (its light value on a light theme, its dark value on a dark one).
 - The chosen swatch has the same 2-point ring in `fg`. The chosen accent's name follows the row in 12-point secondary text.
 - Under a theme that brings its own accent the row is drawn at 40%, does nothing when clicked, and has a caption saying that the theme has an accent of its own.
 - The swatches show the accents as samples of the setting. That is not a use of the accent, and the list in section 5.5 is unchanged: the rings, the switch, the selected pane and the buttons are all neutral.
 
-**Window group.** The third group of Appearance, headed "Window". It holds the settings for what the window is made of, one row each. It has one row today and is where the next ones go.
+**Window group.** The fourth group of Appearance, headed "Window". It holds the settings for what the window is made of, one row each. It has one row today and is where the next ones go.
 
 - Glass: a slider 150 points wide, then its value as a percentage in 12.5-point secondary text, right-aligned in a 36-point space so the row does not shift as the number changes, then a Reset button. The caption reads "100% is a solid window".
 - The slider runs from 50% to 100% in steps of 5. Its filled part is the secondary text colour and its thumb is `bg` with a hairline edge; like the switch, it does not use the accent.
@@ -518,7 +527,7 @@ Only panes that have something in them are listed. In milestone 1 those are Appe
 - Reset puts the glass back to 70%. At 70% it has nothing to do, and is drawn as unavailable.
 - With Reduce Transparency on (section 10) the window is solid, the slider, its value and Reset are drawn at half strength and do nothing, and the caption reads "Reduce Transparency is on". The saved value is kept, still shown, and comes back into use when Reduce Transparency is turned off.
 
-**Exports group.** The fourth group of Appearance, headed "Exports", added in milestone 6. One setting row: "Export in the current theme", captioned "When this is off, a web page or a PDF is exported in Paper Light, whatever theme the app is in", with the neutral switch at the right. With it the pane is taller than the window and scrolls.
+**Exports group.** The fifth group of Appearance, headed "Exports", added in milestone 6. One setting row: "Export in the current theme", captioned "When this is off, a web page or a PDF is exported in Paper Light, whatever theme the app is in", with the neutral switch at the right. With it the pane is taller than the window and scrolls.
 
 **Paths and their actions.**
 

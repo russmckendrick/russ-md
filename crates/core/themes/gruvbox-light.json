@@ -1,0 +1,15 @@
+{
+  "name": "Gruvbox Light",
+  "appearance": "light",
+  "colours": {
+    "bg": "#fbf1c7",
+    "panel": "#f2e5bc",
+    "fg": "#3c3836",
+    "muted": "#928374",
+    "accent": "#af3a03",
+    "keyword": "#9d0006",
+    "function": "#427b58",
+    "type": "#b57614",
+    "string": "#79740e"
+  }
+}

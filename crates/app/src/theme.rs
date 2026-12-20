@@ -428,8 +428,9 @@ mod syntax_tests {
 
     #[test]
     fn the_code_colours_are_read_for_every_built_in_theme() {
-        for info in russmd_core::theme::built_in() {
-            let theme = ThemeTokens::built_in(info.id, Default::default());
+        let themes = russmd_core::theme::Themes::bundled();
+        for info in themes.list() {
+            let theme = themes.tokens(&info.id, Default::default());
             assert!(
                 theme.as_ref().and_then(syntax_colours).is_some(),
                 "{}",

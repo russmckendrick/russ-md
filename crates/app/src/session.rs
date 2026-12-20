@@ -12,24 +12,34 @@ use russmd_core::clients::Places;
 use russmd_core::dates::Clock;
 use russmd_core::locations;
 use russmd_core::settings::Settings;
-use russmd_core::theme::{self as themes, Appearance, ThemeInfo, ThemeTokens};
+use russmd_core::theme::{self as themes, Appearance, ThemeInfo, ThemeTokens, Themes};
 
 use crate::theme;
 
 /// A theme for this run only (`--theme`).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum ThemeOverride {
     /// Follow macOS, whatever the settings say.
     System,
-    Theme(&'static ThemeInfo),
+    /// The theme with this id. Whether the app has such a theme is known once the
+    /// themes folder has been read ([`ThemeOverride::known`]).
+    Theme(String),
 }
 
 impl ThemeOverride {
-    /// Parses the value of `--theme`: `system` or a theme id.
-    pub fn parse(name: &str) -> Option<Self> {
+    /// Reads the value of `--theme`: `system` or a theme id.
+    pub fn parse(name: &str) -> Self {
         match name {
-            "system" => Some(ThemeOverride::System),
-            id => themes::find(id).map(ThemeOverride::Theme),
+            "system" => ThemeOverride::System,
+            id => ThemeOverride::Theme(id.to_owned()),
+        }
+    }
+
+    /// Whether this names a theme the app has.
+    pub fn known(&self, themes: &Themes) -> bool {
+        match self {
+            ThemeOverride::System => true,
+            ThemeOverride::Theme(id) => themes.find(id).is_some(),
         }
     }
 }
@@ -42,6 +52,9 @@ pub struct Session {
     /// Where anything the app can rebuild will live.
     pub cache_dir: PathBuf,
     pub settings: Settings,
+    /// Every theme the app has: its own, the bundled set, and the files in the themes
+    /// folder as they were when it was last read.
+    pub themes: Themes,
     /// A notes folder for this run only (`--notes`). It is never saved.
     pub notes_override: Option<PathBuf>,
     /// A theme for this run only (`--theme`). It is never saved.
@@ -80,6 +93,7 @@ impl Session {
             data_dir,
             cache_dir,
             settings,
+            themes: Themes::bundled(),
             notes_override: None,
             theme_override: None,
             glass_override: None,
@@ -104,20 +118,47 @@ impl Session {
     }
 
     /// The theme in use, given how macOS is set.
-    pub fn theme_in_use(&self, system: WindowAppearance) -> &'static ThemeInfo {
+    pub fn theme_in_use(&self, system: WindowAppearance) -> &ThemeInfo {
         let system = match system {
             WindowAppearance::Dark | WindowAppearance::VibrantDark => Appearance::Dark,
             WindowAppearance::Light | WindowAppearance::VibrantLight => Appearance::Light,
         };
-        match self.theme_override {
-            Some(ThemeOverride::Theme(theme)) => theme,
+        match &self.theme_override {
+            Some(ThemeOverride::Theme(id)) => self
+                .themes
+                .find(id)
+                .unwrap_or_else(|| self.themes.fallback(system)),
             Some(ThemeOverride::System) => {
                 let mut settings = self.settings.clone();
                 settings.follow_system = true;
-                settings.theme_in_use(system)
+                settings.theme_in_use(&self.themes, system)
             }
-            None => self.settings.theme_in_use(system),
+            None => self.settings.theme_in_use(&self.themes, system),
         }
+    }
+
+    /// Where the user's theme files are.
+    pub fn themes_folder(&self) -> PathBuf {
+        themes::themes_folder(&self.data_dir)
+    }
+
+    /// Reads the themes folder again, off the main thread, and repaints every window if
+    /// the list has changed: a file was added, changed or taken away. Settings asks for
+    /// this when it opens and each time it comes forward, which is when a theme that has
+    /// just been put in the folder is looked for.
+    pub fn reload_themes(cx: &mut App) {
+        let folder = Session::global(cx).themes_folder();
+        let read = cx.background_spawn(async move { Themes::with_folder(&folder) });
+        cx.spawn(async move |cx| {
+            let themes = read.await;
+            cx.update(|cx| {
+                if Session::global(cx).themes != themes {
+                    cx.global_mut::<Session>().themes = themes;
+                    theme::refresh(cx);
+                }
+            });
+        })
+        .detach();
     }
 
     /// How opaque the window's glass is, from 0 to 1. Reduce Transparency makes it solid
@@ -133,19 +174,22 @@ impl Session {
     /// The colours of the theme in use.
     pub fn tokens(&self, system: WindowAppearance) -> ThemeTokens {
         let theme = self.theme_in_use(system);
-        ThemeTokens::built_in(theme.id, self.settings.accent).unwrap_or_else(|| {
-            match theme.appearance {
+        self.themes
+            .tokens(&theme.id, self.settings.accent)
+            .unwrap_or_else(|| match theme.appearance {
                 Appearance::Light => ThemeTokens::paper_light(self.settings.accent),
                 Appearance::Dark => ThemeTokens::paper_dark(self.settings.accent),
-            }
-        })
+            })
     }
 
     /// The colours an export is made in: Paper Light, unless the setting says to use the
     /// theme in use (the design document, section 11).
     pub fn export_tokens(&self, system: WindowAppearance) -> ThemeTokens {
-        let theme = self.settings.export_theme(self.theme_in_use(system));
-        ThemeTokens::built_in(theme.id, self.settings.accent)
+        let theme = self
+            .settings
+            .export_theme(&self.themes, self.theme_in_use(system));
+        self.themes
+            .tokens(&theme.id, self.settings.accent)
             .unwrap_or_else(|| ThemeTokens::paper_light(self.settings.accent))
     }
 

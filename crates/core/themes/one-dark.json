@@ -1,0 +1,15 @@
+{
+  "name": "One Dark",
+  "appearance": "dark",
+  "colours": {
+    "bg": "#282c34",
+    "panel": "#21252b",
+    "fg": "#abb2bf",
+    "muted": "#5c6370",
+    "accent": "#61afef",
+    "keyword": "#c678dd",
+    "function": "#61afef",
+    "type": "#e5c07b",
+    "string": "#98c379"
+  }
+}

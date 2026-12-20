@@ -1,0 +1,15 @@
+{
+  "name": "GitHub Dark",
+  "appearance": "dark",
+  "colours": {
+    "bg": "#0d1117",
+    "panel": "#161b22",
+    "fg": "#e6edf3",
+    "muted": "#7d8590",
+    "accent": "#2f81f7",
+    "keyword": "#ff7b72",
+    "function": "#d2a8ff",
+    "type": "#ffa657",
+    "string": "#a5d6ff"
+  }
+}
