@@ -1702,6 +1702,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::open_link))
             .on_action(cx.listener(Self::enlarge_diagram))
             .on_action(cx.listener(Self::copy_code))
+            .on_action(cx.listener(Self::edit_code))
             .on_action(cx.listener(Self::save_diagram))
             .on_action(cx.listener(Self::save_image))
             .on_action(cx.listener(Self::previous_day))

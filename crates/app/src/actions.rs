@@ -398,6 +398,16 @@ pub struct CopyCode {
     pub code: SharedString,
 }
 
+/// Go to the markdown of a drawn code block, with the caret at the start of its code.
+/// `at` is where the block begins in the text the read view draws when `drawn` is set,
+/// and where its code begins in the note when it is not.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct EditCode {
+    pub at: usize,
+    pub drawn: bool,
+}
+
 /// Save a drawn diagram as an SVG file, where the save panel says. `source` is its
 /// Mermaid text.
 #[derive(Clone, Debug, PartialEq, Action)]

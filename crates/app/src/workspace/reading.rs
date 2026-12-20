@@ -23,7 +23,7 @@ use russmd_core::theme::Status;
 
 use super::finding::Jump;
 use super::{Mode, Workspace};
-use crate::actions::{CloseDiagram, EnlargeDiagram, OpenLink, OpenWikiLink, ToggleTask};
+use crate::actions::{CloseDiagram, EditCode, EnlargeDiagram, OpenLink, OpenWikiLink, ToggleTask};
 use crate::motion;
 use crate::reader::{self, Diagrams};
 use crate::theme::{NoteType, Palette};
@@ -235,6 +235,36 @@ impl Workspace {
     }
 
     // ----- Clicks ----------------------------------------------------------------------
+
+    /// Goes to the markdown of a drawn code block: the edit view, with the caret at the
+    /// start of the block's code.
+    pub(super) fn edit_code(
+        &mut self,
+        action: &EditCode,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let text = self.editor.read(cx).value();
+        let at = if action.drawn {
+            // As for a task: a press on a view that is behind the note changes nothing.
+            let Some(read) = self.read.as_ref().filter(|read| {
+                self.doc.as_ref().is_some_and(|doc| doc.rel == read.note) && read.text == text
+            }) else {
+                return;
+            };
+            russmd_core::inline::code_start(&text, read.source.to_note(action.at))
+        } else if self.doc.is_some() {
+            russmd_core::inline::floor(&text, action.at)
+        } else {
+            return;
+        };
+        self.editor.update(cx, |editor, cx| {
+            editor.set_selected_range(at..at, cx);
+        });
+        self.set_mode(Mode::Edit, window, cx);
+        self.editor
+            .update(cx, |editor, cx| editor.focus(window, cx));
+    }
 
     /// Ticks or clears a task: one character of the note changes, and the note is saved.
     pub(super) fn toggle_task(
@@ -583,7 +613,13 @@ impl Workspace {
             .image_source(move |address| reader::image(&root, &note, address))
             // The language's name and Copy, in the block's corner (the design document,
             // section 7.6). They stand where the Kit would write the name alone.
-            .code_block_actions(|block, _, cx| reader::code_corner(block.lang(), block.code(), cx))
+            .code_block_actions(|block, _, cx| {
+                let edit = EditCode {
+                    at: block.span.map_or(0, |span| span.start),
+                    drawn: true,
+                };
+                reader::code_bar_in_corner(block.lang(), block.code(), edit, cx)
+            })
             .on_link_click(|address, _, window, cx| {
                 window.dispatch_action(
                     Box::new(OpenLink {

@@ -296,6 +296,22 @@ impl Buffer {
 
 /// The byte offset in `text` of the character that begins at or before `units` UTF-16
 /// units from its start.
+/// Where the caret goes to edit the code block that begins at `at`: the start of its
+/// first line of code, past the fence that opens it. A block with no fence, and a fence
+/// with nothing after it, begins where it begins.
+pub fn code_start(text: &str, at: usize) -> usize {
+    let at = floor(text, at);
+    let Some(end) = text[at..].find('\n').map(|end| at + end) else {
+        return at;
+    };
+    let line = text[at..end].trim_start_matches([' ', '\t']);
+    if line.starts_with("```") || line.starts_with("~~~") {
+        end + 1
+    } else {
+        at
+    }
+}
+
 /// `offset` moved back to the start of the character it falls in, and to the end of
 /// `text` if it is past it.
 pub fn floor(text: &str, offset: usize) -> usize {
@@ -482,6 +498,22 @@ fn utf8_offset(text: &str, units: usize) -> usize {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_caret_for_a_code_block_goes_past_its_fence() {
+        let text = "Before.\n\n```rust\nfn main() {}\n```\n";
+        assert_eq!(super::code_start(text, 9), 17);
+        assert_eq!(&text[super::code_start(text, 9)..][..2], "fn");
+        // Tildes and a fence that is set in open a block too.
+        assert_eq!(super::code_start("~~~\ncode\n~~~", 0), 4);
+        assert_eq!(super::code_start("- item\n\n  ```sh\n  ls\n  ```", 8), 16);
+        // Code that is indented has no fence, and a fence may be all there is.
+        assert_eq!(super::code_start("    code\nmore", 4), 4);
+        assert_eq!(super::code_start("```rust", 0), 0);
+        // A place past the end, or inside a character, is brought back.
+        assert_eq!(super::code_start("é", 1), 0);
+        assert_eq!(super::code_start("abc", 10), 3);
+    }
+
     use super::*;
 
     fn caret(buffer: &Buffer) -> usize {

@@ -20,23 +20,26 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use std::panic::Location;
+
 use gpui_kit::{
-    AnyElement, App, Div, ElementId, FontStyle, FontWeight, Global, HighlightStyle, Hsla, Image,
-    ImageCacheError, ImageFormat, ImageSource, InteractiveElement, InteractiveText, IntoElement,
+    AnyElement, App, AvailableSpace, Bounds, Div, Element, ElementId, FontStyle, FontWeight,
+    Global, GlobalElementId, HighlightStyle, Hsla, Image, ImageCacheError, ImageFormat,
+    ImageSource, InspectorElementId, InteractiveElement, InteractiveText, IntoElement, LayoutId,
     MouseButton, ObjectFit, ParentElement, PathBuilder, Pixels, Resource, Role, SharedString,
-    SharedUri, Stateful, StatefulInteractiveElement, StrikethroughStyle, StyleRefinement, Styled,
-    StyledImage, StyledText, Window,
+    SharedUri, Stateful, StatefulInteractiveElement, StrikethroughStyle, Style, StyleRefinement,
+    Styled, StyledImage, StyledText, Window,
     base::text::{
         MarkdownExtensions, MarkdownNode, MarkdownParseContext, MarkdownPlugin, TextViewStyle,
         markdown_ast::Node,
     },
-    canvas, div, img, point, px, relative, rems,
+    canvas, div, img, point, px, relative, rems, size,
 };
 use russmd_core::diagram::{Cache, DiagramTheme};
 use russmd_core::reading::{self, END_OF_NOTE, ImageTarget, MERMAID};
 use russmd_core::theme::ThemeTokens;
 
-use crate::actions::{CopyCode, EnlargeDiagram, OpenLink, SaveDiagram, SaveImage};
+use crate::actions::{CopyCode, EditCode, EnlargeDiagram, OpenLink, SaveDiagram, SaveImage};
 use crate::theme::{MONO, NoteType, Palette, SANS, SERIF};
 
 /// The space below the last line of a note: 60, less the gap the last block leaves.
@@ -64,38 +67,143 @@ pub struct Copied(pub Option<SharedString>);
 
 impl Global for Copied {}
 
-/// What is in the corner of a drawn code block (the design document, section 7.6): the
-/// name of its language, where the fence gives one, and Copy. The read view and the
-/// inline style both draw this.
-pub fn code_corner(lang: Option<SharedString>, code: SharedString, cx: &App) -> Div {
-    let muted = Palette::global(cx).muted;
+/// The height of a drawn code block's title bar, and how far below the block's top its
+/// code begins.
+pub const CODE_BAR: f32 = 30.;
+pub const CODE_TOP: f32 = CODE_BAR + 12.;
+
+/// The title bar of a drawn code block (the design document, section 7.6): the name of
+/// its language, where the fence gives one, on the left, and Copy and Edit on the right,
+/// over a hairline. The read view and the inline style both draw this, as wide as what
+/// it is put in.
+pub fn code_bar(lang: Option<SharedString>, code: SharedString, edit: EditCode, cx: &App) -> Div {
+    let palette = Palette::global(cx);
     div()
+        .h(px(CODE_BAR))
         .flex()
         .items_center()
-        .children(lang.filter(|lang| !lang.is_empty()).map(|lang| {
+        .pl(px(16.))
+        .pr(px(8.))
+        .border_b_1()
+        .border_color(palette.hairline)
+        .child(
             div()
-                .pl(px(8.))
-                .pr(px(2.))
+                .flex_1()
+                .min_w_0()
+                .overflow_hidden()
+                .whitespace_nowrap()
                 .font_family(SANS)
                 .text_size(px(12.5))
                 .line_height(px(18.))
-                .text_color(muted)
-                .child(lang)
-        }))
+                .text_color(palette.muted)
+                .children(lang.filter(|lang| !lang.is_empty())),
+        )
         .child(copy_button(code, cx))
+        .child(
+            bar_button("edit-code", "Edit code", "Edit", palette).on_click(move |_, window, cx| {
+                window.dispatch_action(Box::new(edit.clone()), cx);
+            }),
+        )
+}
+
+/// The title bar for the read view, where the Kit sets what it is given 8 in from the
+/// top right corner of the code block and as wide as its content asks to be. A line of
+/// no height asks for all the room there is, which is from the block's left edge, and
+/// the bar is drawn back out to the block's top and right edges from there.
+pub fn code_bar_in_corner(
+    lang: Option<SharedString>,
+    code: SharedString,
+    edit: EditCode,
+    cx: &App,
+) -> Div {
+    let inset = px(CORNER_INSET);
+    div()
+        .child(Fill)
+        .child(code_bar(lang, code, edit, cx).mt(-inset).mr(-inset))
+}
+
+/// Nothing, as wide as the room it is offered.
+struct Fill;
+
+impl Element for Fill {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        _: &mut App,
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        let layout = window.request_measured_layout(Style::default(), |known, available, _, _| {
+            let width = known.width.unwrap_or(match available.width {
+                AvailableSpace::Definite(width) => width,
+                _ => px(0.),
+            });
+            size(width, px(0.))
+        });
+        (layout, ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut Self::RequestLayoutState,
+        _: &mut Window,
+        _: &mut App,
+    ) -> Self::PrepaintState {
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut Self::RequestLayoutState,
+        _: &mut Self::PrepaintState,
+        _: &mut Window,
+        _: &mut App,
+    ) {
+    }
 }
 
 /// Copy. It says Copied for a moment after it is pressed.
 fn copy_button(code: SharedString, cx: &App) -> Stateful<Div> {
-    let palette = Palette::global(cx);
-    let (fg, hover) = (palette.fg, palette.hover);
     let copied = cx
         .try_global::<Copied>()
         .is_some_and(|copied| copied.0.as_ref() == Some(&code));
+    let label = if copied { "Copied" } else { "Copy" };
+    bar_button("copy-code", "Copy code", label, Palette::global(cx)).on_click(
+        move |_, window, cx| {
+            window.dispatch_action(Box::new(CopyCode { code: code.clone() }), cx);
+        },
+    )
+}
+
+/// A button in a code block's title bar.
+fn bar_button(
+    id: &'static str,
+    name: &'static str,
+    label: &'static str,
+    palette: &Palette,
+) -> Stateful<Div> {
+    let (fg, hover) = (palette.fg, palette.hover);
     div()
-        .id("copy-code")
+        .id(id)
         .role(Role::Button)
-        .aria_label("Copy code")
+        .aria_label(name)
+        .flex_none()
         .px(px(8.))
         .py(px(2.))
         .rounded(px(6.))
@@ -105,12 +213,9 @@ fn copy_button(code: SharedString, cx: &App) -> Stateful<Div> {
         .text_color(palette.secondary)
         .cursor_pointer()
         .hover(move |button| button.bg(hover).text_color(fg))
-        .child(if copied { "Copied" } else { "Copy" })
+        .child(label)
         // The press is the button's alone: it selects nothing and moves no caret.
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_click(move |_, window, cx| {
-            window.dispatch_action(Box::new(CopyCode { code: code.clone() }), cx);
-        })
 }
 
 /// Save, which comes up in the corner of a diagram or an image while the pointer is over
@@ -855,17 +960,26 @@ pub fn style(palette: &Palette, cx: &App) -> TextViewStyle {
         })
         // Code background, radius 10, padding 14 by 16, no border, 16 above (the design
         // document, section 7.6).
-        .with_code_block(
-            StyleRefinement::default()
-                .font_family(MONO)
-                .text_size(note_type.scaled(13.5))
-                .line_height(relative(1.65))
-                .px(px(16.))
-                .py(px(CODE_PADDING))
-                .mt(px(16. - BLOCK_GAP))
-                .rounded(px(10.))
-                .border_0(),
-        )
+        .with_code_block(code_block(&note_type, CODE_TOP))
+}
+
+/// The style for a block that shows its markdown in the inline style: a code block has
+/// no title bar there, so its code begins where the padding ends.
+pub fn raw_style(palette: &Palette, cx: &App) -> TextViewStyle {
+    style(palette, cx).with_code_block(code_block(&NoteType::global(cx), CODE_PADDING))
+}
+
+fn code_block(note_type: &NoteType, top: f32) -> StyleRefinement {
+    StyleRefinement::default()
+        .font_family(MONO)
+        .text_size(note_type.scaled(13.5))
+        .line_height(relative(1.65))
+        .px(px(16.))
+        .pt(px(top))
+        .pb(px(CODE_PADDING))
+        .mt(px(16. - BLOCK_GAP))
+        .rounded(px(10.))
+        .border_0()
 }
 
 /// Where the view gets an image from. Only a file inside the notes folder is ever read:

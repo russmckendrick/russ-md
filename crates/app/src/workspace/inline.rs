@@ -57,7 +57,7 @@ use russmd_core::reading::{self, ReadSource};
 use super::linking::Linked;
 use super::{Mode, Workspace};
 use crate::actions::{
-    MakeLink, OpenLink, ToggleBold, ToggleCode, ToggleItalic, ToggleStrikethrough,
+    EditCode, MakeLink, OpenLink, ToggleBold, ToggleCode, ToggleItalic, ToggleStrikethrough,
     ToggleTaskAtCaret,
 };
 use crate::theme::{MONO, NoteType, Palette, SANS, SERIF};
@@ -88,6 +88,9 @@ enum Kind {
 /// One text leaf of a drawn block: a paragraph, a heading, a list item's text, the code
 /// of a code block.
 /// The code of a drawn code block, for Copy in its corner.
+/// How far a code block's code is set in from its sides.
+const CODE_SIDE: f32 = 16.;
+
 #[derive(Clone)]
 struct Code {
     text: SharedString,
@@ -1174,19 +1177,22 @@ fn link_popover(link: &LinkHit, palette: &Palette, cx: &mut Context<InlineEditor
         .into_any_element()
 }
 
-/// What goes in the corner of a drawn code block: the language's name and Copy, as the
-/// read view has them. The Kit writes the name there itself when it is given nothing
-/// else to put there, which it cannot be here, so this is drawn over it on the block's
-/// own colour.
+/// The title bar of a drawn code block, as the read view has it. The Kit writes the
+/// language's name in the block's corner itself when it is given nothing else to put
+/// there, which it cannot be here, so the bar is drawn over it on the block's own
+/// colour. `at` is where the block's code begins in the note.
 fn code_corner(at: usize, code: &Code, palette: &Palette, cx: &App) -> AnyElement {
+    let edit = EditCode { at, drawn: false };
     div()
-        // Each block's button is its own: two that shared a name would share a press.
-        .id(("inline-code-corner", at))
-        .rounded(px(6.))
+        // Each block's buttons are its own: two that shared a name would share a press.
+        .id(("inline-code-bar", at))
+        .w_full()
+        .rounded_t(px(10.))
         .bg(palette.code_background)
-        .child(reader::code_corner(
+        .child(reader::code_bar(
             code.lang.clone(),
             code.text.clone(),
+            edit,
             cx,
         ))
         .into_any_element()
@@ -1584,6 +1590,13 @@ impl Render for InlineEditor {
             color: Some(palette.fg),
             ..TextStyleRefinement::default()
         };
+        let plain = context.clone().with_style(reader::raw_style(&palette, cx));
+        let bare: Vec<bool> = parsed
+            .parts
+            .iter()
+            .zip(&raws)
+            .map(|(part, raw)| raw.is_some() && matches!(part.kind, Kind::Code | Kind::FrontMatter))
+            .collect();
         let blocks: Vec<AnyElement> = window.with_text_style(Some(note_text), |window| {
             nodes
                 .iter()
@@ -1592,7 +1605,12 @@ impl Render for InlineEditor {
                     node.render_with_id(
                         ("inline-block", ix),
                         FlowPosition::at(&nodes, ix, ix + 1 == nodes.len()),
-                        &context,
+                        // Code that shows its markdown has no title bar.
+                        if bare.get(ix).copied().unwrap_or(false) {
+                            &plain
+                        } else {
+                            &context
+                        },
                         window,
                         cx,
                     )
@@ -1943,16 +1961,18 @@ impl Element for Host {
             let (Some(geometry), Some(part)) = (frame.leaves.get(&key), frame.parts.get(ix)) else {
                 continue;
             };
-            // The code begins its padding below the block's top, and the block is as
-            // wide as the column.
-            let size = corner.layout_as_root(AvailableSpace::min_size(), window, cx);
-            let top = geometry.bounds().top() - px(reader::CODE_PADDING);
-            let inset = px(reader::CORNER_INSET);
-            corner.prepaint_at(
-                point(part.bounds.right() - inset - size.width, top + inset),
+            // The code is set in from the block's edges by its padding, and begins
+            // below the bar.
+            let code = geometry.bounds();
+            let side = px(CODE_SIDE);
+            let left = (code.left() - side).max(part.bounds.left());
+            let width = (code.right() + side).min(part.bounds.right()) - left;
+            corner.layout_as_root(
+                size(AvailableSpace::Definite(width), AvailableSpace::MinContent),
                 window,
                 cx,
             );
+            corner.prepaint_at(point(left, code.top() - px(reader::CODE_TOP)), window, cx);
             laid.corners.push(corner);
         }
         for (anchor, float) in std::mem::take(&mut self.floats) {
