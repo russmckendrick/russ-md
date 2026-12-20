@@ -1429,15 +1429,19 @@ impl Render for InlineEditor {
         let reveal = (self.seen, self.seen_tail) != (Some(head), Some(tail))
             && (selection.is_empty()
                 || (self.seen_tail == Some(tail) && selection != (0..text.len())));
+        // The caret moves with what is typed or deleted at it, and stays where it was for
+        // a change made elsewhere, as a task ticked with the mouse.
+        let moved = self.seen != Some(head);
         self.seen = Some(head);
         self.seen_tail = Some(tail);
 
         let focused = focus.is_focused(window) && known.editing;
         if changed {
             // What was offered, and what the pointer was on, were of the text as it was.
+            // Notes are offered for what is typed, as the source view offers them.
             self.hover = None;
             self.offer = None;
-            if loaded && focused && selection.is_empty() && composing.is_none() {
+            if loaded && focused && moved && selection.is_empty() && composing.is_none() {
                 let items = self.linked.offer(self.editor.read(cx).text(), head);
                 if !items.is_empty() {
                     self.offer = Some(Offer {
