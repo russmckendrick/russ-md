@@ -40,7 +40,7 @@ Adding `--zap` to that also deletes the app's settings and caches from `~/Librar
 
 ### Licences
 
-Russ.MD is MIT licensed. It is built from open-source Rust crates, each under its own licence, and their notices are in the app, in `Russ.MD.app/Contents/Resources/THIRD-PARTY-NOTICES.txt`. **Russ.MD → About Russ.MD** shows the standard macOS About panel, with the app's name, version and icon.
+Russ.MD is MIT licensed. It is built from open-source Rust crates, each under its own licence, and their notices are in the app, in `Russ.MD.app/Contents/Resources/THIRD-PARTY-NOTICES.txt`. **Russ.MD → About Russ.MD** shows the app's version, with a link to the website, russ.md.
 
 ## Choosing your notes folder
 

@@ -186,6 +186,7 @@ This list is complete. Adding to it is a design change, not a detail.
 - The icon of the selected sidebar row.
 - Selected text in the note, as a wash of the accent at 22% (section 8).
 - Find-in-note matches, as a wash of the accent, with the current match at 35% (section 8). Built in milestone 5 with the accent wash of section 5.2, 12%, in the edit view and the read view; the line a search result points at is marked the same way, at 35%.
+- The ".MD" and the underline of the word mark in the About window, where the website has its blue (section 14.2). Added on 20 December 2026, when the user asked for the website's word mark there. The window's link to the website is a link, which the list already has.
 
 The last two were in the states table of section 8 from the start and were missing from this list, which made the two sections disagree. Asked on 19 December 2026 which held, the user said: "keep them in the accent". Selected text was already built that way in milestone 2.
 
@@ -804,7 +805,7 @@ The mark is the same notebook as an outline, in one colour, drawn for the menu b
 - It was drawn for the menu bar, at 18 points on a half-point grid, so that every edge falls on a pixel of a Retina display: the outline 1.5 points thick, the band 1.5 points wide. That is also its smallest size. Larger, it is the same drawing scaled.
 - In its file it fills the height of its square, as a menu bar icon does. Set anywhere else, keep clear space of one eighth of its height on every side.
 - The menu bar icon is the mark at 18 points, drawn by the app from `assets/brand/mark.svg` as a template image, so that macOS colours it for the menu bar.
-- There is no wordmark artwork. Where the name sits beside the mark it is set as text, "Russ.MD", in the title serif.
+- Where the name sits beside the mark in the window it is set as text, "Russ.MD", in the title serif. The website has a word mark, `assets/brand/website/wordmark.svg`: the name in a bold serif with ".MD" and a hand-drawn underline in its blue. Since 20 December 2026, at the user's request, the About window shows it under the website's tilted notebook, `notebook-tilted.svg`, in place of the app icon. The notebook is drawn as it is. The word mark takes the theme: its ink is `fg` and its ".MD" and underline the accent (section 5.5).
 
 ### 14.3 The app icon
 
@@ -815,7 +816,7 @@ The mark is the same notebook as an outline, in one colour, drawn for the menu b
 | Groove by the spine, and the band | The accent, darker | The accent, darker |
 | Ribbon | Red, `#c4432e`; ochre, `#a8690f`, on the red cover | Red, `#f0705a`; ochre, `#e3b262`, on the red cover |
 
-- The icon has one notebook for each of the seven accents. The bundle's own icon, which Finder, Launchpad and the Dock show while the app is not running, is the graphite one, the user's choice. While the app runs, its Dock icon is the notebook in the accent chosen in Settings, in the default or the dark appearance as macOS is set, and it changes when either does; the About panel shows the same. The user asked for this on 20 December 2026. macOS lets a running app change its own icon but not the signed bundle's, so outside the running app the notebook is graphite whatever the accent. With the default accent, ink blue, the Dock shows a blue notebook while the app runs and the graphite one when it is closed.
+- The icon has one notebook for each of the seven accents. The bundle's own icon, which Finder, Launchpad and the Dock show while the app is not running, is the graphite one, the user's choice. While the app runs, its Dock icon is the notebook in the accent chosen in Settings, in the default or the dark appearance as macOS is set, and it changes when either does. (The About panel showed the same until 20 December 2026, when an About window with the website's notebook replaced it; section 14.2.) The user asked for this on 20 December 2026. macOS lets a running app change its own icon but not the signed bundle's, so outside the running app the notebook is graphite whatever the accent. With the default accent, ink blue, the Dock shows a blue notebook while the app runs and the graphite one when it is closed.
 - The cover is the accent used as a fill, as cloth. This is the only place that happens; in the window the accent stays a mark (principle 2 and section 5.5).
 - The cover takes the accent's light value in both appearances, because a notebook does not change colour in the dark. Graphite is the exception: it is nearly the colour of the dark tile, so its cover is lifted there.
 - The shades of each part, and every value for every accent, are in `assets/brand/icon/README.md`.

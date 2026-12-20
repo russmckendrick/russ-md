@@ -10,6 +10,7 @@
 // GPUI's `Action` derive names the `gpui` crate; GPUI Kit re-exports it.
 extern crate gpui_kit as gpui;
 
+mod about_window;
 mod actions;
 mod ai_access;
 mod assets;
@@ -63,6 +64,7 @@ Options for development and testing. None of them is saved.
   --glass <percent>      How opaque the window's glass is, 0 to 100, for this run
   --increase-contrast    Draw this run as it is drawn when macOS Increase Contrast is on
   --settings             Open the Settings window at launch
+  --about                Open the About window at launch
   --now <date and time>  Start the clock at this local time, such as 2026-12-19T23:59:30
   --no-hotkeys           Leave the system-wide shortcuts alone
   --clients-home <folder>  Look for AI clients' configuration under this folder, in
@@ -80,6 +82,7 @@ struct Launch {
     /// Draw this run as macOS Increase Contrast would have it, whatever macOS says.
     increase_contrast: bool,
     settings: bool,
+    about: bool,
     /// The clock for this run, when it does not start at the time it is.
     now: Option<Clock>,
     no_hotkeys: bool,
@@ -113,6 +116,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = String>) -> Result<Launch
             }
             "--increase-contrast" => launch.increase_contrast = true,
             "--settings" => launch.settings = true,
+            "--about" => launch.about = true,
             "--now" => {
                 let time = value("--now")?;
                 launch.now = Some(Clock::starting_at(&time).ok_or_else(|| {
@@ -226,6 +230,7 @@ fn main() -> ExitCode {
     session.clock = launch.now.unwrap_or_default();
     session.hotkeys = !launch.no_hotkeys;
     let open_settings = launch.settings;
+    let open_about = launch.about;
 
     let application = gpui_kit::application()
         .with_assets(assets::Assets)
@@ -267,6 +272,9 @@ fn main() -> ExitCode {
         if open_settings {
             settings_window::open(cx);
         }
+        if open_about {
+            about_window::open(cx);
+        }
     });
     ExitCode::SUCCESS
 }
@@ -304,6 +312,7 @@ mod tests {
                 glass: None,
                 increase_contrast: false,
                 settings: false,
+                about: false,
                 now: None,
                 no_hotkeys: false,
                 clients_home: None,

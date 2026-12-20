@@ -4,8 +4,7 @@
 //! is what Finder, Launchpad and the Dock show while the app is not running. While it
 //! runs, its Dock icon is the notebook in the accent chosen in Settings, in the light or
 //! the dark appearance as macOS is set. macOS lets a running app change its own icon
-//! this way, and puts the bundle's back when the app quits. The About panel shows the
-//! same picture.
+//! this way, and puts the bundle's back when the app quits.
 //!
 //! The pictures are the SVG files in `assets/brand/icon/accents/`. AppKit draws SVG
 //! itself, so the artwork is used as it is drawn and there is no second copy of it.

@@ -8,7 +8,7 @@ Nothing yet.
 
 ## Changed
 
-Nothing yet.
+- About Russ.MD opens a window of the app's own, with the notebook and the word mark from the website, the version and a link to russ.md, in the theme you use. `⌘W` or `Esc` closes it.
 
 ## Fixed
 

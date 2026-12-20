@@ -16,7 +16,7 @@ use russmd_core::theme::Accent;
 use crate::ai_access::{self, Client};
 use crate::session::Session;
 use crate::workspace;
-use crate::{capture, hotkeys, main_window, settings_window};
+use crate::{about_window, capture, hotkeys, main_window, settings_window};
 
 actions!(
     russmd,
@@ -91,9 +91,12 @@ actions!(
         CloseWindow,
         /// Show the main window, opening it if it was closed.
         ShowMainWindow,
-        /// Show the system's About panel, which reads the app's name, version, icon and
-        /// copyright line from the bundle.
+        /// Open the About window, or bring it to the front.
         ShowAbout,
+        /// Close the About window.
+        CloseAbout,
+        /// Open the website, russ.md, in the browser.
+        OpenWebsite,
         /// Hide the app's windows, as `⌘H` does in every app.
         HideApp,
         /// Hide every other app's windows.
@@ -812,13 +815,10 @@ pub fn register(cx: &mut App) {
         });
     });
     cx.on_action(|_: &ShowMainWindow, cx| main_window::show(cx));
-    // What every app's own menu and Window menu have (the plan, section 3.9). The panel
-    // is the system's, shown once this handler has returned: it takes the keyboard from
-    // the window in front, which tells the app so.
-    cx.on_action(|_: &ShowAbout, cx| {
-        cx.spawn(async move |_| crate::system::show_about())
-            .detach();
-    });
+    // What every app's own menu and Window menu have (the plan, section 3.9).
+    cx.on_action(|_: &ShowAbout, cx| about_window::open(cx));
+    cx.on_action(|_: &CloseAbout, cx| about_window::close(cx));
+    cx.on_action(|_: &OpenWebsite, cx| cx.open_url(about_window::WEBSITE));
     cx.on_action(|_: &HideApp, cx| cx.hide());
     cx.on_action(|_: &HideOtherApps, cx| cx.hide_other_apps());
     cx.on_action(|_: &ShowAllApps, cx| cx.unhide_other_apps());
@@ -830,6 +830,8 @@ pub fn register(cx: &mut App) {
     cx.on_action(|_: &CloseWindow, cx| {
         if settings_window::is_in_front(cx) {
             settings_window::close(cx);
+        } else if about_window::is_in_front(cx) {
+            about_window::close(cx);
         } else {
             main_window::close(cx);
         }
@@ -863,6 +865,8 @@ pub fn register(cx: &mut App) {
         KeyBinding::new("ctrl-cmd-f", ToggleFullScreen, None),
         KeyBinding::new("cmd-,", OpenSettings, None),
         KeyBinding::new("cmd-w", CloseSettings, Some(settings_window::KEY_CONTEXT)),
+        KeyBinding::new("cmd-w", CloseAbout, Some(about_window::KEY_CONTEXT)),
+        KeyBinding::new("escape", CloseAbout, Some(about_window::KEY_CONTEXT)),
         // The plan, section 3.8. They belong to the main window; in the editor, the
         // editor's own keys come first, so ⌘⌫ there deletes to the start of the line.
         KeyBinding::new("cmd-n", NewNote, Some(workspace::KEY_CONTEXT)),
