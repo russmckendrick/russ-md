@@ -2,35 +2,42 @@
 //!
 //! The view is GPUI Kit's `TextView` (the plan, section 5.2). This module gives it the
 //! design's type scale and colours (the design document, sections 6.2 and 7.5 to 7.7), and
-//! three block plugins for what the Kit does not draw as the design asks:
+//! four block plugins for what the Kit does not draw as the design asks:
 //!
 //! - a Mermaid code block becomes its diagram, or its source with the error beneath;
+//! - an image alone in its paragraph is drawn with Save in its corner;
 //! - a second-level heading is followed by a hairline that fills the rest of its line;
 //! - the marker `core` puts after the note becomes the space below it.
+//!
+//! The inline editing style draws its blocks with the same style and the same plugins
+//! (`workspace/inline.rs`), so what is drawn here is drawn there, and the buttons in the
+//! corner of a code block, a diagram and an image are made here for both.
 //!
 //! The workspace owns the view's state and what a click does; see `workspace/reading.rs`.
 
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use gpui_kit::{
-    App, FontStyle, FontWeight, Global, HighlightStyle, Image, ImageCacheError, ImageFormat,
-    ImageSource, InteractiveElement, InteractiveText, IntoElement, ParentElement, Resource, Role,
-    SharedString, SharedUri, StatefulInteractiveElement, StrikethroughStyle, StyleRefinement,
-    Styled, StyledText, Window,
+    AnyElement, App, Div, ElementId, FontStyle, FontWeight, Global, HighlightStyle, Hsla, Image,
+    ImageCacheError, ImageFormat, ImageSource, InteractiveElement, InteractiveText, IntoElement,
+    MouseButton, ObjectFit, ParentElement, PathBuilder, Pixels, Resource, Role, SharedString,
+    SharedUri, Stateful, StatefulInteractiveElement, StrikethroughStyle, StyleRefinement, Styled,
+    StyledImage, StyledText, Window,
     base::text::{
         MarkdownExtensions, MarkdownNode, MarkdownParseContext, MarkdownPlugin, TextViewStyle,
         markdown_ast::Node,
     },
-    div, img, px, relative, rems,
+    canvas, div, img, point, px, relative, rems,
 };
 use russmd_core::diagram::{Cache, DiagramTheme};
 use russmd_core::reading::{self, END_OF_NOTE, ImageTarget, MERMAID};
 use russmd_core::theme::ThemeTokens;
 
-use crate::actions::{EnlargeDiagram, OpenLink};
-use crate::theme::{MONO, NoteType, Palette, SERIF};
+use crate::actions::{CopyCode, EnlargeDiagram, OpenLink, SaveDiagram, SaveImage};
+use crate::theme::{MONO, NoteType, Palette, SANS, SERIF};
 
 /// The space below the last line of a note: 60, less the gap the last block leaves.
 const SPACE_BELOW: f32 = 54.;
@@ -41,6 +48,131 @@ const DIAGRAM_INSET: f32 = 8.;
 /// The font diagrams are labelled in. Diagrams are painted from SVG by `resvg`, which
 /// finds fonts by family name and does not know the system font's private name.
 const DIAGRAM_FONT: &str = "Helvetica Neue";
+
+// ----- The buttons in a block's corner ----------------------------------------------------
+
+/// How far a corner button sits from the top and the right of its block.
+pub const CORNER_INSET: f32 = 8.;
+/// The padding above the first line of a code block (the design document, section 7.6).
+pub const CODE_PADDING: f32 = 14.;
+/// How long Copy says Copied.
+pub const COPIED_FOR: Duration = Duration::from_millis(1500);
+
+/// The code Copy was last pressed for, for as long as its button says Copied.
+#[derive(Default)]
+pub struct Copied(pub Option<SharedString>);
+
+impl Global for Copied {}
+
+/// What is in the corner of a drawn code block (the design document, section 7.6): the
+/// name of its language, where the fence gives one, and Copy. The read view and the
+/// inline style both draw this.
+pub fn code_corner(lang: Option<SharedString>, code: SharedString, cx: &App) -> Div {
+    let muted = Palette::global(cx).muted;
+    div()
+        .flex()
+        .items_center()
+        .children(lang.filter(|lang| !lang.is_empty()).map(|lang| {
+            div()
+                .pl(px(8.))
+                .pr(px(2.))
+                .font_family(SANS)
+                .text_size(px(12.5))
+                .line_height(px(18.))
+                .text_color(muted)
+                .child(lang)
+        }))
+        .child(copy_button(code, cx))
+}
+
+/// Copy. It says Copied for a moment after it is pressed.
+fn copy_button(code: SharedString, cx: &App) -> Stateful<Div> {
+    let palette = Palette::global(cx);
+    let (fg, hover) = (palette.fg, palette.hover);
+    let copied = cx
+        .try_global::<Copied>()
+        .is_some_and(|copied| copied.0.as_ref() == Some(&code));
+    div()
+        .id("copy-code")
+        .role(Role::Button)
+        .aria_label("Copy code")
+        .px(px(8.))
+        .py(px(2.))
+        .rounded(px(6.))
+        .font_family(SANS)
+        .text_size(px(12.5))
+        .line_height(px(18.))
+        .text_color(palette.secondary)
+        .cursor_pointer()
+        .hover(move |button| button.bg(hover).text_color(fg))
+        .child(if copied { "Copied" } else { "Copy" })
+        // The press is the button's alone: it selects nothing and moves no caret.
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_click(move |_, window, cx| {
+            window.dispatch_action(Box::new(CopyCode { code: code.clone() }), cx);
+        })
+}
+
+/// Save, which comes up in the corner of a diagram or an image while the pointer is over
+/// it (the design document, section 7.7): the sheet's colour with the find bar's edge
+/// and shadow. `group` is the name the block gave itself for the pointer.
+fn save_button(id: impl Into<ElementId>, group: &SharedString, palette: &Palette) -> Stateful<Div> {
+    let (fg, hover) = (palette.fg, palette.hover);
+    div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label("Save")
+        .absolute()
+        .top(px(CORNER_INSET))
+        .right(px(CORNER_INSET))
+        .occlude()
+        .rounded(px(7.))
+        .bg(palette.bg)
+        .shadow(palette.sheet_shadow())
+        .opacity(0.)
+        .group_hover(group.clone(), |button| button.opacity(1.))
+        .child(
+            div()
+                .px(px(9.))
+                .py(px(3.))
+                .rounded(px(7.))
+                .font_family(SANS)
+                .text_size(px(12.5))
+                .line_height(px(18.))
+                .text_color(palette.secondary)
+                .cursor_pointer()
+                .hover(move |button| button.bg(hover).text_color(fg))
+                .child("Save"),
+        )
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+}
+
+// ----- Where the note on show is ----------------------------------------------------------
+
+/// The notes folder and the path in it of the note a view is drawing. The workspace sets
+/// it before a view is given a note; the image plugin reads it to find a picture's file.
+#[derive(Clone, Default)]
+pub struct NoteFolder(Arc<Mutex<(PathBuf, PathBuf)>>);
+
+impl NoteFolder {
+    pub fn set(&self, root: &Path, note: &Path) {
+        if let Ok(mut held) = self.0.lock()
+            && (held.0 != root || held.1 != note)
+        {
+            *held = (root.to_path_buf(), note.to_path_buf());
+        }
+    }
+
+    /// The file an image's address names, if it names one inside the notes folder. The
+    /// file may not be there.
+    pub fn file(&self, address: &str) -> Option<PathBuf> {
+        let held = self.0.lock().ok()?;
+        match reading::image_target(&held.1, address) {
+            ImageTarget::File(path) => Some(held.0.join(path)),
+            ImageTarget::Remote | ImageTarget::Other => None,
+        }
+    }
+}
 
 // ----- Diagrams: the theme and the drawings ----------------------------------------------
 
@@ -184,6 +316,8 @@ impl MarkdownPlugin for DiagramPlugin {
             // itself (the design document, section 7.7).
             Ok(picture) => {
                 let source = block.source.clone();
+                let saved = block.source.clone();
+                let group = SharedString::from(format!("diagram-{}", block.at));
                 div()
                     .w_full()
                     .py(px(16. - BLOCK_GAP - DIAGRAM_INSET))
@@ -197,6 +331,8 @@ impl MarkdownPlugin for DiagramPlugin {
                             .role(Role::Button)
                             .aria_label("Diagram")
                             .aria_description("Shows the diagram larger")
+                            .group(group.clone())
+                            .relative()
                             .w(px(picture.width))
                             .max_w_full()
                             .cursor_pointer()
@@ -212,7 +348,20 @@ impl MarkdownPlugin for DiagramPlugin {
                                     }),
                                     cx,
                                 );
-                            }),
+                            })
+                            .child(
+                                save_button(("save-diagram", block.at), &group, palette)
+                                    .aria_label("Save diagram")
+                                    .on_click(move |_, window, cx| {
+                                        cx.stop_propagation();
+                                        window.dispatch_action(
+                                            Box::new(SaveDiagram {
+                                                source: saved.clone(),
+                                            }),
+                                            cx,
+                                        );
+                                    }),
+                            ),
                     )
             }
             // The source as a code block, with what the parser said beneath it.
@@ -247,6 +396,130 @@ impl MarkdownPlugin for DiagramPlugin {
                 ),
         }
     }
+}
+
+// ----- Images ------------------------------------------------------------------------------
+
+/// An image that is alone in its paragraph. One that is a file in the notes folder is
+/// drawn with Save in its corner; any other is not fetched (decision 26) and gets the
+/// mark of a picture that is not there. Both views draw it from here, so it is the same
+/// in both. The Kit draws an image in a line of text, and one that is a link.
+struct ImageBlock {
+    at: usize,
+    address: SharedString,
+    alt: SharedString,
+}
+
+struct ImagePlugin {
+    folder: NoteFolder,
+}
+
+impl MarkdownPlugin for ImagePlugin {
+    fn is_block(&self) -> bool {
+        true
+    }
+
+    fn name(&self) -> &str {
+        "russmd-image"
+    }
+
+    fn parse(&self, node: &Node, cx: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
+        let Node::Paragraph(paragraph) = node else {
+            return None;
+        };
+        let [Node::Image(image)] = paragraph.children.as_slice() else {
+            return None;
+        };
+        let block = ImageBlock {
+            at: place(cx, paragraph.position.as_ref().map(|at| at.start.offset)),
+            address: image.url.clone().into(),
+            alt: image.alt.clone().into(),
+        };
+        Some(MarkdownNode::new(self.name().to_owned(), block).text(image.alt.clone()))
+    }
+
+    fn render(&self, node: &MarkdownNode, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let palette = Palette::global(cx);
+        let Some(block) = node.data::<ImageBlock>() else {
+            return div();
+        };
+        let alt = block.alt.clone();
+        let (fg, side) = (palette.fg, px(NoteType::global(cx).size));
+        let Some(path) = self.folder.file(&block.address) else {
+            return div().w_full().child(missing_image(alt, fg, side));
+        };
+        let group = SharedString::from(format!("image-{}", block.at));
+        let address = block.address.clone();
+        // As the Kit draws an image: at its own size, and never wider than the column.
+        div().w_full().flex().child(
+            div()
+                .id(("image", block.at))
+                .group(group.clone())
+                .relative()
+                .min_w_0()
+                .max_w_full()
+                .child(
+                    img(ImageSource::Resource(Resource::Path(Arc::from(path))))
+                        .object_fit(ObjectFit::Contain)
+                        .max_w(relative(1.))
+                        .with_fallback(move || missing_image(alt.clone(), fg, side)),
+                )
+                .child(
+                    save_button(("save-image", block.at), &group, palette)
+                        .aria_label("Save image")
+                        .on_click(move |_, window, cx| {
+                            window.dispatch_action(
+                                Box::new(SaveImage {
+                                    address: address.clone(),
+                                }),
+                                cx,
+                            );
+                        }),
+                ),
+        )
+    }
+}
+
+/// What stands for a picture whose file is not there: a crossed-out frame and the
+/// picture's alternative text. It is drawn to look like the mark the Kit puts in place of
+/// an image it cannot load, which is what a picture in a line of text gets, so that the
+/// two are told apart by nothing. `side` is the size of the note's type.
+fn missing_image(alt: SharedString, colour: Hsla, side: Pixels) -> AnyElement {
+    div()
+        .flex()
+        .items_center()
+        .gap(side * 0.25)
+        .child(
+            canvas(
+                |_, _, _| {},
+                move |bounds, _, window, _| {
+                    let side = bounds.size.width.min(bounds.size.height);
+                    let inset = side * 0.125;
+                    let at = |x: f32, y: f32| {
+                        point(
+                            bounds.origin.x + inset + (side - inset * 2.) * x,
+                            bounds.origin.y + inset + (side - inset * 2.) * y,
+                        )
+                    };
+                    let mut mark = PathBuilder::stroke((side / 12.).max(px(1.)));
+                    // The frame, the line of the hills inside it, and the stroke across.
+                    mark.add_polygon(&[at(0., 0.), at(1., 0.), at(1., 1.), at(0., 1.)], true);
+                    mark.add_polygon(
+                        &[at(0., 0.8), at(0.35, 0.45), at(0.6, 0.7), at(1., 0.4)],
+                        false,
+                    );
+                    mark.move_to(at(-0.1, -0.1));
+                    mark.line_to(at(1.1, 1.1));
+                    if let Ok(path) = mark.build() {
+                        window.paint_path(path, colour.opacity(0.75));
+                    }
+                },
+            )
+            .flex_none()
+            .size(side),
+        )
+        .children((!alt.is_empty()).then_some(alt))
+        .into_any_element()
 }
 
 /// Where a block begins in the note as the view was given it. The view parses a long
@@ -511,7 +784,7 @@ impl MarkdownPlugin for EndPlugin {
 
 /// The markdown the view understands beyond the Kit's own: front matter, and the three
 /// blocks above. `painter` draws the diagrams; a different theme means a new parse.
-pub fn extensions(painter: &Painter) -> MarkdownExtensions {
+pub fn extensions(painter: &Painter, folder: &NoteFolder) -> MarkdownExtensions {
     MarkdownExtensions::default()
         .frontmatter()
         .plugin(DiagramPlugin {
@@ -519,6 +792,9 @@ pub fn extensions(painter: &Painter) -> MarkdownExtensions {
         })
         .plugin(HeadingPlugin)
         .plugin(EndPlugin)
+        .plugin(ImagePlugin {
+            folder: folder.clone(),
+        })
         .parser_revision(painter.key())
 }
 
@@ -585,7 +861,7 @@ pub fn style(palette: &Palette, cx: &App) -> TextViewStyle {
                 .text_size(note_type.scaled(13.5))
                 .line_height(relative(1.65))
                 .px(px(16.))
-                .py(px(14.))
+                .py(px(CODE_PADDING))
                 .mt(px(16. - BLOCK_GAP))
                 .rounded(px(10.))
                 .border_0(),

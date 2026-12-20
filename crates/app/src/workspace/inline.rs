@@ -31,7 +31,8 @@ use gpui_kit::{
     GlobalElementId, Hsla, InspectorElementId, InteractiveElement, IntoElement, LayoutId,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point,
     Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Style, Styled,
-    Subscription, Task, UTF16Selection, UnderlineStyle, WeakEntity, Window, anchored,
+    Subscription, Task, TextStyleRefinement, UTF16Selection, UnderlineStyle, WeakEntity, Window,
+    anchored,
     base::text::{
         MarkdownExtensions,
         editor_host::{
@@ -86,6 +87,13 @@ enum Kind {
 
 /// One text leaf of a drawn block: a paragraph, a heading, a list item's text, the code
 /// of a code block.
+/// The code of a drawn code block, for Copy in its corner.
+#[derive(Clone)]
+struct Code {
+    text: SharedString,
+    lang: Option<SharedString>,
+}
+
 struct Leaf {
     key: u64,
     /// Where in the note the leaf's markdown begins.
@@ -94,6 +102,8 @@ struct Leaf {
     /// The `[ ]` or `[x]` of the task this leaf is the text of.
     task: Option<Range<usize>>,
     links: Links,
+    /// The leaf is a code block: its code.
+    code: Option<Code>,
 }
 
 /// The links in a drawn leaf: the bytes of its drawn text each covers, and its address.
@@ -921,6 +931,7 @@ fn key_leaves(
             align: Rc::new(align),
             task: task.clone(),
             links: Rc::new(links),
+            code: None,
         });
     };
     match node {
@@ -945,6 +956,10 @@ fn key_leaves(
                 align: Rc::new(align),
                 task: None,
                 links: Rc::default(),
+                code: Some(Code {
+                    text: drawn.clone(),
+                    lang: code.lang().filter(|lang| !lang.is_empty()),
+                }),
             });
         }
         BlockNode::ListItem {
@@ -1159,6 +1174,24 @@ fn link_popover(link: &LinkHit, palette: &Palette, cx: &mut Context<InlineEditor
         .into_any_element()
 }
 
+/// What goes in the corner of a drawn code block: the language's name and Copy, as the
+/// read view has them. The Kit writes the name there itself when it is given nothing
+/// else to put there, which it cannot be here, so this is drawn over it on the block's
+/// own colour.
+fn code_corner(at: usize, code: &Code, palette: &Palette, cx: &App) -> AnyElement {
+    div()
+        // Each block's button is its own: two that shared a name would share a press.
+        .id(("inline-code-corner", at))
+        .rounded(px(6.))
+        .bg(palette.code_background)
+        .child(reader::code_corner(
+            code.lang.clone(),
+            code.text.clone(),
+            cx,
+        ))
+        .into_any_element()
+}
+
 /// A block as its markdown: one leaf holding `shown`.
 fn raw_node(
     kind: Kind,
@@ -1278,6 +1311,9 @@ impl Render for InlineEditor {
             .read_with(cx, |workspace, _| {
                 let current = text == workspace.text;
                 let (found, at) = workspace.found();
+                if let Some(doc) = workspace.doc.as_ref() {
+                    workspace.note_folder.set(&workspace.root, &doc.rel);
+                }
                 Known {
                     extensions: Arc::new(workspace.read_extensions.clone()),
                     scan: current.then(|| workspace.scan.clone()),
@@ -1539,19 +1575,42 @@ impl Render for InlineEditor {
             .zip(&raws)
             .map(|(part, raw)| raw.as_ref().unwrap_or(&part.node))
             .collect();
-        let blocks: Vec<AnyElement> = nodes
-            .iter()
-            .enumerate()
-            .map(|(ix, node)| {
-                node.render_with_id(
-                    ("inline-block", ix),
-                    FlowPosition::at(&nodes, ix, ix + 1 == nodes.len()),
-                    &context,
-                    window,
-                    cx,
-                )
-            })
-            .collect();
+        // The blocks are made with the note's type in force, as the read view makes
+        // them: the Kit sizes a task's box and a list's marker from it.
+        let note_text = TextStyleRefinement {
+            font_family: Some(note_type.family.into()),
+            font_size: Some(px(note_type.size).into()),
+            line_height: Some(relative(1.72)),
+            color: Some(palette.fg),
+            ..TextStyleRefinement::default()
+        };
+        let blocks: Vec<AnyElement> = window.with_text_style(Some(note_text), |window| {
+            nodes
+                .iter()
+                .enumerate()
+                .map(|(ix, node)| {
+                    node.render_with_id(
+                        ("inline-block", ix),
+                        FlowPosition::at(&nodes, ix, ix + 1 == nodes.len()),
+                        &context,
+                        window,
+                        cx,
+                    )
+                })
+                .collect()
+        });
+        // Copy, in the corner of each code block that is drawn.
+        let mut corners: Vec<(usize, u64, AnyElement)> = Vec::new();
+        for (ix, (part, raw)) in parsed.parts.iter().zip(&raws).enumerate() {
+            if raw.is_some() {
+                continue;
+            }
+            for leaf in &part.leaves {
+                if let Some(code) = &leaf.code {
+                    corners.push((ix, leaf.key, code_corner(leaf.base, code, &palette, cx)));
+                }
+            }
+        }
         let mut floats: Vec<(Pin, AnyElement)> = Vec::new();
         if let Some(offer) = self.offer.as_ref().filter(|_| focused) {
             floats.push((Pin::Caret, offered(offer, &palette, cx)));
@@ -1580,6 +1639,8 @@ impl Render for InlineEditor {
             .id("inline-editor")
             .size_full()
             .relative()
+            // The note scrolls under the same margin below the header as the read view.
+            .pt(px(30.))
             // The moves that depend on how the text is laid out here are taken before
             // the editor state, which would make them in its own layout, sees them.
             .capture_action(cx.listener(|this, _: &MoveUp, _, cx| {
@@ -1696,7 +1757,6 @@ impl Render for InlineEditor {
                         div()
                             .flex()
                             .justify_center()
-                            .pt(px(30.))
                             .pb(px(120.))
                             .px(px(48.))
                             .child(
@@ -1722,6 +1782,7 @@ impl Render for InlineEditor {
                                         reveal,
                                         scroll: self.scroll.clone(),
                                         floats,
+                                        corners,
                                     }),
                             ),
                     ),
@@ -1750,6 +1811,8 @@ struct Host {
     scroll: ScrollHandle,
     /// What floats over the note, and what each is put under.
     floats: Vec<(Pin, AnyElement)>,
+    /// What goes in the corner of a code block: the block's part, its leaf, and the thing.
+    corners: Vec<(usize, u64, AnyElement)>,
 }
 
 /// What the host keeps between laying out and painting.
@@ -1758,6 +1821,7 @@ struct Laid {
     /// Which blocks are near enough the visible part of the note to be drawn.
     near: Vec<bool>,
     floats: Vec<AnyElement>,
+    corners: Vec<AnyElement>,
 }
 
 impl Element for Host {
@@ -1799,6 +1863,7 @@ impl Element for Host {
                 blocks,
                 near: Vec::new(),
                 floats: Vec::new(),
+                corners: Vec::new(),
             },
         )
     }
@@ -1871,6 +1936,25 @@ impl Element for Host {
             viewport,
         };
         let frame = self.frame.borrow();
+        for (ix, key, mut corner) in std::mem::take(&mut self.corners) {
+            if !laid.near.get(ix).copied().unwrap_or(false) {
+                continue;
+            }
+            let (Some(geometry), Some(part)) = (frame.leaves.get(&key), frame.parts.get(ix)) else {
+                continue;
+            };
+            // The code begins its padding below the block's top, and the block is as
+            // wide as the column.
+            let size = corner.layout_as_root(AvailableSpace::min_size(), window, cx);
+            let top = geometry.bounds().top() - px(reader::CODE_PADDING);
+            let inset = px(reader::CORNER_INSET);
+            corner.prepaint_at(
+                point(part.bounds.right() - inset - size.width, top + inset),
+                window,
+                cx,
+            );
+            laid.corners.push(corner);
+        }
         for (anchor, float) in std::mem::take(&mut self.floats) {
             // Where it goes, and which of its corners goes there.
             let (at, corner) = match anchor {
@@ -1937,6 +2021,9 @@ impl Element for Host {
             if *near {
                 block.paint(window, cx);
             }
+        }
+        for corner in &mut laid.corners {
+            corner.paint(window, cx);
         }
         for float in &mut laid.floats {
             float.paint(window, cx);

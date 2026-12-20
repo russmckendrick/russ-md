@@ -65,6 +65,10 @@ html[data-mode=inline] .doc .raw{display:block;white-space:pre-wrap}
 .doc .linkpop{display:none;position:absolute;left:0;top:1.75em;z-index:3;align-items:center;gap:10px;padding:5px 6px 5px 11px;border-radius:9px;background:var(--bg);box-shadow:0 8px 24px rgba(0,0,0,.14),0 0 0 .5px var(--line);font:12.5px/1.3 var(--sans);color:var(--ink2);white-space:nowrap}
 .doc .linkpop b{font-weight:500;color:var(--fg);padding:3px 9px;border-radius:6px;background:var(--field)}
 html[data-mode=inline] .doc .linked:hover .linkpop{display:flex}
+/* A drawn code block has Copy in its corner; a diagram or an image has Save there. */
+.doc pre{position:relative}
+.doc pre .tool{position:absolute;top:8px;right:8px;display:none;padding:2px 8px;border-radius:6px;background:var(--bg);box-shadow:0 2px 4px rgba(0,0,0,.05),0 0 0 .5px var(--line);font:12.5px/1.45 var(--sans);color:var(--ink2)}
+.doc pre:hover .tool{display:block}
 /* Inline style: a selection brings up the formatting bar above its first row. */
 .doc .raw .picked{position:relative;background:var(--sel)}
 .doc .fmtbar{position:absolute;left:0;bottom:1.9em;z-index:3;display:flex;align-items:center;gap:2px;padding:3px;border-radius:9px;background:var(--bg);box-shadow:0 8px 24px rgba(0,0,0,.14),0 0 0 .5px var(--line);font:12.5px/1.3 var(--sans);color:var(--fg);white-space:nowrap}
@@ -289,7 +293,7 @@ html[data-capture=on] .cap{display:flex}
 <h2>14:32</h2>
 <p class="was">Call with Sam: <b>budget approved</b>, start on the 6th. See <a>Project kickoff</a>.</p>
 <p class="raw">Call with Sam: <span class="mk">**</span>budget approved<span class="mk">**</span>, <span class="picked">start on the 6th<span class="fmtbar"><i style="font-weight:700">B</i><i style="font-style:italic;font-family:var(--serif)">I</i><i style="text-decoration:line-through">S</i><i style="font-family:var(--mono);font-size:11px">&lt;&gt;</i><span class="sep"></span><i>Link</i><i>Task</i></span></span>.<span class="caret"></span> See <span class="mk">[[</span>Project kickoff<span class="mk">]]</span>.</p>
-<pre><span class="k">fn</span> <span class="f">today</span>(vault: &amp;<span class="t">Path</span>) -&gt; <span class="t">PathBuf</span> {
+<pre><span class="tool">Copy</span><span class="k">fn</span> <span class="f">today</span>(vault: &amp;<span class="t">Path</span>) -&gt; <span class="t">PathBuf</span> {
     vault.join(<span class="s">"Daily"</span>).join(<span class="f">format!</span>(<span class="s">"{}.md"</span>, date()))
 }</pre>
         </div>

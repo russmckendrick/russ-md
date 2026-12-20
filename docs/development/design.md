@@ -261,7 +261,7 @@ As built in milestone 3, the read view is GPUI Kit's text view with these values
 - The first-level heading has no letter spacing: GPUI 0.3.0 does not have it. The space below it is the 6 that separates any two blocks, not 4.
 - A link's underline is 40% of the accent and sits where GPUI puts an underline; the offset of 3 cannot be set.
 - Lists, block quotes, tables and rules are drawn as the Kit draws them, in the theme's colours: a quotation is in `muted` with a bar in the hairline colour at its left, and a table has hairline borders and a header row on a light tint.
-- A code block names no language and has no copy button.
+- A code block has the name of its language, where its fence gives one, and Copy in its top right corner (section 7.6).
 - Front matter is shown as a code block at the top of the note, above the title.
 - A footnote's text is gathered at the end of the note, after the space that ends it.
 - An image is shown at its own size and never wider than the column. One that cannot be shown (the file is missing, or the address is not a file in the notes folder) shows a broken-image mark and its alternative text.
@@ -302,6 +302,9 @@ The source view shows the markdown itself, lightly styled. Everything is one siz
 | The pointer resting on such a link for half a second | A small popover under the link: where the link goes in `secondary`, a wiki link by its note and heading and any other by its address, shortened in the middle if long, and an Edit button. It is the sheet colour with the find bar's edge and shadow, 12.5 type, and goes when the pointer leaves both it and the link |
 | Edit in that popover | Puts the caret in the link's text in the markdown, so the block shows its markdown with the link as written |
 | A link in the block the caret is in | Markdown like the rest of the block. `⌘` and a click follows a wiki link there, as in the source view |
+| Drawn code | The language's name and Copy in the block's top right corner, as in the read view (section 7.6) |
+| The pointer over a diagram | Save in the diagram's top right corner, as in the read view (section 7.7) |
+| The pointer over an image that is alone in its paragraph | Save in the image's top right corner, as in the read view (section 7.7) |
 | Notes offered after `[[` | The same list as the source view's (section 7.2), drawn by the app under the caret here: the sheet colour, a hairline edge, the selected row in the selection tint, the folder or title at the right in italic `muted`. `↑` and `↓` choose, `↩` writes the link, `esc` closes it |
 
 A click anywhere but on a link or a checkbox puts the caret in the block clicked, at the character clicked as nearly as the app can tell: a drawn block has lost its marks, and where its characters came from in the markdown is worked out, not known. The block then shows its markdown, which moves the text after the marks; that is the nature of the style and is why it is not the default. Nothing animates when a block changes between the two.
@@ -396,9 +399,13 @@ Code background, radius 10, padding 14 × 16, no border. Syntax colours come fro
 
 As built in milestone 3: keywords take `keyword`, function and constructor names `function`, types and enums `type`, and strings `string`. Comments, numbers, punctuation and operators are `fg`, because the theme has no token for them. The languages highlighted are Bash, CSS, Go, HTML, JavaScript, JSON, Python, Rust, SQL, Swift, TOML, TypeScript and YAML; a block in another language, or in none, is all `fg`.
 
+**The corner.** A drawn code block has, in its top right corner, the name of its language in `muted`, where its fence gives one, and Copy: 12.5 type in `secondary`, the `hover` tint and `fg` under the pointer, and the word Copied for a moment after it is pressed. They are always there, in the read view and in the inline style alike, and are made by one piece of code for both. A long first line of code runs under them.
+
 ### 7.7 Diagrams
 
 Mermaid diagrams render in the read view in place of their code block.
+
+A diagram under the pointer has Save in its top right corner, in the read view and in the inline style: the sheet colour with the find bar's edge and shadow, 12.5 type in `secondary`. It asks where to save and writes the diagram as an SVG file, in the colours of the theme it is drawn in. An image that is alone in its paragraph and is a file in the notes folder has the same button, which writes a copy of the image. An image in a line of text has none: GPUI Kit draws those and does not say where.
 
 - Centred in the note column, never wider than it, with 16 above and below. No box or background: the diagram sits on the sheet.
 - Themed from the same tokens so a diagram never looks pasted in from another app: lines and text in `fg`, node fills in the code-block background, node borders as hairlines at higher strength, emphasis in the accent, and labels in the sans-serif body font. As built, the labels are in Helvetica Neue, the body font's fallback (section 6.1): the diagram is drawn as a picture by a renderer that cannot find the system font under its private name. Where a diagram needs more than one fill, as a pie chart and a Gantt chart do, the others are the syntax colours, washed over `bg`.

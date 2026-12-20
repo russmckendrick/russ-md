@@ -64,6 +64,17 @@ pub fn write_atomic(path: &Path, contents: &[u8]) -> Result<()> {
     })
 }
 
+/// Writes a copy of the file at `from` to `to`, atomically, replacing what is there.
+/// The copy is read whole, so this is for files the size of an image.
+pub fn copy_atomic(from: &Path, to: &Path) -> Result<()> {
+    let contents = std::fs::read(from).map_err(|source| Error::Io {
+        action: "read",
+        path: from.to_path_buf(),
+        source,
+    })?;
+    write_atomic(to, &contents)
+}
+
 /// Creates the file at `path` holding `contents`, unless something is already there.
 /// Returns whether it made the file.
 ///
@@ -146,6 +157,30 @@ mod tests {
         let error = move_into_place(&made, &wanted).err().map(|e| e.to_string());
         assert!(error.is_some_and(|text| text.contains("made.pdf")));
         assert_eq!(fs::read(&wanted).ok().as_deref(), Some(&b"new"[..]));
+        Ok(())
+    }
+
+    #[test]
+    fn a_copy_is_whole_and_leaves_the_original_and_nothing_else() -> Result<()> {
+        let dir = tempfile::tempdir().map_err(|e| Error::io("create", Path::new("tmp"), e))?;
+        let from = dir.path().join("sketch.png");
+        let to = dir.path().join("saved.png");
+        fs::write(&from, b"picture").map_err(|e| Error::io("write", &from, e))?;
+        fs::write(&to, b"old").map_err(|e| Error::io("write", &to, e))?;
+        copy_atomic(&from, &to)?;
+        assert_eq!(fs::read(&to).ok().as_deref(), Some(&b"picture"[..]));
+        assert_eq!(fs::read(&from).ok().as_deref(), Some(&b"picture"[..]));
+        let left = fs::read_dir(dir.path())
+            .map_err(|e| Error::io("list", dir.path(), e))?
+            .count();
+        assert_eq!(left, 2);
+        // A file that is not there is named in what went wrong.
+        let missing = dir.path().join("not-there.png");
+        let error = copy_atomic(&missing, &to)
+            .err()
+            .map(|error| error.to_string());
+        assert!(error.is_some_and(|error| error.contains("not-there.png")));
+        assert_eq!(fs::read(&to).ok().as_deref(), Some(&b"picture"[..]));
         Ok(())
     }
 

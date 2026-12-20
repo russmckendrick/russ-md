@@ -283,6 +283,10 @@ pub struct Workspace {
     reader: Entity<TextViewState>,
     /// The markdown the read view understands, with the theme its diagrams are drawn in.
     read_extensions: MarkdownExtensions,
+    /// Where the note on show is, for the plugin that draws its images.
+    note_folder: reader::NoteFolder,
+    /// Takes Copied off a code block's button when its moment is over.
+    copied: Option<gpui_kit::Task<()>>,
     /// What the read view was last given, and the note it was made from.
     read: Option<reading::ReadCopy>,
     /// What stands on the sheet while the read view is being made ready.
@@ -396,7 +400,8 @@ impl Workspace {
         // It keeps where it painted its text, which is how a tick is drawn in the box of
         // the task that was ticked (`reading::Tick`).
         let reader = cx.new(|cx| TextViewState::markdown("", cx).hit_testable(true));
-        let read_extensions = reader::extensions(&Diagrams::painter(cx));
+        let note_folder = reader::NoteFolder::default();
+        let read_extensions = reader::extensions(&Diagrams::painter(cx), &note_folder);
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         let subscriptions = vec![
@@ -482,6 +487,8 @@ impl Workspace {
             focus_on_load: false,
             reader,
             read_extensions,
+            note_folder,
+            copied: None,
             read: None,
             read_show: reading::Show::Editor,
             mode_turn: 0,
@@ -1694,6 +1701,9 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::toggle_task))
             .on_action(cx.listener(Self::open_link))
             .on_action(cx.listener(Self::enlarge_diagram))
+            .on_action(cx.listener(Self::copy_code))
+            .on_action(cx.listener(Self::save_diagram))
+            .on_action(cx.listener(Self::save_image))
             .on_action(cx.listener(Self::previous_day))
             .on_action(cx.listener(Self::next_day))
             .on_action(cx.listener(Self::show_day_clicked))

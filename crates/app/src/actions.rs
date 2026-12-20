@@ -391,6 +391,29 @@ pub struct OpenLink {
     pub address: SharedString,
 }
 
+/// Copy the code of a drawn code block.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct CopyCode {
+    pub code: SharedString,
+}
+
+/// Save a drawn diagram as an SVG file, where the save panel says. `source` is its
+/// Mermaid text.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SaveDiagram {
+    pub source: SharedString,
+}
+
+/// Save a copy of an image in the note, where the save panel says. `address` is what the
+/// note gives for it.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SaveImage {
+    pub address: SharedString,
+}
+
 /// Show a diagram from the read view larger, over the window. `source` is its Mermaid text.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]

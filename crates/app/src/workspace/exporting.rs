@@ -16,17 +16,18 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use gpui_kit::{AppContext, Context, Window};
+use gpui_kit::{AppContext, ClipboardItem, Context, Window};
 use russmd_core::colour::Rgb;
 use russmd_core::export::{self, Highlighter, Options, Page};
 use russmd_core::theme::Status;
 use russmd_core::{Error, fs, locations, note, paper};
 
 use super::{SheetState, Workspace};
-use crate::actions::{ExportHtml, ExportPdf};
+use crate::actions::{CopyCode, ExportHtml, ExportPdf, SaveDiagram, SaveImage};
 use crate::callout::Offer;
 use crate::code_tokens::KitHighlighter;
 use crate::pdf::{self, Progress};
+use crate::reader::{COPIED_FOR, Copied, Diagrams};
 use crate::session::Session;
 
 /// How often a PDF being printed is asked how it is getting on.
@@ -135,6 +136,160 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.export(Kind::Pdf, window, cx);
+    }
+
+    // ----- What the buttons in a block's corner do --------------------------------------
+
+    pub(super) fn copy_code(&mut self, action: &CopyCode, _: &mut Window, cx: &mut Context<Self>) {
+        // A driver run that presses Copy itself can ask for the user's clipboard to be
+        // left alone, and is told what would have been copied.
+        let kept =
+            cfg!(feature = "driver") && std::env::var_os("RUSSMD_DRIVER_KEEP_CLIPBOARD").is_some();
+        if kept {
+            eprintln!("russmd: copied: {}", action.code.replace('\n', "\\n"));
+        } else {
+            cx.write_to_clipboard(ClipboardItem::new_string(action.code.to_string()));
+        }
+        // The button says so for a moment, in whichever view it is.
+        cx.set_global(Copied(Some(action.code.clone())));
+        self.copied = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(COPIED_FOR).await;
+            let _ = this.update(cx, |this, cx| {
+                cx.set_global(Copied(None));
+                this.copied = None;
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+
+    /// Saves a diagram as an SVG file, in the colours of the theme it is drawn in.
+    pub(super) fn save_diagram(
+        &mut self,
+        action: &SaveDiagram,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let painter = Diagrams::painter(cx);
+        let source = action.source.clone();
+        let stem = self
+            .doc
+            .as_ref()
+            .and_then(|doc| doc.rel.file_stem())
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "Note".to_owned());
+        self.save_as(
+            format!("{stem} diagram.svg"),
+            "diagram",
+            window,
+            cx,
+            move |path| match painter.draw(&source).as_ref() {
+                Ok(diagram) => fs::write_atomic(path, diagram.svg.as_bytes()),
+                Err(reason) => Err(Error::Io {
+                    action: "draw the diagram for",
+                    path: path.to_path_buf(),
+                    source: std::io::Error::other(reason.clone()),
+                }),
+            },
+        );
+    }
+
+    /// Saves a copy of an image that is a file in the notes folder.
+    pub(super) fn save_image(
+        &mut self,
+        action: &SaveImage,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let from = self.note_folder.file(&action.address);
+        let name = from
+            .as_ref()
+            .and_then(|from| from.file_name())
+            .map(|name| name.to_string_lossy().into_owned());
+        let (Some(from), Some(name)) = (from, name) else {
+            self.call_out(
+                Status::Info,
+                "The image cannot be saved",
+                "It is not a file in the notes folder.",
+                None,
+                cx,
+            );
+            return;
+        };
+        self.save_as(name, "image", window, cx, move |path| {
+            fs::copy_atomic(&from, path)
+        });
+    }
+
+    /// Asks where to save something called `name`, and has `write` write it there, off
+    /// the main thread.
+    fn save_as(
+        &mut self,
+        name: String,
+        noun: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        write: impl FnOnce(&Path) -> russmd_core::Result<()> + Send + 'static,
+    ) {
+        #[cfg(feature = "driver")]
+        if let Some(folder) = std::env::var_os("RUSSMD_DRIVER_EXPORT_DIR") {
+            self.save_to(PathBuf::from(folder).join(&name), noun, window, cx, write);
+            return;
+        }
+
+        // The folder of the last export or save in this run, or Downloads.
+        let folder = self
+            .export_folder
+            .clone()
+            .unwrap_or_else(|| Session::global(cx).home.join("Downloads"));
+        let asked = cx.prompt_for_new_path(&folder, Some(&name));
+        cx.spawn_in(window, async move |this, cx| {
+            let answer = asked.await;
+            let _ = this.update_in(cx, |this, window, cx| match answer {
+                Ok(Ok(Some(path))) => this.save_to(path, noun, window, cx, write),
+                // The panel was cancelled.
+                Ok(Ok(None)) | Err(_) => {}
+                Ok(Err(error)) => {
+                    eprintln!("russmd: the save panel failed: {error}");
+                    this.call_out(
+                        Status::Error,
+                        "Could not ask where to save",
+                        "The save panel could not be shown. Nothing was saved.",
+                        None,
+                        cx,
+                    );
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn save_to(
+        &mut self,
+        path: PathBuf,
+        noun: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        write: impl FnOnce(&Path) -> russmd_core::Result<()> + Send + 'static,
+    ) {
+        self.export_folder = path.parent().map(Path::to_path_buf);
+        let destination = path.clone();
+        self.run(
+            window,
+            cx,
+            false,
+            move || write(&destination),
+            move |this, (), _, cx| {
+                let place = locations::display_path(&path, &Session::global(cx).home);
+                this.call_out(
+                    Status::Success,
+                    format!("Saved the {noun}"),
+                    format!("It is at {place}."),
+                    Some(Offer::reveal(path.clone())),
+                    cx,
+                );
+            },
+        );
     }
 
     /// Asks where the open note should be exported to, and exports it there.

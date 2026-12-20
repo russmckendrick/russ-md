@@ -206,7 +206,8 @@ impl Workspace {
                     return;
                 }
                 let moved = this.read.as_ref().is_none_or(|read| read.note != note);
-                this.read_extensions = reader::extensions(&painter);
+                this.note_folder.set(&this.root, &note);
+                this.read_extensions = reader::extensions(&painter, &this.note_folder);
                 this.reader.update(cx, |reader, cx| {
                     reader.set_text(source.text(), cx);
                     if moved {
@@ -580,9 +581,9 @@ impl Workspace {
             .selectable(true)
             .scrollable(true)
             .image_source(move |address| reader::image(&root, &note, address))
-            // Returning nothing here is what takes the language label off a code block
-            // (the design document, section 7.6).
-            .code_block_actions(|_, _, _| div())
+            // The language's name and Copy, in the block's corner (the design document,
+            // section 7.6). They stand where the Kit would write the name alone.
+            .code_block_actions(|block, _, cx| reader::code_corner(block.lang(), block.code(), cx))
             .on_link_click(|address, _, window, cx| {
                 window.dispatch_action(
                     Box::new(OpenLink {
