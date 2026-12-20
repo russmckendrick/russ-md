@@ -387,6 +387,10 @@ impl Names {
     /// characters a file name cannot hold (`Budget: 2027`) finds the note whose name was
     /// made from that title.
     ///
+    /// A target that ends in `.md` or `.markdown` names that file when there is one, and
+    /// is otherwise a title that happens to end that way: `[[Russ.MD]]` is the note
+    /// `Russ.MD.md` unless a file called `Russ.md` is there to take it.
+    ///
     /// When more than one note has the name, the one chosen is, in order: for a target
     /// with folders, the note at exactly that path from the top of the notes folder; a
     /// note in the linking note's own folder; the note nearest the top of the notes
@@ -406,24 +410,27 @@ impl Names {
             .filter(|piece| !piece.is_empty() && piece != ".")
             .collect();
         let last = wanted.last()?;
+        let stem_of = |name: &Name| -> String { name.pieces.last().unwrap_or(&name.file).clone() };
         // A target written with its extension names one file exactly.
-        let named_file = has_note_extension(last);
-        let found = if named_file {
-            self.matching(&wanted, |name| &name.file)
+        let mut found = if has_note_extension(last) {
+            self.matching(&wanted, strip_note_extension(last), |name| {
+                name.file.clone()
+            })
         } else {
-            self.matching(&wanted, |name| name.pieces.last().unwrap_or(&name.file))
+            Vec::new()
         };
-        let found = if found.is_empty() && wanted.len() == 1 && !named_file {
+        // Otherwise it is a title, which may end as an extension does: `Russ.MD`.
+        if found.is_empty() {
+            found = self.matching(&wanted, last, stem_of);
+        }
+        if found.is_empty() && wanted.len() == 1 {
             // `[[Budget: 2027]]` is the note whose file is `Budget 2027.md`.
-            match note::file_stem(target).map(|stem| fold(&stem)) {
-                Some(stem) if stem != *last => {
-                    self.matching(&[stem], |name| name.pieces.last().unwrap_or(&name.file))
-                }
-                _ => found,
+            if let Some(stem) = note::file_stem(target).map(|stem| fold(&stem))
+                && stem != *last
+            {
+                found = self.matching(std::slice::from_ref(&stem), &stem, stem_of);
             }
-        } else {
-            found
-        };
+        }
         let folder = from.parent().unwrap_or(Path::new(""));
         found
             .into_iter()
@@ -438,20 +445,23 @@ impl Names {
     }
 
     /// The notes whose path ends with the pieces `wanted`, comparing the last piece with
-    /// what `last` picks out of the name. In order of path.
-    fn matching(&self, wanted: &[String], last: impl Fn(&Name) -> &String) -> Vec<&Name> {
+    /// what `last` picks out of the name, among the notes whose file is called `stem`
+    /// without its extension. In order of path.
+    fn matching(
+        &self,
+        wanted: &[String],
+        stem: &str,
+        last: impl Fn(&Name) -> String,
+    ) -> Vec<&Name> {
         let Some((wanted_last, folders)) = wanted.split_last() else {
             return Vec::new();
         };
-        let candidates: Box<dyn Iterator<Item = &Name>> = match self
-            .by_stem
-            .get(strip_note_extension(wanted_last))
-        {
+        let candidates: Box<dyn Iterator<Item = &Name>> = match self.by_stem.get(stem) {
             Some(indexes) => Box::new(indexes.iter().filter_map(|&index| self.notes.get(index))),
             None => Box::new(std::iter::empty()),
         };
         candidates
-            .filter(|name| last(name) == wanted_last)
+            .filter(|name| last(name) == *wanted_last)
             .filter(|name| {
                 let own = &name.pieces[..name.pieces.len().saturating_sub(1)];
                 own.len() >= folders.len() && own[own.len() - folders.len()..] == *folders
@@ -547,9 +557,16 @@ fn strip_note_extension(folded: &str) -> &str {
         .unwrap_or(folded)
 }
 
-/// Whether a link target is written with folders, and with an extension.
-fn written_with(target: &str) -> (bool, bool) {
-    (target.contains('/'), has_note_extension(&fold(target)))
+/// Whether a link target is written with folders, and with the extension of `note`, the
+/// note it leads to. A title that only ends as an extension does, `[[Russ.MD]]` for the
+/// note `Russ.MD.md`, is written without one.
+fn written_with(target: &str, note: &Path) -> (bool, bool) {
+    let last = target.rsplit('/').next().unwrap_or(target);
+    let file = note
+        .file_name()
+        .map(|file| fold(&file.to_string_lossy()))
+        .unwrap_or_default();
+    (target.contains('/'), fold(last) == file)
 }
 
 // ----- Creating on follow ------------------------------------------------------------------
@@ -580,12 +597,13 @@ pub fn new_note(daily: &str, from: &Path, target: &str) -> Option<NewNote> {
         .filter(|piece| !piece.is_empty() && *piece != "." && *piece != "..")
         .collect();
     let last = pieces.pop()?;
-    let folded = fold(last);
-    let title = if has_note_extension(&folded) {
-        &last[..last.len() - (folded.len() - strip_note_extension(&folded).len())]
-    } else {
-        last
-    };
+    // `[[Plan.md]]` asks for the file Plan.md, titled Plan. An ending written any other
+    // way is part of the title: `[[Russ.MD]]` asks for a note called Russ.MD.
+    let title = [".md", ".markdown"]
+        .iter()
+        .find_map(|extension| last.strip_suffix(extension))
+        .filter(|stem| !stem.trim().is_empty())
+        .unwrap_or(last);
     let title = title.trim();
     note::file_stem(title)?;
     let daily_folder = pieces.is_empty()
@@ -793,7 +811,7 @@ pub fn edits(text: &str, rel: &Path, renames: &Renames) -> Vec<(Range<usize>, St
         if renames.after.resolve(rel, target) == Some(wanted) {
             continue;
         }
-        let (with_folders, with_extension) = written_with(target);
+        let (with_folders, with_extension) = written_with(target, pointed_at);
         let replacement = renames
             .after
             .target_for(rel, wanted, with_folders, with_extension);
@@ -1409,6 +1427,43 @@ mod tests {
     }
 
     #[test]
+    fn a_title_that_ends_as_an_extension_does_is_still_a_title() {
+        // The app's own name: `[[Russ.MD]]` is the note Russ.MD.md.
+        let one = names(&[
+            "russ-md/Russ.MD.md",
+            "russ-md/Russ.MD releases.md",
+            "Notes.markdown.md",
+        ]);
+        let from = Path::new("russ-md/Russ.MD releases.md");
+        let note = Some(Path::new("russ-md/Russ.MD.md"));
+        assert_eq!(one.resolve(from, "Russ.MD"), note);
+        assert_eq!(one.resolve(from, "russ.md"), note);
+        assert_eq!(one.resolve(from, "russ-md/Russ.MD"), note);
+        assert_eq!(one.resolve(from, "Russ.MD.md"), note);
+        assert_eq!(
+            one.resolve(from, "Notes.markdown"),
+            Some(Path::new("Notes.markdown.md"))
+        );
+        // The shortest link to it is its title.
+        assert_eq!(
+            one.target_for(from, Path::new("russ-md/Russ.MD.md"), false, false),
+            "Russ.MD"
+        );
+
+        // A file that the target names with its extension comes first.
+        let both = names(&["Russ.md", "russ-md/Russ.MD.md"]);
+        assert_eq!(both.resolve(from, "Russ.MD"), Some(Path::new("Russ.md")));
+        assert_eq!(
+            both.resolve(from, "Russ.MD.md"),
+            Some(Path::new("russ-md/Russ.MD.md"))
+        );
+        assert_eq!(
+            both.target_for(from, Path::new("russ-md/Russ.MD.md"), false, false),
+            "russ-md/Russ.MD"
+        );
+    }
+
+    #[test]
     fn the_shortest_target_that_still_finds_the_note() {
         let alone = names(&["Work/Kickoff.md", "Inbox/A.md"]);
         assert_eq!(
@@ -1537,6 +1592,35 @@ mod tests {
         );
         assert_eq!(made("Work/A.md", " / "), None);
         assert_eq!(made("Work/A.md", "::"), None);
+        // An extension written in lower case names the file; any other ending is part
+        // of the title.
+        assert_eq!(
+            made("Work/A.md", "Plan.md"),
+            Some((PathBuf::from("Work"), "Plan".into()))
+        );
+        assert_eq!(
+            made("Work/A.md", "Russ.MD"),
+            Some((PathBuf::from("Work"), "Russ.MD".into()))
+        );
+    }
+
+    #[test]
+    fn following_a_link_to_a_title_that_ends_as_an_extension_does_makes_that_note() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let new = new_note("Daily", Path::new("russ-md/Plan.md"), "Russ.MD").unwrap();
+        let rel = create(root, &new).unwrap();
+        assert_eq!(rel, PathBuf::from("russ-md/Russ.MD.md"));
+        assert_eq!(
+            fs::read_to_string(root.join(&rel)).unwrap(),
+            "# Russ.MD\n\n"
+        );
+        // Following the same link again finds it, and does not make another.
+        let names = names(&["russ-md/Plan.md", "russ-md/Russ.MD.md"]);
+        assert_eq!(
+            names.resolve(Path::new("russ-md/Plan.md"), "Russ.MD"),
+            Some(rel.as_path())
+        );
     }
 
     #[test]
@@ -1654,6 +1738,33 @@ mod tests {
             )
             .as_deref(),
             Some("[[Home/Start]] [[Start.md]]")
+        );
+    }
+
+    #[test]
+    fn a_title_that_ends_as_an_extension_does_is_rewritten_as_a_title() {
+        let before = names(&["russ-md/Russ.MD.md", "Inbox/A.md"]);
+        let renamed = Renames::one(
+            before,
+            Path::new("russ-md/Russ.MD.md"),
+            Path::new("russ-md/Russ.MD app.md"),
+        );
+        assert_eq!(
+            rewrite(
+                "[[Russ.MD]] [[Russ.MD.md]]",
+                Path::new("Inbox/A.md"),
+                &renamed
+            )
+            .as_deref(),
+            Some("[[Russ.MD app]] [[Russ.MD app.md]]")
+        );
+
+        // And a note renamed to such a title is linked by it.
+        let before = names(&["Notes.md", "Inbox/A.md"]);
+        let renamed = Renames::one(before, Path::new("Notes.md"), Path::new("Russ.MD.md"));
+        assert_eq!(
+            rewrite("[[Notes]]", Path::new("Inbox/A.md"), &renamed).as_deref(),
+            Some("[[Russ.MD]]")
         );
     }
 

@@ -167,6 +167,7 @@ A link names a note's file name, without `.md`. Case does not matter, and neithe
 - Put folders before the name to narrow it: `[[Projects/Kickoff]]` is a note called Kickoff in a folder called Projects, at any depth.
 - If more than one note has the name, the link finds the note at exactly the path you wrote, if you wrote folders. Otherwise it finds one in the same folder as the note you are linking from, then the one nearest the top of your notes folder, then the first by path.
 - A name with characters a file name cannot hold, such as `[[Budget: 2027]]`, finds the note whose file name was made from that title.
+- A title that ends like a file name, such as `[[Russ.MD]]`, finds the note with that title, `Russ.MD.md`. If you also have a file called `Russ.md`, the link finds that file instead; write `[[Russ.MD.md]]` to reach the note.
 - Daily notes are named by date. `[[2026-12-19]]` is `Daily/2026-12-19.md`. A daily note's heading, such as "Saturday 19 December 2026", is not its name.
 - A title with `#`, `|`, `[` or `]` in it cannot be written in a link, because those are the link's own marks. Link to the note by its file name, which leaves them out: the note titled `Q# Plan` is `[[Q Plan]]`.
 
