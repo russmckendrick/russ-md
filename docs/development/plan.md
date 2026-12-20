@@ -1816,6 +1816,8 @@ Not checked:
 - How long a frame takes while the long note scrolls.
 - Seen once each and not made to happen again: the caret going to the start of the note after a task was ticked with the mouse; blank lines added to a note's front matter in the first session's first run, which may have been the same thing; and, in the source style, the first keys after the palette's first use not reaching the note.
 
+Found and left, because it is not milestone 9's but belongs to the renames of milestones 2 and 5: a title with `#` in it becomes a file name that a wiki link cannot express, since `#` starts a heading in a link. In a run, a "Q" typed before the `#` of "# Project kickoff" made the title "Q# Project kickoff"; two seconds later the file was renamed to `Q# Project kickoff.md` and the links to it in three notes rewritten as `[[Q# Project kickoff]]`, which point at a note "Q". Undo put the title back and renamed the file, but did not rewrite those links again, because they no longer found the note, so they stayed broken. `|` and `]]` in a title are likely to do the same. The sample folder was written again; nothing else was touched. It is not fixed.
+
 Steps for the user. They use a sample folder and change nothing outside `target/`, but for step 8, which needs the signed app.
 
 1. Write the sample folder and start the app: `scripts/sample-notes.sh`, then `cargo run --release -p russmd-app -- --notes target/sample-notes --data-dir target/sample-data --clients-home target/sample-home --no-hotkeys`. In Settings → Editor choose Inline (experimental), and open Kitchen sink.
