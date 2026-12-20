@@ -6,7 +6,7 @@
 # macOS, runs first on Linux and a push that fails it never starts the macOS job. Clippy
 # and the tests stay on macOS: the app only builds there, and the tests of `core` are
 # about files on a Mac's disk.
-name: Checks
+name: "🧪 Checks"
 
 on:
   push:
@@ -44,24 +44,25 @@ env:
 
 jobs:
   format:
-    name: Format
+    name: "🎨 Format"
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: "📥 Check out the repository"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # The image's own Rust: nothing is downloaded. The version is printed because
       # the image moves to each new stable release.
-      - name: Say which Rust this is
+      - name: "🦀 Say which Rust this is"
         run: |
           rustc --version
           cargo fmt --version
-      - name: cargo fmt --check
+      - name: "🎨 cargo fmt --check"
         run: cargo fmt --all --check
 
   build:
-    name: Clippy and tests
+    name: "🦀 Clippy and tests"
     needs: format
     # Apple silicon, macOS 26. Named, not `macos-latest`, so that the system and the
     # Xcode under the build change when this line does and not when the label moves.
@@ -75,10 +76,11 @@ jobs:
       # Nothing is built twice on a fresh runner, so there is nothing to build in steps.
       CARGO_INCREMENTAL: 0
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: "📥 Check out the repository"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Say what is on the runner
+      - name: "🖥️ Say what is on the runner"
         id: runner
         run: |
           sw_vers
@@ -90,7 +92,7 @@ jobs:
       # two halves. The key names the compiler, because nothing built by one compiler
       # is of use to another, and the lock file; a run whose lock file is new starts
       # from the last cache for the same compiler.
-      - name: Bring back the dependencies built by an earlier run
+      - name: "⚡ Bring back the dependencies built by an earlier run"
         id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -102,16 +104,16 @@ jobs:
           key: checks-${{ runner.os }}-${{ runner.arch }}-rust-${{ steps.runner.outputs.rust }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             checks-${{ runner.os }}-${{ runner.arch }}-rust-${{ steps.runner.outputs.rust }}-
-      - name: cargo clippy, warnings as errors
+      - name: "📎 cargo clippy, warnings as errors"
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - name: Build the tests
+      - name: "🏗️ Build the tests"
         run: cargo test --workspace --locked --no-run
       # Saved here, as soon as everything is built, and not when the job ends. The
       # action's own saving waits for the whole job to pass, so a run with a failing
       # test, or one a newer push cancelled while the tests ran, kept nothing, and the
       # run after it built every crate again. Nothing is saved when the cache that
       # came back was already the one for this lock file.
-      - name: Keep what was built for the next run
+      - name: "💾 Keep what was built for the next run"
         if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -121,5 +123,5 @@ jobs:
             ~/.cargo/git/db
             target
           key: ${{ steps.cache.outputs.cache-primary-key }}
-      - name: cargo test
+      - name: "✅ cargo test"
         run: cargo test --workspace --locked

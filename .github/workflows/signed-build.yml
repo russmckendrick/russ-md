@@ -20,8 +20,8 @@
 #   - The certificate goes into a keychain made for this run under the runner's
 #     temporary folder, and the notarising key into a file only the runner's user can
 #     read. Both are deleted at the end, whether the run worked or not.
-name: Signed build
-run-name: ${{ inputs.kind == 'signed' && 'Signed build' || (inputs.kind == 'secrets-check' && 'Check of the secrets' || 'Unsigned proof of assembly') }}
+name: "🔏 Signed build"
+run-name: ${{ inputs.kind == 'signed' && '🔏 Signed build' || (inputs.kind == 'secrets-check' && '🔐 Check of the secrets' || '🧪 Unsigned proof of assembly') }}
 
 on:
   workflow_dispatch:
@@ -65,12 +65,12 @@ jobs:
   # A minute on the cheapest runner there is, so that a missing secret is found before a
   # macOS runner is started and a quarter of an hour of building is paid for.
   preflight:
-    name: The secrets are there
+    name: "🔑 The secrets are there"
     if: inputs.kind != 'unsigned-proof'
     runs-on: ubuntu-slim
     timeout-minutes: 3
     steps:
-      - name: Name any secret that is missing
+      - name: "🔑 Name any secret that is missing"
         env:
           # Whether each secret is set: true or false. Nothing of what it holds.
           HAS_APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE != '' }}
@@ -131,19 +131,20 @@ jobs:
   # the certificate could not be imported. This runner is thrown away when the job ends,
   # and the build starts on a fresh one.
   secrets:
-    name: The secrets work
+    name: "🔐 The secrets work"
     needs: preflight
     if: inputs.kind != 'unsigned-proof'
     runs-on: macos-26
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: "📥 Check out the repository"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       # Are the secrets the right kind of thing? Only their form is looked at, and
       # nothing is written anywhere.
-      - name: See that the secrets have the right form
+      - name: "🔍 See that the secrets have the right form"
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
@@ -177,7 +178,7 @@ jobs:
           fi
           echo "The certificate, the issuer ID and the key have the right form"
 
-      - name: Put the certificate in a keychain made for this job
+      - name: "🔐 Put the certificate in a keychain made for this job"
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -186,7 +187,7 @@ jobs:
 
       # The same call the bundle is signed with, on a program made here for the
       # purpose: the hardened runtime and a timestamp from Apple.
-      - name: Sign something with it
+      - name: "✍️ Sign something with it"
         run: |
           probe="$RUNNER_TEMP/russmd-signing-probe"
           echo 'int main(void) { return 0; }' | cc -x c - -o "$probe"
@@ -201,7 +202,7 @@ jobs:
       # Asks for the list of what the team has sent before, which the service gives
       # only to a key it accepts. Nothing is sent to be notarised, and the list is
       # not printed.
-      - name: Ask the notary service whether it accepts the key
+      - name: "🍎 Ask the notary service whether it accepts the key"
         env:
           APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
           NOTARY_KEY_ID: ${{ secrets.APPLE_API_KEY }}
@@ -224,11 +225,11 @@ jobs:
           fi
           echo "The notary service accepts the key"
 
-      - name: Delete the keychain and the key
+      - name: "🧹 Delete the keychain and the key"
         if: always()
         run: scripts/ci-keychain.sh remove
 
-      - name: Say that the secrets work
+      - name: "📝 Say that the secrets work"
         env:
           KIND: ${{ inputs.kind }}
         run: |
@@ -247,7 +248,7 @@ jobs:
   build:
     # A plain name: GitHub shows the text of an expression here, unevaluated, when the
     # job is skipped.
-    name: Build the app
+    name: "🏗️ Build the app"
     needs: [preflight, secrets]
     # A signed build waits for both jobs above to pass. They are skipped for an unsigned
     # proof, and a job whose need was skipped is skipped too unless it says otherwise.
@@ -262,11 +263,12 @@ jobs:
       version: ${{ steps.made.outputs.version }}
       artifact: ${{ steps.made.outputs.artifact }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: "📥 Check out the repository"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Say what is on the runner
+      - name: "🖥️ Say what is on the runner"
         id: runner
         run: |
           sw_vers
@@ -280,7 +282,7 @@ jobs:
       # a run from `main` or from a tag starts from what `main` built. Without a cache
       # the build takes about a quarter of an hour; Russ.MD's own three crates are
       # always built afresh.
-      - name: Bring back the dependencies built by an earlier run
+      - name: "⚡ Bring back the dependencies built by an earlier run"
         id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -293,12 +295,12 @@ jobs:
           restore-keys: |
             release-${{ runner.os }}-${{ runner.arch }}-rust-${{ steps.runner.outputs.rust }}-
 
-      - name: Build the two programs
+      - name: "🦀 Build the two programs"
         run: cargo build --release --locked -p russmd-app -p russmd-mcp
 
       # Saved now, before any secret reaches this runner, and only from `main`: a
       # cache saved from another branch or a tag could be used by nothing else.
-      - name: Keep what was built for the next run
+      - name: "💾 Keep what was built for the next run"
         if: steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -311,13 +313,13 @@ jobs:
 
       # ---- An unsigned proof of assembly ------------------------------------------
 
-      - name: Assemble the app, unsigned
+      - name: "🧩 Assemble the app, unsigned"
         if: inputs.kind == 'unsigned-proof'
         run: |
           scripts/bundle.sh --bin-dir target/release --out target/bundle
           scripts/verify.sh target/bundle/Russ.MD.app
 
-      - name: Pack it in a disk image that says it is unsigned
+      - name: "💿 Pack it in a disk image that says it is unsigned"
         if: inputs.kind == 'unsigned-proof'
         run: |
           scripts/dmg.sh --app target/bundle/Russ.MD.app --out target/bundle
@@ -336,7 +338,7 @@ jobs:
 
       # ---- The signed app -----------------------------------------------------------
 
-      - name: Put the certificate in a keychain made for this run
+      - name: "🔐 Put the certificate in a keychain made for this run"
         if: inputs.kind == 'signed'
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -346,13 +348,13 @@ jobs:
 
       # The server first, then the app around it, both with the hardened runtime and a
       # secure timestamp (scripts/bundle.sh).
-      - name: Assemble the app and sign it
+      - name: "✍️ Assemble the app and sign it"
         if: inputs.kind == 'signed'
         run: |
           scripts/bundle.sh --bin-dir target/release --out target/bundle \
             --identity "$SIGNING_IDENTITY" --keychain "$SIGNING_KEYCHAIN"
 
-      - name: Write the notarising key where only this run can read it
+      - name: "🔑 Write the notarising key where only this run can read it"
         if: inputs.kind == 'signed'
         env:
           APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
@@ -363,7 +365,7 @@ jobs:
           chmod 600 "$key"
           echo "NOTARY_KEY_FILE=$key" >> "$GITHUB_ENV"
 
-      - name: Have Apple notarise the app, and staple the ticket to it
+      - name: "🍎 Have Apple notarise the app, and staple the ticket to it"
         if: inputs.kind == 'signed'
         env:
           NOTARY_KEY_ID: ${{ secrets.APPLE_API_KEY }}
@@ -375,11 +377,11 @@ jobs:
           scripts/notarise.sh "$RUNNER_TEMP/Russ.MD.zip"
           xcrun stapler staple target/bundle/Russ.MD.app
 
-      - name: Check the app, and the MCP server inside it on its own
+      - name: "✅ Check the app, and the MCP server inside it on its own"
         if: inputs.kind == 'signed'
         run: scripts/verify.sh --notarised target/bundle/Russ.MD.app
 
-      - name: Pack the app in a disk image, sign it, and have Apple notarise that too
+      - name: "💿 Pack the app in a disk image, sign it, and have Apple notarise that too"
         if: inputs.kind == 'signed'
         env:
           NOTARY_KEY_ID: ${{ secrets.APPLE_API_KEY }}
@@ -394,17 +396,17 @@ jobs:
           (cd target/bundle && shasum -a 256 "$(basename "$image")" > "$(basename "$image").sha256")
 
       # The image as it will be downloaded, and the app as it is inside it.
-      - name: Check the disk image, and the app inside it
+      - name: "✅ Check the disk image, and the app inside it"
         if: inputs.kind == 'signed'
         run: scripts/verify.sh --notarised "$(ls target/bundle/*.dmg)"
 
-      - name: Delete the keychain and the key
+      - name: "🧹 Delete the keychain and the key"
         if: always() && inputs.kind == 'signed'
         run: scripts/ci-keychain.sh remove
 
       # ---- What comes back ----------------------------------------------------------
 
-      - name: Say what was made
+      - name: "📝 Say what was made"
         id: made
         env:
           INPUT_KIND: ${{ inputs.kind }}
@@ -433,7 +435,7 @@ jobs:
             echo "| Built from | \`$GITHUB_SHA\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Attach the signed disk image to this run
+      - name: "⬆️ Attach the signed disk image to this run"
         if: inputs.kind == 'signed'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -446,7 +448,7 @@ jobs:
           compression-level: 0
           retention-days: 14
 
-      - name: Attach the unsigned proof to this run
+      - name: "⬆️ Attach the unsigned proof to this run"
         if: inputs.kind == 'unsigned-proof'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
