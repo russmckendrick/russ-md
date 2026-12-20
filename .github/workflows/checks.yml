@@ -84,12 +84,13 @@ jobs:
           cargo clippy --version
           echo "rust=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
       # Keeps what cargo downloaded and built between runs, so that a run builds this
-      # workspace and not the hundreds of crates under it. GitHub's own action. The
-      # key names the compiler, because nothing built by one compiler is of use to
-      # another, and the lock file; a run whose lock file is new starts from the last
-      # cache for the same compiler.
+      # workspace and not the hundreds of crates under it. GitHub's own action, in its
+      # two halves. The key names the compiler, because nothing built by one compiler
+      # is of use to another, and the lock file; a run whose lock file is new starts
+      # from the last cache for the same compiler.
       - name: Bring back the dependencies built by an earlier run
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry/index
@@ -101,5 +102,22 @@ jobs:
             checks-${{ runner.os }}-${{ runner.arch }}-rust-${{ steps.runner.outputs.rust }}-
       - name: cargo clippy, warnings as errors
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Build the tests
+        run: cargo test --workspace --locked --no-run
+      # Saved here, as soon as everything is built, and not when the job ends. The
+      # action's own saving waits for the whole job to pass, so a run with a failing
+      # test, or one a newer push cancelled while the tests ran, kept nothing, and the
+      # run after it built every crate again. Nothing is saved when the cache that
+      # came back was already the one for this lock file.
+      - name: Keep what was built for the next run
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
       - name: cargo test
         run: cargo test --workspace --locked
