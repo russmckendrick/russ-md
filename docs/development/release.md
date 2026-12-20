@@ -1,10 +1,12 @@
-# Russ.MD — building and signing the app
+# Russ.MD — building, signing and releasing the app
 
-How `Russ.MD.app` is put together, checked and signed, as far as that has been built. It was written on 20 December 2026 with the first bundle, the part of milestone 8 that [`milestones-8-and-9.md`](milestones-8-and-9.md) calls 8b. [The plan](plan.md) is the authority for what the app does; this page is the working reference for the scripts in `scripts/`, the files in `packaging/` and the two workflows in `.github/workflows/`.
+How `Russ.MD.app` is put together, checked and signed, as far as that has been built. It was written on 20 December 2026 with the first bundle, the part of milestone 8 that [`milestones-8-and-9.md`](milestones-8-and-9.md) calls 8b. [The plan](plan.md) is the authority for what the app does; this page is the working reference for the scripts in `scripts/`, the files in `packaging/` and the three workflows in `.github/workflows/`.
 
-What exists: a bundle that assembles and runs on this Mac, checks that run on GitHub for every push, and a workflow started by hand that hands back a signed and notarised disk image. What does not exist yet, and belongs to the release part of milestone 8: a release cut from a version tag, a GitHub Release, the Homebrew cask and an update notice. Nothing here creates a tag or publishes anything.
+What exists: a bundle that assembles and runs on this Mac, checks that run on GitHub for every push, a workflow started by hand that hands back a signed and notarised disk image, and a release workflow that a version tag starts. What does not exist yet: an update notice, and a real version number. Nothing here creates a tag; pushing one is the release.
 
-**The signed half of the signing workflow has never run.** The six secrets it needs are not in the repository; adding them is the user's to do (section 6). It has been run twice on GitHub: once with the secrets absent, to see it stop and say which are missing, and once as an unsigned proof, which runs the same build, assembly, disk image and checks without a certificate. Section 9 says exactly what that leaves unproven.
+**The signed build works.** The user added the six secrets on 20 December 2026, and run 50609011901 built the app, signed it with the Developer ID certificate, had Apple notarise the app and then the disk image, stapled both, and passed every check, on the runner and again on this Mac (section 10). It took three tries to get the secrets right, and the workflow now tries them in about a minute before building, so that a wrong one costs a minute and not a quarter of an hour.
+
+**The release workflow has not run.** It runs only when a version tag is pushed, and none has been. Section 8 describes it and what it needs first.
 
 ## 1. The bundle
 
@@ -116,7 +118,7 @@ If a later feature needs one, it goes in a file under `packaging/` with its reas
 
 ## 4. The checks workflow
 
-`.github/workflows/checks.yml`, named "Checks", runs what `AGENTS.md` asks for before a commit.
+`.github/workflows/checks.yml`, named "Checks", runs what `AGENTS.md` asks for before a commit. On GitHub each workflow, job and step name starts with an emoji, at the user's request, as in their Token Use repository; the names are given here without them.
 
 | Job | Runner | What it runs |
 |-----|--------|--------------|
@@ -124,7 +126,7 @@ If a later feature needs one, it goes in a file under `packaging/` with its reas
 | Clippy and tests | `macos-26` | `cargo clippy --workspace --all-targets --locked -- -D warnings`, then the tests are built (`cargo test --workspace --locked --no-run`), what was built is kept for the next run, and the tests are run (`cargo test --workspace --locked`) |
 
 - It runs on a push to `main` and on a pull request.
-- A push that touches only `docs/**`, the top-level markdown files, `packaging/**`, `scripts/**` or the signing workflow starts nothing: none of the three checks reads those. A push that touches anything else as well is checked.
+- A push that touches only `docs/**`, the top-level markdown files, `packaging/**`, `scripts/**`, the signing workflow or the release workflow starts nothing: none of the three checks reads those. A push that touches anything else as well is checked, and so is a change to the checks workflow itself.
 - A newer push to the same branch or pull request cancels a run still going.
 - It can read the repository and nothing else (`permissions: contents: read`), and it uses no secret.
 - Warnings are errors for clippy only. They are not made errors for the compiler as a whole, because a debug build prints a linker warning about the size of a section that is not the project's to fix.
@@ -137,19 +139,21 @@ If a later feature needs one, it goes in a file under `packaging/` with its reas
 
 ## 5. The signing workflow
 
-`.github/workflows/signed-build.yml`, named "Signed build", is started by hand and releases nothing. It has one choice, `kind`:
+`.github/workflows/signed-build.yml`, named "Signed build", is started by hand, or by the release workflow (section 8), and on its own releases nothing. It has one choice, `kind`:
 
 - `signed`, the default: the app, signed and notarised, in a signed and notarised disk image.
+- `secrets-check`: tries the six secrets and builds nothing. About a minute.
 - `unsigned-proof`: the same build, assembly, disk image and checks with no certificate. It needs no secret. What it hands back is named UNSIGNED three times over and is not the app to install.
 
 ```mermaid
 flowchart TD
-    start["Run workflow, by hand"] --> kind{"kind"}
-    kind -- "signed" --> pre["Linux, a few seconds:<br/>is each of the six secrets set?"]
+    start["Run workflow, by hand,<br/>or called by a release"] --> kind{"kind"}
+    kind -- "signed or secrets-check" --> pre["Linux, a few seconds:<br/>is each of the six secrets set?"]
     pre -- "one is missing" --> stop["Stops, naming each<br/>missing secret"]
-    pre -- "all six set" --> form["macOS: do the secrets<br/>have the right form?"]
-    form -- "no" --> stop2["Stops, saying which<br/>and what it should hold"]
-    form -- "yes" --> build["Build russmd and russmd-mcp,<br/>release, from clean"]
+    pre -- "all six set" --> try["macOS, about a minute:<br/>right form? certificate imports?<br/>signs? notary service accepts the key?"]
+    try -- "no" --> stop2["Stops, saying which secret<br/>and what is wrong with it"]
+    try -- "yes, secrets-check" --> done["Ends: nothing is built"]
+    try -- "yes, signed" --> build["Fresh macOS runner: build russmd<br/>and russmd-mcp, release,<br/>from main's cache"]
     kind -- "unsigned-proof" --> build
     build -- "signed" --> keychain["Certificate into a keychain<br/>made for this run"]
     keychain --> sign["Assemble; sign the server,<br/>then the app"]
@@ -164,31 +168,45 @@ flowchart TD
     udmg --> uup["Attach it to the run,<br/>named UNSIGNED"]
 ```
 
-The steps are thin: the work is in the scripts of section 1, so that all of it except the certificate and the notary service can be run on this Mac first.
+The steps are thin: the work is in the scripts of section 1, and in `scripts/ci-keychain.sh`, which makes the keychain and deletes it again and refuses to run anywhere but on GitHub's runner. All of it except the certificate and the notary service can be run on this Mac first.
+
+### Trying the secrets first
+
+The first signed run built for twelve minutes and then found that the certificate's password was wrong. So a job of its own, "The secrets work", now runs before the build on a macOS runner that is thrown away when it ends:
+
+1. It looks at each secret's form, writing nothing anywhere: the certificate is base64 text of a plausible size, the issuer ID has the shape of one, the key ID is a short run of letters and digits, and the key has the first line of a `.p8` file.
+2. It imports the certificate into a keychain made for the job. If macOS refuses, it prints what macOS said, the decoded file's size, whether it begins as a `.p12` file does, and whether `openssl` can open it with the password, so that a wrong password and a wrong file can be told apart. None of that shows anything of the secrets.
+3. It signs a small program, made there for the purpose, with the hardened runtime and a timestamp, and prints the certificate's name and team, which are in every signature the app will carry.
+4. It asks the notary service for the team's list of past submissions, which the service gives only to a key it accepts. Nothing is sent to be notarised, and the list is not printed.
+5. It deletes the keychain and the key file, whatever happened above.
+
+### The cache
+
+The release build keeps cargo's downloads and `target/release` between runs, with GitHub's own `actions/cache` as the checks do (section 4), keyed by the runner, the compiler and the lock file. It is saved straight after the build and before any secret reaches the runner, and only from a run on `main`. GitHub gives a run the caches of its own branch and of `main`, never those of a pull request, so a signed build from `main` and a release from a tag both start from what `main` built, and nothing built on another branch can end up inside the signed app. Russ.MD's own three crates are always built again. Without a cache the release build takes about twelve minutes. The first signed build from `main` after this was added will save the cache, and none has run since; how much it saves has not been measured.
 
 ### How the secrets are handled
 
 - They are referred to by name. No step prints one, and no step turns on shell tracing.
 - The first job runs on GitHub's cheapest runner and is told only whether each secret is set, as `true` or `false`. It stops the run before a macOS runner is started, and names each missing secret and what it is for in the run's summary and as an error on the run.
-- On the macOS runner the secrets are first looked at for form only, with nothing written anywhere: that the certificate is base64 text of a plausible size, the issuer ID has the shape of one, and the key has the first line of a `.p8` file. A wrong value pasted into the wrong secret is caught here, before a quarter of an hour of building.
-- **The programs are built before any secret is written to the runner.** Building runs the build scripts of every dependency, and nothing they run can find a certificate or a key that is not there yet.
+- They are tried on a runner of their own before anything is built, as above.
+- **On the runner that builds the app, the programs are built before any secret is written.** Building runs the build scripts of every dependency, and nothing they run can find a certificate or a key that is not there yet.
 - The certificate is decoded to a file readable only by the runner's user, imported into a keychain made for the run under the runner's temporary folder, and the file is deleted as that step ends, however it ends. The keychain is unlocked for the job and lets `codesign` use the key and nothing else.
-- The notarising key is written to a file with permissions `600` under the runner's temporary folder, after the signing and just before it is needed. Its key ID and issuer ID are given only to the two steps that notarise.
+- The notarising key is written to a file with permissions `600` under the runner's temporary folder, after the signing and just before it is needed. Its key ID and issuer ID are given only to the steps that notarise.
 - A last step, which runs whether the steps before it worked or not, deletes the keychain, the certificate file if it is somehow still there, and the key file. It runs before the upload.
-- The workflow can read the repository and nothing else. It uses two actions, both GitHub's own, both pinned to a commit: `actions/checkout` and `actions/upload-artifact`.
+- The workflow can read the repository and nothing else. It uses four actions, all GitHub's own, all pinned to a commit: `actions/checkout`, `actions/cache` (its `restore` and `save` halves) and `actions/upload-artifact`.
 - Only someone who can write to the repository can start it.
 
 The job's log shows the name on the certificate and its team identifier, in what `codesign` and `spctl` print as evidence. Both are in the signature of the app itself and are not secret; they are visible to whoever can read the repository's Actions logs.
 
 ### Which tools come from Xcode
 
-Nothing that runs on this Mac needs Xcode. On the runner, `codesign`, `security`, `spctl`, `hdiutil`, `ditto`, `plutil`, `shasum`, `sips` and `iconutil` are part of macOS; `notarytool`, `stapler`, `lipo` and `otool` come from Xcode there, and from the Command Line Tools here. One line of the workflow, `xcodebuild -version`, exists only on a Mac with Xcode: it prints which Xcode the runner used. The Rust build needs neither, because GPUI Kit compiles its shaders at start-up (the plan, section 7).
+Nothing that runs on this Mac needs Xcode. On the runner, `codesign`, `security`, `spctl`, `hdiutil`, `ditto`, `plutil`, `shasum`, `sips` and `iconutil` are part of macOS; `notarytool`, `stapler`, `lipo`, `otool` and `cc` come from Xcode there, and from the Command Line Tools here. One line of the workflow, `xcodebuild -version`, exists only on a Mac with Xcode: it prints which Xcode the runner used. The Rust build needs neither, because GPUI Kit compiles its shaders at start-up (the plan, section 7).
 
 ## 6. The secrets
 
-Six repository secrets, under Settings → Secrets and variables → Actions. They are the same six names the user's Token Use repository uses, and a Developer ID certificate and an App Store Connect key belong to the developer account, not to one app, so the same certificate and key serve both. GitHub does not show a secret's value once saved, so they have to be entered again here from where they are kept.
+Six repository secrets, under Settings → Secrets and variables → Actions, for the signed build, and a seventh for the release's cask (section 8). The six are the names the user's Token Use repository uses, and a Developer ID certificate and an App Store Connect key belong to the developer account, not to one app, so the same certificate and key serve both. GitHub does not show a secret's value once saved, so they have to be entered again here from where they are kept.
 
-**Adding them is the user's to do.** No session building this app has seen, asked for, created or set any of them, and none should: do not paste a value into a conversation.
+**Adding them is the user's to do.** No session building this app has seen, asked for, created or set any of them, and none should: do not paste a value into a conversation. The user added the six on 20 December 2026.
 
 | Secret | What it is | Where it comes from |
 |--------|------------|---------------------|
@@ -196,11 +214,14 @@ Six repository secrets, under Settings → Secrets and variables → Actions. Th
 | `APPLE_CERTIFICATE_PASSWORD` | The password given when that `.p12` was exported | Chosen at export |
 | `KEYCHAIN_PASSWORD` | Any password. It locks the keychain the workflow makes for one run and deletes at the end | Made up; a long random one |
 | `APPLE_API_ISSUER` | The issuer ID of the App Store Connect team: 36 characters in five groups | App Store Connect → Users and Access → Integrations → App Store Connect API, above the list of team keys |
-| `APPLE_API_KEY` | The key ID of a team API key | The same page, in the key's row |
+| `APPLE_API_KEY` | The key ID of a team API key, alone: about ten letters and digits | The same page, in the key's row, and in the name of its file, `AuthKey_<ID>.p8` |
 | `APPLE_API_PRIVATE_KEY` | Everything in that key's `.p8` file, from `-----BEGIN PRIVATE KEY-----` to `-----END PRIVATE KEY-----` | Downloaded once when the key was made |
+| `HOMEBREW_TAP_TOKEN` | For releases only: a fine-grained token that can read and write the contents of the `homebrew-tap` repository, and nothing else | GitHub → Settings → Developer settings → Fine-grained tokens. Not yet added |
 
-Three things about them that are easy to get wrong:
+Things about them that are easy to get wrong, the first two of which went wrong on the first tries:
 
+- The password has to be the one that particular export was made with, with nothing before or after it. A password set again for an older export of the same certificate does not open the newer file.
+- `APPLE_API_KEY` is the key's ID and not the key itself: the `.p8` text goes in `APPLE_API_PRIVATE_KEY`. Given the text, `notarytool` reads its first line as an unknown option.
 - The certificate has to be a **Developer ID Application** one. An Apple Distribution certificate is for the App Store, a Developer ID Installer one signs installer packages, and an Apple Development one is for running on your own devices. The workflow says which kind it found if it is the wrong one.
 - The `.p12` needs the private key in it. Exporting from "My Certificates" carries it; exporting the certificate alone from "Certificates" does not.
 - The key must be a **team** key, which has an issuer ID. `notarytool` takes an individual key without one, and this workflow always gives one.
@@ -217,25 +238,25 @@ gh secret set APPLE_CERTIFICATE_PASSWORD      # asks for the value
 
 ## 7. Running the signed build, and what comes back
 
-1. Add the six secrets (section 6).
+1. Add the six secrets (section 6). To try them without building, run the workflow with `kind` set to `secrets-check`.
 2. Start it: on GitHub, Actions → Signed build → Run workflow, with `kind` left at `signed`. Or from a terminal:
 
    ```sh
    gh workflow run signed-build.yml -f kind=signed
    ```
 
-3. Wait. The unsigned proof took 16 minutes on the runner, 15 of them the release build, which is made from clean every time. The signed build does the same and then waits on Apple twice, once for the app and once for the image. How long those waits are has not been seen: `scripts/notarise.sh` gives each up to 30 minutes, and the job is stopped at 90.
+3. Wait. The run that worked took 13 minutes: 3 seconds on Linux for the secrets being set, 15 seconds on macOS for trying them, then 12 min 29 s on a second macOS runner, of which the release build from nothing was 10 min 48 s, signing the app 2 s, notarising and stapling it 33 s, its checks 3 s, the disk image with its signing, notarising and stapling 48 s, its checks 4 s and the upload 2 s. Apple answered in well under a minute both times; `scripts/notarise.sh` gives each up to 30 minutes, and the job is stopped at 90.
 4. Fetch what it made. On the run's page it is under Artifacts, as `Russ.MD-<version>-arm64-signed-<commit>`. Or:
 
    ```sh
    gh run download <run id> --dir target/signed
    ```
 
-   It holds `Russ.MD-<version>-arm64.dmg` and `Russ.MD-<version>-arm64.dmg.sha256`, and is kept for 14 days. The run's summary gives the same checksum.
+   It holds `Russ.MD-<version>-arm64.dmg` and `Russ.MD-<version>-arm64.dmg.sha256`, and is kept for 14 days. The run's summary gives the same checksum. `gh run download` puts them in a folder named after the artefact.
 5. Check it, if you like, on this Mac. This is what the workflow already did on the runner:
 
    ```sh
-   scripts/verify.sh --notarised target/signed/Russ.MD-0.0.0-arm64.dmg
+   scripts/verify.sh --notarised target/signed/Russ.MD-0.0.0-arm64-signed-<commit>/Russ.MD-0.0.0-arm64.dmg
    ```
 
 6. Open the image and drag Russ.MD to Applications. The first time it is opened macOS should say that it was downloaded from the internet and that Apple checked it for malicious software, and offer Open. Any other dialog, such as one that says the app is damaged or cannot be checked, means the signing or the notarising did not do what it should, and is worth reporting as it reads.
@@ -247,16 +268,52 @@ The app opened this way is the real one: it uses the real settings in `~/Library
 | What the run says | What it means | What to do |
 |-------------------|---------------|------------|
 | "The secret … is missing" | That secret is not set in this repository | Add it and run again |
-| "APPLE_CERTIFICATE is not a certificate", "APPLE_API_ISSUER is not an issuer ID", "APPLE_API_PRIVATE_KEY is not a key" | The secret is set and holds the wrong kind of thing | Set it again with what section 6 describes |
-| "The certificate could not be imported" | Almost always, `APPLE_CERTIFICATE_PASSWORD` is not the password the `.p12` was exported with | Set the password again, or export the `.p12` again |
+| "APPLE_CERTIFICATE is not a certificate", "APPLE_API_ISSUER is not an issuer ID", "APPLE_API_KEY is not a key ID", "APPLE_API_PRIVATE_KEY is not a key" | The secret is set and holds the wrong kind of thing | Set it again with what section 6 describes |
+| "The certificate could not be imported", and the log says the password does not open the file | `APPLE_CERTIFICATE_PASSWORD` is not the password this `.p12` was exported with | Export the `.p12` again and set both secrets from that export |
+| "The certificate could not be imported", and the log says the password opens it | The file is one macOS will not read | Export it again from My Certificates |
 | "No usable Developer ID Application certificate" | The `.p12` holds another kind of certificate, one without its key, or one that has expired or been revoked; the run says which | Export the right one |
-| "the file was not submitted" | The notary service refused the key, or could not be reached | Check the three API secrets belong together and the key has not been revoked |
+| "The notary service did not accept the key" | The three API secrets do not belong together, the key has been revoked, or an agreement in the developer account waits to be accepted; what `notarytool` said is in the log | Check the three, and the agreements in the developer account |
+| "the file was not submitted" | The notary service refused the file, or could not be reached | Run again; if it says the same, read the log above it |
 | "… was not notarised: the answer was "Invalid"" | Apple checked the app and objects to something | The notary service's log is printed just above, and names each file and what is wrong with it |
 | A check in `scripts/verify.sh` says FAILED | The app was signed and notarised and is still not as it should be | The line names the check; nothing is uploaded |
 
 A run that fails after signing leaves nothing behind: the keychain and the key are deleted, and no artefact is attached.
 
-## 8. What it costs
+## 8. Releasing
+
+`.github/workflows/release.yml`, named "Release", runs when a tag of the form `v<version>` is pushed, as in `v0.1.0`. Pushing the tag is the release: nothing in this repository creates one, and no session should without being asked.
+
+```mermaid
+flowchart TD
+    tag["A tag v0.1.0 is pushed"] --> check["Linux: the tag is three numbers,<br/>matches Cargo.toml, is on main,<br/>and docs/releases/0.1.0.md exists"]
+    check -- "no" --> stop["Stops before building,<br/>saying which"]
+    check -- "yes" --> signed["The signed build, as in section 5"]
+    signed --> publish["Linux: the GitHub Release,<br/>with the image and its checksum"]
+    publish --> public{"Is the repository public,<br/>and HOMEBREW_TAP_TOKEN set?"}
+    public -- "no" --> keep["The Release stands;<br/>the cask is not touched"]
+    public -- "yes" --> cask["Casks/russ-md.rb in the tap,<br/>committed and pushed"]
+```
+
+Before pushing a tag:
+
+1. Set `version` under `[workspace.package]` in the root `Cargo.toml` to the new version, and commit it to `main` with the lock file it changes.
+2. Write the release notes in `docs/releases/<version>.md`. The file becomes the text of the GitHub Release, and the release stops without it.
+3. Tag that commit and push the tag: `git tag v0.1.0 && git push origin v0.1.0`.
+
+What it does:
+
+- **The tag job**, on the cheapest Linux runner, checks the tag, the version, that the tagged commit is on `main`, and the notes, and stops before anything is built if one is wrong.
+- **The build** is the signing workflow of section 5, called with `signed`, with the six secrets passed on to it. Run from a tag, it starts from `main`'s cache and saves none of its own.
+- **The publish job** is the only job in any workflow here that may write to the repository (`contents: write`, given to that job alone). It fetches the disk image, checks it against its checksum, and creates the Release with `gh release create --verify-tag`, so a tag that is not on GitHub cannot be released.
+- **The cask job** writes `Casks/russ-md.rb` in the user's `homebrew-tap` repository, beside the casks of their other apps and in the same form, and pushes it with `HOMEBREW_TAP_TOKEN`. The cask names the disk image's URL on the Release and its SHA-256, asks for Apple silicon and macOS 15 (Sequoia) or later, and on `brew uninstall --zap` deletes the app's settings, cache and preferences file and nothing in the notes folder.
+
+**The cask waits for the repository to be public.** Homebrew downloads the disk image from the Release, and the files of a private repository's Release cannot be downloaded by anyone else. So while the repository is private the cask job stops, says why, and leaves the tap alone; the Release itself is made. The user will make the repository public when they are ready. Once it is, the cask job can be run again from the release's run page. It also stops if `HOMEBREW_TAP_TOKEN` is not set.
+
+The release workflow uses `actions/checkout`, `actions/download-artifact` and the `gh` command that is on GitHub's Linux runners; no third-party action. Token Use's workflow uses `softprops/action-gh-release` for the Release, which is not used here.
+
+**None of this has run.** The workflow parses, each step's shell has been checked for syntax, and the cask it writes was rendered on this Mac and is valid Ruby. That the release workflow can call the signing workflow, and that the Release and the cask come out right, will be seen with the first tag.
+
+## 9. What it costs
 
 Read from GitHub's documentation on 20 December 2026. Prices change; this is what was found that day.
 
@@ -282,20 +339,29 @@ What the runs made for this part took, measured from their own times:
 | Checks, a push by the session building the settings | Format, 11 seconds. macOS job, 6 min 45 s from nothing: clippy 2 min 52 s, the tests 3 min 34 s; cancelled by a newer push while the cache was being saved | Shown as cancelled; all three checks had passed | 1 Linux minute, 7 macOS |
 | Checks, that session's next push | Format, 11 seconds. macOS job, 7 min 4 s from nothing: clippy 2 min 56 s, the tests 3 min 36 s, saving the cache 21 s | Passed; an 800 MB cache saved | 1 Linux minute, 8 macOS |
 | Checks, the push that moved the cache's saving | Format, 10 seconds. macOS job, 1 min 21 s from the saved build: bringing it back 24 s, clippy 19 s, building the tests 22 s, running them 7 s | Passed | 1 Linux minute, 2 macOS |
+| Checks, the next push by the session building the settings | macOS job, 1 min 9 s from the saved build | Passed | 1 Linux minute, 2 macOS |
+| Signed build, `signed`, with the secrets | 12 minutes of building, then the certificate would not import; nothing was said of why | Failed: the certificate's password was wrong | 1 `ubuntu-slim` minute, 13 macOS |
+| `secrets-check`, the same secrets | Trying them, 11 seconds | Failed: the password does not open the file | 1 `ubuntu-slim` minute, 1 macOS |
+| Signed build, the password set again | Trying them, 9 seconds; the build skipped | Failed: still not the password of that export | 1 `ubuntu-slim` minute, 1 macOS |
+| Signed build, the certificate exported again | Trying them, 10 seconds: the certificate imported and signed; the build skipped | Failed: `APPLE_API_KEY` held the key's text and not its ID | 1 `ubuntu-slim` minute, 1 macOS |
+| Signed build, `APPLE_API_KEY` set again | Trying them, 15 seconds, then building, signing and notarising, 12 min 29 s | Passed; the signed image attached | 1 `ubuntu-slim` minute, 14 macOS |
+| Checks, the two pushes that changed the checks workflow's ignored paths and names | macOS jobs from the saved build | Passed | 2 Linux minutes, 4 macOS |
 
-Six runs: 39 macOS minutes, 4 Linux minutes and 1 on the small Linux runner, which is about $2.45 at the prices above. Four were started by this part, two by hand and two by its own pushes, and two by pushes from the session building the settings.
+Thirteen runs: about 75 macOS minutes, 7 Linux minutes and 6 on the small Linux runner, which is about $4.70 at the prices above. Trying the secrets before building turned three failures that would each have cost 13 macOS minutes into three that cost one.
 
 **The checks run on every push to `main` that touches code.** With two sessions pushing often, that is the cost to watch.
 
 | | macOS time | About |
 |---|---|---|
-| A checks run from the saved build | 1 min 21 s, billed as 2 | $0.13 |
+| A checks run from the saved build | 1 min 9 s to 1 min 21 s, billed as 2 | $0.13 |
 | A checks run from nothing: the first after the runner's Rust moves, or after seven days with no run | 7 minutes, billed as 8 | $0.50 |
-| A signed build | 17 minutes and Apple's two waits | $1.05 and up |
+| A `secrets-check` | under 20 seconds, billed as 1 | $0.07 |
+| A signed build, or a release, from nothing | 13 minutes and the two waits on Apple, billed as 14 | $0.87 |
+| A signed build, or a release, from `main`'s cache | not yet measured | less |
 
-On GitHub Free's $12 a month that is about ninety checks runs from the saved build, or eleven signed builds, and half as many again on GitHub Pro. Three things keep it down. Two were seen working: a push that touches only documents, packaging or scripts starts nothing (three commits that touched only documents and one that touched only the signing workflow were pushed that day, and none started a run), and a newer push cancels the run before it. The third was not seen, because no unformatted push was made: the macOS job waits for the format check and does not start if it fails. A run whose lock file has changed starts from the last saved build and builds only what is new. Cancelling cuts both ways: the first two checks runs were cancelled after their building was done and kept nothing, which is why the cache is now saved before the tests run (section 4). That step was skipped in the one run made since, as it should be when the cache that came back is the one for this lock file; it has not yet been seen to save.
+On GitHub Free's $12 a month that is about ninety checks runs from the saved build, or thirteen signed builds from nothing, and half as many again on GitHub Pro. Three things keep it down. Two were seen working: a push that touches only documents, packaging, scripts or the signing and release workflows starts nothing, and a newer push cancels the run before it. The third was not seen, because no unformatted push was made: the macOS job waits for the format check and does not start if it fails. A run whose lock file has changed starts from the last saved build and builds only what is new. Cancelling cuts both ways: the first two checks runs were cancelled after their building was done and kept nothing, which is why the cache is now saved before the tests run (section 4). That step has been skipped in every run since, as it should be when the cache that came back is the one for this lock file; it has not yet been seen to save.
 
-## 9. What has and has not been proven
+## 10. What has and has not been proven
 
 Proven on this Mac: the bundle assembles from a release build, runs under its own name with its icon, finds `russmd-mcp` inside itself and keeps finding it after being moved, the server answers from there, the disk image and its checksum are made, and `scripts/verify.sh` passes what it should and fails what it should.
 
@@ -303,27 +369,24 @@ Proven in a real run on GitHub:
 
 - The checks workflow passes: the format check on Linux, then clippy and the tests on `macos-26`.
 - The signing workflow with no secret set stops after three seconds on Linux, before a macOS runner is started, with one error for each of the six secrets by name and a summary that says none of them is set. Nothing is attached to the run.
-- As an unsigned proof, the release build of both programs completes from clean on the runner; `scripts/bundle.sh` assembles the bundle there; `scripts/verify.sh` passes it on all 24 checks, which include both programs starting and the server answering a client on the runner; `scripts/dmg.sh` makes the image; `scripts/verify.sh` passes the image and the app inside it; and the artefact comes back as `UNSIGNED-proof-of-assembly-Russ.MD-0.0.0-arm64-<commit>`, 35 MB, holding the image, its checksum and a note that says what it is.
-- The runner's Gatekeeper reports that assessments are enabled, so `spctl` there will be a real check and not a formality.
-- The runner had macOS 26.7.3, Xcode 26.6 and Rust 1.100.1.
+- As an unsigned proof, the release build of both programs completes from clean on the runner, and the bundle, its checks, the image and its checks all pass.
+- Trying the secrets finds a wrong password, tells it from a wrong file, and finds a key ID that holds the key's text, each in under twenty seconds and before any building.
+- **Signed** (run 50609011901, on `d093fa0`): the certificate imports into a keychain made for the run and `codesign` finds it there; both programs and the disk image are signed with the Developer ID Application certificate of team 478SKTUXHT with a secure timestamp; the notary service accepts the app and then the image, in about half a minute and under a minute; both tickets are stapled; every `--notarised` check passes on the runner; the keychain and the key are deleted; and the artefact comes back as `Russ.MD-0.0.0-arm64-signed-d093fa0`, 35 MB, holding the image and its checksum.
+- The runner had macOS 26.7.3, Xcode 26.6 and Rust 1.100.1, and its Gatekeeper reports that assessments are enabled, so `spctl` there is a real check.
 
-Not proven, because it needs the secrets:
+Proven on this Mac with the signed image downloaded from that run: the checksum matches, and `scripts/verify.sh --notarised` passes all 42 checks of the image and the app inside it. Among them Gatekeeper on macOS 27.3 accepts the image and the app as "Notarized Developer ID", Apple confirms over the network that the app, the MCP server and the image are notarised, the stapled tickets validate, and the server inside the app answers a client. The image was opened read-only by the checks and not installed.
 
-- Importing the certificate into the keychain, and `codesign` finding it there with `--keychain`.
-- Signing with a Developer ID and a secure timestamp.
-- Both submissions to the notary service, what `notarytool` prints as its answer, and fetching its log. `scripts/notarise.sh` was written from `notarytool`'s own help and Apple's documentation and has been run only as far as its refusals when the key is not set.
-- Stapling the app and the image.
-- Every `--notarised` check passing. Each has been seen to fail on an unsigned app, which shows the commands are accepted; none has been seen to pass.
-- The certificate being of the right kind, the key being a team key, and the account's agreements with Apple being in order: a notarisation is refused if one is waiting to be accepted.
+Not proven:
 
-Not proven for other reasons: no pull request has been opened, so the checks have not run on one, and the step that keeps the checks' build before the tests run has not yet had anything to save (section 8).
+- What a person sees on opening the app downloaded from the internet: the image was not opened in the Finder and the app was not copied to Applications here, which `AGENTS.md` leaves to the user. A file fetched with `gh` carries the quarantine flag as a browser download does, so Gatekeeper's answer above is the answer it gives a download.
+- The release workflow, the GitHub Release and the cask (section 8): no tag has been pushed.
+- The signing workflow's cache: added after the run that worked, and not yet saved or used.
+- The checks on a pull request: none has been opened. And the step that keeps the checks' build before the tests run has not yet had anything to save (section 9).
 
-The first signed run is therefore a test of those steps as much as a build. If it stops, the table in section 7 says what each message means, and the fix is most likely a line in `.github/workflows/signed-build.yml` or in a script.
+## 11. Left for later
 
-## 10. Left for the release part
-
-- A release from a version tag, the GitHub Release, and the Homebrew cask (decision 29). None is started.
-- A real version, and a build number that rises with each build.
+- A real version, and a build number that rises with each build. The workspace is at `0.0.0`.
+- The first release: release notes in `docs/releases/`, a tag, and, once the repository is public, `HOMEBREW_TAP_TOKEN`.
 - The Icon Composer icon (section 2).
 - The programs are not stripped. `russmd` is 98 MB and `strip` takes about 15% off it; the disk image is 35 MB. Whether to strip, and whether to keep the symbols for reading a crash report, is a decision for the release.
 - `hdiutil create` prints a warning on macOS 27.3 that the way it is called is deprecated. It works there and on the runner's macOS 26; it will want looking at when the runner moves.
