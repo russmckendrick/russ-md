@@ -1,6 +1,8 @@
 # Builds Russ.MD.app on GitHub, signs it with the Developer ID certificate, has Apple
 # notarise it, and hands it back as a disk image attached to the run. It is started by
-# hand and it releases nothing: no tag, no GitHub Release, no cask.
+# hand, or by the release workflow (release.yml), which calls it with `signed` and
+# publishes what it hands back. Run on its own it releases nothing: no tag, no GitHub
+# Release, no cask.
 #
 # docs/development/release.md describes it: the six secrets, how to run it, what comes
 # back and what to do with that.
@@ -13,7 +15,8 @@
 #     it, and does the notary service accept the key?
 #   - The build starts on a fresh runner, and the programs are built there before any
 #     secret reaches it, so that nothing a dependency runs while it is built can find
-#     one.
+#     one. What was built is kept for the next run only from `main`, and is saved
+#     before any secret reaches the runner.
 #   - The certificate goes into a keychain made for this run under the runner's
 #     temporary folder, and the notarising key into a file only the runner's user can
 #     read. Both are deleted at the end, whether the run worked or not.
@@ -31,14 +34,28 @@ on:
           - secrets-check
           - unsigned-proof
         default: signed
+  # How release.yml runs it. The caller passes the secrets on with `secrets: inherit`.
+  workflow_call:
+    inputs:
+      kind:
+        type: string
+        default: signed
+    outputs:
+      version:
+        description: The version in the app's Info.plist
+        value: ${{ jobs.build.outputs.version }}
+      artifact:
+        description: The name of the artefact that holds the disk image and its checksum
+        value: ${{ jobs.build.outputs.artifact }}
 
 # Read the repository, and nothing else.
 permissions:
   contents: read
 
-# One at a time, and a run that has started is left to finish.
+# One at a time, and a run that has started is left to finish. A release calls this
+# from a run of its own, with its own group.
 concurrency:
-  group: signed-build
+  group: signed-build-${{ github.event_name }}
   cancel-in-progress: false
 
 env:
@@ -241,21 +258,56 @@ jobs:
     # Building takes about a quarter of an hour, and the notary service is waited for
     # twice, for up to half an hour each time, though it usually answers in minutes.
     timeout-minutes: 90
+    outputs:
+      version: ${{ steps.made.outputs.version }}
+      artifact: ${{ steps.made.outputs.artifact }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Say what is on the runner
+        id: runner
         run: |
           sw_vers
           xcodebuild -version
           rustc --version
           echo "Gatekeeper: $(spctl --status 2>&1 || true)"
+          echo "rust=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
 
-      # A clean build every time: nothing is carried over from an earlier run.
+      # The dependencies as an earlier run on `main` built them. GitHub gives a run the
+      # caches of its own branch and of `main`, and never those of a pull request, so
+      # a run from `main` or from a tag starts from what `main` built. Without a cache
+      # the build takes about a quarter of an hour; Russ.MD's own three crates are
+      # always built afresh.
+      - name: Bring back the dependencies built by an earlier run
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/release
+          key: release-${{ runner.os }}-${{ runner.arch }}-rust-${{ steps.runner.outputs.rust }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            release-${{ runner.os }}-${{ runner.arch }}-rust-${{ steps.runner.outputs.rust }}-
+
       - name: Build the two programs
         run: cargo build --release --locked -p russmd-app -p russmd-mcp
+
+      # Saved now, before any secret reaches this runner, and only from `main`: a
+      # cache saved from another branch or a tag could be used by nothing else.
+      - name: Keep what was built for the next run
+        if: steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/release
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
       # ---- An unsigned proof of assembly ------------------------------------------
 
@@ -362,6 +414,7 @@ jobs:
           sum="$(cut -d' ' -f1 "target/bundle/$image.sha256")"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "commit=${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
+          echo "artifact=Russ.MD-$version-arm64-signed-${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
           {
             if [ "$INPUT_KIND" = "signed" ]; then
               echo "## Russ.MD $version, signed and notarised"
@@ -384,7 +437,7 @@ jobs:
         if: inputs.kind == 'signed'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Russ.MD-${{ steps.made.outputs.version }}-arm64-signed-${{ steps.made.outputs.commit }}
+          name: ${{ steps.made.outputs.artifact }}
           path: |
             target/bundle/*.dmg
             target/bundle/*.dmg.sha256

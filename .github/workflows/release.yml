@@ -1,0 +1,211 @@
+# Releases Russ.MD when a version tag is pushed: `v` and the workspace version, as in
+# v0.1.0. It checks the tag, builds the app signed and notarised (signed-build.yml),
+# publishes a GitHub Release with the disk image and its checksum, and updates the
+# cask in the Homebrew tap.
+#
+# docs/development/release.md describes it: what to do before pushing a tag, the
+# seventh secret the cask needs, and what to do when a step stops.
+#
+# Pushing the tag is the release. Nothing here creates a tag.
+name: Release
+run-name: Release ${{ github.ref_name }}
+
+on:
+  push:
+    tags:
+      - "v*"
+
+# Read the repository, and nothing else. The one job that publishes the Release asks
+# for more, for itself.
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  # A minute on the cheapest runner, before anything is built.
+  tag:
+    name: The tag is a release
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The whole history, to see that the tagged commit is on main.
+          fetch-depth: 0
+
+      - name: Check the tag, the version and the release notes
+        id: check
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          wrong=0
+          version="${TAG#v}"
+          workspace="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+          echo "Tag $TAG, workspace version $workspace"
+
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error title=The tag is not a version::A release tag is v and three numbers, as in v0.1.0. This one is $TAG"
+            wrong=1
+          fi
+          if [ "$version" != "$workspace" ]; then
+            echo "::error title=The tag and the version differ::The tag says $version and Cargo.toml says $workspace. Change version under [workspace.package] in Cargo.toml, commit it to main, and tag that commit"
+            wrong=1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error title=The tagged commit is not on main::A release is made from a commit on main. Tag a commit that main has"
+            wrong=1
+          fi
+          if ! [ -s "docs/releases/$version.md" ]; then
+            echo "::error title=There are no release notes::docs/releases/$version.md is missing or empty. It becomes the text of the GitHub Release"
+            wrong=1
+          fi
+          if [ "$wrong" -ne 0 ]; then
+            echo "Nothing was built or released."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "The tag, the version and the release notes agree"
+
+  build:
+    name: Build, sign and notarise
+    needs: tag
+    uses: ./.github/workflows/signed-build.yml
+    with:
+      kind: signed
+    secrets: inherit
+
+  publish:
+    name: Publish the GitHub Release
+    needs: [tag, build]
+    # ubuntu-latest and not ubuntu-slim: these two jobs need the gh command.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # To create the Release and attach the files to it. Nothing else here can write.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch the signed disk image
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+          path: release
+
+      - name: Check the image against its checksum
+        env:
+          VERSION: ${{ needs.tag.outputs.version }}
+        run: |
+          cd release
+          image="Russ.MD-$VERSION-arm64.dmg"
+          [ -f "$image" ] || { echo "::error::The artefact holds no $image"; ls -l; exit 1; }
+          sha256sum --check "$image.sha256"
+
+      - name: Create the Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.tag.outputs.version }}
+        run: |
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "Russ.MD $VERSION" \
+            --notes-file "docs/releases/$VERSION.md" \
+            "release/Russ.MD-$VERSION-arm64.dmg" \
+            "release/Russ.MD-$VERSION-arm64.dmg.sha256"
+          echo "## Russ.MD $VERSION is released" >> "$GITHUB_STEP_SUMMARY"
+
+  cask:
+    name: Update the Homebrew cask
+    needs: [tag, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Homebrew downloads the disk image from the Release. A private repository's
+      # Release files cannot be downloaded by anyone else, so a cask pointing at them
+      # would fail for everyone who installs it.
+      - name: See that people can download the Release
+        env:
+          PRIVATE: ${{ github.event.repository.private }}
+          HAS_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }}
+        run: |
+          if [ "$PRIVATE" = "true" ]; then
+            echo "::error title=The repository is private::The Release is made, and the cask is not updated: Homebrew could not download the disk image from a private repository. Make the repository public, then run this job again"
+            exit 1
+          fi
+          if [ "$HAS_TOKEN" != "true" ]; then
+            echo "::error title=The secret HOMEBREW_TAP_TOKEN is missing::The Release is made, and the cask is not updated. HOMEBREW_TAP_TOKEN is a fine-grained token with read and write access to the contents of homebrew-tap and nothing else. Add it, then run this job again"
+            exit 1
+          fi
+
+      - name: Fetch the checksum from the Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.tag.outputs.version }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "Russ.MD-$VERSION-arm64.dmg.sha256" --dir release
+          sum="$(cut -d' ' -f1 "release/Russ.MD-$VERSION-arm64.dmg.sha256")"
+          [[ "$sum" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::The checksum file does not hold a SHA-256"; exit 1; }
+          echo "SHA256=$sum" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: homebrew-tap
+
+      - name: Write the cask and push it to the tap
+        env:
+          VERSION: ${{ needs.tag.outputs.version }}
+        run: |
+          cd homebrew-tap
+          mkdir -p Casks
+          cat > Casks/russ-md.rb << EOF
+          cask "russ-md" do
+            version "$VERSION"
+            sha256 "$SHA256"
+
+            url "https://github.com/$GITHUB_REPOSITORY/releases/download/v#{version}/Russ.MD-#{version}-arm64.dmg"
+            name "Russ.MD"
+            desc "Markdown notes kept as plain files in a folder of your choosing"
+            homepage "https://github.com/$GITHUB_REPOSITORY"
+
+            depends_on arch: :arm64
+            depends_on macos: ">= :sequoia"
+
+            livecheck do
+              url :url
+              strategy :github_latest
+            end
+
+            app "Russ.MD.app"
+
+            # The app's own settings and cache. The notes folder is the user's and is
+            # never touched.
+            zap trash: [
+              "~/Library/Application Support/Russ.MD",
+              "~/Library/Caches/Russ.MD",
+              "~/Library/Preferences/md.russ.RussMD.plist",
+            ]
+          end
+          EOF
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- Casks/russ-md.rb
+          if git diff --cached --quiet; then
+            echo "The cask is already at $VERSION"
+            exit 0
+          fi
+          git commit -m "Update russ-md to $VERSION"
+          git push
+          echo "## The cask russ-md is at $VERSION" >> "$GITHUB_STEP_SUMMARY"

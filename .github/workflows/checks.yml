@@ -20,6 +20,7 @@ on:
       - "packaging/**"
       - "scripts/**"
       - ".github/workflows/signed-build.yml"
+      - ".github/workflows/release.yml"
   pull_request:
     paths-ignore:
       - "docs/**"
@@ -27,6 +28,7 @@ on:
       - "packaging/**"
       - "scripts/**"
       - ".github/workflows/signed-build.yml"
+      - ".github/workflows/release.yml"
 
 # Read the repository, and nothing else.
 permissions:
