@@ -5,14 +5,18 @@
 # packaging/Info.plist with the workspace's version written into it, the icon, the app's
 # program `russmd`, and the MCP server `russmd-mcp` beside it in Contents/MacOS, which is
 # where the app looks for it (core::clients::Server::beside), wherever the app is moved.
+# Contents/Resources holds the icon and THIRD-PARTY-NOTICES.txt, the licence notices of
+# every crate the two programs are built from, written from Cargo.lock by
+# scripts/notices.py, which stops the bundle if a crate is under a licence the app may
+# not use.
 #
 # With no --identity the bundle is signed ad hoc, for trying on this Mac only. With one,
 # it is signed with that Developer ID Application identity and a secure timestamp, which
 # is what the release workflow does. Either way both programs get the hardened runtime,
 # and no entitlements: the app needs none (docs/development/release.md says why).
 #
-# Everything it uses is part of macOS or of the Command Line Tools. It writes only under
-# target/, and never installs anything.
+# Everything it uses is part of macOS or of the Command Line Tools, Python included. It
+# writes only under target/, and never installs anything.
 #
 # Usage: scripts/bundle.sh [options]
 #   --bin-dir <folder>    Use the russmd and russmd-mcp already built in this folder.
@@ -72,6 +76,12 @@ case "$out" in
     *..*) fail "the output folder must be under target/" ;;
 esac
 
+# The licence notices, made before anything is built, so that a crate under a licence
+# the app may not use stops the bundle at once.
+notices="target/notices/THIRD-PARTY-NOTICES.txt"
+command -v python3 > /dev/null || fail "python3, which comes with the Command Line Tools, is needed for the licence notices"
+python3 -I scripts/notices.py --out "$notices" || fail "the licence notices could not be written"
+
 if [ -z "$bin_dir" ]; then
     cargo build --release --locked -p russmd-app -p russmd-mcp
     bin_dir="${CARGO_TARGET_DIR:-target}/release"
@@ -97,6 +107,7 @@ cp "$bin_dir/$program" "$app/Contents/MacOS/$program"
 cp "$bin_dir/$server" "$app/Contents/MacOS/$server"
 chmod 755 "$app/Contents/MacOS/$program" "$app/Contents/MacOS/$server"
 cp packaging/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
+cp "$notices" "$app/Contents/Resources/THIRD-PARTY-NOTICES.txt"
 
 plist="$app/Contents/Info.plist"
 cp packaging/Info.plist "$plist"

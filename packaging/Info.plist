@@ -2,8 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
     The Info.plist of Russ.MD.app. scripts/bundle.sh copies it into the bundle and writes
-    the workspace's version over the two version keys, so the 0.0.0 here is never shipped
-    as it stands. docs/development/release.md says what each key is for.
+    the workspace's version from Cargo.toml over the two version keys, so the version that
+    ships is always the workspace's; the one here is kept the same so that the file does
+    not mislead. CFBundleVersion is the version too: there is no build number of its own
+    (docs/development/release.md, section 1, says why). That page says what each key is for.
 
     The bundle identifier is decision 9 of the plan. It must not change once the app is in
     use: macOS keeps the permissions a person has granted, the login item and the app's
@@ -31,9 +33,9 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.0.0</string>
+    <string>0.1.0</string>
     <key>CFBundleVersion</key>
-    <string>0.0.0</string>
+    <string>0.1.0</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.productivity</string>
     <key>LSMinimumSystemVersion</key>

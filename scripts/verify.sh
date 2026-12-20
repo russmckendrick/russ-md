@@ -218,6 +218,14 @@ check_bundle() {
         bad "the icon Info.plist names, \"$icon\", is not in Contents/Resources"
     fi
 
+    # The licence notices of the crates the programs are built from (scripts/notices.py).
+    notices="$app/Contents/Resources/THIRD-PARTY-NOTICES.txt"
+    if [ -s "$notices" ] && head -n 1 "$notices" | grep -q "third-party licence notices"; then
+        ok "the third-party licence notices are in the bundle"
+    else
+        bad "Contents/Resources/THIRD-PARTY-NOTICES.txt, the licence notices, is missing or empty"
+    fi
+
     # Whether plain http is let through is the user's question and is open
     # (docs/development/release.md): until it is answered, nothing lets it through.
     if plutil -extract NSAppTransportSecurity xml1 -o /dev/null "$plist" 2>/dev/null; then

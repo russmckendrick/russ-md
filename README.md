@@ -69,15 +69,30 @@ Russ.MD is a native macOS app for keeping notes through the day and reading them
 
 ## Install
 
-Russ.MD needs macOS 15 or later on a Mac with Apple silicon.
-
-It has not been released yet. Releases will be published on GitHub and installed with Homebrew:
+Russ.MD needs macOS 15 or later on a Mac with Apple silicon. It is installed with [Homebrew](https://brew.sh), from a cask in the author's tap:
 
 ```bash
 brew install --cask russmckendrick/tap/russ-md
 ```
 
-Until then it can be [built from source](#building-from-source).
+Homebrew downloads the disk image from the GitHub Release and puts `Russ.MD.app` in your Applications folder. The app is signed with a Developer ID and notarised by Apple, so it opens without a warning.
+
+The app has no update notice of its own. Homebrew updates it:
+
+```bash
+brew upgrade --cask russ-md
+```
+
+To remove it:
+
+```bash
+brew uninstall --cask russ-md
+```
+
+Adding `--zap` to that also deletes the app's settings and caches from `~/Library`. Your notes folder is never touched.
+
+> [!NOTE]
+> The first release, 0.1.0, is prepared but not yet published, so the cask is not in the tap yet. Until it is, Russ.MD can be [built from source](#building-from-source).
 
 On first launch the app asks where your notes should live. It offers the iCloud Drive, OneDrive, Dropbox, Google Drive and Documents folders it finds, or any folder you choose, and it can be changed later in Settings.
 
@@ -175,7 +190,7 @@ cargo test
 
 ### The app bundle
 
-`scripts/bundle.sh` makes a release build and assembles `target/bundle/Russ.MD.app`, with the MCP server inside it, signed for this Mac only. `scripts/dmg.sh` packs it in a disk image and `scripts/verify.sh` checks either. They need only the Command Line Tools and write only under `target/`.
+`scripts/bundle.sh` makes a release build and assembles `target/bundle/Russ.MD.app`, with the MCP server inside it and the licence notices of every crate it is built from, signed for this Mac only. `scripts/dmg.sh` packs it in a disk image and `scripts/verify.sh` checks either. They need only the Command Line Tools, whose Python writes the licence notices, and write only under `target/`.
 
 ```bash
 scripts/bundle.sh
@@ -202,7 +217,7 @@ russ-md/
 ├── docs/
 │   ├── development/   the plan, the design, the release guide and the mockups
 │   └── images/        the screenshots in this README
-├── packaging/   what goes into Russ.MD.app that is not a program: Info.plist and the icon
+├── packaging/   what goes into Russ.MD.app that is not a program: Info.plist, the icon, a licence text
 ├── scripts/     sample folders under target/, and making and checking the app bundle
 └── spikes/      throwaway experiments from the first milestone, in their own Cargo workspace
 ```
@@ -217,3 +232,5 @@ russ-md/
 ## Licence
 
 MIT. See [LICENSE](LICENSE).
+
+The app is built from open-source Rust crates, each under its own licence: MIT, Apache-2.0 and others like them, and, for four crates used unmodified, the Mozilla Public License 2.0. Their notices are in the app, in `Russ.MD.app/Contents/Resources/THIRD-PARTY-NOTICES.txt`, which `scripts/notices.py` writes from `Cargo.lock` when the app is bundled.
