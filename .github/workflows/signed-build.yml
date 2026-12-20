@@ -130,6 +130,7 @@ jobs:
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
         run: |
           wrong=0
@@ -140,6 +141,10 @@ jobs:
           fi
           if ! [[ "$APPLE_API_ISSUER" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]]; then
             echo "::error title=APPLE_API_ISSUER is not an issuer ID::APPLE_API_ISSUER should be the issuer ID shown above the list of keys in App Store Connect: 36 characters, as five groups of letters and digits joined by hyphens"
+            wrong=1
+          fi
+          if ! [[ "$APPLE_API_KEY" =~ ^[A-Za-z0-9]{8,16}$ ]]; then
+            echo "::error title=APPLE_API_KEY is not a key ID::APPLE_API_KEY should be the key's ID alone: about ten letters and digits, as in the name of its file, AuthKey_<ID>.p8, and in the list of keys in App Store Connect. The contents of the .p8 file go in APPLE_API_PRIVATE_KEY"
             wrong=1
           fi
           case "$APPLE_API_PRIVATE_KEY" in
