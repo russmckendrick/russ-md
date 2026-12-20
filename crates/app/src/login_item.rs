@@ -10,13 +10,17 @@
 //!
 //! Only an installed copy registers itself: a release build running from an app bundle.
 //! A development build, and a program run from a build folder, never asks the system for
-//! anything here; its switch is drawn as unavailable and says why. The framework also
-//! wants the app to be code signed.
+//! anything here; its switch is drawn as unavailable and says why. Nor does a bundle that
+//! macOS is running from a temporary copy (App Translocation), as it does for an app
+//! opened from its disk image or from Downloads before it has been moved: the copy is
+//! gone by the next login, so the switch is unavailable and asks for the app to be moved
+//! to Applications. The framework also wants the app to be code signed.
 //!
 //! A build with the `driver` feature can be given a stand-in for the system with
-//! `RUSSMD_DRIVER_LOGIN`, set to `off`, `on`, `approval` or `refuse`, so that the row can
-//! be looked at in each state without registering anything on the Mac it is run on.
-//! `refuse` starts off and fails every change. The stand-in is not in a build without
+//! `RUSSMD_DRIVER_LOGIN`, set to `off`, `on`, `approval`, `refuse` or `translocated`, so
+//! that the row can be looked at in each state without registering anything on the Mac
+//! it is run on. `refuse` starts off and fails every change; `translocated` is a copy run
+//! from a temporary place. The stand-in is not in a build without
 //! the feature.
 
 use gpui_kit::{App, AppContext, BorrowAppContext, Global, SharedString, Task};
@@ -43,11 +47,7 @@ impl LoginState {
 /// Sets up the state. Nothing is asked of the system until Settings is opened.
 pub fn init(cx: &mut App) {
     cx.set_global(LoginState {
-        item: if installed() {
-            LoginItem::Off
-        } else {
-            LoginItem::NotInstalled
-        },
+        item: unavailable().unwrap_or(LoginItem::Off),
         problem: None,
         working: None,
     });
@@ -66,7 +66,7 @@ pub fn set(on: bool, cx: &mut App) {
 
 /// Opens System Settings at Login Items, where a registration is allowed or refused.
 pub fn open_system_settings() {
-    if stand_in::get().is_none() && installed() {
+    if stand_in::get().is_none() && unavailable().is_none() {
         system::open_login_items();
     }
 }
@@ -101,24 +101,27 @@ fn run(change: Option<bool>, cx: &mut App) {
     cx.global_mut::<LoginState>().working = Some(working);
 }
 
-/// Whether this copy of the program may register itself: a release build in an app
-/// bundle.
-fn installed() -> bool {
+/// Why this copy of the program may not register itself, or `None` when it may: a
+/// release build in an app bundle that macOS is not running from a temporary copy.
+fn unavailable() -> Option<LoginItem> {
     if stand_in::get().is_some() {
-        return true;
+        return None;
     }
-    !cfg!(debug_assertions)
-        && std::env::current_exe()
-            .ok()
-            .is_some_and(|executable| login::bundle_of(&executable).is_some())
+    if cfg!(debug_assertions) {
+        return Some(LoginItem::NotInstalled);
+    }
+    match std::env::current_exe() {
+        Ok(executable) => login::unavailable(&executable),
+        Err(_) => Some(LoginItem::NotInstalled),
+    }
 }
 
 fn read() -> LoginItem {
     if let Some(item) = stand_in::get() {
         return item;
     }
-    if !installed() {
-        return LoginItem::NotInstalled;
+    if let Some(item) = unavailable() {
+        return item;
     }
     LoginItem::from_status(system::status())
 }
@@ -129,8 +132,8 @@ fn change_to(on: bool) -> Result<(), String> {
     if let Some(result) = stand_in::set(on) {
         return result;
     }
-    if !installed() {
-        return Err("This copy of Russ.MD is not installed as an app".to_owned());
+    if unavailable().is_some() {
+        return Err("This copy of Russ.MD cannot be opened at login".to_owned());
     }
     let result = system::register(on);
     match result {
@@ -205,6 +208,7 @@ mod stand_in {
         let start = match named()?.as_str() {
             "on" => LoginItem::On,
             "approval" => LoginItem::NeedsApproval,
+            "translocated" => LoginItem::Translocated,
             _ => LoginItem::Off,
         };
         let mut state = STATE.lock().ok()?;
@@ -213,7 +217,7 @@ mod stand_in {
 
     pub fn set(on: bool) -> Option<Result<(), String>> {
         let named = named()?;
-        if named == "refuse" {
+        if named == "refuse" || named == "translocated" {
             return Some(Err(
                 "The operation couldn’t be completed. Operation not permitted".to_owned(),
             ));

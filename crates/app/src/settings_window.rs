@@ -1339,6 +1339,12 @@ fn start_up(model: &Model) -> AnyElement {
             "Only the installed app can be opened at login".into(),
             palette.secondary,
         ),
+        (None, LoginItem::Translocated) => (
+            "macOS is running this copy from a temporary place. Move Russ.MD to your \
+             Applications folder and open it from there to use this"
+                .into(),
+            warning,
+        ),
         (None, LoginItem::Off | LoginItem::On) => (
             "Starts Russ.MD when you log in, so capture is ready from the start".into(),
             palette.secondary,

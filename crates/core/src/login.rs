@@ -3,9 +3,9 @@
 //! macOS keeps the list of what opens at login, and the user can change it in System
 //! Settings without the app knowing. So the app keeps no setting of its own for this:
 //! what it shows is what the system says, read each time it is shown. This module is the
-//! part of that with no system call in it: what the system's answer means, and whether a
+//! part of that with no system call in it: what the system's answer means, whether a
 //! program is running from inside an app bundle, which is the only place it can be
-//! registered from.
+//! registered from, and whether that bundle is a temporary copy macOS made of it.
 
 use std::path::{Path, PathBuf};
 
@@ -23,6 +23,12 @@ pub enum LoginItem {
     /// This copy of the program cannot be registered: it is not running from an app
     /// bundle, or it is a development build.
     NotInstalled,
+    /// This copy is running from a temporary, read-only place that macOS made for it (App
+    /// Translocation). macOS does that for an app opened from its disk image, or from the
+    /// folder it was downloaded to, before it has been moved. The place is gone by the
+    /// next login, so a registration made from it would open nothing; the app has to be
+    /// moved to Applications and opened from there first.
+    Translocated,
 }
 
 impl LoginItem {
@@ -45,8 +51,28 @@ impl LoginItem {
 
     /// Whether asking for the other state can do anything.
     pub fn can_change(self) -> bool {
-        self != LoginItem::NotInstalled
+        !matches!(self, LoginItem::NotInstalled | LoginItem::Translocated)
     }
+}
+
+/// Why the program at `executable` cannot be registered, or `None` when it can: it is in
+/// an app bundle that macOS is not running from a temporary copy. Whether it is a
+/// release build is the app's to add, since only the app knows how it was built.
+pub fn unavailable(executable: &Path) -> Option<LoginItem> {
+    match bundle_of(executable) {
+        None => Some(LoginItem::NotInstalled),
+        Some(bundle) if translocated(&bundle) => Some(LoginItem::Translocated),
+        Some(_) => None,
+    }
+}
+
+/// Whether `path` is inside the temporary place macOS runs a translocated app from:
+/// a folder named `AppTranslocation`, which macOS keeps under the user's temporary
+/// folder in `/private/var/folders`. Only a whole component counts, so a folder of the
+/// user's whose name merely holds the word does not.
+pub fn translocated(path: &Path) -> bool {
+    path.components()
+        .any(|part| part.as_os_str() == "AppTranslocation")
 }
 
 /// The app bundle the program at `executable` is running from: the folder ending in
@@ -89,6 +115,48 @@ mod tests {
         assert!(LoginItem::On.can_change());
         assert!(LoginItem::NeedsApproval.can_change());
         assert!(!LoginItem::NotInstalled.can_change());
+        assert!(!LoginItem::Translocated.can_change());
+        assert!(!LoginItem::Translocated.registered());
+    }
+
+    #[test]
+    fn a_copy_macos_runs_from_a_temporary_place_cannot_be_registered() {
+        // The shape of the path macOS gives a translocated app, run from a disk image or
+        // from Downloads before it has been moved.
+        let moved_aside = "/private/var/folders/3n/xyz_0000gn/T/AppTranslocation/\
+                           0F1E2D3C-0000-4000-8000-000000000000/d/Russ.MD.app/Contents/MacOS/russmd";
+        assert!(translocated(Path::new(moved_aside)));
+        assert_eq!(
+            unavailable(Path::new(moved_aside)),
+            Some(LoginItem::Translocated)
+        );
+
+        // Installed, or anywhere else the user has put it, it can be.
+        for placed in [
+            "/Applications/Russ.MD.app/Contents/MacOS/russmd",
+            "/Users/someone/Applications/Russ.MD.app/Contents/MacOS/russmd",
+            "/Volumes/Russ.MD/Russ.MD.app/Contents/MacOS/russmd",
+            // A folder of the user's whose name only holds the word.
+            "/Users/someone/AppTranslocation notes/Russ.MD.app/Contents/MacOS/russmd",
+            "/Users/someone/MyAppTranslocation/Russ.MD.app/Contents/MacOS/russmd",
+        ] {
+            assert!(!translocated(Path::new(placed)), "{placed:?}");
+            assert_eq!(unavailable(Path::new(placed)), None, "{placed:?}");
+        }
+
+        // A program outside a bundle is not installed, wherever it is.
+        assert_eq!(
+            unavailable(Path::new(
+                "/Users/someone/Code/russ-md/target/release/russmd"
+            )),
+            Some(LoginItem::NotInstalled)
+        );
+        assert_eq!(
+            unavailable(Path::new(
+                "/private/var/folders/T/AppTranslocation/x/russmd"
+            )),
+            Some(LoginItem::NotInstalled)
+        );
     }
 
     #[test]
