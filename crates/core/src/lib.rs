@@ -25,6 +25,11 @@
 //! folder and its instructions note (`assistant`), the list of what assistants have
 //! changed (`activity`), and telling a client how to start the server (`clients`). The
 //! MCP server in `crates/mcp` is built from these and from what was already here.
+//! Milestone 8's window features brought what the editor's formatting keys change
+//! (`formatting`), what is remembered of the window (`layout`), the pinned notes (`pins`)
+//! and telling a note that a sync client has not downloaded (`cloud`); `dates` learnt the
+//! month calendar, `vault` to move a folder into another, and `library` and `index` to
+//! leave an undownloaded note unread.
 
 pub mod access;
 pub mod activity;

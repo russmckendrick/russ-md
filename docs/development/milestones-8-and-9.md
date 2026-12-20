@@ -1,21 +1,23 @@
 # Milestones 8 and 9: what is left
 
-Written on 19 December 2026, after milestone 7 was built and checked, so that the next piece of work can start from one page. The release route was added on 20 December 2026, when the user settled it. It gathers what [plan.md](plan.md) and [design.md](design.md) already give to milestones 8 and 9; it decides nothing. Where it suggests an order or a split, that is the coordinating session's suggestion and is marked as one. The plan remains the authority: if the two disagree, the plan is right and this page is out of date.
+Written on 19 December 2026, after milestone 7 was built and checked, so that the next piece of work can start from one page. The release route was added on 20 December 2026, when the user settled it, and the page was brought up to date later that day, when the window features of milestone 8 had been built; it now lists only what is left. It gathers what [plan.md](plan.md) and [design.md](design.md) already give to milestones 8 and 9; it decides nothing. Where it suggests an order or a split, that is the coordinating session's suggestion and is marked as one. The plan remains the authority: if the two disagree, the plan is right and this page is out of date.
 
 ## Where things stand
 
-Milestones 0 to 7 are built and pushed. The app opens a notes folder, edits and reads notes, keeps a daily note, captures from anywhere, searches, follows and rewrites links, takes images, exports web pages and PDFs, and gives AI assistants the folder through `russmd-mcp` within limits the user sets. `cargo test` passes with 375 tests in `core`, 43 in the app and 57 in `crates/mcp`; clippy and the format check are clean.
+Milestones 0 to 7 are built and pushed, and so is the first part of milestone 8, the window features, called 8a below. The app opens a notes folder, edits and reads notes, keeps a daily note, captures from anywhere, searches, follows and rewrites links, takes images, exports web pages and PDFs, and gives AI assistants the folder through `russmd-mcp` within limits the user sets. With 8a it also has a month calendar and a Settings row at the foot of the sidebar, folders that move, pinned notes, columns that resize and hide, the editor's `⌘L`, `⌘B` and `⌘I`, a mark on notes a sync client has not downloaded, and a window that reopens as it was left. `cargo test` passes with 409 tests in `core`, 46 in the app and 57 in `crates/mcp`; clippy and the format check are clean.
 
 Everything so far has been run as a bare program from `cargo`, driven by GPUI Kit's test driver against sample folders. It has never been a bundled, signed app, and several things can only be settled once it is. That is the main reason milestone 8 is large.
 
-## Decisions that are the user's, before milestone 8 starts
+## Decisions that are the user's, before the rest of milestone 8
 
 | Question | Why it matters | Where it is in the plan |
 |----------|----------------|-------------------------|
+| Is the pinned group right as drawn? | It was drawn in the mockup and built by the same session, as the plan asked, and the user has not seen it: two quiet labels, "Pinned" and "Notes", and no mark on a pinned row | Section 3.1; the design document, section 7.2; step 3 of the note on milestone 8a |
+| May a sample folder be tried in a real iCloud Drive? | Showing and fetching a note that is not downloaded was built from Apple's documentation and checked with stand-in files only. No session may point a build at a sync client's folder unasked | Section 3.6; section 7, "Cloud folders"; step 8 of the note on milestone 8a |
 | Is there an Apple Developer Program membership? | Signing and notarising need one. Without it there is no signed app, and the LanguageTool check, launch at login and the real check of AI access all wait. Token Use is released signed, so there appears to be one; to confirm | Section 9, question 1 |
 | Will the signing certificate and the notarising key be added to this repository's secrets? | The release workflow reads them. Only the user can add them; no session should handle them | Decision 29; the section on the release route below |
 | Apple silicon only, or a universal build for Intel Macs too? | It changes the build and the size of the download | Section 9, question 2 |
-| Should milestone 8 be split, and in what order? | It now holds new features, settings, thirteen themes, polish and the release. A suggestion is below | Not in the plan |
+| Should the rest of milestone 8 be split, and in what order? | It still holds settings, thirteen themes, polish and the release. The window features were built first, as 8a. A suggestion for the rest is below | Not in the plan |
 | When does the repository become public? | The Homebrew cask downloads the disk image from a GitHub Release, which nobody else can reach while the repository is private | Section 10; decision 29 |
 | Does the app still need its own notice of a new version? | With Homebrew installing it, `brew upgrade` is the update | Section 10 |
 | May a step need full Xcode? | Largely answered by decision 29: the release is built on GitHub's macOS runners, which have Xcode, so signing, notarising and the icon's compiling happen there and this Mac still needs only the Command Line Tools. Whether the runner's Xcode can compile an Icon Composer file has not been checked | `AGENTS.md`; the design document, section 14.4, on the icon |
@@ -29,19 +31,11 @@ The row in section 6 of the plan is the full list. It is grouped here by kind of
 
 ### New things in the window
 
-These were described in the plan or asked for by the user, and given to this milestone by the user on 19 December 2026.
+Built on 20 December 2026 as 8a: the sidebar calendar and the Settings row, moving a folder, pinned notes, resizing and collapsing with focus mode, the editor's three keys, notes still in the cloud, and the window's layout. The plan's note on milestone 8a says what was checked and what was not. One item of this kind is left:
 
 | Item | What it is | Specified in |
 |------|------------|--------------|
-| Sidebar calendar | A Calendar row at the foot of the sidebar; a click opens a month calendar beneath it and another closes it. A dot under days with a daily note, today in the accent, a click on a day opens that day's note | Decision 28; plan 3.2; design 7.12; the mockup |
-| Settings row | The last row of the sidebar, under the calendar, opening Settings | Decision 30; design 7.1; the mockup |
-| Moving a folder | Dragging a folder into another, with links fixed as for a renamed folder | Plan 3.1 |
-| Pinned notes | A pinned group at the top of the note list. To be drawn in the mockup before it is built | Plan 3.1 |
-| Resizing and collapsing | The sidebar and the note list resize and collapse; with both hidden the window is the sheet alone (focus mode). `⌘\` and `⌘⇧\` | Plan 3.1 and 3.9; design 3 and 9 |
-| Editor keys | `⌘L` toggles the task on the current line; `⌘B` and `⌘I` for bold and italic | Plan 3.7 and 3.9 |
-| Notes still in the cloud | A note a sync client has not downloaded yet is shown as such, and opening it fetches it | Plan 3.6; design 8 |
 | Increase Contrast | Stronger hairlines and tints and darker secondary text when macOS asks for it | Design 10 |
-| Window layout | The window's size, place and column widths are remembered | Plan 3.4 |
 
 ### Settings still to come
 
@@ -59,12 +53,13 @@ These were described in the plan or asked for by the user, and given to this mil
 ### Polish
 
 - A typography pass against section 4 of the plan and the design document.
-- The menus, as macOS draws them. No session has ever opened one: the test driver cannot. Every menu item added since milestone 2 is untried on screen.
+- The menus, as macOS draws them. No session has ever opened one: the test driver cannot. Every menu item added since milestone 2 is untried on screen, and 8a added a Format menu, four items in View that change their names, Pin Note in File and a Move To submenu on a folder.
 - Motion: the slide of the edit and read switch and the drawn tick of a checkbox (design 9). Other motion is built and has been seen only as its first and last frame.
 - Removing the app's own stray temporary files from the notes folder at start-up, which a save cut short can leave (plan section 7).
 - Measuring what compiling shaders at launch costs (plan section 7).
-- The "Duplicate a11y node id" stop. A debug build has stopped on it twice, once in milestone 4 and once in milestone 7, and it has not been reproduced on demand. It is a debug check and is not in a release build, but it points at something. To be looked for with VoiceOver running.
+- The "Duplicate a11y node id" stop. A debug build has stopped on it three times, in milestone 4, in milestone 7 and once while 8a was being checked, that time as the read view was laid out, and it has not been reproduced on demand. It is a debug check and is not in a release build, but it points at something. To be looked for with VoiceOver running.
 - VoiceOver throughout. It has not been tried anywhere, and section 10 says it matters more once the app is shared.
+- The traffic lights over a hidden sidebar and in focus mode. 8a moved the note list and the week strip clear of where the app places them, and no screenshot shows them.
 
 ### The release
 
@@ -80,6 +75,10 @@ These were described in the plan or asked for by the user, and given to this mil
 - **AI access from a real Claude Desktop and a real Claude Code.** Nine steps at the end of the plan's note on milestone 7. Steps 3 and 6 add one entry called `russmd` to the user's own configuration and steps 5 and 8 take it out. Two things in particular are unconfirmed: where Claude Code keeps a server added at user scope, and whether entries are signed "Claude" and "Claude Code" by the real clients.
 - **Launch at login**, and the app finding its own `russmd-mcp` after being moved.
 - **An image fetched from a real site.**
+
+### A check that waits for a real sync service
+
+- **A note that is not downloaded.** Whether macOS marks it as Apple's documentation says, whether listing the folder leaves it in the cloud, and what a read does with and without a connection. It needs a sample folder in iCloud Drive or another sync client, which is the user's to make or to ask for. Step 8 of the plan's note on milestone 8a has the steps.
 
 ## The release route: built in GitHub, installed through Homebrew
 
@@ -129,23 +128,24 @@ These need hands on the keyboard and mouse, the real clipboard or the real deskt
 | Milestone 5 | A `⌘` click on a link in the editor; `⌘Z` after a rename has rewritten a link in the open note; a folder renamed while the open note is inside it |
 | Milestone 6 | A paste from the real clipboard; a drag from Finder; the save panel; Show in Finder on the callout; a PDF on US Letter; a very long note as a PDF; a link clicked in the PDF |
 | Milestone 7 | Copy to the real clipboard; two assistants at once; an assistant and the app changing the same open note; a very large folder |
+| Milestone 8a | Whether the pinned group is right as drawn; the View, Format and File menus and a folder's Move To on screen; the traffic lights with the sidebar hidden and in focus mode; moving and resizing the window by hand and finding it there at the next launch; dragging a divider and a folder with a real pointer; a pinned note sent to the Trash |
 
 ## A suggested order for milestone 8
 
-This is a suggestion, not the plan. Milestone 8 is several sessions' work, and its parts depend on each other in one way that matters: the signed app unblocks checks whose results could change other work, the LanguageTool check most of all. So a first bundle is worth making early, before the polish, not at the end.
+This is a suggestion, not the plan. 8a is built; what follows is the order suggested for the rest. Milestone 8 is several sessions' work, and its parts depend on each other in one way that matters: the signed app unblocks checks whose results could change other work, the LanguageTool check most of all. So a first bundle is worth making early, before the polish, not at the end.
 
 ```mermaid
 flowchart TD
     q["The user's answers:<br/>Developer Program, Intel, Xcode"] --> b
-    a["8a · The window<br/>calendar, pinned notes, moving a folder,<br/>resize and collapse, editor keys,<br/>cloud state, window layout"] --> c
+    a["8a · The window (built)<br/>calendar, pinned notes, moving a folder,<br/>resize and collapse, editor keys,<br/>cloud state, window layout"] --> c
     b["8b · A first signed bundle, built in GitHub<br/>checks on every push, Info.plist, icon,<br/>signing, notarising, russmd-mcp inside,<br/>launch at login"] --> k["Checks with the signed app<br/>LanguageTool, Claude Desktop,<br/>Claude Code, a real image fetch"]
     k --> c["8c · Settings and themes<br/>editor font and width, daily folder name,<br/>thirteen themes, themes as files"]
     c --> d["8d · Polish<br/>typography, menus, motion, Increase Contrast,<br/>VoiceOver, stray files, shader cost"]
     d --> e["8e · Release<br/>version tag, GitHub Release, Homebrew cask,<br/>licence notices, release notes"]
 ```
 
-- **8a needs nothing from the user** and can start at once. The pinned group is drawn in the mockup first, as the plan asks.
-- **8b waits for the answers** in the table at the top, and for the secrets. It can follow 8a or go first if they are ready. Its first aim is a workflow that can be run by hand and hands back a signed, notarised app without cutting a release, so that the checks that wait for a signed app can be made early.
+- **8a is built**, on 20 December 2026. It leaves the user two things to look at, both in the table at the top: the pinned group as drawn, and a note that is not downloaded in a real sync folder.
+- **8b waits for the answers** in the table at the top, and for the secrets. Its first aim is a workflow that can be run by hand and hands back a signed, notarised app without cutting a release, so that the checks that wait for a signed app can be made early.
 - The sessions share one checkout, so they run one after another, not side by side.
 
 ## Milestone 9: Inline editor option
