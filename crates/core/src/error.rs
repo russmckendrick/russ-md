@@ -27,6 +27,12 @@ pub enum Error {
     Watch { path: PathBuf, detail: String },
     /// An image could not be fetched from the address the user gave.
     Fetch { address: String, detail: String },
+    /// An update could not be looked for, downloaded or put in place.
+    Update {
+        /// What was being attempted, as a phrase that completes "could not ...".
+        action: &'static str,
+        detail: String,
+    },
 }
 
 impl Error {
@@ -64,6 +70,7 @@ impl fmt::Display for Error {
             Error::Fetch { address, detail } => {
                 write!(f, "could not fetch {address}: {detail}")
             }
+            Error::Update { action, detail } => write!(f, "could not {action}: {detail}"),
         }
     }
 }
@@ -72,7 +79,10 @@ impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Error::Io { source, .. } => Some(source),
-            Error::Format { .. } | Error::Watch { .. } | Error::Fetch { .. } => None,
+            Error::Format { .. }
+            | Error::Watch { .. }
+            | Error::Fetch { .. }
+            | Error::Update { .. } => None,
         }
     }
 }

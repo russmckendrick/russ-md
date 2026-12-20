@@ -91,6 +91,11 @@ kurbo = "=0.13.2"
 # hot key API, which needs no Accessibility permission.
 global-hotkey = "=0.11.0"
 
+# Checks that a downloaded update is the file the release says it is: its SHA-256 against
+# the checksum published beside it (plan, section 10). MIT or Apache-2.0. Already locked
+# at this version through merman.
+sha2 = "=0.11.3"
+
 # Where one character ends and the next begins, as a reader sees them, and where words
 # do: what the arrow keys and ⌫ step over in the inline editor (plan, section 5.2).
 # MIT or Apache-2.0. Already locked at this version through GPUI Kit.

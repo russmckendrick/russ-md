@@ -28,6 +28,24 @@ pub const LIMIT: u64 = 25 * 1024 * 1024;
 const QUIET_SECONDS: f64 = 20.0;
 const TOTAL_SECONDS: f64 = 90.0;
 
+/// How much one fetch may bring back and how long it may take.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Limits {
+    /// The most bytes; anything bigger is given up on part-way.
+    pub bytes: u64,
+    /// Seconds without hearing from the server.
+    pub quiet: f64,
+    /// Seconds in all.
+    pub total: f64,
+}
+
+/// The limits an image is fetched within.
+const IMAGE: Limits = Limits {
+    bytes: LIMIT,
+    quiet: QUIET_SECONDS,
+    total: TOTAL_SECONDS,
+};
+
 /// What a fetch brought back.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Fetched {
@@ -117,7 +135,19 @@ fn percent_decode(piece: &str) -> String {
 /// [`LIMIT`] or run out of time.
 #[cfg(target_os = "macos")]
 pub fn image(address: &str) -> Result<Fetched> {
-    system::fetch(&self::address(address)?)
+    system::fetch(&self::address(address)?, IMAGE, &mut |_, _| {})
+}
+
+/// Fetches what is at `address`, which must already be a web address, within `limits`,
+/// telling `progress` how many bytes have arrived and how many are expected, when the
+/// server says. Blocks, so it is called off the main thread. Used for updates.
+#[cfg(target_os = "macos")]
+pub(crate) fn get(
+    address: &str,
+    limits: Limits,
+    progress: &mut dyn FnMut(u64, Option<u64>),
+) -> Result<Fetched> {
+    system::fetch(address, limits, progress)
 }
 
 /// Only the macOS loader is known.
@@ -125,6 +155,19 @@ pub fn image(address: &str) -> Result<Fetched> {
 pub fn image(address: &str) -> Result<Fetched> {
     Err(Error::Fetch {
         address: self::address(address)?,
+        detail: "fetching is only known on macOS".to_owned(),
+    })
+}
+
+/// Only the macOS loader is known.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn get(
+    address: &str,
+    _: Limits,
+    _: &mut dyn FnMut(u64, Option<u64>),
+) -> Result<Fetched> {
+    Err(Error::Fetch {
+        address: address.to_owned(),
         detail: "fetching is only known on macOS".to_owned(),
     })
 }
@@ -144,13 +187,17 @@ mod system {
         NSURLResponse, NSURLSession, NSURLSessionConfiguration,
     };
 
-    use super::{Fetched, LIMIT, QUIET_SECONDS, TOTAL_SECONDS, name_in};
+    use super::{Fetched, Limits, name_in};
     use crate::{Error, Result};
 
     /// What the loader's callback hands back to the thread that is waiting.
     type Outcome = std::result::Result<(Vec<u8>, Option<i64>, Option<String>), String>;
 
-    pub(super) fn fetch(address: &str) -> Result<Fetched> {
+    pub(super) fn fetch(
+        address: &str,
+        limits: Limits,
+        progress: &mut dyn FnMut(u64, Option<u64>),
+    ) -> Result<Fetched> {
         let failed = |detail: String| Error::Fetch {
             address: address.to_owned(),
             detail,
@@ -159,8 +206,8 @@ mod system {
             .ok_or_else(|| failed("the address cannot be read".to_owned()))?;
 
         let configuration = NSURLSessionConfiguration::ephemeralSessionConfiguration();
-        configuration.setTimeoutIntervalForRequest(QUIET_SECONDS);
-        configuration.setTimeoutIntervalForResource(TOTAL_SECONDS);
+        configuration.setTimeoutIntervalForRequest(limits.quiet);
+        configuration.setTimeoutIntervalForResource(limits.total);
         configuration.setRequestCachePolicy(NSURLRequestCachePolicy::ReloadIgnoringLocalCacheData);
         configuration.setHTTPShouldSetCookies(false);
         configuration.setWaitsForConnectivity(false);
@@ -208,17 +255,21 @@ mod system {
                     break Err("the fetch ended without an answer".to_owned());
                 }
             }
-            let too_big = u64::try_from(task.countOfBytesReceived()).unwrap_or(0) > LIMIT
-                || u64::try_from(task.countOfBytesExpectedToReceive()).unwrap_or(0) > LIMIT;
-            if too_big {
+            let received = u64::try_from(task.countOfBytesReceived()).unwrap_or(0);
+            // The loader says -1, or 0, when the server has not said how much is coming.
+            let expected = u64::try_from(task.countOfBytesExpectedToReceive())
+                .ok()
+                .filter(|expected| *expected > 0);
+            progress(received, expected);
+            if received > limits.bytes || expected.is_some_and(|expected| expected > limits.bytes) {
                 task.cancel();
                 break Err(format!(
                     "it is larger than {} MB, the most that is fetched",
-                    LIMIT / (1024 * 1024)
+                    limits.bytes / (1024 * 1024)
                 ));
             }
             // The loader has its own time limits; this one is in case it never answers.
-            if started.elapsed() > Duration::from_secs_f64(TOTAL_SECONDS + 10.0) {
+            if started.elapsed() > Duration::from_secs_f64(limits.total + 10.0) {
                 task.cancel();
                 break Err("the server took too long to answer".to_owned());
             }
@@ -234,10 +285,10 @@ mod system {
         if bytes.is_empty() {
             return Err(failed("the server sent nothing".to_owned()));
         }
-        if bytes.len() as u64 > LIMIT {
+        if bytes.len() as u64 > limits.bytes {
             return Err(failed(format!(
                 "it is larger than {} MB, the most that is fetched",
-                LIMIT / (1024 * 1024)
+                limits.bytes / (1024 * 1024)
             )));
         }
         let name = suggested
@@ -249,7 +300,7 @@ mod system {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::images::tests::PNG;
     use std::io::{Read, Write};
@@ -258,7 +309,7 @@ mod tests {
 
     /// A server on this machine that answers one request with `status`, `headers` and
     /// `body`, and says what it was asked.
-    fn serve(
+    pub(crate) fn serve(
         status: &'static str,
         headers: &'static str,
         body: Vec<u8>,

@@ -231,6 +231,10 @@ pub struct Settings {
     /// How a note is edited: `source` or `inline`. Read it with
     /// [`Settings::editor_style`].
     pub editor_style: String,
+    /// Whether the app looks for a new release by itself: when it opens and once a day
+    /// after that (the plan, section 10). Choosing Check for Updates does it whatever this
+    /// is.
+    pub check_for_updates: bool,
 }
 
 impl Default for Settings {
@@ -260,6 +264,7 @@ impl Default for Settings {
             daily_folder: crate::dates::DAILY_FOLDER.to_owned(),
             reopen_last_note: false,
             editor_style: EditorStyle::default().id().to_owned(),
+            check_for_updates: true,
         }
     }
 }
@@ -1046,6 +1051,23 @@ mod tests {
         for style in EditorStyle::ALL {
             assert_eq!(EditorStyle::from_id(style.id()), Some(style));
         }
+        Ok(())
+    }
+
+    #[test]
+    fn updates_are_looked_for_until_that_is_turned_off() -> Result<()> {
+        let dir = temporary()?;
+        assert!(Settings::default().check_for_updates);
+        // A file from before the setting existed looks for updates too.
+        fs::write(file(dir.path()), r#"{"theme": "paper-dark"}"#)
+            .map_err(|source| Error::io("write", dir.path(), source))?;
+        assert!(Settings::load(dir.path())?.check_for_updates);
+        let settings = Settings {
+            check_for_updates: false,
+            ..Settings::default()
+        };
+        settings.save(dir.path())?;
+        assert!(!Settings::load(dir.path())?.check_for_updates);
         Ok(())
     }
 
