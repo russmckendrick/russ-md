@@ -121,8 +121,6 @@ In the capture panel, `⌘↩` adds the text to today's note, `⌥⌘↩` saves 
 
 ## How your notes are kept
 
-<img align="right" width="150" src="assets/brand/website/notebook-tilted.svg" alt="">
-
 - A note is a `.md` file. Its title is its first heading, and the file is named after it.
 - Daily notes go in `Daily/`, captures in `Inbox/` and images in `assets/`. The daily folder's name can be changed.
 - The app keeps nothing of its own in your notes folder: no index, no database, no settings. Its settings are in `~/Library/Application Support/Russ.MD/` and its caches in `~/Library/Caches/Russ.MD/`.
