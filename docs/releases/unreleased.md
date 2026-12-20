@@ -5,7 +5,7 @@ What has changed on `main` since the last release. A change that a user of the a
 ## New
 
 - A Todo page. Todo, under Inbox in the sidebar or in the Go menu, lists every task written as `- [ ]` in every note, grouped by note, today's note first. Tick one there and it is ticked in its note. Show completed shows or hides the ones that are done, and a click on a note's name opens it.
-- Adding a todo. A field at the top of the Todo page, a new system-wide shortcut, `⌃⌥A`, and a third choice, Todo, in the menu bar's quick entry box each add a todo to the Todo section of today's note. The shortcut can be changed or turned off in Settings → Shortcuts.
+- Adding a todo. A field at the top of the Todo page, a new system-wide shortcut, `⌃⌥A`, and a third choice, Todo, in the menu bar's quick entry box each add a todo to the top of the Todo section of today's note, so the newest is first. The shortcut can be changed or turned off in Settings → Shortcuts.
 - A new daily note has a Todo section under its date. An older daily note gets one when a todo is first added to it.
 
 ## Changed

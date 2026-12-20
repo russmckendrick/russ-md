@@ -635,7 +635,7 @@ Decision 33. A todo is a task written in a note, `- [ ] Call the plumber`, as ma
 
 Typed text has a `- ` or `- [ ]` that was written out of habit taken off, and each non-empty line becomes `- [ ] ` and the line. Where it goes:
 
-- Into the Todo section, after its last item, tight to the list and with that list's bullet. A section with no items gets the first one under its heading.
+- Into the Todo section, first in its list, with that list's bullet, so the latest todo is at the top; several typed at once keep the order they were typed in. The user asked for this the same day, once the first build had put them last: "put new todos at the top of the list". Text in the section above the list stays above it. A section with no list gets the first item under its heading, after any text in it.
 - With no Todo section, one is made: `## Todo` and the item, under the note's level-one title if that is its first line, or else at the top of the body, after any front matter. So an older daily note gets the section only when a todo is added to it.
 
 The write follows the capture's rule of one writer per file (section 3.3): if today's note is the open note, the todo is typed into the editor at that place, can be undone, and is saved by the note's own save, with the caret moved along if it was below; otherwise the file is read, changed and written on a background thread, only if it is still what was read. Front matter, a byte order mark and the file's line endings are kept.
@@ -1967,14 +1967,14 @@ Left, and why:
 **Milestone 11 as built: todos.** Asked for by the user on 20 December 2026 (decision 33, with their words and their choices). What a todo is, and what is built, is in section 3.14. It was checked with tests and by running a `driver` build against a sample folder under `target/`, written by `scripts/sample-notes.sh`, reading the screenshots and the files on disk.
 
 - In Paper Light the Todo row sat under Inbox with its count, and the page listed today's note first, then the other notes. Adding "Book the meeting room" from the field put `## Todo` and the item under the title of that day's note, which had no section. Ticking "Export it as a PDF" in Kitchen sink wrote `[x]` into the file. "Show completed" showed the done ones struck through and was saved in the settings.
-- `⌃⌥A`, sent by the driver, opened the one-line box; "Call the plumber" and `↩` added it after the last item in the section and closed the box. The menu bar box was opened by the driver at its new width, 460, with its three choices on one line; with Todo chosen the title was drawn at 40%, the footer read "⌘↩ Add to today’s todos", and two lines became two todos.
+- `⌃⌥A`, sent by the driver, opened the one-line box; "Call the plumber" and `↩` added it to the section, then at the end of the list, and closed the box. Once the user asked for new todos at the top, "Pay the window cleaner" went in first in the list, through the editor with the note open. That check found that the box, opened again with text it had kept, put the caret before that text, so what was typed went in front of it; the caret now goes after it, and "Fix-the" kept and "-gate" typed became "Fix-the-gate". The menu bar box was opened by the driver at its new width, 460, with its three choices on one line; with Todo chosen the title was drawn at 40%, the footer read "⌘↩ Add to today’s todos", and two lines became two todos.
 - With today's note open in the editor, "Water the plants" was typed into the editor at the end of its Todo section and saved, with no conflict copy.
 - In Paper Dark the page, the row and the Shortcuts pane with its third row were seen.
 - `core` has tests for the section's recognition, the insertion in each case (a list, an empty section, no section, a title, front matter, a file with no final line break, other line endings), the typed lines, the ticking, the grouping and the order; the app's and the MCP server's tests were changed for the new daily note.
 
 Settled while building it, without asking:
 
-- A todo is added at the end of the section's list, not at its top, so the list reads in the order the todos were added; the section itself is at the top of the note, as asked.
+- A todo was added at the end of the section's list at first, so the list read in the order the todos were added. The user asked the same day for the top instead ("put new todos at the top of the list"), and that is how it is built now: the newest is first.
 - The page lists every task in every note, not only those under a Todo section, as the user's choice described.
 - The shortcut's box keeps unsent text only until the app quits, not in a file as the capture panel does; it holds one line.
 - The menu bar box was widened from 420 to 460 so that its three choices fit on one line.

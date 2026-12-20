@@ -512,9 +512,11 @@ impl CaptureView {
         let line = (form == Form::Todo).then(|| {
             let kept = cx.default_global::<Draft>().todo.clone();
             cx.new(|cx| {
-                let line = InputState::new(window, cx)
+                let mut line = InputState::new(window, cx)
                     .placeholder("Add a todo for today")
-                    .default_value(kept);
+                    .default_value(kept.clone());
+                // As in the panel, what was kept is carried on from.
+                line.set_selected_range(kept.len()..kept.len(), cx);
                 line.focus(window, cx);
                 line
             })

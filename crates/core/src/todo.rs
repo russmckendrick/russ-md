@@ -12,9 +12,10 @@
 //! - [ ] Send the agenda
 //! ```
 //!
-//! An item is added at the end of the list in that section. A daily note made before the
-//! section existed, or one where it was taken out, is given the section only when an item
-//! is added to it: under the note's title, or at the top of its body when it has none.
+//! An item is added at the top of the list in that section, so the latest comes first. A
+//! daily note made before the section existed, or one where it was taken out, is given the
+//! section only when an item is added to it: under the note's title, or at the top of its
+//! body when it has none.
 //! Nothing else in the note changes. Front matter, a byte order mark and Windows line
 //! endings are kept.
 //!
@@ -119,36 +120,41 @@ pub fn insertion(note: &str, typed: &str) -> Option<Insertion> {
         .find(|next| next.level <= heading.level)
         .map_or(note.len(), |next| next.range.start);
     let after_heading = line_end(note, heading.range.end);
-    // The last line in the section with anything on it.
-    let mut last: Option<(usize, usize)> = None;
+    let block = |marker: char| {
+        items
+            .iter()
+            .map(|item| format!("{marker} [ ] {item}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    // The new items go first in the section's list, as items of it, so the latest is at
+    // the top.
     let mut start = after_heading;
     for line in note[after_heading..end].split_inclusive('\n') {
-        if !line.trim().is_empty() {
-            last = Some((start, start + line.len()));
+        if !line.starts_with([' ', '\t'])
+            && let Some(marker) = list_marker(line)
+        {
+            return Some(Insertion {
+                at: start,
+                text: format!("{}\n", block(marker)),
+            });
         }
         start += line.len();
     }
-    let (at, tight, marker) = match last {
-        // An empty section: the item goes where the section's blank lines end.
-        None => (end, false, '-'),
-        Some((line_start, line_end)) => {
-            let line = &note[line_start..line_end];
-            match list_marker(line) {
-                // Straight after a list, as one more item of it.
-                Some(marker) => (line_end, true, marker),
-                // Anything else stays as it is, with the list a paragraph below it.
-                None => (line_end, false, '-'),
-            }
+    // With no list yet, the items go after anything else in the section: the last line in
+    // it with anything on it, or where an empty section's blank lines end.
+    let mut last: Option<usize> = None;
+    let mut start = after_heading;
+    for line in note[after_heading..end].split_inclusive('\n') {
+        if !line.trim().is_empty() {
+            last = Some(start + line.len());
         }
-    };
-    let block = items
-        .iter()
-        .map(|item| format!("{marker} [ ] {item}"))
-        .collect::<Vec<_>>()
-        .join("\n");
+        start += line.len();
+    }
+    let at = last.unwrap_or(end);
     Some(Insertion {
         at,
-        text: join(&note[..at], &block, &note[at..], tight),
+        text: join(&note[..at], &block('-'), &note[at..]),
     })
 }
 
@@ -182,7 +188,7 @@ fn new_section(note: &str, headings: &[passage::Heading], items: &[String]) -> I
     let block = format!("{}\n\n{list}", heading_line());
     Insertion {
         at,
-        text: join(&note[..at], &block, &note[at..], false),
+        text: join(&note[..at], &block, &note[at..]),
     }
 }
 
@@ -212,12 +218,12 @@ fn list_marker(line: &str) -> Option<char> {
 }
 
 /// `block` between `before` and `after`, with the line breaks it needs: a blank line on
-/// each side, or none above when it is `tight` to a list. A note that did not end in a
+/// each side. A note that did not end in a
 /// line break still does not.
-fn join(before: &str, block: &str, after: &str, tight: bool) -> String {
+fn join(before: &str, block: &str, after: &str) -> String {
     let lead = if before.is_empty() {
         ""
-    } else if tight || before.ends_with("\n\n") {
+    } else if before.ends_with("\n\n") {
         if before.ends_with('\n') { "" } else { "\n" }
     } else if before.ends_with('\n') {
         "\n"
@@ -416,11 +422,16 @@ mod tests {
     }
 
     #[test]
-    fn later_items_go_at_the_end_of_the_list() {
+    fn later_items_go_at_the_top_of_the_list() {
         let note = "# Day\n\n## Todo\n\n- [ ] One\n- [x] Two\n\n## 09:15\n\nStand-up.\n";
         assert_eq!(
             added(note, "Three"),
-            "# Day\n\n## Todo\n\n- [ ] One\n- [x] Two\n- [ ] Three\n\n## 09:15\n\nStand-up.\n"
+            "# Day\n\n## Todo\n\n- [ ] Three\n- [ ] One\n- [x] Two\n\n## 09:15\n\nStand-up.\n"
+        );
+        // Several at once keep the order they were typed in, above the rest.
+        assert_eq!(
+            added("# Day\n\n## Todo\n\n- [ ] One", "Two\nThree"),
+            "# Day\n\n## Todo\n\n- [ ] Two\n- [ ] Three\n- [ ] One"
         );
     }
 
@@ -454,7 +465,7 @@ mod tests {
         let note = "# Day\n\n## Todo\n\n* [ ] One\n";
         assert_eq!(
             added(note, "Two"),
-            "# Day\n\n## Todo\n\n* [ ] One\n* [ ] Two\n"
+            "# Day\n\n## Todo\n\n* [ ] Two\n* [ ] One\n"
         );
     }
 
@@ -465,6 +476,12 @@ mod tests {
             added(note, "One"),
             "# Day\n\n## Todo\n\nThings for today.\n\n- [ ] One\n\n## 09:15\n"
         );
+        // Once there is a list, the text stays above it and the item goes first in it.
+        let note = "# Day\n\n## Todo\n\nThings for today:\n- [ ] One\n  more on one\n";
+        assert_eq!(
+            added(note, "Two"),
+            "# Day\n\n## Todo\n\nThings for today:\n- [ ] Two\n- [ ] One\n  more on one\n"
+        );
     }
 
     #[test]
@@ -472,7 +489,7 @@ mod tests {
         let note = "# Day\n\n## Todo\n\n- [ ] One\n\n### Later\n\n- [ ] Two\n\n## 09:15\n";
         assert_eq!(
             added(note, "Three"),
-            "# Day\n\n## Todo\n\n- [ ] One\n\n### Later\n\n- [ ] Two\n- [ ] Three\n\n## 09:15\n"
+            "# Day\n\n## Todo\n\n- [ ] Three\n- [ ] One\n\n### Later\n\n- [ ] Two\n\n## 09:15\n"
         );
     }
 
@@ -482,7 +499,7 @@ mod tests {
             let note = format!("# Day\n\n{heading}\n\n- [ ] One\n");
             assert_eq!(
                 added(&note, "Two"),
-                format!("# Day\n\n{heading}\n\n- [ ] One\n- [ ] Two\n"),
+                format!("# Day\n\n{heading}\n\n- [ ] Two\n- [ ] One\n"),
                 "{heading}"
             );
         }
@@ -543,7 +560,7 @@ mod tests {
         let contents = "\u{feff}# Day\r\n\r\n## Todo\r\n\r\n- [ ] One\r\n";
         assert_eq!(
             with_items(contents, "Two").as_deref(),
-            Some("\u{feff}# Day\r\n\r\n## Todo\r\n\r\n- [ ] One\r\n- [ ] Two\r\n")
+            Some("\u{feff}# Day\r\n\r\n## Todo\r\n\r\n- [ ] Two\r\n- [ ] One\r\n")
         );
     }
 
@@ -564,7 +581,7 @@ mod tests {
         add(root.path(), "Daily", day, "Send the agenda")?;
         assert_eq!(
             fs::read_to_string(root.path().join("Daily/2026-12-20.md")).unwrap(),
-            "# Sunday 20 December 2026\n\n## Todo\n\n- [ ] Book the room\n- [ ] Send the agenda\n"
+            "# Sunday 20 December 2026\n\n## Todo\n\n- [ ] Send the agenda\n- [ ] Book the room\n"
         );
         Ok(())
     }
