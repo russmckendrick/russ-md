@@ -1,7 +1,7 @@
 #!/bin/sh
 # Puts together the website at russ.md in target/site, and with "deploy" publishes it.
 #
-# The site is one page, in site/static, with the notebook icons from assets/brand and the
+# The site is one page, in site/static, with the notebooks from the icons in assets/brand and the
 # version of the latest release, read from GitHub each time this runs. Wrangler,
 # pinned in site/package.json, is installed under target/site-build, so this writes only
 # under target/. Deploying uses the Wrangler login already on this Mac.
@@ -27,7 +27,18 @@ rm -rf "$out"
 mkdir -p "$out/icons"
 cp site/static/* site/static/_headers site/static/_redirects "$out/"
 sed "s/{{version}}/$version/g" site/static/index.html > "$out/index.html"
-cp assets/brand/icon/accents/*.svg assets/brand/icon/icon-default.svg assets/brand/icon/icon-dark.svg "$out/icons/"
+cp assets/brand/icon/icon-default.svg assets/brand/icon/icon-dark.svg "$out/icons/"
+# The notebooks without the icon's tile: the tile, its clip and its edge are left out, and
+# the drawing is cropped to the notebook, its ribbon and its shadow.
+for f in assets/brand/icon/accents/*.svg; do
+    sed -e 's|viewBox="0 0 1024 1024" width="1024" height="1024"|viewBox="270 170 484 724"|' \
+        -e 's|app icon, \(.*\) appearance|notebook, \1 appearance|' \
+        -e '/<clipPath id="tile">/d' \
+        -e '/<rect id="background"/d' \
+        -e 's|<g clip-path="url(#tile)">|<g>|' \
+        -e '/stroke-width="2"\/>/d' \
+        "$f" > "$out/icons/$(basename "$f")"
+done
 sips -s format png -z 180 180 packaging/AppIcon.icns --out "$out/apple-touch-icon.png" >/dev/null
 echo "site: put together in $out, for version $version"
 
