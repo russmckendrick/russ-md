@@ -24,6 +24,8 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## Fixed
 
+- The Todo page scrolls to the last task, including when completed tasks are shown.
+
 - Inline and Read keep single line breaks in prose and blank rows between blocks. In Inline you can click and type on an empty line.
 - Footnote numbers and return links now work in Inline, including repeated references.
 

@@ -368,6 +368,9 @@ impl Workspace {
             .min_h_0()
             .overflow_y_scroll()
             .flex()
+            // Keep the column at its content height so the scroll area
+            // measures all the tasks, including those below the window.
+            .items_start()
             .justify_center()
             .pt(px(30.))
             .px(px(48.))
