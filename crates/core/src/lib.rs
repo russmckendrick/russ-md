@@ -75,6 +75,7 @@ pub mod settings;
 pub mod shortcut;
 pub mod spelling;
 pub mod stray;
+pub mod table;
 pub mod tags;
 pub mod text;
 pub mod theme;

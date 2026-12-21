@@ -68,6 +68,46 @@ actions!(
         ToggleCode,
         /// Write a link round the selection.
         MakeLink,
+        /// Go to the next cell of the table the caret is in, adding a row after the last:
+        /// `⇥` in a table (the plan, section 3.16).
+        NextTableCell,
+        /// Go to the cell before: `⇧⇥` in a table.
+        PreviousTableCell,
+        /// Start a row below the caret's, or leave the table from an empty last row: `↩`
+        /// in a table.
+        NewTableRow,
+        /// Put an empty table on lines of its own after the caret's line.
+        InsertTable,
+        /// Turn the selected lines of comma or tab separated text into a table.
+        ConvertToTable,
+        /// Add an empty row above the caret's.
+        InsertTableRowAbove,
+        /// Add an empty row below the caret's.
+        InsertTableRowBelow,
+        /// Add an empty column to the left of the caret's.
+        InsertTableColumnLeft,
+        /// Add an empty column to the right of the caret's.
+        InsertTableColumnRight,
+        /// Take away the caret's row.
+        DeleteTableRow,
+        /// Take away the caret's column.
+        DeleteTableColumn,
+        /// Swap the caret's row with the one above it.
+        MoveTableRowUp,
+        /// Swap the caret's row with the one below it.
+        MoveTableRowDown,
+        /// Swap the caret's column with the one to its left.
+        MoveTableColumnLeft,
+        /// Swap the caret's column with the one to its right.
+        MoveTableColumnRight,
+        /// Align the caret's column to the left.
+        AlignTableColumnLeft,
+        /// Centre the caret's column.
+        AlignTableColumnCentre,
+        /// Align the caret's column to the right.
+        AlignTableColumnRight,
+        /// Pad every column of the table to its widest cell.
+        TidyTable,
         /// Show the month before the one the sidebar calendar shows.
         PreviousMonth,
         /// Show the month after the one the sidebar calendar shows.
@@ -1029,6 +1069,25 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Code", Box::new(ToggleCode)),
         ("Link", Box::new(MakeLink)),
         ("Toggle Task", Box::new(ToggleTaskAtCaret)),
+        ("Insert Table", Box::new(InsertTable)),
+        ("Convert to Table", Box::new(ConvertToTable)),
+        ("Insert Table Row Above", Box::new(InsertTableRowAbove)),
+        ("Insert Table Row Below", Box::new(InsertTableRowBelow)),
+        ("Insert Table Column Left", Box::new(InsertTableColumnLeft)),
+        (
+            "Insert Table Column Right",
+            Box::new(InsertTableColumnRight),
+        ),
+        ("Delete Table Row", Box::new(DeleteTableRow)),
+        ("Delete Table Column", Box::new(DeleteTableColumn)),
+        ("Move Table Row Up", Box::new(MoveTableRowUp)),
+        ("Move Table Row Down", Box::new(MoveTableRowDown)),
+        ("Move Table Column Left", Box::new(MoveTableColumnLeft)),
+        ("Move Table Column Right", Box::new(MoveTableColumnRight)),
+        ("Align Table Column Left", Box::new(AlignTableColumnLeft)),
+        ("Centre Table Column", Box::new(AlignTableColumnCentre)),
+        ("Align Table Column Right", Box::new(AlignTableColumnRight)),
+        ("Tidy Table", Box::new(TidyTable)),
         ("Add Image from Address…", Box::new(AddImageFromUrl)),
         ("Export as Web Page…", Box::new(ExportHtml)),
         ("Export as PDF…", Box::new(ExportPdf)),

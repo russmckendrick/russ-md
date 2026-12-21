@@ -2,16 +2,64 @@
 //! plan, sections 3.7 and 3.9), and strikethrough, code and a link, which are in the
 //! Format menu and the inline style's bar. What each does to the source is worked out in
 //! `russmd_core::formatting`; here it is put into the editor as one step for undo.
+//!
+//! Tables are here too (the plan, section 3.16): Insert Table, Convert to Table, the
+//! Table submenu, and `⇥`, `⇧⇥` and `↩` in a table, which the two editor styles take
+//! before the editor state sees them and send on as the named actions below. What each
+//! does is worked out in `russmd_core::table`.
 
 use std::ops::Range;
 
-use gpui_kit::{Context, Focusable, Window};
+use gpui_kit::{App, ClipboardItem, Context, Focusable, Window};
 use russmd_core::formatting::{self, Change, Emphasis};
+use russmd_core::table::{self, Align, Command};
 
 use super::{Mode, SheetState, Workspace};
 use crate::actions::{
-    MakeLink, ToggleBold, ToggleCode, ToggleItalic, ToggleStrikethrough, ToggleTaskAtCaret,
+    AlignTableColumnCentre, AlignTableColumnLeft, AlignTableColumnRight, ConvertToTable,
+    DeleteTableColumn, DeleteTableRow, InsertTable, InsertTableColumnLeft, InsertTableColumnRight,
+    InsertTableRowAbove, InsertTableRowBelow, MakeLink, MoveTableColumnLeft, MoveTableColumnRight,
+    MoveTableRowDown, MoveTableRowUp, NewTableRow, NextTableCell, PreviousTableCell, TidyTable,
+    ToggleBold, ToggleCode, ToggleItalic, ToggleStrikethrough, ToggleTaskAtCaret,
 };
+
+/// Declares the handler of each table action, which does its command.
+macro_rules! table_actions {
+    ($($name:ident: $action:ty => $command:expr;)*) => {
+        impl Workspace {
+            $(
+                pub(super) fn $name(
+                    &mut self,
+                    _: &$action,
+                    window: &mut Window,
+                    cx: &mut Context<Self>,
+                ) {
+                    self.table(window, cx, $command);
+                }
+            )*
+        }
+    };
+}
+
+table_actions! {
+    next_table_cell: NextTableCell => Command::NextCell;
+    previous_table_cell: PreviousTableCell => Command::PreviousCell;
+    new_table_row: NewTableRow => Command::NewRow;
+    insert_table_row_above: InsertTableRowAbove => Command::InsertRowAbove;
+    insert_table_row_below: InsertTableRowBelow => Command::InsertRowBelow;
+    insert_table_column_left: InsertTableColumnLeft => Command::InsertColumnLeft;
+    insert_table_column_right: InsertTableColumnRight => Command::InsertColumnRight;
+    delete_table_row: DeleteTableRow => Command::DeleteRow;
+    delete_table_column: DeleteTableColumn => Command::DeleteColumn;
+    move_table_row_up: MoveTableRowUp => Command::MoveRowUp;
+    move_table_row_down: MoveTableRowDown => Command::MoveRowDown;
+    move_table_column_left: MoveTableColumnLeft => Command::MoveColumnLeft;
+    move_table_column_right: MoveTableColumnRight => Command::MoveColumnRight;
+    align_table_column_left: AlignTableColumnLeft => Command::Align(Align::Left);
+    align_table_column_centre: AlignTableColumnCentre => Command::Align(Align::Centre);
+    align_table_column_right: AlignTableColumnRight => Command::Align(Align::Right);
+    tidy_table: TidyTable => Command::Tidy;
+}
 
 impl Workspace {
     pub(super) fn toggle_task_at_caret(
@@ -71,21 +119,87 @@ impl Workspace {
         self.format(window, cx, formatting::link);
     }
 
+    pub(super) fn insert_table(
+        &mut self,
+        _: &InsertTable,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.format(window, cx, table::insert);
+    }
+
+    pub(super) fn convert_to_table(
+        &mut self,
+        _: &ConvertToTable,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.format(window, cx, table::convert);
+    }
+
+    fn table(&mut self, window: &mut Window, cx: &mut Context<Self>, command: Command) {
+        self.format(window, cx, |text, selection, _| {
+            table::apply(text, selection, command)
+        });
+    }
+
+    /// Whether `⇥`, `⇧⇥` and `↩` are the table's: the note is being edited and the
+    /// selection is in a table, from end to end, with no notes offered after `[[`. The
+    /// editor having the keyboard is for the caller to know, since only a key the
+    /// editor would have had comes here.
+    pub(super) fn takes_table_keys(&self, cx: &App) -> bool {
+        if self.mode != Mode::Edit || !matches!(self.sheet, SheetState::Note) {
+            return false;
+        }
+        let editor = self.editor.read(cx);
+        if editor.completion_menu_state().open {
+            return false;
+        }
+        let text = editor.value();
+        let selection = editor.selected_range();
+        table::is_in_table(&text, selection.start) && table::is_in_table(&text, selection.end)
+    }
+
+    /// Text from a spreadsheet pasted into the note: in a table it fills the cells from
+    /// the caret's, and elsewhere it becomes a table. Says whether it was taken; anything
+    /// else is pasted as it would be.
+    pub(super) fn pasted_table(
+        &mut self,
+        item: &ClipboardItem,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.mode != Mode::Edit || !matches!(self.sheet, SheetState::Note) {
+            return false;
+        }
+        let Some(pasted) = item.text() else {
+            return false;
+        };
+        let editor = self.editor.read(cx);
+        let in_table = table::is_in_table(&editor.value(), editor.selected_range().start);
+        let Some(rows) = table::from_spreadsheet(&pasted, in_table) else {
+            return false;
+        };
+        self.format(window, cx, |text, selection, literal| {
+            table::paste(text, selection, &rows, literal)
+        })
+    }
+
     /// Makes one formatting change where the caret or the selection is. Nothing happens
     /// unless the note's source has the keyboard: not in the read view, and not while a
-    /// search field or a folder's name is being typed in.
+    /// search field or a folder's name is being typed in. Says whether it made one.
     fn format(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
         change: impl FnOnce(&str, Range<usize>, &[Range<usize>]) -> Option<Change>,
-    ) {
+    ) -> bool {
         if self.mode != Mode::Edit || !matches!(self.sheet, SheetState::Note) {
-            return;
+            return false;
         }
         let editor = self.editor.read(cx);
         if !editor.focus_handle(cx).is_focused(window) {
-            return;
+            return false;
         }
         let text = editor.value();
         let selection = editor.selected_range();
@@ -94,7 +208,7 @@ impl Workspace {
         // code, or for prose, on the word of a scan that is a keystroke behind.
         let literal = russmd_core::markdown::scan(&text).literal_lines();
         let Some(change) = change(&text, selection, &literal) else {
-            return;
+            return false;
         };
         let edits = !change.range.is_empty() || !change.with.is_empty();
         self.editor.update(cx, |editor, cx| {
@@ -108,5 +222,6 @@ impl Workspace {
         if edits {
             self.text_changed(window, cx);
         }
+        true
     }
 }

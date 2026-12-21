@@ -48,8 +48,8 @@ use gpui_kit::{
     TextRun, WeakEntity, Window,
     base::text::{MarkdownExtensions, RenderedText, TextViewState},
     component::input::{
-        Editor, EditorState, Escape, Input, InputState, RangeDecorationCollection, Replace, Search,
-        TextDecorationCollection,
+        Editor, EditorState, Enter, Escape, IndentInline, Input, InputState, OutdentInline,
+        RangeDecorationCollection, Replace, Search, TextDecorationCollection,
     },
     div, ease_out_quint, font, list, px, relative, svg,
 };
@@ -64,8 +64,9 @@ use russmd_core::settings::EditorStyle;
 use russmd_core::watch::{self, FolderWatcher};
 
 use crate::actions::{
-    CancelFolderName, FindInNote, MoveFolder, MoveNote, NewNote, OpenNote, SearchNotes,
-    SetNoteMode, ShowAllNotes, ShowFolder, ShowInbox, ShowTag, ShowToday, ToggleFolder, ToggleTag,
+    CancelFolderName, FindInNote, MoveFolder, MoveNote, NewNote, NewTableRow, NextTableCell,
+    OpenNote, PreviousTableCell, SearchNotes, SetNoteMode, ShowAllNotes, ShowFolder, ShowInbox,
+    ShowTag, ShowToday, ToggleFolder, ToggleTag,
 };
 use crate::assets::Icon;
 use crate::callout::{Callout, Offer};
@@ -1765,6 +1766,27 @@ impl Workspace {
             .justify_center()
             .pt(px(30.))
             .px(px(48.))
+            // In a table `⇥`, `⇧⇥` and `↩` move through it (the plan, section 3.16).
+            // They are taken before the editor state, which would indent or break the
+            // line, and sent on as the table's named actions.
+            .capture_action(cx.listener(|this, _: &IndentInline, window, cx| {
+                if this.takes_table_keys(cx) {
+                    cx.stop_propagation();
+                    window.dispatch_action(Box::new(NextTableCell), cx);
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &OutdentInline, window, cx| {
+                if this.takes_table_keys(cx) {
+                    cx.stop_propagation();
+                    window.dispatch_action(Box::new(PreviousTableCell), cx);
+                }
+            }))
+            .capture_action(cx.listener(|this, action: &Enter, window, cx| {
+                if !action.secondary && !action.shift && this.takes_table_keys(cx) {
+                    cx.stop_propagation();
+                    window.dispatch_action(Box::new(NewTableRow), cx);
+                }
+            }))
             .child(
                 div().w_full().max_w(px(note_type.width)).h_full().child(
                     // Never made read-only: GPUI Kit clears an editor's undo history
@@ -1986,6 +2008,25 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::toggle_strikethrough))
             .on_action(cx.listener(Self::toggle_code))
             .on_action(cx.listener(Self::make_link))
+            .on_action(cx.listener(Self::insert_table))
+            .on_action(cx.listener(Self::convert_to_table))
+            .on_action(cx.listener(Self::next_table_cell))
+            .on_action(cx.listener(Self::previous_table_cell))
+            .on_action(cx.listener(Self::new_table_row))
+            .on_action(cx.listener(Self::insert_table_row_above))
+            .on_action(cx.listener(Self::insert_table_row_below))
+            .on_action(cx.listener(Self::insert_table_column_left))
+            .on_action(cx.listener(Self::insert_table_column_right))
+            .on_action(cx.listener(Self::delete_table_row))
+            .on_action(cx.listener(Self::delete_table_column))
+            .on_action(cx.listener(Self::move_table_row_up))
+            .on_action(cx.listener(Self::move_table_row_down))
+            .on_action(cx.listener(Self::move_table_column_left))
+            .on_action(cx.listener(Self::move_table_column_right))
+            .on_action(cx.listener(Self::align_table_column_left))
+            .on_action(cx.listener(Self::align_table_column_centre))
+            .on_action(cx.listener(Self::align_table_column_right))
+            .on_action(cx.listener(Self::tidy_table))
             .on_action(cx.listener(Self::toggle_pin_open_note))
             .on_action(cx.listener(Self::set_note_pinned))
             .on_action(cx.listener(Self::toggle_sidebar))

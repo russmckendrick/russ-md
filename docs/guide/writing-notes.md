@@ -59,6 +59,28 @@ A task is a line that begins `- [ ]`, or `- [x]` when it is done. `⌘L` on a li
 
 In the read view, and in the inline style, you can click a task's box to tick it.
 
+### Tables
+
+A table is written as GitHub writes one: a header row, a row of dashes, then the rows, with `|` between the cells.
+
+```markdown
+| Name | Age |
+| --- | --- |
+| Ann | 30 |
+```
+
+You don't have to type all of that yourself.
+
+- **Format → Insert Table** puts an empty table of two columns on lines of its own after the caret's line, with the caret in the first cell.
+- While the caret is in a table, `⇥` goes to the next cell and selects what is in it, and `⇧⇥` goes back a cell. `⇥` in the last cell adds a row. `↩` starts a new row below the caret's. `↩` on an empty last row takes that row away and leaves the table, with the caret on a line of its own below it. `⇧↩` still breaks the line.
+- **Format → Table**, also on a right click in a table and in the palette, adds a row above or below, adds a column to the left or right, deletes the row or the column, moves the row up or down or the column left or right, and aligns the column left, centre or right, which writes the `:` marks in the row of dashes.
+- Cells copied from Numbers, Excel or Google Sheets become a table when you paste them with `⌘V`, the first row the header. Pasted into a table, they fill its cells from the caret's, and rows and columns are added as needed. A `|` in a cell is written `\|` so that it stays in its cell.
+- **Format → Convert to Table** turns the selected lines of comma or tab separated text into a table, the first line the header. A value in quotes may hold a comma.
+
+A row these write has one space either side of each cell's text, and every other row keeps its spacing. **Format → Table → Tidy Table** pads each column to its widest cell, so the columns line up in a monospaced font, as in another editor or on GitHub. They don't line up in Russ.MD's editor, which uses the note's font. In the read view, and in the inline style once the caret leaves it, the table is drawn as a grid either way.
+
+The table keys and commands work in a table at the left edge or in a list. A table in a block quote is left alone, and so is anything that looks like a table in a fenced code block.
+
 ### What markdown works
 
 Russ.MD reads CommonMark with the GitHub extensions: headings, lists, block quotes, links, images, tables, task lists, strikethrough, footnotes and fenced code. A fenced block marked `mermaid` is drawn as a diagram in the read view. See [Reading and exporting](reading-and-exporting.md).

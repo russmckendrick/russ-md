@@ -60,7 +60,7 @@ These are the keys you start with. You can change either in **Settings → Short
 
 ### Commands with no keys
 
-These are in the menus and the palette only: **Strikethrough**, **Code** and **Link** in **Format**; **Add Image from Address…** in **Edit**; **Export as Web Page…**, **Export as PDF…**, **Pin Note** and **Empty Trash** in **File**; and showing or hiding the note list and the calendar in **View**. Listing the notes that have a tag has no key either. Click the tag in the sidebar or in a note, or choose it in the palette.
+These are in the menus and the palette only: **Strikethrough**, **Code**, **Link**, **Insert Table**, **Convert to Table** and the **Table** submenu in **Format**; **Add Image from Address…** in **Edit**; **Export as Web Page…**, **Export as PDF…**, **Pin Note** and **Empty Trash** in **File**; and showing or hiding the note list and the calendar in **View**. Listing the notes that have a tag has no key either. Click the tag in the sidebar or in a note, or choose it in the palette.
 
 ## Writing
 
@@ -74,7 +74,16 @@ The editor takes the usual macOS keys for text.
 | `⌘A` | Select all |
 | `⌥⌫` | Delete the word before the caret |
 
-`⌘V` also pastes an image from the clipboard. See [Writing notes](writing-notes.md#images).
+`⌘V` also pastes an image from the clipboard, and cells copied from a spreadsheet as a table. See [Writing notes](writing-notes.md#images).
+
+In a table these keys move through it instead. See [Writing notes](writing-notes.md#tables).
+
+| Keys | What it does |
+|------|--------------|
+| `⇥` | Go to the next cell and select it. In the last cell, add a row |
+| `⇧⇥` | Go to the cell before |
+| `↩` | Start a row below. On an empty last row, leave the table |
+| `⇧↩` | Break the line, as `↩` does outside a table |
 
 ## In the palette, search and find
 

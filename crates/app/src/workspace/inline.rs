@@ -42,8 +42,8 @@ use gpui_kit::{
         },
     },
     component::input::{
-        Copy, Editor, EditorState, Enter, Escape, MoveDown, MoveEnd, MoveHome, MovePageDown,
-        MovePageUp, MoveUp, SelectToEndOfLine, SelectToStartOfLine,
+        Copy, Editor, EditorState, Enter, Escape, IndentInline, MoveDown, MoveEnd, MoveHome,
+        MovePageDown, MovePageUp, MoveUp, OutdentInline, SelectToEndOfLine, SelectToStartOfLine,
     },
     deferred, div, fill, point,
     prelude::FluentBuilder,
@@ -58,8 +58,8 @@ use russmd_core::reading::{self, ReadSource};
 use super::linking::Linked;
 use super::{Mode, Workspace};
 use crate::actions::{
-    EditCode, MakeLink, OpenLink, ToggleBold, ToggleCode, ToggleItalic, ToggleStrikethrough,
-    ToggleTaskAtCaret,
+    EditCode, MakeLink, NewTableRow, NextTableCell, OpenLink, PreviousTableCell, ToggleBold,
+    ToggleCode, ToggleItalic, ToggleStrikethrough, ToggleTaskAtCaret,
 };
 use crate::theme::{MONO, NoteType, Palette, SANS, SERIF};
 use crate::{menus, reader};
@@ -803,6 +803,16 @@ impl InlineEditor {
 
     /// A right click: the caret goes to the place clicked, unless the click is inside
     /// what is selected, so that the menu acts on what is under the pointer.
+    /// Whether the keys that move through a table are the table's: never while notes
+    /// are offered after `[[`, whose keys those are.
+    fn takes_table_keys(&self, cx: &App) -> bool {
+        self.offer.is_none()
+            && self
+                .workspace
+                .read_with(cx, |workspace, cx| workspace.takes_table_keys(cx))
+                .unwrap_or(false)
+    }
+
     fn secondary_down(
         &mut self,
         event: &MouseDownEvent,
@@ -1897,6 +1907,25 @@ impl Render for InlineEditor {
                 if this.offer.take().is_some() {
                     cx.notify();
                     cx.stop_propagation();
+                }
+            }))
+            // In a table `⇥`, `⇧⇥` and `↩` move through it, as in the source style.
+            .capture_action(cx.listener(|this, _: &IndentInline, window, cx| {
+                if this.takes_table_keys(cx) {
+                    cx.stop_propagation();
+                    window.dispatch_action(Box::new(NextTableCell), cx);
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &OutdentInline, window, cx| {
+                if this.takes_table_keys(cx) {
+                    cx.stop_propagation();
+                    window.dispatch_action(Box::new(PreviousTableCell), cx);
+                }
+            }))
+            .capture_action(cx.listener(|this, action: &Enter, window, cx| {
+                if !action.secondary && !action.shift && this.takes_table_keys(cx) {
+                    cx.stop_propagation();
+                    window.dispatch_action(Box::new(NewTableRow), cx);
                 }
             }))
             // The editor state, out of sight. It has the keyboard, so its keys, its

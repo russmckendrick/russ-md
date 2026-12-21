@@ -140,8 +140,8 @@ impl Workspace {
     // ----- Pasting ---------------------------------------------------------------------
 
     /// Something was pasted into the note. Takes it if it is an image, or files of
-    /// which at least one is an image, and says whether it did; anything else is the
-    /// editor's to paste as text.
+    /// which at least one is an image, or cells from a spreadsheet, and says whether it
+    /// did; anything else is the editor's to paste as text.
     ///
     /// macOS gives the app text before an image when the clipboard holds both, so text
     /// copied from a page that also offers a picture of itself is still pasted as text.
@@ -151,6 +151,11 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        // A spreadsheet's cells come as text, often with a picture of them as well;
+        // the text is the one wanted.
+        if self.pasted_table(item, window, cx) {
+            return true;
+        }
         if !self.takes_images() {
             return false;
         }
@@ -490,7 +495,9 @@ impl Workspace {
 
     /// Stands in for pasting an image: the bytes of the file named by
     /// `RUSSMD_DRIVER_PASTE` are handed to [`Self::pasted`] as the clipboard would hand
-    /// them. The driver has no clipboard, and a test run leaves the user's alone.
+    /// them. The driver has no clipboard, and a test run leaves the user's alone. A file
+    /// whose name ends `.tsv` or `.txt` is handed over as text instead, as a spreadsheet's
+    /// cells would be, and pasted as text if nothing takes it.
     #[cfg(feature = "driver")]
     pub(super) fn paste_driver_image(
         &mut self,
@@ -502,6 +509,27 @@ impl Workspace {
             eprintln!("russmd: paste: RUSSMD_DRIVER_PASTE is not set");
             return;
         };
+        let text = PathBuf::from(&path)
+            .extension()
+            .is_some_and(|extension| extension == "tsv" || extension == "txt");
+        if text {
+            match std::fs::read_to_string(&path) {
+                Ok(text) => {
+                    let item = ClipboardItem::new_string(text.clone());
+                    let taken = self.pasted(&item, window, cx);
+                    eprintln!("russmd: paste: taken as a table: {taken}");
+                    if !taken {
+                        self.editor
+                            .update(cx, |editor, cx| editor.replace(text, window, cx));
+                        self.text_changed(window, cx);
+                    }
+                }
+                Err(error) => {
+                    eprintln!("russmd: paste: {}: {error}", PathBuf::from(path).display())
+                }
+            }
+            return;
+        }
         match std::fs::read(&path) {
             Ok(bytes) => {
                 let image = gpui_kit::Image::from_bytes(gpui_kit::ImageFormat::Png, bytes);

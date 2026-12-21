@@ -18,14 +18,17 @@ use gpui_kit::{
 };
 
 use crate::actions::{
-    AddImageFromUrl, CheckForUpdates, CloseWindow, DecreaseTextSize, EmptyTrash, ExportHtml,
-    ExportPdf, FindInNote, FindNext, FindPrevious, FollowLink, HideApp, HideOtherApps,
-    IncreaseTextSize, MakeLink, MinimiseWindow, NewFolder, NewNote, NextDay, OpenPalette,
-    OpenSettings, PreviousDay, Quit, ResetTextSize, SearchNotes, ShowAbout, ShowAllApps,
-    ShowMainWindow, ShowToday, ShowTodo, ToggleBold, ToggleCalendar, ToggleCapture, ToggleCode,
-    ToggleEditRead, ToggleFocusMode, ToggleFullScreen, ToggleItalic, ToggleNoteList,
-    TogglePinOpenNote, ToggleSidebar, ToggleStrikethrough, ToggleTaskAtCaret, TrashOpenNote,
-    ZoomWindow,
+    AddImageFromUrl, AlignTableColumnCentre, AlignTableColumnLeft, AlignTableColumnRight,
+    CheckForUpdates, CloseWindow, ConvertToTable, DecreaseTextSize, DeleteTableColumn,
+    DeleteTableRow, EmptyTrash, ExportHtml, ExportPdf, FindInNote, FindNext, FindPrevious,
+    FollowLink, HideApp, HideOtherApps, IncreaseTextSize, InsertTable, InsertTableColumnLeft,
+    InsertTableColumnRight, InsertTableRowAbove, InsertTableRowBelow, MakeLink, MinimiseWindow,
+    MoveTableColumnLeft, MoveTableColumnRight, MoveTableRowDown, MoveTableRowUp, NewFolder,
+    NewNote, NextDay, OpenPalette, OpenSettings, PreviousDay, Quit, ResetTextSize, SearchNotes,
+    ShowAbout, ShowAllApps, ShowMainWindow, ShowToday, ShowTodo, TidyTable, ToggleBold,
+    ToggleCalendar, ToggleCapture, ToggleCode, ToggleEditRead, ToggleFocusMode, ToggleFullScreen,
+    ToggleItalic, ToggleNoteList, TogglePinOpenNote, ToggleSidebar, ToggleStrikethrough,
+    ToggleTaskAtCaret, TrashOpenNote, ZoomWindow,
 };
 use crate::layout;
 use crate::main_window;
@@ -61,6 +64,35 @@ pub fn refresh(cx: &mut App) {
     };
     cx.set_menus(menus(shown));
     native::finish();
+}
+
+/// The Table submenu of the Format menu (the plan, section 3.16). Its items work on the
+/// table the caret is in; `⇥`, `⇧⇥` and `↩` move through it.
+fn table_menu() -> Menu {
+    Menu {
+        name: "Table".into(),
+        items: vec![
+            MenuItem::action("Insert Row Above", InsertTableRowAbove),
+            MenuItem::action("Insert Row Below", InsertTableRowBelow),
+            MenuItem::action("Insert Column Left", InsertTableColumnLeft),
+            MenuItem::action("Insert Column Right", InsertTableColumnRight),
+            MenuItem::separator(),
+            MenuItem::action("Delete Row", DeleteTableRow),
+            MenuItem::action("Delete Column", DeleteTableColumn),
+            MenuItem::separator(),
+            MenuItem::action("Move Row Up", MoveTableRowUp),
+            MenuItem::action("Move Row Down", MoveTableRowDown),
+            MenuItem::action("Move Column Left", MoveTableColumnLeft),
+            MenuItem::action("Move Column Right", MoveTableColumnRight),
+            MenuItem::separator(),
+            MenuItem::action("Align Left", AlignTableColumnLeft),
+            MenuItem::action("Align Centre", AlignTableColumnCentre),
+            MenuItem::action("Align Right", AlignTableColumnRight),
+            MenuItem::separator(),
+            MenuItem::action("Tidy Table", TidyTable),
+        ],
+        disabled: false,
+    }
 }
 
 /// The name of the submenu macOS fills with what other apps offer.
@@ -153,6 +185,10 @@ fn menus(shown: Shown) -> Vec<Menu> {
                 MenuItem::action("Link", MakeLink),
                 MenuItem::separator(),
                 MenuItem::action("Toggle Task", ToggleTaskAtCaret),
+                MenuItem::separator(),
+                MenuItem::action("Insert Table", InsertTable),
+                MenuItem::submenu(table_menu()),
+                MenuItem::action("Convert to Table", ConvertToTable),
             ],
             disabled: false,
         },

@@ -1148,6 +1148,13 @@ impl Workspace {
         }
         let selected = !editor.selected_range().is_empty();
         let editable = self.mode == Mode::Edit;
+        // In a table, its commands come first (the plan, section 3.16).
+        if editable
+            && russmd_core::table::is_in_table(&editor.value(), editor.selected_range().start)
+        {
+            entries.push(Entry::submenu("Table", table_entries()));
+            entries.push(Entry::Separator);
+        }
         let item =
             |label: &'static str, enabled: bool, action: Box<dyn gpui_kit::Action>| Entry::Item {
                 label: label.into(),
@@ -1161,4 +1168,34 @@ impl Workspace {
         entries.push(item("Select All", true, Box::new(SelectAll)));
         entries
     }
+}
+
+/// The Table submenu of the note's context menu: the Format menu's, item for item.
+fn table_entries() -> Vec<Entry> {
+    use crate::actions::{
+        AlignTableColumnCentre, AlignTableColumnLeft, AlignTableColumnRight, DeleteTableColumn,
+        DeleteTableRow, InsertTableColumnLeft, InsertTableColumnRight, InsertTableRowAbove,
+        InsertTableRowBelow, MoveTableColumnLeft, MoveTableColumnRight, MoveTableRowDown,
+        MoveTableRowUp, TidyTable,
+    };
+    vec![
+        Entry::item("Insert Row Above", InsertTableRowAbove),
+        Entry::item("Insert Row Below", InsertTableRowBelow),
+        Entry::item("Insert Column Left", InsertTableColumnLeft),
+        Entry::item("Insert Column Right", InsertTableColumnRight),
+        Entry::Separator,
+        Entry::item("Delete Row", DeleteTableRow),
+        Entry::item("Delete Column", DeleteTableColumn),
+        Entry::Separator,
+        Entry::item("Move Row Up", MoveTableRowUp),
+        Entry::item("Move Row Down", MoveTableRowDown),
+        Entry::item("Move Column Left", MoveTableColumnLeft),
+        Entry::item("Move Column Right", MoveTableColumnRight),
+        Entry::Separator,
+        Entry::item("Align Left", AlignTableColumnLeft),
+        Entry::item("Align Centre", AlignTableColumnCentre),
+        Entry::item("Align Right", AlignTableColumnRight),
+        Entry::Separator,
+        Entry::item("Tidy Table", TidyTable),
+    ]
 }
