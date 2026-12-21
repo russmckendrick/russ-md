@@ -13,17 +13,37 @@
 | Revealing markdown moved text between the first and second clicks. On the test heading, double-clicking “heading” selected “a”. | The first press records the character under the pointer. Double and triple clicks select from there and a drag extends by whole words or lines. Escape dismisses the formatting bar without clearing the selection. |
 | A click well to the left of a task could tick it. A task in the active list lost its clickable box. | Inline uses the box the reader draws. The bracketed task marker also works while the list shows its markdown. |
 | Looking up a cell parsed the whole note repeatedly. | Inline builds one table index per text revision and reuses it to draw cells, move the caret and check cell boundaries. |
-| Two long trees competed for space and the wider switch squeezed out the note path. | Folders and Tags fold independently. Tags starts closed and opens on a tag selection. The week strip compacts and hides the path when space is tight. The sidebar reveal, formatting bar and switch respect Reduce Motion. |
+| Two long trees competed for space and the wider switch squeezed out the note path. | Folders and Tags fold independently. Tags starts closed and opens on a tag selection. The app remembers both disclosures and builds only nearby tree rows. Ordinary notes show their path and daily notes show the date with day arrows. The sidebar reveal, formatting bar and switch respect Reduce Motion. |
 
-## What to check again
+## Long notes
 
-1. **Long notes.** Inline still prepares the reader’s text and parses the whole note on the main thread after edits. The table change removes repeated work but does not establish the 10,000-line typing target. Measure parsing and layout separately before changing either. Source remains available immediately.
-2. **Position mapping.** Custom content without exact spans still uses alignment. Test nested marks, escaped pipes, images beside text and composed characters in wrapped lines. A footnote definition still appears where it is written in Inline and at the end in Read. Following a footnote mark in Inline remains open.
-3. **Writing tools and accessibility.** The underlying editor still owns accessibility focus. Its offscreen layout differs from the visible text. Test VoiceOver, LanguageTool and a real input method on the installed app. The driver cannot establish compatibility.
-4. **Window behaviour.** The sidebar sections keep their state for the window’s lifetime. A long tree still builds all its open rows. Check large libraries, glass contrast on different desktops and movement at normal speed with the system setting.
+The driver opened a synthetic 10,012-line note under `target/`, went to the end, moved up twice and typed four characters. With `RUSSMD_DRIVER_PROFILE=1` the driver build reports the time from the start of Inline render to prepaint. This includes updating positions, building elements and requesting layout. It excludes the rest of the editor, painting, background work and saving.
+
+| Note and build | Foreground work per edited frame |
+| --- | --- |
+| 165,408 bytes, debug before this pass | 1.19–1.21 s |
+| Same text, debug with blank rows enabled | 9.1–9.6 ms |
+| Same text, optimised driver | 1.1–1.6 ms |
+| 694,118 bytes, optimised driver, longer wrapped paragraphs | 3.2–5.8 ms |
+
+The wider sample also took two Returns, three more characters and five Backspaces. Both files matched their inputs byte for byte after removing the four intended characters. A large scroll after jumping to the top showed the expected intervening sections.
+
+When opening a note of at least 32 KiB in Inline, the loader prepares the reader’s blocks off the main thread. Typing shows the active source immediately, shifts following offsets and updates the affected table. One background task checks the full Markdown and discards obsolete results. Non-local formatting may settle after a pause. Measured heights stand in for distant blocks, with the caret destination always laid out.
+
+The first layout still measures the whole note. Switching from Source without a prepared parse, changes spanning many blocks, edits to front matter and some structural table changes can still require a full foreground parse. A single very large block is still laid out as a unit. The timings cannot establish the no-dropped-frames target on a live display.
+
+## Positions and line breaks
+
+Inline, Read and the index used to switch views opt into the same parser setting. It keeps single line breaks in prose and adds a row for each blank line between top-level blocks. Parsing the gaps leaves fenced code and the internals of lists and tables alone. A blank row has a caret stop even when it has no text. The end marker only adds the newline it needs. These transformations affect the display only.
+
+Tests cover leading and trailing rows, LF and CRLF, blank rows after lists and tables, nested marks, escaped pipes, an image beside text, combining accents and repeated footnotes. Inline follows numbered references and returns using the reader’s targets. Definitions stay where they were written in Inline and are gathered at the end in Read. Custom content without source spans still uses alignment.
+
+## Remaining manual checks
+
+The driver exercised AppKit composition through marked text, Chinese characters and accents. It returned the same character index at the reported caret position. Live input methods, LanguageTool and VoiceOver still need testing on the installed app. Accessibility focus belongs to the underlying editor, whose layout differs from the visible text. Check window blur on different desktops and motion at normal speed with the system setting.
 
 ## Verification
 
-The GPUI driver used isolated notes and settings under `target/`. Paper Light and Paper Dark were compared with the Paper Glass reference. The same note was viewed in Inline and Read with a table, heading, repeated link text and tasks. At 860 × 650 the seven days and all three choices fit. At 1280 × 820 the path was visible. The driver also exercised the Reduce Motion override, sidebar disclosure, selection, Escape, switching, typing, Tab between cells, task toggles and undo. After undo the sample file matched its original bytes. The driver sent the replacement one character at a time and undo took two steps.
+The GPUI driver used isolated notes and settings under `target/`. Paper Light and Paper Dark were compared with the Paper Glass reference. The same note was viewed in Inline and Read with a table, heading, repeated link text and tasks. At 860 × 650 the date, arrows and all three choices fit. At 1280 × 820 the weekday was visible too. The previous day opened without creating a file and the date revealed the calendar. The driver scrolled a sample tree of 550 folders, followed a repeated footnote reference, clicked an empty line and typed across new rows in Paper Dark. Inline and Read showed the same line spacing. The driver also exercised the Reduce Motion override, sidebar disclosure, selection, Escape, switching, typing, Tab between cells, task toggles and undo. After undo the sample file matched its original bytes. The driver sent the replacement one character at a time and undo took two steps.
 
 Unit tests cover source offsets and cell mapping through the actual parser, word and line selection in both directions, cached grid lookups and View menu labels. The driver does not display native menus or the live window blur.

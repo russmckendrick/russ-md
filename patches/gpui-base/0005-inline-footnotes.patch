@@ -1,0 +1,28 @@
+Return the reader's footnote destinations to the inline editor host so both
+views use the same numbering, including repeated references.
+
+--- a/src/text/editor_host.rs
++++ b/src/text/editor_host.rs
+@@ -53,12 +53,21 @@
+     source: &str,
+     extensions: Arc<MarkdownExtensions>,
+ ) -> Result<Vec<BlockNode>, SharedString> {
++    parse_with_footnotes(source, extensions).map(|(blocks, _)| blocks)
++}
++
++/// Also return the same numbered definition and reference targets as TextView.
++pub fn parse_with_footnotes(
++    source: &str,
++    extensions: Arc<MarkdownExtensions>,
++) -> Result<(Vec<BlockNode>, HashMap<SharedString, Span>), SharedString> {
+     let mut cx = NodeContext {
+         markdown_extensions: extensions,
+         ..Default::default()
+     };
+     let parsed = markdown::parse(source, &mut cx)?;
+-    Ok(Arc::unwrap_or_clone(parsed.blocks))
++    let targets = parsed.footnotes.map(Arc::unwrap_or_clone).unwrap_or_default();
++    Ok((Arc::unwrap_or_clone(parsed.blocks), targets))
+ }
+ 
+ /// What [`BlockNode::render`] needs besides the node: the text style, code

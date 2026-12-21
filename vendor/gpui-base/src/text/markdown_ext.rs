@@ -1,3 +1,4 @@
+// Changed by Russ.MD: see patches/gpui-base/ and vendor/README.md in its source.
 use std::{
     any::Any,
     collections::HashMap,
@@ -249,6 +250,7 @@ impl PartialEq for MarkdownNode {
 pub struct MarkdownExtensions {
     enable_mdx: bool,
     enable_frontmatter: bool,
+    pub(crate) preserve_lines: bool,
     disable_raw_html: bool,
     block_parsers: Vec<Arc<MarkdownBlockParserFn>>,
     block_renderers: HashMap<SharedString, Arc<MarkdownBlockRenderFn>>,
@@ -265,6 +267,13 @@ impl MarkdownExtensions {
     /// retain the parsed document. Renderer-only changes do not need a new value.
     pub fn parser_revision(mut self, revision: u64) -> Self {
         self.parser_revision = revision;
+        self.bump_revision();
+        self
+    }
+
+    /// Keep soft line breaks and give blank lines between blocks their own rows.
+    pub fn preserve_line_breaks(mut self) -> Self {
+        self.preserve_lines = true;
         self.bump_revision();
         self
     }
@@ -426,6 +435,7 @@ impl MarkdownExtensions {
         self.parser_revision == other.parser_revision
             && self.enable_mdx == other.enable_mdx
             && self.enable_frontmatter == other.enable_frontmatter
+            && self.preserve_lines == other.preserve_lines
             && self.disable_raw_html == other.disable_raw_html
             && self.block_parsers.len() == other.block_parsers.len()
             && self.block_renderers.len() == other.block_renderers.len()

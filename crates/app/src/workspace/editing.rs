@@ -166,9 +166,17 @@ impl Workspace {
         let written = InFlight::settled(&path, cx);
         // For a note the sync client has not downloaded, this read is what fetches it.
         let fetched = matches!(self.sheet, SheetState::Fetching);
+        let extensions = (Session::global(cx).settings.editor_style() == EditorStyle::Inline)
+            .then(|| std::sync::Arc::new(self.read_extensions.clone()));
         let read = cx.background_spawn(async move {
             written.await;
-            super::cloud::read(&path)
+            super::cloud::read(&path).map(|contents| {
+                let (text, format) = text::decode(&contents);
+                let parsed = extensions
+                    .filter(|_| text.len() >= super::inline::LARGE_NOTE)
+                    .map(|ext| super::inline::Parsed::new(text.clone().into(), &ext));
+                (contents, text, format, parsed)
+            })
         });
         cx.spawn_in(window, async move |this, cx| {
             let contents = read.await;
@@ -179,13 +187,15 @@ impl Workspace {
                     return;
                 }
                 match contents {
-                    Ok(contents) => {
+                    Ok((contents, text, format, parsed)) => {
                         if fetched {
                             // It is an ordinary note now: the list reads its title
                             // and its first lines, and search reads the rest.
                             this.read_folder_again();
                         }
-                        let (text, format) = text::decode(&contents);
+                        if let Some(parsed) = parsed {
+                            this.inline.update(cx, |view, _| view.install(parsed));
+                        }
                         this.doc = Some(Document::new(open.clone(), contents, format, &text));
                         Spelling::set_current(Some(&open), cx);
                         let end = text.len();

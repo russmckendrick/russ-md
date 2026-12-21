@@ -813,7 +813,11 @@ fn paint_tick(
 /// each draw one block in place of one, so they are not needed to count them. The
 /// footnotes, which the Kit gathers into a list at the end, begin at the end.
 fn block_starts(text: &str) -> Vec<usize> {
-    let extensions = Arc::new(MarkdownExtensions::default().frontmatter());
+    let extensions = Arc::new(
+        MarkdownExtensions::default()
+            .frontmatter()
+            .preserve_line_breaks(),
+    );
     parse_markdown(text, extensions)
         .map(|blocks| {
             blocks

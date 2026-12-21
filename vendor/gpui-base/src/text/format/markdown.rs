@@ -1,3 +1,4 @@
+// Changed by Russ.MD: see patches/gpui-base/ and vendor/README.md in its source.
 use std::{
     collections::{BTreeMap, HashMap},
     ops::Range,
@@ -1145,7 +1146,11 @@ fn parse_paragraph(
             // re-aligns over the folded bytes on its own. Leading runs at a
             // line break — after `<br>` or a hard break — are dropped by
             // `normalize_inline_boundaries`, which sees the nodes whole.
-            let (joined, soft_break_ranges) = join_soft_breaks(&val.value);
+            let (joined, soft_break_ranges) = if cx.markdown_extensions.preserve_lines {
+                (val.value.replace("\r\n", "\n").replace('\r', "\n"), Vec::new())
+            } else {
+                join_soft_breaks(&val.value)
+            };
             text = joined;
             let mut inline = mapped_inline(source, text.clone(), node, cx);
             inline.soft_break_ranges = soft_break_ranges;
@@ -1629,11 +1634,47 @@ fn html_block_div(node: &Node) -> Option<HtmlBlockDiv> {
     Some(HtmlBlockDiv::Open(align))
 }
 
+fn keep_blank_lines(source: &str, root: &mut Node) {
+    let Node::Root(root) = root else { return };
+    let mut previous = (0, 1);
+    for node in std::mem::take(&mut root.children) {
+        if let Some(pos) = node.position() {
+            // Only leading space and gaps between top-level nodes. Fences, list interiors
+            // and tables retain their own whitespace and original offsets.
+            let (from, line) = previous;
+            if let Some(gap) = source.get(from..pos.start.offset) {
+                let mut at = from;
+                for (ix, row) in gap.split_inclusive('\n').enumerate() {
+                    if (from == 0 || ix > 0) && row.ends_with('\n') && row.trim().is_empty() {
+                        let y = line + ix;
+                        root.children.push(Node::Paragraph(mdast::Paragraph {
+                            children: Vec::new(),
+                            position: Some(Position::new(y, 1, at, y + 1, 1, at + row.len())),
+                        }));
+                    }
+                    at += row.len();
+                }
+            }
+            // Lists can include their terminating newline in the span.
+            // Count that ending only once when the next block arrives.
+            let end = pos.end.offset;
+            let tail = &source[pos.start.offset..end];
+            let trim = tail.trim_end_matches([' ', '\t', '\r', '\n']);
+            let endings = tail[trim.len()..].bytes().filter(|b| *b == b'\n').count();
+            previous = (pos.start.offset + trim.len(), pos.end.line.saturating_sub(endings));
+        }
+        root.children.push(node);
+    }
+}
+
 fn ast_to_document(source: &str, mut root: mdast::Node, cx: &mut NodeContext) -> ParsedDocument {
     let mut definitions = BTreeMap::new();
     collect_definitions(&root, &mut definitions);
     for (identifier, definition) in definitions {
         cx.add_ref(identifier.into(), definition);
+    }
+    if cx.markdown_extensions.preserve_lines {
+        keep_blank_lines(source, &mut root);
     }
     let mut footnote_definitions = Vec::new();
     take_footnote_definitions(&mut root, &mut footnote_definitions);
@@ -1840,7 +1881,12 @@ fn ast_to_node(source: &str, value: mdast::Node, cx: &mut NodeContext) -> BlockN
         Node::Root(_) => unreachable!("node::Root should be handled separately"),
         Node::Paragraph(val) => {
             let mut paragraph = Paragraph::default();
-            parse_inline_children(source, &mut paragraph, &val.children, cx);
+            if val.children.is_empty() && cx.markdown_extensions.preserve_lines {
+                // Give the empty paragraph a line box in non-editable views too.
+                paragraph.push(InlineNode::new(" "));
+            } else {
+                parse_inline_children(source, &mut paragraph, &val.children, cx);
+            }
             paragraph.span = new_span(val.position, cx);
             BlockNode::Paragraph(paragraph)
         }

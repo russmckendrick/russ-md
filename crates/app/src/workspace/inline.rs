@@ -26,11 +26,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::{
-    Action, Anchor as Corner, Animation, AnimationExt, AnyElement, App, AvailableSpace, Bounds,
-    Context, Element, ElementId, ElementInputHandler, Entity, EntityInputHandler, FocusHandle,
-    Focusable, FontWeight, GlobalElementId, Hsla, InspectorElementId, InteractiveElement,
-    IntoElement, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    ParentElement, Pixels, Point, Render, Role, ScrollHandle, SharedString,
+    Action, Anchor as Corner, Animation, AnimationExt, AnyElement, App, AppContext, AvailableSpace,
+    Bounds, Context, Element, ElementId, ElementInputHandler, Entity, EntityInputHandler,
+    FocusHandle, Focusable, FontWeight, GlobalElementId, Hsla, InspectorElementId,
+    InteractiveElement, IntoElement, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, ParentElement, Pixels, Point, Render, Role, ScrollHandle, SharedString,
     StatefulInteractiveElement, Style, Styled, Subscription, Task, TextStyleRefinement,
     UTF16Selection, UnderlineStyle, WeakEntity, Window, anchored,
     base::Scrollbar,
@@ -39,7 +39,7 @@ use gpui_kit::{
         editor_host::{
             BlockNode, Caret, CaretAffinity, CodeBlock, ColumnAlign, FlowPosition, InlineNode,
             LeafGeometry, Paragraph, RenderContext, Table, TextMark, collect_leaf_geometry,
-            parse_markdown,
+            parse_markdown, parse_with_footnotes,
         },
     },
     component::input::{
@@ -112,7 +112,7 @@ struct Leaf {
     key: u64,
     /// Where in the note the leaf's markdown begins.
     base: usize,
-    align: Rc<Alignment>,
+    align: Arc<Alignment>,
     /// The `[ ]` or `[x]` of the task this leaf is the text of.
     task: Option<Range<usize>>,
     links: Links,
@@ -121,7 +121,7 @@ struct Leaf {
 }
 
 /// The links in a drawn leaf: the bytes of its drawn text each covers, and its address.
-type Links = Rc<Vec<(Range<usize>, SharedString)>>;
+type Links = Arc<Vec<(Range<usize>, SharedString)>>;
 
 /// One block of the note and the blank lines after it. The parts are in order and cover
 /// the whole text, so every offset is in exactly one.
@@ -135,12 +135,115 @@ struct Part {
     leaves: Vec<Leaf>,
     /// The key of the one leaf the block is while it shows its markdown.
     raw_key: u64,
+    pending: bool,
 }
 
-struct Parsed {
+pub(super) struct Parsed {
     tables: table::TableIndex,
     text: SharedString,
     parts: Vec<Part>,
+    targets: HashMap<SharedString, usize>,
+}
+
+pub(super) const LARGE_NOTE: usize = 32 * 1024;
+impl Parsed {
+    pub(super) fn new(text: SharedString, extensions: &Arc<MarkdownExtensions>) -> Self {
+        let tables = table::TableIndex::new(&text);
+        let mut targets = HashMap::new();
+        let parts = parts(&text, extensions, &mut targets, &tables);
+        Self {
+            tables,
+            text,
+            parts,
+            targets,
+        }
+    }
+
+    /// The active block already displays its source. Keep it that way until
+    /// the reader has checked the whole revision for non-local effects such
+    /// as changes to fences and reference links. Verify both seams first.
+    fn stage(&mut self, text: &SharedString, at: usize) -> bool {
+        let current = self
+            .parts
+            .partition_point(|p| p.source.end <= at)
+            .min(self.parts.len() - 1);
+        let delta = text.len() as isize - self.text.len() as isize;
+        // Backspace at the start of a line and forward delete at its end
+        // can join two neighbouring blocks. Stage them as one source run.
+        let mut ix = current;
+        if ix > 0
+            && (at == self.parts[ix].source.start && delta < 0
+                || text.get(..self.parts[ix].source.start)
+                    != self.text.get(..self.parts[ix].source.start))
+        {
+            ix -= 1;
+        }
+        let block = &self.parts[ix];
+        if block.kind == Kind::FrontMatter
+            || text.get(..block.content.start) != self.text.get(..block.content.start)
+        {
+            return false;
+        }
+        let Some((last, end)) =
+            (current..=(current + 1).min(self.parts.len() - 1)).find_map(|last| {
+                let tail = self.parts[last].source.end;
+                let end = tail.checked_add_signed(delta)?;
+                (end >= block.content.start
+                    && text.get(end..) == self.text.get(tail..)
+                    && (last + 1 == self.parts.len()
+                        || (end > block.content.start && text[..end].ends_with('\n'))))
+                .then_some((last, end))
+            })
+        else {
+            return false;
+        };
+        if ix != last && self.parts[ix..=last].iter().any(|p| p.kind == Kind::Table) {
+            return false;
+        }
+        let old = block.source.start..self.parts[last].source.end;
+        let body = &text[block.content.start..end];
+        let content_end = block.content.start + body.trim_end_matches(['\r', '\n']).len();
+        let table = block.kind == Kind::Table;
+        if !self
+            .tables
+            .replace_block(old.clone(), &text[old.start..end], table)
+        {
+            return false;
+        }
+        self.parts.drain(ix + 1..=last);
+        let block = &mut self.parts[ix];
+        block.source.end = end;
+        block.content.end = content_end;
+        block.leaves.clear();
+        self.targets.retain(|_, pos| {
+            if old.contains(pos) {
+                return false;
+            }
+            if *pos >= old.end {
+                *pos = pos.saturating_add_signed(delta);
+            }
+            true
+        });
+        if delta != 0 {
+            let shift = |r: &mut Range<usize>| {
+                r.start = r.start.saturating_add_signed(delta);
+                r.end = r.end.saturating_add_signed(delta);
+            };
+            for part in &mut self.parts[ix + 1..] {
+                shift(&mut part.source);
+                shift(&mut part.content);
+                for leaf in &mut part.leaves {
+                    leaf.base = leaf.base.saturating_add_signed(delta);
+                    if let Some(task) = &mut leaf.task {
+                        shift(task);
+                    }
+                }
+            }
+        }
+        self.parts[ix].pending = true;
+        self.text = text.clone();
+        true
+    }
 }
 
 /// A part as the last frame drew it.
@@ -159,7 +262,7 @@ struct Shown {
 struct ShownLeaf {
     key: u64,
     base: usize,
-    align: Rc<Alignment>,
+    align: Arc<Alignment>,
     task: Option<Range<usize>>,
     links: Links,
 }
@@ -426,7 +529,8 @@ pub struct InlineEditor {
     parsed: Option<Parsed>,
     frame: Rc<RefCell<Frame>>,
     scroll: ScrollHandle,
-    next_key: u64,
+    refresh: Option<Task<()>>,
+    measured: Option<(NoteType, Pixels)>,
     /// The column the caret keeps to as it goes up and down.
     column: Option<Pixels>,
     /// Which row the caret is on where a row wraps and one offset is the end of one row
@@ -478,7 +582,8 @@ impl InlineEditor {
             parsed: None,
             frame: Rc::default(),
             scroll: ScrollHandle::new(),
-            next_key: 1,
+            refresh: None,
+            measured: None,
             column: None,
             affinity: CaretAffinity::Downstream,
             placed: None,
@@ -530,8 +635,19 @@ impl InlineEditor {
         cx.notify();
     }
 
+    pub(super) fn install(&mut self, parsed: Parsed) {
+        self.refresh = None;
+        self.measured = None;
+        self.parsed = Some(parsed);
+    }
+
     /// Reads the note's blocks again if its text has changed.
-    fn parse(&mut self, text: &SharedString, extensions: &Arc<MarkdownExtensions>) {
+    fn parse(
+        &mut self,
+        text: &SharedString,
+        extensions: &Arc<MarkdownExtensions>,
+        cx: &mut Context<Self>,
+    ) {
         if self
             .parsed
             .as_ref()
@@ -539,13 +655,46 @@ impl InlineEditor {
         {
             return;
         }
-        let tables = table::TableIndex::new(text);
-        let parts = parts(text, extensions, &mut self.next_key, &tables);
-        self.parsed = Some(Parsed {
-            tables,
-            text: text.clone(),
-            parts,
-        });
+        if text.len() >= LARGE_NOTE
+            && let Some(at) = self.seen
+            && self.parsed.as_mut().is_some_and(|p| p.stage(text, at))
+        {
+            // At most one parse in flight. Coalesce edits while it runs and
+            // never install a result over a newer revision.
+            if self.refresh.is_none() {
+                let extensions = extensions.clone();
+                self.refresh = Some(cx.spawn(async move |this, cx| {
+                    loop {
+                        cx.background_executor()
+                            .timer(Duration::from_millis(160))
+                            .await;
+                        let Ok(text) = this.read_with(cx, |view, _| view.text()) else {
+                            return;
+                        };
+                        let ext = extensions.clone();
+                        let exact = cx
+                            .background_spawn(async move { Parsed::new(text, &ext) })
+                            .await;
+                        let again = this.update(cx, |view, cx| {
+                            if view.text() != exact.text {
+                                cx.background_spawn(async move { drop(exact) }).detach();
+                                return true;
+                            }
+                            let stale = view.parsed.replace(exact);
+                            cx.background_spawn(async move { drop(stale) }).detach();
+                            view.refresh = None;
+                            cx.notify();
+                            false
+                        });
+                        if !matches!(again, Ok(true)) {
+                            break;
+                        }
+                    }
+                }));
+            }
+            return;
+        }
+        self.install(Parsed::new(text.clone(), extensions));
     }
 
     fn text(&self) -> SharedString {
@@ -1047,12 +1196,13 @@ impl Place<'_> {
 fn parts(
     text: &SharedString,
     extensions: &Arc<MarkdownExtensions>,
-    next_key: &mut u64,
+    targets: &mut HashMap<SharedString, usize>,
     tables: &table::TableIndex,
 ) -> Vec<Part> {
+    let mut next_key = 1;
     let mut key = || {
-        *next_key += 1;
-        *next_key
+        next_key += 1;
+        next_key
     };
     let read = reading::prepare(text);
     let body = passage::front_matter(text).map_or(0, |front| front.end);
@@ -1089,11 +1239,16 @@ fn parts(
             .unwrap_or(BlockNode::Unknown);
         blocks.push((0..end, Kind::FrontMatter, node, leaves));
     }
-    let mut nodes =
-        parse_markdown(&read.text()[from..], extensions.clone()).unwrap_or_else(|error| {
+    let (mut nodes, footnotes) = parse_with_footnotes(&read.text()[from..], extensions.clone())
+        .unwrap_or_else(|error| {
             eprintln!("russmd: the note could not be read as markdown: {error}");
-            Vec::new()
+            Default::default()
         });
+    targets.extend(
+        footnotes
+            .into_iter()
+            .map(|(name, span)| (name, place.to_note(from + span.start))),
+    );
     // The Kit gathers the footnotes into a numbered list at the end, a list that stands
     // for no one place in the note. Each is drawn where it is written instead, as an item
     // of that list, numbered as there, so that what is edited is where it is seen.
@@ -1129,7 +1284,12 @@ fn parts(
             continue;
         };
         // What the read view's text ends with, after the note, is not part of the note.
-        if content.start >= text.len() || content.start < body {
+        // The synthetic line before the end marker completes the final
+        // blank row when the file ends in a newline. It has a caret at EOF.
+        if content.start < body
+            || (content.start >= text.len()
+                && !(text.ends_with('\n') && matches!(&node, BlockNode::Paragraph(_))))
+        {
             continue;
         }
         // A block ends with its last character, not with the line break after it.
@@ -1195,6 +1355,7 @@ fn parts(
                 node,
                 leaves,
                 raw_key: key(),
+                pending: false,
             }
         })
         .collect()
@@ -1228,15 +1389,24 @@ fn key_leaves(
         };
         let (drawn, links) = drawn_of(paragraph);
         let base = place.to_note(span.start);
-        let align = place.alignment(paragraph, &drawn, span, base);
+        // Both edges of a blank row land before its line ending.
+        let align = if place
+            .note
+            .get(base..place.to_note(span.end))
+            .is_some_and(|s| s.trim_matches(['\r', '\n']).is_empty())
+        {
+            Alignment::same(0)
+        } else {
+            place.alignment(paragraph, &drawn, span, base)
+        };
         let leaf_key = key();
         *paragraph = std::mem::take(paragraph).with_leaf_key(leaf_key);
         leaves.push(Leaf {
             key: leaf_key,
             base,
-            align: Rc::new(align),
+            align: Arc::new(align),
             task: task.clone(),
-            links: Rc::new(links),
+            links: Arc::new(links),
             code: None,
         });
     };
@@ -1251,9 +1421,9 @@ fn key_leaves(
                 leaves.push(Leaf {
                     key: line.leaf_key(),
                     base,
-                    align: Rc::new(align),
+                    align: Arc::new(align),
                     task,
-                    links: Rc::new(line.links.clone()),
+                    links: Arc::new(line.links.clone()),
                     code: None,
                 });
             }
@@ -1278,14 +1448,14 @@ fn key_leaves(
                             leaves.push(Leaf {
                                 key: leaf_key,
                                 base: range.start,
-                                align: Rc::new(place.alignment(
+                                align: Arc::new(place.alignment(
                                     paragraph,
                                     &text,
                                     place.read.range_from_note(range.clone()),
                                     range.start,
                                 )),
                                 task: None,
-                                links: Rc::new(links),
+                                links: Arc::new(links),
                                 code: None,
                             });
                             paragraph.clone().with_leaf_key(leaf_key)
@@ -1311,9 +1481,9 @@ fn key_leaves(
             leaves.push(Leaf {
                 key: leaf_key,
                 base: place.to_note(span.start + at),
-                align: Rc::new(align),
+                align: Arc::new(align),
                 task: None,
-                links: Rc::default(),
+                links: Arc::default(),
                 code: Some(Code {
                     text: drawn.clone(),
                     lang: code.lang().filter(|lang| !lang.is_empty()),
@@ -1737,6 +1907,8 @@ fn overlapping<'a>(
 
 impl Render for InlineEditor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(feature = "driver")]
+        let started = std::time::Instant::now();
         let palette = Palette::global(cx).clone();
         let note_type = NoteType::global(cx);
         let (text, selection, reversed, head, focus) = {
@@ -1814,7 +1986,9 @@ impl Render for InlineEditor {
             self.leave();
         }
         let loaded = !new_note && self.parsed.is_some();
-        self.parse(&text, &known.extensions);
+        self.parse(&text, &known.extensions, cx);
+        #[cfg(feature = "driver")]
+        let parsed_at = started.elapsed();
 
         // In a table drawn as a grid the caret is kept in a cell's text. A key that puts
         // it on a bar, in the spaces round a cell or on the row of dashes moves it on to
@@ -1940,7 +2114,8 @@ impl Render for InlineEditor {
                 let holds = |offset: usize| {
                     part.source.contains(&offset) || (ix == last && offset >= part.source.end)
                 };
-                let touched = holds(head)
+                let touched = part.pending
+                    || holds(head)
                     || (selection.start < part.source.end && selection.end > part.source.start);
                 if !touched || !known.editing {
                     return (part.kind == Kind::Loose).then(|| part.content.clone());
@@ -1996,10 +2171,65 @@ impl Render for InlineEditor {
             .collect();
         let mut behind: HashMap<u64, Vec<(Range<usize>, Hsla)>> = HashMap::new();
         let mut wavy: Vec<(u64, Range<usize>)> = Vec::new();
+        // After measuring once, one spacer per distant run keeps scroll
+        // coordinates exact. Always lay out a block changing presentation,
+        // and the destination of a jump even if it is far off screen.
+        let viewport = self.scroll.bounds();
+        let measured = (note_type, viewport.size.width);
+        let previous = self.frame.borrow();
+        let reuse = !new_note
+            && parsed.parts.len() > 150
+            && !previous.parts.is_empty()
+            && self.measured == Some(measured)
+            && viewport.size.height > px(0.);
+        self.measured = Some(measured);
+        // A split or join changes indices. Match unchanged blocks by
+        // source position until the two frames agree again.
+        let same_count = previous.parts.len() == parsed.parts.len();
+        let old_delta = previous.length as isize - text.len() as isize;
+        let mut past_edit = false;
+        let mut y = self.scroll.offset().y;
+        let reach = viewport.size.height.max(px(400.));
+        let mut skipped = vec![false; parsed.parts.len()];
         let mut frame_parts = Vec::with_capacity(parsed.parts.len());
         let mut raws: Vec<Option<BlockNode>> = Vec::with_capacity(parsed.parts.len());
         let mut caret = None;
         for (ix, (part, shown)) in parsed.parts.iter().zip(&shown).enumerate() {
+            if reuse {
+                past_edit |= part.pending;
+                let old_ix = if same_count {
+                    ix
+                } else {
+                    let offset = if past_edit {
+                        part.source.start.saturating_add_signed(old_delta)
+                    } else {
+                        part.source.start
+                    };
+                    previous.part_at(offset).unwrap_or(0)
+                };
+                let old = &previous.parts[old_ix];
+                let top = y;
+                y += old.bounds.size.height;
+                if (y < -reach * 2. || top > reach * 3.)
+                    && shown.is_none()
+                    && old.raw.is_none()
+                    && !old.grid
+                    && !part.pending
+                    && (changed || old.content == part.content)
+                {
+                    skipped[ix] = true;
+                    frame_parts.push(Shown {
+                        bounds: old.bounds,
+                        source: part.source.clone(),
+                        content: part.content.clone(),
+                        raw: None,
+                        grid: false,
+                        leaves: Vec::new(),
+                    });
+                    raws.push(None);
+                    continue;
+                }
+            }
             let grid = grids[ix].as_ref();
             let leaves: Vec<ShownLeaf> = match (grid, shown) {
                 (Some(cells), _) => cells
@@ -2013,18 +2243,18 @@ impl Render for InlineEditor {
                             .map(move |(column, cell)| ShownLeaf {
                                 key: grid_key(ix, row, column),
                                 base: cell.start,
-                                align: Rc::new(Alignment::same(cell.len())),
+                                align: Arc::new(Alignment::same(cell.len())),
                                 task: None,
-                                links: Rc::default(),
+                                links: Arc::default(),
                             })
                     })
                     .collect(),
                 (None, Some(range)) => vec![ShownLeaf {
                     key: part.raw_key,
                     base: range.start,
-                    align: Rc::new(Alignment::same(range.len())),
+                    align: Arc::new(Alignment::same(range.len())),
                     task: None,
-                    links: Rc::default(),
+                    links: Arc::default(),
                 }],
                 (None, None) => part
                     .leaves
@@ -2192,6 +2422,7 @@ impl Render for InlineEditor {
             });
         }
 
+        drop(previous);
         let nodes: Vec<&BlockNode> = parsed
             .parts
             .iter()
@@ -2215,37 +2446,53 @@ impl Render for InlineEditor {
             .zip(&raws)
             .map(|(part, raw)| raw.is_some() && matches!(part.kind, Kind::Code | Kind::FrontMatter))
             .collect();
-        let blocks: Vec<AnyElement> = window.with_text_style(Some(note_text), |window| {
+        let blocks = window.with_text_style(Some(note_text), |window| {
+            let mut next = 0;
             nodes
                 .iter()
                 .enumerate()
-                .map(|(ix, node)| {
-                    node.render_with_id(
-                        ("inline-block", ix),
-                        FlowPosition::at(&nodes, ix, ix + 1 == nodes.len()),
-                        // Code that shows its markdown has no title bar.
-                        if bare.get(ix).copied().unwrap_or(false) {
-                            &plain
-                        } else if raws[ix].is_some()
-                            && let BlockNode::Custom { node, .. } = &parsed.parts[ix].node
-                            && let Some(line) = node.data::<reader::HeadingLine>()
-                        {
-                            sections[usize::from(line.first)].get_or_insert_with(|| {
-                                context.clone().with_style(line.edit_style(&palette, cx))
-                            })
-                        } else {
-                            &context
-                        },
-                        window,
-                        cx,
-                    )
+                .filter_map(|(ix, node)| {
+                    if ix < next {
+                        return None;
+                    }
+                    if skipped[ix] {
+                        let mut height = px(0.);
+                        next = ix;
+                        while next < skipped.len() && skipped[next] {
+                            height += frame_parts[next].bounds.size.height;
+                            next += 1;
+                        }
+                        return Some((ix..next, div().flex_none().h(height).into_any_element()));
+                    }
+                    Some((
+                        ix..ix + 1,
+                        node.render_with_id(
+                            ("inline-block", ix),
+                            FlowPosition::at(&nodes, ix, ix + 1 == nodes.len()),
+                            // Code that shows its markdown has no title bar.
+                            if bare.get(ix).copied().unwrap_or(false) {
+                                &plain
+                            } else if raws[ix].is_some()
+                                && let BlockNode::Custom { node, .. } = &parsed.parts[ix].node
+                                && let Some(line) = node.data::<reader::HeadingLine>()
+                            {
+                                sections[usize::from(line.first)].get_or_insert_with(|| {
+                                    context.clone().with_style(line.edit_style(&palette, cx))
+                                })
+                            } else {
+                                &context
+                            },
+                            window,
+                            cx,
+                        ),
+                    ))
                 })
                 .collect()
         });
         // Copy, in the corner of each code block that is drawn.
         let mut corners: Vec<(usize, u64, AnyElement)> = Vec::new();
         for (ix, (part, raw)) in parsed.parts.iter().zip(&raws).enumerate() {
-            if raw.is_some() {
+            if skipped[ix] || raw.is_some() {
                 continue;
             }
             for leaf in &part.leaves {
@@ -2285,6 +2532,19 @@ impl Render for InlineEditor {
         let workspace = self.workspace.clone();
         div()
             .id("inline-editor")
+            .capture_action(cx.listener(|this, action: &OpenLink, window, cx| {
+                if let Some(at) = action
+                    .address
+                    .strip_prefix('#')
+                    .and_then(|key| this.parsed.as_ref()?.targets.get(key))
+                    .copied()
+                {
+                    this.move_to(at, CaretAffinity::Downstream, false, cx);
+                    this.editor
+                        .update(cx, |editor, cx| editor.focus(window, cx));
+                    cx.stop_propagation();
+                }
+            }))
             .size_full()
             .relative()
             // The note scrolls under the same margin below the header as the read view.
@@ -2468,6 +2728,8 @@ impl Render for InlineEditor {
                                 reader::body(div().w_full().max_w(px(note_type.width)), &note_type)
                                     .text_color(palette.fg)
                                     .child(Host {
+                                        #[cfg(feature = "driver")]
+                                        timings: (started, parsed_at, started.elapsed(), changed),
                                         blocks,
                                         behind,
                                         parts: frame_parts,
@@ -2528,7 +2790,9 @@ impl Render for InlineEditor {
 /// host module's scope, keeps the geometry that comes back, gives macOS the view to send
 /// text to, and paints the caret and the wavy lines.
 struct Host {
-    blocks: Vec<AnyElement>,
+    #[cfg(feature = "driver")]
+    timings: (std::time::Instant, Duration, Duration, bool),
+    blocks: Vec<(Range<usize>, AnyElement)>,
     behind: HashMap<u64, Vec<(Range<usize>, Hsla)>>,
     parts: Vec<Shown>,
     length: usize,
@@ -2556,7 +2820,7 @@ struct Host {
 
 /// What the host keeps between laying out and painting.
 struct Laid {
-    blocks: Vec<(AnyElement, LayoutId)>,
+    blocks: Vec<(Range<usize>, AnyElement, LayoutId)>,
     /// Which blocks are near enough the visible part of the note to be drawn.
     near: Vec<bool>,
     floats: Vec<AnyElement>,
@@ -2582,11 +2846,11 @@ impl Element for Host {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
-        let blocks: Vec<(AnyElement, LayoutId)> = std::mem::take(&mut self.blocks)
+        let blocks: Vec<(Range<usize>, AnyElement, LayoutId)> = std::mem::take(&mut self.blocks)
             .into_iter()
-            .map(|mut block| {
+            .map(|(range, mut block)| {
                 let layout = block.request_layout(window, cx);
-                (block, layout)
+                (range, block, layout)
             })
             .collect();
         let mut style = Style {
@@ -2595,7 +2859,7 @@ impl Element for Host {
             ..Style::default()
         };
         style.size.width = relative(1.).into();
-        let layout = window.request_layout(style, blocks.iter().map(|(_, layout)| *layout), cx);
+        let layout = window.request_layout(style, blocks.iter().map(|(_, _, layout)| *layout), cx);
         (
             layout,
             Laid {
@@ -2618,13 +2882,33 @@ impl Element for Host {
     ) -> Self::PrepaintState {
         // A block a screen or more away is laid out, so the note keeps its height, and
         // is not drawn.
+        #[cfg(feature = "driver")]
+        if std::env::var_os("RUSSMD_DRIVER_PROFILE").is_some() && self.length > 10000 {
+            let (start, parsed, built, changed) = self.timings;
+            eprintln!(
+                "inline bytes={} blocks={} changed={changed} parse={:?} build={:?} layout={:?}",
+                self.length,
+                self.parts.len(),
+                parsed,
+                built - parsed,
+                start.elapsed() - built
+            );
+        }
         let viewport = self.scroll.bounds();
         let reach = viewport.size.height.max(px(400.));
-        let bounds: Vec<Bounds<Pixels>> = laid
-            .blocks
-            .iter()
-            .map(|(_, layout)| window.layout_bounds(*layout))
-            .collect();
+        let mut bounds = Vec::with_capacity(self.parts.len());
+        for (range, _, layout) in &laid.blocks {
+            let mut area = window.layout_bounds(*layout);
+            if range.len() == 1 {
+                bounds.push(area);
+                continue;
+            }
+            for part in &self.parts[range.clone()] {
+                area.size.height = part.bounds.size.height;
+                bounds.push(area);
+                area.origin.y += area.size.height;
+            }
+        }
         laid.near = bounds
             .iter()
             .map(|bounds| {
@@ -2648,8 +2932,8 @@ impl Element for Host {
         let near = laid.near.clone();
         let blocks = &mut laid.blocks;
         let ((), leaves) = collect_leaf_geometry(behind, || {
-            for ((block, _), near) in blocks.iter_mut().zip(&near) {
-                if *near {
+            for (range, block, _) in blocks.iter_mut() {
+                if near[range.start] {
                     block.prepaint(window, cx);
                 }
             }
@@ -2799,8 +3083,8 @@ impl Element for Host {
         if let Some(view) = self.view.upgrade() {
             window.handle_input(&self.focus, ElementInputHandler::new(bounds, view), cx);
         }
-        for ((block, _), near) in laid.blocks.iter_mut().zip(&laid.near) {
-            if *near {
+        for (range, block, _) in &mut laid.blocks {
+            if laid.near[range.start] {
                 block.paint(window, cx);
             }
         }
@@ -2982,6 +3266,172 @@ mod tests {
     use super::*;
 
     #[test]
+    fn reader_and_editor_keep_source_rows_and_caret_stops() -> Result<(), SharedString> {
+        let ext = Arc::new(
+            MarkdownExtensions::default()
+                .frontmatter()
+                .preserve_line_breaks(),
+        );
+        for text in [
+            "\nOne\nTwo\n\n\nThree\n\n",
+            "One\r\nTwo\r\n\r\n\r\nThree\r\n\r\n",
+            "一\n二\n\n\nThree\n\n",
+        ] {
+            let parsed = Parsed::new(text.into(), &ext);
+            let read = reading::prepare(text);
+            let blocks = parse_markdown(read.text(), ext.clone())?;
+            let BlockNode::Paragraph(body) = &blocks[usize::from(text.starts_with('\n'))] else {
+                panic!()
+            };
+            let drawn = drawn_of(body).0;
+            assert!(drawn == "One\nTwo" || drawn == "一\n二", "{drawn:?}");
+            let blanks: Vec<_> = parsed
+                .parts
+                .iter()
+                .filter(|p| p.content.is_empty())
+                .map(|p| {
+                    let leaf = &p.leaves[0];
+                    assert_eq!(leaf.align.to_source(1), 0);
+                    p.content.start
+                })
+                .collect();
+            let wanted: Vec<_> = std::iter::once(0)
+                .chain(text.match_indices('\n').map(|(at, _)| at + 1))
+                .filter(|at| text[*at..].lines().next().unwrap_or_default().is_empty())
+                .collect();
+            assert_eq!(blanks, wanted, "{text:?}");
+            assert_eq!(blocks.len(), parsed.parts.len() + 1);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn blank_lines_do_not_split_code_or_create_front_matter_rows() -> Result<(), SharedString> {
+        let ext = Arc::new(
+            MarkdownExtensions::default()
+                .frontmatter()
+                .preserve_line_breaks(),
+        );
+        for prefix in ["---\ntags: [one]\n---\n", "---\ntitle: title\n---\n", ""] {
+            let text = format!("{prefix}Before\n\n```\nfirst\n\nlast\n```\n\nAfter");
+            let parsed = Parsed::new(text.clone().into(), &ext);
+            assert_eq!(
+                parsed.parts.iter().filter(|p| p.kind == Kind::Code).count(),
+                1
+            );
+            assert_eq!(
+                parsed.parts.iter().filter(|p| p.content.is_empty()).count(),
+                2
+            );
+            let read = reading::prepare(&text);
+            let blocks = parse_markdown(read.text(), ext.clone())?;
+            assert_eq!(
+                blocks
+                    .iter()
+                    .filter(|b| matches!(b,BlockNode::Paragraph(p) if drawn_of(p).0==" "))
+                    .count(),
+                2
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn tables_and_lists_leave_the_blank_row_after_them() {
+        let ext = Arc::new(MarkdownExtensions::default().preserve_line_breaks());
+        for body in [
+            "- [ ] one\n- [x] two",
+            "| a | b |\n| --- | --- |\n| 1 | 2 |",
+            "> a",
+            "## Section",
+        ] {
+            let text = format!("{body}\n\nAfter");
+            let parsed = Parsed::new(text.into(), &ext);
+            assert!(
+                parsed
+                    .parts
+                    .iter()
+                    .any(|p| p.content.is_empty() && p.content.start == body.len() + 1),
+                "{body:?} {:?}",
+                parsed.parts.iter().map(|p| &p.content).collect::<Vec<_>>()
+            );
+        }
+    }
+
+    fn parse_sample(text: &str) -> Parsed {
+        Parsed::new(
+            text.to_owned().into(),
+            &Arc::new(MarkdownExtensions::default()),
+        )
+    }
+
+    #[test]
+    fn deleting_a_blank_line_can_join_blocks_without_a_full_parse() {
+        let ext = Arc::new(MarkdownExtensions::default().preserve_line_breaks());
+        let mut parsed = Parsed::new("First\n\nLast\n\nEnd".into(), &ext);
+        assert!(parsed.stage(&"First\nLast\n\nEnd".into(), 7));
+        assert_eq!(parsed.parts[1].content, 6..10);
+        assert!(parsed.stage(&"FirstLast\n\nEnd".into(), 6));
+        assert_eq!(parsed.parts[0].content, 0..9);
+        assert_eq!(parsed.parts.last().map(|p| p.content.clone()), Some(11..14));
+    }
+
+    #[test]
+    fn staged_typing_shifts_following_blocks_cells_tasks_and_footnotes() {
+        let original = "First\n\n- [ ] task\n\n| a | b |\n| --- | --- |\n| c | d |\n\nSee[^x] again[^x]\n\n[^x]: end";
+        let mut parsed = parse_sample(original);
+        for first in ["First café", "F", "First\n\nMore"] {
+            let text: SharedString = original.replacen("First", first, 1).into();
+            assert!(parsed.stage(&text, 1));
+            let exact = parse_sample(&text);
+            assert_eq!(parsed.targets, exact.targets);
+            assert_eq!(parsed.targets.len(), 3);
+            assert_eq!(Some(parsed.targets["fnref-1-2"]), text.rfind("[^x]\n"));
+            for (part, fresh) in parsed
+                .parts
+                .iter()
+                .rev()
+                .zip(exact.parts.iter().rev())
+                .take(parsed.parts.len() - 1)
+            {
+                assert_eq!(part.source, fresh.source);
+                assert_eq!(part.content, fresh.content);
+                assert_eq!(
+                    parsed.tables.at(part.content.start),
+                    exact.tables.at(part.content.start)
+                );
+                for (leaf, new) in part.leaves.iter().zip(&fresh.leaves) {
+                    assert_eq!((leaf.base, &leaf.task), (new.base, &new.task));
+                }
+            }
+        }
+        let unchanged = parsed.text.clone();
+        assert!(!parsed.stage(&"some other document".into(), 1));
+        assert_eq!(unchanged, parsed.text);
+    }
+
+    #[test]
+    fn clicks_after_nested_marks_images_and_escaped_pipes_land_on_the_visible_word() {
+        let text = "**bold _inner_**word\n\nbefore ![alt](word.png)word\n\n| a | b |\n| --- | --- |\n| x\\|word | d |\n\ncafe\u{301}word";
+        let parsed = parse_sample(text);
+        assert_eq!(parsed.parts.len(), 4);
+        for (part, prefix) in
+            parsed
+                .parts
+                .iter()
+                .zip(["bold inner", "before \u{fffc}", "x|", "cafe\u{301}"])
+        {
+            let leaf = &part.leaves[if part.kind == Kind::Table { 2 } else { 0 }];
+            let at = leaf.base + leaf.align.to_source(prefix.len());
+            assert!(
+                text[at..].starts_with("word"),
+                "{prefix} mapped to {:?}",
+                &text[at..]
+            );
+        }
+    }
+
+    #[test]
     fn rendered_clicks_skip_hidden_link_destinations_in_paragraphs_and_cells() {
         let text = SharedString::from(
             "---\ntags: [test]\n---\n\n[A](same)same **bold** &amp; café\n\n| Name | City |\n| --- | --- |\n| [A](same)same | Rome |",
@@ -2990,7 +3440,7 @@ mod tests {
         let blocks = parts(
             &text,
             &Arc::new(MarkdownExtensions::default()),
-            &mut 1,
+            &mut HashMap::new(),
             &tables,
         );
         let mut checked = 0;

@@ -157,7 +157,9 @@ impl ReadSource {
 /// Builds the read view's text from a note. This parses the whole note, so it is called
 /// off the main thread.
 pub fn prepare(note: &str) -> ReadSource {
-    let end = format!("\n\n```{END_OF_NOTE}\n```\n");
+    // One separator puts the marker on a fresh line. A second would now
+    // create a visible blank row the writer never typed.
+    let end = format!("\n```{END_OF_NOTE}\n```\n");
     let candidate = format!("{note}{end}");
     let Some(root) = parse(&candidate) else {
         return ReadSource {
@@ -284,8 +286,8 @@ fn front_matter(note: &str) -> Option<Range<usize>> {
 }
 
 /// What the read view is given in place of a note's front matter: its tags, each once,
-/// as tags in the text are given, on one line that a blank line ends, so that the text
-/// after it starts a block of its own. With none, a line break, which draws nothing:
+/// as tags in the text are given. A non-rendering HTML comment ends the
+/// row without adding a blank line and stands alone when there are no tags:
 /// were it empty, the place where the text after it begins would also be where the
 /// front matter begins, and map back there.
 fn front_matter_row(note: &str) -> String {
@@ -299,9 +301,9 @@ fn front_matter_row(note: &str) -> String {
         }
     }
     if row.is_empty() {
-        String::from("\n")
+        String::from("<!-- -->\n")
     } else {
-        format!("{}\n\n", row.join(" "))
+        format!("{}\n<!-- -->\n", row.join(" "))
     }
 }
 
@@ -641,7 +643,7 @@ mod tests {
     use super::*;
 
     fn end() -> String {
-        format!("\n\n```{END_OF_NOTE}\n```\n")
+        format!("\n```{END_OF_NOTE}\n```\n")
     }
 
     #[test]
@@ -767,7 +769,9 @@ mod tests {
     fn front_matter_is_given_as_a_row_of_its_tags() {
         let note = "---\ntitle: A note\ntags: [x, Work/Clients, X]\n---\n\n- [x] Done\n";
         let read = prepare(note);
-        let row = format!("[#x]({TAG_SCHEME}:x) [#Work/Clients]({TAG_SCHEME}:Work%2FClients)\n\n");
+        let row = format!(
+            "[#x]({TAG_SCHEME}:x) [#Work/Clients]({TAG_SCHEME}:Work%2FClients)\n<!-- -->\n"
+        );
         assert!(read.text().starts_with(&format!("{row}\n- [x] ~~Done~~\n")));
         // The row stands for the whole front matter, and the body after it maps back.
         let body = note.find("- [x]").unwrap_or_default();
@@ -785,19 +789,26 @@ mod tests {
     fn front_matter_without_tags_is_given_as_nothing() {
         let note = "---\ntitle: A note\nlink: [[Front]]\n---\n# A note\n\nText\n";
         let read = prepare(note);
-        assert_eq!(read.text(), format!("\n# A note\n\nText\n{}", end()));
+        assert_eq!(
+            read.text(),
+            format!("<!-- -->\n# A note\n\nText\n{}", end())
+        );
         // The heading begins where it begins in the note, not where the front matter does.
         let body = note.find("# A note").unwrap_or_default();
-        assert_eq!(read.from_note(body), 1);
-        assert_eq!(read.to_note(1), body);
+        let after = "<!-- -->\n".len();
+        assert_eq!(read.from_note(body), after);
+        assert_eq!(read.to_note(after), body);
         assert_eq!(read.to_note(0), 0);
-        assert_eq!(read.to_note(3), body + 2);
+        assert_eq!(read.to_note(after + 2), body + 2);
         // A list of lines, and text straight after the front matter, make their own block.
         let note = "\u{feff}---\ntags:\n  - one\n---\nText\n";
         let read = prepare(note);
         assert_eq!(
             read.text(),
-            format!("\u{feff}[#one]({TAG_SCHEME}:one)\n\nText\n{}", end())
+            format!(
+                "\u{feff}[#one]({TAG_SCHEME}:one)\n<!-- -->\nText\n{}",
+                end()
+            )
         );
         // Front matter with no close is not front matter, and is left as written.
         let note = "---\ntags: [x]\n\nText\n";
@@ -996,7 +1007,7 @@ mod tests {
     fn a_wiki_link_in_code_or_front_matter_is_not_a_link() {
         let body = "\n`[[inline]]`\n\n```\n[[fenced]]\n```\n";
         let note = format!("---\nlink: [[Front]]\n---\n{body}");
-        assert_eq!(prepare(&note).text(), format!("\n{body}{}", end()));
+        assert_eq!(prepare(&note).text(), format!("<!-- -->\n{body}{}", end()));
         assert!(links_in(prepare(&note).text()).is_empty());
     }
 

@@ -1069,6 +1069,7 @@ impl MarkdownPlugin for TagPlugin {
 pub fn extensions(painter: &Painter, folder: &NoteFolder) -> MarkdownExtensions {
     MarkdownExtensions::default()
         .frontmatter()
+        .preserve_line_breaks()
         .plugin(DiagramPlugin {
             painter: painter.clone(),
         })

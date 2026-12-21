@@ -142,6 +142,43 @@ impl TableIndex {
         )
     }
 
+    /// Update coordinates for a single edited block. Only reparse a grid
+    /// already recognised as a standalone table by the document parser.
+    pub fn replace_block(&mut self, old: Range<usize>, text: &str, grid: bool) -> bool {
+        let first = self.0.partition_point(|c| c.range.end <= old.start);
+        let after = self.0.partition_point(|c| c.range.start < old.end);
+        if first < after
+            && (!grid
+                || self.0[first].range.start < old.start
+                || self.0[after - 1].range.end > old.end)
+        {
+            return false;
+        }
+        fn shift(c: &mut Cells, delta: isize) {
+            for r in std::iter::once(&mut c.range)
+                .chain(c.rows.iter_mut().flatten())
+                .chain(c.between.iter_mut().flatten())
+            {
+                r.start = r.start.saturating_add_signed(delta);
+                r.end = r.end.saturating_add_signed(delta);
+            }
+        }
+        let delta = text.len() as isize - old.len() as isize;
+        if delta != 0 {
+            for c in &mut self.0[after..] {
+                shift(c, delta);
+            }
+        }
+        if grid {
+            let mut local = Self::new(text);
+            for c in &mut local.0 {
+                shift(c, old.start as isize);
+            }
+            self.0.splice(first..after, local.0);
+        }
+        true
+    }
+
     pub fn at(&self, offset: usize) -> Option<&Cells> {
         let i = self.0.partition_point(|cells| cells.range.end < offset);
         self.0.get(i).filter(|cells| cells.range.start <= offset)
@@ -1180,6 +1217,19 @@ mod tests {
 
     const TABLE: &str =
         "Before\n\n| Name | Age |\n| --- | --- |\n| Ann | 30 |\n| Bob | 41 |\n\nAfter\n";
+
+    #[test]
+    fn editing_a_grid_preserves_neighbouring_grids_and_moves_their_cells() {
+        let grid = "| one | two |\n| --- | --- |\n| a | b |\n\n";
+        let original = grid.repeat(3);
+        let mut tables = TableIndex::new(&original);
+        let edit = grid.replace("one", "longer café");
+        let new = format!("{grid}{edit}{grid}");
+        assert!(tables.replace_block(grid.len()..grid.len() * 2, &edit, true));
+        assert_eq!(tables.0, TableIndex::new(&new).0);
+        assert!(!tables.replace_block(1..3, "abc", false));
+        assert_eq!(tables.0, TableIndex::new(&new).0);
+    }
 
     #[test]
     fn finds_tables_and_not_lookalikes_in_code_or_quotes() {

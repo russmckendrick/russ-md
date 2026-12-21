@@ -32,6 +32,8 @@ By default the editor shows your markdown lightly styled: headings in a serif, b
 
 Choose **Source** or **Inline** at the top of the note, in the View menu or through `⌘K`. Inline draws each block as it will read and shows the markdown of the block you are typing in. The app remembers your choice. **Read** shows the rendered note and `⌘E` switches between Read and your last editor.
 
+Inline and Read keep single line breaks in prose and blank lines between blocks. Click a blank line in Inline to type there. Footnote numbers take you to the definition and the return arrows take you back.
+
 In the inline style:
 
 - A link is a link. Click it to follow it, and rest the pointer on it for a moment to see where it goes, with an **Edit** button.

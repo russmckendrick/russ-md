@@ -14,6 +14,7 @@ What has changed on `main` since the last release. A change that a user of the a
 - Choose Source, Inline or Read at the top of a note, in the View menu or with `⌘K`. Inline has moved out of Settings. `⌘E` switches between Read and the last editor you used.
 - Folders and Tags in the sidebar open and close independently. Tags starts closed and opens when you choose a tag in a note. The app remembers which sections you folded and draws only nearby rows in long trees.
 - Daily notes show the date between arrows for the previous and next day. Click the date to reveal that month in the sidebar. Other notes show their path instead of a week.
+- Inline reuses the heights of distant blocks and checks long notes in the background while you type.
 - In Inline, double-click and drag to select words or triple-click and drag to select lines. Escape hides the formatting bar without losing your selection. The caret blinks briefly unless Reduce Motion is on.
 
 - Messages that are not about the note you are writing are no longer shown above it. A new release found while you work is a macOS notification with Install Update, or Copy Command if you installed Russ.MD with Homebrew. Check for Updates answers in a system alert, including "Russ.MD is up to date".
@@ -22,6 +23,9 @@ What has changed on `main` since the last release. A change that a user of the a
 - Putting a note back from the Trash no longer shows a message, unless its name had been taken and it was put back under another.
 
 ## Fixed
+
+- Inline and Read keep single line breaks in prose and blank rows between blocks. In Inline you can click and type on an empty line.
+- Footnote numbers and return links now work in Inline, including repeated references.
 
 - Switching from Source to Inline keeps the keyboard in the note. You can type over a selection straight away.
 - Task boxes respond to clicks in the same place as in Read. You can also click the bracketed marker while editing a list.
