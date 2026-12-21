@@ -54,8 +54,19 @@ jobs:
         id: runner
         run: echo "rust=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
 
-      - name: "⚡ Bring back the dependencies built by an earlier run"
-        id: cache
+      # Only an exact match may skip Cargo. Always render this checkout's notes.
+      - name: "⚡ Restore the compiled guide renderer"
+        id: renderer
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/release/examples/guide
+          key: guide-v1-${{ runner.os }}-${{ runner.arch }}-rust-${{ steps.runner.outputs.rust }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '.cargo/**', 'crates/*/Cargo.toml', 'crates/core/**', 'crates/app/build.rs', 'crates/app/examples/**', 'crates/app/src/code_tokens.rs', 'vendor/**', 'scripts/site-inputs.sh') }}
+
+      # On a renderer miss, let Cargo validate and reuse dependencies. The
+      # signing workflow's cache is a read-only fallback for a cold start.
+      - name: "⚡ Restore Rust dependencies"
+        if: steps.renderer.outputs.cache-hit != 'true'
+        id: dependencies
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -63,12 +74,31 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             target/release
-          key: release-${{ runner.os }}-${{ runner.arch }}-rust-${{ steps.runner.outputs.rust }}-${{ hashFiles('Cargo.lock') }}
+          key: website-deps-v1-${{ runner.os }}-${{ runner.arch }}-rust-${{ steps.runner.outputs.rust }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
+            website-deps-v1-${{ runner.os }}-${{ runner.arch }}-rust-${{ steps.runner.outputs.rust }}-
             release-${{ runner.os }}-${{ runner.arch }}-rust-${{ steps.runner.outputs.rust }}-
 
       - name: "📖 Render the guide and release notes"
-        run: scripts/site-inputs.sh release
+        run: scripts/site-inputs.sh "${{ steps.renderer.outputs.cache-hit == 'true' && 'cached' || 'release' }}"
+
+      - name: "💾 Save the compiled guide renderer"
+        if: github.ref == 'refs/heads/main' && steps.renderer.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/release/examples/guide
+          key: ${{ steps.renderer.outputs.cache-primary-key }}
+
+      - name: "💾 Save Rust dependencies for future renderer builds"
+        if: github.ref == 'refs/heads/main' && steps.renderer.outputs.cache-hit != 'true' && steps.dependencies.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/release
+          key: ${{ steps.dependencies.outputs.cache-primary-key }}
 
       - name: "⬆️ Attach the rendered notes and website icon"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

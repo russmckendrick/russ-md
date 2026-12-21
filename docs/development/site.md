@@ -49,7 +49,13 @@ does the same and publishes it with Wrangler, pinned in `site/package.json` and 
 
 Open [Actions → Deploy website](https://github.com/russmckendrick/russ-md/actions/workflows/website.yml), choose **Run workflow**, select `main` and choose **Run workflow** again. This publishes to **russ.md**. It creates no tag or GitHub Release and leaves the app and Homebrew tap alone.
 
-The run checks the deployment settings first. A macOS runner builds just the guide renderer using the release dependency cache where available. It renders the selected commit’s documents and prepares the touch icon. The Linux job uses the committed screenshots, looks up the latest published release and runs the same Astro build and Cloudflare deployment as a tagged release. Both use the same production concurrency group. Only published versions appear in the guide.
+The run checks the deployment settings first. A macOS runner renders the selected commit’s documents and prepares the touch icon. The Linux job uses the committed screenshots, looks up the latest published release and runs the same Astro build and Cloudflare deployment as a tagged release. Both use the same production concurrency group. Only published versions appear in the guide.
+
+### Rust caches for manual deployments
+
+The first deployment from `main` builds the guide renderer and saves the executable and Cargo dependencies separately. When the runner platform, Rust version and renderer inputs match, the workflow restores just the executable and skips Cargo. The guide, release notes, illustrations and Astro pages are generated afresh on every run.
+
+If the renderer changes, Cargo rebuilds it using the website dependency cache, falling back to the signed build’s cache for the same platform and compiler. Only runs on `main` save caches. If both caches are missing, the build can take about twelve minutes. If the renderer starts using files outside the paths in `website.yml`, add them to its cache key.
 
 ### Publishing with an app release
 

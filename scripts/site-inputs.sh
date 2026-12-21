@@ -6,7 +6,9 @@ cd "$(dirname "$0")/.."
 case "${1:-debug}" in
     debug) profile=debug; cargo build --locked --example guide ;;
     release) profile=release; cargo build --locked --release --example guide ;;
-    *) echo "site-inputs: expected debug or release" >&2; exit 1 ;;
+    # The website workflow only selects this on an exact renderer cache hit.
+    cached) profile=release ;;
+    *) echo "site-inputs: expected debug, release or cached" >&2; exit 1 ;;
 esac
 mkdir -p target/site-inputs
 node site/export.mjs "target/$profile/examples/guide"
