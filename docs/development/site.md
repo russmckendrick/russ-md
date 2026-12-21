@@ -45,15 +45,21 @@ scripts/site.sh deploy
 
 does the same and publishes it with Wrangler, pinned in `site/package.json` and installed under `target/site-build`, to the Worker `russ-md`, which serves russ.md as a custom domain. It uses the Wrangler login on this Mac.
 
+### Deploying the website on its own
+
+Open [Actions → Deploy website](https://github.com/russmckendrick/russ-md/actions/workflows/website.yml), choose **Run workflow**, select `main` and choose **Run workflow** again. This publishes to **russ.md**. It creates no tag or GitHub Release and leaves the app and Homebrew tap alone.
+
+The run checks the deployment settings first. A macOS runner builds just the guide renderer using the release dependency cache where available. It renders the selected commit’s documents and prepares the touch icon. The Linux job uses the committed screenshots, looks up the latest published release and runs the same Astro build and Cloudflare deployment as a tagged release. Both use the same production concurrency group. Only published versions appear in the guide.
+
 ### Publishing with an app release
 
 A version tag runs [the release workflow](release.md#8-releasing). Before signing, the existing macOS job runs `scripts/site-inputs.sh release`. It reuses the compiled Rust dependencies and uploads the rendered guide, numbered release notes and touch icon as a separate artefact. No window opens on the runner.
 
-After GitHub publishes the Release, a Linux job downloads that artefact and waits for the disk image and checksum to appear in the release list. It runs `scripts/site.sh release "$VERSION"` with the tagged source and screenshots. This mode only builds the site. It refuses an older tag if a newer release is already available. The final step deploys the Worker and assets with Wrangler.
+After GitHub publishes the Release, it calls `website.yml` with that version. The workflow skips its own Mac job. A Linux job downloads that artefact and waits for the disk image and checksum to appear in the release list. It runs `scripts/site.sh release "$VERSION"` with the tagged source and screenshots. This mode only builds the site. It refuses an older tag if a newer release is already available. The final step deploys the Worker and assets with Wrangler.
 
 The repository owner sets `CLOUDFLARE_API_TOKEN` in GitHub Actions secrets. Use [Cloudflare’s Workers deployment instructions](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/) and restrict the token to the account and zone for russ.md. The account ID is already in `site/wrangler.jsonc`. Only the Wrangler step receives the token in its environment.
 
-If the website job fails, the app release stands. Correct the problem and rerun just the website job while its artefact is available (14 days). After that, use the local deployment command from the latest release source. The home page download continues to follow GitHub independently.
+If the website job fails, the app release stands. Correct the problem and rerun just the website job while its artefact is available (14 days). After that, run Deploy website from the current main branch to render fresh inputs. The home page download continues to follow GitHub independently.
 
 ## History
 

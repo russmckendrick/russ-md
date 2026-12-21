@@ -1,0 +1,148 @@
+# A manual deployment renders the selected commit. Release runs already have
+# that artefact from the signing job and supply the newly published version.
+name: "🌐 Deploy website"
+run-name: "🌐 Deploy russ.md from ${{ github.ref_name }}"
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: Published version without the leading v
+        type: string
+        required: true
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  ready:
+    name: "🔑 Check deployment settings"
+    runs-on: ubuntu-slim
+    timeout-minutes: 3
+    steps:
+      - name: "🔑 Check that the website can be published"
+        env:
+          PRIVATE: ${{ github.event.repository.private }}
+          HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+        run: |
+          if [ "$PRIVATE" != false ]; then
+            echo "::error::Refusing to publish a private repository's documentation."
+            exit 1
+          fi
+          if [ "$HAS_TOKEN" != true ]; then
+            echo "::error::Set CLOUDFLARE_API_TOKEN in the repository's Actions secrets and rerun the website job."
+            exit 1
+          fi
+
+  render:
+    name: "📖 Render the website inputs"
+    needs: ready
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - name: "📥 Check out the website source"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: "🦀 Identify the Rust toolchain"
+        id: runner
+        run: echo "rust=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+
+      - name: "⚡ Bring back the dependencies built by an earlier run"
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/release
+          key: release-${{ runner.os }}-${{ runner.arch }}-rust-${{ steps.runner.outputs.rust }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            release-${{ runner.os }}-${{ runner.arch }}-rust-${{ steps.runner.outputs.rust }}-
+
+      - name: "📖 Render the guide and release notes"
+        run: scripts/site-inputs.sh release
+
+      - name: "⬆️ Attach the rendered notes and website icon"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-inputs-${{ github.sha }}
+          path: target/site-inputs/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+
+  deploy:
+    name: "🌍 Build and deploy russ.md"
+    needs: [ready, render]
+    # A release skips render because signed-build.yml supplied the artefact.
+    if: >-
+      !cancelled() && needs.ready.result == 'success' &&
+      (needs.render.result == 'success' ||
+       (needs.render.result == 'skipped' && inputs.version != ''))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: russ-md-production
+      cancel-in-progress: false
+    steps:
+      - name: "📥 Check out the website source"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: "📥 Fetch the rendered notes and website icon"
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: site-inputs-${{ github.sha }}
+          path: target/site-inputs
+
+      - name: "📦 Install pnpm"
+        run: |
+          npm install --prefix "$RUNNER_TEMP/site-tools" --no-audit --no-fund pnpm@12.30.1
+          echo "$RUNNER_TEMP/site-tools/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - name: "📥 Wait for the published disk image and checksum"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        id: published
+        run: |
+          if [ -z "$VERSION" ]; then
+            tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+            VERSION="${tag#v}"
+          fi
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Expected a published version"; exit 1; }
+          for delay in 0 5 10 20 30 60; do
+            sleep "$delay"
+            if gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > target/releases.json &&
+              jq -e --arg tag "v$VERSION" --arg dmg "Russ.MD-$VERSION-arm64.dmg" '
+                .[] | select(.tag_name == $tag and (.draft | not) and (.prerelease | not))
+                | [.assets[] | select(.state == "uploaded" and .size > 0) | .name]
+                | select(index($dmg) != null and index($dmg + ".sha256") != null)
+              ' target/releases.json >/dev/null; then
+              echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "::error::Release $VERSION is missing its public disk image or checksum. Rerun the website job once both are available."
+          exit 1
+
+      - name: "🏗️ Build the Astro site"
+        env:
+          VERSION: ${{ steps.published.outputs.version }}
+        run: scripts/site.sh release "$VERSION"
+
+      - name: "🌍 Deploy the Worker and static assets"
+        working-directory: target/site-build
+        env:
+          WRANGLER_HIDE_BANNER: "true"
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: ./node_modules/.bin/wrangler deploy --config wrangler.jsonc
