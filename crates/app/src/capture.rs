@@ -47,7 +47,7 @@ use russmd_core::{daily, draft, images, library, links, markdown, todo};
 
 use crate::actions::{
     CaptureToInbox, CaptureToToday, CloseCapture, Destination, IgnoreSpelling, SaveQuickEntry,
-    SaveTodoCapture, SetOpenAfterQuickEntry, SetQuickEntryDestination,
+    SaveTodoCapture, SetOpenAfterSaving, SetQuickEntryDestination,
 };
 use crate::document::{self, NewNote, Outcome};
 use crate::main_window;
@@ -483,6 +483,16 @@ enum To {
     Todo,
 }
 
+impl From<Destination> for To {
+    fn from(to: Destination) -> To {
+        match to {
+            Destination::Today => To::Today,
+            Destination::Todo => To::Todo,
+            Destination::Inbox => To::Inbox,
+        }
+    }
+}
+
 struct CaptureView {
     form: Form,
     input: Entity<TextareaState>,
@@ -490,8 +500,11 @@ struct CaptureView {
     title: Option<Entity<InputState>>,
     /// The quick add box's one line, in place of the text area.
     line: Option<Entity<InputState>>,
-    /// Where the box saves to. It is Inbox each time the box opens.
+    /// Where the box saves to. Each time the box opens it is where Settings says.
     to: To,
+    /// Whether the box opens what it saved in the main window. Each time the box opens it
+    /// is as Settings says; ticking it in the box holds for this entry only.
+    open_after: bool,
     /// What was typed is being saved; the panel closes when it has been.
     sending: bool,
     /// Why what was typed could not be saved. The text is still in the panel.
@@ -507,12 +520,22 @@ impl CaptureView {
     fn new(form: Form, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let kept = cx.default_global::<Draft>().text.clone();
         let (least, most) = form.rows();
+        let settings = &Session::global(cx).settings;
+        let to = match form {
+            Form::Panel => To::Today,
+            Form::Box => To::from(settings.quick_entry_destination()),
+            Form::Todo => To::Todo,
+        };
+        let open_after = settings.open_after_quick_entry;
         let title = (form == Form::Box).then(|| {
             let kept = cx.default_global::<Draft>().title.clone();
             cx.new(|cx| {
-                InputState::new(window, cx)
+                let mut title = InputState::new(window, cx)
                     .placeholder("Title")
-                    .default_value(kept)
+                    .default_value(kept);
+                // A title has no place in today's note or its todos.
+                title.set_disabled(to != To::Inbox, cx);
+                title
             })
         });
         let line = (form == Form::Todo).then(|| {
@@ -576,11 +599,8 @@ impl CaptureView {
             input,
             title,
             line,
-            to: match form {
-                Form::Panel => To::Today,
-                Form::Box => To::Inbox,
-                Form::Todo => To::Todo,
-            },
+            to,
+            open_after,
             sending: false,
             problem: None,
             closing: false,
@@ -715,16 +735,23 @@ impl CaptureView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.to = match action.to {
-            Destination::Inbox => To::Inbox,
-            Destination::Today => To::Today,
-            Destination::Todo => To::Todo,
-        };
+        self.to = To::from(action.to);
         let unused = self.to != To::Inbox;
         if let Some(title) = &self.title {
             title.update(cx, |title, cx| title.set_disabled(unused, cx));
         }
         self.input.update(cx, |input, cx| input.focus(window, cx));
+        cx.notify();
+    }
+
+    /// The box's "Open in Russ.MD after saving", for this entry only.
+    fn set_open_after(
+        &mut self,
+        action: &SetOpenAfterSaving,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_after = action.on;
         cx.notify();
     }
 
@@ -797,7 +824,7 @@ impl CaptureView {
                         this.forget_typed(cx);
                         if this.form == Form::Box {
                             Draft::keep_title(String::new(), cx);
-                            if Session::global(cx).settings.open_after_quick_entry {
+                            if this.open_after {
                                 show_saved(to, note, cx);
                             }
                         }
@@ -1177,10 +1204,10 @@ impl Render for CaptureView {
 
         // The box's options: where the text goes, and whether to open it afterwards.
         let options = (form == Form::Box).then(|| {
-            let open_after = Session::global(cx).settings.open_after_quick_entry;
+            let open_after = self.open_after;
             let chosen = self.to;
-            let destination = |label: &'static str, to: To, sent: Destination| {
-                workspace::segment_shape(label, chosen == to, &palette).on_click(
+            let destination = |sent: Destination| {
+                workspace::segment_shape(sent.label(), chosen == To::from(sent), &palette).on_click(
                     move |_, window, cx| {
                         window.dispatch_action(Box::new(SetQuickEntryDestination { to: sent }), cx);
                     },
@@ -1202,9 +1229,7 @@ impl Render for CaptureView {
                         .p(px(2.))
                         .rounded(px(8.))
                         .bg(palette.field)
-                        .child(destination("Inbox", To::Inbox, Destination::Inbox))
-                        .child(destination("Today’s note", To::Today, Destination::Today))
-                        .child(destination("Todo", To::Todo, Destination::Todo)),
+                        .children(Destination::ALL.map(destination)),
                 )
                 .child(
                     div().ml_auto().flex_none().child(
@@ -1219,10 +1244,8 @@ impl Render for CaptureView {
                                     .child("Open in Russ.MD after saving"),
                             )
                             .on_click(|on, window, cx| {
-                                window.dispatch_action(
-                                    Box::new(SetOpenAfterQuickEntry { on: *on }),
-                                    cx,
-                                );
+                                window
+                                    .dispatch_action(Box::new(SetOpenAfterSaving { on: *on }), cx);
                             }),
                     ),
                 )
@@ -1321,7 +1344,8 @@ impl Render for CaptureView {
                 .on_action(cx.listener(Self::save_to_inbox)),
             Form::Box => root
                 .on_action(cx.listener(Self::save_quick_entry))
-                .on_action(cx.listener(Self::set_destination)),
+                .on_action(cx.listener(Self::set_destination))
+                .on_action(cx.listener(Self::set_open_after)),
             Form::Todo => root.on_action(cx.listener(Self::save_todo)),
         };
         #[cfg(feature = "driver")]

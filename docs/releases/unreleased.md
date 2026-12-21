@@ -8,7 +8,7 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## Changed
 
-Nothing yet.
+- The menu bar's quick entry box lists its places as Today’s note, Todo and Inbox, and opens on Today’s note. Settings has a new Quick add pane where you choose which place it opens on, and whether "Open in Russ.MD after saving" starts ticked (off by default). Ticking it in the box now applies to that entry only.
 
 ## Fixed
 

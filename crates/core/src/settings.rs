@@ -124,6 +124,52 @@ impl EditorStyle {
     }
 }
 
+/// Where the menu bar's quick entry box saves to when it opens, until another place is
+/// chosen in it (the plan, decision 27). The order is the order the box and Settings show.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum QuickEntryDestination {
+    /// Today's note, under a time heading.
+    #[default]
+    Today,
+    /// The Todo section of today's note, an item a line.
+    Todo,
+    /// A new note in Inbox.
+    Inbox,
+}
+
+impl QuickEntryDestination {
+    pub const ALL: [QuickEntryDestination; 3] = [
+        QuickEntryDestination::Today,
+        QuickEntryDestination::Todo,
+        QuickEntryDestination::Inbox,
+    ];
+
+    /// How the destination is written in the settings file.
+    pub fn id(self) -> &'static str {
+        match self {
+            QuickEntryDestination::Today => "today",
+            QuickEntryDestination::Todo => "todo",
+            QuickEntryDestination::Inbox => "inbox",
+        }
+    }
+
+    /// What the box and Settings call it.
+    pub fn label(self) -> &'static str {
+        match self {
+            QuickEntryDestination::Today => "Today’s note",
+            QuickEntryDestination::Todo => "Todo",
+            QuickEntryDestination::Inbox => "Inbox",
+        }
+    }
+
+    /// The destination with this id, if there is one.
+    pub fn from_id(id: &str) -> Option<QuickEntryDestination> {
+        QuickEntryDestination::ALL
+            .into_iter()
+            .find(|to| to.id() == id.trim())
+    }
+}
+
 /// The system-wide shortcut that opens the capture panel, until the user chooses another
 /// (the plan, section 3.3).
 pub const CAPTURE_HOTKEY_DEFAULT: &str = "ctrl+alt+space";
@@ -202,8 +248,11 @@ pub struct Settings {
     pub todo_hotkey: String,
     /// Whether the app's icon is in the menu bar (the plan, decision 27).
     pub menu_bar_icon: bool,
-    /// Whether a note saved from the menu bar's quick entry box is then opened in the
-    /// main window.
+    /// Where the menu bar's quick entry box saves to when it opens. Read it with
+    /// [`Settings::quick_entry_destination`].
+    pub quick_entry_destination: String,
+    /// Whether "Open in Russ.MD after saving" is ticked when the menu bar's quick entry
+    /// box opens. Ticking it in the box changes it for that entry only.
     pub open_after_quick_entry: bool,
     /// Whether a note is exported in the theme the app is showing. Off, an export is in
     /// Paper Light whatever the theme (the design document, section 11).
@@ -267,6 +316,7 @@ impl Default for Settings {
             today_hotkey: TODAY_HOTKEY_DEFAULT.to_owned(),
             todo_hotkey: TODO_HOTKEY_DEFAULT.to_owned(),
             menu_bar_icon: true,
+            quick_entry_destination: QuickEntryDestination::default().id().to_owned(),
             open_after_quick_entry: false,
             export_in_current_theme: false,
             ai_access: false,
@@ -443,6 +493,14 @@ impl Settings {
     /// How a note is edited. A setting that names neither style, which only a
     /// hand-edited file can hold, gives the source editor, and the file is left as it
     /// is.
+    pub fn quick_entry_destination(&self) -> QuickEntryDestination {
+        QuickEntryDestination::from_id(&self.quick_entry_destination).unwrap_or_default()
+    }
+
+    pub fn set_quick_entry_destination(&mut self, to: QuickEntryDestination) {
+        self.quick_entry_destination = to.id().to_owned();
+    }
+
     pub fn editor_style(&self) -> EditorStyle {
         EditorStyle::from_id(&self.editor_style).unwrap_or_default()
     }
@@ -634,6 +692,7 @@ mod tests {
             glass_opacity: 85,
             spell_check: false,
             menu_bar_icon: false,
+            quick_entry_destination: "inbox".into(),
             open_after_quick_entry: true,
             show_calendar: true,
             ..Settings::default()
@@ -659,6 +718,39 @@ mod tests {
         // The menu bar icon is there, and a saved note is not opened, until asked.
         assert!(settings.menu_bar_icon);
         assert!(!settings.open_after_quick_entry);
+        Ok(())
+    }
+
+    #[test]
+    fn the_quick_entry_box_starts_on_todays_note_until_another_is_chosen() -> Result<()> {
+        let mut settings = Settings::default();
+        assert_eq!(
+            settings.quick_entry_destination(),
+            QuickEntryDestination::Today
+        );
+        assert_eq!(
+            QuickEntryDestination::ALL.map(QuickEntryDestination::label),
+            ["Today’s note", "Todo", "Inbox"]
+        );
+        settings.set_quick_entry_destination(QuickEntryDestination::Todo);
+        assert_eq!(settings.quick_entry_destination, "todo");
+
+        // A choice is kept, and a hand-edited name it does not know gives the default.
+        let dir = temporary()?;
+        settings.save(dir.path())?;
+        assert_eq!(
+            Settings::load(dir.path())?.quick_entry_destination(),
+            QuickEntryDestination::Todo
+        );
+        fs::write(
+            dir.path().join(FILE_NAME),
+            r#"{"quick_entry_destination": "elsewhere"}"#,
+        )
+        .map_err(|e| Error::io("write", dir.path(), e))?;
+        assert_eq!(
+            Settings::load(dir.path())?.quick_entry_destination(),
+            QuickEntryDestination::Today
+        );
         Ok(())
     }
 

@@ -82,10 +82,12 @@ Click it to open a quick entry box under the icon. It has:
 
 - A **Title** field. With a title, the note begins with it as its heading and is named after it. Without one, the note is named from its first line.
 - The text area.
-- A choice of where it goes: **Inbox** or **Today’s note**. It is **Inbox** each time the box opens. With **Today’s note** chosen, the title is not used, and the box shows that by dimming it.
-- A checkbox, **Open in Russ.MD after saving**. It is off to begin with, and the app remembers what you choose. When it is on, the window comes forward on the note you saved.
+- A choice of where it goes: **Today’s note**, **Todo** or **Inbox**. **Todo** adds each line as a todo in today's note. With **Today’s note** or **Todo** chosen, the title is not used, and the box shows that by dimming it.
+- A checkbox, **Open in Russ.MD after saving**. When it is on, the window comes forward on the note you saved.
 
-The line along the foot says **Save to Inbox** or **Add to today** for `⌘↩`, and **Close** for `esc`.
+The box opens on **Today’s note**, with the checkbox off. To change either, go to **Settings → Quick add**: **Save to** picks where the box opens, and **Open in Russ.MD after saving** picks whether the checkbox starts ticked. What you choose in the box itself applies to that entry only.
+
+The line along the foot says **Add to today**, **Add to today’s todos** or **Save to Inbox** for `⌘↩`, and **Close** for `esc`.
 
 - `⌘↩` saves and closes the box, and empties it, title included.
 - `esc` closes it and keeps what you typed, title included.

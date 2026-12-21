@@ -542,20 +542,20 @@ pub struct SetExportInCurrentTheme {
 }
 
 /// Where the quick entry box saves to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Destination {
-    /// A new note in Inbox.
-    Inbox,
-    /// Today's note, under a time heading.
-    Today,
-    /// The Todo section of today's note, an item a line.
-    Todo,
-}
+pub use russmd_core::settings::QuickEntryDestination as Destination;
 
-/// Choose where the quick entry box saves to.
+/// Choose where the quick entry box saves to, for what is in it now.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
 pub struct SetQuickEntryDestination {
+    pub to: Destination,
+}
+
+/// Choose where the quick entry box saves to when it opens: the Quick add pane in
+/// Settings.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetDefaultQuickEntryDestination {
     pub to: Destination,
 }
 
@@ -578,10 +578,19 @@ pub struct SetShowDoneTodos {
     pub on: bool,
 }
 
-/// Open a note saved from the quick entry box in the main window, or do not.
+/// Whether "Open in Russ.MD after saving" is ticked when the quick entry box opens: the
+/// Quick add pane in Settings.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
 pub struct SetOpenAfterQuickEntry {
+    pub on: bool,
+}
+
+/// Open what is in the quick entry box in the main window once it is saved, or do not.
+/// It holds for this entry only; Settings says how the box starts.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetOpenAfterSaving {
     pub on: bool,
 }
 
@@ -903,8 +912,14 @@ pub fn register(cx: &mut App) {
             workspace.show_todo_page(window, cx);
         });
     });
-    // The menu bar icon (decision 27): its click, and the two settings that go with it.
+    // The menu bar icon (decision 27): its click, and the settings that go with it.
     cx.on_action(|_: &ToggleQuickEntry, cx| capture::toggle_quick_entry(cx));
+    cx.on_action(|action: &SetDefaultQuickEntryDestination, cx| {
+        let to = action.to;
+        Session::change(cx, |session| {
+            session.settings.set_quick_entry_destination(to);
+        });
+    });
     cx.on_action(|action: &SetOpenAfterQuickEntry, cx| {
         let on = action.on;
         Session::change(cx, |session| session.settings.open_after_quick_entry = on);

@@ -6,7 +6,7 @@ Settings is a window of its own with six panes. Every change applies at once, in
 
 Press `⌘,`, choose **Russ.MD → Settings…**, or click **Settings** at the foot of the sidebar. Pressing `⌘,` again brings the open window forward. Close it with `⌘W`.
 
-The panes are **General**, **Appearance**, **Editor**, **Shortcuts**, **Notes folder** and **AI access**. [AI assistants](ai-assistants.md) covers the last. [Daily notes and capture](daily-notes-and-capture.md) covers **Shortcuts** and most of **General**.
+The panes are **General**, **Appearance**, **Editor**, **Shortcuts**, **Quick add**, **Notes folder** and **AI access**. [AI assistants](ai-assistants.md) covers the last. [Daily notes and capture](daily-notes-and-capture.md) covers **Shortcuts**, **Quick add** and most of **General**.
 
 ## General
 
@@ -123,6 +123,10 @@ Choose [Source or Inline](writing-notes.md#the-two-editor-styles) at the top of 
 ## Shortcuts
 
 **Anywhere on this Mac** holds **Quick capture** and **Show today’s note**, the two shortcuts that work from any app. **Menu bar** holds **Show Russ.MD in the menu bar**. Both are explained in [Daily notes and capture](daily-notes-and-capture.md#changing-the-shortcuts).
+
+## Quick add
+
+**When the quick entry box opens** sets how the menu bar's quick entry box starts. **Save to** is where it saves: **Today’s note**, **Todo** or **Inbox**, **Today’s note** by default. **Open in Russ.MD after saving** is whether its checkbox starts ticked, off by default. Changing either in the box applies to that entry only. See [The menu bar icon](daily-notes-and-capture.md#the-menu-bar-icon).
 
 ## Notes folder
 

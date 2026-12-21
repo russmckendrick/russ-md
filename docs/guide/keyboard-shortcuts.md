@@ -99,7 +99,7 @@ In the find field of a note, `↩` goes to the next match and `⇧↩` to the pr
 
 | Keys | What it does |
 |------|--------------|
-| `⌘↩` | In the capture panel, **Add to today**. In the quick entry box, save to the place it is set to, **Inbox** or **Today’s note** |
+| `⌘↩` | In the capture panel, **Add to today**. In the quick entry box, save to the place it is set to, **Today’s note**, **Todo** or **Inbox** |
 | `⌥⌘↩` | In the capture panel, **New note in Inbox** |
 | `esc` | **Close**. What you have typed is kept |
 

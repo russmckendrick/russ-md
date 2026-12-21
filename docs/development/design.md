@@ -460,8 +460,10 @@ As built in milestone 4, the same day. Seen in Paper Light and Paper Dark; what 
 - The box has no title bar, so its corners, edge and shadow are the system's, as the panel's are.
 - The menu is AppKit's own and takes the system's look.
 - Since 20 December 2026 the destination has three segments, "Inbox", "Today’s note" and "Todo", and the box is 460 wide to hold them. With Todo chosen the title is drawn at 40%, as with Today's note, and the footer reads `⌘↩ Add to today’s todos`.
+- Since 21 December 2026 the segments read "Today’s note", "Todo" and "Inbox", in that order, and the box opens on the one chosen in Settings → Quick add, Today's note by default, with the title at 40% when that is not Inbox. The checkbox opens ticked or not as that pane says, off by default; ticking it in the box changes this entry only.
 - **The todo box** (decision 33 of the plan). `⌃⌥A` opens a third form of the same window, placed as the capture panel is: 520 wide, one line of serif 19 padded 26 × 18 with the placeholder "Add a todo for today" in `muted`; its window is titled "Add a todo" for assistive software, and the footer, `↩ Add to today’s todos` at the left and `esc Close` at the right. It is 103 high. A todo that cannot be added puts the reason in the footer, as the panel does.
 - In Settings the Shortcuts pane has a second group, "Menu bar", with one row built as the others are (section 7.10): "Show Russ.MD in the menu bar", the line "A click opens a quick entry box. A right click shows a menu" under it, and a switch.
+- Settings has a Quick add pane, after Shortcuts, with the plus icon, added on 21 December 2026. Its group "When the quick entry box opens" has two rows built as the others are: "Save to", with "Where the box saves to when it opens" under it and a three-segment switch built as the note font's is, reading "Today’s note", "Todo" and "Inbox"; and "Open in Russ.MD after saving", with "Whether the box starts with this ticked" under it and a switch.
 
 ### 7.9 Other surfaces
 

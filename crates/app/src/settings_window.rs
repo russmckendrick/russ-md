@@ -34,8 +34,8 @@ use russmd_core::locations::{self, Location};
 use russmd_core::login::LoginItem;
 use russmd_core::settings::{
     GLASS_DEFAULT, GLASS_MAX, GLASS_MIN, GLASS_STEP, Hotkey, LINE_WIDTH_DEFAULT, LINE_WIDTH_MAX,
-    LINE_WIDTH_MIN, LINE_WIDTH_STEP, NoteFont, TEXT_SIZE_DEFAULT, TEXT_SIZE_MAX, TEXT_SIZE_MIN,
-    ThemeSlot,
+    LINE_WIDTH_MIN, LINE_WIDTH_STEP, NoteFont, QuickEntryDestination, TEXT_SIZE_DEFAULT,
+    TEXT_SIZE_MAX, TEXT_SIZE_MIN, ThemeSlot,
 };
 use russmd_core::shortcut::{Refused, Shortcut};
 use russmd_core::theme::{Accent, Appearance, Status};
@@ -47,9 +47,10 @@ use crate::actions::{
     InstallUpdate, OpenAssistantInstructions, OpenLoginItems, OpenReleasePage, OpenThemesFolder,
     RecordHotkey, ResetGlass, ResetHotkey, ResetLineWidth, ResetTextSize, RestartToUpdate,
     RevealInFinder, SetAccent, SetAiAccess, SetAiAccessLevel, SetAssistantFolder,
-    SetCheckForUpdates, SetDailyFolder, SetExportInCurrentTheme, SetFolderPrivate, SetFollowSystem,
-    SetGlass, SetHotkey, SetLaunchAtLogin, SetLineWidth, SetMenuBarIcon, SetNoteFont,
-    SetReopenLastNote, SetSpellChecking, SetTextSize, SetTheme, ShowNote, ToggleFullWidth,
+    SetCheckForUpdates, SetDailyFolder, SetDefaultQuickEntryDestination, SetExportInCurrentTheme,
+    SetFolderPrivate, SetFollowSystem, SetGlass, SetHotkey, SetLaunchAtLogin, SetLineWidth,
+    SetMenuBarIcon, SetNoteFont, SetOpenAfterQuickEntry, SetReopenLastNote, SetSpellChecking,
+    SetTextSize, SetTheme, ShowNote, ToggleFullWidth,
 };
 use crate::ai_access::{self, AiAccess, Client, Pending, Said, Step};
 use crate::folder_choice;
@@ -697,6 +698,8 @@ impl SettingsView {
             login_problem: LoginState::global(cx).problem.clone(),
             export_in_current_theme: session.settings.export_in_current_theme,
             menu_bar_icon: session.settings.menu_bar_icon,
+            quick_entry_destination: session.settings.quick_entry_destination(),
+            open_after_quick_entry: session.settings.open_after_quick_entry,
             hotkeys: Hotkey::ALL
                 .into_iter()
                 .map(|hotkey| HotkeyRow {
@@ -780,6 +783,10 @@ struct Model {
     login_problem: Option<SharedString>,
     export_in_current_theme: bool,
     menu_bar_icon: bool,
+    /// How the menu bar's quick entry box starts: where it saves to, and whether it opens
+    /// what it saved.
+    quick_entry_destination: QuickEntryDestination,
+    open_after_quick_entry: bool,
     hotkeys: Vec<HotkeyRow>,
     /// Whether this run takes the system-wide shortcuts at all.
     hotkeys_in_use: bool,
@@ -907,6 +914,10 @@ impl Render for SettingsView {
             .resettable(false)
             .group(group("Anywhere on this Mac".into(), shortcuts))
             .group(group("Menu bar".into(), menu_bar));
+        let quick_add = SettingPage::new("Quick add")
+            .icon(IconName::Plus)
+            .resettable(false)
+            .group(group("When the quick entry box opens".into(), quick_add));
         let notes_folder = SettingPage::new("Notes folder")
             .icon(IconName::Folder)
             .resettable(false)
@@ -964,6 +975,7 @@ impl Render for SettingsView {
                         .page(appearance)
                         .page(editor)
                         .page(shortcuts)
+                        .page(quick_add)
                         .page(notes_folder)
                         .page(ai_access),
                 ),
@@ -1748,6 +1760,49 @@ fn menu_bar(model: &Model) -> AnyElement {
         palette,
     )
     .into_any_element()
+}
+
+/// How the menu bar's quick entry box starts (the plan, decision 27): where it saves to,
+/// and whether it opens what it saved. Either can be changed in the box for one entry.
+fn quick_add(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let destinations = div()
+        .flex()
+        .flex_none()
+        .p(px(2.))
+        .rounded(px(8.))
+        .bg(palette.field)
+        .children(QuickEntryDestination::ALL.into_iter().map(|to| {
+            segment_shape(to.label(), to == model.quick_entry_destination, palette).on_click(
+                move |_, window, cx| {
+                    window.dispatch_action(Box::new(SetDefaultQuickEntryDestination { to }), cx);
+                },
+            )
+        }));
+    let open_after = Switch::new("open-after-quick-entry")
+        .accessibility_label("Open in Russ.MD after saving")
+        .checked(model.open_after_quick_entry)
+        .color(palette.secondary)
+        .on_click(|on, window, cx| {
+            window.dispatch_action(Box::new(SetOpenAfterQuickEntry { on: *on }), cx);
+        });
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(14.))
+        .child(setting_row(
+            "Save to",
+            "Where the box saves to when it opens",
+            destinations,
+            palette,
+        ))
+        .child(setting_row(
+            "Open in Russ.MD after saving",
+            "Whether the box starts with this ticked",
+            open_after,
+            palette,
+        ))
+        .into_any_element()
 }
 
 /// The notes folder: where it is, what it holds, and the way to change it.
