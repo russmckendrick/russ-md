@@ -6820,7 +6820,7 @@ dependencies = [
 
 [[package]]
 name = "russmd-app"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "async-channel",
  "block2 0.6.2",
@@ -6840,7 +6840,7 @@ dependencies = [
 
 [[package]]
 name = "russmd-core"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "block2 0.6.2",
  "jiff 1.1.1",
@@ -6859,7 +6859,7 @@ dependencies = [
 
 [[package]]
 name = "russmd-mcp"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "rmcp",
  "russmd-core",
