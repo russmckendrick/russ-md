@@ -21,12 +21,12 @@ Daily notes keep their date as their file name whatever you change the heading t
 
 - Press `⌘T`, click **Today** in the sidebar, or choose **Go → Today**, to show today's note.
 - Press `⌥⌘←` for the day before and `⌥⌘→` for the day after. These step one calendar day at a time from the day on the page, whether or not that day has a note. **Go → Previous Day** and **Go → Next Day** do the same.
-- Click a day in the week strip above the note. Its arrows move a week at a time without changing the note you have open.
+- Click the arrows beside the date on a daily note to move one day at a time. Click the date itself to show its month in the sidebar.
 - Click **Calendar** at the foot of the sidebar to open a month calendar. It starts with Monday. A day with a note has a dot under it, and today is filled with colour. Click a day to open its note. The arrows move a month at a time, and a click on the month's name comes back to this month.
 
 On a day with no note the page says **No note for** that day, with a **Start it** button. Press `↩` or click the button to make it. Nothing is written until you do, so looking back through a week leaves no empty files behind.
 
-If the app is open at midnight, **Today**, the week strip and the shortcuts go by the new date. The note you have open is not changed under you: yesterday's stays open until you ask for today's.
+If the app is open at midnight, **Today**, the calendar and the shortcuts go by the new date. The note you have open is not changed under you: yesterday's stays open until you ask for today's.
 
 ### Entries
 

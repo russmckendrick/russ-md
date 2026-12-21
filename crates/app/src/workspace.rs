@@ -5,8 +5,7 @@
 //! editable: this file holds the window's state, the reading of the notes folder and the
 //! drawing; `editing` holds the open note (styling, saving, conflicts, spelling) and
 //! `organise` holds what is done to notes and folders (new, move, rename, Trash).
-//! Milestone 4 added `daily`: today's note, the days either side of it, the week strip's
-//! days and arrows, and a capture arriving for today's note. Milestone 5 added finding:
+//! Milestone 4 added `daily`: today's note, the days either side of it, the date controls, and a capture arriving for today's note. Milestone 5 added finding:
 //! `palette` (`⌘K`), `search` (the text of every note, in the list), `finding` (the find
 //! bar and going to a place in a note) and `linking` (wiki links, and the index of the
 //! notes' text that all of these read). Milestone 6 added `images` (pasting, dropping
@@ -248,8 +247,7 @@ pub struct Workspace {
     tags: Vec<TagCount>,
     /// Tags open in the sidebar's tree of tags, by key.
     expanded_tags: HashSet<String>,
-    folders_closed: bool,
-    tags_closed: bool,
+    tree_scroll: gpui_kit::ScrollHandle,
     /// The notes in the list, as indices into `library.notes`.
     visible: Vec<usize>,
     /// How many of them, at the front, are pinned.
@@ -271,10 +269,6 @@ pub struct Workspace {
     /// The day being gone to, while the disk is asked whether it has a note, and whether
     /// the caret is to go to the end of the note.
     going_to: Option<(Date, bool)>,
-    /// A day in the week the strip was moved to with its arrows. `None` when the strip
-    /// shows the week of what is on the sheet.
-    week: Option<Date>,
-    week_move: Option<daily::WeekMove>,
     /// The first day of the month the sidebar calendar shows.
     month: Date,
     /// A column that was hidden or shown and has not finished sliding.
@@ -502,8 +496,7 @@ impl Workspace {
             expanded: HashSet::new(),
             tags: Vec::new(),
             expanded_tags: HashSet::new(),
-            folders_closed: false,
-            tags_closed: true,
+            tree_scroll: gpui_kit::ScrollHandle::new(),
             visible: Vec::new(),
             pinned_shown: 0,
             rows: Vec::new(),
@@ -515,8 +508,6 @@ impl Workspace {
             today: Session::global(cx).clock.today(),
             day: None,
             going_to: None,
-            week: None,
-            week_move: None,
             month: dates::month_of(Session::global(cx).clock.today()),
             slide: None,
             waiting: Vec::new(),
@@ -941,8 +932,10 @@ impl Workspace {
             self.leave_trash();
         }
         match &selection {
-            Selection::Tag(_) => self.tags_closed = false,
-            Selection::Folder(_) => self.folders_closed = false,
+            Selection::Tag(_) => crate::layout::change(cx, |layout| layout.tags_closed = false),
+            Selection::Folder(_) => {
+                crate::layout::change(cx, |layout| layout.folders_closed = false)
+            }
             _ => {}
         }
         self.selection = selection;
@@ -967,9 +960,6 @@ impl Workspace {
     }
 
     fn show_note(&mut self, note: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        // The strip goes back to the week of what is on the sheet, and the calendar
-        // shows the month of a daily note.
-        self.week = None;
         if let Some(day) = self.daily_date(&note) {
             self.calendar_follows(day);
         }
@@ -1070,8 +1060,10 @@ impl Workspace {
         let all = self.library.count(&Scope::All);
         let inbox = self.library.count(&Scope::inbox());
 
+        let layout = crate::layout::get(cx);
         let mut rows = div()
             .id("sidebar-rows")
+            .track_scroll(&self.tree_scroll)
             .flex()
             .flex_col()
             .gap(px(2.))
@@ -1112,31 +1104,33 @@ impl Workspace {
             .child(
                 section_heading(
                     "Folders",
-                    self.folders_closed,
+                    layout.folders_closed,
                     Box::new(ToggleFoldersSection),
                     palette,
                 )
                 .accepts_folders(PathBuf::new(), palette),
             );
-        if !self.folders_closed {
-            let mut index = 0;
-            let mut folders = section_rows();
-            for folder in &self.library.folders {
-                folders = self.folder_rows(folders, folder, 0, &mut index, palette, &weak);
+        let mut folders = Vec::new();
+        if !layout.folders_closed {
+            self.open_folders(&self.library.folders, 0, &mut folders);
+            let (mut section, range) = section_rows(&self.tree_scroll, 0, folders.len());
+            for id in range {
+                let (folder, depth) = folders[id];
+                section = self.folder_row(section, folder, depth, id, palette, &weak);
             }
-            rows = rows.child(reveal_rows("folder-rows", folders));
+            rows = rows.child(reveal_rows("folder-rows", section));
         }
         if !self.tags.is_empty() {
             rows = rows.child(section_heading(
                 "Tags",
-                self.tags_closed,
+                layout.tags_closed,
                 Box::new(ToggleTagsSection),
                 palette,
             ));
-            if !self.tags_closed {
+            if !layout.tags_closed {
                 rows = rows.child(reveal_rows(
                     "tag-rows",
-                    self.tag_rows(section_rows(), palette),
+                    self.tag_rows(folders.len(), palette),
                 ));
             }
         }
@@ -1165,12 +1159,26 @@ impl Workspace {
             .child(self.render_foot(palette, cx))
     }
 
-    fn folder_rows<E: ParentElement>(
+    fn open_folders<'a>(
+        &self,
+        folders: &'a [Folder],
+        depth: usize,
+        rows: &mut Vec<(&'a Folder, usize)>,
+    ) {
+        for folder in folders {
+            rows.push((folder, depth));
+            if self.expanded.contains(&folder.rel) {
+                self.open_folders(&folder.children, depth + 1, rows);
+            }
+        }
+    }
+
+    fn folder_row<E: ParentElement>(
         &self,
         mut parent: E,
         folder: &Folder,
         depth: usize,
-        index: &mut usize,
+        id: usize,
         palette: &Palette,
         weak: &WeakEntity<Self>,
     ) -> E {
@@ -1184,8 +1192,6 @@ impl Workspace {
         } else {
             30. + 15. * (depth as f32 - 1.)
         };
-        let id = *index;
-        *index += 1;
 
         let chevron = (!folder.children.is_empty()).then(|| {
             let toggle = ToggleFolder {
@@ -1234,7 +1240,7 @@ impl Workspace {
                 .gap(px(8.))
                 .pl(px(icon_left))
                 .pr(px(8.))
-                .py(px(6.))
+                .h(px(TREE_ROW))
                 .rounded(px(7.))
                 .text_size(px(13.))
                 .text_color(palette.fg)
@@ -1308,26 +1314,25 @@ impl Workspace {
                 })
                 .on_click(move |_, window, cx| window.dispatch_action(show.boxed_clone(), cx)),
         );
-        if open {
-            for child in &folder.children {
-                parent = self.folder_rows(parent, child, depth + 1, index, palette, weak);
-            }
-        }
         parent
     }
 
     /// The sidebar's tree of tags: each tag at the top, and under an open one the tags
     /// nested in it, laid out as the folders are.
-    fn tag_rows<E: ParentElement>(&self, mut parent: E, palette: &Palette) -> E {
-        for (id, tag) in self.tags.iter().enumerate() {
+    fn tag_rows(&self, folders: usize, palette: &Palette) -> gpui_kit::Div {
+        let visible: Vec<_> = self
+            .tags
+            .iter()
+            .enumerate()
+            .filter(|(_, tag)| {
+                russmd_core::tags::with_parents(&tag.key)
+                    .filter(|above| *above != tag.key)
+                    .all(|above| self.expanded_tags.contains(above))
+            })
+            .collect();
+        let (mut parent, range) = section_rows(&self.tree_scroll, folders, visible.len());
+        for &(id, tag) in &visible[range] {
             let depth = tag.depth();
-            // Shown when every tag above it is open.
-            let shown = russmd_core::tags::with_parents(&tag.key)
-                .filter(|above| *above != tag.key)
-                .all(|above| self.expanded_tags.contains(above));
-            if !shown {
-                continue;
-            }
             let has_children = self
                 .tags
                 .get(id + 1)
@@ -1383,7 +1388,7 @@ impl Workspace {
                     .gap(px(8.))
                     .pl(px(icon_left))
                     .pr(px(8.))
-                    .py(px(6.))
+                    .h(px(TREE_ROW))
                     .rounded(px(7.))
                     .text_size(px(13.))
                     .text_color(palette.fg)
@@ -1622,7 +1627,7 @@ impl Workspace {
 
     // ----- Sheet -----------------------------------------------------------------------
 
-    fn render_week_strip(
+    fn render_note_header(
         &self,
         frame: &columns::Frame,
         palette: &Palette,
@@ -1632,18 +1637,14 @@ impl Workspace {
         let available =
             f32::from(window.viewport_size().width) - frame.sidebar_width() - frame.list_width();
         let compact = available < 620.;
-        let show_path = if compact {
-            available >= 500.
-        } else {
-            available >= 680.
-        };
+        let day = self.day_on_show();
         let open_note = self
             .open
             .as_ref()
             .and_then(|open| self.library.note_at(open));
 
         div()
-            .h(px(74.))
+            .h(px(50.))
             .flex_none()
             .flex()
             .items_center()
@@ -1654,18 +1655,16 @@ impl Workspace {
             .border_color(palette.hairline)
             // In focus mode the traffic lights are over the strip, and it starts past them.
             .child(frame.beside_strip())
-            .child(daily::week_arrow(false, palette))
-            .child(self.render_week(palette, compact))
-            .child(daily::week_arrow(true, palette))
+            .children(day.map(|date| self.date_controls(date, compact, palette)))
             .child(
                 div()
-                    .ml_auto()
+                    .flex_1()
                     .min_w_0()
-                    .pr(px(if compact { 0. } else { 12. }))
-                    .text_size(px(12.))
-                    .text_color(palette.muted)
+                    .px(px(8.))
                     .truncate()
-                    .children(open_note.filter(|_| show_path).map(|note| note.crumb())),
+                    .text_size(px(12.))
+                    .text_color(palette.secondary)
+                    .children(open_note.filter(|_| day.is_none()).map(|note| note.crumb())),
             )
             // Something in the Trash can only be read, and the Todo page is not a note,
             // so there is nothing to switch.
@@ -1948,7 +1947,7 @@ impl Workspace {
                 this.dropped(paths, window, cx);
             }))
             .text_color(palette.fg)
-            .child(self.render_week_strip(frame, palette, window, cx))
+            .child(self.render_note_header(frame, palette, window, cx))
             .children(self.render_callouts(palette))
             .child(
                 // The find bar sits over the note, at its top right.
@@ -1996,12 +1995,12 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::add_todo))
             .on_action(cx.listener(Self::set_todo))
             .on_action(cx.listener(Self::toggle_tag))
-            .on_action(cx.listener(|this, _: &ToggleFoldersSection, _, cx| {
-                this.folders_closed = !this.folders_closed;
+            .on_action(cx.listener(|_, _: &ToggleFoldersSection, _, cx| {
+                crate::layout::change(cx, |layout| layout.folders_closed = !layout.folders_closed);
                 cx.notify();
             }))
-            .on_action(cx.listener(|this, _: &ToggleTagsSection, _, cx| {
-                this.tags_closed = !this.tags_closed;
+            .on_action(cx.listener(|_, _: &ToggleTagsSection, _, cx| {
+                crate::layout::change(cx, |layout| layout.tags_closed = !layout.tags_closed);
                 cx.notify();
             }))
             .on_action(cx.listener(Self::open_note))
@@ -2036,8 +2035,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::next_day))
             .on_action(cx.listener(Self::show_day_clicked))
             .on_action(cx.listener(Self::start_day_note))
-            .on_action(cx.listener(Self::previous_week))
-            .on_action(cx.listener(Self::next_week))
+            .on_action(cx.listener(Self::show_day_in_calendar))
             .on_action(cx.listener(Self::toggle_calendar))
             .on_action(cx.listener(Self::previous_month))
             .on_action(cx.listener(Self::next_month))
@@ -2173,8 +2171,28 @@ fn section_heading(
         .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
 }
 
-fn section_rows() -> gpui_kit::Div {
-    div().flex().flex_col().flex_none().gap(px(2.))
+const TREE_ROW: f32 = 30.;
+/// Keep the full height of both trees but only build controls near the
+/// viewport. The margin includes the four navigation rows and both headings.
+fn section_rows(
+    scroll: &gpui_kit::ScrollHandle,
+    preceding: usize,
+    count: usize,
+) -> (gpui_kit::Div, std::ops::Range<usize>) {
+    let stride = TREE_ROW + 2.;
+    let height = f32::from(scroll.bounds().size.height).max(800.);
+    let top = -f32::from(scroll.offset().y) - preceding as f32 * stride;
+    let start = (((top - height) / stride) as usize).min(count);
+    let end = (((top + height * 2.) / stride).ceil() as usize).min(count);
+    let mut rows = div().flex().flex_col().flex_none().gap(px(2.));
+    if start == end {
+        rows = rows.h(px((count as f32 * stride - 2.).max(0.)));
+    } else {
+        rows = rows
+            .pt(px(start as f32 * stride))
+            .pb(px((count - end) as f32 * stride));
+    }
+    (rows, start..end)
 }
 
 fn reveal_rows(id: &'static str, rows: gpui_kit::Div) -> impl IntoElement {

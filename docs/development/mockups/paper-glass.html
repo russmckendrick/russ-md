@@ -158,19 +158,13 @@ html[data-dark="1"] .list article.on{background:var(--sel)}
 .list article:has(+ h6)::after{display:none}
 
 .sheet{margin:10px 10px 10px 2px;background:var(--win);border-radius:12px;box-shadow:0 0 0 .5px var(--line),0 2px 4px rgba(0,0,0,.05),0 8px 26px rgba(0,0,0,.11);display:flex;flex-direction:column;overflow:hidden;min-width:0}
-.week{height:74px;flex:none;display:flex;align-items:center;gap:4px;padding:0 16px 0 18px;border-bottom:1px solid var(--line)}
-.week .nav{all:unset;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;color:var(--ink3)}
-.week .nav.back .ic{transform:rotate(180deg)}
-.week .ic{width:13px;height:13px}
-.day{width:40px;display:flex;flex-direction:column;align-items:center;gap:3px;position:relative;padding-bottom:8px}
-.day small{font-size:10px;font-weight:600;letter-spacing:.07em;color:var(--ink3)}
-.day b{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font:600 15px var(--serif)}
-.day.has::after{content:"";position:absolute;bottom:1px;width:3.5px;height:3.5px;border-radius:50%;background:var(--ink3)}
-.day.on b{background:var(--accent);color:var(--bg)}
-.day.on small{color:var(--ink)}
-.day.on::after{background:var(--accent)}
-.day.next b{color:var(--ink3);font-weight:400}
-.crumb{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-left:auto;font-size:12px;color:var(--ink3);padding-right:12px}
+.note-head{height:50px;flex:none;display:flex;align-items:center;gap:4px;padding:0 16px 0 18px;border-bottom:1px solid var(--line)}
+.note-head .nav{all:unset;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;color:var(--ink3)}
+.note-head .nav.back .ic{transform:rotate(180deg)}
+.note-head .ic{width:13px;height:13px}
+.note-head .date{all:unset;width:210px;text-align:center;font-size:13px;font-weight:600;border-radius:6px;height:28px}
+.note-head .nav:hover,.note-head .date:hover{background:var(--field)}
+.note-head .seg{margin-left:auto}
 .seg{flex:none;display:inline-flex;background:var(--field);border-radius:8px;padding:2px}
 .seg button{all:unset;padding:3px 13px;border-radius:6px;font-size:12px;color:var(--ink2);cursor:pointer}
 .seg button.on{background:var(--win);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.16)}
@@ -275,22 +269,15 @@ html[data-capture=on] .cap{display:flex}
       <article class="tagged"><h4>Capture panel</h4><p>One text box and two keys. Nothing to choose before typing. #design</p><time>Thursday</time></article>
       <article class="all"><h4>Friday 18 December 2026</h4><p>16:10 Retro notes: the release went out a day late but nothing broke.</p><time>Yesterday</time></article>
       <article class="all"><h4>Blog ideas</h4><p>First impressions of GPUI. Why notes should be plain files. A year of daily notes.</p><time>Tuesday</time></article>
-      <article class="tagged"><h4>Week strip</h4><p>Seven days, today in the accent, a dot under each day with a note. #design</p><time>10 December</time></article>
+      <article class="tagged"><h4>Calendar</h4><p>Today in the accent, a dot under each day with a note. #design</p><time>10 December</time></article>
       <article class="all"><h4>Home network</h4><p>VLAN plan for the office, and what to do about the garage access point.</p><time>12 December</time></article>
     </section>
 
     <main class="sheet">
-      <header class="week">
-        <button class="nav back" title="Previous week"><svg class="ic"><use href="#i-ch"/></svg></button>
-        <div class="day has"><small>MON</small><b>14</b></div>
-        <div class="day has"><small>TUE</small><b>15</b></div>
-        <div class="day has"><small>WED</small><b>16</b></div>
-        <div class="day has"><small>THU</small><b>17</b></div>
-        <div class="day has"><small>FRI</small><b>18</b></div>
-        <div class="day has on"><small>SAT</small><b>19</b></div>
-        <div class="day next"><small>SUN</small><b>20</b></div>
-        <button class="nav" title="Next week"><svg class="ic"><use href="#i-ch"/></svg></button>
-        <span class="crumb">Daily / 2026-12-19</span>
+      <header class="note-head">
+        <button class="nav back" data-step="-1" title="Previous day"><svg class="ic"><use href="#i-ch"/></svg></button>
+        <button class="date" title="Show in calendar">Saturday 19 December 2026</button>
+        <button class="nav" data-step="1" title="Next day"><svg class="ic"><use href="#i-ch"/></svg></button>
         <div class="seg"><button data-set="mode" data-val="edit">Source</button><button data-set="mode" data-val="inline">Inline</button><button data-set="mode" data-val="read">Read</button></div>
       </header>
       <div class="page">
@@ -342,9 +329,9 @@ html[data-capture=on] .cap{display:flex}
 </div>
 
 <div class="about">
-  <div><h3>The design</h3>Three columns and serif titles, with a week strip above the note. The whole window is frosted glass, the folders and note list sit on it, and only the note is a solid sheet. The selected note in the list is a soft, translucent tint of the same paper, so it reads as picked out without competing with the sheet.</div>
-  <div><h3>The Paper theme</h3><ul><li>Row selection and hover are a neutral warm grey, not a tint of the accent; selected text and find matches in the note are a wash of the accent</li><li>The accent is used in eight places only: the caret, links, ticked boxes, today in the week strip and in the sidebar calendar, that day's dot, the selected sidebar icon, and as a wash behind selected text and find matches in the note</li><li>Dates, counts and icons are neutral</li><li>All seven accents in the bar above are choices in Settings; ink blue is the default</li></ul></div>
-  <div><h3>Things to judge</h3><ul><li>A #tag in a note is a chip, in neutral colours; a click on it, or on its row under Tags, lists its notes. "Tag #design" in the bar above shows that</li><li>The accent swatches only apply to Paper Light and Paper Dark; the IDE themes bring their own</li><li>The glass picks up whatever is behind the window, so it will look different over your wallpaper</li><li>The week strip stays visible on every note and jumps to that day's daily note</li></ul></div>
+  <div><h3>The design</h3>Three columns and serif titles, with day arrows on daily notes. The whole window is frosted glass, the folders and note list sit on it, and only the note is a solid sheet. The selected note in the list is a soft, translucent tint of the same paper, so it reads as picked out without competing with the sheet.</div>
+  <div><h3>The Paper theme</h3><ul><li>Row selection and hover are a neutral warm grey, not a tint of the accent; selected text and find matches in the note are a wash of the accent</li><li>The accent appears on the caret, links, ticked boxes, today in the sidebar calendar, the selected sidebar icon, and as a wash behind selected text and find matches in the note</li><li>Dates, counts and icons are neutral</li><li>All seven accents in the bar above are choices in Settings; ink blue is the default</li></ul></div>
+  <div><h3>Things to judge</h3><ul><li>A #tag in a note is a chip, in neutral colours; a click on it, or on its row under Tags, lists its notes. "Tag #design" in the bar above shows that</li><li>The accent swatches only apply to Paper Light and Paper Dark; the IDE themes bring their own</li><li>The glass picks up whatever is behind the window, so it will look different over your wallpaper</li><li>The date on a daily note reveals the month in the sidebar</li></ul></div>
 </div>
 
 <script>
@@ -398,7 +385,16 @@ function fromHash(){const h=location.hash.slice(1).split(',');r.classList.toggle
 sel.onchange=()=>theme(sel.value);
 set('mode',r.dataset.mode);fromHash();
 addEventListener('hashchange',fromHash);addEventListener('resize',fit);
+const sampleDay=new Date(2026,11,19);
 document.addEventListener('click',e=>{
+  if(e.target.closest('.note-head .date')){document.querySelector('.side').classList.remove('calshut');return;}
+  const step=e.target.closest('[data-step]');
+  if(step){
+    sampleDay.setDate(sampleDay.getDate()+Number(step.dataset.step));
+    const label=sampleDay.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).replace(',','');
+    document.querySelectorAll('.note-head .date,.page h1,.page .h1').forEach(el=>el.lastChild.textContent=label);
+    return;
+  }
   const s=e.target.closest('[data-acc]');if(s){acc=s.dataset.acc;theme(cur);return;}
   const b=e.target.closest('[data-set]');if(b){set(b.dataset.set,b.dataset.val);return;}
   const g=e.target.closest('[data-cal]');if(g){g.closest('.side').classList.toggle('calshut');return;}

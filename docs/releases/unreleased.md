@@ -12,7 +12,8 @@ What has changed on `main` since the last release. A change that a user of the a
 ## Changed
 
 - Choose Source, Inline or Read at the top of a note, in the View menu or with `⌘K`. Inline has moved out of Settings. `⌘E` switches between Read and the last editor you used.
-- Folders and Tags in the sidebar open and close independently. Tags starts closed and opens when you choose a tag in a note. The week strip takes less room in a narrow window.
+- Folders and Tags in the sidebar open and close independently. Tags starts closed and opens when you choose a tag in a note. The app remembers which sections you folded and draws only nearby rows in long trees.
+- Daily notes show the date between arrows for the previous and next day. Click the date to reveal that month in the sidebar. Other notes show their path instead of a week.
 - In Inline, double-click and drag to select words or triple-click and drag to select lines. Escape hides the formatting bar without losing your selection. The caret blinks briefly unless Reduce Motion is on.
 
 - Messages that are not about the note you are writing are no longer shown above it. A new release found while you work is a macOS notification with Install Update, or Copy Command if you installed Russ.MD with Homebrew. Check for Updates answers in a system alert, including "Russ.MD is up to date".

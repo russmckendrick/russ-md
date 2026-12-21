@@ -29,7 +29,7 @@ use crate::motion;
 const SLIDE: u64 = 180;
 /// The room the traffic lights need above the note list when it is the first column.
 const LIGHTS_ABOVE_LIST: f32 = 28.;
-/// The room the traffic lights need at the left of the week strip in focus mode.
+/// The room the traffic lights need at the left of the note header in focus mode.
 const LIGHTS_BESIDE_STRIP: f32 = 56.;
 /// What is added to the sheet's left margin in focus mode, to make its inset 10 all round.
 const FOCUS_INSET: f32 = 8.;
@@ -187,7 +187,7 @@ impl Frame {
         self.sliding_width("slide-inset", |shape| shape.sheet_inset, None)
     }
 
-    /// The room left for the traffic lights at the start of the week strip.
+    /// The room left for the traffic lights at the start of the note header.
     pub fn beside_strip(&self) -> AnyElement {
         self.sliding_width("slide-strip", |shape| shape.beside_strip, None)
     }

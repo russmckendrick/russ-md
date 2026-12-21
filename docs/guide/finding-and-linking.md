@@ -144,7 +144,7 @@ Tags are read from your notes whenever they are indexed, and held in memory with
 
 - **All notes**, **Inbox** and each folder in the sidebar list their notes, most recently edited first.
 - Each tag under **TAGS** in the sidebar lists the notes that have it.
-- **Today**, the week strip and the **Calendar** at the foot of the sidebar find daily notes by their date. See [Daily notes and capture](daily-notes-and-capture.md).
+- **Today**, the arrows on a daily note and the **Calendar** at the foot of the sidebar find daily notes by their date. See [Daily notes and capture](daily-notes-and-capture.md).
 - Pinned notes stay at the top of the list. See [Writing notes](writing-notes.md#pinning).
 
 ## Wiki links

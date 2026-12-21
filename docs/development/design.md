@@ -13,7 +13,7 @@ Russ.MD is a notebook on a pane of glass. The window itself is frosted and lets 
 1. **Glass is for finding, paper is for reading and writing.** Anything used to get to a note is translucent. The note is opaque. Nothing else in the window is allowed to be as solid or as bright as the sheet.
 2. **The accent is a mark, not a fill.** Selection, hover and the active row are neutral tints of the text colour. The accent appears only where it carries meaning: where the cursor is, what is a link, what is done, which day is today.
 3. **Type does the work.** Hierarchy comes from the serif titles, weight and spacing, not from boxes, rules or colour.
-4. **One window, no toolbar.** Formatting is typed or done by shortcut. The only controls in view are search, new note, the week strip and the edit/read switch.
+4. **One window, no toolbar.** Formatting is typed or done by shortcut. The header holds the path or the daily date controls and the note switch.
 5. **A theme is nine colours.** Everything else is derived from them, so any theme styles the whole app and no surface can be left behind.
 
 ## 3. Window anatomy
@@ -28,7 +28,7 @@ flowchart LR
         list["Note list<br/>280 wide<br/><br/>Search field and new-note button<br/>Notes, with hairlines between"]
         subgraph sheet["Sheet: solid, inset 10 from the window, radius 12"]
             direction TB
-            strip["Week strip<br/>74 high"]
+            strip["Note header<br/>50 high"]
             column["Note column<br/>640 wide at most, centred"]
             strip --- column
         end
@@ -41,11 +41,11 @@ flowchart LR
 | Sidebar | 198 wide; padding 16 top, 8 right, 12 bottom, 12 left | Traffic lights sit at the top, inset 4 from the padding. No title bar. |
 | Note list | 280 wide; padding 12 vertical, 8 horizontal | Separated from the sidebar by a single hairline. |
 | Sheet | Fills the rest; margin 10 top, right and bottom, 2 on the left | Corner radius 12. |
-| Week strip | 74 high, across the top of the sheet | Hairline below it. |
+| Note header | 50 high, across the top of the sheet | Hairline below it. |
 | Note column | Maximum 640 wide, centred; padding 30 top, 48 sides, 60 bottom | The measure never grows past 640 however wide the window is. The 640 is the default of a setting, the line width (section 6.1). |
 | Window corner radius | 14 in the mockup | In the app, macOS sets this. |
 
-Collapsing: the sidebar and the note list each slide away. With both hidden the sheet keeps its 10-point inset on all sides, so the glass still frames it. The traffic lights stay where they are, so whatever is then under them makes room: with the sidebar hidden the note list starts 28 points lower, with no hairline at its left; in focus mode the week strip starts 56 points further in.
+Collapsing: the sidebar and the note list each slide away. With both hidden the sheet keeps its 10-point inset on all sides, so the glass still frames it. The traffic lights stay where they are, so whatever is then under them makes room: with the sidebar hidden the note list starts 28 points lower, with no hairline at its left; in focus mode the header starts 56 points further in.
 
 ## 4. Surfaces
 
@@ -182,7 +182,7 @@ This list is complete. Adding to it is a design change, not a detail.
 - The text caret.
 - Links and wiki links, with an underline at 35% of the accent in the read view (40% as built; section 5.2).
 - Ticked checkboxes.
-- Today in the week strip, and the dot under it; and today in the sidebar's month calendar, filled the same way (added with the calendar, section 7.12; shown to the user with it on 19 December 2026 and not changed).
+- Today in the sidebar's month calendar (section 7.12).
 - The icon of the selected sidebar row.
 - Selected text in the note, as a wash of the accent at 22% (section 8).
 - Find-in-note matches, as a wash of the accent, with the current match at 35% (section 8). Built in milestone 5 with the accent wash of section 5.2, 12%, in the edit view and the read view; the line a search result points at is marked the same way, at 35%.
@@ -332,8 +332,7 @@ Read mode shows the rendered note (section 6.2), from milestone 3. For the momen
 | Note title in list | Serif | 14.5 / 1.3 | 600 | `fg`, one line, truncated |
 | Note snippet | Sans | 12.5 / 1.45 | 400 | secondary, two lines, truncated |
 | Note date | Sans | 11 | 400 | `muted` |
-| Week strip day name | Sans | 10, upper case, +0.07em | 600 | `muted`; `fg` for today |
-| Week strip number | Serif | 15 | 600; 400 for future days | `fg`; `bg` on the accent for today |
+| Daily date | Sans | 13 | 600 | `fg` |
 | Path ("Daily / 2026-12-19") | Sans | 12 | 400 | `muted` |
 | Controls and search | Sans | 12 to 12.5 | 400 | secondary |
 | Capture panel text | Serif | 19 / 1.5 | 400 | `fg` |
@@ -354,7 +353,7 @@ Checked against the code in milestone 8, row by row, with sections 6.2 and 6.3: 
 - The Trash row (decision 32 of the plan), between Calendar and Settings, and the Trash it opens. Asked for by the user on 20 December 2026: "Let the user manually delete the trash and have a trash section (with icon) between the calendar and settings on the side bar".
   - The row is built as the others are: a bin icon (a lid with a handle over a body that narrows to its foot, with two upright strokes inside, the same line icon), the word "Trash" and, at the right, how many items it holds, in `muted` 11-point type as a folder's count, with nothing when it is empty. Unlike the other two rows of the foot it is drawn selected while its list is shown, as Inbox is, icon in the accent. A note or a folder dragged over it takes a folder row's drop look, the selection tint with the drop ring. Its right-click menu holds Empty Trash.
   - Its list takes the note list's column. The header reads "Trash", with an Empty button at the right while it holds anything. The rows are built as note rows are, latest first, with the meta line "Today, 14:32 · Work": when it was deleted and the folder it was in. A folder's row has the folder icon before its name and "3 notes" where a snippet would be. With nothing in it the column says "The Trash is empty" in `muted`, where the list's other empty states sit.
-  - An item on the sheet has a bar under the week strip, 20 to each side and 10 above and below, with a hairline under it: the bin icon in `secondary`; "This note is in the Trash" (or folder) in 13-point `fg`, semibold, over "Deleted today, 14:32 from Work" in 12-point `secondary`; and at the right Put Back and Delete Now, 26 points high on the field tint, radius 6, 12.5-point medium `fg`, with the selection tint on hover. Under the bar a note is drawn as the read view draws it, images and diagrams included, and cannot be changed, so the edit/read switch is not drawn. A folder is drawn as its icon, its name and how many notes it holds, centred on the sheet.
+  - An item on the sheet has a bar under the header, 20 to each side and 10 above and below, with a hairline under it: the bin icon in `secondary`; "This note is in the Trash" (or folder) in 13-point `fg`, semibold, over "Deleted today, 14:32 from Work" in 12-point `secondary`; and at the right Put Back and Delete Now, 26 points high on the field tint, radius 6, 12.5-point medium `fg`, with the selection tint on hover. Under the bar a note is drawn as the read view draws it, images and diagrams included, and cannot be changed, so the edit/read switch is not drawn. A folder is drawn as its icon, its name and how many notes it holds, centred on the sheet.
 - "Tags" label, under the folder tree, as the "Folders" label is: 20 above, 6 below. It is there only when some note has a tag. Tag rows are built as folder rows are, with a `#` icon (two upright strokes leaning right and two across, the same line icon) in place of the folder, the tag's name and, at the right, how many notes have it, in `muted` 11-point type. A nested tag is a row under its parent, indented as a child folder is, and the parent has the chevron (section 7.13).
 - A folder being named, when it is new or on Rename, keeps its row: the name becomes a field in the row's own 13-point text with the name selected, on the field tint, radius 5, reaching 5 beyond the text on each side. Return or a click elsewhere takes the name; Escape leaves the folder with the name it had, which for a new folder is "New Folder".
 
@@ -381,27 +380,15 @@ As built in milestone 5, the search field has two states.
 - While a search is on (`⌘⇧F`) it is the same box with the text being typed at 12.5 points in `fg`, the focus ring of section 8, and at its right, in place of the hint, a close button 18 square with radius 5 and a cross in `muted`.
 - The results take the list's place (section 7.9). The new-note button stays where it is.
 
-### 7.3 Sheet and week strip
+### 7.3 Note header
 
-- The strip shows Monday to Sunday of the week containing the open daily note.
-- Each day is 40 wide: the day name, then the number in a 30-point circle.
-- Days that have a daily note carry a 3.5-point dot beneath, in `muted`.
-- Today: the circle is filled with the accent, the number is in `bg`, the dot is in the accent, and the day name is in `fg`.
-- Future days: number in `muted` at weight 400, no dot.
-- Arrows at each end (24-point hit area, 13-point chevron, `muted`) move one week.
-- At the right of the strip: the note's path in `muted`, then the edit/read switch.
-- The strip stays in place for every note. On a standalone note no day is filled; clicking a day opens that day's note.
+The header is 50 points high. On a daily note, a semibold date sits between two muted 13-point chevrons with 24-point hit areas. They move one day at a time. A click on the date reveals that month in the sidebar. The date drops its weekday when the sheet is narrow. The accessible name always includes the full date.
 
-As built in milestone 4, following the mockup where it and the list above differ:
-
-- A day that has a note carries the dot whether or not it is in the future. A future day keeps its number in `muted` at weight 400.
-- The day on the sheet is the filled one. When that day is today the fill is the accent, as above. When it is another day the fill is the selection tint, with the number in `fg`, and today keeps its day name in `fg` and its dot in the accent, so that today can always be found. With a standalone note open no day is filled and today is marked the same way.
-- The arrows move the strip a week and leave the note on the sheet alone. Opening a day's note, by a click, by `⌘⌥←` and `⌘⌥→` or by "Today", brings the strip to that day's week.
-- A day is a button for assistive tools, labelled with its full date.
+Other notes show their path in the secondary colour, truncated as needed. The switch stays on the right. This replaces the week at the user’s request on 21 December 2026.
 
 ### 7.4 Note switch
 
-Source, Inline and Read share a track in the field tint, radius 8, 2 padding. Segments are padded 3 × 13, radius 6, 12-point text in secondary colour. The active segment is the sheet colour with a `0 1 2` shadow at 16% black and text in `fg`. `⌘E` toggles Read and the last editor. In a narrow sheet the days are 26 wide, segment padding falls to 7 on each side and the path disappears when too little would fit.
+Source, Inline and Read share a track in the field tint, radius 8, 2 padding. Segments are padded 3 × 13, radius 6, 12-point text in secondary colour. The active segment is the sheet colour with a `0 1 2` shadow at 16% black and text in `fg`. `⌘E` toggles Read and the last editor. In a narrow sheet the segment padding falls to 7 on each side.
 
 ### 7.5 Checkboxes
 
@@ -607,7 +594,7 @@ Source and Inline moved to the note switch on 21 December 2026. The Editor pane 
 
 A callout is how the app tells the user something about the note in front of them: that a save failed, or that the note changed underneath them. It is not in the mockup; this section is its specification. It is for the note and nothing else: what is about the app, an update or an export, is said in a notification or the system's alert (section 7.15). Until 20 December 2026 callouts said those too; the user asked for them to go, since a callout is "pinned in the editor window which is not really the place for them".
 
-**Where.** At the top of the sheet, below the week strip and above the note, 12 below the strip's hairline and 16 in from each side of the sheet. The note moves down to make room. More than one stack with 8 between them, newest last, and never more than three: a fourth takes the place of the oldest. Saying the same thing again replaces the first telling, so a save that keeps failing shows once.
+**Where.** At the top of the sheet, below the header and above the note, 12 below the header's hairline and 16 in from each side of the sheet. The note moves down to make room. More than one stack with 8 between them, newest last, and never more than three: a fourth takes the place of the oldest. Saying the same thing again replaces the first telling, so a save that keeps failing shows once.
 
 **The card.** Radius 10, a 1-point edge in the status edge and a fill in the status wash, padded 10 top and bottom, 12 at the left and 8 at the right, with 10 between its three parts.
 
@@ -662,14 +649,14 @@ Asked for by the user on 19 December 2026 (decision 28 of the plan) and drawn in
 | Weekday row | One letter for each day, Monday first: 9.5 points, semibold, tracked 0.06 em, in `muted`, in a row 18 points high |
 | Day | A 23-point circle in each of seven equal columns, with 1 point between rows. The number is 11.5 points with tabular figures, in the secondary text colour |
 | Day with a note | The number in `fg`, semibold, with a 3-point dot in `muted` 1.5 points above the bottom of the circle |
-| Today | The circle filled with the accent, the number in `bg`, semibold, and no dot. This is the week strip's treatment of today, at the calendar's size |
+| Today | The circle filled with the accent, the number in `bg`, semibold, and no dot. |
 | The day on the sheet, when it is not today | The neutral selection tint behind the number |
 | Days after today | The number in `muted` |
 | Days of the months either side | The number in `muted` at half strength |
 
 - The grid has as many rows as the month needs, four to six, and the Calendar row above it moves to fit. It does not scroll with the folder tree: when the tree is longer than the space above the foot, the tree scrolls there.
 - A change of month is immediate; no slide is proposed.
-- Every day is a button whose label for assistive tools is its long date, as in the week strip, and says whether the day has a note. The arrows are buttons labelled "Previous month" and "Next month".
+- Every day is a button whose label for assistive tools is its long date, and says whether the day has a note. The arrows are buttons labelled "Previous month" and "Next month".
 - Minimising and expanding is immediate, like the folder tree's own chevrons. The Calendar row is a button for assistive tools, labelled "Calendar", that says whether it is expanded, and View → Show Calendar is the same action.
 
 ### 7.13 Tags
@@ -688,7 +675,7 @@ Added on 20 December 2026 (decision 31 of the plan, section 3.13). The mockup sh
 Added on 20 December 2026 (decision 33 of the plan, section 3.14). Neither the row nor the page is in the mockup; this is their specification.
 
 - **The row.** In the sidebar under Inbox, built as the fixed rows are: a checklist icon (two small boxes, the upper one ticked, each with a line beside it, the same line icon), "Todo", and the count of open todos at the right in `muted`. Selected while its page is shown, with the icon in the accent as for any selected row.
-- **The page** is on the sheet, under the week strip, padded 30 above and 48 either side, in the note's column width.
+- **The page** is on the sheet, under the header, padded 30 above and 48 either side, in the note's column width.
   - The title "Todo" in the serif, 32, bold, `fg`. At the right of the title's line, on its baseline, a GPUI Kit checkbox with "Show completed" in 12-point `secondary`.
   - Under the title, 4 below, the summary in 12.5-point `muted`: "33 to do, in 7 notes", "1 to do" or "Nothing to do".
   - 18 below, the field: 34 high, radius 8, on the field tint, 14-point `fg` text, the placeholder "Add a todo for today".
@@ -751,7 +738,6 @@ Short and functional. Nothing moves for decoration.
 | Sidebar or note list collapsing | 180 ms ease-out slide; the sheet resizes with it. With Reduce Motion the change is immediate |
 | Capture panel appearing | 120 ms fade with a 6-point rise; disappears in 80 ms |
 | Edit/read switch | The active segment slides, 120 ms; the note cross-fades, 100 ms |
-| Week strip moving a week | 160 ms slide in the direction of travel |
 | Checkbox | The tick draws in 80 ms |
 | Diagram overlay | 140 ms fade and scale from 96% |
 
@@ -776,7 +762,7 @@ As built in milestone 8:
 - **Reduce Transparency.** The glass becomes the solid `panel` colour and the capture panel becomes solid `bg`. The layout does not change. This wins over the glass setting: the window is solid whatever the slider says, and the slider is shown as unavailable (section 7.10). macOS does not tell the app when the setting changes, so the app asks each time one of its windows comes to the front.
 - **Increase Contrast.** Hairlines rise from 10% to 30%, tints double, and secondary text moves to `fg`. As built in milestone 8: the tints that double are the selection, hover, field and pressed tints, the selected note's, the accent wash and a callout's fill. A callout's edge doubles with its fill, and the selected note's edge is a hairline and rises with the others. `muted`, the wash behind selected text, the link underline, the focus ring, the glass and the shadows are as they were, and so are the previews in the theme picker, which show a theme and not the window. As with Reduce Transparency, macOS does not tell the app when the setting changes, so the app asks each time one of its windows comes to the front. Starting the app with `--increase-contrast` draws that run this way whatever macOS says, which is how it was looked at; the system setting was not turned on to try it.
 - **Reduce Motion.** See section 9.
-- **Colour is never the only signal.** Done tasks are struck through as well as ticked. Today in the week strip is filled as well as coloured. Links are underlined in the read view.
+- **Colour is never the only signal.** Done tasks are struck through as well as ticked. Today in the calendar is filled as well as coloured. Links are underlined in the read view.
 - **Keyboard.** Every action has a shortcut or is reachable from the palette. Focus is always visible.
 - **VoiceOver and writing tools.** GPUI builds an accessibility tree and GPUI Kit's inputs expose their text, caret and selection; the plan's section 5.8 has the details and the gaps. Every control carries a role, a label and its state, as built in milestone 8: a row of the sidebar or the note list is a button that says whether it is selected, a folder's chevron says whether it is open, the halves of a switch, a theme, an accent and an access level are radio buttons, a diagram is a button, a text field is named for what is typed in it, and the capture panel and the quick entry box are named as groups. Two things are not reached: a task's checkbox in the read view, which is GPUI Kit's and has no place in the tree, and the window buttons, which are macOS's own. How the app reads in VoiceOver, and whether tools such as LanguageTool can work with the editor, are tested, not assumed.
 

@@ -90,7 +90,7 @@ The accent row has seven swatches: **Ink blue**, **Petrol**, **Forest**, **Ochre
 
 The accent applies to the two Paper themes. The other themes bring their own, and under one of them the row is dimmed and says **This theme has an accent of its own**.
 
-The accent is used sparingly: for the caret, links, ticked boxes, today in the week strip, the selected sidebar icon, and as a wash behind selected text and matches when you find in a note.
+The accent is used sparingly: for the caret, links, ticked boxes, today in the sidebar calendar, the selected sidebar icon, and as a wash behind selected text and matches when you find in a note.
 
 The app's icon follows it too. While Russ.MD is running, the notebook in the Dock is the colour chosen here, light or dark as macOS is set, whichever theme is in use. When the app is not running, the Dock, the Finder and Launchpad show the graphite notebook, because macOS reads that icon from the app itself.
 
@@ -139,4 +139,4 @@ Changing the folder never moves or copies notes. The notes in the old folder sta
 
 The app follows three macOS settings. **Reduce Transparency** makes the window solid. **Increase Contrast** draws stronger lines. **Reduce Motion** replaces the app's small movements with plain fades.
 
-VoiceOver has not been tried with the app. Only a few controls have labels for it so far: the new-note button, the Source, Inline and Read switch and the notices. The rows of the sidebar and the note list and the week strip have none. Expect gaps.
+The day arrows, date and note switch have labels for assistive software. VoiceOver still needs testing in the app.

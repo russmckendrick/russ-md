@@ -39,10 +39,8 @@ actions!(
         PreviousDay,
         /// Show the daily note of the day after the one on the sheet.
         NextDay,
-        /// Move the week strip back a week.
-        PreviousWeek,
-        /// Move the week strip on a week.
-        NextWeek,
+        /// Reveal the sidebar calendar on the month of the daily note.
+        ShowDayInCalendar,
         /// Expand the month calendar at the foot of the sidebar, or minimise it: a click
         /// on the Calendar row, and View → Show Calendar.
         ToggleCalendar,
@@ -684,7 +682,7 @@ actions!(
     ]
 );
 
-/// Show a day's daily note: a click on a day in the week strip.
+/// Show a day's daily note: a click on a day in the calendar.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
 pub struct ShowDay {
@@ -1041,8 +1039,7 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Go to Today", Box::new(ShowToday)),
         ("Previous Day", Box::new(PreviousDay)),
         ("Next Day", Box::new(NextDay)),
-        ("Previous Week", Box::new(PreviousWeek)),
-        ("Next Week", Box::new(NextWeek)),
+        ("Show Day in Calendar", Box::new(ShowDayInCalendar)),
         ("Show or Hide Sidebar", Box::new(ToggleSidebar)),
         ("Show or Hide Note List", Box::new(ToggleNoteList)),
         ("Enter or Exit Focus Mode", Box::new(ToggleFocusMode)),

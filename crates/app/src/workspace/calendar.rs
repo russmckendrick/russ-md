@@ -3,8 +3,8 @@
 //! document, sections 7.1 and 7.12).
 //!
 //! The calendar shows which days have a daily note from the list of files the window
-//! already keeps. It reads nothing from the disk and writes nothing. A click on a day is
-//! the week strip's click: the same action, so a day's note is never made by looking.
+//! already keeps. It reads nothing from the disk and writes nothing. A click opens the day
+//! without creating a past or future note.
 
 use gpui_kit::{
     Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Role,
@@ -71,7 +71,7 @@ impl Workspace {
         self.month = dates::month_of(day);
     }
 
-    /// The calendar follows midnight as the week strip does: if it was showing the month
+    /// The calendar follows midnight: if it was showing the month
     /// of the day that has just ended, it shows the month of the day that has begun.
     pub(super) fn calendar_at_midnight(&mut self, yesterday: Date, today: Date) {
         if dates::same_month(self.month, yesterday) {

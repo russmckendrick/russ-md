@@ -76,6 +76,9 @@ pub struct Layout {
     pub list_width: f32,
     /// Whether the sidebar is on show.
     pub sidebar: bool,
+    /// Disclosure state of the two sidebar sections.
+    pub folders_closed: bool,
+    pub tags_closed: bool,
     /// Whether the note list is on show.
     pub list: bool,
     /// Whether leaving focus mode brings the sidebar back: it was on show when focus
@@ -92,6 +95,8 @@ impl Default for Layout {
             sidebar_width: SIDEBAR_DEFAULT,
             list_width: LIST_DEFAULT,
             sidebar: true,
+            folders_closed: false,
+            tags_closed: true,
             list: true,
             focus_restores_sidebar: true,
             focus_restores_list: true,
@@ -315,6 +320,8 @@ mod tests {
             }),
             sidebar_width: 240.,
             list_width: 320.,
+            folders_closed: true,
+            tags_closed: false,
             sidebar: false,
             list: true,
             focus_restores_sidebar: false,

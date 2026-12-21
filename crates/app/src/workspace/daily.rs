@@ -1,4 +1,4 @@
-//! Today's note, the days either side of it and the week strip (the plan, section 3.2),
+//! Today's note, the days either side of it and the calendar (the plan, section 3.2),
 //! and a capture that arrives for today's note (section 3.3).
 //!
 //! Today's note is made the first time it is asked for. Any other day's note is made only
@@ -14,9 +14,8 @@
 use std::time::Duration;
 
 use gpui_kit::{
-    Animation, AnimationExt, AppContext, Context, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    ease_out_quint, px,
+    AppContext, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Role,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, px,
 };
 use russmd_core::dates::{self, Date, LocalTime};
 use russmd_core::settings::Hotkey;
@@ -24,17 +23,14 @@ use russmd_core::theme::Status;
 use russmd_core::{Result, daily, todo, vault};
 
 use super::{Selection, SheetState, Workspace, icon};
-use crate::actions::{
-    NextDay, NextWeek, PreviousDay, PreviousWeek, ShowDay, ShowToday, StartDayNote,
-};
+use crate::actions::{NextDay, PreviousDay, ShowDay, ShowDayInCalendar, ShowToday, StartDayNote};
 use crate::assets::Icon;
 use crate::document::{self, Outcome};
 use crate::hotkeys::Hotkeys;
-use crate::motion;
 use crate::session::Session;
-use crate::theme::{Palette, SERIF};
+use crate::theme::Palette;
 
-/// How often the date is looked at, so that the week strip and the dates in the note list
+/// How often the date is looked at, so that the calendar and the dates in the note list
 /// are right soon after midnight.
 const DATE_CHECK: Duration = Duration::from_secs(10);
 
@@ -77,14 +73,6 @@ impl Waiting {
     }
 }
 
-/// The week strip was moved a week with one of its arrows.
-#[derive(Clone, Copy)]
-pub(super) struct WeekMove {
-    /// Counts the moves, so that each one is drawn as a new slide.
-    number: u64,
-    forward: bool,
-}
-
 impl Workspace {
     // ----- The date --------------------------------------------------------------------
 
@@ -116,7 +104,7 @@ impl Workspace {
 
     /// The day the sheet is about: the one being gone to, the one shown with no note, or
     /// the open daily note's.
-    fn day_on_show(&self) -> Option<Date> {
+    pub(super) fn day_on_show(&self) -> Option<Date> {
         self.going_to
             .map(|(day, _)| day)
             .or(self.day)
@@ -215,7 +203,7 @@ impl Workspace {
         self.show_day(dates::add_days(from, by), false, false, window, cx);
     }
 
-    /// A click on a day in the week strip.
+    /// A click on a day in the calendar.
     pub(super) fn show_day_clicked(
         &mut self,
         action: &ShowDay,
@@ -303,7 +291,6 @@ impl Workspace {
 
     /// Shows the sheet for a day that has no note, with the offer to start one.
     fn show_day_without_note(&mut self, date: Date, window: &mut Window, cx: &mut Context<Self>) {
-        self.week = None;
         self.calendar_follows(date);
         self.day = Some(date);
         self.close_note(window, cx);
@@ -321,157 +308,60 @@ impl Workspace {
         });
     }
 
-    // ----- The week strip --------------------------------------------------------------
-
-    pub(super) fn previous_week(
+    pub(super) fn show_day_in_calendar(
         &mut self,
-        _: &PreviousWeek,
-        _: &mut Window,
+        _: &ShowDayInCalendar,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.move_week(false, cx);
-    }
-
-    pub(super) fn next_week(&mut self, _: &NextWeek, _: &mut Window, cx: &mut Context<Self>) {
-        self.move_week(true, cx);
-    }
-
-    /// Moves the strip a week without changing the note on the sheet. Opening a note or
-    /// a day puts the strip back on that note's week.
-    fn move_week(&mut self, forward: bool, cx: &mut Context<Self>) {
-        self.date_now(cx);
-        let shown = self.week_anchor();
-        self.week = Some(dates::add_days(shown, if forward { 7 } else { -7 }));
-        self.week_move = Some(WeekMove {
-            number: self.week_move.map_or(1, |moved| moved.number + 1),
-            forward,
-        });
+        self.calendar_follows(self.day_on_show().unwrap_or(self.today));
+        self.reveal_sidebar(window, cx);
+        if !Session::global(cx).settings.show_calendar {
+            self.toggle_calendar(&crate::actions::ToggleCalendar, window, cx);
+        }
         cx.notify();
     }
 
-    /// A day in the week the strip shows: the week it was moved to, the week of the day
-    /// on the sheet, or this week.
-    fn week_anchor(&self) -> Date {
-        self.week
-            .or(self.day)
-            .or_else(|| self.open.as_deref().and_then(|open| self.daily_date(open)))
-            .unwrap_or(self.today)
-    }
-
-    /// The seven days of the strip (the design document, section 7.3).
-    pub(super) fn render_week(&self, palette: &Palette, compact: bool) -> impl IntoElement + use<> {
-        // The day the sheet shows is the one filled in: with the accent if it is today,
-        // with the selection tint if it is another day. A standalone note fills none.
-        let on_sheet = self
-            .day
-            .or_else(|| self.open.as_deref().and_then(|open| self.daily_date(open)));
-        let mut days = div()
-            .flex()
-            .flex_none()
-            .gap(px(if compact { 0. } else { 4. }));
-        for day in dates::week_of(self.week_anchor()) {
-            let today = day == self.today;
-            let future = day > self.today;
-            let shown = on_sheet == Some(day);
-            let has_note = self.daily.contains(&day);
-            let fill = match (shown, today) {
-                (true, true) => Some(palette.accent),
-                (true, false) => Some(palette.selection),
-                (false, _) => None,
-            };
-            let number = if shown && today {
-                palette.bg
-            } else if future {
-                palette.muted
-            } else {
-                palette.fg
-            };
-            let mut circle = div()
-                .size(px(if compact { 24. } else { 30. }))
-                .rounded_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .font_family(SERIF)
-                .text_size(px(15.))
-                .font_weight(if future {
-                    FontWeight::NORMAL
-                } else {
-                    FontWeight::SEMIBOLD
-                })
-                .text_color(number)
-                .child(day.day().to_string());
-            if let Some(fill) = fill {
-                circle = circle.bg(fill);
-            }
-            let hover = palette.hover;
-            days = days.child(
-                div()
-                    .id(("day", day.day() as usize))
-                    .role(Role::Button)
-                    .aria_label(dates::long_date(day))
-                    .w(px(if compact { 26. } else { 40. }))
-                    // A long name beside the strip is cut short; the days keep their width.
-                    .flex_none()
-                    .relative()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .gap(px(3.))
-                    .pb(px(8.))
-                    .rounded(px(8.))
-                    .hover(move |style| style.bg(hover))
-                    .child(
-                        div()
-                            .text_size(px(10.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(if today { palette.fg } else { palette.muted })
-                            .child(dates::short_day_name(day)),
-                    )
-                    .child(circle)
-                    .children(has_note.then(|| {
-                        div()
-                            .absolute()
-                            .bottom(px(1.))
-                            .size(px(3.5))
-                            .rounded_full()
-                            .bg(if today { palette.accent } else { palette.muted })
-                    }))
-                    .on_click(move |_, window, cx| {
-                        window.dispatch_action(Box::new(ShowDay { date: day }), cx);
-                    }),
-            );
-        }
-
-        // The design document, section 9: a 160 ms slide in the direction of travel, and
-        // with Reduce Motion a plain fade of 80 ms.
-        let moved = self.week_move;
-        let still = motion::still();
-        let duration = motion::moving(160);
-        let travel = match moved {
-            Some(moved) if !still => {
-                if moved.forward {
-                    WEEK_SLIDE
-                } else {
-                    -WEEK_SLIDE
-                }
-            }
-            _ => 0.,
+    pub(super) fn date_controls(
+        &self,
+        day: Date,
+        compact: bool,
+        palette: &Palette,
+    ) -> impl IntoElement + use<> {
+        let name = dates::long_date(day);
+        let label = if compact {
+            name.split_once(' ').map_or(name.as_str(), |(_, date)| date)
+        } else {
+            &name
         };
+        let hover = palette.hover;
         div()
+            .flex()
+            .items_center()
             .flex_none()
-            .overflow_hidden()
-            .child(days.relative().with_animation(
-                ("week", moved.map_or(0, |moved| moved.number)),
-                Animation::new(duration).with_easing(ease_out_quint()),
-                move |days, delta| {
-                    if moved.is_none() {
-                        // Nothing has moved yet: the strip is simply there.
-                        return days;
-                    }
-                    days.left(px(travel * (1. - delta))).opacity(delta)
-                },
-            ))
+            .gap(px(2.))
+            .child(day_arrow(false, palette))
+            .child(
+                div()
+                    .id("header-date")
+                    .role(Role::Button)
+                    .aria_label(format!("Show {name} in calendar"))
+                    .w(px(if compact { 134. } else { 210. }))
+                    .h(px(28.))
+                    .rounded(px(6.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(palette.fg)
+                    .hover(move |style| style.bg(hover))
+                    .child(label.to_owned())
+                    .on_click(|_, window, cx| {
+                        window.dispatch_action(Box::new(ShowDayInCalendar), cx)
+                    }),
+            )
+            .child(day_arrow(true, palette))
     }
 
     /// The sheet for a day that has no note: one line, and the key that starts one (the
@@ -617,24 +507,12 @@ impl Workspace {
     }
 }
 
-/// How far the days travel when the strip moves a week.
-const WEEK_SLIDE: f32 = 28.;
-
-/// An arrow at either end of the week strip.
-pub(super) fn week_arrow(forward: bool, palette: &Palette) -> impl IntoElement + use<> {
+fn day_arrow(forward: bool, palette: &Palette) -> impl IntoElement + use<> {
     let hover = palette.hover;
     div()
-        .id(if forward {
-            "next-week"
-        } else {
-            "previous-week"
-        })
+        .id(if forward { "next-day" } else { "previous-day" })
         .role(Role::Button)
-        .aria_label(if forward {
-            "Next week"
-        } else {
-            "Previous week"
-        })
+        .aria_label(if forward { "Next day" } else { "Previous day" })
         .size(px(24.))
         .flex_none()
         .flex()
@@ -653,9 +531,9 @@ pub(super) fn week_arrow(forward: bool, palette: &Palette) -> impl IntoElement +
         ))
         .on_click(move |_, window, cx| {
             if forward {
-                window.dispatch_action(Box::new(NextWeek), cx);
+                window.dispatch_action(Box::new(NextDay), cx);
             } else {
-                window.dispatch_action(Box::new(PreviousWeek), cx);
+                window.dispatch_action(Box::new(PreviousDay), cx);
             }
         })
 }

@@ -92,7 +92,7 @@ The sidebar is on the left.
 - **All notes** lists every note. It shows how many there are.
 - **Inbox** lists the notes in the `Inbox` folder, and shows how many when there are any.
 - **Folders** is the tree of folders in your notes folder, as they are on disk, apart from `assets`, where images are kept. Click a folder to list its notes. Folders that hold other folders have an arrow to open them.
-- **Tags** starts closed and lists the tags your notes use. It is under the folders, and it is there only when at least one note has a tag. Click a tag to list its notes. See [Tags](finding-and-linking.md#tags).
+- **Tags** starts closed. The app remembers whether you left Folders and Tags open. Tags lists the tags your notes use. It is under the folders, and it is there only when at least one note has a tag. Click a tag to list its notes. See [Tags](finding-and-linking.md#tags).
 
 At the foot of the sidebar are three more rows. **Calendar** opens a month calendar under it, and a second click closes it again. **Trash** lists the notes and folders you have deleted, so you can put them back or delete them for good. See [The Trash](writing-notes.md#the-trash). **Settings** opens the Settings window.
 
@@ -110,7 +110,7 @@ Notes you pin move to the top, under a **PINNED** label, with the rest under **N
 
 The note is on the right, on a solid page.
 
-- Across the top is the **week strip**: the days of the current week, with a dot under each day that has a daily note. Today is filled with colour. Click a day to open its note, and use the arrows to move a week at a time.
+- A daily note shows its date between arrows for the previous and next day. Click the date to open that month in the sidebar. Other notes show their path.
 - Beside it is where the open note is, such as `Daily / 2026-12-20`, and the **Source**, **Inline** and **Read** switch. The path is hidden when space is tight.
 - Below is the note. Messages about the note, such as a conflict or a finished export, appear above it with a button where there is something to do.
 

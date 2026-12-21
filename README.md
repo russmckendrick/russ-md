@@ -37,7 +37,7 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 
 **Through the day**
 
-- The app opens on today's note, `Daily/YYYY-MM-DD.md`, and makes it the first time it is needed. A week strip moves between days, and a calendar in the sidebar shows which days have notes.
+- The app opens on today's note, `Daily/YYYY-MM-DD.md`, and makes it the first time it is needed. Arrows beside the date move between days, and a calendar in the sidebar shows which days have notes.
 - `⌃⌥Space` in any app opens a small capture panel. What you type is added to today's note under the time, or saved as a new note in `Inbox`.
 - An icon in the menu bar opens a quick entry box that does the same. The app keeps running when its window is closed, so both keep working.
 
