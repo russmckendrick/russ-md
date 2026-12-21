@@ -326,8 +326,12 @@ pub fn floor(text: &str, offset: usize) -> usize {
 /// selects.
 pub fn word_at(text: &str, offset: usize) -> Range<usize> {
     let offset = floor(text, offset);
-    let mut last = 0..0;
-    for (start, piece) in text.split_word_bound_indices() {
+    // Word boundaries cannot cross a line break. A drag near the end of a long
+    // note should only segment the line under the pointer.
+    let from = text[..offset].rfind('\n').map_or(0, |i| i + 1);
+    let mut last = from..from;
+    for (start, piece) in text[from..].split_word_bound_indices() {
+        let start = from + start;
         let range = start..start + piece.len();
         if offset < range.end {
             return range;
@@ -344,7 +348,27 @@ pub fn line_at(text: &str, offset: usize) -> Range<usize> {
     let end = text[offset..]
         .find('\n')
         .map_or(text.len(), |at| offset + at);
-    start..end
+    start..end.saturating_sub(usize::from(text[start..end].ends_with('\r')))
+}
+
+/// A double or triple click followed by a drag keeps the original word or line
+/// selected, including when the pointer crosses back over it.
+pub fn drag_selection(
+    text: &str,
+    origin: &Range<usize>,
+    offset: usize,
+    lines: bool,
+) -> (Range<usize>, bool) {
+    let target = if lines {
+        line_at(text, offset)
+    } else {
+        word_at(text, offset)
+    };
+    let backwards = target.start < origin.start;
+    (
+        target.start.min(origin.start)..target.end.max(origin.end),
+        backwards,
+    )
 }
 
 /// The stretches of `text` that hold more than white space and that none of `blocks`
@@ -387,8 +411,7 @@ pub const ATOM: char = '\u{fffc}';
 /// Where each character of a block as it is drawn came from in the block's markdown.
 ///
 /// A drawn block has lost its marks: `**bold** and [a link](there)` is drawn as "bold
-/// and a link". Nothing GPUI Kit gives back says which drawn character was which source
-/// character, so this works it out: the drawn characters are looked for in the source in
+/// and a link". Where a plugin supplies no source spans, the fallback works it out: the drawn characters are looked for in the source in
 /// order, each from where the last was found, and white space matches any white space,
 /// since a line break in a paragraph is drawn as a space. It is an estimate. Where a
 /// drawn character is not in the source as itself (`&amp;` drawn as `&`) it is taken to
@@ -439,6 +462,49 @@ impl Alignment {
         }
         offsets.push(at as u32);
         Alignment { source: offsets }
+    }
+
+    /// Use the parser's spans wherever available. Bound the fallback for a gap
+    /// (a soft break or an inline object) by the next known source position so
+    /// repeated words and hidden link destinations cannot shift later clicks.
+    pub fn from_segments(
+        source: &str,
+        drawn: &str,
+        segments: impl IntoIterator<Item = (Range<usize>, Range<usize>, bool)>,
+    ) -> Self {
+        let mut offsets = Vec::with_capacity(drawn.len() + 1);
+        let mut at = 0;
+        for (visible, original, linear) in segments {
+            if visible.start < offsets.len()
+                || original.start < at
+                || visible.is_empty()
+                || drawn.get(visible.clone()).is_none()
+                || source.get(original.clone()).is_none()
+                || (linear && visible.len() != original.len())
+            {
+                continue;
+            }
+            if offsets.len() < visible.start {
+                let gap = Self::new(
+                    &source[at..original.start],
+                    &drawn[offsets.len()..visible.start],
+                );
+                offsets.extend(gap.source[..gap.drawn_len()].iter().map(|n| n + at as u32));
+            }
+            if linear {
+                offsets.extend(original.clone().map(|byte| byte as u32));
+            } else {
+                offsets.extend(std::iter::repeat_n(original.start as u32, visible.len()));
+            }
+            at = original.end;
+        }
+        if offsets.len() == drawn.len() {
+            offsets.push(at as u32);
+        } else {
+            let end = Self::new(&source[at..], &drawn[offsets.len()..]);
+            offsets.extend(end.source.into_iter().map(|n| n + at as u32));
+        }
+        Self { source: offsets }
     }
 
     /// The same alignment with every source offset passed through `map`, for a source
@@ -624,6 +690,26 @@ mod tests {
     }
 
     #[test]
+    fn exact_spans_skip_hidden_addresses_and_decoded_entities() {
+        let text = "[a](same)same &amp; é";
+        let map = Alignment::from_segments(
+            text,
+            "asame & é",
+            [
+                (0..1, 1..2, true),
+                (1..6, 9..14, true),
+                (6..7, 14..19, false),
+                (7..10, 19..22, true),
+            ],
+        );
+        assert_eq!(map.to_source(1), 9);
+        assert_eq!(map.to_source(6), 14);
+        assert_eq!(map.to_source(7), 19);
+        assert_eq!(map.to_source(10), text.len());
+        assert_eq!(map.drawn_range(&(9..13)), 1..5);
+    }
+
+    #[test]
     fn the_word_and_the_line_at_an_offset() {
         let text = "one two\nthree é four\n";
         assert_eq!(word_at(text, 5), 4..7);
@@ -635,6 +721,24 @@ mod tests {
         assert_eq!(line_at(text, 15), 8..21);
         assert_eq!(line_at(text, text.len()), 22..22);
         assert_eq!(line_at("", 0), 0..0);
+    }
+
+    #[test]
+    fn dragging_keeps_whole_words_and_lines_in_both_directions() -> std::io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("drag.md");
+        std::fs::write(&path, "one café\r\ntwo three")?;
+        let text = std::fs::read_to_string(path)?;
+        let origin = word_at(&text, 6);
+        assert_eq!(drag_selection(&text, &origin, 1, false), (0..9, true));
+        assert_eq!(drag_selection(&text, &origin, 12, false), (4..14, false));
+        assert_eq!(drag_selection(&text, &origin, 7, false), (4..9, false));
+        assert_eq!(line_at(&text, 1), 0..9);
+        assert_eq!(
+            drag_selection(&text, &line_at(&text, 12), 1, true),
+            (0..text.len(), true)
+        );
+        Ok(())
     }
 
     #[test]

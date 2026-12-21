@@ -93,7 +93,7 @@ pub enum EditorStyle {
     #[default]
     Source,
     /// Each block drawn as the read view draws it, but for the one being edited, which
-    /// shows its markdown. Experimental.
+    /// shows its markdown.
     Inline,
 }
 
@@ -108,11 +108,11 @@ impl EditorStyle {
         }
     }
 
-    /// What Settings calls it.
+    /// Its label in the note switcher.
     pub fn label(self) -> &'static str {
         match self {
             EditorStyle::Source => "Source",
-            EditorStyle::Inline => "Inline (experimental)",
+            EditorStyle::Inline => "Inline",
         }
     }
 

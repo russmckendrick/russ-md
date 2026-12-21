@@ -192,6 +192,8 @@ actions!(
         EmptyTrash,
         /// Switch the open note between the edit view and the read view.
         ToggleEditRead,
+        ToggleFoldersSection,
+        ToggleTagsSection,
         /// Leave the misspelt word the context menu was opened on alone, in this note,
         /// until the app quits.
         IgnoreSpelling,
@@ -256,13 +258,6 @@ actions!(
         OpenThemesFolder,
     ]
 );
-
-/// Choose how a note is edited: as styled source, or inline.
-#[derive(Clone, Debug, PartialEq, Action)]
-#[action(namespace = russmd, no_json)]
-pub struct SetEditorStyle {
-    pub style: EditorStyle,
-}
 
 /// Choose the family a note's body is set in.
 #[derive(Clone, Debug, PartialEq, Action)]
@@ -463,7 +458,8 @@ pub struct OpenSearchResult {
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
 pub struct SetNoteMode {
-    pub read: bool,
+    /// None selects the reader.
+    pub editor: Option<EditorStyle>,
 }
 
 /// Tick or clear a task in the read view. The range is the task's box, `[ ]` or `[x]`,
@@ -806,10 +802,6 @@ pub fn register(cx: &mut App) {
 
     // How a note's text is set (the plan, sections 3.12 and 4). The settings keep each
     // value within its range.
-    cx.on_action(|action: &SetEditorStyle, cx| {
-        let style = action.style;
-        Session::change(cx, |session| session.settings.set_editor_style(style));
-    });
     cx.on_action(|action: &SetNoteFont, cx| {
         let font = action.font;
         Session::change(cx, |session| session.settings.set_note_font(font));
@@ -1060,6 +1052,21 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Search All Notes…", Box::new(SearchNotes)),
         ("Find in Note…", Box::new(FindInNote)),
         ("Switch Between Edit and Read", Box::new(ToggleEditRead)),
+        (
+            "Edit as Source",
+            Box::new(SetNoteMode {
+                editor: Some(EditorStyle::Source),
+            }),
+        ),
+        (
+            "Edit Inline",
+            Box::new(SetNoteMode {
+                editor: Some(EditorStyle::Inline),
+            }),
+        ),
+        ("Read Note", Box::new(SetNoteMode { editor: None })),
+        ("Show or Hide Folders", Box::new(ToggleFoldersSection)),
+        ("Show or Hide Tags", Box::new(ToggleTagsSection)),
         ("Make Text Bigger", Box::new(IncreaseTextSize)),
         ("Make Text Smaller", Box::new(DecreaseTextSize)),
         ("Actual Size", Box::new(ResetTextSize)),

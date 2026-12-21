@@ -30,12 +30,12 @@ There is no Save command. A note is saved less than a second after you stop typi
 
 By default the editor shows your markdown lightly styled: headings in a serif, bold in bold, and the marks themselves kept in view.
 
-**Settings → Editor** has an **Editor style** setting with two choices, **Source** and **Inline (experimental)**. Inline draws each block as it will read, and shows the markdown of the block you are typing in. It is experimental: it has not been tried with an input method or a writing tool such as LanguageTool, and typing in it is slow in a very long note. Source is the default.
+Choose **Source** or **Inline** at the top of the note, in the View menu or through `⌘K`. Inline draws each block as it will read and shows the markdown of the block you are typing in. The app remembers your choice. **Read** shows the rendered note and `⌘E` switches between Read and your last editor.
 
 In the inline style:
 
 - A link is a link. Click it to follow it, and rest the pointer on it for a moment to see where it goes, with an **Edit** button.
-- Selecting text shows a bar above it with bold, italic, strikethrough, code, link and task.
+- Double-click and drag to select whole words, or triple-click and drag to select lines. A bar above the selection offers bold, italic, strikethrough, code, link and task. Press Escape to hide the bar and keep the selection.
 
 The keys for writing work the same in both styles.
 

@@ -66,7 +66,7 @@ use russmd_core::watch::{self, FolderWatcher};
 use crate::actions::{
     CancelFolderName, FindInNote, MoveFolder, MoveNote, NewNote, NewTableRow, NextTableCell,
     OpenNote, PreviousTableCell, SearchNotes, SetNoteMode, ShowAllNotes, ShowFolder, ShowInbox,
-    ShowTag, ShowToday, ToggleFolder, ToggleTag,
+    ShowTag, ShowToday, ToggleFolder, ToggleFoldersSection, ToggleTag, ToggleTagsSection,
 };
 use crate::assets::Icon;
 use crate::callout::{Callout, Offer};
@@ -248,6 +248,8 @@ pub struct Workspace {
     tags: Vec<TagCount>,
     /// Tags open in the sidebar's tree of tags, by key.
     expanded_tags: HashSet<String>,
+    folders_closed: bool,
+    tags_closed: bool,
     /// The notes in the list, as indices into `library.notes`.
     visible: Vec<usize>,
     /// How many of them, at the front, are pinned.
@@ -320,6 +322,7 @@ pub struct Workspace {
     /// How many times the edit/read switch has been thrown. It names the motion that
     /// follows, and nothing moves until it has been thrown once.
     mode_turn: usize,
+    previous_segment: Option<EditorStyle>,
     /// The switch has been thrown to Read and the rendered note is not on show yet.
     mode_turning: bool,
     /// The view the sheet is cross-fading from, for the moment after the switch is
@@ -499,6 +502,8 @@ impl Workspace {
             expanded: HashSet::new(),
             tags: Vec::new(),
             expanded_tags: HashSet::new(),
+            folders_closed: false,
+            tags_closed: true,
             visible: Vec::new(),
             pinned_shown: 0,
             rows: Vec::new(),
@@ -537,6 +542,7 @@ impl Workspace {
             read: None,
             read_show: reading::Show::Editor,
             mode_turn: 0,
+            previous_segment: None,
             mode_turning: false,
             mode_fade: None,
             tick: None,
@@ -934,6 +940,11 @@ impl Workspace {
         if selection != Selection::Trash {
             self.leave_trash();
         }
+        match &selection {
+            Selection::Tag(_) => self.tags_closed = false,
+            Selection::Folder(_) => self.folders_closed = false,
+            _ => {}
+        }
         self.selection = selection;
         self.refresh_list(None, cx);
         if self.selection == Selection::Today {
@@ -1099,35 +1110,35 @@ impl Workspace {
             )
             .child(self.render_todo_row(palette))
             .child(
-                div()
-                    .pt(px(20.))
-                    .px(px(8.))
-                    .pb(px(6.))
-                    .text_size(px(11.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(palette.muted)
-                    .rounded(px(7.))
-                    // A folder dropped on the label goes to the top of the notes folder.
-                    .accepts_folders(PathBuf::new(), palette)
-                    .child("FOLDERS"),
+                section_heading(
+                    "Folders",
+                    self.folders_closed,
+                    Box::new(ToggleFoldersSection),
+                    palette,
+                )
+                .accepts_folders(PathBuf::new(), palette),
             );
-        let mut index = 0;
-        for folder in &self.library.folders {
-            rows = self.folder_rows(rows, folder, 0, &mut index, palette, &weak);
+        if !self.folders_closed {
+            let mut index = 0;
+            let mut folders = section_rows();
+            for folder in &self.library.folders {
+                folders = self.folder_rows(folders, folder, 0, &mut index, palette, &weak);
+            }
+            rows = rows.child(reveal_rows("folder-rows", folders));
         }
-        // The tags the notes have, under the folders, when there are any (decision 31).
         if !self.tags.is_empty() {
-            rows = rows.child(
-                div()
-                    .pt(px(20.))
-                    .px(px(8.))
-                    .pb(px(6.))
-                    .text_size(px(11.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(palette.muted)
-                    .child("TAGS"),
-            );
-            rows = self.tag_rows(rows, palette);
+            rows = rows.child(section_heading(
+                "Tags",
+                self.tags_closed,
+                Box::new(ToggleTagsSection),
+                palette,
+            ));
+            if !self.tags_closed {
+                rows = rows.child(reveal_rows(
+                    "tag-rows",
+                    self.tag_rows(section_rows(), palette),
+                ));
+            }
         }
         // A right-click below the rows, or on the heading, is about the folders as a whole.
         let rows = rows.on_mouse_down(
@@ -1616,7 +1627,16 @@ impl Workspace {
         frame: &columns::Frame,
         palette: &Palette,
         window: &mut Window,
+        cx: &App,
     ) -> impl IntoElement + use<> {
+        let available =
+            f32::from(window.viewport_size().width) - frame.sidebar_width() - frame.list_width();
+        let compact = available < 620.;
+        let show_path = if compact {
+            available >= 500.
+        } else {
+            available >= 680.
+        };
         let open_note = self
             .open
             .as_ref()
@@ -1628,55 +1648,62 @@ impl Workspace {
             .flex()
             .items_center()
             .gap(px(4.))
-            .pl(px(18.))
-            .pr(px(16.))
+            .pl(px(if compact { 6. } else { 18. }))
+            .pr(px(if compact { 6. } else { 16. }))
             .border_b_1()
             .border_color(palette.hairline)
             // In focus mode the traffic lights are over the strip, and it starts past them.
             .child(frame.beside_strip())
             .child(daily::week_arrow(false, palette))
-            .child(self.render_week(palette))
+            .child(self.render_week(palette, compact))
             .child(daily::week_arrow(true, palette))
             .child(
                 div()
                     .ml_auto()
                     .min_w_0()
-                    .pr(px(12.))
+                    .pr(px(if compact { 0. } else { 12. }))
                     .text_size(px(12.))
                     .text_color(palette.muted)
                     .truncate()
-                    .children(open_note.map(|note| note.crumb())),
+                    .children(open_note.filter(|_| show_path).map(|note| note.crumb())),
             )
             // Something in the Trash can only be read, and the Todo page is not a note,
             // so there is nothing to switch.
             .children(
                 (!matches!(self.sheet, SheetState::Trashed | SheetState::Todo))
-                    .then(|| self.render_mode_switch(palette, window)),
+                    .then(|| self.render_mode_switch(palette, window, cx, compact)),
             )
     }
 
-    /// The edit/read switch (the design document, section 7.4). The raised segment is
-    /// drawn under the two labels and not by either of them, so that it can slide from
-    /// one to the other when the switch is thrown: 120 ms, or with Reduce Motion a plain
-    /// fade where it ends up (section 9).
+    fn active_segment(&self, cx: &App) -> Option<EditorStyle> {
+        (self.mode == Mode::Edit).then(|| Session::global(cx).settings.editor_style())
+    }
+
     fn render_mode_switch(
         &self,
         palette: &Palette,
         window: &mut Window,
+        cx: &App,
+        compact: bool,
     ) -> impl IntoElement + use<> {
-        let edit = segment_width("Edit", palette, window);
-        let read = segment_width("Read", palette, window);
-        let reading = self.mode == Mode::Read;
-        // Where the raised segment is, and how wide, under each label.
-        let place = |read_side: bool| {
-            if read_side {
-                (SWITCH_INSET + edit, read)
-            } else {
-                (SWITCH_INSET, edit)
-            }
+        let active = self.active_segment(cx);
+        let padding = if compact { 7. } else { SEGMENT_PADDING };
+        let mut left = SWITCH_INSET;
+        let segments = [Some(EditorStyle::Source), Some(EditorStyle::Inline), None].map(|editor| {
+            let label = editor.map_or("Read", EditorStyle::label);
+            let width = segment_width(label, palette, window) + 2. * (padding - SEGMENT_PADDING);
+            let place = (left, width);
+            left += width;
+            (editor, label, place)
+        });
+        let place = |target| {
+            segments
+                .iter()
+                .find(|(editor, _, _)| *editor == target)
+                .map_or(segments[0].2, |item| item.2)
         };
-        let (left, width) = place(reading);
-        let (from_left, from_width) = place(!reading);
+        let (left, width) = place(active);
+        let (from_left, from_width) = place(self.previous_segment);
         let raised = div()
             .absolute()
             .top(px(SWITCH_INSET))
@@ -1713,8 +1740,13 @@ impl Workspace {
             .rounded(px(8.))
             .bg(palette.field)
             .child(raised)
-            .child(segment("Edit", false, !reading, palette))
-            .child(segment("Read", true, reading, palette))
+            .children(segments.map(|(editor, label, _)| {
+                segment_label(label, editor == active, palette)
+                    .px(px(padding))
+                    .on_click(move |_, window, cx| {
+                        window.dispatch_action(Box::new(SetNoteMode { editor }), cx)
+                    })
+            }))
     }
 
     /// The callouts above the note, if there are any.
@@ -1916,7 +1948,7 @@ impl Workspace {
                 this.dropped(paths, window, cx);
             }))
             .text_color(palette.fg)
-            .child(self.render_week_strip(frame, palette, window))
+            .child(self.render_week_strip(frame, palette, window, cx))
             .children(self.render_callouts(palette))
             .child(
                 // The find bar sits over the note, at its top right.
@@ -1964,6 +1996,14 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::add_todo))
             .on_action(cx.listener(Self::set_todo))
             .on_action(cx.listener(Self::toggle_tag))
+            .on_action(cx.listener(|this, _: &ToggleFoldersSection, _, cx| {
+                this.folders_closed = !this.folders_closed;
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &ToggleTagsSection, _, cx| {
+                this.tags_closed = !this.tags_closed;
+                cx.notify();
+            }))
             .on_action(cx.listener(Self::open_note))
             .on_action(cx.listener(Self::new_note))
             .on_action(cx.listener(Self::new_note_in))
@@ -2095,7 +2135,57 @@ fn icon(icon: Icon, size: f32, colour: Hsla) -> impl IntoElement {
         .text_color(colour)
 }
 
-/// One of the three fixed sidebar rows.
+/// The whole heading toggles its section, including the disclosure arrow.
+fn section_heading(
+    label: &'static str,
+    closed: bool,
+    action: Box<dyn Action>,
+    palette: &Palette,
+) -> gpui_kit::Stateful<gpui_kit::Div> {
+    let hover = palette.hover;
+    div()
+        .id(label)
+        .role(Role::Button)
+        .aria_label(label)
+        .aria_expanded(!closed)
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(6.))
+        .mt(px(12.))
+        .px(px(8.))
+        .py(px(4.))
+        .rounded(px(7.))
+        .text_size(px(12.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(palette.secondary)
+        .hover(move |style| style.bg(hover))
+        .child(icon(
+            if closed {
+                Icon::ChevronRight
+            } else {
+                Icon::ChevronDown
+            },
+            10.,
+            palette.secondary,
+        ))
+        .child(label)
+        .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
+}
+
+fn section_rows() -> gpui_kit::Div {
+    div().flex().flex_col().flex_none().gap(px(2.))
+}
+
+fn reveal_rows(id: &'static str, rows: gpui_kit::Div) -> impl IntoElement {
+    let distance = if motion::still() { 0. } else { 4. };
+    rows.relative().with_animation(
+        id,
+        Animation::new(motion::moving(140)).with_easing(ease_out_quint()),
+        move |rows, t| rows.top(px(-distance * (1. - t))).opacity(t),
+    )
+}
+
 fn nav_row(
     id: &'static str,
     glyph: Icon,
@@ -2147,19 +2237,6 @@ const SWITCH_INSET: f32 = 2.;
 const SEGMENT_PADDING: f32 = 13.;
 const SEGMENT_TEXT: f32 = 12.;
 
-/// One half of the edit/read switch: its label alone. What raises the half in force is
-/// drawn under both, by [`Workspace::render_mode_switch`].
-fn segment(
-    label: &'static str,
-    read: bool,
-    active: bool,
-    palette: &Palette,
-) -> impl IntoElement + use<> {
-    segment_label(label, active, palette).on_click(move |_, window, cx| {
-        window.dispatch_action(SetNoteMode { read }.boxed_clone(), cx);
-    })
-}
-
 /// How wide a segment with this label is: its text and the room either side of it.
 fn segment_width(label: &'static str, palette: &Palette, window: &mut Window) -> f32 {
     let run = TextRun {
@@ -2200,7 +2277,7 @@ fn segment_label(
 ) -> gpui_kit::Stateful<gpui_kit::Div> {
     div()
         .id(label)
-        // One of a pair: which is in force is its selected state.
+        // One of a group: which is in force is its selected state.
         .role(Role::RadioButton)
         .aria_label(label)
         .aria_selected(active)

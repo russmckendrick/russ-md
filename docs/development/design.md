@@ -285,7 +285,7 @@ The source view shows the markdown itself, lightly styled. Everything is one siz
 | Caret | Accent, 1.5 wide |
 | Front matter | As written, with no styling |
 
-**Inline style.** Milestone 9 of the plan added, on 20 December 2026, a second way to draw the edit view, chosen in Settings → Editor (section 7.10) and marked experimental; the source view above stays the default. In it the note is drawn as the read view draws it (section 6.2), block by block, with one difference: the block the caret is in shows its markdown. The mockup's Inline button shows it.
+**Inline style.** Milestone 9 of the plan added, on 20 December 2026, a second way to draw the edit view, now chosen on the sheet (section 7.4). Source remains the default. In it the note is drawn as the read view draws it (section 6.2), block by block, with one difference: the block the caret is in shows its markdown. The mockup's Inline button shows it.
 
 | Element | Treatment |
 |---------|-----------|
@@ -300,7 +300,7 @@ The source view shows the markdown itself, lightly styled. Everything is one siz
 | Scroll bar | The read view's, over the same column, shown while the note scrolls |
 | `⌘E` to the read view and back | The block at the top of the view, and how far it has scrolled past the top, are kept, so the same text stays under the eye. The caret stays where it was and the view is not scrolled to it |
 | Blank lines between blocks | Not drawn, as in the read view, until the caret is on one: then the lines up to the caret are. `↑` and `↓` step over them; `←` and `→` reach them |
-| Caret | Accent, 1.5 wide, as tall as the type. It does not blink |
+| Caret | Accent, 1.5 wide, as tall as the type. It blinks every 500 ms for five seconds after a move or edit, then stays visible. It stays still with Reduce Motion or during composition |
 | The caret, or the moving end of a selection, going out of sight | The view scrolls to bring it back, keeping 28 points clear of the edge, and 48 above a selection so that the formatting bar does not cover its row. A selection made all at once, by a double click or Select All, leaves the view where it is |
 | Selection | The text selection tint behind the text, as in the read view |
 | A selection, once the mouse button is up | A formatting bar above its first row: **B**, *I*, ~~S~~ and `<>` for bold, italic, strikethrough and code, then Link and Task. Each is the action of the same name in the Format menu, so a second press takes the format away again. The bar is the sheet colour with the find bar's edge and shadow, its buttons 26 high with the `hover` and `pressed` tints, 12.5 type, no accent. It goes when the selection does, and stays inside the note's view when the selection's first row has scrolled out of it |
@@ -318,7 +318,7 @@ The source view shows the markdown itself, lightly styled. Everything is one siz
 
 The two views were made to match on 20 December 2026, at the user's asking: they share one style, one set of plugins and one title bar from `reader.rs`, and a note switched with `⌘E` keeps its place and its look. Three differences are left, each because of what GPUI Kit allows. The read view gathers footnotes into a list after the space that ends the note, and the inline view draws each where it is written, which for footnotes written at the end is the same place less that space. A link reference definition and an HTML comment show their markdown in the inline view and nothing in the read view. The block the caret is in shows its markdown.
 
-A click anywhere but on a link or a checkbox puts the caret in the block clicked, at the character clicked as nearly as the app can tell: a drawn block has lost its marks, and where its characters came from in the markdown is worked out, not known. The block then shows its markdown, which moves the text after the marks; that is the nature of the style and is why it is not the default. Nothing animates when a block changes between the two.
+A click uses the rendered geometry and the parser’s source ranges. Blocks without ranges use text alignment. Double and triple clicks keep the original target when showing the markdown moves the text. Dragging extends the selection by word or line. The formatting bar fades in over 100 ms (80 with Reduce Motion). Escape dismisses it without changing the selection.
 
 Read mode shows the rendered note (section 6.2), from milestone 3. For the moment that takes to make, which is too short to see in an ordinary note, the sheet still shows this view; it does not take the keyboard or the pointer then.
 
@@ -327,7 +327,7 @@ Read mode shows the rendered note (section 6.2), from milestone 3. For the momen
 | Element | Family | Size | Weight | Colour |
 |---------|--------|------|--------|--------|
 | Sidebar row | Sans | 13 | 400; 600 when selected | `fg` |
-| Sidebar section label ("Folders") | Sans | 11, upper case, +0.05em | 600 | `muted` |
+| Sidebar section label ("Folders") | Sans | 12, sentence case | 600 | `secondary` |
 | Sidebar count | Sans | 11 | 400 | `muted` |
 | Note title in list | Serif | 14.5 / 1.3 | 600 | `fg`, one line, truncated |
 | Note snippet | Sans | 12.5 / 1.45 | 400 | secondary, two lines, truncated |
@@ -346,7 +346,7 @@ Checked against the code in milestone 8, row by row, with sections 6.2 and 6.3: 
 
 - Rows are 13-point text with a 16-point icon, 8 apart, padded 6 × 8, radius 7, 2 between rows.
 - Fixed rows: Today, All notes, Inbox, and since 20 December 2026 Todo (section 7.14). Counts sit at the right edge in `muted`.
-- "Folders" label: 20 above, 6 below.
+- Folders and Tags are disclosure buttons with a 10-point chevron, 12 above and 4 vertical padding. Tags starts closed. Opening a section fades the rows in over 140 ms with 4 points of downward movement, or an 80 ms fade with Reduce Motion.
 - Folder rows carry a 10-point chevron, rotated 90° when open. Child folders are indented to 30.
 - Selected row: selection tint, weight 600, icon in the accent. All other icons are secondary text colour.
 - Icons are 16-point line icons, 1.4 stroke, round caps and joins, no fills.
@@ -399,9 +399,9 @@ As built in milestone 4, following the mockup where it and the list above differ
 - The arrows move the strip a week and leave the note on the sheet alone. Opening a day's note, by a click, by `⌘⌥←` and `⌘⌥→` or by "Today", brings the strip to that day's week.
 - A day is a button for assistive tools, labelled with its full date.
 
-### 7.4 Edit/read switch
+### 7.4 Note switch
 
-A two-segment control: track in the field tint, radius 8, 2 padding. Segments are padded 3 × 13, radius 6, 12-point text in secondary colour. The active segment is the sheet colour with a `0 1 2` shadow at 16% black and text in `fg`. `⌘E` toggles it.
+Source, Inline and Read share a track in the field tint, radius 8, 2 padding. Segments are padded 3 × 13, radius 6, 12-point text in secondary colour. The active segment is the sheet colour with a `0 1 2` shadow at 16% black and text in `fg`. `⌘E` toggles Read and the last editor. In a narrow sheet the days are 26 wide, segment padding falls to 7 on each side and the path disappears when too little would fit.
 
 ### 7.5 Checkboxes
 
@@ -529,7 +529,7 @@ Only panes that have something in them are listed. In milestone 1 those are Appe
   - "Reopen the last note", captioned "When this is off, Russ.MD opens on today’s note, making it if there is none yet", with the neutral switch. It is off by default.
 - "Daily notes". One setting row, "Folder name", with a text field 150 points wide on the field tint, as the assistant's folder has in the AI access pane. Its caption names today's note as the setting has it: "Daily notes are read from this folder and made in it: today’s is Daily/2026-12-19.md. A new name does not rename or move the notes that are already there". The name is taken when ↩ is pressed or the field is left. A name that cannot be used replaces the caption with the reason in the warning mark colour, and the setting does not change: a name with a path separator in it, an empty one, and the names of the Inbox, the `assets` folder and the assistant's folder.
 
-**Editing group.** Added in milestone 9, the first group of the Editor pane. One setting row, "Editor style", captioned "Inline draws each block as it will read and shows the markdown of the one you are typing in. It is experimental". At the right, two segments, Source and Inline (experimental), drawn as the Font row's are. Source is the default. The change applies at once to every open note window; the note, its unsaved edits and the place of the caret are kept.
+Source and Inline moved to the note switch on 21 December 2026. The Editor pane starts with Text.
 
 **Text group.** Added in milestone 8, the second group of the Editor pane, above Spelling. Three setting rows for how a note is set (section 6.1).
 
@@ -765,7 +765,7 @@ As built in milestone 4: the capture panel appears and disappears as the table s
 
 As built in milestone 8:
 
-- **The edit/read switch.** The raised segment is one shape drawn under both labels, and it slides from one to the other in 120 ms, changing width as it goes, since "Read" is the wider word. The labels change colour at once. With Reduce Motion it is where it ends up from the start and fades in over 80 ms. The other switches built from the same segment, the quick entry box's destination and the font in Settings, change at once: the table gives motion to this one only.
+- **The edit/read switch.** The raised segment slides from the previous label to the chosen one in 120 ms, changing width as it goes. The labels change colour at once. With Reduce Motion it is where it ends up from the start and fades in over 80 ms. The other switches built from the same segment, the quick entry box's destination and the font in Settings, change at once: the table gives motion to this one only.
 - **The note cross-fading.** For 100 ms both views of the note are on the sheet, the one that is going fading out under the one that is coming, which fades in. Going to the read view, it starts when the rendered note is ready and not when the switch is thrown, so the two can start a few milliseconds apart. With Reduce Motion it is the same fade over 80 ms.
 - **The tick.** GPUI Kit's text view draws a ticked box whole and gives no say in how. So for 80 ms the app paints over that box: the same box filled with the accent, and the same tick drawn only so far, in the `bg` colour, down its short stroke and then up its long one at an even pace. When the tick is whole the app stops painting and the view's own is what is left. The view's tick is white in a light theme and black in a dark one, not `bg`; in the Paper themes the difference cannot be seen. A box that is cleared empties at once. With Reduce Motion the tick is whole from the start and fades in over 80 ms. A task with no text after its box is ticked at once, because the view cannot say where it is.
 - **Seen between the two ends.** A development build takes `RUSSMD_DRIVER_SLOW_MOTION`, a number every duration is multiplied by, and `RUSSMD_DRIVER_REDUCE_MOTION`, which stands in for the system setting. With them the frames in between were looked at for the first time: these three, and the week strip, the jump-to palette and a column sliding from earlier milestones, each with and without Reduce Motion where it differs. None was seen at its real speed by a person.

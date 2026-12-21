@@ -1,3 +1,4 @@
+// Changed by Russ.MD: see patches/gpui-base/ and vendor/README.md in its source.
 //! Host API for external editors.
 //!
 //! An editor that lives outside gpui-kit keeps its own document model and
@@ -258,6 +259,14 @@ impl BlockNode {
             window,
             app,
         )
+    }
+}
+
+/// Report the prepainted text of a custom block to the current editor host.
+/// Outside a geometry collection scope this has no effect.
+pub fn report_custom_leaf(key: u64, layout: &TextLayout) {
+    if let Some(sink) = editor_seam::current() {
+        sink.report(key, layout);
     }
 }
 

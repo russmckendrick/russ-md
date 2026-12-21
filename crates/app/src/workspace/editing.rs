@@ -975,8 +975,38 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let mode = if action.read { Mode::Read } else { Mode::Edit };
-        self.set_mode(mode, window, cx);
+        if matches!(
+            self.sheet,
+            super::SheetState::Trashed | super::SheetState::Todo
+        ) {
+            return;
+        }
+        let previous = self.active_segment(cx);
+        let Some(style) = action.editor else {
+            self.set_mode(Mode::Read, window, cx);
+            return;
+        };
+        if Session::global(cx).settings.editor_style() != style {
+            if style == EditorStyle::Source {
+                self.inline.update(cx, |inline, _| inline.leave());
+                self.mode_anchor = None;
+                self.read_scroll = None;
+            }
+            Session::change(cx, |session| session.settings.set_editor_style(style));
+            if self.mode == Mode::Edit {
+                self.previous_segment = previous;
+                self.mode_turn += 1;
+                self.mode_fade = None;
+                cx.notify();
+            }
+        }
+        self.set_mode(Mode::Edit, window, cx);
+        // Clicking the switch can leave focus on the workspace, even when
+        // the two editors share a buffer. Typing must reach the chosen editor.
+        if matches!(self.sheet, super::SheetState::Note) {
+            self.editor
+                .update(cx, |editor, cx| editor.focus(window, cx));
+        }
     }
 
     pub(super) fn set_mode(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
@@ -989,6 +1019,7 @@ impl Workspace {
             match mode {
                 Mode::Read if self.read_show == super::reading::Show::Editor => {
                     self.mode_anchor = self.inline.read(cx).top();
+                    self.inline.update(cx, |inline, _| inline.leave());
                     self.read_scroll = None;
                 }
                 Mode::Edit if self.read_show == super::reading::Show::Reader => {
@@ -1002,6 +1033,7 @@ impl Workspace {
                 _ => {}
             }
         }
+        self.previous_segment = self.active_segment(cx);
         self.mode = mode;
         self.mode_turn += 1;
         self.tick = None;

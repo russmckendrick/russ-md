@@ -359,13 +359,16 @@ impl Workspace {
     }
 
     /// The seven days of the strip (the design document, section 7.3).
-    pub(super) fn render_week(&self, palette: &Palette) -> impl IntoElement + use<> {
+    pub(super) fn render_week(&self, palette: &Palette, compact: bool) -> impl IntoElement + use<> {
         // The day the sheet shows is the one filled in: with the accent if it is today,
         // with the selection tint if it is another day. A standalone note fills none.
         let on_sheet = self
             .day
             .or_else(|| self.open.as_deref().and_then(|open| self.daily_date(open)));
-        let mut days = div().flex().flex_none().gap(px(4.));
+        let mut days = div()
+            .flex()
+            .flex_none()
+            .gap(px(if compact { 0. } else { 4. }));
         for day in dates::week_of(self.week_anchor()) {
             let today = day == self.today;
             let future = day > self.today;
@@ -384,7 +387,7 @@ impl Workspace {
                 palette.fg
             };
             let mut circle = div()
-                .size(px(30.))
+                .size(px(if compact { 24. } else { 30. }))
                 .rounded_full()
                 .flex()
                 .items_center()
@@ -407,7 +410,7 @@ impl Workspace {
                     .id(("day", day.day() as usize))
                     .role(Role::Button)
                     .aria_label(dates::long_date(day))
-                    .w(px(40.))
+                    .w(px(if compact { 26. } else { 40. }))
                     // A long name beside the strip is cut short; the days keep their width.
                     .flex_none()
                     .relative()

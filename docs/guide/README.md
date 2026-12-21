@@ -45,7 +45,7 @@ Keys are written with the symbols macOS uses: `⌃` Control, `⌥` Option, `⇧`
 
 Russ.MD is new. It works as this guide describes, but some parts have so far been tried only in tests or with stand-ins, and are marked where they come up:
 
-- The inline editor style, which is experimental. It has not been tried with an input method or a writing tool such as LanguageTool, and typing in it is slow in a very long note.
+- The inline editor. It has not been tried with an input method or a writing tool such as LanguageTool, and typing in it is slow in a very long note.
 - Opening at login, which has not yet been tried with the installed app.
 - AI access through the Claude Code connection, which has been tried only with scripted clients. The Claude Desktop connection has been tried with the installed app.
 - Notes that a sync service has not yet downloaded, which have been tried with stand-in files.

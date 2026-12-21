@@ -23,7 +23,7 @@ These are the keys you start with. You can change either in **Settings → Short
 |------|--------------|------|
 | `⌘N` | Make a new note | **File → New Note** |
 | `⇧⌘N` | Make a new folder | **File → New Folder** |
-| `⌘E` | Switch between the edit view and the read view | **View → Switch Between Edit and Read** |
+| `⌘E` | Switch between Read and the last editor used (Source or Inline) | **View → Switch Between Edit and Read** |
 | `⌘⌫` | Move the open note to the Trash. This works only when the caret is not in the note's text. See below | **File → Move to Trash** |
 | `⌘B` | Bold | **Format → Bold** |
 | `⌘I` | Italic | **Format → Italic** |

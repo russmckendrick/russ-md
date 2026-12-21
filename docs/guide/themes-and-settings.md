@@ -106,7 +106,7 @@ With macOS **Reduce Transparency** on, the window is solid whatever the slider s
 
 ## Editor
 
-**Editing** has **Editor style**, with two choices: **Source** and **Inline (experimental)**. Inline draws each block as it will read and shows the markdown of the one you are typing in. Source is the default. See [Writing notes](writing-notes.md#the-two-editor-styles).
+Choose [Source or Inline](writing-notes.md#the-two-editor-styles) at the top of a note. The Editor pane controls text and spelling in both.
 
 **Text** sets how a note's text looks. Each of the sliders has a **Reset** button.
 
@@ -139,4 +139,4 @@ Changing the folder never moves or copies notes. The notes in the old folder sta
 
 The app follows three macOS settings. **Reduce Transparency** makes the window solid. **Increase Contrast** draws stronger lines. **Reduce Motion** replaces the app's small movements with plain fades.
 
-VoiceOver has not been tried with the app. Only a few controls have labels for it so far: the new-note button, the Edit and Read switch and the notices. The rows of the sidebar and the note list and the week strip have none. Expect gaps.
+VoiceOver has not been tried with the app. Only a few controls have labels for it so far: the new-note button, the Source, Inline and Read switch and the notices. The rows of the sidebar and the note list and the week strip have none. Expect gaps.

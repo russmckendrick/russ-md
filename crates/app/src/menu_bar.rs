@@ -17,6 +17,7 @@ use gpui_kit::{
     component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo},
 };
 
+use crate::actions::SetNoteMode;
 use crate::actions::{
     AddImageFromUrl, AlignTableColumnCentre, AlignTableColumnLeft, AlignTableColumnRight,
     CheckForUpdates, CloseWindow, ConvertToTable, DecreaseTextSize, DeleteTableColumn,
@@ -34,6 +35,7 @@ use crate::layout;
 use crate::main_window;
 use crate::pins;
 use crate::session::Session;
+use russmd_core::settings::EditorStyle;
 
 /// What the items that show or hide something are named for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -196,6 +198,19 @@ fn menus(shown: Shown) -> Vec<Menu> {
             name: "View".into(),
             items: vec![
                 MenuItem::action("Switch Between Edit and Read", ToggleEditRead),
+                MenuItem::action(
+                    "Edit as Source",
+                    SetNoteMode {
+                        editor: Some(EditorStyle::Source),
+                    },
+                ),
+                MenuItem::action(
+                    "Edit Inline",
+                    SetNoteMode {
+                        editor: Some(EditorStyle::Inline),
+                    },
+                ),
+                MenuItem::action("Read Note", SetNoteMode { editor: None }),
                 MenuItem::separator(),
                 // The size of a note's text, which is a setting (Settings → Editor).
                 MenuItem::action("Make Text Bigger", IncreaseTextSize),
@@ -572,6 +587,9 @@ mod tests {
             names(&menus(all), "View"),
             [
                 "Switch Between Edit and Read",
+                "Edit as Source",
+                "Edit Inline",
+                "Read Note",
                 "-",
                 "Make Text Bigger",
                 "Make Text Smaller",
@@ -598,6 +616,9 @@ mod tests {
             names(&menus(sheet_alone), "View"),
             [
                 "Switch Between Edit and Read",
+                "Edit as Source",
+                "Edit Inline",
+                "Read Note",
                 "-",
                 "Make Text Bigger",
                 "Make Text Smaller",
@@ -616,6 +637,6 @@ mod tests {
             list: true,
             ..Shown::default()
         };
-        assert_eq!(names(&menus(list_only), "View")[8], "Enter Focus Mode");
+        assert!(names(&menus(list_only), "View").contains(&"Enter Focus Mode".to_owned()));
     }
 }

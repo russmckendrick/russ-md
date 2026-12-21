@@ -4,7 +4,7 @@ Every note can be shown as markdown you edit, or rendered as it reads. You can a
 
 ## Switching views
 
-Press `⌘E`, choose **View → Switch Between Edit and Read**, or click **Edit** or **Read** in the switch at the top of the note. The note stays open and the view changes. If you use the experimental inline editor style, switching keeps the place you were reading and leaves the caret where it was.
+Choose **Source**, **Inline** or **Read** at the top of the note. Press `⌘E` or choose **View → Switch Between Edit and Read** to switch between Read and your last editor. Inline and Read keep your place when you switch.
 
 ## What the read view shows
 

@@ -47,6 +47,36 @@ use crate::theme::{MONO, NoteType, Palette, SANS, SERIF};
 const SPACE_BELOW: f32 = 54.;
 /// The gap between blocks, which the design gives as 6 above and below a paragraph.
 const BLOCK_GAP: f32 = 6.;
+
+/// The two views share column insets, type and rhythm, including the style
+/// in force when the Kit measures list markers and table cells.
+pub const PAGE_TOP: f32 = 30.;
+pub const PAGE_SIDE: f32 = 48.;
+pub const CODE_SIDE: f32 = 16.;
+pub const BODY_LEADING: f32 = 1.72;
+const SECTION_SIZE: f32 = 19.;
+const SECTION_LEADING: f32 = 1.3;
+const SECTION_TOP: f32 = 30. - BLOCK_GAP;
+
+pub fn body<T: Styled>(view: T, note_type: &NoteType) -> T {
+    view.font_family(note_type.family)
+        .text_size(px(note_type.size))
+        .line_height(relative(BODY_LEADING))
+}
+
+/// The Kit centres the checkbox on the first text row and leaves half a rem
+/// after it. Use the same rectangle for the tick and pointer hit testing.
+pub fn task_box(row: Bounds<Pixels>, rem: Pixels) -> Bounds<Pixels> {
+    let side = rem * 0.9375;
+    Bounds::new(
+        point(
+            row.left() - rem * 0.5 - side,
+            row.top() + (row.size.height - side) / 2.,
+        ),
+        size(side, side),
+    )
+}
+
 /// The space below the last block of a note, which both views leave (the design
 /// document, section 6.2).
 pub const END_SPACE: f32 = BLOCK_GAP + SPACE_BELOW;
@@ -662,7 +692,7 @@ fn place(cx: &MarkdownParseContext<'_>, start: Option<usize>) -> usize {
 
 /// A heading's text, flattened to one string with its marks as ranges.
 #[derive(Default)]
-struct HeadingLine {
+pub(super) struct HeadingLine {
     /// Where the heading begins in the note as the view was given it. It is the
     /// heading's own name among the elements on the sheet: two headings that shared a
     /// name would share what GPUI keeps for one, and its accessibility tree, which
@@ -670,9 +700,9 @@ struct HeadingLine {
     at: usize,
     text: String,
     marks: Vec<(Range<usize>, Mark)>,
-    links: Vec<(Range<usize>, SharedString)>,
+    pub(super) links: Vec<(Range<usize>, SharedString)>,
     /// Nothing but white space comes before it in the note.
-    first: bool,
+    pub(super) first: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -684,6 +714,25 @@ enum Mark {
 }
 
 impl HeadingLine {
+    /// A separate key space from ordinary paragraphs and table cells.
+    pub(super) fn leaf_key(&self) -> u64 {
+        (1 << 62) | self.at as u64
+    }
+
+    fn top(&self) -> Pixels {
+        px(if self.first { 0. } else { SECTION_TOP })
+    }
+
+    /// The Kit normally spaces a heading according to the preceding block.
+    /// Keep the plugin's margins when the inline editor reveals its marks.
+    pub(super) fn edit_style(&self, palette: &Palette, cx: &App) -> TextViewStyle {
+        let normal = style(palette, cx);
+        let top = self.top();
+        normal
+            .clone()
+            .with_heading(move |level| normal.heading(level).pt(top).pb(px(BLOCK_GAP)))
+    }
+
     fn push(&mut self, node: &Node) {
         let start = self.text.len();
         let mark = match node {
@@ -822,6 +871,8 @@ impl MarkdownPlugin for HeadingPlugin {
             .iter()
             .map(|(_, address)| address.clone())
             .collect();
+        let layout = text.layout().clone();
+        let key = line.leaf_key();
         let text = InteractiveText::new(("heading", line.at), text).on_click(
             ranges,
             move |index, window, cx| {
@@ -839,16 +890,34 @@ impl MarkdownPlugin for HeadingPlugin {
         // leaves 6 of the 30 and the view adds the 6 below.
         div()
             .w_full()
-            .pt(px(if line.first { 0. } else { 30. - BLOCK_GAP }))
+            .pt(line.top())
             .flex()
             .items_center()
             .gap(px(12.))
             .font_family(SERIF)
-            .text_size(NoteType::global(cx).scaled(19.))
-            .line_height(relative(1.3))
+            .text_size(NoteType::global(cx).scaled(SECTION_SIZE))
+            .line_height(relative(SECTION_LEADING))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(palette.fg)
-            .child(div().flex_shrink(1.).min_w_0().child(text))
+            .child(
+                div()
+                    .flex_shrink(1.)
+                    .min_w_0()
+                    .relative()
+                    .child(text)
+                    // This runs after the text's prepaint, so wrapping and font
+                    // metrics are exactly those of the shared heading.
+                    .child(
+                        canvas(
+                            move |_, _, _| {
+                                gpui_kit::base::text::editor_host::report_custom_leaf(key, &layout)
+                            },
+                            |_, _, _, _| {},
+                        )
+                        .absolute()
+                        .inset_0(),
+                    ),
+            )
             .child(div().flex_1().min_w_0().h(px(1.)).bg(palette.hairline))
     }
 }
@@ -1044,8 +1113,8 @@ pub fn style(palette: &Palette, cx: &App) -> TextViewStyle {
                 // a list or a quotation falls back to.
                 2 => heading
                     .font_family(SERIF)
-                    .text_size(note_type.scaled(19.))
-                    .line_height(relative(1.3))
+                    .text_size(note_type.scaled(SECTION_SIZE))
+                    .line_height(relative(SECTION_LEADING))
                     .font_weight(FontWeight::SEMIBOLD),
                 3 => heading
                     .font_family(SERIF)
@@ -1083,7 +1152,7 @@ fn code_block(note_type: &NoteType, top: f32) -> StyleRefinement {
         .font_family(MONO)
         .text_size(note_type.scaled(13.5))
         .line_height(relative(1.65))
-        .px(px(16.))
+        .px(px(CODE_SIDE))
         .pt(px(top))
         .pb(px(CODE_PADDING))
         .mt(px(16. - BLOCK_GAP))

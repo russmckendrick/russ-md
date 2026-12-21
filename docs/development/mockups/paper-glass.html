@@ -132,7 +132,13 @@ html[data-tag=on] .side a[data-tagrow].pick .ic{color:var(--accent)}
 .side a.sub{padding-left:30px}
 .side a .chev{color:var(--ink3);width:10px;height:10px;margin-right:-3px}
 .side a.open .chev{transform:rotate(90deg)}
-.side h6{font-size:11px;font-weight:600;color:var(--ink3);letter-spacing:.05em;text-transform:uppercase;padding:20px 8px 6px}
+.side summary{display:flex;gap:6px;align-items:center;font-size:12px;font-weight:600;color:var(--ink2);margin-top:12px;padding:4px 8px;border-radius:7px;cursor:default}
+.side summary::-webkit-details-marker{display:none}
+.side summary .ic{width:10px;height:10px}
+.side details[open] summary .ic{transform:rotate(90deg)}
+.side details[open] a{animation:show-rows 140ms ease-out}
+@keyframes show-rows{from{opacity:0;transform:translateY(-4px)}}
+@media(prefers-reduced-motion:reduce){.side details[open] a,.caret{animation:none}}
 
 .list{border-left:1px solid var(--line);padding:12px 8px;display:flex;flex-direction:column;overflow:hidden}
 .list header{display:flex;gap:8px;padding:0 4px 10px}
@@ -164,8 +170,8 @@ html[data-dark="1"] .list article.on{background:var(--sel)}
 .day.on small{color:var(--ink)}
 .day.on::after{background:var(--accent)}
 .day.next b{color:var(--ink3);font-weight:400}
-.crumb{margin-left:auto;font-size:12px;color:var(--ink3);padding-right:12px}
-.seg{display:inline-flex;background:var(--field);border-radius:8px;padding:2px}
+.crumb{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-left:auto;font-size:12px;color:var(--ink3);padding-right:12px}
+.seg{flex:none;display:inline-flex;background:var(--field);border-radius:8px;padding:2px}
 .seg button{all:unset;padding:3px 13px;border-radius:6px;font-size:12px;color:var(--ink2);cursor:pointer}
 .seg button.on{background:var(--win);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.16)}
 .page{flex:1;overflow:auto;padding:30px 48px 60px}
@@ -220,7 +226,7 @@ html[data-capture=on] .cap{display:flex}
   <b>Russ.MD · Paper Glass</b>
   <span class="ctl sw" id="sw"><small>Accent</small></span>
   <select id="theme" aria-label="Theme" autocomplete="off"></select>
-  <span class="ctl"><button data-set="mode" data-val="edit">Edit</button><button data-set="mode" data-val="inline" title="The Edit view in the experimental inline style">Inline</button><button data-set="mode" data-val="read">Read</button></span>
+  <span class="ctl"><button data-set="mode" data-val="edit">Source</button><button data-set="mode" data-val="inline">Inline</button><button data-set="mode" data-val="read">Read</button></span>
   <span class="ctl"><button data-tag-toggle title="What a click on a tag shows: its notes in the list">Tag #design</button></span>
   <span class="ctl"><button data-capture>Capture panel</button></span>
 </div>
@@ -232,18 +238,20 @@ html[data-capture=on] .cap{display:flex}
       <a><svg class="ic"><use href="#i-cal"/></svg>Today</a>
       <a class="on nav"><svg class="ic"><use href="#i-all"/></svg>All notes<span class="n">128</span></a>
       <a><svg class="ic"><use href="#i-in"/></svg>Inbox<span class="n">3</span></a>
-      <h6>Folders</h6>
+      <details open><summary><svg class="ic"><use href="#i-ch"/></svg>Folders</summary>
       <a><svg class="ic chev"><use href="#i-ch"/></svg><svg class="ic"><use href="#i-fo"/></svg>Daily</a>
       <a class="open"><svg class="ic chev"><use href="#i-ch"/></svg><svg class="ic"><use href="#i-fo"/></svg>Work</a>
       <a class="sub"><svg class="ic"><use href="#i-fo"/></svg>Clients</a>
       <a class="sub"><svg class="ic"><use href="#i-fo"/></svg>Projects</a>
       <a><svg class="ic chev"><use href="#i-ch"/></svg><svg class="ic"><use href="#i-fo"/></svg>Personal</a>
       <a><svg class="ic chev"><use href="#i-ch"/></svg><svg class="ic"><use href="#i-fo"/></svg>Reading</a>
-      <h6>Tags</h6>
+      </details>
+      <details id="tags"><summary><svg class="ic"><use href="#i-ch"/></svg>Tags</summary>
       <a data-tagrow class="pick"><svg class="ic"><use href="#i-tag"/></svg>design<span class="n">6</span></a>
       <a data-tagrow><svg class="ic"><use href="#i-tag"/></svg>reading<span class="n">4</span></a>
       <a data-tagrow class="open"><svg class="ic chev"><use href="#i-ch"/></svg><svg class="ic"><use href="#i-tag"/></svg>work<span class="n">12</span></a>
       <a data-tagrow class="sub"><svg class="ic"><use href="#i-tag"/></svg>clients<span class="n">3</span></a>
+      </details>
       <div class="foot">
         <a data-cal title="Show or hide the calendar"><svg class="ic"><use href="#i-mon"/></svg>Calendar<svg class="ic dis"><use href="#i-ch"/></svg></a>
         <div class="cal">
@@ -283,7 +291,7 @@ html[data-capture=on] .cap{display:flex}
         <div class="day next"><small>SUN</small><b>20</b></div>
         <button class="nav" title="Next week"><svg class="ic"><use href="#i-ch"/></svg></button>
         <span class="crumb">Daily / 2026-12-19</span>
-        <div class="seg"><button data-set="mode" data-val="edit">Edit</button><button data-set="mode" data-val="read">Read</button></div>
+        <div class="seg"><button data-set="mode" data-val="edit">Source</button><button data-set="mode" data-val="inline">Inline</button><button data-set="mode" data-val="read">Read</button></div>
       </header>
       <div class="page">
         <div class="src">
@@ -383,7 +391,8 @@ function theme(id){
   r.dataset.dark=dark;sel.value=id;sw.classList.toggle('off',!own);
   sw.querySelectorAll('button').forEach(b=>{b.style.background=ACC[b.dataset.acc][dark?2:1];b.classList.toggle('on',b.dataset.acc===acc);});
 }
-function set(k,v){r.dataset[k]=v;document.querySelectorAll('[data-set="'+k+'"]').forEach(b=>b.classList.toggle('on',b.dataset.val===v));}
+let editor='edit';
+function set(k,v){if(k==='mode'&&v!=='read')editor=v;r.dataset[k]=v;document.querySelectorAll('[data-set="'+k+'"]').forEach(b=>b.classList.toggle('on',b.dataset.val===v));}
 function fit(){stage.style.zoom=Math.min(1,(innerWidth-(r.classList.contains('embed')?0:40))/1200);}
 function fromHash(){const h=location.hash.slice(1).split(',');r.classList.toggle('embed',h.includes('embed'));const a=h.find(x=>x.startsWith('accent='));if(a&&ACC[a.slice(7)])acc=a.slice(7);const t=h.find(x=>x.startsWith('theme='));theme(t?t.slice(6):DEF);fit();}
 sel.onchange=()=>theme(sel.value);
@@ -394,7 +403,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('[data-set]');if(b){set(b.dataset.set,b.dataset.val);return;}
   const g=e.target.closest('[data-cal]');if(g){g.closest('.side').classList.toggle('calshut');return;}
   const c=e.target.closest('.cb');if(c){c.classList.toggle('on');c.parentElement.classList.toggle('done');return;}
-  if(e.target.closest('[data-tag-toggle]')){r.dataset.tag=r.dataset.tag==='on'?'off':'on';document.querySelectorAll('button[data-tag-toggle]').forEach(b=>b.classList.toggle('on',r.dataset.tag==='on'));return;}
+  if(e.target.closest('[data-tag-toggle]')){document.getElementById('tags').open=true;r.dataset.tag=r.dataset.tag==='on'?'off':'on';document.querySelectorAll('button[data-tag-toggle]').forEach(b=>b.classList.toggle('on',r.dataset.tag==='on'));return;}
   if(e.target.closest('[data-tagrow].pick')){r.dataset.tag='on';document.querySelectorAll('button[data-tag-toggle]').forEach(b=>b.classList.add('on'));return;}
   if(e.target.closest('.side a.nav')){r.dataset.tag='off';document.querySelectorAll('button[data-tag-toggle]').forEach(b=>b.classList.remove('on'));return;}
   if(e.target.closest('.cap-box'))return;
@@ -402,7 +411,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape')r.dataset.capture='off';
-  if((e.metaKey||e.ctrlKey)&&e.key==='e'){e.preventDefault();set('mode',r.dataset.mode==='read'?'edit':'read');}
+  if((e.metaKey||e.ctrlKey)&&e.key==='e'){e.preventDefault();set('mode',r.dataset.mode==='read'?editor:'read');}
 });
 </script>
 </body>

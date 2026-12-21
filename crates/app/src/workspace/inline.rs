@@ -13,8 +13,8 @@
 //! out (up, down, the ends of a row, a page); and telling macOS where the text is while
 //! an input method composes.
 //!
-//! A drawn block has lost its marks, so a place in one is matched to a place in the
-//! markdown by [`Alignment`], which is an estimate. It decides where a click lands and
+//! [`Alignment`] maps the parser's byte spans back to the note, estimating only
+//! where the renderer has no span. It decides where a click lands and
 //! where a found word is marked, never what the note holds.
 
 use std::cell::{Cell, RefCell};
@@ -26,13 +26,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::{
-    Action, Anchor as Corner, AnyElement, App, AvailableSpace, Bounds, Context, Element, ElementId,
-    ElementInputHandler, Entity, EntityInputHandler, FocusHandle, Focusable, FontWeight,
-    GlobalElementId, Hsla, InspectorElementId, InteractiveElement, IntoElement, LayoutId,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point,
-    Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Style, Styled,
-    Subscription, Task, TextStyleRefinement, UTF16Selection, UnderlineStyle, WeakEntity, Window,
-    anchored,
+    Action, Anchor as Corner, Animation, AnimationExt, AnyElement, App, AvailableSpace, Bounds,
+    Context, Element, ElementId, ElementInputHandler, Entity, EntityInputHandler, FocusHandle,
+    Focusable, FontWeight, GlobalElementId, Hsla, InspectorElementId, InteractiveElement,
+    IntoElement, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    ParentElement, Pixels, Point, Render, Role, ScrollHandle, SharedString,
+    StatefulInteractiveElement, Style, Styled, Subscription, Task, TextStyleRefinement,
+    UTF16Selection, UnderlineStyle, WeakEntity, Window, anchored,
     base::Scrollbar,
     base::text::{
         MarkdownExtensions,
@@ -65,7 +65,7 @@ use crate::actions::{
     ToggleCode, ToggleItalic, ToggleStrikethrough, ToggleTaskAtCaret,
 };
 use crate::theme::{MONO, NoteType, Palette, SANS, SERIF};
-use crate::{menus, reader};
+use crate::{menus, motion, reader};
 
 const CARET_WIDTH: f32 = 1.5;
 /// How far inside the edge of the view the caret is kept when the view scrolls to it.
@@ -101,12 +101,6 @@ enum Kind {
     /// markdown (the plan, section 3.16).
     Table,
 }
-
-/// One text leaf of a drawn block: a paragraph, a heading, a list item's text, the code
-/// of a code block.
-/// The code of a drawn code block, for Copy in its corner.
-/// How far a code block's code is set in from its sides.
-const CODE_SIDE: f32 = 16.;
 
 #[derive(Clone)]
 struct Code {
@@ -144,6 +138,7 @@ struct Part {
 }
 
 struct Parsed {
+    tables: table::TableIndex,
     text: SharedString,
     parts: Vec<Part>,
 }
@@ -219,6 +214,7 @@ enum Pin {
 /// it are in the window's coordinates and are good until the next frame.
 #[derive(Default)]
 struct Frame {
+    rem: Pixels,
     length: usize,
     parts: Vec<Shown>,
     leaves: HashMap<u64, LeafGeometry>,
@@ -228,6 +224,9 @@ struct Frame {
 /// A place in the note found from a place in the window.
 struct Hit {
     offset: usize,
+    /// The actual character under a click. The nearest insertion point may
+    /// instead be on the far side of the last letter of a word.
+    character: usize,
     affinity: CaretAffinity,
     /// The point is on the box of this task.
     task: Option<Range<usize>>,
@@ -315,25 +314,32 @@ impl Frame {
             // A block with no text of its own, such as a rule or a diagram, or one that
             // is out of sight: its start, or its end from below its middle.
             let below = position.y > part.bounds.center().y;
+            let offset = if below {
+                part.content.end
+            } else {
+                part.content.start
+            };
             return Hit {
-                offset: if below {
-                    part.content.end
-                } else {
-                    part.content.start
-                },
+                offset,
+                character: offset,
                 affinity: CaretAffinity::Downstream,
                 task: None,
             };
         };
         let bounds = geometry.bounds();
-        let rem = geometry.line_height();
-        let on_box = leaf.task.is_some()
-            && position.x < bounds.left()
-            && position.x > bounds.left() - rem * 2.
-            && position.y >= bounds.top()
-            && position.y <= bounds.top() + rem;
+        let row = Bounds::new(
+            bounds.origin,
+            size(bounds.size.width, geometry.line_height()),
+        );
+        let on_box = leaf.task.is_some() && reader::task_box(row, self.rem).contains(&position);
         let caret = geometry.caret_for_position(position);
+        let index = if position.x < geometry.position_for_caret(caret).x {
+            caret.index.saturating_sub(1)
+        } else {
+            caret.index
+        };
         Hit {
+            character: leaf.base + leaf.align.to_source(index),
             offset: leaf.base + leaf.align.to_source(caret.index),
             affinity: caret.affinity,
             task: leaf.task.clone().filter(|_| on_box),
@@ -435,6 +441,12 @@ pub struct InlineEditor {
     seen_tail: Option<usize>,
     /// The mouse button is down and the selection follows the pointer.
     dragging: bool,
+    drag_unit: Option<(Range<usize>, bool)>,
+    first_click: Option<(Point<Pixels>, usize)>,
+    dismissed_bar: bool,
+    blink: Option<Task<()>>,
+    caret_hidden: bool,
+    note: Option<std::path::PathBuf>,
     hover: Option<Hover>,
     offer: Option<Offer>,
     /// Where the view is to be scrolled to once it is next laid out.
@@ -473,11 +485,28 @@ impl InlineEditor {
             seen: None,
             seen_tail: None,
             dragging: false,
+            drag_unit: None,
+            first_click: None,
+            dismissed_bar: false,
+            blink: None,
+            caret_hidden: false,
+            note: None,
             hover: None,
             offer: None,
             anchor: Rc::default(),
             _subscriptions: subscriptions,
         }
+    }
+
+    /// Clear transient controls when this front end leaves the sheet.
+    pub(super) fn leave(&mut self) {
+        self.first_click = None;
+        self.blink = None;
+        self.caret_hidden = false;
+        self.hover = None;
+        self.offer = None;
+        self.dragging = false;
+        self.drag_unit = None;
     }
 
     /// The place at the top of the view as it was last drawn: the first block whose foot
@@ -510,8 +539,10 @@ impl InlineEditor {
         {
             return;
         }
-        let parts = parts(text, extensions, &mut self.next_key);
+        let tables = table::TableIndex::new(text);
+        let parts = parts(text, extensions, &mut self.next_key, &tables);
         self.parsed = Some(Parsed {
+            tables,
             text: text.clone(),
             parts,
         });
@@ -630,6 +661,17 @@ impl InlineEditor {
     fn mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.editor
             .update(cx, |editor, cx| editor.focus(window, cx));
+        // Revealing markup on the first press can move the word away from
+        // the pointer before a double or triple click completes.
+        if event.click_count == 1 {
+            self.first_click = None;
+        } else if let Some((position, character)) = self.first_click
+            && (position.x - event.position.x).abs() <= px(5.)
+            && (position.y - event.position.y).abs() <= px(5.)
+        {
+            self.select_unit(character, event.click_count >= 3, cx);
+            return;
+        }
         // A link in a drawn block is a link: the click that follows it, which GPUI Kit
         // reports, does not also put the caret in the block.
         let link = self.frame.borrow().link_at(event.position);
@@ -642,13 +684,25 @@ impl InlineEditor {
         let Some(hit) = self.frame.borrow().hit(event.position) else {
             return;
         };
-        if let Some(marker) = hit.task {
+        let raw_task = self.parsed.as_ref().and_then(|parsed| {
+            let frame = self.frame.borrow();
+            let ix = frame.part_at(hit.offset)?;
+            frame.parts[ix].raw.as_ref()?;
+            parsed
+                .parts
+                .get(ix)?
+                .leaves
+                .iter()
+                .filter_map(|leaf| leaf.task.as_ref())
+                .find(|marker| marker.contains(&hit.character))
+                .cloned()
+        });
+        if let Some(marker) = hit.task.or(raw_task) {
             let _ = self.workspace.update(cx, |workspace, cx| {
                 workspace.tick_in_place(marker, window, cx);
             });
             return;
         }
-        let text = self.text();
         if event.modifiers.platform {
             // As in the source view: the link under a ⌘ click is followed.
             let followed = self
@@ -661,20 +715,32 @@ impl InlineEditor {
                 return;
             }
         }
-        match event.click_count {
-            2 => {
-                let word = inline::word_at(&text, hit.offset);
-                self.move_to(word.start, CaretAffinity::Downstream, false, cx);
-                self.move_to(word.end, CaretAffinity::Downstream, true, cx);
-            }
-            count if count >= 3 => {
-                let line = inline::line_at(&text, hit.offset);
-                self.move_to(line.start, CaretAffinity::Downstream, false, cx);
-                self.move_to(line.end, CaretAffinity::Downstream, true, cx);
-            }
-            _ => self.move_to(hit.offset, hit.affinity, event.modifiers.shift, cx),
+        self.first_click = Some((event.position, hit.character));
+        if event.click_count >= 2 {
+            self.select_unit(hit.character, event.click_count >= 3, cx);
+            return;
         }
-        self.dragging = event.click_count == 1;
+        self.drag_unit = None;
+        self.move_to(hit.offset, hit.affinity, event.modifiers.shift, cx);
+        self.dragging = true;
+        self.dismissed_bar = false;
+        self.column = None;
+        cx.notify();
+    }
+
+    fn select_unit(&mut self, character: usize, lines: bool, cx: &mut Context<Self>) {
+        let text = self.text();
+        let range = if lines {
+            inline::line_at(&text, character)
+        } else {
+            inline::word_at(&text, character)
+        };
+        self.editor.update(cx, |editor, cx| {
+            editor.set_selected_range(range.clone(), cx)
+        });
+        self.drag_unit = Some((range, lines));
+        self.dragging = true;
+        self.dismissed_bar = false;
         self.column = None;
         cx.notify();
     }
@@ -694,7 +760,16 @@ impl InlineEditor {
         let Some(hit) = self.frame.borrow().hit(event.position) else {
             return;
         };
-        if hit.offset != self.editor.read(cx).cursor() {
+        if let Some((origin, lines)) = &self.drag_unit {
+            let (range, reversed) =
+                inline::drag_selection(&self.text(), origin, hit.character, *lines);
+            if self.editor.read(cx).selected_range() != range {
+                self.editor.update(cx, |editor, cx| {
+                    editor.set_selected_range_with_direction(range, reversed, cx)
+                });
+                cx.notify();
+            }
+        } else if hit.offset != self.editor.read(cx).cursor() {
             self.move_to(hit.offset, hit.affinity, true, cx);
             self.column = None;
             cx.notify();
@@ -856,12 +931,18 @@ impl InlineEditor {
         if !in_grid {
             return None;
         }
-        let text = editor.value();
-        table::cells_at(&text, selection.start)?
+        let parsed = self
+            .parsed
+            .as_ref()
+            .filter(|parsed| parsed.text == editor.value())?;
+        parsed
+            .tables
+            .at(selection.start)?
             .rows
-            .into_iter()
+            .iter()
             .flatten()
             .find(|cell| cell.start <= selection.start && selection.start <= cell.end)
+            .cloned()
     }
 
     /// Whether the keys that move through a table are the table's: never while notes
@@ -902,6 +983,7 @@ impl InlineEditor {
 /// note. It is the text the read view is given (`core::reading`): the note, with each
 /// wiki link written as a link and each done task struck through.
 struct Place<'a> {
+    tables: &'a table::TableIndex,
     note: &'a str,
     read: &'a ReadSource,
     /// Where in the read view's text the note's body begins.
@@ -909,6 +991,41 @@ struct Place<'a> {
 }
 
 impl Place<'_> {
+    fn alignment(
+        &self,
+        paragraph: &Paragraph,
+        drawn: &str,
+        span: Range<usize>,
+        base: usize,
+    ) -> Alignment {
+        let Some(source) = self.read.text().get(span.clone()) else {
+            return Alignment::new("", drawn);
+        };
+        let mut start = 0;
+        let segments = paragraph.children().iter().flat_map(|run| {
+            let offset = start;
+            let atom = run.as_custom().is_some() || run.as_image().is_some();
+            start += if atom {
+                inline::ATOM.len_utf8()
+            } else {
+                run.text().len()
+            };
+            let from = self.from;
+            let base = span.start;
+            run.markdown_segments()
+                .filter_map(move |(visible, original, linear)| {
+                    if atom {
+                        return None;
+                    }
+                    let lo = (from + original.start).checked_sub(base)?;
+                    let hi = (from + original.end).checked_sub(base)?;
+                    Some((offset + visible.start..offset + visible.end, lo..hi, linear))
+                })
+        });
+        Alignment::from_segments(source, drawn, segments)
+            .mapped(|offset| self.to_note(span.start + offset).saturating_sub(base))
+    }
+
     /// The stretch of the read view's text a block came from, given where the parser
     /// says it is in the body.
     fn range(&self, start: usize, end: usize) -> Option<Range<usize>> {
@@ -931,6 +1048,7 @@ fn parts(
     text: &SharedString,
     extensions: &Arc<MarkdownExtensions>,
     next_key: &mut u64,
+    tables: &table::TableIndex,
 ) -> Vec<Part> {
     let mut key = || {
         *next_key += 1;
@@ -942,6 +1060,7 @@ fn parts(
         .filter(|from| read.text().is_char_boundary(*from))
         .unwrap_or(0);
     let place = Place {
+        tables,
         note: text,
         read: &read,
         from,
@@ -953,6 +1072,7 @@ fn parts(
         // text: a row of its tags as chips, or, with none, nothing, which the blocks below
         // pass over as the read view does.
         let head = Place {
+            tables,
             note: text,
             read: &read,
             from: 0,
@@ -1020,7 +1140,7 @@ fn parts(
             BlockNode::CodeBlock(_) => Kind::Code,
             BlockNode::Table(_) => Kind::Table,
             // A second-level heading is drawn by the reader's own plugin.
-            BlockNode::Custom { .. } if text[content.clone()].starts_with("## ") => {
+            BlockNode::Custom { node, .. } if node.data::<reader::HeadingLine>().is_some() => {
                 Kind::Heading(2)
             }
             // So is a diagram, which is fenced code.
@@ -1108,8 +1228,7 @@ fn key_leaves(
         };
         let (drawn, links) = drawn_of(paragraph);
         let base = place.to_note(span.start);
-        let align = Alignment::new(&place.read.text()[span.clone()], &drawn)
-            .mapped(|offset| place.to_note(span.start + offset).saturating_sub(base));
+        let align = place.alignment(paragraph, &drawn, span, base);
         let leaf_key = key();
         *paragraph = std::mem::take(paragraph).with_leaf_key(leaf_key);
         leaves.push(Leaf {
@@ -1124,12 +1243,27 @@ fn key_leaves(
     match node {
         BlockNode::Paragraph(paragraph) => leaf(paragraph, leaves),
         BlockNode::Heading { children, .. } => leaf(children, leaves),
+        BlockNode::Custom { node, .. } => {
+            if let (Some(line), Some(span)) = (node.data::<reader::HeadingLine>(), span) {
+                let base = place.to_note(span.start);
+                let align = Alignment::new(&place.read.text()[span.clone()], node.as_text())
+                    .mapped(|offset| place.to_note(span.start + offset).saturating_sub(base));
+                leaves.push(Leaf {
+                    key: line.leaf_key(),
+                    base,
+                    align: Rc::new(align),
+                    task,
+                    links: Rc::new(line.links.clone()),
+                    code: None,
+                });
+            }
+        }
         BlockNode::Table(drawn) => {
             // A cell has no place in the note of its own, so each is found from the
             // table's markdown: a click on a cell puts the caret in it.
             let Some(cells) = span
                 .clone()
-                .and_then(|span| table::cells_at(place.note, place.to_note(span.start)))
+                .and_then(|span| place.tables.at(place.to_note(span.start)))
             else {
                 return;
             };
@@ -1144,7 +1278,12 @@ fn key_leaves(
                             leaves.push(Leaf {
                                 key: leaf_key,
                                 base: range.start,
-                                align: Rc::new(Alignment::new(&place.note[range.clone()], &text)),
+                                align: Rc::new(place.alignment(
+                                    paragraph,
+                                    &text,
+                                    place.read.range_from_note(range.clone()),
+                                    range.start,
+                                )),
                                 task: None,
                                 links: Rc::new(links),
                                 code: None,
@@ -1338,6 +1477,11 @@ fn formatting_bar(palette: &Palette, cx: &mut Context<InlineEditor>) -> AnyEleme
                 Box::new(ToggleTaskAtCaret),
             )
             .child("Task"),
+        )
+        .with_animation(
+            "format-appear",
+            Animation::new(motion::moving(100)),
+            |bar, t| bar.opacity(t),
         )
         .into_any_element()
 }
@@ -1661,33 +1805,44 @@ impl Render for InlineEditor {
             .parsed
             .as_ref()
             .is_none_or(|parsed| parsed.text != text);
-        let loaded = self.parsed.is_some();
+        let new_note = self.note.as_ref() != Some(&known.note);
+        if new_note {
+            self.note = Some(known.note.clone());
+            self.scroll.set_offset(point(px(0.), px(0.)));
+            self.seen = None;
+            self.seen_tail = None;
+            self.leave();
+        }
+        let loaded = !new_note && self.parsed.is_some();
         self.parse(&text, &known.extensions);
 
         // In a table drawn as a grid the caret is kept in a cell's text. A key that puts
         // it on a bar, in the spaces round a cell or on the row of dashes moves it on to
         // the next cell the way it went, or back to the one before. A space typed at the
         // end of a cell stays where it was typed: the cell is drawn with it.
-        let in_table = self.parsed.as_ref().is_some_and(|parsed| {
-            parsed.parts.iter().any(|part| {
-                part.kind == Kind::Table && part.content.start <= head && head <= part.content.end
-            })
+        let grid = self.parsed.as_ref().and_then(|parsed| {
+            let cells = parsed.tables.at(head)?;
+            // Only top-level tables are editable grids. A nested table is part of
+            // its parent's raw markdown, including the pipes and separator row.
+            let ix = parsed.parts.partition_point(|part| part.source.end <= head);
+            let part = parsed.parts.get(ix).or_else(|| parsed.parts.last())?;
+            (part.kind == Kind::Table && (part.content.start..=part.content.end).contains(&head))
+                .then_some(cells)
         });
         let typed_in_cell = changed
-            && table::cells_at(&text, head).is_some_and(|cells| {
+            && grid.is_some_and(|cells| {
                 cells
                     .between
                     .iter()
                     .flatten()
                     .any(|cell| cell.start <= head && head <= cell.end)
             });
-        let snapped = (in_table
-            && known.editing
+        let snapped = (known.editing
             && selection.is_empty()
             && composing.is_none()
             && !self.dragging
             && !typed_in_cell)
-            .then(|| table::snap(&text, head, self.seen.is_none_or(|seen| head >= seen)))
+            .then(|| grid?.snap(head, self.seen.is_none_or(|seen| head >= seen)))
             .flatten();
         let (head, selection) = match snapped {
             Some(to) => {
@@ -1720,13 +1875,42 @@ impl Render for InlineEditor {
         // The caret moves with what is typed or deleted at it, and stays where it was for
         // a change made elsewhere, as a task ticked with the mouse.
         let moved = self.seen != Some(head);
+        let selection_changed = moved || self.seen_tail != Some(tail);
+        if selection_changed || changed {
+            self.dismissed_bar = false;
+        }
         self.seen = Some(head);
         self.seen_tail = Some(tail);
 
         let focused = focus.is_focused(window) && known.editing;
+        // Blink only while idle. Keep the caret geometry for scrolling, completions
+        // and input methods even during the invisible half of a blink.
+        let blink = focused && selection.is_empty() && composing.is_none() && !motion::still();
+        if !blink || changed || selection_changed || self.blink.is_none() {
+            self.caret_hidden = false;
+            self.blink = blink.then(|| {
+                cx.spawn(async move |this, cx| {
+                    for _ in 0..10 {
+                        cx.background_executor()
+                            .timer(Duration::from_millis(500))
+                            .await;
+                        if this
+                            .update(cx, |this, cx| {
+                                this.caret_hidden = !this.caret_hidden;
+                                cx.notify();
+                            })
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
+                })
+            });
+        }
         if changed {
             // What was offered, and what the pointer was on, were of the text as it was.
             // Notes are offered for what is typed, as the source view offers them.
+            self.first_click = None;
             self.hover = None;
             self.offer = None;
             if loaded && focused && moved && selection.is_empty() && composing.is_none() {
@@ -1796,7 +1980,7 @@ impl Render for InlineEditor {
                 let inside = (part.content.start..=part.content.end).contains(&head)
                     || (selection.start < part.content.end && selection.end > part.content.start);
                 let mut cells = (part.kind == Kind::Table && shown.is_some() && inside)
-                    .then(|| table::cells_at(&text, part.content.start))
+                    .then(|| parsed.tables.at(part.content.start).cloned())
                     .flatten()?;
                 // A caret in the spaces round a cell's text is drawn in the cell, with the
                 // spaces between it and the text.
@@ -2019,11 +2203,12 @@ impl Render for InlineEditor {
         let note_text = TextStyleRefinement {
             font_family: Some(note_type.family.into()),
             font_size: Some(px(note_type.size).into()),
-            line_height: Some(relative(1.72)),
+            line_height: Some(relative(reader::BODY_LEADING)),
             color: Some(palette.fg),
             ..TextStyleRefinement::default()
         };
         let plain = context.clone().with_style(reader::raw_style(&palette, cx));
+        let mut sections = [None, None];
         let bare: Vec<bool> = parsed
             .parts
             .iter()
@@ -2041,6 +2226,13 @@ impl Render for InlineEditor {
                         // Code that shows its markdown has no title bar.
                         if bare.get(ix).copied().unwrap_or(false) {
                             &plain
+                        } else if raws[ix].is_some()
+                            && let BlockNode::Custom { node, .. } = &parsed.parts[ix].node
+                            && let Some(line) = node.data::<reader::HeadingLine>()
+                        {
+                            sections[usize::from(line.first)].get_or_insert_with(|| {
+                                context.clone().with_style(line.edit_style(&palette, cx))
+                            })
                         } else {
                             &context
                         },
@@ -2066,7 +2258,12 @@ impl Render for InlineEditor {
         if let Some(offer) = self.offer.as_ref().filter(|_| focused) {
             floats.push((Pin::Caret, offered(offer, &palette, cx)));
         }
-        if focused && !selection.is_empty() && !self.dragging && composing.is_none() {
+        if focused
+            && !selection.is_empty()
+            && !self.dragging
+            && !self.dismissed_bar
+            && composing.is_none()
+        {
             floats.push((
                 Pin::Above {
                     offset: selection.start,
@@ -2091,7 +2288,7 @@ impl Render for InlineEditor {
             .size_full()
             .relative()
             // The note scrolls under the same margin below the header as the read view.
-            .pt(px(30.))
+            .pt(px(reader::PAGE_TOP))
             // The moves that depend on how the text is laid out here are taken before
             // the editor state, which would make them in its own layout, sees them.
             .capture_action(cx.listener(|this, _: &MoveUp, _, cx| {
@@ -2173,7 +2370,12 @@ impl Render for InlineEditor {
                 }
             }))
             .capture_action(cx.listener(|this, _: &Escape, _, cx| {
-                if this.offer.take().is_some() {
+                if this.offer.take().is_some() || this.hover.take().is_some_and(|hover| hover.shown)
+                {
+                    cx.notify();
+                    cx.stop_propagation();
+                } else if !this.dismissed_bar && !this.editor.read(cx).selected_range().is_empty() {
+                    this.dismissed_bar = true;
                     cx.notify();
                     cx.stop_propagation();
                 }
@@ -2261,14 +2463,9 @@ impl Render for InlineEditor {
                             .justify_center()
                             // The note ends with the read view's space below it.
                             .pb(px(reader::END_SPACE))
-                            .px(px(48.))
+                            .px(px(reader::PAGE_SIDE))
                             .child(
-                                div()
-                                    .w_full()
-                                    .max_w(px(note_type.width))
-                                    .font_family(note_type.family)
-                                    .text_size(px(note_type.size))
-                                    .line_height(relative(1.72))
+                                reader::body(div().w_full().max_w(px(note_type.width)), &note_type)
                                     .text_color(palette.fg)
                                     .child(Host {
                                         blocks,
@@ -2284,6 +2481,7 @@ impl Render for InlineEditor {
                                         // moves, as Find moves it from its own field.
                                         caret: caret.filter(|_| focused && selection.is_empty()),
                                         head: caret,
+                                        caret_hidden: self.caret_hidden,
                                         caret_colour: palette.accent,
                                         wavy,
                                         wavy_colour: palette.misspelling,
@@ -2300,13 +2498,13 @@ impl Render for InlineEditor {
             .child(
                 div()
                     .absolute()
-                    .top(px(30.))
+                    .top(px(reader::PAGE_TOP))
                     .bottom_0()
                     .left_0()
                     .right_0()
                     .flex()
                     .justify_center()
-                    .px(px(48.))
+                    .px(px(reader::PAGE_SIDE))
                     .child(
                         div()
                             .relative()
@@ -2341,6 +2539,7 @@ struct Host {
     caret: Option<(u64, Caret)>,
     /// Where the head of the selection is, drawn or not: what `reveal` brings into view.
     head: Option<(u64, Caret)>,
+    caret_hidden: bool,
     caret_colour: Hsla,
     wavy: Vec<(u64, Range<usize>)>,
     wavy_colour: Hsla,
@@ -2510,6 +2709,7 @@ impl Element for Host {
             }
         }
         *self.frame.borrow_mut() = Frame {
+            rem: window.rem_size(),
             length: self.length,
             parts,
             leaves,
@@ -2526,7 +2726,7 @@ impl Element for Host {
             // The code is set in from the block's edges by its padding, and begins
             // below the bar.
             let code = geometry.bounds();
-            let side = px(CODE_SIDE);
+            let side = px(reader::CODE_SIDE);
             let left = (code.left() - side).max(part.bounds.left());
             let width = (code.right() + side).min(part.bounds.right()) - left;
             corner.layout_as_root(
@@ -2632,7 +2832,7 @@ impl Element for Host {
                 },
             );
         }
-        let Some((key, caret)) = self.caret else {
+        let Some((key, caret)) = self.caret.filter(|_| !self.caret_hidden) else {
             return;
         };
         let Some(geometry) = frame.leaves.get(&key) else {
@@ -2774,5 +2974,39 @@ impl EntityInputHandler for InlineEditor {
 
     fn accepts_text_input(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         self.editor.read(cx).focus_handle(cx).is_focused(window)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rendered_clicks_skip_hidden_link_destinations_in_paragraphs_and_cells() {
+        let text = SharedString::from(
+            "---\ntags: [test]\n---\n\n[A](same)same **bold** &amp; café\n\n| Name | City |\n| --- | --- |\n| [A](same)same | Rome |",
+        );
+        let tables = table::TableIndex::new(&text);
+        let blocks = parts(
+            &text,
+            &Arc::new(MarkdownExtensions::default()),
+            &mut 1,
+            &tables,
+        );
+        let mut checked = 0;
+        for part in &blocks {
+            if !matches!(part.kind, Kind::Text | Kind::Table) {
+                continue;
+            }
+            let leaf = &part.leaves[if part.kind == Kind::Table { 2 } else { 0 }];
+            let start = leaf.base + leaf.align.to_source(1);
+            assert_eq!(text.get(start.saturating_sub(1)..start + 4), Some(")same"));
+            if part.kind == Kind::Text {
+                let at = leaf.base + leaf.align.to_source("Asame bold & ".len());
+                assert!(text[at..].starts_with("café"));
+            }
+            checked += 1;
+        }
+        assert_eq!(checked, 2);
     }
 }

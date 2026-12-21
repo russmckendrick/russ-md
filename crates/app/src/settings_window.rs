@@ -33,9 +33,9 @@ use russmd_core::daily;
 use russmd_core::locations::{self, Location};
 use russmd_core::login::LoginItem;
 use russmd_core::settings::{
-    EditorStyle, GLASS_DEFAULT, GLASS_MAX, GLASS_MIN, GLASS_STEP, Hotkey, LINE_WIDTH_DEFAULT,
-    LINE_WIDTH_MAX, LINE_WIDTH_MIN, LINE_WIDTH_STEP, NoteFont, TEXT_SIZE_DEFAULT, TEXT_SIZE_MAX,
-    TEXT_SIZE_MIN, ThemeSlot,
+    GLASS_DEFAULT, GLASS_MAX, GLASS_MIN, GLASS_STEP, Hotkey, LINE_WIDTH_DEFAULT, LINE_WIDTH_MAX,
+    LINE_WIDTH_MIN, LINE_WIDTH_STEP, NoteFont, TEXT_SIZE_DEFAULT, TEXT_SIZE_MAX, TEXT_SIZE_MIN,
+    ThemeSlot,
 };
 use russmd_core::shortcut::{Refused, Shortcut};
 use russmd_core::theme::{Accent, Appearance, Status};
@@ -47,9 +47,9 @@ use crate::actions::{
     InstallUpdate, OpenAssistantInstructions, OpenLoginItems, OpenReleasePage, OpenThemesFolder,
     RecordHotkey, ResetGlass, ResetHotkey, ResetLineWidth, ResetTextSize, RestartToUpdate,
     RevealInFinder, SetAccent, SetAiAccess, SetAiAccessLevel, SetAssistantFolder,
-    SetCheckForUpdates, SetDailyFolder, SetEditorStyle, SetExportInCurrentTheme, SetFolderPrivate,
-    SetFollowSystem, SetGlass, SetHotkey, SetLaunchAtLogin, SetLineWidth, SetMenuBarIcon,
-    SetNoteFont, SetReopenLastNote, SetSpellChecking, SetTextSize, SetTheme, ShowNote,
+    SetCheckForUpdates, SetDailyFolder, SetExportInCurrentTheme, SetFolderPrivate, SetFollowSystem,
+    SetGlass, SetHotkey, SetLaunchAtLogin, SetLineWidth, SetMenuBarIcon, SetNoteFont,
+    SetReopenLastNote, SetSpellChecking, SetTextSize, SetTheme, ShowNote,
 };
 use crate::ai_access::{self, AiAccess, Client, Pending, Said, Step};
 use crate::folder_choice;
@@ -673,7 +673,6 @@ impl SettingsView {
             glass_percent: session_glass(cx),
             reduce_transparency: Palette::global(cx).reduce_transparency,
             spell_check: session.settings.spell_check,
-            editor_style: session.settings.editor_style(),
             note_font: session.settings.note_font(),
             text_size: session.settings.text_size(),
             text_size_slider: self.text_size.clone(),
@@ -761,7 +760,6 @@ struct Model {
     reduce_transparency: bool,
     spell_check: bool,
     /// How a note's text is set: the family, the size in points and the column's width.
-    editor_style: EditorStyle,
     note_font: NoteFont,
     text_size: u8,
     text_size_slider: Entity<SliderState>,
@@ -900,7 +898,6 @@ impl Render for SettingsView {
         let editor = SettingPage::new("Editor")
             .icon(IconName::FileText)
             .resettable(false)
-            .group(group("Editing".into(), editing))
             .group(group("Text".into(), note_text))
             .group(group("Spelling".into(), spelling));
         let shortcuts = SettingPage::new("Shortcuts")
@@ -1614,32 +1611,6 @@ fn name_field(input: &Entity<InputState>, palette: &Palette) -> Div {
                 .h_5()
                 .text_size(px(13.)),
         )
-}
-
-/// Which of the two editing styles a note is edited in (the plan, section 5.2; the design
-/// document, section 6.3).
-fn editing(model: &Model) -> AnyElement {
-    let palette = &model.palette;
-    let styles = div()
-        .flex()
-        .flex_none()
-        .p(px(2.))
-        .rounded(px(8.))
-        .bg(palette.field)
-        .children(EditorStyle::ALL.into_iter().map(|style| {
-            segment_shape(style.label(), style == model.editor_style, palette).on_click(
-                move |_, window, cx| {
-                    window.dispatch_action(Box::new(SetEditorStyle { style }), cx);
-                },
-            )
-        }));
-    setting_row(
-        "Editor style",
-        "Inline draws each block as it will read and shows the markdown of the one you are typing in. It is experimental",
-        styles,
-        palette,
-    )
-    .into_any_element()
 }
 
 /// How a note's text is set: its family, its size and the width of its column (the plan,

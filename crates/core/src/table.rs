@@ -120,7 +120,35 @@ pub struct Cells {
 
 /// The table at `offset`, as [`Cells`], if `offset` is in one.
 pub fn cells_at(text: &str, offset: usize) -> Option<Cells> {
-    let grid = Grid::at(text, offset)?;
+    Some(cells(Grid::at(text, offset)?))
+}
+
+/// The inline editor needs every table for hit testing. Parse their locations once
+/// per revision, even when many tables are on screen.
+#[derive(Default)]
+pub struct TableIndex(Vec<Cells>);
+
+impl TableIndex {
+    pub fn new(text: &str) -> Self {
+        if !text.contains('|') {
+            return Self::default();
+        }
+        Self(
+            tables(text)
+                .into_iter()
+                .filter_map(|range| Grid::from_range(text, range))
+                .map(cells)
+                .collect(),
+        )
+    }
+
+    pub fn at(&self, offset: usize) -> Option<&Cells> {
+        let i = self.0.partition_point(|cells| cells.range.end < offset);
+        self.0.get(i).filter(|cells| cells.range.start <= offset)
+    }
+}
+
+fn cells(grid: Grid) -> Cells {
     let columns = grid.columns();
     let (rendered, ranges) = grid.render();
     let mut rows = Vec::with_capacity(grid.lines.len() - 1);
@@ -161,12 +189,12 @@ pub fn cells_at(text: &str, offset: usize) -> Option<Cells> {
                 .map_or(Align::None, |cell| alignment(cell))
         })
         .collect();
-    Some(Cells {
+    Cells {
         range: grid.start..grid.end,
         rows,
         between,
         aligns,
-    })
+    }
 }
 
 /// Where the caret goes when it has landed in a table but outside the text of every
@@ -175,29 +203,38 @@ pub fn cells_at(text: &str, offset: usize) -> Option<Cells> {
 /// the end of the last; back, to the end of the cell before, or the start of the first.
 /// `None` when `offset` is in a cell, or not in a table.
 pub fn snap(text: &str, offset: usize, forward: bool) -> Option<usize> {
-    let cells = cells_at(text, offset)?;
-    let all: Vec<&Range<usize>> = cells.rows.iter().flatten().collect();
-    if all
-        .iter()
-        .any(|cell| cell.start <= offset && offset <= cell.end)
-    {
-        return None;
-    }
-    let to = if forward {
-        all.iter().find(|cell| cell.start >= offset).map_or_else(
-            || all.last().map_or(offset, |cell| cell.end),
-            |cell| cell.start,
-        )
-    } else {
-        all.iter()
-            .rev()
-            .find(|cell| cell.end <= offset)
-            .map_or_else(
-                || all.first().map_or(offset, |cell| cell.start),
-                |cell| cell.end,
+    cells_at(text, offset)?.snap(offset, forward)
+}
+
+impl Cells {
+    /// As [snap], using the grid already drawn for this revision.
+    pub fn snap(&self, offset: usize, forward: bool) -> Option<usize> {
+        if offset < self.range.start || offset > self.range.end {
+            return None;
+        }
+        let all: Vec<&Range<usize>> = self.rows.iter().flatten().collect();
+        if all
+            .iter()
+            .any(|cell| cell.start <= offset && offset <= cell.end)
+        {
+            return None;
+        }
+        let to = if forward {
+            all.iter().find(|cell| cell.start >= offset).map_or_else(
+                || all.last().map_or(offset, |cell| cell.end),
+                |cell| cell.start,
             )
-    };
-    Some(to)
+        } else {
+            all.iter()
+                .rev()
+                .find(|cell| cell.end <= offset)
+                .map_or_else(
+                    || all.first().map_or(offset, |cell| cell.start),
+                    |cell| cell.end,
+                )
+        };
+        Some(to)
+    }
 }
 
 /// The text of a cell without the spaces round it, from where the cell is in `rendered`;
@@ -604,6 +641,10 @@ impl Grid {
         let range = tables(text)
             .into_iter()
             .find(|table| table.start <= offset && offset <= table.end)?;
+        Self::from_range(text, range)
+    }
+
+    fn from_range(text: &str, range: Range<usize>) -> Option<Grid> {
         let lines: Vec<Line> = text[range.clone()].split('\n').map(Line::read).collect();
         if lines.len() < 2 {
             return None;
@@ -1154,6 +1195,25 @@ mod tests {
         assert!(!is_in_table(TABLE, 2));
         assert!(is_in_table(TABLE, 10));
         assert!(!is_in_table(TABLE, TABLE.len() - 2));
+    }
+
+    #[test]
+    fn indexed_grids_match_individual_lookups_across_notes() -> std::io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("tables.md");
+        std::fs::write(&path, format!("{TABLE}\n\n```\n{TABLE}\n```\n\n{TABLE}"))?;
+        let text = std::fs::read_to_string(path)?;
+        let index = TableIndex::new(&text);
+        assert_eq!(index.0.len(), 2);
+        for offset in 0..=text.len() {
+            assert_eq!(index.at(offset), cells_at(&text, offset).as_ref());
+            if let Some(grid) = index.at(offset) {
+                for forward in [true, false] {
+                    assert_eq!(grid.snap(offset, forward), snap(&text, offset, forward));
+                }
+            }
+        }
+        Ok(())
     }
 
     #[test]

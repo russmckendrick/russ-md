@@ -1,0 +1,38 @@
+Expose the Markdown parser's existing source spans to editor hosts so a
+click can skip hidden markup. Let a block plugin report its own laid-out
+text through the same frame-local sink as built-in paragraphs.
+
+--- a/src/text/node.rs
++++ b/src/text/node.rs
+@@ -1713,6 +1713,14 @@
+     /// The marks, each a byte range of the text and its style.
+     pub fn mark_runs(&self) -> &[(Range<usize>, TextMark)] {
+         &self.marks
++    }
++
++    /// Rendered and source UTF-8 byte ranges, and whether offsets within
++    /// the run map one-to-one. Decoded entities and escapes map as a unit.
++    pub fn markdown_segments(&self) -> impl Iterator<Item = (Range<usize>, Range<usize>, bool)> + '_ {
++        self.source_segments
++            .iter()
++            .map(|s| (s.rendered.clone(), s.source.clone(), s.linear))
+     }
+ 
+     pub(crate) fn source_segments(mut self, source_segments: Vec<SourceSegment>) -> Self {
+--- a/src/text/editor_host.rs
++++ b/src/text/editor_host.rs
+@@ -258,6 +258,14 @@
+             window,
+             app,
+         )
++    }
++}
++
++/// Report the prepainted text of a custom block to the current editor host.
++/// Outside a geometry collection scope this has no effect.
++pub fn report_custom_leaf(key: u64, layout: &TextLayout) {
++    if let Some(sink) = editor_seam::current() {
++        sink.report(key, layout);
+     }
+ }
+ 

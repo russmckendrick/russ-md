@@ -16,7 +16,7 @@ use gpui_kit::{
     PathBuilder, PathStyle, Pixels, RenderImage, Role, ScrollEvent, SharedString,
     StatefulInteractiveElement, StrokeOptions, Styled, Window,
     base::text::{CaretAffinity, MarkdownExtensions, TextView, editor_host::parse_markdown},
-    canvas, div, ease_out_quint, fill, img, point, px, relative, size,
+    canvas, div, ease_out_quint, fill, img, point, px,
 };
 use russmd_core::reading::{self, LinkTarget, ReadSource};
 use russmd_core::theme::Status;
@@ -675,7 +675,7 @@ impl Workspace {
             .map(|read| read.note.clone())
             .unwrap_or_default();
         let note_type = NoteType::global(cx);
-        TextView::new(&self.reader)
+        reader::body(TextView::new(&self.reader), &note_type)
             .style(reader::style(palette, cx))
             .markdown_extensions(self.read_extensions.clone())
             .selectable(true)
@@ -708,9 +708,6 @@ impl Workspace {
                     cx,
                 );
             })
-            .font_family(note_type.family)
-            .text_size(px(note_type.size))
-            .line_height(relative(1.72))
     }
 
     /// The page the rendered note sits on: the same column as the editor.
@@ -726,8 +723,8 @@ impl Workspace {
             .min_h_0()
             .flex()
             .justify_center()
-            .pt(px(30.))
-            .px(px(48.))
+            .pt(px(reader::PAGE_TOP))
+            .px(px(reader::PAGE_SIDE))
             // The view scrolls under the pointer; the margins beside it scroll it too.
             .on_scroll(cx.listener(|this, event: &ScrollEvent, window, cx| {
                 let list = this.reader.read(cx).list_state().clone();
@@ -780,10 +777,10 @@ fn paint_tick(
     window: &mut Window,
 ) {
     let rem = f32::from(window.rem_size());
-    let side = 0.9375 * rem;
-    let left = f32::from(row.origin.x) - 0.5 * rem - side;
-    let top = f32::from(row.origin.y) + (f32::from(row.size.height) - side) / 2.;
-    let frame = Bounds::new(point(px(left), px(top)), size(px(side), px(side)));
+    let frame = reader::task_box(row, window.rem_size());
+    let side = f32::from(frame.size.width);
+    let left = f32::from(frame.left());
+    let top = f32::from(frame.top());
     window.paint_quad(fill(frame, fill_colour).corner_radii(px(4.)));
 
     // The tick's own box is sixteen units on a side and sits in the middle of the frame.

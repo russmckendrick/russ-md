@@ -11,6 +11,10 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## Changed
 
+- Choose Source, Inline or Read at the top of a note, in the View menu or with `⌘K`. Inline has moved out of Settings. `⌘E` switches between Read and the last editor you used.
+- Folders and Tags in the sidebar open and close independently. Tags starts closed and opens when you choose a tag in a note. The week strip takes less room in a narrow window.
+- In Inline, double-click and drag to select words or triple-click and drag to select lines. Escape hides the formatting bar without losing your selection. The caret blinks briefly unless Reduce Motion is on.
+
 - Messages that are not about the note you are writing are no longer shown above it. A new release found while you work is a macOS notification with Install Update, or Copy Command if you installed Russ.MD with Homebrew. Check for Updates answers in a system alert, including "Russ.MD is up to date".
 - A row at the bottom of the sidebar follows an update from the moment one is found: Update available, Downloading with its progress, Installing, and Restart to update. Clicking it does the next thing.
 - A finished export is a notification with Show in Finder, and an export that fails is an alert.
@@ -18,4 +22,7 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## Fixed
 
-Nothing yet.
+- Switching from Source to Inline keeps the keyboard in the note. You can type over a selection straight away.
+- Task boxes respond to clicks in the same place as in Read. You can also click the bracketed marker while editing a list.
+- Clicks in Inline follow the reader’s text more closely, including in headings and after links. Revealing the markdown on the first click no longer changes which word a double-click selects.
+- Inline reuses the positions of table cells as the caret moves. Opening another note clears the previous note’s scroll position and suggestions.

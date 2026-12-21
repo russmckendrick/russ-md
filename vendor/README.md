@@ -9,6 +9,8 @@ Two of GPUI Kit's dependencies are built from the copies in this folder, not fro
 
 They are patched so that writing tools such as LanguageTool for Desktop can read and correct the note editor's text: a multi-line input gives the positions of its words, and a tool can select a range and replace it. The plan, section 5.8, has what was missing and how it was found. The fourth piece, letting a tool reach the focused field at all, is in our own code (`forward_window_focus` in `crates/app/src/system.rs`).
 
+The inline editor also uses `patches/gpui-base/0004-inline-text-positions.patch`. It exposes the parser’s existing source ranges through `InlineNode::markdown_segments` and lets the reader’s heading plugin report its laid-out text through `editor_host::report_custom_leaf`. Check both uses before retiring the patch, even if the writing tool fixes have shipped upstream.
+
 Each copy is the crate as published on crates.io, with the patches in `patches/<crate>/` applied in the order of their names. Each file a patch changes has a first line saying so, as the Apache licence asks of a changed file. `gpui-base`'s `tests/` and `benches/` folders and its own `Cargo.lock` are left out: Cargo does not need them to build it as a dependency.
 
 ## Rules

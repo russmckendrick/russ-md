@@ -82,7 +82,7 @@ A wiki link is read by its own marks, so a link whose name contains `#`, `|`, `[
 
 ## The editor is slow in a very long note
 
-The inline style draws every block of a note, and it is slower in a very long one. Switch **Editor style** to **Source** in **Settings → Editor**. The inline style is experimental.
+Inline still parses the note when its text changes. If typing slows down in a very long note, choose **Source** at the top of the note.
 
 ## The text is too small, too big or the window too clear
 

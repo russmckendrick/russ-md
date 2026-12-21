@@ -1,3 +1,4 @@
+// Changed by Russ.MD: see patches/gpui-base/ and vendor/README.md in its source.
 use std::{
     borrow::Cow,
     collections::HashMap,
@@ -1713,6 +1714,14 @@ impl InlineNode {
     /// The marks, each a byte range of the text and its style.
     pub fn mark_runs(&self) -> &[(Range<usize>, TextMark)] {
         &self.marks
+    }
+
+    /// Rendered and source UTF-8 byte ranges, and whether offsets within
+    /// the run map one-to-one. Decoded entities and escapes map as a unit.
+    pub fn markdown_segments(&self) -> impl Iterator<Item = (Range<usize>, Range<usize>, bool)> + '_ {
+        self.source_segments
+            .iter()
+            .map(|s| (s.rendered.clone(), s.source.clone(), s.linear))
     }
 
     pub(crate) fn source_segments(mut self, source_segments: Vec<SourceSegment>) -> Self {

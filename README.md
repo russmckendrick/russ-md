@@ -26,7 +26,7 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 **Writing**
 
 - Notes are saved as you type, as plain `.md` files. Nothing is kept in a database.
-- The editor shows the markdown lightly styled. An experimental inline style, in Settings → Editor, draws the note as it reads and shows a paragraph's markdown only while you type in it.
+- Choose Source, Inline or Read at the top of a note. Source keeps the markdown visible. Inline shows the markdown of the block you are editing and draws the rest as it appears in Read.
 - `⌘B`, `⌘I` and `⌘L` make text bold, italic or a task. Misspelt words are underlined by the macOS spelling checker.
 - An image pasted into a note, or dropped on it from the Finder, is saved into the folder's `assets/`, filed by year and month, and linked from the note.
 
