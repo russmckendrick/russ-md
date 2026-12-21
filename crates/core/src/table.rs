@@ -99,6 +99,120 @@ pub fn is_in_table(text: &str, offset: usize) -> bool {
     Grid::at(text, offset).is_some()
 }
 
+/// A table as the inline style draws it while it is being edited (the plan, section
+/// 3.16): a grid whose cells show their own markdown, with the bars and the row of dashes
+/// hidden.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Cells {
+    /// The table's lines, from the start of the first to the end of the last.
+    pub range: Range<usize>,
+    /// The header, then each row, each cell as the stretch of the note its text is,
+    /// without the spaces round it. An empty cell is the place a command leaves the
+    /// caret in it. A row with fewer cells than the header is given empty ones at the end
+    /// of its line; cells past the header's are left out, as GitHub leaves them.
+    pub rows: Vec<Vec<Range<usize>>>,
+    /// Each cell as all of the note between its bars, spaces included, in the same
+    /// order as `rows`.
+    pub between: Vec<Vec<Range<usize>>>,
+    /// Each column's alignment, from the row of dashes.
+    pub aligns: Vec<Align>,
+}
+
+/// The table at `offset`, as [`Cells`], if `offset` is in one.
+pub fn cells_at(text: &str, offset: usize) -> Option<Cells> {
+    let grid = Grid::at(text, offset)?;
+    let columns = grid.columns();
+    let (rendered, ranges) = grid.render();
+    let mut rows = Vec::with_capacity(grid.lines.len() - 1);
+    let mut between = Vec::with_capacity(grid.lines.len() - 1);
+    let mut line_start = 0;
+    for (index, line) in rendered.split('\n').enumerate() {
+        let line_end = line_start + line.trim_end_matches('\r').len();
+        if index != 1 {
+            let mut row: Vec<Range<usize>> = ranges[index]
+                .iter()
+                .take(columns)
+                .map(|cell| {
+                    let content = content_of(&rendered, cell);
+                    grid.start + content.start..grid.start + content.end
+                })
+                .collect();
+            let mut whole: Vec<Range<usize>> = ranges[index]
+                .iter()
+                .take(columns)
+                .map(|cell| grid.start + cell.start..grid.start + cell.end)
+                .collect();
+            while row.len() < columns {
+                row.push(grid.start + line_end..grid.start + line_end);
+            }
+            while whole.len() < columns {
+                whole.push(grid.start + line_end..grid.start + line_end);
+            }
+            rows.push(row);
+            between.push(whole);
+        }
+        line_start += line.len() + 1;
+    }
+    let aligns = (0..columns)
+        .map(|column| {
+            grid.lines[1]
+                .cells
+                .get(column)
+                .map_or(Align::None, |cell| alignment(cell))
+        })
+        .collect();
+    Some(Cells {
+        range: grid.start..grid.end,
+        rows,
+        between,
+        aligns,
+    })
+}
+
+/// Where the caret goes when it has landed in a table but outside the text of every
+/// cell: on a bar, in the spaces round a cell's text, at the start of a line, or on the
+/// row of dashes. Forward, `forward`, it goes to the start of the next cell's text, or
+/// the end of the last; back, to the end of the cell before, or the start of the first.
+/// `None` when `offset` is in a cell, or not in a table.
+pub fn snap(text: &str, offset: usize, forward: bool) -> Option<usize> {
+    let cells = cells_at(text, offset)?;
+    let all: Vec<&Range<usize>> = cells.rows.iter().flatten().collect();
+    if all
+        .iter()
+        .any(|cell| cell.start <= offset && offset <= cell.end)
+    {
+        return None;
+    }
+    let to = if forward {
+        all.iter().find(|cell| cell.start >= offset).map_or_else(
+            || all.last().map_or(offset, |cell| cell.end),
+            |cell| cell.start,
+        )
+    } else {
+        all.iter()
+            .rev()
+            .find(|cell| cell.end <= offset)
+            .map_or_else(
+                || all.first().map_or(offset, |cell| cell.start),
+                |cell| cell.end,
+            )
+    };
+    Some(to)
+}
+
+/// The text of a cell without the spaces round it, from where the cell is in `rendered`;
+/// for an empty cell, the place between its spaces.
+fn content_of(rendered: &str, cell: &Range<usize>) -> Range<usize> {
+    let content = &rendered[cell.clone()];
+    let words = content.trim();
+    if words.is_empty() {
+        let middle = cell.start + (cell.len() / 2).min(1);
+        return middle..middle;
+    }
+    let lead = content.len() - content.trim_start().len();
+    cell.start + lead..cell.start + lead + words.len()
+}
+
 /// Does `command` where the selection is, if the selection is in a table.
 pub fn apply(text: &str, selection: Range<usize>, command: Command) -> Option<Change> {
     let offset = selection.start.min(text.len());
@@ -1259,6 +1373,58 @@ mod tests {
             run("| ‸é | b |\n|-|-|\n| 😀😀 | 1 |", Command::Tidy),
             "| ‸é   | b   |\n| --- | --- |\n| 😀😀  | 1   |"
         );
+    }
+
+    #[test]
+    fn the_cells_are_the_text_between_the_bars() {
+        let text = "Top\n\n| Name |  Age |\n|:--|--:|\n| Ann | |\n| Bob\n\nEnd";
+        let Some(cells) = cells_at(text, 8) else {
+            panic!("no table");
+        };
+        let words: Vec<Vec<&str>> = cells
+            .rows
+            .iter()
+            .map(|row| row.iter().map(|cell| &text[cell.clone()]).collect())
+            .collect();
+        assert_eq!(
+            words,
+            vec![vec!["Name", "Age"], vec!["Ann", ""], vec!["Bob", ""]]
+        );
+        assert_eq!(cells.aligns, vec![Align::Left, Align::Right]);
+        let spaced: Vec<&str> = cells.between[0]
+            .iter()
+            .map(|cell| &text[cell.clone()])
+            .collect();
+        assert_eq!(spaced, vec![" Name ", "  Age "]);
+        // An empty cell is a place inside it, here after its bar, since it holds one
+        // space; a missing one is the end of its line.
+        let empty = &cells.rows[1][1];
+        assert!(empty.is_empty());
+        assert_eq!(&text[empty.start - 1..empty.end + 1], "| ");
+        assert_eq!(cells.rows[2][1].start, text.find("Bob").unwrap_or(0) + 3);
+        assert!(cells_at(text, 1).is_none());
+    }
+
+    #[test]
+    fn a_caret_between_cells_is_moved_into_one() {
+        let text = "| a | b |\n|---|---|\n| c | d |";
+        let a = text.find('a').unwrap_or(0);
+        let b = text.find('b').unwrap_or(0);
+        let c = text.find('c').unwrap_or(0);
+        // In a cell, or at either end of its text, it stays.
+        assert_eq!(snap(text, a, true), None);
+        assert_eq!(snap(text, a + 1, true), None);
+        // On the space or the bar after a cell: on to the next, or back to it.
+        assert_eq!(snap(text, a + 2, true), Some(b));
+        assert_eq!(snap(text, a + 2, false), Some(a + 1));
+        // At the start of a line, and on the row of dashes.
+        assert_eq!(snap(text, 0, true), Some(a));
+        assert_eq!(snap(text, 0, false), Some(a));
+        assert_eq!(snap(text, 12, true), Some(c));
+        assert_eq!(snap(text, 12, false), Some(b + 1));
+        // Past the last cell.
+        assert_eq!(snap(text, text.len(), true), Some(text.len() - 2));
+        assert_eq!(snap("words", 2, true), None);
     }
 
     #[test]

@@ -37,13 +37,15 @@ use gpui_kit::{
     base::text::{
         MarkdownExtensions,
         editor_host::{
-            BlockNode, Caret, CaretAffinity, CodeBlock, FlowPosition, InlineNode, LeafGeometry,
-            Paragraph, RenderContext, TextMark, collect_leaf_geometry, parse_markdown,
+            BlockNode, Caret, CaretAffinity, CodeBlock, ColumnAlign, FlowPosition, InlineNode,
+            LeafGeometry, Paragraph, RenderContext, Table, TextMark, collect_leaf_geometry,
+            parse_markdown,
         },
     },
     component::input::{
-        Copy, Editor, EditorState, Enter, Escape, IndentInline, MoveDown, MoveEnd, MoveHome,
-        MovePageDown, MovePageUp, MoveUp, OutdentInline, SelectToEndOfLine, SelectToStartOfLine,
+        Backspace, Copy, Delete, Editor, EditorState, Enter, Escape, IndentInline, MoveDown,
+        MoveEnd, MoveHome, MovePageDown, MovePageUp, MoveUp, OutdentInline, SelectToEndOfLine,
+        SelectToStartOfLine,
     },
     deferred, div, fill, point,
     prelude::FluentBuilder,
@@ -54,6 +56,7 @@ use russmd_core::inline::{self, Alignment};
 use russmd_core::markdown::{self, Scan};
 use russmd_core::passage;
 use russmd_core::reading::{self, ReadSource};
+use russmd_core::table;
 
 use super::linking::Linked;
 use super::{Mode, Workspace};
@@ -94,6 +97,9 @@ enum Kind {
     /// footnote that nothing cites, none of which the read view draws. It always shows
     /// its markdown, where it is written.
     Loose,
+    /// A table, which stays a grid while the caret is in it, each cell showing its own
+    /// markdown (the plan, section 3.16).
+    Table,
 }
 
 /// One text leaf of a drawn block: a paragraph, a heading, a list item's text, the code
@@ -149,6 +155,9 @@ struct Shown {
     content: Range<usize>,
     /// The part showed its markdown: it is one leaf, and this is the stretch shown.
     raw: Option<Range<usize>>,
+    /// The part is a table drawn as a grid while it is edited: each leaf is a cell, and
+    /// shows the note's text from its base as it is written.
+    grid: bool,
     leaves: Vec<ShownLeaf>,
 }
 
@@ -235,17 +244,32 @@ impl Frame {
         }
     }
 
-    /// The leaf that shows the markdown at `offset`, the index of `offset` in it and
-    /// where it was laid out. `None` if the part that holds `offset` was drawn as the
-    /// read view draws it, or was out of sight.
-    fn raw_at(&self, offset: usize) -> Option<(usize, usize, &LeafGeometry)> {
+    /// The leaf that shows the markdown at `offset`, the index of `offset` in it, where
+    /// it was laid out, and the stretch of the note it shows. `None` if the part that
+    /// holds `offset` was drawn as the read view draws it, or was out of sight. In a
+    /// table drawn as a grid it is the cell whose text holds `offset`.
+    fn raw_at(&self, offset: usize) -> Option<(usize, usize, &LeafGeometry, Range<usize>)> {
         let ix = self.part_at(offset)?;
         let part = &self.parts[ix];
+        if part.grid {
+            let leaf = part
+                .leaves
+                .iter()
+                .find(|leaf| leaf.base <= offset && offset <= leaf.base + leaf.align.drawn_len())?;
+            let geometry = self.leaves.get(&leaf.key)?;
+            let shows = leaf.base..leaf.base + leaf.align.drawn_len();
+            return Some((
+                ix,
+                (offset - leaf.base).min(geometry.len()),
+                geometry,
+                shows,
+            ));
+        }
         let raw = part.raw.as_ref()?;
         let leaf = part.leaves.first()?;
         let geometry = self.leaves.get(&leaf.key)?;
         let index = offset.clamp(raw.start, raw.end) - raw.start;
-        Some((ix, index.min(geometry.len()), geometry))
+        Some((ix, index.min(geometry.len()), geometry, raw.clone()))
     }
 
     /// The place in the note that is drawn at `position`, or nearest it.
@@ -274,7 +298,18 @@ impl Frame {
                 } else {
                     px(0.)
                 };
-                (f32::from(away) * 16.) as i64
+                // Of leaves side by side, as a table's cells are, the one across.
+                let aside = if position.x < bounds.left() {
+                    bounds.left() - position.x
+                } else if position.x > bounds.right() {
+                    position.x - bounds.right()
+                } else {
+                    px(0.)
+                };
+                (
+                    (f32::from(away) * 16.) as i64,
+                    (f32::from(aside) * 16.) as i64,
+                )
             });
         let Some((leaf, geometry)) = nearest else {
             // A block with no text of its own, such as a rule or a diagram, or one that
@@ -313,7 +348,7 @@ impl Frame {
             .parts
             .iter()
             .find(|part| part.bounds.contains(&position))?;
-        if part.raw.is_some() {
+        if part.raw.is_some() || part.grid {
             return None;
         }
         part.leaves.iter().find_map(|leaf| {
@@ -519,10 +554,7 @@ impl InlineEditor {
         let head = self.editor.read(cx).cursor();
         let target = {
             let frame = self.frame.borrow();
-            let Some((ix, index, geometry)) = frame.raw_at(head) else {
-                return false;
-            };
-            let Some(raw) = frame.parts[ix].raw.clone() else {
+            let Some((ix, index, geometry, raw)) = frame.raw_at(head) else {
                 return false;
             };
             let at = geometry.position_for_caret(Caret {
@@ -543,6 +575,14 @@ impl InlineEditor {
             } else if y >= bounds.top() && y <= bounds.bottom() {
                 let caret = geometry.caret_for_position(point(column, y));
                 (raw.start + caret.index, caret.affinity)
+            } else if frame.parts[ix].grid
+                && let Some(hit) = frame.parts[ix]
+                    .bounds
+                    .contains(&point(column, y))
+                    .then(|| frame.hit_in(ix, point(column, y)))
+            {
+                // A row up or down in a table drawn as a grid: the cell above or below.
+                (hit.offset, hit.affinity)
             } else if down && ix + 1 < frame.parts.len() {
                 let hit = frame.enter(ix + 1, column, true);
                 (hit.offset, hit.affinity)
@@ -566,10 +606,7 @@ impl InlineEditor {
         let head = self.editor.read(cx).cursor();
         let target = {
             let frame = self.frame.borrow();
-            let Some((ix, index, geometry)) = frame.raw_at(head) else {
-                return false;
-            };
-            let Some(raw) = frame.parts[ix].raw.clone() else {
+            let Some((_, index, geometry, raw)) = frame.raw_at(head) else {
                 return false;
             };
             let at = geometry.position_for_caret(Caret {
@@ -803,6 +840,30 @@ impl InlineEditor {
 
     /// A right click: the caret goes to the place clicked, unless the click is inside
     /// what is selected, so that the menu acts on what is under the pointer.
+    /// The cell of a table drawn as a grid that the caret is in, with nothing selected.
+    fn cell_at_caret(&self, cx: &App) -> Option<Range<usize>> {
+        let editor = self.editor.read(cx);
+        let selection = editor.selected_range();
+        if !selection.is_empty() || self.frame.borrow().raw_at(selection.start).is_none() {
+            return None;
+        }
+        let in_grid = {
+            let frame = self.frame.borrow();
+            frame
+                .part_at(selection.start)
+                .is_some_and(|ix| frame.parts[ix].grid)
+        };
+        if !in_grid {
+            return None;
+        }
+        let text = editor.value();
+        table::cells_at(&text, selection.start)?
+            .rows
+            .into_iter()
+            .flatten()
+            .find(|cell| cell.start <= selection.start && selection.start <= cell.end)
+    }
+
     /// Whether the keys that move through a table are the table's: never while notes
     /// are offered after `[[`, whose keys those are.
     fn takes_table_keys(&self, cx: &App) -> bool {
@@ -957,6 +1018,7 @@ fn parts(
         let kind = match &node {
             BlockNode::Heading { level, .. } => Kind::Heading(*level),
             BlockNode::CodeBlock(_) => Kind::Code,
+            BlockNode::Table(_) => Kind::Table,
             // A second-level heading is drawn by the reader's own plugin.
             BlockNode::Custom { .. } if text[content.clone()].starts_with("## ") => {
                 Kind::Heading(2)
@@ -1044,39 +1106,7 @@ fn key_leaves(
         let Some(span) = span.clone() else {
             return;
         };
-        let mut drawn = String::new();
-        let mut links: Vec<(Range<usize>, SharedString)> = Vec::new();
-        for run in paragraph.children() {
-            if run.as_image().is_some() || run.as_custom().is_some() {
-                // A tag's chip is drawn in place of the tag's link, and the Kit gives it
-                // the link's mark, as it does an image in a link: either is followed as
-                // the link would be.
-                let link = run
-                    .mark_runs()
-                    .iter()
-                    .find_map(|(_, mark)| mark.link.clone());
-                if let Some(link) = link {
-                    let range = drawn.len()..drawn.len() + inline::ATOM.len_utf8();
-                    links.push((range, link.url.clone()));
-                }
-                drawn.push(inline::ATOM);
-                continue;
-            }
-            for (range, mark) in run.mark_runs() {
-                let Some(link) = &mark.link else {
-                    continue;
-                };
-                let range = drawn.len() + range.start..drawn.len() + range.end;
-                match links.last_mut() {
-                    // One link in several runs, as where part of it is bold.
-                    Some((last, address)) if last.end == range.start && *address == link.url => {
-                        last.end = range.end;
-                    }
-                    _ => links.push((range, link.url.clone())),
-                }
-            }
-            drawn.push_str(run.text());
-        }
+        let (drawn, links) = drawn_of(paragraph);
         let base = place.to_note(span.start);
         let align = Alignment::new(&place.read.text()[span.clone()], &drawn)
             .mapped(|offset| place.to_note(span.start + offset).saturating_sub(base));
@@ -1094,6 +1124,38 @@ fn key_leaves(
     match node {
         BlockNode::Paragraph(paragraph) => leaf(paragraph, leaves),
         BlockNode::Heading { children, .. } => leaf(children, leaves),
+        BlockNode::Table(drawn) => {
+            // A cell has no place in the note of its own, so each is found from the
+            // table's markdown: a click on a cell puts the caret in it.
+            let Some(cells) = span
+                .clone()
+                .and_then(|span| table::cells_at(place.note, place.to_note(span.start)))
+            else {
+                return;
+            };
+            let rows: Vec<Vec<Paragraph>> = drawn
+                .rows()
+                .zip(&cells.rows)
+                .map(|(row, ranges)| {
+                    row.zip(ranges)
+                        .map(|(paragraph, range)| {
+                            let (text, links) = drawn_of(paragraph);
+                            let leaf_key = key();
+                            leaves.push(Leaf {
+                                key: leaf_key,
+                                base: range.start,
+                                align: Rc::new(Alignment::new(&place.note[range.clone()], &text)),
+                                task: None,
+                                links: Rc::new(links),
+                                code: None,
+                            });
+                            paragraph.clone().with_leaf_key(leaf_key)
+                        })
+                        .collect()
+                })
+                .collect();
+            *drawn = Table::new(rows, drawn.column_aligns().to_vec());
+        }
         BlockNode::CodeBlock(code) => {
             let Some(span) = span else {
                 return;
@@ -1143,6 +1205,44 @@ fn key_leaves(
         }
         _ => {}
     }
+}
+
+/// What a paragraph draws, an image or a chip as one mark, and where its links are in it.
+fn drawn_of(paragraph: &Paragraph) -> (String, Vec<(Range<usize>, SharedString)>) {
+    let mut drawn = String::new();
+    let mut links: Vec<(Range<usize>, SharedString)> = Vec::new();
+    for run in paragraph.children() {
+        if run.as_image().is_some() || run.as_custom().is_some() {
+            // A tag's chip is drawn in place of the tag's link, and the Kit gives it
+            // the link's mark, as it does an image in a link: either is followed as
+            // the link would be.
+            let link = run
+                .mark_runs()
+                .iter()
+                .find_map(|(_, mark)| mark.link.clone());
+            if let Some(link) = link {
+                let range = drawn.len()..drawn.len() + inline::ATOM.len_utf8();
+                links.push((range, link.url.clone()));
+            }
+            drawn.push(inline::ATOM);
+            continue;
+        }
+        for (range, mark) in run.mark_runs() {
+            let Some(link) = &mark.link else {
+                continue;
+            };
+            let range = drawn.len() + range.start..drawn.len() + range.end;
+            match links.last_mut() {
+                // One link in several runs, as where part of it is bold.
+                Some((last, address)) if last.end == range.start && *address == link.url => {
+                    last.end = range.end;
+                }
+                _ => links.push((range, link.url.clone())),
+            }
+        }
+        drawn.push_str(run.text());
+    }
+    (drawn, links)
 }
 
 /// What a link's popover says of where the link goes.
@@ -1367,6 +1467,25 @@ fn raw_node(
         let code = CodeBlock::from_code(shown.to_owned(), None::<SharedString>);
         return BlockNode::CodeBlock(code.with_leaf_key(key));
     }
+    let paragraph = raw_paragraph(shown, key, composing, styled);
+    match kind {
+        Kind::Heading(level) => BlockNode::Heading {
+            level,
+            children: paragraph,
+            span: None,
+        },
+        _ => BlockNode::Paragraph(paragraph),
+    }
+}
+
+/// Markdown as it is written, as one keyed leaf: the text between two marks drawn as the
+/// marks make it, and what an input method is composing underlined.
+fn raw_paragraph(
+    shown: &str,
+    key: u64,
+    composing: Option<Range<usize>>,
+    styled: &[(Range<usize>, markdown::Style)],
+) -> Paragraph {
     let sound = |range: &Range<usize>| {
         range.start < range.end
             && range.end <= shown.len()
@@ -1414,15 +1533,50 @@ fn raw_node(
     }
     let mut paragraph = Paragraph::default();
     paragraph.push(run);
-    let paragraph = paragraph.with_leaf_key(key);
-    match kind {
-        Kind::Heading(level) => BlockNode::Heading {
-            level,
-            children: paragraph,
-            span: None,
-        },
-        _ => BlockNode::Paragraph(paragraph),
-    }
+    paragraph.with_leaf_key(key)
+}
+
+/// The key of a cell of a table drawn as a grid: the part's place in the note, the row
+/// and the column, above every key [`parts`] gives out.
+fn grid_key(part: usize, row: usize, column: usize) -> u64 {
+    (1 << 60) | ((part as u64) << 32) | ((row as u64) << 16) | column as u64
+}
+
+/// Stretches of a leaf's text and how each is drawn.
+type Marked = Vec<(Range<usize>, markdown::Style)>;
+/// Stretches of a leaf's text and the colour each is drawn in.
+type Coloured = Vec<(Range<usize>, Hsla)>;
+
+/// The note's styled stretches inside `range`, as places in it, and the colours of
+/// those that are marks, links or tags, as the source view colours them.
+fn styles_in(scan: &Scan, range: &Range<usize>, palette: &Palette) -> (Marked, Coloured) {
+    let styled: Vec<(Range<usize>, markdown::Style)> = scan
+        .spans
+        .iter()
+        .skip_while(|span| span.range.end <= range.start)
+        .take_while(|span| span.range.start < range.end)
+        .filter_map(|span| {
+            let from = span.range.start.max(range.start) - range.start;
+            let to = span.range.end.min(range.end) - range.start;
+            (from < to).then_some((from..to, span.style))
+        })
+        .collect();
+    let dimmed = styled
+        .iter()
+        .filter_map(|(range, style)| {
+            let colour = if style.muted {
+                palette.muted
+            } else if style.link {
+                palette.accent
+            } else if style.tag {
+                palette.secondary
+            } else {
+                return None;
+            };
+            Some((range.clone(), colour))
+        })
+        .collect();
+    (styled, dimmed)
 }
 
 /// The stretches of `ranges`, which are in order, that overlap `within`.
@@ -1509,6 +1663,40 @@ impl Render for InlineEditor {
             .is_none_or(|parsed| parsed.text != text);
         let loaded = self.parsed.is_some();
         self.parse(&text, &known.extensions);
+
+        // In a table drawn as a grid the caret is kept in a cell's text. A key that puts
+        // it on a bar, in the spaces round a cell or on the row of dashes moves it on to
+        // the next cell the way it went, or back to the one before. A space typed at the
+        // end of a cell stays where it was typed: the cell is drawn with it.
+        let in_table = self.parsed.as_ref().is_some_and(|parsed| {
+            parsed.parts.iter().any(|part| {
+                part.kind == Kind::Table && part.content.start <= head && head <= part.content.end
+            })
+        });
+        let typed_in_cell = changed
+            && table::cells_at(&text, head).is_some_and(|cells| {
+                cells
+                    .between
+                    .iter()
+                    .flatten()
+                    .any(|cell| cell.start <= head && head <= cell.end)
+            });
+        let snapped = (in_table
+            && known.editing
+            && selection.is_empty()
+            && composing.is_none()
+            && !self.dragging
+            && !typed_in_cell)
+            .then(|| table::snap(&text, head, self.seen.is_none_or(|seen| head >= seen)))
+            .flatten();
+        let (head, selection) = match snapped {
+            Some(to) => {
+                self.editor
+                    .update(cx, |editor, cx| editor.set_selected_range(to..to, cx));
+                (to, to..to)
+            }
+            None => (head, selection),
+        };
 
         // A caret this view did not put where it is has been moved by a key of the
         // editor's, by typing or by the workspace: it is on the later row of a wrap, and
@@ -1597,21 +1785,64 @@ impl Render for InlineEditor {
                 );
             });
 
+        // A table the caret or the selection is in stays a grid, each cell showing its
+        // own markdown. With the caret in the blank lines after it, it shows its markdown
+        // as any block does, since a grid has nowhere to draw the caret there.
+        let grids: Vec<Option<table::Cells>> = parsed
+            .parts
+            .iter()
+            .zip(&shown)
+            .map(|(part, shown)| {
+                let inside = (part.content.start..=part.content.end).contains(&head)
+                    || (selection.start < part.content.end && selection.end > part.content.start);
+                let mut cells = (part.kind == Kind::Table && shown.is_some() && inside)
+                    .then(|| table::cells_at(&text, part.content.start))
+                    .flatten()?;
+                // A caret in the spaces round a cell's text is drawn in the cell, with the
+                // spaces between it and the text.
+                for (row, whole) in cells.rows.iter_mut().zip(&cells.between) {
+                    for (cell, whole) in row.iter_mut().zip(whole) {
+                        if whole.start <= head && head <= whole.end {
+                            *cell = cell.start.min(head)..cell.end.max(head);
+                        }
+                    }
+                }
+                Some(cells)
+            })
+            .collect();
         let mut behind: HashMap<u64, Vec<(Range<usize>, Hsla)>> = HashMap::new();
         let mut wavy: Vec<(u64, Range<usize>)> = Vec::new();
         let mut frame_parts = Vec::with_capacity(parsed.parts.len());
         let mut raws: Vec<Option<BlockNode>> = Vec::with_capacity(parsed.parts.len());
         let mut caret = None;
-        for (part, shown) in parsed.parts.iter().zip(&shown) {
-            let leaves: Vec<ShownLeaf> = match shown {
-                Some(range) => vec![ShownLeaf {
+        for (ix, (part, shown)) in parsed.parts.iter().zip(&shown).enumerate() {
+            let grid = grids[ix].as_ref();
+            let leaves: Vec<ShownLeaf> = match (grid, shown) {
+                (Some(cells), _) => cells
+                    .rows
+                    .iter()
+                    .enumerate()
+                    .flat_map(|(row, cells)| {
+                        cells
+                            .iter()
+                            .enumerate()
+                            .map(move |(column, cell)| ShownLeaf {
+                                key: grid_key(ix, row, column),
+                                base: cell.start,
+                                align: Rc::new(Alignment::same(cell.len())),
+                                task: None,
+                                links: Rc::default(),
+                            })
+                    })
+                    .collect(),
+                (None, Some(range)) => vec![ShownLeaf {
                     key: part.raw_key,
                     base: range.start,
                     align: Rc::new(Alignment::same(range.len())),
                     task: None,
                     links: Rc::default(),
                 }],
-                None => part
+                (None, None) => part
                     .leaves
                     .iter()
                     .map(|leaf| ShownLeaf {
@@ -1663,6 +1894,67 @@ impl Render for InlineEditor {
                     }
                 }
             }
+            if let Some(cells) = grid {
+                let composing_in = |cell: &Range<usize>| {
+                    composing.as_ref().and_then(|composing| {
+                        (composing.start >= cell.start && composing.end <= cell.end)
+                            .then(|| composing.start - cell.start..composing.end - cell.start)
+                    })
+                };
+                let mut rows = Vec::with_capacity(cells.rows.len());
+                for (row, cells_of_row) in cells.rows.iter().enumerate() {
+                    let mut drawn = Vec::with_capacity(cells_of_row.len());
+                    for (column, cell) in cells_of_row.iter().enumerate() {
+                        let key = grid_key(ix, row, column);
+                        let mut styled = Vec::new();
+                        if let Some(scan) = &known.scan {
+                            let dimmed;
+                            (styled, dimmed) = styles_in(scan, cell, &palette);
+                            if !dimmed.is_empty() {
+                                context =
+                                    std::mem::replace(&mut context, RenderContext::from_app(cx))
+                                        .with_foreground_ranges(key, dimmed);
+                            }
+                        }
+                        drawn.push(raw_paragraph(
+                            &text[cell.clone()],
+                            key,
+                            composing_in(cell),
+                            &styled,
+                        ));
+                        if caret.is_none() && cell.start <= head && head <= cell.end {
+                            caret = Some((
+                                key,
+                                Caret {
+                                    index: head - cell.start,
+                                    affinity: self.affinity,
+                                },
+                            ));
+                        }
+                    }
+                    rows.push(drawn);
+                }
+                let aligns = cells
+                    .aligns
+                    .iter()
+                    .map(|align| match align {
+                        table::Align::None => ColumnAlign::None,
+                        table::Align::Left => ColumnAlign::Left,
+                        table::Align::Centre => ColumnAlign::Center,
+                        table::Align::Right => ColumnAlign::Right,
+                    })
+                    .collect();
+                raws.push(Some(BlockNode::Table(Table::new(rows, aligns))));
+                frame_parts.push(Shown {
+                    bounds: Bounds::default(),
+                    source: part.source.clone(),
+                    content: part.content.clone(),
+                    raw: None,
+                    grid: true,
+                    leaves,
+                });
+                continue;
+            }
             raws.push(shown.as_ref().map(|range| {
                 let composing = composing.as_ref().and_then(|composing| {
                     (composing.start >= range.start && composing.end <= range.end)
@@ -1672,32 +1964,8 @@ impl Render for InlineEditor {
                 // as the source view does both.
                 let mut styled: Vec<(Range<usize>, markdown::Style)> = Vec::new();
                 if let Some(scan) = &known.scan {
-                    styled = scan
-                        .spans
-                        .iter()
-                        .skip_while(|span| span.range.end <= range.start)
-                        .take_while(|span| span.range.start < range.end)
-                        .filter_map(|span| {
-                            let from = span.range.start.max(range.start) - range.start;
-                            let to = span.range.end.min(range.end) - range.start;
-                            (from < to).then_some((from..to, span.style))
-                        })
-                        .collect();
-                    let dimmed: Vec<(Range<usize>, Hsla)> = styled
-                        .iter()
-                        .filter_map(|(range, style)| {
-                            let colour = if style.muted {
-                                palette.muted
-                            } else if style.link {
-                                palette.accent
-                            } else if style.tag {
-                                palette.secondary
-                            } else {
-                                return None;
-                            };
-                            Some((range.clone(), colour))
-                        })
-                        .collect();
+                    let dimmed;
+                    (styled, dimmed) = styles_in(scan, range, &palette);
                     if part.kind == Kind::FrontMatter {
                         context = std::mem::replace(&mut context, RenderContext::from_app(cx))
                             .with_foreground_ranges(
@@ -1735,6 +2003,7 @@ impl Render for InlineEditor {
                 source: part.source.clone(),
                 content: part.content.clone(),
                 raw: shown.clone(),
+                grid: false,
                 leaves,
             });
         }
@@ -1906,6 +2175,23 @@ impl Render for InlineEditor {
             .capture_action(cx.listener(|this, _: &Escape, _, cx| {
                 if this.offer.take().is_some() {
                     cx.notify();
+                    cx.stop_propagation();
+                }
+            }))
+            // In a table drawn as a grid, deleting stops at the edges of a cell, so that
+            // two cells are not run together by taking the bar between them.
+            .capture_action(cx.listener(|this, _: &Backspace, _, cx| {
+                let head = this.editor.read(cx).cursor();
+                if this
+                    .cell_at_caret(cx)
+                    .is_some_and(|cell| head == cell.start)
+                {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &Delete, _, cx| {
+                let head = this.editor.read(cx).cursor();
+                if this.cell_at_caret(cx).is_some_and(|cell| head == cell.end) {
                     cx.stop_propagation();
                 }
             }))
@@ -2270,7 +2556,7 @@ impl Element for Host {
                     Corner::TopLeft,
                 ),
                 Pin::Above { offset } => (
-                    frame.raw_at(offset).map(|(_, index, geometry)| {
+                    frame.raw_at(offset).map(|(_, index, geometry, _)| {
                         let at = geometry.position_for_index(index);
                         // Kept in the view where the selection begins above it.
                         let highest = frame.viewport.top() + px(BAR_ROOM - 4.);
@@ -2414,6 +2700,13 @@ impl EntityInputHandler for InlineEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // A `|` typed in a cell of a table drawn as a grid is written `\|`, so that it
+        // stays in its cell and does not make a new one.
+        let text = if text == "|" && self.cell_at_caret(cx).is_some() {
+            "\\|"
+        } else {
+            text
+        };
         self.editor.update(cx, |editor, cx| {
             editor.replace_text_in_range(range_utf16, text, window, cx);
         });
@@ -2453,8 +2746,7 @@ impl EntityInputHandler for InlineEditor {
         let start = inline::from_utf16(&text, range_utf16.start);
         let end = inline::from_utf16(&text, range_utf16.end);
         let frame = self.frame.borrow();
-        let (ix, index, geometry) = frame.raw_at(start)?;
-        let raw = frame.parts[ix].raw.as_ref()?;
+        let (_, index, geometry, raw) = frame.raw_at(start)?;
         let from = geometry.position_for_index(index);
         let last = end.clamp(raw.start, raw.end) - raw.start;
         let to = geometry.position_for_caret(Caret::upstream(last.min(geometry.len())));

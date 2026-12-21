@@ -77,7 +77,9 @@ You don't have to type all of that yourself.
 - Cells copied from Numbers, Excel or Google Sheets become a table when you paste them with `⌘V`, the first row the header. Pasted into a table, they fill its cells from the caret's, and rows and columns are added as needed. A `|` in a cell is written `\|` so that it stays in its cell.
 - **Format → Convert to Table** turns the selected lines of comma or tab separated text into a table, the first line the header. A value in quotes may hold a comma.
 
-A row these write has one space either side of each cell's text, and every other row keeps its spacing. **Format → Table → Tidy Table** pads each column to its widest cell, so the columns line up in a monospaced font, as in another editor or on GitHub. They don't line up in Russ.MD's editor, which uses the note's font. In the read view, and in the inline style once the caret leaves it, the table is drawn as a grid either way.
+A row these write has one space either side of each cell's text, and every other row keeps its spacing. **Format → Table → Tidy Table** pads each column to its widest cell, so the columns line up in a monospaced font, as in another editor or on GitHub. They don't line up in the source style, which uses the note's font. The read view draws the table as a grid either way.
+
+In the inline style the table stays a grid while you edit it. Click a cell and type: the bars and the row of dashes are hidden, and each cell shows its own markdown, so `**bold**` shows its stars. The arrow keys move within a cell and on to the next, and `↑` and `↓` move to the cell above or below. `⌫` at the start of a cell and `⌦` at its end do nothing, so cells are not joined by mistake, and a `|` you type is written `\|` so that it stays in its cell.
 
 The table keys and commands work in a table at the left edge or in a list. A table in a block quote is left alone, and so is anything that looks like a table in a fenced code block.
 
