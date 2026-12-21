@@ -62,12 +62,12 @@ The decisions in section 2 of the plan and the design are locked. Do not reopen 
 
 ## The bundle, GitHub and secrets
 
-- **Never handle a secret's value.** The signing workflow reads six repository secrets by name, and the release workflow a seventh, `HOMEBREW_TAP_TOKEN`. Do not ask for, read, print, create or set a certificate, key, password or token; do not run `gh secret set`; do not look in the user's keychain. Adding them is the user's to do.
+- **Never handle a secret's value.** The signing workflow reads six repository secrets by name, and the release workflow also uses `HOMEBREW_TAP_TOKEN` and `CLOUDFLARE_API_TOKEN`. Do not ask for, read, print, create or set a certificate, key, password or token; do not run `gh secret set`; do not look in the user's keychain. Adding them is the user's to do.
 - **A run on GitHub costs money while the repository is private,** a macOS runner about ten times a Linux one. No push to a branch starts a run. There are two workflows: the signed build, started by hand, and the release, started by a version tag. Do not start either, or run one again, without being asked.
 - Workflows get `contents: read` and nothing more, and every action is pinned to a commit with its version in a comment. So far only GitHub's own actions are used. Before adding one, check that the version exists and that its licence is permissive.
 - The scripts in `scripts/` write only under `target/`, except `scripts/vendor.sh`, which writes only under `vendor/`, as the user asked on 20 December 2026. Do not install the bundle into `/Applications`, and do not register the app to open at login on this Mac.
 - A release build is the installed app, with the real settings. Run one only from a terminal, with `--notes`, `--data-dir`, `--clients-home` and `--no-hotkeys` pointing under `target/`, and never by opening the bundle from the Finder.
-- Pushing a tag such as `v0.1.0` is a release: `.github/workflows/release.yml` builds, signs and notarises, publishes the GitHub Release and updates the cask in the user's Homebrew tap. Do not create or push a tag, create a GitHub Release, or touch the tap, without being asked.
+- Pushing a tag such as `v0.1.0` is a release: `.github/workflows/release.yml` builds, signs and notarises, publishes the GitHub Release, updates the cask in the user's Homebrew tap and deploys russ.md. Do not create or push a tag, create a GitHub Release, or touch the tap, without being asked.
 - Workflow, job and step names start with an emoji, at the user's request, as in their Token Use repository. Documentation and interface text stay without.
 
 ## Commits

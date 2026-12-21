@@ -27,7 +27,7 @@ const previous = pages[index - 1], next = pages[index + 1];
   <link rel="stylesheet" href="/menu.css">
 </head>
 <body>
-  <Header />
+  <Header active={release ? 'releases' : 'guide'} />
   <div class="window">
     <aside>
       <div class="chapters">

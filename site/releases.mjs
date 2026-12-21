@@ -16,3 +16,10 @@ export function published(releases) {
     }];
   }).sort((a,b) => b.version.localeCompare(a.version, 'en', {numeric:true}));
 }
+
+// Do not let a delayed upload or a rerun of an old tag roll the site back.
+export function requireLatest(releases, version) {
+  if (releases[0]?.version !== version || !releases[0].checksum) {
+    throw new Error('Refusing to deploy. The latest complete release must be ' + version + ' with a checksum.');
+  }
+}

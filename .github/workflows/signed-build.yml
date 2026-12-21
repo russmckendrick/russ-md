@@ -34,12 +34,28 @@ on:
           - secrets-check
           - unsigned-proof
         default: signed
-  # How release.yml runs it. The caller passes the secrets on with `secrets: inherit`.
+  # How release.yml runs it. Only the six signing secrets are passed.
   workflow_call:
     inputs:
       kind:
         type: string
         default: signed
+      website:
+        type: boolean
+        default: false
+    secrets:
+      APPLE_CERTIFICATE:
+        required: true
+      APPLE_CERTIFICATE_PASSWORD:
+        required: true
+      KEYCHAIN_PASSWORD:
+        required: true
+      APPLE_API_ISSUER:
+        required: true
+      APPLE_API_KEY:
+        required: true
+      APPLE_API_PRIVATE_KEY:
+        required: true
     outputs:
       version:
         description: The version in the app's Info.plist
@@ -310,6 +326,22 @@ jobs:
             ~/.cargo/git/db
             target/release
           key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      # Reuse the compiled app dependencies before signing. Only release.yml
+      # requests these files. Astro runs later, when GitHub has published the image.
+      - name: "📖 Render the guide and release notes"
+        if: inputs.website
+        run: scripts/site-inputs.sh release
+
+      - name: "⬆️ Attach the rendered notes and website icon"
+        if: inputs.website
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-inputs-${{ github.sha }}
+          path: target/site-inputs/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
 
       # ---- An unsigned proof of assembly ------------------------------------------
 

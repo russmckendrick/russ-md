@@ -12,4 +12,4 @@ Nothing yet.
 
 ## Fixed
 
-Nothing yet.
+- The About page on russ.md now shows the animated wordmark and highlights About in the menu.

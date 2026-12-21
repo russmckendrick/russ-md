@@ -6,7 +6,7 @@ Astro builds the pages in `site/src/pages/` with the assets in `site/public/`. T
 
 [The website artwork](../../assets/brand/website/) is also available as standalone SVGs. The two Graphite notebooks are static drawings of the closed cover. The wordmarks and the handwritten “Open me” are outlines, so they need no installed fonts. The illustrations use ink blue. `banner.svg` and `banner-dark.svg`, the README's title, are the tilted notebook and the wordmark side by side, copied from those two files into one drawing; if either changes, the banner is made again from them. The home page keeps its interactive drawings inline so that the parts can move independently.
 
-The about page, `site/src/pages/about.astro`, is drawn with these files as they are: `scripts/site.sh` copies them to `/images`. The notebook is an image. The rest are CSS masks filled with the theme's blue, or its ink for the wordmark, so they follow the appearance without a dark copy. The shared header uses the original two-colour wordmark and draws its underline unless Reduce Motion is on.
+The About page uses the notebook image and CSS masks for the blue illustrations. About and the guide tell the header which link to highlight, so the menu looks the same in the development server and the static build. The shared header uses the original two-colour wordmark and draws its underline unless Reduce Motion is on.
 
 `site.js` lets the reader change the cover colour, open the notebook, turn pages with the arrows or keyboard and copy the install command. The notebook has a checklist, a Mermaid flowchart with its Markdown source, the starter text from `crates/core/src/assistant.rs` and a daily note. The flowchart is a fixed illustration of the example. Nothing is saved. The page respects reduced motion. With scripting off, the download, command and links remain available.
 
@@ -16,11 +16,11 @@ On a visit to the home page, `site/worker.mjs` checks GitHub’s latest release 
 
 The [guide](https://russ.md/guide) uses the chapters in the order listed in `docs/guide/README.md`. The Releases link opens the latest published notes in the guide. Earlier versions are in its sidebar. The build checks the latest 100 GitHub releases for published versions with a complete Apple silicon disk image, takes dates and sizes from GitHub and renders the corresponding files in `docs/releases/`. It skips drafts and prereleases.
 
-`site/render.mjs` prepares links and screenshots and runs the Rust example in `crates/app/examples/guide.rs` to export the notes in Paper Light and Paper Dark. This uses the app’s Markdown, code highlighting, diagram renderer and export style sheet. Astro makes one static page per note. Search uses a local index of sections. With scripting off, links, chapters, downloads and full-size illustrations still work.
+`site/export.mjs` prepares links and screenshots and runs the Rust example in `crates/app/examples/guide.rs` to export the notes in Paper Light and Paper Dark. This uses the app’s Markdown, code highlighting, diagram renderer and export style sheet. `site/render.mjs` assembles the shared styles, illustrations and search index. Astro makes one static page per note. Search uses a local index of sections. With scripting off, links, chapters, downloads and full-size illustrations still work.
 
 ## Refreshing the screenshots before pushing
 
-Run `node scripts/screenshots.mjs` on this Mac after visible app changes and before preparing a release. The site build runs the same command before packaging the images, so a deployment always uses fresh captures. It needs a logged-in Mac with Metal. A capture failure stops the build.
+Run `node scripts/screenshots.mjs` on this Mac after visible app changes and before preparing a release. The local site build runs the same command. The tag workflow uses the reviewed images committed to `docs/images/`. It needs a logged-in Mac with Metal. A capture failure stops the build.
 
 The debug driver opens the current app in Paper Light and Paper Dark against a fresh sample folder under `target/`. It uses isolated settings and client configuration, disables global hotkeys and captures only the app window. The glass is opaque because the driver cannot capture the desktop blur.
 
@@ -43,9 +43,17 @@ builds the site in `target/site` and runs the link, rendering and Worker tests. 
 scripts/site.sh deploy
 ```
 
-does the same and publishes it with Wrangler, pinned in `site/package.json` and installed under `target/site-build`, to the Worker `russ-md`, which serves russ.md as a custom domain. It uses the Wrangler login on this Mac. Nothing on GitHub publishes the site.
+does the same and publishes it with Wrangler, pinned in `site/package.json` and installed under `target/site-build`, to the Worker `russ-md`, which serves russ.md as a custom domain. It uses the Wrangler login on this Mac.
 
-The home page download updates automatically. Rebuild and deploy after a release to include its notes in the guide.
+### Publishing with an app release
+
+A version tag runs [the release workflow](release.md#8-releasing). Before signing, the existing macOS job runs `scripts/site-inputs.sh release`. It reuses the compiled Rust dependencies and uploads the rendered guide, numbered release notes and touch icon as a separate artefact. No window opens on the runner.
+
+After GitHub publishes the Release, a Linux job downloads that artefact and waits for the disk image and checksum to appear in the release list. It runs `scripts/site.sh release "$VERSION"` with the tagged source and screenshots. This mode only builds the site. It refuses an older tag if a newer release is already available. The final step deploys the Worker and assets with Wrangler.
+
+The repository owner sets `CLOUDFLARE_API_TOKEN` in GitHub Actions secrets. Use [Cloudflare’s Workers deployment instructions](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/) and restrict the token to the account and zone for russ.md. The account ID is already in `site/wrangler.jsonc`. Only the Wrangler step receives the token in its environment.
+
+If the website job fails, the app release stands. Correct the problem and rerun just the website job while its artefact is available (14 days). After that, use the local deployment command from the latest release source. The home page download continues to follow GitHub independently.
 
 ## History
 

@@ -1,36 +1,20 @@
-// Give Astro the same HTML, syntax colours and diagrams as File → Export as Web Page.
-import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { published } from './releases.mjs';
+import { published, requireLatest } from './releases.mjs';
 
 const releases = published(JSON.parse(readFileSync('target/releases.json', 'utf8')));
 if (!releases.length) throw new Error('No published Mac disk images found');
-const read = file => readFileSync('docs/guide/' + file, 'utf8');
+const expected = process.argv[2];
+if (expected) requireLatest(releases, expected);
+const {files, screenshots, light, dark} = JSON.parse(readFileSync('target/site-inputs/notes.json', 'utf8'));
 const save = (file, text) => writeFileSync('target/site-build/' + file, text);
-const index = read('README.md');
-const files = ['README.md', ...Array.from(index.matchAll(/^\| \[.*?\]\(([\w-]+\.md)\)/gm), m => m[1])];
 const route = file => file === 'README.md' ? '/guide' : '/guide/' + file.slice(0, -3);
-const screenshots = [];
-const notes = {};
-for (const file of files) {
-  // Standalone exports intentionally disable local note links and escape raw HTML.
-  // Keep only the guide's known screenshot markup, and resolve chapters as web links.
-  notes[file] = read(file)
-    .replace(/<p align="center">\s*<picture>\s*<source .*?srcset="\.\.\/images\/([\w-]+\.png)">\s*<img src="\.\.\/images\/([\w-]+\.png)" alt="([^"]+)">\s*<\/picture>\s*<\/p>/g,
-      (_, dark, light, alt) => 'GUIDESHOT' + (screenshots.push({ light, dark, alt }) - 1))
-    .replace(/\]\(([\w-]+\.md)(#[^)]+)?\)/g, (original, name, anchor) =>
-      files.includes(name) ? '](https://russ.md' + route(name) + (anchor || '') + ')' : original);
-}
 for (const release of releases) {
   const file = release.version + '.md';
-  notes[file] = readFileSync('docs/releases/' + file, 'utf8');
+  if (!light[file] || !dark[file]) throw new Error('Missing rendered release notes for ' + file);
   files.push(file);
 }
 save('src/latest.json', JSON.stringify(releases[0]));
 save('public/_redirects', '/releases ' + releases[0].href + ' 302\n/releases/* /guide/releases/:splat 302\n');
-const { light, dark } = JSON.parse(execFileSync('target/debug/examples/guide', {
-  input: JSON.stringify(notes), maxBuffer: 16 * 1024 * 1024,
-}));
 const styles = html => html.split('<style>')[1].split('</style>')[0];
 const css = styles(light[files[0]]);
 const night = styles(dark[files[0]]).split('}')[0] + '}';

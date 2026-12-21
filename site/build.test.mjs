@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, statSync} from 'node:fs';
-import {published} from './releases.mjs';
+import {published, requireLatest} from './releases.mjs';
 
 test('only published releases with a complete Mac image appear in the guide', () => {
   const entry = {tag_name:'v1.2.3', published_at:'2026-12-20T12:00:00Z',
@@ -10,11 +10,25 @@ test('only published releases with a complete Mac image appear in the guide', ()
     {...entry,assets:[]}, {...entry,tag_name:'v1.2.4'}]).map(r => r.version), ['1.2.3']);
 });
 
+test('release builds require the tagged version and its uploaded checksum', () => {
+  const current = {version:'1.2.3', checksum:true};
+  assert.doesNotThrow(() => requireLatest([current], '1.2.3'));
+  assert.throws(() => requireLatest([{...current, checksum:false}], '1.2.3'), /checksum/);
+  assert.throws(() => requireLatest([current], '1.2.2'), /Refusing to deploy/);
+  assert.throws(() => requireLatest([current], '1.2.4'), /Refusing to deploy/);
+});
+
 test('static pages have working internal links, section anchors and assets', () => {
   const pages = JSON.parse(readFileSync('target/site-build/src/guide.json'));
   const read = href => readFileSync('target/site' + (href === '/' ? '/index' : href) + '.html', 'utf8');
   for (const url of ['/', '/about', ...pages.map(p => p.href)]) {
     const html = read(url);
+    const header = html.match(/<header>([\s\S]*?)<\/header>/)[1];
+    if (url !== '/') {
+      assert.match(header, /class="wordmark"[^>]*><svg/, url);
+      const active = url === '/about' ? 'About' : url.startsWith('/guide/releases/') ? 'Releases' : 'Guide';
+      assert.ok(header.includes('aria-current="page">' + active + '</a>'), url);
+    }
     assert.doesNotMatch(html, /GUIDESHOT|class="diagram-error"|&lt;picture&gt;|<script(?![^>]*src=)/);
     for (const [,link] of html.matchAll(/(?:href|src)="([/#][^"]*)"/g)) {
       const [path,id] = link.split('#');

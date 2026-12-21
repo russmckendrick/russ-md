@@ -1,10 +1,10 @@
 # Releases Russ.MD when a version tag is pushed: `v` and the workspace version, as in
 # v0.1.0. It checks the tag, builds the app signed and notarised (signed-build.yml),
-# publishes a GitHub Release with the disk image and its checksum, and updates the
-# cask in the Homebrew tap.
+# publishes a GitHub Release with the disk image and its checksum, updates the
+# cask in the Homebrew tap and deploys russ.md.
 #
 # docs/development/release.md describes it: what to do before pushing a tag, the
-# seventh secret the cask needs, and what to do when a step stops.
+# secrets the cask and website need, and what to do when a step stops.
 #
 # Pushing the tag is the release. Nothing here creates a tag.
 name: "🚀 Release"
@@ -79,12 +79,19 @@ jobs:
     uses: ./.github/workflows/signed-build.yml
     with:
       kind: signed
-    secrets: inherit
+      website: true
+    secrets:
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+      APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+      APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
 
   publish:
     name: "📦 Publish the GitHub Release"
     needs: [tag, build]
-    # ubuntu-latest and not ubuntu-slim: these two jobs need the gh command.
+    # ubuntu-latest and not ubuntu-slim: these jobs need the gh command.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # To create the Release and attach the files to it. Nothing else here can write.
@@ -212,3 +219,73 @@ jobs:
           git commit -m "Update russ-md to $VERSION"
           git push
           echo "## The cask russ-md is at $VERSION" >> "$GITHUB_STEP_SUMMARY"
+
+  website:
+    name: "🌐 Build and deploy russ.md"
+    needs: [tag, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: russ-md-production
+      cancel-in-progress: false
+    steps:
+      - name: "🔑 Check that the website can be published"
+        env:
+          PRIVATE: ${{ github.event.repository.private }}
+          HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+        run: |
+          if [ "$PRIVATE" != false ]; then
+            echo "::error::Refusing to publish a private repository's documentation."
+            exit 1
+          fi
+          if [ "$HAS_TOKEN" != true ]; then
+            echo "::error::Set CLOUDFLARE_API_TOKEN in the repository's Actions secrets and rerun the website job."
+            exit 1
+          fi
+
+      - name: "📥 Check out the release"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: "📥 Fetch the rendered notes and website icon"
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: site-inputs-${{ github.sha }}
+          path: target/site-inputs
+
+      - name: "📦 Install pnpm"
+        run: |
+          npm install --prefix "$RUNNER_TEMP/site-tools" --no-audit --no-fund pnpm@12.30.1
+          echo "$RUNNER_TEMP/site-tools/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - name: "📥 Wait for the published disk image and checksum"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.tag.outputs.version }}
+        run: |
+          for delay in 0 5 10 20 30 60; do
+            sleep "$delay"
+            if gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > target/releases.json &&
+              jq -e --arg tag "v$VERSION" --arg dmg "Russ.MD-$VERSION-arm64.dmg" '
+                .[] | select(.tag_name == $tag and (.draft | not) and (.prerelease | not))
+                | [.assets[] | select(.state == "uploaded" and .size > 0) | .name]
+                | select(index($dmg) != null and index($dmg + ".sha256") != null)
+              ' target/releases.json >/dev/null; then
+              exit 0
+            fi
+          done
+          echo "::error::Release $VERSION is missing its public disk image or checksum. Rerun the website job once both are available."
+          exit 1
+
+      - name: "🏗️ Build the Astro site for this release"
+        env:
+          VERSION: ${{ needs.tag.outputs.version }}
+        run: scripts/site.sh release "$VERSION"
+
+      - name: "🌍 Deploy the Worker and static assets"
+        working-directory: target/site-build
+        env:
+          WRANGLER_HIDE_BANNER: "true"
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: ./node_modules/.bin/wrangler deploy --config wrangler.jsonc

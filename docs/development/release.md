@@ -207,7 +207,7 @@ Nothing that runs on this Mac needs Xcode. On the runner, `codesign`, `security`
 
 ## 6. The secrets
 
-Six repository secrets, under Settings → Secrets and variables → Actions, for the signed build, and a seventh for the release's cask (section 8). The six are the names the user's Token Use repository uses, and a Developer ID certificate and an App Store Connect key belong to the developer account, not to one app, so the same certificate and key serve both. GitHub does not show a secret's value once saved, so they have to be entered again here from where they are kept.
+Six repository secrets, under Settings → Secrets and variables → Actions, for the signed build, and two more for the cask and website (section 8). The six are the names the user's Token Use repository uses, and a Developer ID certificate and an App Store Connect key belong to the developer account, not to one app, so the same certificate and key serve both. GitHub does not show a secret's value once saved, so they have to be entered again here from where they are kept.
 
 **Adding them is the user's to do.** No session building this app has seen, asked for, created or set any of them, and none should: do not paste a value into a conversation. The user added the six on 20 December 2026.
 
@@ -219,7 +219,8 @@ Six repository secrets, under Settings → Secrets and variables → Actions, fo
 | `APPLE_API_ISSUER` | The issuer ID of the App Store Connect team: 36 characters in five groups | App Store Connect → Users and Access → Integrations → App Store Connect API, above the list of team keys |
 | `APPLE_API_KEY` | The key ID of a team API key, alone: about ten letters and digits | The same page, in the key's row, and in the name of its file, `AuthKey_<ID>.p8` |
 | `APPLE_API_PRIVATE_KEY` | Everything in that key's `.p8` file, from `-----BEGIN PRIVATE KEY-----` to `-----END PRIVATE KEY-----` | Downloaded once when the key was made |
-| `HOMEBREW_TAP_TOKEN` | For releases only: a fine-grained token that can read and write the contents of the `homebrew-tap` repository, and nothing else | GitHub → Settings → Developer settings → Fine-grained tokens. Not yet added |
+| `HOMEBREW_TAP_TOKEN` | For releases only: a fine-grained token that can read and write the contents of the `homebrew-tap` repository, and nothing else | GitHub → Settings → Developer settings → Fine-grained tokens |
+| `CLOUDFLARE_API_TOKEN` | Deploys the russ.md Worker and its assets | [Cloudflare Workers setup](site.md#publishing-with-an-app-release) |
 
 Things about them that are easy to get wrong, the first two of which went wrong on the first tries:
 
@@ -280,7 +281,7 @@ The app opened this way is the real one: it uses the real settings in `~/Library
 | "… was not notarised: the answer was "Invalid"" | Apple checked the app and objects to something | The notary service's log is printed just above, and names each file and what is wrong with it |
 | A check in `scripts/verify.sh` says FAILED | The app was signed and notarised and is still not as it should be | The line names the check; nothing is uploaded |
 
-A run that fails after signing leaves nothing behind: the keychain and the key are deleted, and no artefact is attached.
+If signing fails, the keychain and the key are deleted. The website inputs may already be attached to the run.
 
 ## 8. Releasing
 
@@ -292,6 +293,7 @@ flowchart TD
     check -- "no" --> stop["Stops before building,<br/>saying which"]
     check -- "yes" --> signed["The signed build, as in section 5"]
     signed --> publish["Linux: the GitHub Release,<br/>with the image and its checksum"]
+    publish --> website["Linux builds the guide and release notes<br/>and deploys russ.md"]
     publish --> public{"Is the repository public,<br/>and HOMEBREW_TAP_TOKEN set?"}
     public -- "no" --> keep["The Release stands;<br/>the cask is not touched"]
     public -- "yes" --> cask["Casks/russ-md.rb in the tap,<br/>committed and pushed"]
@@ -301,9 +303,9 @@ For any release, before its tag:
 
 1. Set `version` under `[workspace.package]` in the root `Cargo.toml` to the new version, and in `packaging/Info.plist`, and commit them to `main` with the lock file it changes.
 2. Write the release notes in `docs/releases/<version>.md`, from what `docs/releases/unreleased.md` has gathered since the last release, with the install lines and the known limits the last notes have, and put `unreleased.md` back to its empty headings. The new file becomes the text of the GitHub Release, and the release stops without it. `unreleased.md` was started with 0.0.2, at the user's asking: "Moving forward we should track the changes in an unreleased.md file in the releases folder".
-3. On this Mac, run the format check, clippy and the tests, and `scripts/bundle.sh` and `scripts/verify.sh`, which also writes the licence notices and so finds a new dependency under a licence the app may not use. Push `main`.
+3. On this Mac, [refresh and review the screenshots](site.md#refreshing-the-screenshots-before-pushing), include them in the release commit and run the format check, clippy and the tests, and `scripts/bundle.sh` and `scripts/verify.sh`, which also writes the licence notices and so finds a new dependency under a licence the app may not use. Push `main`.
 4. Tag that commit and push the tag.
-5. Once the GitHub Release is published, [the website](site.md) picks up its version and disk image automatically. Allow five minutes for the cache to refresh, then check the download at [russ.md](https://russ.md/). The [guide](site.md#guide-and-releases) includes the new release notes on the next site build and deployment.
+5. After publication the website and cask jobs run independently. Check the download and the Releases link at [russ.md](https://russ.md/). Allow five minutes for the download cache to refresh.
 
 ### What the app's update check reads
 
@@ -341,6 +343,7 @@ What it does:
 - **The tag job**, on the cheapest Linux runner, checks the tag, the version, that the tagged commit is on `main`, and the notes, and stops before anything is built if one is wrong.
 - **The build** is the signing workflow of section 5, called with `signed`, with the six secrets passed on to it. Run from a tag, it starts from `main`'s cache and saves none of its own.
 - **The publish job** is the only job in any workflow here that may write to the repository (`contents: write`, given to that job alone). It fetches the disk image, checks it against its checksum, and creates the Release with `gh release create --verify-tag`, so a tag that is not on GitHub cannot be released.
+- **The website job** uses the notes rendered by the Mac build and the screenshots in the tag. It waits for the published assets, builds Astro on Linux and deploys with Wrangler. See [publishing with an app release](site.md#publishing-with-an-app-release) for the Cloudflare secret and retry instructions.
 - **The cask job** writes `Casks/russ-md.rb` in the user's `homebrew-tap` repository, beside the casks of their other apps and in the same form, and pushes it with `HOMEBREW_TAP_TOKEN`. The cask names the disk image's URL on the Release and its SHA-256, asks for Apple silicon and macOS 15 (Sequoia) or later, and on `brew uninstall --zap` deletes the app's settings, cache and preferences file and nothing in the notes folder.
 
 **The cask waits for the repository to be public.** Homebrew downloads the disk image from the Release, and the files of a private repository's Release cannot be downloaded by anyone else. So while the repository is private the cask job stops, says why, and leaves the tap alone; the Release itself is made. The user will make the repository public when they are ready. Once it is, the cask job can be run again from the release's run page. It also stops if `HOMEBREW_TAP_TOKEN` is not set.
