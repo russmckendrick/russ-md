@@ -13,6 +13,7 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## Changed
 
+- Unticking a task in Todo, Inline or Read draws the tick backwards. With Reduce Motion it fades out.
 - Inline and Read draw the same tick as Todo. Completed tasks stay visible in the note with their text struck through.
 - Typing in long notes is faster in Inline. Ordinary edits check the changed line for styling and spelling. Ticking a simple task updates just its list, and indexing notes with many tasks and headings takes less work.
 

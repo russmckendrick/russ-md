@@ -32,6 +32,8 @@ By default the editor shows your markdown lightly styled: headings in a serif, b
 
 Choose **Source** or **Inline** at the top of the note, in the View menu or through `⌘K`. Inline draws each block as it will read and shows the markdown of the block you are typing in. The app remembers your choice. **Read** shows the rendered note and `⌘E` switches between Read and your last editor.
 
+Choose **View → Use Full Width** to use the space between the page margins in all three views. **Use Saved Line Width** restores your previous width. You can also change this in **Settings → Editor**.
+
 Inline and Read keep single line breaks in prose and blank lines between blocks. Click a blank line in Inline to type there. Footnote numbers take you to the definition and the return arrows take you back.
 
 In the inline style:
@@ -59,7 +61,7 @@ With nothing selected, `⌘B` and `⌘I` write an empty pair with the caret in t
 
 A task is a line that begins `- [ ]`, or `- [x]` when it is done. `⌘L` on a line that is not a task makes it an open one. On an open task it ticks it, and on a ticked one it opens it again. With several lines selected, lines that are not tasks are made tasks first. When all are tasks they are all ticked, and when all are ticked they are all opened.
 
-In the read view, and in the inline style, you can click a task's box to tick it.
+In Inline and Read, click a task’s box to complete it. The task stays in the note with its text struck through. Click again to reopen it and the tick draws backwards.
 
 ### Tables
 

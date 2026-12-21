@@ -15,7 +15,7 @@
 | Looking up a cell parsed the whole note repeatedly. | Inline builds one table index per text revision and reuses it to draw cells, move the caret and check cell boundaries. |
 | Two long trees competed for space and the wider switch squeezed out the note path. | Folders and Tags fold independently. Tags starts closed and opens on a tag selection. The app remembers both disclosures and builds only nearby tree rows. Ordinary notes show their path and daily notes show the date with day arrows. The sidebar reveal, formatting bar and switch respect Reduce Motion. |
 
-Inline and Read use the Todo tick stroke and a shared clock that starts on the first frame. Both keep completed items visible. Inline can reparse a simple task list independently, retaining its leaf keys. Lists with references or nested content still use a full parse when ticked.
+Inline and Read use the Todo tick stroke and a shared clock that starts on the first frame. Both keep completed items visible. Unticking retraces the stroke in all three views. Reduce Motion fades it out. Reopening a Todo skips the hold and collapse, leaving the task in place. Inline can reparse a simple task list independently, retaining its leaf keys. Lists with references or nested content still use a full parse when ticked.
 
 ## Long notes
 
@@ -37,6 +37,37 @@ A follow-up test timed eight individual typing commands near the end of the 165,
 Ordinary single-line edits reuse the rest of the Markdown scan and spelling results. The hidden Source editor no longer builds its own styles or checks spelling again in large Inline notes. Source gets both back when selected. Title lookup stops at the first level-one heading. Indexing advances through the lines once for tasks and once for headings.
 
 The first layout still measures the whole note. Switching from Source without a prepared parse, changes spanning many blocks, edits to front matter and some structural table changes can still require a full foreground parse. A single very large block is still laid out as a unit. The timings cannot establish the no-dropped-frames target on a live display.
+
+### Repeating the long-note check
+
+Create a fresh sample under `target/` from the repository root. This produces the 165,408-byte fixture with 910 open and 910 completed tasks.
+
+```python
+from pathlib import Path
+from tempfile import mkdtemp
+
+root = Path(mkdtemp(dir="target", prefix="inline-check-"))
+for folder in ("notes", "data", "clients"):
+    (root / folder).mkdir()
+section = (
+    "## Section {i}\n\n"
+    "A paragraph with **strong** and *emphasis* in the middle.\n\n"
+    "- [ ] Task {i}\n- [x] Done\n\n"
+    "More text to edit near the end of the section.\n\n"
+    "Another line of ordinary text.\n\n"
+)
+text = "# Long\n\n" + "".join(section.format(i=i) for i in range(910))
+assert len(text.encode()) == 165408 and text.count("\n") == 10012
+(root / "notes/Long.md").write_text(text, encoding="utf-8")
+(root / "data/settings.json").write_text(
+    '{"editor_style":"inline","spell_check":true}', encoding="utf-8"
+)
+print(root)
+```
+
+Build with `cargo build --features driver`. Point `--notes`, `--data-dir` and `--clients-home` at the notes, data and clients folders under the printed path and pass `--no-hotkeys`. Set `GPUI_KIT_DRIVER=stdin`, `GPUI_KIT_DRIVER_SIZE=1280x820` and `RUSSMD_DRIVER_PROFILE=1`. Open Long from All notes, allow the initial layout to settle, click in the note and send `key cmd-down up up`. Time each of eight `type a` commands through its reply. Repeat with `key left`, `scroll 740 520 0 110` and `key right`. Compare medians on the same build profile. Check the saved file for just the intended edits. Use a fresh sample for each run.
+
+For a separate visual check, toggle a box away from the caret, switch between Source, Inline and Read, then change the width. Check line wrapping and task positions after each change. The full-width option keeps the saved line width for switching back.
 
 ## Positions and line breaks
 

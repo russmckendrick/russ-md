@@ -92,18 +92,28 @@ pub(super) struct Tick {
 }
 
 /// Start on the first frame, so parsing and saving never consume the stroke.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy)]
 pub(super) struct TickAnimation {
+    done: bool,
     start: Option<std::time::Instant>,
     pub(super) drawn: f32,
 }
 
 impl TickAnimation {
+    pub(super) fn new(done: bool) -> Self {
+        Self {
+            done,
+            start: None,
+            drawn: motion::tick_fraction(done, 0.),
+        }
+    }
+
     pub(super) fn advance(&mut self, window: &Window) -> bool {
         let now = std::time::Instant::now();
         let elapsed = now.duration_since(*self.start.get_or_insert(now));
-        self.drawn = (elapsed.as_secs_f32() / motion::moving(TICK).as_secs_f32()).min(1.);
-        if self.drawn < 1. {
+        let progress = (elapsed.as_secs_f32() / motion::moving(TICK).as_secs_f32()).min(1.);
+        self.drawn = motion::tick_fraction(self.done, progress);
+        if progress < 1. {
             window.request_animation_frame();
             true
         } else {
@@ -376,11 +386,7 @@ impl Workspace {
         let Some(flip) = reading::flip_task(&text, marker) else {
             return;
         };
-        if flip.with == "x" {
-            self.draw_tick(action.end, cx);
-        } else {
-            self.tick = None;
-        }
+        self.draw_tick(action.end, flip.with == "x", cx);
         self.editor.update(cx, |editor, cx| {
             let selection = editor.selected_range();
             editor.set_selected_range(flip.range.clone(), cx);
@@ -427,7 +433,7 @@ impl Workspace {
     /// Starts a tick being drawn in the box of the task whose marker ends at `marker_end`
     /// in the view's source. Nothing is drawn if the view cannot say where that is, as
     /// when the task has no text: the box is then simply ticked.
-    fn draw_tick(&mut self, marker_end: usize, cx: &mut Context<Self>) {
+    fn draw_tick(&mut self, marker_end: usize, done: bool, cx: &mut Context<Self>) {
         let reader = self.reader.read(cx);
         // The text of the task starts after the marker and the space that follows it.
         // In source that draws nothing, the view answers with where the next text is.
@@ -440,7 +446,7 @@ impl Workspace {
             return;
         };
         self.tick = Some(Tick {
-            animation: TickAnimation::default(),
+            animation: TickAnimation::new(done),
             offset,
             row,
         });
@@ -450,7 +456,7 @@ impl Workspace {
         if let Some(tick) = &mut self.tick
             && !tick.animation.advance(window)
         {
-            // Keep the finished tick until the reader has painted the new text.
+            // Cover the old checkbox until the reader has painted the new text.
             if self
                 .read
                 .as_ref()
@@ -779,8 +785,8 @@ impl Workspace {
     }
 }
 
-/// The same tick for the reader and the Todo page. With Reduce Motion
-/// the tick is whole from the start and fades in.
+/// The same tick for Inline, Read and Todo. With Reduce Motion the
+/// whole stroke fades in or out.
 pub(super) fn paint_tick(
     frame: Bounds<Pixels>,
     drawn: f32,

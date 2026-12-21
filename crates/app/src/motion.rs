@@ -35,6 +35,12 @@ pub fn moving(moving: u64) -> Duration {
     lasting(if still() { FADE.min(moving) } else { moving })
 }
 
+/// Traverse the same stroke backwards when reopening a task. This also
+/// reverses the opacity of the whole tick with Reduce Motion.
+pub fn tick_fraction(done: bool, progress: f32) -> f32 {
+    if done { progress } else { 1. - progress }
+}
+
 /// The points of a tick that is `drawn` of the way to being whole, from 0 to 1, in a box
 /// sixteen units on a side.
 ///

@@ -51,6 +51,15 @@ impl Completion {
         self.task.note == note && self.task.line == line && self.task.text.as_ref() == text
     }
 
+    fn drawn(&self) -> f32 {
+        let progress = if self.still || !self.task.done {
+            self.progress
+        } else {
+            (self.progress / TICK_END).min(1.)
+        };
+        motion::tick_fraction(self.task.done, progress)
+    }
+
     fn advance(&mut self, now: Instant) -> bool {
         if self.progress >= 1. {
             return false;
@@ -58,18 +67,21 @@ impl Completion {
         let elapsed = now.duration_since(*self.start.get_or_insert(now));
         let duration = motion::lasting(if self.still {
             motion::FADE
+        } else if !self.task.done {
+            super::reading::TICK
         } else {
             COMPLETE_MS
         });
         // Even if laying out a long list took longer than the hold,
         // present the completed tick once before starting to fade.
-        let limit = if !self.still && self.progress < TICK_END {
+        let limit = if self.task.done && !self.still && self.progress < TICK_END {
             0.5
         } else {
             1.
         };
         self.progress = (elapsed.as_secs_f32() / duration.as_secs_f32()).min(limit);
-        true
+        // A reopened row needs no hold or collapse. Reveal its empty box.
+        self.task.done || self.progress < 1.
     }
 
     /// Hold the tick briefly, then close the space occupied by the row
@@ -149,7 +161,7 @@ impl Todos {
     fn completion(&self, group: &Group, item: &todo::Item) -> Option<&Completion> {
         self.completing
             .iter()
-            .find(|c| c.matches(&group.rel, item.line, &item.text))
+            .find(|c| c.task.done == item.done && c.matches(&group.rel, item.line, &item.text))
     }
 
     /// How many items are not done, in every note.
@@ -287,7 +299,7 @@ impl Workspace {
             .flat_map(|group| group.items.iter_mut())
             .find(|item| item.line == action.line && item.text == action.text.as_ref())
         {
-            if action.done && !item.done {
+            if action.done != item.done {
                 self.todos.completing.push(Completion {
                     task: action.clone(),
                     start: None,
@@ -564,10 +576,11 @@ impl Workspace {
         // the newest tick. Each row can then finish independently.
         let last = if !with_done && group.open() == 0 {
             self.todos.completing.iter().rev().find(|c| {
-                group
-                    .items
-                    .iter()
-                    .any(|item| c.matches(&group.rel, item.line, &item.text))
+                c.task.done
+                    && group
+                        .items
+                        .iter()
+                        .any(|item| c.matches(&group.rel, item.line, &item.text))
             })
         } else {
             None
@@ -600,14 +613,10 @@ impl Workspace {
                     .checked(item.done)
                     .on_click(move |_, window, cx| window.dispatch_action(set.boxed_clone(), cx)),
             );
-            if let Some(c) = completion.filter(|_| item.done) {
+            if let Some(c) = completion {
                 let (fill, stroke) = (palette.accent, palette.bg);
                 let still = c.still;
-                let tick = if still {
-                    c.progress
-                } else {
-                    (c.progress / TICK_END).min(1.)
-                };
+                let tick = c.drawn();
                 check = check.child(
                     canvas(
                         |_, _, _| (),
@@ -676,21 +685,39 @@ fn place_of(rel: &Path) -> Option<String> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_late_frame_still_shows_the_tick_before_retiring_the_row() {
-        let mut c = Completion {
+    fn animation(done: bool, still: bool) -> Completion {
+        Completion {
             task: SetTodo {
                 note: "Today.md".into(),
                 line: 7,
                 text: "Water plants".into(),
-                done: true,
+                done,
             },
             start: None,
             progress: 0.,
-            still: false,
+            still,
             row_height: Rc::default(),
             heading_height: Rc::default(),
-        };
+        }
+    }
+
+    #[test]
+    fn reopening_reverses_the_stroke_or_fade_without_dismissing_the_row() {
+        for still in [false, true] {
+            let mut c = animation(false, still);
+            let now = Instant::now();
+            assert!(c.advance(now));
+            assert_eq!(c.drawn(), 1.);
+            assert!(c.advance(now + motion::lasting(super::super::reading::TICK / 2)));
+            assert_eq!(c.drawn(), 0.5);
+            assert!(!c.advance(now + motion::lasting(super::super::reading::TICK)));
+            assert_eq!(c.drawn(), 0.);
+        }
+    }
+
+    #[test]
+    fn a_late_frame_still_shows_the_tick_before_retiring_the_row() {
+        let mut c = animation(true, false);
         let now = Instant::now();
         let late = now + motion::lasting(COMPLETE_MS * 2);
         assert!(c.advance(now));

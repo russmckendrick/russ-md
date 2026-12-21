@@ -42,6 +42,15 @@ The decisions in section 2 of the plan and the design are locked. Do not reopen 
 - This Mac has the Command Line Tools, not full Xcode. GPUI Kit enables `runtime_shaders`, so the build does not need the `metal` compiler. Do not add a step that needs Xcode without saying so.
 - Reference apps to read for how a problem was solved: Quiet.md (MIT), Velotype (Apache-2.0), MarkForge (MIT according to its README; the repository has no licence file). Attribute anything borrowed.
 
+## Inline, Read and long notes
+
+- Read [the Inline review](docs/development/inline-review.md) before changing the note views. Source and Inline share the editor buffer, selection, undo and save path. Inline and Read share the reader’s typography, Markdown handling, blank lines and task geometry. Use `NoteType::column()` for note width, including the Inline scrollbar. Full width keeps the saved line width.
+- At 32 KiB and above (`inline::LARGE_NOTE`), prepare Inline blocks off the main thread on open. Stage ordinary typing in the active block, shift following offsets and let one background parse check the full revision. Discard stale results. Reuse distant block heights only while width and typography match. Keep the caret destination laid out.
+- In `workspace/editing.rs`, large Inline notes skip duplicate decorations and spelling in the hidden Source editor. Keep the shared scan and spell marks current. Restore Source styling on a mode switch. Compare `Scan::rescan_line` with a full scan in tests and fall back for structural edits. Simple task lists can be reparsed locally if their keys and ranges still match.
+- Keep heading and task indexing linear in the note length. Count newlines between successive offsets in `core::passage`. Avoid counting from byte zero for every item. Title lookup can stop at the first level-one heading.
+- Measure opening, typing near the end, scrolling and a task click far from the caret separately. Use an isolated 10,012-line sample with spelling on. Record the build profile. `RUSSMD_DRIVER_PROFILE=1` in a driver build measures only Inline render through prepaint. Compare command timings separately and try an optimised preview before judging lag. The review gives the sample and remaining slow cases.
+- Todo, Inline and Read share the tick stroke. Start on a drawn frame and reverse on untick. Only Todo hides completed rows, after the animation. Keep saving independent of animation and check Reduce Motion.
+
 ## Checking work
 
 - `cargo build`, `cargo test` and `cargo clippy --all-targets` must pass before a commit. `cargo fmt` before every commit. Run them on this Mac, and push only after they pass.

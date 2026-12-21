@@ -776,9 +776,10 @@ impl InlineEditor {
             return;
         }
         let flipped = self.seen.and_then(|_| self.parsed.as_ref()?.flipped(text));
-        self.tick = flipped
-            .filter(|at| text.as_bytes()[at + 1] != b' ')
-            .map(|at| (at, super::reading::TickAnimation::default()));
+        self.tick = flipped.map(|at| {
+            let done = text.as_bytes()[at + 1] != b' ';
+            (at, super::reading::TickAnimation::new(done))
+        });
         if let Some(marker) = flipped {
             if text.len() >= LARGE_NOTE
                 && self
