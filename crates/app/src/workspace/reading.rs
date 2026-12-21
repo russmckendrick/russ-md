@@ -74,7 +74,7 @@ pub(super) struct Fade {
 /// How long the note takes to change from one view to the other, in milliseconds.
 const CROSS_FADE: u64 = 100;
 /// How long a tick takes to draw, in milliseconds.
-const TICK: u64 = 80;
+pub(super) const TICK: u64 = 80;
 
 /// A tick being drawn in the box of a task that was ticked a moment ago (the design
 /// document, section 9).
@@ -467,7 +467,14 @@ impl Workspace {
                     canvas(
                         |_, _, _| (),
                         move |_, (), window, _| {
-                            paint_tick(row, delta, still, fill_colour, stroke, window);
+                            paint_tick(
+                                reader::task_box(row, window.rem_size()),
+                                delta,
+                                still,
+                                fill_colour,
+                                stroke,
+                                window,
+                            );
                         },
                     )
                     .absolute()
@@ -763,13 +770,10 @@ impl Workspace {
     }
 }
 
-/// Paints a task's box, ticked `drawn` of the way, where GPUI Kit's text view has it: a
-/// box 0.9375 rem on a side, half a rem before the task's text and centred on its first
-/// row, holding a tick 0.75 rem across.
-///
-/// With Reduce Motion the tick is whole from the start and fades in.
-fn paint_tick(
-    row: Bounds<Pixels>,
+/// The same tick for the reader and the Todo page. With Reduce Motion
+/// the tick is whole from the start and fades in.
+pub(super) fn paint_tick(
+    frame: Bounds<Pixels>,
     drawn: f32,
     still: bool,
     fill_colour: Hsla,
@@ -777,7 +781,6 @@ fn paint_tick(
     window: &mut Window,
 ) {
     let rem = f32::from(window.rem_size());
-    let frame = reader::task_box(row, window.rem_size());
     let side = f32::from(frame.size.width);
     let left = f32::from(frame.left());
     let top = f32::from(frame.top());

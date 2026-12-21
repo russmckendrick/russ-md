@@ -679,6 +679,7 @@ Added on 20 December 2026 (decision 33 of the plan, section 3.14). Neither the r
   - The title "Todo" in the serif, 32, bold, `fg`. At the right of the title's line, on its baseline, a GPUI Kit checkbox with "Show completed" in 12-point `secondary`.
   - Under the title, 4 below, the summary in 12.5-point `muted`: "33 to do, in 7 notes", "1 to do" or "Nothing to do".
   - 18 below, the field: 34 high, radius 8, on the field tint, 14-point `fg` text, the placeholder "Add a todo for today".
+  - The title, summary, Show completed and entry field stay fixed. The task groups scroll in the space below, with 12 points clear beneath the field.
   - Each note is a group, 26 above it. Its head: the note's title in the serif, 17, semibold, `fg`, underlined on hover, and beside it, 8 away, "Today" or the folder's path in 12-point `muted`; a hairline 6 under it and 6 above the first item.
   - Each item: a GPUI Kit checkbox, as in section 7.5, then the text 10 away in 15-point `fg`, 3 above and below. A done item's text is `muted` and struck through; its checkbox is ticked in the accent, which section 5.5 already allows for a ticked checkbox.
   - With nothing to list, 40 below the field, 13-point `muted`, centred: "No todos yet. Add one above, or write - [ ] in any note", or "Everything is done".
@@ -739,6 +740,7 @@ Short and functional. Nothing moves for decoration.
 | Capture panel appearing | 120 ms fade with a 6-point rise; disappears in 80 ms |
 | Edit/read switch | The active segment slides, 120 ms; the note cross-fades, 100 ms |
 | Checkbox | The tick draws in 80 ms |
+| Todo completion | The same tick draws, then the struck-through row stays visible until 180 ms. With completed items hidden, the row fades and closes up over the next 180 ms. The last row takes its heading with it. Reduce Motion uses a short fade without movement. |
 | Diagram overlay | 140 ms fade and scale from 96% |
 
 With Reduce Motion turned on in macOS, slides and scales become plain fades of 80 ms or less.

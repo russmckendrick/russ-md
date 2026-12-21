@@ -1970,6 +1970,8 @@ impl Render for Workspace {
         let frame = self.frame(window, cx);
         self.tell_menu_bar_of_pin(cx);
         self.settle_read_scroll(window, cx);
+        self.todos
+            .advance(matches!(self.sheet, SheetState::Todo), window);
         let mut context = KeyContext::default();
         context.add(KEY_CONTEXT);
         if matches!(self.sheet, SheetState::EmptyDay(_)) {

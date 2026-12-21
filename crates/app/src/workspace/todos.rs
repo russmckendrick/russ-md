@@ -7,13 +7,16 @@
 //! off the main thread, and the next reading of the folder brings the list up to date;
 //! until then the tick is shown as asked.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Instant;
 
 use gpui_kit::{
     Action, AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Window,
+    IntoElement, ParentElement, Pixels, Role, SharedString, StatefulInteractiveElement, Styled,
+    Subscription, Window, canvas,
     component::checkbox::Checkbox,
     component::input::{Input, InputEvent, InputState},
     div, px, relative,
@@ -25,8 +28,77 @@ use super::{Selection, SheetState, Workspace, daily::Waiting, nav_row};
 use crate::actions::{AddTodo, OpenNote, SetShowDoneTodos, SetTodo, ShowTodo};
 use crate::assets::Icon;
 use crate::document;
+use crate::motion;
 use crate::session::Session;
 use crate::theme::{NoteType, Palette, SERIF};
+
+const COMPLETE_MS: u64 = 360;
+const TICK_END: f32 = super::reading::TICK as f32 / COMPLETE_MS as f32;
+
+/// Keep the presentation independent of saving and re-indexing. A row
+/// number alone is unstable when several items are ticked in succession.
+struct Completion {
+    task: SetTodo,
+    start: Option<Instant>,
+    progress: f32,
+    still: bool,
+    row_height: Rc<Cell<Option<Pixels>>>,
+    heading_height: Rc<Cell<Option<Pixels>>>,
+}
+
+impl Completion {
+    fn matches(&self, note: &Path, line: usize, text: &str) -> bool {
+        self.task.note == note && self.task.line == line && self.task.text.as_ref() == text
+    }
+
+    fn advance(&mut self, now: Instant) -> bool {
+        if self.progress >= 1. {
+            return false;
+        }
+        let elapsed = now.duration_since(*self.start.get_or_insert(now));
+        let duration = motion::lasting(if self.still {
+            motion::FADE
+        } else {
+            COMPLETE_MS
+        });
+        // Even if laying out a long list took longer than the hold,
+        // present the completed tick once before starting to fade.
+        let limit = if !self.still && self.progress < TICK_END {
+            0.5
+        } else {
+            1.
+        };
+        self.progress = (elapsed.as_secs_f32() / duration.as_secs_f32()).min(limit);
+        true
+    }
+
+    /// Hold the tick briefly, then close the space occupied by the row
+    /// (including any wrapped lines) or its heading.
+    fn dismiss(&self, content: AnyElement, height: &Rc<Cell<Option<Pixels>>>) -> AnyElement {
+        let t = if self.still {
+            self.progress
+        } else {
+            ((self.progress - 0.5) * 2.).max(0.)
+        };
+        let ease = t * t * (3. - 2. * t);
+        let height = height.clone();
+        let mut clip = div().overflow_hidden().opacity(1. - ease);
+        if !self.still
+            && let Some(h) = height.get()
+        {
+            clip = clip.h(h * (1. - ease));
+        }
+        clip.on_children_prepainted(move |children, _, _| {
+            if height.get().is_none()
+                && let Some(bounds) = children.first()
+            {
+                height.set(Some(bounds.size.height));
+            }
+        })
+        .child(content)
+        .into_any_element()
+    }
+}
 
 /// The window's part of the Todo view.
 pub(super) struct Todos {
@@ -34,6 +106,7 @@ pub(super) struct Todos {
     pub(super) groups: Arc<Vec<Group>>,
     /// The field at the top of the page that adds to today's todos.
     field: Entity<InputState>,
+    completing: Vec<Completion>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -51,8 +124,32 @@ impl Todos {
         Todos {
             groups: Arc::default(),
             field,
+            completing: Vec::new(),
             _subscriptions: subscriptions,
         }
+    }
+
+    /// Only retire a completion after drawing its final frame. A timer
+    /// racing the disk watcher could otherwise hide the task mid-tick.
+    pub(super) fn advance(&mut self, visible: bool, window: &Window) {
+        if !visible {
+            self.completing.clear();
+            return;
+        }
+        if self.completing.is_empty() {
+            return;
+        }
+        let now = Instant::now();
+        self.completing.retain_mut(|c| c.advance(now));
+        if !self.completing.is_empty() {
+            window.request_animation_frame();
+        }
+    }
+
+    fn completion(&self, group: &Group, item: &todo::Item) -> Option<&Completion> {
+        self.completing
+            .iter()
+            .find(|c| c.matches(&group.rel, item.line, &item.text))
     }
 
     /// How many items are not done, in every note.
@@ -180,6 +277,9 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         // Shown as asked at once. The next reading of the folder says what the note holds.
+        self.todos
+            .completing
+            .retain(|c| !c.matches(&action.note, action.line, &action.text));
         let groups = Arc::make_mut(&mut self.todos.groups);
         if let Some(item) = groups
             .iter_mut()
@@ -187,6 +287,16 @@ impl Workspace {
             .flat_map(|group| group.items.iter_mut())
             .find(|item| item.line == action.line && item.text == action.text.as_ref())
         {
+            if action.done && !item.done {
+                self.todos.completing.push(Completion {
+                    task: action.clone(),
+                    start: None,
+                    progress: 0.,
+                    still: motion::still(),
+                    row_height: Rc::default(),
+                    heading_height: Rc::default(),
+                });
+            }
             item.done = action.done;
         }
         cx.notify();
@@ -271,7 +381,18 @@ impl Workspace {
     pub(super) fn render_todo_page(&self, palette: &Palette, cx: &mut Context<Self>) -> AnyElement {
         let with_done = Self::with_done(cx);
         let width = NoteType::global(cx).width;
-        let groups: Vec<&Group> = self.todos.shown(with_done).collect();
+        let groups: Vec<&Group> = self
+            .todos
+            .groups
+            .iter()
+            .filter(|group| {
+                with_done
+                    || group
+                        .items
+                        .iter()
+                        .any(|item| !item.done || self.todos.completion(group, item).is_some())
+            })
+            .collect();
         let open = self.todos.open();
         let notes_with_open = self
             .todos
@@ -337,7 +458,7 @@ impl Workspace {
 
         let body = if groups.is_empty() {
             div()
-                .mt(px(40.))
+                .mt(px(28.))
                 .flex()
                 .justify_center()
                 .text_size(px(13.))
@@ -362,29 +483,34 @@ impl Workspace {
                 .into_any_element()
         };
 
+        let column = || div().w_full().max_w(px(width)).flex().flex_col();
         div()
             .id("todo-page")
             .flex_1()
             .min_h_0()
-            .overflow_y_scroll()
             .flex()
-            // Keep the column at its content height so the scroll area
-            // measures all the tasks, including those below the window.
-            .items_start()
-            .justify_center()
-            .pt(px(30.))
-            .px(px(48.))
+            .flex_col()
             .child(
                 div()
-                    .w_full()
-                    .max_w(px(width))
+                    .flex_none()
                     .flex()
-                    .flex_col()
-                    .pb(px(48.))
-                    .child(header)
-                    .child(summary)
-                    .child(field)
-                    .child(body),
+                    .justify_center()
+                    .pt(px(30.))
+                    .px(px(48.))
+                    .pb(px(12.))
+                    .child(column().child(header).child(summary).child(field)),
+            )
+            .child(
+                div()
+                    .id("todo-tasks")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .flex()
+                    .items_start()
+                    .justify_center()
+                    .px(px(48.))
+                    .child(column().pb(px(48.)).child(body)),
             )
             .into_any_element()
     }
@@ -434,59 +560,102 @@ impl Workspace {
                     .child(label)
             }))
             .on_click(move |_, window, cx| window.dispatch_action(open.boxed_clone(), cx));
-        let items = group
-            .items
-            .iter()
-            .filter(|item| with_done || !item.done)
-            .enumerate()
-            .map(|(number, item)| {
-                let set = SetTodo {
-                    note: group.rel.clone(),
-                    line: item.line,
-                    text: item.text.clone().into(),
-                    done: !item.done,
-                };
-                let shown = if item.shown.is_empty() {
-                    item.text.clone()
+        // When the last open item is ticked, retire the heading with
+        // the newest tick. Each row can then finish independently.
+        let last = if !with_done && group.open() == 0 {
+            self.todos.completing.iter().rev().find(|c| {
+                group
+                    .items
+                    .iter()
+                    .any(|item| c.matches(&group.rel, item.line, &item.text))
+            })
+        } else {
+            None
+        };
+        let items = group.items.iter().enumerate().filter_map(|(number, item)| {
+            let completion = self.todos.completion(group, item);
+            if !with_done && item.done && completion.is_none() {
+                return None;
+            }
+            let set = SetTodo {
+                note: group.rel.clone(),
+                line: item.line,
+                text: item.text.clone().into(),
+                done: !item.done,
+            };
+            let shown = if item.shown.is_empty() {
+                item.text.clone()
+            } else {
+                item.shown.clone()
+            };
+            let text = div()
+                .min_w_0()
+                .text_size(px(15.))
+                .line_height(relative(1.5))
+                .text_color(if item.done { palette.muted } else { palette.fg });
+            let text = if item.done { text.line_through() } else { text };
+            let mut check = div().relative().flex_none().child(
+                Checkbox::new(("todo", at * 10_000 + number))
+                    .accessibility_label(SharedString::from(shown.clone()))
+                    .checked(item.done)
+                    .on_click(move |_, window, cx| window.dispatch_action(set.boxed_clone(), cx)),
+            );
+            if let Some(c) = completion.filter(|_| item.done) {
+                let (fill, stroke) = (palette.accent, palette.bg);
+                let still = c.still;
+                let tick = if still {
+                    c.progress
                 } else {
-                    item.shown.clone()
+                    (c.progress / TICK_END).min(1.)
                 };
-                let text = div()
-                    .min_w_0()
-                    .text_size(px(15.))
-                    .line_height(relative(1.5))
-                    .text_color(if item.done { palette.muted } else { palette.fg });
-                let text = if item.done { text.line_through() } else { text };
-                div()
-                    .flex()
-                    .items_start()
-                    .gap(px(10.))
-                    .py(px(3.))
-                    .child(
-                        div().flex_none().pt(px(3.)).child(
-                            Checkbox::new(("todo", at * 10_000 + number))
-                                .accessibility_label(SharedString::from(shown.clone()))
-                                .checked(item.done)
-                                .on_click(move |_, window, cx| {
-                                    window.dispatch_action(set.boxed_clone(), cx);
-                                }),
-                        ),
+                check = check.child(
+                    canvas(
+                        |_, _, _| (),
+                        move |bounds, (), window, _| {
+                            super::reading::paint_tick(bounds, tick, still, fill, stroke, window);
+                        },
                     )
-                    .child(text.child(shown))
-            });
-        div()
-            .mt(px(26.))
+                    .absolute()
+                    .inset_0()
+                    .size_full(),
+                );
+            }
+            let row = div()
+                .flex()
+                .items_start()
+                .gap(px(10.))
+                .py(px(3.))
+                .child(div().flex_none().pt(px(3.)).child(check))
+                .child(text.child(shown))
+                .into_any_element();
+            if !with_done
+                && item.done
+                && let Some(c) = completion
+            {
+                return Some(c.dismiss(row, &c.row_height));
+            }
+            Some(row)
+        });
+        let heading = div()
+            .pt(px(if at == 0 { 14. } else { 32. }))
             .pb(px(6.))
-            .flex()
-            .flex_col()
             .child(
                 div()
                     .pb(px(6.))
-                    .mb(px(6.))
                     .border_b_1()
                     .border_color(palette.hairline)
                     .child(title),
             )
+            .into_any_element();
+        let heading = if let Some(c) = last {
+            c.dismiss(heading, &c.heading_height)
+        } else {
+            heading
+        };
+        div()
+            .flex()
+            .flex_col()
+            .child(heading)
             .children(items)
             .into_any_element()
     }
@@ -501,4 +670,37 @@ fn place_of(rel: &Path) -> Option<String> {
         .map(|part| part.as_os_str().to_string_lossy().into_owned())
         .collect();
     (!parts.is_empty()).then(|| parts.join(" / "))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_late_frame_still_shows_the_tick_before_retiring_the_row() {
+        let mut c = Completion {
+            task: SetTodo {
+                note: "Today.md".into(),
+                line: 7,
+                text: "Water plants".into(),
+                done: true,
+            },
+            start: None,
+            progress: 0.,
+            still: false,
+            row_height: Rc::default(),
+            heading_height: Rc::default(),
+        };
+        let now = Instant::now();
+        let late = now + motion::lasting(COMPLETE_MS * 2);
+        assert!(c.advance(now));
+        assert!(c.advance(late));
+        assert_eq!(c.progress, 0.5);
+        assert!(c.advance(late));
+        assert_eq!(c.progress, 1.);
+        assert!(!c.advance(late));
+        assert!(c.matches(Path::new("Today.md"), 7, "Water plants"));
+        assert!(!c.matches(Path::new("Today.md"), 8, "Water plants"));
+        assert!(!c.matches(Path::new("Today.md"), 7, "Buy milk"));
+    }
 }

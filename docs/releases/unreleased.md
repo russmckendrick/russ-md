@@ -11,6 +11,8 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## Changed
 
+- The Todo heading, count, Show completed and entry field stay in view while you scroll through tasks. A tick draws as you complete a task. If completed tasks are hidden, the row fades out and the list closes the gap.
+
 - Choose Source, Inline or Read at the top of a note, in the View menu or with `⌘K`. Inline has moved out of Settings. `⌘E` switches between Read and the last editor you used.
 - Folders and Tags in the sidebar open and close independently. Tags starts closed and opens when you choose a tag in a note. The app remembers which sections you folded and draws only nearby rows in long trees.
 - Daily notes show the date between arrows for the previous and next day. Click the date to reveal that month in the sidebar. Other notes show their path instead of a week.
