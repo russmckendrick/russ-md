@@ -65,6 +65,47 @@ const TAG: u8 = 1 << 7;
 const STYLES: u8 = MUTED | BOLD | ITALIC | STRIKE | LINK | CODE | TAG;
 
 impl Scan {
+    /// Reuse the rest of the scan for an edit contained in one ordinary line.
+    /// Return the new line range as well so spelling can reuse the same boundary.
+    pub fn rescan_line(&self, old: &str, new: &str, caret: usize) -> Option<(Self, Range<usize>)> {
+        let start = new.get(..caret)?.rfind('\n').map_or(0, |n| n + 1);
+        let end = new[caret..].find('\n').map_or(new.len(), |n| caret + n);
+        let delta = new.len() as isize - old.len() as isize;
+        let previous = end.checked_add_signed(-delta)?;
+        let line = &new[start..end];
+        if self.prose.len() != old.len()
+            || old.get(start..previous)?.contains('\n')
+            || old[..start] != new[..start]
+            || old[previous..] != new[end..]
+            || Fence::open(line).is_some()
+            || (start == 0 && line.trim_end() == "---")
+            || (self.front_matter == 0 && old.split('\n').next()?.trim_end() == "---")
+        {
+            return None;
+        }
+        if self.front_matter != 0 || !self.code_blocks.is_empty() {
+            let row = old[..start].bytes().filter(|&b| b == b'\n').count();
+            if row < self.front_matter || self.code_blocks.iter().any(|r| r.contains(&row)) {
+                return None;
+            }
+        }
+        let mut replacement = scan(line);
+        for span in &mut replacement.spans {
+            span.range.start += start;
+            span.range.end += start;
+        }
+        let mut result = self.clone();
+        result.prose.splice(start..previous, replacement.prose);
+        let first = self.spans.partition_point(|s| s.range.end <= start);
+        let last = self.spans.partition_point(|s| s.range.start < previous);
+        for span in &mut result.spans[last..] {
+            span.range.start = span.range.start.checked_add_signed(delta)?;
+            span.range.end = span.range.end.checked_add_signed(delta)?;
+        }
+        result.spans.splice(first..last, replacement.spans);
+        Some((result, start..end))
+    }
+
     /// Whether the byte at `offset` is prose.
     pub fn is_prose(&self, offset: usize) -> bool {
         self.prose.get(offset).copied().unwrap_or(false)
@@ -636,6 +677,35 @@ mod tests {
             from = at + part.len();
         }
         result
+    }
+
+    #[test]
+    fn incremental_scan_matches_full_scan_or_rejects_structural_edits() {
+        for (before, after) in [
+            ("**one**", "é #tag"),
+            ("", "*two*"),
+            ("# x", ""),
+            ("- [ ] x", "- [x] x"),
+        ] {
+            for prefix in ["", "# Heading\n", "---\na: b\n---\n"] {
+                let old = format!("{prefix}{before}\n**tail**");
+                let new = format!("{prefix}{after}\n**tail**");
+                let Some((updated, line)) = scan(&old).rescan_line(&old, &new, prefix.len()) else {
+                    panic!("ordinary edit rejected for {new:?}")
+                };
+                assert_eq!(updated, scan(&new));
+                assert_eq!(&new[line], after);
+            }
+        }
+        for (before, after, at) in [
+            ("a", "a\nb", 3),
+            ("a", "```", 3),
+            ("---\na", "---\n---", 5),
+            ("~~~\na", "~~~\nb", 5),
+            ("a\nb", "ab", 1),
+        ] {
+            assert!(scan(before).rescan_line(before, after, at).is_none());
+        }
     }
 
     #[test]

@@ -76,6 +76,7 @@ pub struct Heading {
 
 /// The headings of a note, in order. A `#` in a code block or in front matter is not one.
 pub fn headings(text: &str) -> Vec<Heading> {
+    let mut line_at = line_counter(text);
     let mut found = Vec::new();
     let mut inside: Option<(u8, Range<usize>, String)> = None;
     for (event, range) in Parser::new_ext(text, links::options()).into_offset_iter() {
@@ -95,7 +96,7 @@ pub fn headings(text: &str) -> Vec<Heading> {
                         level,
                         text: said.trim().to_owned(),
                         range: range.start..range.start + line.len(),
-                        line: line_of(text, range.start),
+                        line: line_at(range.start),
                     });
                 }
             }
@@ -113,6 +114,23 @@ fn level_number(level: HeadingLevel) -> u8 {
         HeadingLevel::H4 => 4,
         HeadingLevel::H5 => 5,
         HeadingLevel::H6 => 6,
+    }
+}
+
+/// Count each newline just once as the parser walks the note.
+fn line_counter(text: &str) -> impl FnMut(usize) -> usize + '_ {
+    let (mut previous, mut line) = (0, 1);
+    move |at| {
+        if at < previous {
+            line = 1;
+            previous = 0;
+        }
+        line += text.as_bytes()[previous..at]
+            .iter()
+            .filter(|&&b| b == b'\n')
+            .count();
+        previous = at;
+        line
     }
 }
 
@@ -314,6 +332,7 @@ pub fn tasks(text: &str) -> Vec<Task> {
     if !text.contains('[') {
         return Vec::new();
     }
+    let mut line_at = line_counter(text);
     Parser::new_ext(text, links::options())
         .into_offset_iter()
         .filter_map(|(event, range)| {
@@ -328,7 +347,7 @@ pub fn tasks(text: &str) -> Vec<Task> {
                 .find('\n')
                 .map_or(text.len(), |found| range.end + found);
             Some(Task {
-                line: line_of(text, range.start),
+                line: line_at(range.start),
                 done,
                 text: text[range.end..line_end].trim().to_owned(),
                 marker: range,

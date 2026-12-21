@@ -739,7 +739,7 @@ Short and functional. Nothing moves for decoration.
 | Sidebar or note list collapsing | 180 ms ease-out slide; the sheet resizes with it. With Reduce Motion the change is immediate |
 | Capture panel appearing | 120 ms fade with a 6-point rise; disappears in 80 ms |
 | Edit/read switch | The active segment slides, 120 ms; the note cross-fades, 100 ms |
-| Checkbox | The tick draws in 80 ms |
+| Checkbox | The tick draws in 80 ms in Inline, Read and Todo. Completed items stay in the note. |
 | Todo completion | The same tick draws, then the struck-through row stays visible until 180 ms. With completed items hidden, the row fades and closes up over the next 180 ms. The last row takes its heading with it. Reduce Motion uses a short fade without movement. |
 | Diagram overlay | 140 ms fade and scale from 96% |
 

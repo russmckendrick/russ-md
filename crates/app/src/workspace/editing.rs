@@ -265,15 +265,14 @@ impl Workspace {
 
     // ----- Styling and spelling --------------------------------------------------------
 
-    /// Scans the text again and redraws its styles. Called after every change to the
-    /// text, and when the theme or the mode changes.
+    /// Rebuild styles for structural edits and changes of note, theme or mode.
     pub(super) fn restyle(&mut self, cx: &mut Context<Self>) {
         let text = self.editor.read(cx).value();
         let changed = text != self.text;
         let scan = markdown::scan(&text);
         // The styles are kept in read mode too: the editor stays on show for the moment it
         // takes to make the rendered view, and comes back as it was.
-        let styled = self.doc.is_some();
+        let styled = self.doc.is_some() && !Self::large_inline(&text, cx);
         let decorations = if styled {
             let palette = Palette::global(cx);
             scan.spans
@@ -306,6 +305,54 @@ impl Workspace {
         cx.notify();
     }
 
+    fn large_inline(text: &str, cx: &App) -> bool {
+        text.len() >= super::inline::LARGE_NOTE
+            && Session::global(cx).settings.editor_style() == EditorStyle::Inline
+    }
+
+    /// Inline paints its own styles and spelling. On ordinary edits only the
+    /// changed line needs another lookup. Structural edits use the full path.
+    fn restyle_line(&mut self, text: SharedString, cx: &mut Context<Self>) -> Option<()> {
+        if self.mode != Mode::Edit
+            || !Self::large_inline(&text, cx)
+            || !Self::large_inline(&self.text, cx)
+            || text == self.text
+        {
+            return None;
+        }
+        let doc = self.doc.as_ref()?;
+        let at = if text.len() == self.text.len() {
+            super::inline::difference(&self.text, &text)?
+        } else {
+            self.editor.read(cx).cursor()
+        };
+        let (scan, line) = self.scan.rescan_line(&self.text, &text, at)?;
+        if Session::global(cx).settings.spell_check {
+            let delta = text.len() as isize - self.text.len() as isize;
+            let old_end = line.end.checked_add_signed(-delta)?;
+            let first = self.misspelt.partition_point(|r| r.end <= line.start);
+            let last = self.misspelt.partition_point(|r| r.start < old_end);
+            let body = &text[line.clone()];
+            let words = Spelling::check(&doc.rel, body, &markdown::scan(body), cx);
+            for range in &mut self.misspelt[last..] {
+                range.start = range.start.saturating_add_signed(delta);
+                range.end = range.end.saturating_add_signed(delta);
+            }
+            self.misspelt.splice(
+                first..last,
+                words
+                    .into_iter()
+                    .map(|r| line.start + r.start..line.start + r.end),
+            );
+        }
+        self.text = text;
+        self.scan = Rc::new(scan);
+        self.linked.set_scan(self.scan.clone());
+        self.marks_are_stale(cx);
+        cx.notify();
+        Some(())
+    }
+
     /// Looks up the misspelt words again: the checker has answered, a word was learned
     /// or ignored, or spell checking was switched.
     pub(super) fn respell(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -321,7 +368,8 @@ impl Workspace {
         };
         // GPUI Kit keeps what its checker last said about this text, and uses it for the
         // context menu. Giving it the checker again makes it ask again.
-        let checker = on.then(|| Rc::new(SystemChecker) as Rc<dyn SpellChecker>);
+        let checker = (on && !Self::large_inline(&self.text, cx))
+            .then(|| Rc::new(SystemChecker) as Rc<dyn SpellChecker>);
         self.editor
             .update(cx, |editor, cx| editor.set_spell_checker(checker, cx));
         // Drawn without the window: where the caret is was noted when it last moved.
@@ -338,6 +386,10 @@ impl Workspace {
     }
 
     fn draw_underlines(&mut self, cx: &mut Context<Self>) {
+        if Self::large_inline(&self.text, cx) {
+            self.underlines.set(Vec::new(), cx);
+            return;
+        }
         let colour = Palette::global(cx).misspelling;
         let style = HighlightStyle {
             underline: Some(UnderlineStyle {
@@ -364,7 +416,13 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         match event {
-            InputEvent::Change => self.text_changed(window, cx),
+            // A checkbox click applies and saves the edit immediately.
+            // Do not re-index it when the editor delivers the same change.
+            InputEvent::Change => {
+                if self.editor.read(cx).value() != self.text {
+                    self.text_changed(window, cx);
+                }
+            }
             // Leaving the note saves it at once, and the title has settled.
             InputEvent::Blur => {
                 self.underline(window, cx);
@@ -387,7 +445,9 @@ impl Workspace {
         // The file name follows the title only once the title is edited here.
         doc.retitled = note::title(&text) != doc.title;
         let revision = doc.revision;
-        self.restyle(cx);
+        if self.restyle_line(text, cx).is_none() {
+            self.restyle(cx);
+        }
         self.underline(window, cx);
         self.save_after(AUTOSAVE, revision, window, cx);
     }
@@ -1004,6 +1064,9 @@ impl Workspace {
             }
             Session::change(cx, |session| session.settings.set_editor_style(style));
             if self.mode == Mode::Edit {
+                if self.text.len() >= super::inline::LARGE_NOTE {
+                    self.restyle(cx);
+                }
                 self.previous_segment = previous;
                 self.mode_turn += 1;
                 self.mode_fade = None;

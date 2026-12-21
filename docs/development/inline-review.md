@@ -15,6 +15,8 @@
 | Looking up a cell parsed the whole note repeatedly. | Inline builds one table index per text revision and reuses it to draw cells, move the caret and check cell boundaries. |
 | Two long trees competed for space and the wider switch squeezed out the note path. | Folders and Tags fold independently. Tags starts closed and opens on a tag selection. The app remembers both disclosures and builds only nearby tree rows. Ordinary notes show their path and daily notes show the date with day arrows. The sidebar reveal, formatting bar and switch respect Reduce Motion. |
 
+Inline and Read use the Todo tick stroke and a shared clock that starts on the first frame. Both keep completed items visible. Inline can reparse a simple task list independently, retaining its leaf keys. Lists with references or nested content still use a full parse when ticked.
+
 ## Long notes
 
 The driver opened a synthetic 10,012-line note under `target/`, went to the end, moved up twice and typed four characters. With `RUSSMD_DRIVER_PROFILE=1` the driver build reports the time from the start of Inline render to prepaint. This includes updating positions, building elements and requesting layout. It excludes the rest of the editor, painting, background work and saving.
@@ -29,6 +31,10 @@ The driver opened a synthetic 10,012-line note under `target/`, went to the end,
 The wider sample also took two Returns, three more characters and five Backspaces. Both files matched their inputs byte for byte after removing the four intended characters. A large scroll after jumping to the top showed the expected intervening sections.
 
 When opening a note of at least 32 KiB in Inline, the loader prepares the reader’s blocks off the main thread. Typing shows the active source immediately, shifts following offsets and updates the affected table. One background task checks the full Markdown and discards obsolete results. Non-local formatting may settle after a pause. Measured heights stand in for distant blocks, with the caret destination always laid out.
+
+A follow-up test timed eight individual typing commands near the end of the 165,408-byte note with spelling enabled. The median debug driver round trip fell from 60 ms to 35 ms. The optimised driver took 31 ms for typing and 25 ms for scrolling. These include command and frame scheduling overhead. The debug scrolling measurements showed no improvement.
+
+Ordinary single-line edits reuse the rest of the Markdown scan and spelling results. The hidden Source editor no longer builds its own styles or checks spelling again in large Inline notes. Source gets both back when selected. Title lookup stops at the first level-one heading. Indexing advances through the lines once for tasks and once for headings.
 
 The first layout still measures the whole note. Switching from Source without a prepared parse, changes spanning many blocks, edits to front matter and some structural table changes can still require a full foreground parse. A single very large block is still laid out as a unit. The timings cannot establish the no-dropped-frames target on a live display.
 

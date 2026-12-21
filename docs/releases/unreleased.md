@@ -11,6 +11,9 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## Changed
 
+- Inline and Read draw the same tick as Todo. Completed tasks stay visible in the note with their text struck through.
+- Typing in long notes is faster in Inline. Ordinary edits check the changed line for styling and spelling. Ticking a simple task updates just its list, and indexing notes with many tasks and headings takes less work.
+
 - The Todo heading, count, Show completed and entry field stay in view while you scroll through tasks. A tick draws as you complete a task. If completed tasks are hidden, the row fades out and the list closes the gap.
 
 - Choose Source, Inline or Read at the top of a note, in the View menu or with `⌘K`. Inline has moved out of Settings. `⌘E` switches between Read and the last editor you used.

@@ -84,11 +84,32 @@ pub(super) const TICK: u64 = 80;
 /// far. When it is whole the app stops painting, and the view's own tick is what is left.
 #[derive(Clone, Copy)]
 pub(super) struct Tick {
-    number: usize,
+    animation: TickAnimation,
     /// Where the task's text starts in the read view's source.
     offset: usize,
     /// The row that text starts on, as it was painted when the box was clicked.
     row: Bounds<Pixels>,
+}
+
+/// Start on the first frame, so parsing and saving never consume the stroke.
+#[derive(Clone, Copy, Default)]
+pub(super) struct TickAnimation {
+    start: Option<std::time::Instant>,
+    pub(super) drawn: f32,
+}
+
+impl TickAnimation {
+    pub(super) fn advance(&mut self, window: &Window) -> bool {
+        let now = std::time::Instant::now();
+        let elapsed = now.duration_since(*self.start.get_or_insert(now));
+        self.drawn = (elapsed.as_secs_f32() / motion::moving(TICK).as_secs_f32()).min(1.);
+        if self.drawn < 1. {
+            window.request_animation_frame();
+            true
+        } else {
+            false
+        }
+    }
 }
 
 /// The two views of a note on the sheet at once, `incoming` fading in over `outgoing`
@@ -357,6 +378,8 @@ impl Workspace {
         };
         if flip.with == "x" {
             self.draw_tick(action.end, cx);
+        } else {
+            self.tick = None;
         }
         self.editor.update(cx, |editor, cx| {
             let selection = editor.selected_range();
@@ -416,35 +439,27 @@ impl Workspace {
             self.tick = None;
             return;
         };
-        let number = self.tick.map_or(1, |tick| tick.number + 1);
         self.tick = Some(Tick {
-            number,
+            animation: TickAnimation::default(),
             offset,
             row,
         });
-        cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(motion::moving(TICK)).await;
-            // The view's own tick has to be on the sheet before this one goes, or the
-            // box would stand empty between the two.
-            loop {
-                let waiting = this.update(cx, |this, cx| {
-                    let behind = this.read.as_ref().is_none_or(|read| read.text != this.text)
-                        || this.reader.read(cx).is_parsing();
-                    behind && this.tick.is_some_and(|tick| tick.number == number)
-                });
-                if !matches!(waiting, Ok(true)) {
-                    break;
-                }
-                cx.background_executor().timer(motion::lasting(16)).await;
+    }
+
+    pub(super) fn advance_tick(&mut self, window: &Window, cx: &App) {
+        if let Some(tick) = &mut self.tick
+            && !tick.animation.advance(window)
+        {
+            // Keep the finished tick until the reader has painted the new text.
+            if self
+                .read
+                .as_ref()
+                .is_some_and(|read| read.text == self.text)
+                && !self.reader.read(cx).is_parsing()
+            {
+                self.tick = None;
             }
-            let _ = this.update(cx, |this, cx| {
-                if this.tick.is_some_and(|tick| tick.number == number) {
-                    this.tick = None;
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
+        }
     }
 
     /// The tick that is being drawn, over the box the view has drawn.
@@ -459,29 +474,24 @@ impl Workspace {
             .unwrap_or(tick.row);
         let still = motion::still();
         let (fill_colour, stroke) = (palette.accent, palette.bg);
-        Some(div().absolute().inset_0().with_animation(
-            ("tick", tick.number),
-            Animation::new(motion::moving(TICK)),
-            move |layer, delta| {
-                layer.child(
-                    canvas(
-                        |_, _, _| (),
-                        move |_, (), window, _| {
-                            paint_tick(
-                                reader::task_box(row, window.rem_size()),
-                                delta,
-                                still,
-                                fill_colour,
-                                stroke,
-                                window,
-                            );
-                        },
-                    )
-                    .absolute()
-                    .size_full(),
-                )
-            },
-        ))
+        Some(
+            canvas(
+                |_, _, _| (),
+                move |_, (), window, _| {
+                    paint_tick(
+                        reader::task_box(row, window.rem_size()),
+                        tick.animation.drawn,
+                        still,
+                        fill_colour,
+                        stroke,
+                        window,
+                    );
+                },
+            )
+            .absolute()
+            .inset_0()
+            .size_full(),
+        )
     }
 
     /// Follows a link: a web or mail address goes to the system, a note opens here.

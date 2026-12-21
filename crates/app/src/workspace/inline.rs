@@ -146,17 +146,105 @@ pub(super) struct Parsed {
 }
 
 pub(super) const LARGE_NOTE: usize = 32 * 1024;
+/// The first changed byte for same-length replacements such as a task
+/// toggled without moving the caret. Compare unchanged runs in bulk.
+pub(super) fn difference(old: &str, new: &str) -> Option<usize> {
+    let a = old.as_bytes();
+    let b = new.as_bytes();
+    let base = a.chunks(64).zip(b.chunks(64)).position(|(a, b)| a != b)? * 64;
+    Some(base + a[base..].iter().zip(&b[base..]).position(|(a, b)| a != b)?)
+}
+
 impl Parsed {
     pub(super) fn new(text: SharedString, extensions: &Arc<MarkdownExtensions>) -> Self {
         let tables = table::TableIndex::new(&text);
         let mut targets = HashMap::new();
-        let parts = parts(&text, extensions, &mut targets, &tables);
+        let parts = parts(&text, extensions, &mut targets, &tables, 1);
         Self {
             tables,
             text,
             parts,
             targets,
         }
+    }
+
+    /// A checkbox changes a single byte. Recognise the same edit from a
+    /// mouse click, a keyboard command or redo, even far from the caret.
+    fn flipped(&self, text: &str) -> Option<usize> {
+        if text.len() != self.text.len() {
+            return None;
+        }
+        let a = self.text.as_bytes();
+        let b = text.as_bytes();
+        let at = difference(&self.text, text)?;
+        let marker = at.checked_sub(1)?;
+        let part = self
+            .parts
+            .get(self.parts.partition_point(|p| p.source.end <= marker))?;
+        (matches!((a[at], b[at]), (b' ', b'x' | b'X') | (b'x' | b'X', b' '))
+            && a[at + 1..] == b[at + 1..]
+            && part
+                .leaves
+                .iter()
+                .any(|l| l.task.as_ref().is_some_and(|r| r.start == marker)))
+        .then_some(marker)
+    }
+
+    /// Rebuild a standalone task list with its original leaf keys. References
+    /// and footnotes can depend on other blocks, so leave those to the full parse.
+    fn refresh_list(
+        &mut self,
+        text: &SharedString,
+        marker: usize,
+        extensions: &Arc<MarkdownExtensions>,
+    ) -> bool {
+        let ix = self.parts.partition_point(|p| p.source.end <= marker);
+        let part = &mut self.parts[ix];
+        let start = part.source.start;
+        let body = &text[part.source.clone()];
+        if !matches!(part.node, BlockNode::List { .. })
+            || body.lines().any(|line| {
+                !line.trim().is_empty()
+                    && !matches!(line.get(..6), Some("- [ ] " | "- [x] " | "- [X] "))
+            })
+            || body
+                .lines()
+                .any(|line| line.get(6..).is_some_and(|s| s.contains('[')))
+        {
+            return false;
+        }
+        let body = SharedString::from(body.to_owned());
+        let mut blocks = parts(
+            &body,
+            extensions,
+            &mut HashMap::new(),
+            &table::TableIndex::new(&body),
+            part.leaves[0].key - 1,
+        );
+        if blocks.len() != 1 {
+            return false;
+        }
+        let mut local = blocks.remove(0);
+        if local.content != (part.content.start - start..part.content.end - start)
+            || !local
+                .leaves
+                .iter()
+                .map(|l| l.key)
+                .eq(part.leaves.iter().map(|l| l.key))
+        {
+            return false;
+        }
+        for leaf in &mut local.leaves {
+            leaf.base += start;
+            if let Some(range) = &mut leaf.task {
+                range.start += start;
+                range.end += start;
+            }
+        }
+        part.node = local.node;
+        part.leaves = local.leaves;
+        self.text = text.clone();
+        true
     }
 
     /// The active block already displays its source. Keep it that way until
@@ -374,6 +462,35 @@ impl Frame {
         Some((ix, index.min(geometry.len()), geometry, raw.clone()))
     }
 
+    fn tick_box(&self, marker: usize) -> Option<Bounds<Pixels>> {
+        if let Some((_, index, geometry, _)) = self.raw_at(marker + 1) {
+            let from = geometry.position_for_index(index);
+            let to = geometry.position_for_index((index + 1).min(geometry.len()));
+            let side = self.rem * 0.9375;
+            return Some(Bounds::new(
+                point(
+                    (from.x + to.x - side) / 2.,
+                    from.y + (geometry.line_height() - side) / 2.,
+                ),
+                size(side, side),
+            ));
+        }
+        let part = &self.parts[self.part_at(marker)?];
+        let leaf = part
+            .leaves
+            .iter()
+            .find(|l| l.task.as_ref().is_some_and(|r| r.start == marker))?;
+        let geometry = self.leaves.get(&leaf.key)?;
+        let bounds = geometry.bounds();
+        Some(reader::task_box(
+            Bounds::new(
+                bounds.origin,
+                size(bounds.size.width, geometry.line_height()),
+            ),
+            self.rem,
+        ))
+    }
+
     /// The place in the note that is drawn at `position`, or nearest it.
     fn hit(&self, position: Point<Pixels>) -> Option<Hit> {
         let ix = self
@@ -526,6 +643,7 @@ pub struct InlineEditor {
     workspace: WeakEntity<Workspace>,
     /// What the notes offered after `[[` are found from.
     linked: Rc<Linked>,
+    tick: Option<(usize, super::reading::TickAnimation)>,
     parsed: Option<Parsed>,
     frame: Rc<RefCell<Frame>>,
     scroll: ScrollHandle,
@@ -587,6 +705,7 @@ impl InlineEditor {
             column: None,
             affinity: CaretAffinity::Downstream,
             placed: None,
+            tick: None,
             seen: None,
             seen_tail: None,
             dragging: false,
@@ -605,6 +724,7 @@ impl InlineEditor {
 
     /// Clear transient controls when this front end leaves the sheet.
     pub(super) fn leave(&mut self) {
+        self.tick = None;
         self.first_click = None;
         self.blink = None;
         self.caret_hidden = false;
@@ -653,6 +773,22 @@ impl InlineEditor {
             .as_ref()
             .is_some_and(|parsed| parsed.text == *text)
         {
+            return;
+        }
+        let flipped = self.seen.and_then(|_| self.parsed.as_ref()?.flipped(text));
+        self.tick = flipped
+            .filter(|at| text.as_bytes()[at + 1] != b' ')
+            .map(|at| (at, super::reading::TickAnimation::default()));
+        if let Some(marker) = flipped {
+            if text.len() >= LARGE_NOTE
+                && self
+                    .parsed
+                    .as_mut()
+                    .is_some_and(|p| p.refresh_list(text, marker, extensions))
+            {
+                return;
+            }
+            self.install(Parsed::new(text.clone(), extensions));
             return;
         }
         if text.len() >= LARGE_NOTE
@@ -1198,8 +1334,8 @@ fn parts(
     extensions: &Arc<MarkdownExtensions>,
     targets: &mut HashMap<SharedString, usize>,
     tables: &table::TableIndex,
+    mut next_key: u64,
 ) -> Vec<Part> {
-    let mut next_key = 1;
     let mut key = || {
         next_key += 1;
         next_key
@@ -1987,6 +2123,11 @@ impl Render for InlineEditor {
         }
         let loaded = !new_note && self.parsed.is_some();
         self.parse(&text, &known.extensions, cx);
+        if let Some((_, animation)) = &mut self.tick
+            && !animation.advance(window)
+        {
+            self.tick = None;
+        }
         #[cfg(feature = "driver")]
         let parsed_at = started.elapsed();
 
@@ -2744,6 +2885,9 @@ impl Render for InlineEditor {
                                         caret: caret.filter(|_| focused && selection.is_empty()),
                                         head: caret,
                                         caret_hidden: self.caret_hidden,
+                                        tick: self.tick.map(|(at, animation)| {
+                                            (at, animation.drawn, palette.bg)
+                                        }),
                                         caret_colour: palette.accent,
                                         wavy,
                                         wavy_colour: palette.misspelling,
@@ -2804,6 +2948,7 @@ struct Host {
     /// Where the head of the selection is, drawn or not: what `reveal` brings into view.
     head: Option<(u64, Caret)>,
     caret_hidden: bool,
+    tick: Option<(usize, f32, Hsla)>,
     caret_colour: Hsla,
     wavy: Vec<(u64, Range<usize>)>,
     wavy_colour: Hsla,
@@ -3088,6 +3233,18 @@ impl Element for Host {
                 block.paint(window, cx);
             }
         }
+        if let Some((marker, drawn, stroke)) = self.tick
+            && let Some(rect) = self.frame.borrow().tick_box(marker)
+        {
+            super::reading::paint_tick(
+                rect,
+                drawn,
+                crate::motion::still(),
+                self.caret_colour,
+                stroke,
+                window,
+            );
+        }
         for corner in &mut laid.corners {
             corner.paint(window, cx);
         }
@@ -3366,6 +3523,31 @@ mod tests {
     }
 
     #[test]
+    fn checking_a_distant_list_keeps_both_tasks_and_their_offsets() {
+        let before = "# First\n\nA paragraph.\n\n- [ ] Task one\n- [x] Done\n\n## Next\n";
+        let mut parsed = parse_sample(before);
+        let ext = Arc::new(MarkdownExtensions::default());
+        let marker = "# First\n\nA paragraph.\n\n- ".len();
+        assert_eq!(parsed.flipped(&before.replace("Task", "Talk")), None);
+        for text in [before.replace("[ ]", "[x]"), before.to_owned()] {
+            assert_eq!(parsed.flipped(&text), Some(marker));
+            let exact = parse_sample(&text);
+            assert!(parsed.refresh_list(&text.into(), marker, &ext));
+            assert_eq!(parsed.parts.len(), exact.parts.len());
+            for (a, b) in parsed.parts.iter().zip(exact.parts) {
+                assert_eq!(a.source, b.source);
+                assert_eq!(a.leaves.len(), b.leaves.len());
+                for (leaf, expected) in a.leaves.iter().zip(b.leaves) {
+                    assert_eq!(
+                        (leaf.key, leaf.base, &leaf.task),
+                        (expected.key, expected.base, &expected.task)
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn deleting_a_blank_line_can_join_blocks_without_a_full_parse() {
         let ext = Arc::new(MarkdownExtensions::default().preserve_line_breaks());
         let mut parsed = Parsed::new("First\n\nLast\n\nEnd".into(), &ext);
@@ -3442,6 +3624,7 @@ mod tests {
             &Arc::new(MarkdownExtensions::default()),
             &mut HashMap::new(),
             &tables,
+            1,
         );
         let mut checked = 0;
         for part in &blocks {

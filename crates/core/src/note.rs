@@ -138,36 +138,26 @@ fn snippet_of(lines: &[&str], skip: Option<usize>) -> String {
 /// the first `# ` heading, or with no such heading the first line with text on it. YAML
 /// front matter and fenced code are skipped. `None` when the note has no text.
 pub fn title_line(text: &str) -> Option<Range<usize>> {
-    let mut offset = 0;
-    let mut lines = Vec::new();
-    for line in text.split_inclusive('\n') {
+    let body = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut offset = text.len() - body.len();
+    let mut lines = body.split_inclusive('\n').map(move |line| {
         let start = offset;
         offset += line.len();
         let body = line.strip_suffix('\n').unwrap_or(line);
         let body = body.strip_suffix('\r').unwrap_or(body);
-        lines.push(start..start + body.len());
-    }
-    let line = |range: &Range<usize>| &text[range.clone()];
-    // A byte order mark is not part of the first line.
-    if let Some(first) = lines.first_mut()
-        && text[first.clone()].starts_with('\u{feff}')
+        start..start + body.len()
+    });
+    let mut probe = lines.clone();
+    if probe.next().is_some_and(|r| text[r].trim_end() == "---")
+        && probe.any(|r| matches!(text[r].trim_end(), "---" | "..."))
     {
-        first.start += '\u{feff}'.len_utf8();
-    }
-    let mut skip = 0;
-    if lines.first().map(|range| line(range).trim_end()) == Some("---")
-        && let Some(end) = lines
-            .iter()
-            .skip(1)
-            .position(|range| matches!(line(range).trim_end(), "---" | "..."))
-    {
-        skip = end + 2;
+        lines = probe;
     }
 
     let mut in_fence = false;
     let mut first_text = None;
-    for range in lines.iter().skip(skip) {
-        let line = line(range);
+    for range in lines {
+        let line = &text[range.clone()];
         if is_fence(line) {
             in_fence = !in_fence;
             continue;
@@ -179,7 +169,7 @@ pub fn title_line(text: &str) -> Option<Range<usize>> {
             first_text = Some(range.clone());
         }
         if heading_level(line) == Some(1) {
-            return Some(range.clone());
+            return Some(range);
         }
     }
     first_text

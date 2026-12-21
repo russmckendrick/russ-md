@@ -1941,7 +1941,7 @@ Settled without being asked, each because the plan or the design left it open:
 
 Departures and limits:
 
-- **Long notes.** As of 21 December 2026 Inline prepares large notes in the background when opening them. While typing it updates the source block and offsets immediately, checks the full Markdown in the background and reuses measured heights for distant blocks. The [review](inline-review.md) records timings and cases that still need a full parse.
+- **Long notes.** As of 21 December 2026 Inline prepares large notes in the background when opening them. While typing it updates the source block and offsets immediately, checks the full Markdown in the background and reuses measured heights for distant blocks. Ordinary single-line edits reuse the other lines’ styles and spelling. Simple task lists update independently. The [review](inline-review.md) records timings and cases that still need a full parse.
 - The caret blinks briefly while idle unless Reduce Motion is on.
 - The formatting bar and the link popover are in the inline style only. The kit's read view gives no place to hang a popover on a link.
 - Clicks use parser positions where available. Custom content without source spans still uses alignment.
