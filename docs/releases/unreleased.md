@@ -4,7 +4,7 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## New
 
-Nothing yet.
+- The website has a searchable user guide and release notes in Paper Light and Paper Dark.
 
 ## Changed
 

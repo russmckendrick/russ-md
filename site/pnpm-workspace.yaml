@@ -1,3 +1,6 @@
 allowBuilds:
   esbuild: true
   workerd: true
+# The guide uses the original screenshots. No image processing is needed.
+overrides:
+  "astro>sharp": "-"

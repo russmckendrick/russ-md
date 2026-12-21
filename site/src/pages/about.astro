@@ -1,3 +1,7 @@
+---
+import latest from '../latest.json';
+import Header from "../Header.astro";
+---
 <!DOCTYPE html>
 <html lang="en-GB">
 <head>
@@ -11,29 +15,10 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/menu.css">
 </head>
 <body>
-<header>
-  <a class="home" href="/" aria-label="Russ.MD home"><span class="art wordmark"></span></a>
-  <nav>
-    <a href="/about" aria-current="page">About</a>
-    <a href="https://github.com/russmckendrick/russ-md/blob/main/docs/guide/README.md">Guide</a>
-    <a href="https://github.com/russmckendrick/russ-md/releases">Releases</a>
-    <a href="https://github.com/russmckendrick/russ-md">GitHub <svg viewBox="0 0 16 16" width="14" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg></a>
-    <label class="appearance" title="Appearance">
-      <select id="theme" aria-label="Appearance" autocomplete="off">
-	<option value="system" selected>System</option>
-	<option value="light">Light</option>
-	<option value="dark">Dark</option>
-      </select>
-      <svg viewBox="0 0 24 24" width="21" aria-hidden="true">
-	<path d="M21 14a9.2 9.2 0 0 1-11-11 9.2 9.2 0 1 0 11 11Z"/>
-	<g><circle cx="12" cy="12" r="4"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></g>
-	<g><circle cx="12" cy="12" r="9"/><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18Z"/></g>
-      </svg>
-    </label>
-  </nav>
-</header>
+<Header />
 <main class="about">
   <div class="intro">
     <section>
@@ -80,7 +65,7 @@
       <span class="art sparkles"></span>
       <div>
 	<h2>How it is made</h2>
-	<p>Russ.MD is written in Rust, on <a href="https://gpui.rs/">GPUI</a> and <a href="https://gpui-kit.com">GPUI Kit</a>. The <a href="https://github.com/russmckendrick/russ-md">code</a> is on GitHub under the MIT licence, with the <a href="https://github.com/russmckendrick/russ-md/blob/main/docs/guide/README.md">user guide</a> and the <a href="https://github.com/russmckendrick/russ-md/releases">notes for each release</a>.</p>
+	<p>Russ.MD is written in Rust, on <a href="https://gpui.rs/">GPUI</a> and <a href="https://gpui-kit.com">GPUI Kit</a>. The <a href="https://github.com/russmckendrick/russ-md">code</a> is on GitHub under the MIT licence, with the <a href="/guide">user guide</a> and the <a href={latest.href}>notes for each release</a>.</p>
       </div>
     </li>
   </ul>

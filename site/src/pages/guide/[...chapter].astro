@@ -1,0 +1,90 @@
+---
+import Header from '../../Header.astro';
+import pages from '../../guide.json';
+
+export function getStaticPaths() {
+  return pages.map(({href}, index) => ({
+    params: {chapter: href.slice('/guide/'.length) || undefined},
+    props: {index},
+  }));
+}
+const { index } = Astro.props;
+const page = pages[index];
+const {release} = page;
+const previous = pages[index - 1], next = pages[index + 1];
+---
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{page.title}{index ? ' · Russ.MD user guide' : ''}</title>
+  <link rel="canonical" href={new URL(page.href, Astro.site)}>
+  <link rel="icon" href="/icons/icon-default.svg">
+  <link rel="stylesheet" href="/paper.css">
+  <link rel="stylesheet" href="/guide.css">
+  <script is:inline src="/guide.js" defer></script>
+  <link rel="stylesheet" href="/menu.css">
+</head>
+<body>
+  <Header />
+  <div class="window">
+    <aside>
+      <div class="chapters">
+        <button hidden id="search">Search the guide <kbd>⌘K</kbd></button>
+        <details open>
+          <summary>Chapters</summary>
+          <nav aria-label="Chapters">
+            {pages.filter(p => !p.release).map(({href,title}, i) => (
+              <a href={href} aria-current={index === i ? 'page' : undefined}>
+                <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="M4 2h8l4 4v12H4zM12 2v5h4M7 10h6m-6 3h5"/>
+                </svg>
+                {i ? title : 'Overview'}
+              </a>
+            ))}
+          </nav>
+        </details>
+        <details open>
+          <summary>Releases</summary>
+          <nav aria-label="Releases">
+            {pages.filter(p => p.release).map(({href,release}) => (
+              <a href={href} aria-current={page.href === href ? 'page' : undefined}>
+                {release.version}
+                <time datetime={release.date}>{new Date(release.date).toLocaleDateString('en-GB', {dateStyle:'medium', timeZone:'UTC'})}</time>
+              </a>
+            ))}
+          </nav>
+        </details>
+      </div>
+      <details open>
+        <summary>On this page</summary>
+        <nav aria-label="On this page">
+          {page.sections.map(({level,id,text}) => (
+            <a href={'#'+id} class:list={{sub:level==='3'}} set:html={text} />
+          ))}
+        </nav>
+      </details>
+    </aside>
+    <article>
+      {release && (
+        <div class="assets">
+          <time datetime={release.date}>{new Date(release.date).toLocaleDateString('en-GB', {dateStyle:'long', timeZone:'UTC'})}</time>
+          <a href={release.url}>Download for Mac · {release.size}</a>
+          {release.checksum && <a href={release.url + '.sha256'}>SHA-256</a>}
+        </div>
+      )}
+      <main set:html={page.body} />
+      <footer>
+        {previous && <a href={previous.href}>← {previous.title}</a>}
+        {next && <a href={next.href}>{next.title} →</a>}
+      </footer>
+    </article>
+  </div>
+  <dialog aria-label="Search the guide">
+    <input type="search" aria-label="Search the guide" placeholder="Search the guide" autofocus>
+    <nav aria-label="Results"></nav>
+    <button>Close</button>
+  </dialog>
+</body>
+</html>

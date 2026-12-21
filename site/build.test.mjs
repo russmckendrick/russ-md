@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync, statSync} from 'node:fs';
+import {published} from './releases.mjs';
+
+test('only published releases with a complete Mac image appear in the guide', () => {
+  const entry = {tag_name:'v1.2.3', published_at:'2026-12-20T12:00:00Z',
+    assets:[{name:'Russ.MD-1.2.3-arm64.dmg', state:'uploaded', size:1024}]};
+  assert.deepEqual(published([entry, {...entry,draft:true}, {...entry,prerelease:true},
+    {...entry,assets:[]}, {...entry,tag_name:'v1.2.4'}]).map(r => r.version), ['1.2.3']);
+});
+
+test('static pages have working internal links, section anchors and assets', () => {
+  const pages = JSON.parse(readFileSync('target/site-build/src/guide.json'));
+  const read = href => readFileSync('target/site' + (href === '/' ? '/index' : href) + '.html', 'utf8');
+  for (const url of ['/', '/about', ...pages.map(p => p.href)]) {
+    const html = read(url);
+    assert.doesNotMatch(html, /GUIDESHOT|class="diagram-error"|&lt;picture&gt;|<script(?![^>]*src=)/);
+    for (const [,link] of html.matchAll(/(?:href|src)="([/#][^"]*)"/g)) {
+      const [path,id] = link.split('#');
+      if (path && path !== '/' && statSync('target/site' + path, {throwIfNoEntry:false})?.isFile()) continue;
+      const destination = read(path || url);
+      if (id) assert.ok(destination.includes('id="' + id + '"'), url + ' → ' + link);
+    }
+  }
+  assert.match(read('/guide/daily-notes-and-capture'), /class="diagram"/);
+  assert.match(read('/guide/getting-started'), /class="f">brew/);
+});

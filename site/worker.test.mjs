@@ -4,8 +4,9 @@ import {readFile} from 'node:fs/promises';
 import worker from './worker.mjs';
 
 test('a published image updates both links, including without browser scripting', async t => {
-  const template = await readFile(new URL('static/index.html', import.meta.url), 'utf8');
-  const env = {ASSETS: {fetch: () => new Response(template.replaceAll('{{version}}', '0.0.2'))}};
+  const template = await readFile(new URL('../target/site/index.html', import.meta.url), 'utf8');
+  const fallback = template.match(/releases\/tag\/v(\d+\.\d+\.\d+)/)[1];
+  const env = {ASSETS: {fetch: () => new Response(template.replaceAll(fallback, '0.0.2'))}};
   let hit;
   globalThis.caches = {default: {
     match: async () => hit?.clone(),
@@ -32,7 +33,8 @@ test('a published image updates both links, including without browser scripting'
   const html = await read();
   assert.ok(html.includes('releases/download/v1.2.3/Russ.MD-1.2.3-arm64.dmg'));
   assert.ok(html.includes('releases/tag/v1.2.3">v1.2.3'));
-  assert.ok(!html.includes('0.0.2'));
+  assert.ok(html.includes('/guide/releases/0.0.2'));
+  assert.ok(!html.includes('download/v0.0.2'));
   now += 300001;
   version = '2.0.0';
   assert.match(await read(), /v1\.2\.3/);

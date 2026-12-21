@@ -4,11 +4,11 @@
 //! module turns them into GPUI colours once, when the theme changes, and keeps them in a
 //! global. Views read the global and hold no colour of their own.
 
-use std::sync::Arc;
+use crate::code_tokens::syntax_colours;
 
 use gpui_kit::{
     App, BoxShadow, Div, Global, Hsla, Pixels, Rgba, Styled, Window, base::Root, component::Theme,
-    component::ThemeMode, component::highlighter::HighlightTheme, div, point, px,
+    component::ThemeMode, div, point, px,
 };
 use russmd_core::colour;
 use russmd_core::settings::NoteFont;
@@ -400,48 +400,6 @@ pub fn apply(
     Diagrams::set_theme(theme, cx);
     cx.set_global(palette);
     cx.refresh_windows();
-}
-
-/// The colours of highlighted code in the read view: the theme's four syntax colours, and
-/// nothing else, so that everything the four do not name stays in the text colour (the
-/// design document, section 7.6).
-///
-/// GPUI Kit's highlight theme cannot be built field by field from outside the Kit, so it
-/// is read from the same JSON a theme file would hold.
-pub fn syntax_colours(theme: &ThemeTokens) -> Option<Arc<HighlightTheme>> {
-    let colour = |colour: colour::Rgb| serde_json::json!({ "color": colour.to_string() });
-    let appearance = match theme.appearance {
-        Appearance::Light => "light",
-        Appearance::Dark => "dark",
-    };
-    let syntax = serde_json::json!({
-        "name": theme.name,
-        "appearance": appearance,
-        "style": {
-            // What GPUI Kit underlines a misspelt word with in a text area: the capture
-            // panel's. The editor's underlines are drawn by the workspace in the same red.
-            "error": Accent::Red.colour(theme.appearance).to_string(),
-            "syntax": {
-                "keyword": colour(theme.keyword),
-                "function": colour(theme.function),
-                "constructor": colour(theme.function),
-                "type": colour(theme.type_),
-                "enum": colour(theme.type_),
-                "string": colour(theme.string),
-                "string.escape": colour(theme.string),
-                "string.regex": colour(theme.string),
-                "string.special": colour(theme.string),
-                "string.special.symbol": colour(theme.string)
-            }
-        }
-    });
-    match serde_json::from_value::<HighlightTheme>(syntax) {
-        Ok(syntax) => Some(Arc::new(syntax)),
-        Err(error) => {
-            eprintln!("russmd: the code colours could not be set: {error}");
-            None
-        }
-    }
 }
 
 /// Paints the window itself with the glass tint. GPUI Kit's root view would otherwise

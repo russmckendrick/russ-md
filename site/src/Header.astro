@@ -1,0 +1,25 @@
+---
+import latest from './latest.json';
+import artwork from './wordmark.svg?raw';
+const wordmark = artwork.replaceAll('#26221e', 'currentColor').replaceAll('#2f5aa8', 'var(--blue)');
+const about = Astro.url.pathname === '/about';
+const releases = Astro.url.pathname.startsWith('/guide/releases/');
+const guide = !releases && Astro.url.pathname.startsWith('/guide');
+---
+<header>
+  {(about || guide || releases) && (<a class="home" href="/" aria-label="Russ.MD home"><span class="wordmark" aria-hidden="true" set:html={wordmark} /></a>)}
+  <nav>
+    <a href="/about" aria-current={about ? "page" : undefined}>About</a>
+    <a href="/guide" aria-current={guide ? "page" : undefined}>Guide</a>
+    <a href={latest.href} aria-current={releases ? "page" : undefined}>Releases</a>
+    <a href="https://github.com/russmckendrick/russ-md">GitHub <svg viewBox="0 0 16 16" width="14" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg></a>
+    <button class="appearance" hidden aria-label="Appearance">
+      <svg viewBox="0 0 24 24" width="21" aria-hidden="true">
+	<path d="M21 14a9.2 9.2 0 0 1-11-11 9.2 9.2 0 1 0 11 11Z"/>
+	<g><circle cx="12" cy="12" r="4"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></g>
+	<g><circle cx="12" cy="12" r="9"/><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18Z"/></g>
+      </svg>
+    </button>
+  </nav>
+</header>
+<script is:inline src="/appearance.js"></script>

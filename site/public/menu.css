@@ -1,0 +1,34 @@
+header { height: 106px; justify-content: flex-end }
+header nav { gap: 34px; font-size: 15px; font-weight: 500 }
+header nav a { gap: 4px }
+header nav a:hover { color: var(--blue) }
+:root[data-theme=light] { color-scheme:light }
+:root[data-theme=dark] { color-scheme:dark }
+header .appearance { padding:10px; margin:-10px; color:inherit; border:0; background:none; cursor:pointer }
+header .appearance:hover { color:var(--blue); background:none }
+header .appearance:focus-visible { outline:2px solid var(--blue); border-radius:9px; outline-offset:-3px }
+.appearance svg > * { display:none }
+[data-theme=dark] .appearance svg > path,
+[data-theme=light] .appearance svg > g:nth-child(2),
+[data-theme=system] .appearance svg > g:last-child { display:inline }
+.home { margin-right: auto; padding: 8px 0 }
+
+header nav [aria-current] { color: var(--blue) }
+@media (max-width: 560px) {
+  header:has(.home) { flex-wrap: wrap; justify-content: flex-start; height: auto; padding: 22px 0 6px; row-gap: 14px }
+  .home { flex-basis: 100%; padding: 0 }
+}
+
+header, header nav, header nav a { display:flex; align-items:center }
+header a { color:inherit; text-decoration:none }
+header nav svg { display:block; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
+.wordmark svg { display:block; width:142px; overflow:visible }
+@media (prefers-reduced-motion:no-preference) {
+  .wordmark path:last-child { stroke-dasharray:450; animation:underline 1s .25s backwards }
+  @keyframes underline { from { stroke-dashoffset:450 } }
+}
+@media (max-width:860px) {
+  header { height:78px }
+  header nav { gap:16px; font-size:14px }
+}
+@media (max-width:440px) { header nav { gap:min(5vw,21px) } }

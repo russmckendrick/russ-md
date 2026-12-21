@@ -2,19 +2,21 @@
 
 russ.md is a home page with a Mac download, a Homebrew command and links to the guide, releases and repository, and a short page about the app at `/about`. The download points to the Apple silicon disk image for the release shown on the page.
 
-The page lives in `site/static/`. The page and the notes follow the system appearance by default. The appearance menu offers System, Light and Dark. Reloading restores System. The notebook starts in Graphite. The animated flowchart and waving robot beside the cover open the Mermaid example and AI instructions directly. The notebook is drawn in CSS with a grain texture and SVG details. Each sheet has a note and navigation on its front and ruled paper on the back. The whole sheet turns at the spine.
+Astro builds the pages in `site/src/pages/` with the assets in `site/public/`. The page and the notes follow the system appearance by default. The appearance button cycles through System, Light and Dark. The choice follows the reader across pages in the same tab. The notebook starts in Graphite. The animated flowchart and waving robot beside the cover open the Mermaid example and AI instructions directly. The notebook is drawn in CSS with a grain texture and SVG details. Each sheet has a note and navigation on its front and ruled paper on the back. The whole sheet turns at the spine.
 
 [The website artwork](../../assets/brand/website/) is also available as standalone SVGs. The two Graphite notebooks are static drawings of the closed cover. The wordmarks and the handwritten “Open me” are outlines, so they need no installed fonts. The illustrations use ink blue. `banner.svg` and `banner-dark.svg`, the README's title, are the tilted notebook and the wordmark side by side, copied from those two files into one drawing; if either changes, the banner is made again from them. The home page keeps its interactive drawings inline so that the parts can move independently.
 
-The about page, `site/static/about.html`, is drawn with these files as they are: `scripts/site.sh` copies them to `/images`. The notebook is an image. The rest are CSS masks filled with the theme's blue, or its ink for the wordmark, so they follow the appearance without a dark copy. The page has no script; the appearance menu works in CSS alone.
+The about page, `site/src/pages/about.astro`, is drawn with these files as they are: `scripts/site.sh` copies them to `/images`. The notebook is an image. The rest are CSS masks filled with the theme's blue, or its ink for the wordmark, so they follow the appearance without a dark copy. The shared header uses the original two-colour wordmark and draws its underline unless Reduce Motion is on.
 
 `site.js` lets the reader change the cover colour, open the notebook, turn pages with the arrows or keyboard and copy the install command. The notebook has a checklist, a Mermaid flowchart with its Markdown source, the starter text from `crates/core/src/assistant.rs` and a daily note. The flowchart is a fixed illustration of the example. Nothing is saved. The page respects reduced motion. With scripting off, the download, command and links remain available.
 
 On a visit to the home page, `site/worker.mjs` checks GitHub’s latest release and uses the same version for the label, release notes and download. It checks that the matching Apple silicon disk image has finished uploading. The result is cached for five minutes at each Cloudflare location. If GitHub is unavailable or the release is incomplete, the Worker keeps the previous version while cached, with the version from the site build as a fallback. No browser script or GitHub credentials are needed for this.
 
-Run `node --test site/worker.test.mjs` to check the release lookup locally.
+## Guide and releases
 
-`/guide` and `/releases`, which were pages for a few minutes on 20 December 2026, send the reader to the same things on GitHub (`site/static/_redirects`).
+The [guide](https://russ.md/guide) uses the chapters in the order listed in `docs/guide/README.md`. The Releases link opens the latest published notes in the guide. Earlier versions are in its sidebar. The build checks the latest 100 GitHub releases for published versions with a complete Apple silicon disk image, takes dates and sizes from GitHub and renders the corresponding files in `docs/releases/`. It skips drafts and prereleases.
+
+`site/render.mjs` prepares links and screenshots and runs the Rust example in `crates/app/examples/guide.rs` to export the notes in Paper Light and Paper Dark. This uses the app’s Markdown, code highlighting, diagram renderer and export style sheet. Astro makes one static page per note. Search uses a local index of sections. With scripting off, links, chapters, downloads and full-size illustrations still work.
 
 ## Publishing
 
@@ -22,7 +24,7 @@ Run `node --test site/worker.test.mjs` to check the release lookup locally.
 scripts/site.sh
 ```
 
-puts the site together in `target/site`.
+builds the site in `target/site` and runs the link, rendering and Worker tests. It needs the app’s Rust toolchain, Node and pnpm. For a local preview after building, run `cd target/site-build && ./node_modules/.bin/astro dev --host 127.0.0.1`. The preview reads the staged files. Rebuild after editing the originals.
 
 ```bash
 scripts/site.sh deploy
@@ -30,7 +32,7 @@ scripts/site.sh deploy
 
 does the same and publishes it with Wrangler, pinned in `site/package.json` and installed under `target/site-build`, to the Worker `russ-md`, which serves russ.md as a custom domain. It uses the Wrangler login on this Mac. Nothing on GitHub publishes the site.
 
-Deploy when the site changes. App releases need no site deployment.
+The home page download updates automatically. Rebuild and deploy after a release to include its notes in the guide.
 
 ## History
 

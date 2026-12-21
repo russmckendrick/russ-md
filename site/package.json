@@ -4,6 +4,7 @@
   "description": "Publishes the website at russ.md",
   "license": "MIT",
   "dependencies": {
+    "astro": "5.18.2",
     "wrangler": "4.176.0"
   }
 }

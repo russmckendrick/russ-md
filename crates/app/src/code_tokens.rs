@@ -15,9 +15,49 @@ use gpui_kit::component::Rope;
 use gpui_kit::component::highlighter::{HighlightTheme, SyntaxHighlighter};
 use russmd_core::colour::Rgb;
 use russmd_core::export::{Highlighter, Token};
-use russmd_core::theme::{Accent, ThemeTokens};
+use russmd_core::theme::{Accent, Appearance, ThemeTokens};
 
-use crate::theme::syntax_colours;
+/// The colours of highlighted code in the read view: the theme's four syntax colours, and
+/// nothing else, so that everything the four do not name stays in the text colour (the
+/// design document, section 7.6).
+///
+/// GPUI Kit's highlight theme cannot be built field by field from outside the Kit, so it
+/// is read from the same JSON a theme file would hold.
+pub fn syntax_colours(theme: &ThemeTokens) -> Option<Arc<HighlightTheme>> {
+    let colour = |colour: Rgb| serde_json::json!({ "color": colour.to_string() });
+    let appearance = match theme.appearance {
+        Appearance::Light => "light",
+        Appearance::Dark => "dark",
+    };
+    let syntax = serde_json::json!({
+        "name": theme.name,
+        "appearance": appearance,
+        "style": {
+            // What GPUI Kit underlines a misspelt word with in a text area: the capture
+            // panel's. The editor's underlines are drawn by the workspace in the same red.
+            "error": Accent::Red.colour(theme.appearance).to_string(),
+            "syntax": {
+                "keyword": colour(theme.keyword),
+                "function": colour(theme.function),
+                "constructor": colour(theme.function),
+                "type": colour(theme.type_),
+                "enum": colour(theme.type_),
+                "string": colour(theme.string),
+                "string.escape": colour(theme.string),
+                "string.regex": colour(theme.string),
+                "string.special": colour(theme.string),
+                "string.special.symbol": colour(theme.string)
+            }
+        }
+    });
+    match serde_json::from_value::<HighlightTheme>(syntax) {
+        Ok(syntax) => Some(Arc::new(syntax)),
+        Err(error) => {
+            eprintln!("russmd: the code colours could not be set: {error}");
+            None
+        }
+    }
+}
 
 /// GPUI Kit's highlighter, answering in the four kinds an export knows.
 pub struct KitHighlighter {

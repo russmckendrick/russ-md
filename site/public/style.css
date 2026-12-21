@@ -29,22 +29,9 @@ body::before {
 a, button { color: inherit; text-decoration: none }
 button { font: inherit; border: 0; padding: 0; background: none; cursor: pointer }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 5px }
-svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
-header, nav, nav a, .download, .command, .palette { display: flex; align-items: center }
-header { height: 106px; justify-content: flex-end }
-nav { gap: 34px; font-size: 15px; font-weight: 500 }
-nav a { gap: 4px }
-nav a:hover, small a:hover, button:hover { color: var(--blue) }
-:root:has(#theme [value="light"]:checked) { color-scheme: light }
-:root:has(#theme [value="dark"]:checked) { color-scheme: dark }
-.appearance { position: relative; padding: 10px; margin: -10px }
-#theme { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer }
-.appearance:focus-within { outline: 2px solid var(--blue); border-radius: 50% }
-.appearance:hover { color: var(--blue) }
-.appearance svg > * { display: none }
-#theme:has([value="dark"]:checked) + svg > path,
-#theme:has([value="light"]:checked) + svg > g:nth-child(2),
-#theme:has([value="system"]:checked) + svg > g:last-child { display: inline }
+main svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+.download, .command, .palette { display:flex; align-items:center }
+small a:hover, button:hover { color:var(--blue) }
 main {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -233,8 +220,6 @@ input:checked + span { text-decoration: line-through; opacity: .6 }
 @keyframes arrive { from { transform: translateY(-12%) rotate(-5deg) scale(.85); opacity: 0 } }
 @media (max-width: 860px) {
   body { width: min(90%, 520px) }
-  header { height: 78px }
-  nav { gap: 16px; font-size: 14px }
   main { grid-template-columns: 100%; padding: 30px 0 55px; text-align: center; gap: 46px }
   .studio { grid-row: 1; justify-self: center; max-width: 350px }
   .palette { margin-top: 14px }
@@ -244,7 +229,6 @@ input:checked + span { text-decoration: line-through; opacity: .6 }
   body::before { mask-image: radial-gradient(ellipse 75% 50% at 50% 32%, black, transparent) }
 }
 @media (max-width: 440px) {
-  nav { gap: 21px }
   main { padding-top: 14px; gap: 25px }
   .studio { width: min(100%, 39svh); min-width: 280px }
   .palette button { padding: 8px }
@@ -348,7 +332,6 @@ input:checked + span { text-decoration: line-through; opacity: .6 }
   -webkit-mask: var(--art) center / contain no-repeat;
   mask: var(--art) center / contain no-repeat;
 }
-.wordmark { --art: url(/images/wordmark.svg); width: 116px; aspect-ratio: 552 / 127; background: var(--ink) }
 .underline { --art: url(/images/underline.svg) }
 .rays { --art: url(/images/rays.svg) }
 .open-me { --art: url(/images/open-me.svg) }
@@ -358,9 +341,6 @@ input:checked + span { text-decoration: line-through; opacity: .6 }
 .flowchart { --art: url(/images/flowchart.svg) }
 .ai-robot { --art: url(/images/ai-robot.svg) }
 .sparkles { --art: url(/images/sparkles.svg) }
-.home { margin-right: auto; padding: 8px 0 }
-.home:hover .wordmark { background: var(--blue) }
-nav [aria-current] { color: var(--blue) }
 .about { display: block; min-height: 0; padding: 24px 0 110px }
 .intro { display: grid; grid-template-columns: 1fr minmax(0, 360px); align-items: center; gap: 48px; margin-bottom: 56px }
 .about h1 { font-size: clamp(64px, 7.4vw, 100px); width: fit-content; position: relative; margin-bottom: .42em }
@@ -381,7 +361,6 @@ nav [aria-current] { color: var(--blue) }
 kbd { font: 500 .9em -apple-system, BlinkMacSystemFont, sans-serif; padding: 1px 6px; border: 1px solid var(--line); border-radius: 6px; background: light-dark(#f6f4ef, #302e2b); white-space: nowrap }
 .get { margin: 0 }
 @media (max-width: 860px) {
-  .home { margin-right: auto }
   .about { text-align: left; padding-top: 26px }
   .intro { grid-template-columns: 100%; gap: 30px }
   .sample { justify-self: center; width: min(80%, 280px) }
@@ -389,10 +368,6 @@ kbd { font: 500 .9em -apple-system, BlinkMacSystemFont, sans-serif; padding: 1px
   .points .art { width: 56px; height: 48px }
   .points h2 { font-size: 23px }
   .get .download { margin: 0 }
-}
-@media (max-width: 560px) {
-  header:has(.home) { flex-wrap: wrap; justify-content: flex-start; height: auto; padding: 22px 0 6px; row-gap: 14px }
-  .home { flex-basis: 100%; padding: 0 }
 }
 @media (max-width: 440px) {
   .about h1 { font-size: 56px }
