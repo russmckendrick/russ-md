@@ -250,6 +250,8 @@ actions!(
         ResetTextSize,
         /// Put the note's column back to the width it started at.
         ResetLineWidth,
+        /// Switch between the saved line width and the available sheet width.
+        ToggleFullWidth,
         /// Open System Settings at Login Items, where opening at login is allowed.
         OpenLoginItems,
         /// Open the folder a theme file is put in, making it if it is not there.
@@ -812,6 +814,12 @@ pub fn register(cx: &mut App) {
         let points = action.points;
         Session::change(cx, |session| session.settings.set_line_width(points));
     });
+    cx.on_action(|_: &ToggleFullWidth, cx| {
+        Session::change(cx, |session| {
+            session.settings.editor_full_width = !session.settings.editor_full_width;
+        });
+        crate::menu_bar::refresh(cx);
+    });
     cx.on_action(|_: &ResetLineWidth, cx| {
         Session::change(cx, |session| {
             session.settings.set_line_width(LINE_WIDTH_DEFAULT);
@@ -1067,6 +1075,7 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Make Text Bigger", Box::new(IncreaseTextSize)),
         ("Make Text Smaller", Box::new(DecreaseTextSize)),
         ("Actual Size", Box::new(ResetTextSize)),
+        ("Toggle Full Width", Box::new(ToggleFullWidth)),
         ("Bold", Box::new(ToggleBold)),
         ("Italic", Box::new(ToggleItalic)),
         ("Strikethrough", Box::new(ToggleStrikethrough)),

@@ -753,9 +753,8 @@ impl Workspace {
                 cx.notify();
             }))
             .child(
-                div()
-                    .w_full()
-                    .max_w(px(NoteType::global(cx).width))
+                NoteType::global(cx)
+                    .column()
                     .h_full()
                     .child(self.render_reader(palette, cx)),
             )

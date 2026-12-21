@@ -2866,7 +2866,7 @@ impl Render for InlineEditor {
                             .pb(px(reader::END_SPACE))
                             .px(px(reader::PAGE_SIDE))
                             .child(
-                                reader::body(div().w_full().max_w(px(note_type.width)), &note_type)
+                                reader::body(note_type.column(), &note_type)
                                     .text_color(palette.fg)
                                     .child(Host {
                                         #[cfg(feature = "driver")]
@@ -2912,18 +2912,13 @@ impl Render for InlineEditor {
                     .justify_center()
                     .px(px(reader::PAGE_SIDE))
                     .child(
-                        div()
-                            .relative()
-                            .w_full()
-                            .max_w(px(note_type.width))
-                            .h_full()
-                            .child(
-                                div().absolute().inset_0().child(
-                                    Scrollbar::vertical(&self.scroll)
-                                        .id("inline-scrollbar")
-                                        .viewport_from_layout(),
-                                ),
+                        note_type.column().relative().h_full().child(
+                            div().absolute().inset_0().child(
+                                Scrollbar::vertical(&self.scroll)
+                                    .id("inline-scrollbar")
+                                    .viewport_from_layout(),
                             ),
+                        ),
                     ),
             )
             .into_any_element()

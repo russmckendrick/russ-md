@@ -1819,7 +1819,7 @@ impl Workspace {
                 }
             }))
             .child(
-                div().w_full().max_w(px(note_type.width)).h_full().child(
+                note_type.column().h_full().child(
                     // Never made read-only: GPUI Kit clears an editor's undo history
                     // when it is, and a tick made in the read view is an edit that
                     // `⌘Z` should take back. See the cover below.

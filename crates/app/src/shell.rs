@@ -11,7 +11,6 @@ use gpui_kit::{
 use crate::actions::ToggleFullScreen;
 use crate::first_run::FirstRun;
 use crate::layout;
-use crate::main_window;
 use crate::session::Session;
 use crate::theme::{self, Palette};
 use crate::workspace::Workspace;
@@ -48,7 +47,6 @@ impl Shell {
             // Where the window is and how big it is are remembered (the plan, section 3.4).
             cx.observe_window_bounds(window, |_, window, cx| {
                 layout::window_moved(window, cx);
-                main_window::frame_changed(window, cx);
             }),
             // The notes folder is chosen at first run and can be changed in Settings.
             cx.observe_global_in::<Session>(window, |this, window, cx| {

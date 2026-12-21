@@ -27,7 +27,7 @@ use crate::actions::{
     MoveTableColumnLeft, MoveTableColumnRight, MoveTableRowDown, MoveTableRowUp, NewFolder,
     NewNote, NextDay, OpenPalette, OpenSettings, PreviousDay, Quit, ResetTextSize, SearchNotes,
     ShowAbout, ShowAllApps, ShowMainWindow, ShowToday, ShowTodo, TidyTable, ToggleBold,
-    ToggleCalendar, ToggleCapture, ToggleCode, ToggleEditRead, ToggleFocusMode, ToggleFullScreen,
+    ToggleCalendar, ToggleCapture, ToggleCode, ToggleEditRead, ToggleFocusMode, ToggleFullWidth,
     ToggleItalic, ToggleNoteList, TogglePinOpenNote, ToggleSidebar, ToggleStrikethrough,
     ToggleTaskAtCaret, TrashOpenNote, ZoomWindow,
 };
@@ -49,20 +49,19 @@ pub struct Shown {
     /// There is a main window. macOS lists it in the Window menu itself; while there is
     /// none, the menu has an item of ours that opens it.
     pub window: bool,
-    /// The main window fills a screen of its own.
-    pub full_screen: bool,
+    pub full_width: bool,
 }
 
 /// Sets the menu bar from the state of the app as it is now.
 pub fn refresh(cx: &mut App) {
     let columns = layout::get(cx);
     let shown = Shown {
+        full_width: Session::global(cx).settings.editor_full_width,
         calendar: Session::global(cx).settings.show_calendar,
         sidebar: columns.sidebar,
         list: columns.list,
         pinned: pins::open_pinned(cx),
         window: main_window::is_open(cx),
-        full_screen: main_window::is_full_screen(cx),
     };
     cx.set_menus(menus(shown));
     native::finish();
@@ -216,6 +215,14 @@ fn menus(shown: Shown) -> Vec<Menu> {
                 MenuItem::action("Make Text Bigger", IncreaseTextSize),
                 MenuItem::action("Make Text Smaller", DecreaseTextSize),
                 MenuItem::action("Actual Size", ResetTextSize),
+                MenuItem::action(
+                    if shown.full_width {
+                        "Use Saved Line Width"
+                    } else {
+                        "Use Full Width"
+                    },
+                    ToggleFullWidth,
+                ),
                 MenuItem::separator(),
                 MenuItem::action(show_or_hide(shown.sidebar, "Sidebar"), ToggleSidebar),
                 MenuItem::action(show_or_hide(shown.list, "Note List"), ToggleNoteList),
@@ -229,15 +236,8 @@ fn menus(shown: Shown) -> Vec<Menu> {
                 ),
                 MenuItem::separator(),
                 MenuItem::action(show_or_hide(shown.calendar, "Calendar"), ToggleCalendar),
-                MenuItem::separator(),
-                MenuItem::action(
-                    if shown.full_screen {
-                        "Exit Full Screen"
-                    } else {
-                        "Enter Full Screen"
-                    },
-                    ToggleFullScreen,
-                ),
+                // AppKit appends its own Full Screen command when View opens.
+                // The GPUI shortcut and palette action still work independently.
             ],
             disabled: false,
         },
@@ -594,21 +594,20 @@ mod tests {
                 "Make Text Bigger",
                 "Make Text Smaller",
                 "Actual Size",
+                "Use Full Width",
                 "-",
                 "Hide Sidebar",
                 "Hide Note List",
                 "Enter Focus Mode",
                 "-",
                 "Show Calendar",
-                "-",
-                "Enter Full Screen"
             ]
         );
         let sheet_alone = Shown {
             calendar: true,
             pinned: true,
             window: true,
-            full_screen: true,
+            full_width: true,
             ..Shown::default()
         };
         assert!(names(&menus(sheet_alone), "File").contains(&"Unpin Note".to_owned()));
@@ -623,14 +622,13 @@ mod tests {
                 "Make Text Bigger",
                 "Make Text Smaller",
                 "Actual Size",
+                "Use Saved Line Width",
                 "-",
                 "Show Sidebar",
                 "Show Note List",
                 "Exit Focus Mode",
                 "-",
                 "Hide Calendar",
-                "-",
-                "Exit Full Screen"
             ]
         );
         let list_only = Shown {

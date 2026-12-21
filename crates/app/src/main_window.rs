@@ -29,8 +29,6 @@ type Then = Box<dyn FnOnce(&mut Workspace, &mut Window, &mut Context<Workspace>)
 #[derive(Default)]
 struct MainWindow {
     window: Option<AnyWindowHandle>,
-    /// The window fills a screen of its own, which the View menu's item is named for.
-    full_screen: bool,
     /// The window has been asked for and is not open yet.
     opening: bool,
     /// What was asked of the workspace while the window was opening.
@@ -69,30 +67,9 @@ pub fn is_open(cx: &App) -> bool {
         .is_some_and(|window| cx.windows().contains(&window))
 }
 
-/// Whether the main window fills a screen of its own.
-pub fn is_full_screen(cx: &App) -> bool {
-    is_open(cx)
-        && cx
-            .try_global::<MainWindow>()
-            .is_some_and(|state| state.full_screen)
-}
-
-/// Keeps the menu bar in step with the main window: called once, when the app starts.
-/// The Window menu offers the window while it is closed, and the View menu names its
-/// full screen item for what it would do.
+/// Refresh the Window menu so it offers to reopen the main window after it closes.
 pub fn init(cx: &mut App) {
     cx.on_window_closed(|cx, _| menu_bar::refresh(cx)).detach();
-}
-
-/// The main window was moved or resized, which is also how it is known to have gone
-/// full screen or come back.
-pub fn frame_changed(window: &Window, cx: &mut App) {
-    let full_screen = window.is_fullscreen();
-    let state = cx.default_global::<MainWindow>();
-    if state.full_screen != full_screen {
-        state.full_screen = full_screen;
-        menu_bar::refresh(cx);
-    }
 }
 
 /// Shows the main window: brings it forward if it is open, opens it if it is not.
@@ -175,7 +152,6 @@ fn open(cx: &mut App) {
             match opened {
                 Ok((window, _)) => {
                     state.window = Some(window);
-                    state.full_screen = false;
                     // The Window menu stops offering to open it.
                     menu_bar::refresh(cx);
                     let _ = window.update(cx, |_, window, cx| theme::tint_window(window, cx));

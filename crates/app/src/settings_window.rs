@@ -49,7 +49,7 @@ use crate::actions::{
     RevealInFinder, SetAccent, SetAiAccess, SetAiAccessLevel, SetAssistantFolder,
     SetCheckForUpdates, SetDailyFolder, SetExportInCurrentTheme, SetFolderPrivate, SetFollowSystem,
     SetGlass, SetHotkey, SetLaunchAtLogin, SetLineWidth, SetMenuBarIcon, SetNoteFont,
-    SetReopenLastNote, SetSpellChecking, SetTextSize, SetTheme, ShowNote,
+    SetReopenLastNote, SetSpellChecking, SetTextSize, SetTheme, ShowNote, ToggleFullWidth,
 };
 use crate::ai_access::{self, AiAccess, Client, Pending, Said, Step};
 use crate::folder_choice;
@@ -676,6 +676,7 @@ impl SettingsView {
             note_font: session.settings.note_font(),
             text_size: session.settings.text_size(),
             text_size_slider: self.text_size.clone(),
+            full_width: session.settings.editor_full_width,
             line_width: session.settings.line_width(),
             line_width_slider: self.line_width.clone(),
             daily_today: daily::rel(session.settings.daily_folder(), session.clock.today())
@@ -763,6 +764,7 @@ struct Model {
     note_font: NoteFont,
     text_size: u8,
     text_size_slider: Entity<SliderState>,
+    full_width: bool,
     line_width: u16,
     line_width_slider: Entity<SliderState>,
     /// Where today's note is, inside the notes folder: the daily folder as the settings
@@ -1688,11 +1690,25 @@ fn note_text(model: &Model) -> AnyElement {
             palette,
         ))
         .child(setting_row(
-            "Line width",
-            "The widest the note’s column grows in a wide window",
-            width,
+            "Use full width",
+            "Fill the available space in Source, Inline and Read",
+            Switch::new("full-width")
+                .accessibility_label("Use full width")
+                .checked(model.full_width)
+                .color(palette.secondary)
+                .on_click(|_, window, cx| {
+                    window.dispatch_action(Box::new(ToggleFullWidth), cx);
+                }),
             palette,
         ))
+        .children((!model.full_width).then(|| {
+            setting_row(
+                "Line width",
+                "The widest the note’s column grows in a wide window",
+                width,
+                palette,
+            )
+        }))
         .into_any_element()
 }
 

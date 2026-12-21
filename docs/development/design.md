@@ -29,7 +29,7 @@ flowchart LR
         subgraph sheet["Sheet: solid, inset 10 from the window, radius 12"]
             direction TB
             strip["Note header<br/>50 high"]
-            column["Note column<br/>640 wide at most, centred"]
+            column["Note column<br/>640 wide by default, centred"]
             strip --- column
         end
         sidebar ~~~ list ~~~ sheet
@@ -42,7 +42,7 @@ flowchart LR
 | Note list | 280 wide; padding 12 vertical, 8 horizontal | Separated from the sidebar by a single hairline. |
 | Sheet | Fills the rest; margin 10 top, right and bottom, 2 on the left | Corner radius 12. |
 | Note header | 50 high, across the top of the sheet | Hairline below it. |
-| Note column | Maximum 640 wide, centred; padding 30 top, 48 sides, 60 bottom | The measure never grows past 640 however wide the window is. The 640 is the default of a setting, the line width (section 6.1). |
+| Note column | Maximum 640 wide by default, centred; padding 30 top, 48 sides, 60 bottom | Use full width removes the maximum while retaining the page padding (section 6.1). |
 | Window corner radius | 14 in the mockup | In the app, macOS sets this. |
 
 Collapsing: the sidebar and the note list each slide away. With both hidden the sheet keeps its 10-point inset on all sides, so the glass still frames it. The traffic lights stay where they are, so whatever is then under them makes room: with the sidebar hidden the note list starts 28 points lower, with no hairline at its left; in focus mode the header starts 56 points further in.
@@ -238,6 +238,7 @@ The font, the size and the line width of a note are settings (Settings → Edito
 
 - **Font** is one of the three families above: System, the default, Serif or Monospaced. It is the family of a note's body, in the edit view and the read view: paragraphs, lists, tasks, tables, quotations, and the fourth to sixth headings. The first three headings stay in the serif and code stays in the monospace, whatever is chosen.
 - **Size** is the size of the body in the read view, in whole points from 13 to 22, 16 by default. Every other size in a note keeps its proportion to it, rounded to half a point: at 20 the first heading is 40 and a code block 17. The edit view's one size is half a point under the body's, 15.5 at the default, as it always was. Line heights are proportions and do not change; the spaces between blocks stay as they are.
+- **Use full width** lets Source, Inline and Read fill the space inside the page margins. The setting is off by default. Turning it off restores the saved line width.
 - **Line width** is the widest the note's column grows, from 480 to 960 points in steps of 40, 640 by default.
 - The settings are for the note in the window. The capture panel, the quick entry box and the interface keep their own type (sections 6.4 and 7.6), and a web page or PDF made from a note keeps the design's 16 points and 640 measure (section 11), so what is sent to someone else does not depend on how its writer likes to read.
 
@@ -522,6 +523,7 @@ Source and Inline moved to the note switch on 21 December 2026. The Editor pane 
 
 - Font: captioned "The body of a note. Headings stay in the serif and code in the monospace". At the right, three segments, System, Serif and Monospaced, drawn as the Edit and Read switch of the note header is (section 7.3): the field tint behind, the chosen segment raised on `bg`. The chosen segment is not in the accent.
 - Size: captioned "Of the body in the read view. Everything else in a note keeps its proportion". At the right, the slider of the Window group, 150 wide, from 13 to 22 in steps of 1, then the value as "16 pt" in 12.5-point secondary text, right-aligned in a 44-point space, then Reset, which is unavailable at 16.
+- Use full width switches between the available space and a saved width. The Line width slider is visible when the switch is off.
 - Line width: captioned "The widest the note’s column grows in a wide window". The same slider, from 480 to 960 in steps of 40, its value as "640 pt", and Reset, unavailable at 640.
 - Each applies as it is changed, to every open note window, so the note is the preview. The size also has three items in the View menu, Make Text Bigger (⌘+), Make Text Smaller (⌘−) and Actual Size (⌘0), which change the same setting.
 

@@ -890,7 +890,7 @@ impl Workspace {
                 .pt(px(30.))
                 .px(px(48.))
                 .child(
-                    div().w_full().max_w(px(note_type.width)).h_full().child(
+                    note_type.column().h_full().child(
                         TextView::new(&self.trashed.view)
                             .style(reader::style(palette, cx))
                             .markdown_extensions(self.trashed.extensions.clone())

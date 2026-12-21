@@ -7,8 +7,8 @@
 use std::sync::Arc;
 
 use gpui_kit::{
-    App, BoxShadow, Global, Hsla, Pixels, Rgba, Window, base::Root, component::Theme,
-    component::ThemeMode, component::highlighter::HighlightTheme, point, px,
+    App, BoxShadow, Div, Global, Hsla, Pixels, Rgba, Styled, Window, base::Root, component::Theme,
+    component::ThemeMode, component::highlighter::HighlightTheme, div, point, px,
 };
 use russmd_core::colour;
 use russmd_core::settings::NoteFont;
@@ -39,6 +39,7 @@ pub struct NoteType {
     pub scale: f32,
     /// The widest the note's column grows, in points.
     pub width: f32,
+    full_width: bool,
 }
 
 impl NoteType {
@@ -53,6 +54,17 @@ impl NoteType {
             size: f32::from(settings.text_size()),
             scale: settings.text_scale(),
             width: f32::from(settings.line_width()),
+            full_width: settings.editor_full_width,
+        }
+    }
+
+    /// The surrounding page supplies the same side padding at either width.
+    pub fn column(&self) -> Div {
+        let column = div().w_full();
+        if self.full_width {
+            column
+        } else {
+            column.max_w(px(self.width))
         }
     }
 

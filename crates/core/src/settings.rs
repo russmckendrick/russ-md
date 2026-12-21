@@ -232,6 +232,8 @@ pub struct Settings {
     /// How wide the note's column may grow, in points. Read it with
     /// [`Settings::line_width`], which keeps it in range.
     pub editor_line_width: u16,
+    /// Let notes fill the sheet while keeping the preferred line width.
+    pub editor_full_width: bool,
     /// The folder the daily notes are in (the plan, section 3.2). Read it with
     /// [`Settings::daily_folder`].
     pub daily_folder: String,
@@ -275,6 +277,7 @@ impl Default for Settings {
             editor_font: NoteFont::default().id().to_owned(),
             editor_text_size: TEXT_SIZE_DEFAULT,
             editor_line_width: LINE_WIDTH_DEFAULT,
+            editor_full_width: false,
             daily_folder: crate::dates::DAILY_FOLDER.to_owned(),
             reopen_last_note: false,
             editor_style: EditorStyle::default().id().to_owned(),
@@ -991,6 +994,7 @@ mod tests {
         assert_eq!(settings.text_size(), 16);
         assert_eq!(settings.text_scale(), 1.);
         assert_eq!(settings.line_width(), 640);
+        assert!(!settings.editor_full_width);
     }
 
     #[test]
@@ -1030,12 +1034,14 @@ mod tests {
         settings.set_note_font(NoteFont::Serif);
         settings.set_text_size(18);
         settings.set_line_width(720);
+        settings.editor_full_width = true;
         settings.reopen_last_note = true;
         settings.save(dir.path())?;
         let loaded = Settings::load(dir.path())?;
         assert_eq!(loaded.note_font(), NoteFont::Serif);
         assert_eq!(loaded.text_size(), 18);
         assert_eq!(loaded.line_width(), 720);
+        assert!(loaded.editor_full_width);
         assert!(loaded.reopen_last_note);
         for font in NoteFont::ALL {
             assert_eq!(NoteFont::from_id(font.id()), Some(font));

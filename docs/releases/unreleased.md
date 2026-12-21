@@ -4,6 +4,8 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## New
 
+- Choose View → Use Full Width or turn on Use full width in Settings → Editor to fill the note area in Source, Inline and Read. Choose Use Saved Line Width to return to your previous width.
+
 - Tables are easier to write. Format → Insert Table puts in an empty table. In a table, Tab goes to the next cell and adds a row after the last, Shift-Tab goes back, and Return starts a new row, or leaves the table from an empty last row.
 - Format → Table, also on a right click in a table, adds, deletes and moves rows and columns, aligns a column, and has Tidy Table, which pads the columns to the same width.
 - Cells copied from Numbers, Excel or Google Sheets are pasted as a table, or into the cells of the table the caret is in. Format → Convert to Table turns selected comma or tab separated lines into a table.
@@ -28,6 +30,8 @@ What has changed on `main` since the last release. A change that a user of the a
 - Putting a note back from the Trash no longer shows a message, unless its name had been taken and it was put back under another.
 
 ## Fixed
+
+- The View menu leaves the Full Screen command to macOS so it appears only once. The ⌃⌘F shortcut still works.
 
 - The Todo page scrolls to the last task, including when completed tasks are shown.
 
