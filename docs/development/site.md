@@ -18,6 +18,19 @@ The [guide](https://russ.md/guide) uses the chapters in the order listed in `doc
 
 `site/render.mjs` prepares links and screenshots and runs the Rust example in `crates/app/examples/guide.rs` to export the notes in Paper Light and Paper Dark. This uses the app’s Markdown, code highlighting, diagram renderer and export style sheet. Astro makes one static page per note. Search uses a local index of sections. With scripting off, links, chapters, downloads and full-size illustrations still work.
 
+## Refreshing the screenshots before pushing
+
+Run `node scripts/screenshots.mjs` on this Mac after visible app changes and before preparing a release. The site build runs the same command before packaging the images, so a deployment always uses fresh captures. It needs a logged-in Mac with Metal. A capture failure stops the build.
+
+The debug driver opens the current app in Paper Light and Paper Dark against a fresh sample folder under `target/`. It uses isolated settings and client configuration, disables global hotkeys and captures only the app window. The glass is opaque because the driver cannot capture the desktop blur.
+
+Check all four PNGs in `target/screenshots/`. Today should show Todo, the three modes and the complete code block. Diagrams should show the whole flowchart. After checking, refresh the copies used on GitHub before committing and pushing the change.
+
+```sh
+cp target/screenshots/today-*.png target/screenshots/diagram-*.png docs/images/
+git add docs/images/
+```
+
 ## Publishing
 
 ```bash
