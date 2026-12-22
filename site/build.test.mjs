@@ -30,6 +30,8 @@ test('static pages have working internal links, section anchors and assets', () 
       assert.ok(header.includes('aria-current="page">' + active + '</a>'), url);
     }
     assert.doesNotMatch(html, /GUIDESHOT|class="diagram-error"|&lt;picture&gt;|<script(?![^>]*src=)/);
+    // The policy in _headers blocks inline styles, which a plain local server does not show.
+    assert.doesNotMatch(html, /<style|<[^>]*\sstyle=/, url);
     for (const [,link] of html.matchAll(/(?:href|src)="([/#][^"]*)"/g)) {
       const [path,id] = link.split('#');
       if (path && path !== '/' && statSync('target/site' + path, {throwIfNoEntry:false})?.isFile()) continue;

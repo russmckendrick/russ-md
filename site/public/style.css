@@ -402,6 +402,13 @@ kbd { font: 500 .9em -apple-system, BlinkMacSystemFont, sans-serif; padding: 1px
 .map button::before { content: ""; width: 3.4cqw; height: 3.4cqw; border-radius: 50%; background: var(--dot); transition: scale .25s }
 .map :is(.near, [aria-pressed=true], :hover, :focus-visible) { opacity: 1 }
 .map [aria-pressed=true]::before { scale: 1.45 }
+/* The site's security policy ignores style attributes, so the places are here. */
+.map [data-note=saturday] { left: 50%; top: 10% }
+.map [data-note=path] { left: 50%; top: 47% }
+.map [data-note=tides] { left: 17%; top: 29% }
+.map [data-note=birds] { left: 83%; top: 29% }
+.map [data-note=camera] { left: 17%; top: 72% }
+.map [data-note=seals] { left: 82%; top: 70% }
 .map .walks { --dot: var(--blue) }
 .map .nature { --dot: var(--green) }
 .map .kit { --dot: var(--ochre) }

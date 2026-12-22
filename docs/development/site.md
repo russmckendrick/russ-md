@@ -52,7 +52,7 @@ git add docs/images/
 scripts/site.sh
 ```
 
-builds the site in `target/site` and runs the link, rendering and Worker tests. It needs the app’s Rust toolchain, Node and pnpm. For a local preview after building, run `cd target/site-build && ./node_modules/.bin/astro dev --host 127.0.0.1`. The preview reads the staged files. Rebuild after editing the originals.
+builds the site in `target/site` and runs the link, rendering and Worker tests. It needs the app’s Rust toolchain, Node and pnpm. For a local preview after building, run `cd target/site-build && ./node_modules/.bin/astro dev --host 127.0.0.1`. The preview reads the staged files. Rebuild after editing the originals. The preview does not send the security policy in `site/public/_headers`, which blocks inline scripts and styles on russ.md. Keep styles in the stylesheets; a test fails on a `style` attribute.
 
 ```bash
 scripts/site.sh deploy
