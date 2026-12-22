@@ -6860,7 +6860,7 @@ dependencies = [
 
 [[package]]
 name = "russmd-app"
-version = "0.0.8"
+version = "0.0.9"
 dependencies = [
  "async-channel",
  "block2 0.6.2",
@@ -6883,7 +6883,7 @@ dependencies = [
 
 [[package]]
 name = "russmd-core"
-version = "0.0.8"
+version = "0.0.9"
 dependencies = [
  "block2 0.6.2",
  "emojis",
@@ -6907,7 +6907,7 @@ dependencies = [
 
 [[package]]
 name = "russmd-mcp"
-version = "0.0.8"
+version = "0.0.9"
 dependencies = [
  "rmcp",
  "russmd-core",
@@ -6919,7 +6919,7 @@ dependencies = [
 
 [[package]]
 name = "russmd-web"
-version = "0.0.8"
+version = "0.0.9"
 dependencies = [
  "russmd-core",
  "serde",
