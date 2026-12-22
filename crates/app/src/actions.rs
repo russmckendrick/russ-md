@@ -48,6 +48,21 @@ actions!(
         ShowDayInCalendar,
         /// Open the calendar, or close it: a click on the chevron of the Today row.
         ToggleCalendar,
+        /// Give the folder on show an icon and a description.
+        CustomiseShownFolder,
+        /// Close the panel a folder's icon and description are given in, keeping what the
+        /// folder had: `esc` in it.
+        CloseFolderPanel,
+        /// Keep the icon and the description in the panel.
+        SaveFolder,
+        /// Choose the icon beside, above or below the one chosen in the panel.
+        PreviousFolderIcon,
+        NextFolderIcon,
+        FolderIconAbove,
+        FolderIconBelow,
+        /// Choose the colour beside the one chosen in the panel.
+        PreviousFolderColour,
+        NextFolderColour,
         /// Close the calendar: `esc` in it.
         CloseCalendar,
         /// Hide the sidebar, or show it.
@@ -529,6 +544,27 @@ pub struct MoveFolder {
 #[action(namespace = russmd, no_json)]
 pub struct RenameFolder {
     pub folder: PathBuf,
+}
+
+/// Open the panel that gives a folder an icon and a description.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct CustomiseFolder {
+    pub folder: PathBuf,
+}
+
+/// Choose a colour for the icon in that panel. None is the neutral one.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ChooseFolderColour {
+    pub colour: Option<Accent>,
+}
+
+/// Choose an icon in that panel, by name. None is the plain folder.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ChooseFolderIcon {
+    pub icon: Option<SharedString>,
 }
 
 /// Move a folder, with everything in it, to the Trash.
@@ -1213,6 +1249,38 @@ pub fn register(cx: &mut App) {
         KeyBinding::new("cmd-e", ToggleEditRead, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-backspace", TrashOpenNote, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("escape", CloseCalendar, Some(workspace::CALENDAR_CONTEXT)),
+        KeyBinding::new(
+            "escape",
+            CloseFolderPanel,
+            Some(workspace::FOLDER_PANEL_CONTEXT),
+        ),
+        KeyBinding::new("enter", SaveFolder, Some(workspace::FOLDER_PANEL_CONTEXT)),
+        KeyBinding::new(
+            "left",
+            PreviousFolderIcon,
+            Some(workspace::FOLDER_ICONS_CONTEXT),
+        ),
+        KeyBinding::new(
+            "right",
+            NextFolderIcon,
+            Some(workspace::FOLDER_ICONS_CONTEXT),
+        ),
+        KeyBinding::new(
+            "left",
+            PreviousFolderColour,
+            Some(workspace::FOLDER_COLOURS_CONTEXT),
+        ),
+        KeyBinding::new(
+            "right",
+            NextFolderColour,
+            Some(workspace::FOLDER_COLOURS_CONTEXT),
+        ),
+        KeyBinding::new("up", FolderIconAbove, Some(workspace::FOLDER_ICONS_CONTEXT)),
+        KeyBinding::new(
+            "down",
+            FolderIconBelow,
+            Some(workspace::FOLDER_ICONS_CONTEXT),
+        ),
         KeyBinding::new("escape", CloseDiagram, Some(workspace::DIAGRAM_CONTEXT)),
         // Milestone 5: finding. In the editor ⌘F and ⇧⌘F are GPUI Kit's own keys for its
         // search panel; the editor is not given one, so it passes them up and the window
@@ -1315,6 +1383,7 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
     vec![
         ("New Note", Box::new(NewNote)),
         ("New Folder", Box::new(NewFolder)),
+        ("Customise Folder…", Box::new(CustomiseShownFolder)),
         ("Go to Today", Box::new(ShowToday)),
         ("Previous Day", Box::new(PreviousDay)),
         ("Next Day", Box::new(NextDay)),

@@ -57,6 +57,9 @@ pub enum State {
 pub struct Open {
     pub level: AccessLevel,
     pub guard: Guard,
+    /// The notes folder as the app names it, which is how the app's own files know it. The
+    /// guard's has its links followed.
+    pub named: PathBuf,
     /// The assistant's folder, a name at the top of the notes folder.
     pub ai_folder: String,
     /// The folder the daily notes are in, a name at the top of the notes folder.
@@ -128,6 +131,7 @@ impl Vault {
             && open.guard.private() == wanted.guard.private()
         {
             open.level = wanted.level;
+            open.named = wanted.named;
             // Either name changes what a scan finds: the instructions note, and which
             // notes are the days.
             if open.ai_folder != wanted.ai_folder || open.daily_folder != wanted.daily_folder {
@@ -185,6 +189,7 @@ impl Vault {
         Ok(Open {
             level: settings.ai_access_level,
             guard,
+            named: root.to_path_buf(),
             ai_folder: settings.ai_folder().to_owned(),
             daily_folder: settings.daily_folder().to_owned(),
             library: Library::default(),

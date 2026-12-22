@@ -2,13 +2,25 @@
 //! 7.16): what the control does, and the key that does the same.
 
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::{Action, AnyView, App, Window};
+use gpui_kit::{Action, AnyView, App, SharedString, Styled, Window, px};
 
 use crate::workspace::KEY_CONTEXT;
 
 /// A tooltip that says what a control does.
 pub fn plain(label: &'static str) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
     move |window, cx| Tooltip::new(label).build(window, cx)
+}
+
+/// How wide a tooltip grows before its words go on to another line.
+const WIDEST: f32 = 280.;
+
+/// A tooltip with words that are not the app's own, which may be long.
+pub fn words(words: SharedString) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    move |window, cx| {
+        Tooltip::new(words.clone())
+            .max_w(px(WIDEST))
+            .build(window, cx)
+    }
 }
 
 /// A tooltip that says what a control does, with the key bound to `action` in the main

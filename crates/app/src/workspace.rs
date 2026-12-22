@@ -17,6 +17,7 @@ mod asked;
 mod calendar;
 mod cloud;
 mod columns;
+mod customise;
 mod daily;
 mod editing;
 mod exporting;
@@ -97,6 +98,7 @@ pub const KEY_CONTEXT: &str = "Workspace";
 /// `↩` starts one.
 pub const EMPTY_DAY_CONTEXT: &str = "DayWithoutNote";
 pub use calendar::CALENDAR_CONTEXT;
+pub use customise::{FOLDER_COLOURS_CONTEXT, FOLDER_ICONS_CONTEXT, FOLDER_PANEL_CONTEXT};
 pub use finding::FIND_FIELD_KEYS;
 pub use keyboard::{COLUMN_CONTEXT, SHEET_CONTEXT};
 pub use reading::DIAGRAM_CONTEXT;
@@ -315,6 +317,8 @@ pub struct Workspace {
     month: Date,
     /// The calendar, while it is open.
     calendar: Option<calendar::Calendar>,
+    /// The panel a folder is given an icon and a description in, while it is open.
+    folder_panel: Option<customise::FolderPanel>,
     /// A column that was hidden or shown and has not finished sliding.
     slide: Option<columns::Slide>,
     /// Captures for the open note, which is still being read.
@@ -634,6 +638,7 @@ impl Workspace {
             search: None,
             find: None,
             image_bar: None,
+            folder_panel: None,
             export_folder: None,
             printing: false,
             marks,
@@ -1256,7 +1261,7 @@ impl Workspace {
             let (mut section, range) = section_rows(&self.tree_scroll, 0, folders.len());
             for id in range {
                 let (folder, depth) = folders[id];
-                section = self.folder_row(section, folder, depth, id, palette, &weak);
+                section = self.folder_row(section, folder, depth, id, palette, &weak, cx);
             }
             rows = rows.child(reveal_rows("folder-rows", section));
         }
@@ -1313,6 +1318,7 @@ impl Workspace {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn folder_row<E: ParentElement>(
         &self,
         mut parent: E,
@@ -1321,6 +1327,7 @@ impl Workspace {
         id: usize,
         palette: &Palette,
         weak: &WeakEntity<Self>,
+        cx: &App,
     ) -> E {
         let open = self.expanded.contains(&folder.rel);
         let selected = self.selection == Selection::Folder(folder.rel.clone());
@@ -1367,11 +1374,16 @@ impl Workspace {
         let show = ShowFolder {
             folder: folder.rel.clone(),
         };
+        let description = self.folder_description(&folder.rel, cx);
         parent = parent.child(
             div()
                 .id(("folder", id))
                 .role(Role::Button)
                 .aria_label(format!("{}, folder", folder.name))
+                .when_some(description, |row, description| {
+                    row.aria_description(description.clone())
+                        .tooltip(tip::words(description))
+                })
                 .aria_selected(selected)
                 .relative()
                 .flex()
@@ -1386,13 +1398,14 @@ impl Workspace {
                 .text_color(palette.fg)
                 .map_selected(selected, palette)
                 .children(chevron)
-                .child(icon(
-                    Icon::Folder,
+                .child(icon_at(
+                    self.folder_icon(&folder.rel, cx),
                     16.,
-                    if selected {
-                        palette.accent
-                    } else {
-                        palette.secondary
+                    match self.folder_colour(&folder.rel, cx) {
+                        // Its own colour, selected or not.
+                        Some(colour) => palette.folder_colour(colour),
+                        None if selected => palette.accent,
+                        None => palette.secondary,
                     },
                 ))
                 .child(match self.renaming.as_ref() {
@@ -1692,6 +1705,7 @@ impl Workspace {
             // With no sidebar the traffic lights are over the list, and it starts below.
             .child(frame.above_list())
             .child(header)
+            .children(self.render_folder_description(palette, cx))
             .child(body)
             .into_any_element()
     }
@@ -2431,6 +2445,18 @@ impl Workspace {
             .on_action(cx.listener(Self::select_one_note))
             .on_action(cx.listener(Self::rename_folder))
             .on_action(cx.listener(Self::move_folder))
+            .on_action(cx.listener(Self::customise_folder))
+            .on_action(cx.listener(Self::customise_shown_folder))
+            .on_action(cx.listener(Self::close_folder_panel))
+            .on_action(cx.listener(Self::save_folder))
+            .on_action(cx.listener(Self::choose_folder_icon))
+            .on_action(cx.listener(Self::previous_folder_icon))
+            .on_action(cx.listener(Self::next_folder_icon))
+            .on_action(cx.listener(Self::folder_icon_above))
+            .on_action(cx.listener(Self::folder_icon_below))
+            .on_action(cx.listener(Self::choose_folder_colour))
+            .on_action(cx.listener(Self::previous_folder_colour))
+            .on_action(cx.listener(Self::next_folder_colour))
             .on_action(cx.listener(Self::cancel_name))
             .on_action(cx.listener(Self::trash_folder))
             .on_action(cx.listener(Self::show_trash))
@@ -2552,6 +2578,7 @@ impl Render for Workspace {
             .child(self.render_sheet(&frame, &palette, window, cx))
             .children(self.render_dividers(&frame))
             .children(self.render_calendar(&palette, cx))
+            .children(self.render_folder_panel(&palette, window, cx))
             .children(self.render_zoom(&palette, cx))
             .children(self.render_palette(&palette, cx))
     }
@@ -2581,8 +2608,13 @@ fn column(
 
 /// A line icon in a theme colour.
 fn icon(icon: Icon, size: f32, colour: Hsla) -> impl IntoElement {
+    icon_at(icon.path().into(), size, colour)
+}
+
+/// The same, by its asset path.
+fn icon_at(path: SharedString, size: f32, colour: Hsla) -> impl IntoElement {
     svg()
-        .path(icon.path())
+        .path(path)
         .size(px(size))
         .flex_none()
         .text_color(colour)

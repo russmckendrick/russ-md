@@ -69,6 +69,7 @@ Companion documents: the [design document](design.md) says how the app looks, [`
 | 38 | Importing from Bear | Asked for by the user on 22 December 2026: "Bear - Think we can write an importer ?", and, once told what it would do, "Build the importer". It reads a backup or an export the user saves from Bear, never Bear's own database, shows what it found before anything is written, and puts the notes in a new folder, so that no note already there can be changed. Section 3.20 and the design document, section 7.18. |
 | 39 | Files in notes | On 22 December 2026, after importing their own notes from Bear, the user said: "Think we need to handle non-image types better - PDF embed, SVG embed (and also dragging of files into the note to add them) thoughts?", and then: "For ones which we can not display inline - have a nice "file" view?". A PDF shows its first page on a card, a HEIC or AVIF photo is drawn, and any other file is a card with its name, kind and size. Any file can be dropped on a note or pasted in it, and goes in `assets/` as an image does. Section 3.21 and the design document, section 7.19. |
 | 40 | Images and files stay drawn in the inline style | On 22 December 2026 the user said: "Images and inline editing in inline mode is terrible - it feels a little meh as we switch to the RAW mark down - is there a better way of handling this which means that images and content doesn't jump all over the place ? this also applys to non-rendered file types". So one with a line to itself is an exception to showing the markdown of the block the caret is in: it is selected where it stands, with a small bar for its description. Section 3.21 and the design document, section 6.3. |
+| 41 | Icons and descriptions for folders | Asked for by the user on 22 December 2026: "custom icons for folders !!! find a compatible icon library and embed them then let the user add icons (and also meta data like desicrtiptions etc etc) for each folder", and, once told the choices, "Build it". The icons are Lucide's, which GPUI Kit already brings, so there is no new dependency. While it was being built the user added: "Lets have custom colors from the accents to them too". A folder can have an icon, a colour for it from the seven accents, and a description, kept in the app's own folder and never in the notes folder. Section 3.22 and the design document, section 7.20. |
 
 ## 3. How it behaves
 
@@ -421,7 +422,7 @@ Section 3.12 describes the pane as built.
 | `search_notes` | Read | `query`, [`folder`], [`since`], [`until`], [`limit`], [`cursor`] | Search over titles and text. Every word must be in a note for it to match, and a phrase in double quotes is kept together. A word written as a tag, `#work`, matches only the notes with that tag or one nested under it. Notes whose title matches come first, then the most recently changed. Returns paths, titles and up to three matching lines a note, a page at a time. Can be limited to a folder and to a range of dates. |
 | `read_note` | Read | `path`, [`from_line`], [`to_line`], [`heading`] | The text of a note, a range of its lines or the section under one heading, with the note's version, which `replace_text` asks for. A long note comes 60,000 characters at a time, with the line to go on from. |
 | `list_notes` | Read | [`folder`], [`recursive`], [`sort`], [`limit`], [`cursor`] | Notes in a folder, or all of them, with titles and dates. The most recently changed come first unless sorted by title. |
-| `list_folders` | Read | [`limit`], [`cursor`] | Every folder, with how many notes each holds. |
+| `list_folders` | Read | [`limit`], [`cursor`] | Every folder, with how many notes each holds and the description the user has given it, if any (section 3.22). |
 | `list_tags` | Read | [`limit`], [`cursor`] | Every tag the notes have (section 3.13), with how many notes have each; a nested tag counts for the tag above it too. |
 | `get_daily_note` | Read | [`date`], [`until`] | A day's note by date, today's when none is given, or the notes for a range of days. |
 | `get_backlinks` | Read | `path`, [`limit`], [`cursor`] | Notes that link to a given note, with the line each link is on, and the notes it links to. |
@@ -589,7 +590,7 @@ A shortcut is written as its modifiers and its key joined with `+`; an empty str
 
 **The window's layout** is kept apart from the settings, in `window.json` in the same folder: where the main window was and how big, the widths of the sidebar and the note list, which of the two are on show, and which of them leaving focus mode brings back. It is apart because it changes with every drag of a divider and the MCP server has no use for it. It is written a moment after the last change and when the app quits. The window opens where it was only if enough of that place is on a display that is there now; otherwise it opens in the middle of the screen at the reference size, as on a first launch. A file that cannot be read is reported on standard error and the defaults are used. A full-screen or zoomed window is not remembered as such: the place it would go back to is.
 
-**The pinned notes** are `pins.json` beside it: for each notes folder the app has been pointed at, the pinned notes as paths inside that folder, so that choosing another notes folder and coming back loses nothing. It is written a moment after a change and when the app quits, and read once at launch; a file that cannot be read is reported on standard error and nothing is pinned.
+**The pinned notes** are `pins.json` beside it: for each notes folder the app has been pointed at, the pinned notes as paths inside that folder, so that choosing another notes folder and coming back loses nothing. It is written a moment after a change and when the app quits, and read once at launch; a file that cannot be read is reported on standard error and nothing is pinned. `folders.json`, the icons and descriptions of folders (section 3.22), is kept the same way.
 
 **The Trash** is the folder `Trash` beside them (section 3.5, decision 32): a folder for each item, named by when it was deleted, holding `entry.json`, the record of where it came from, and under `files/` the note or folder and its images at the paths they had. It is read off the main thread when the app starts and after every change to it, and an item whose record cannot be read is left alone and reported on standard error.
 
@@ -784,6 +785,19 @@ Added on 22 December 2026 (decision 39).
 - **In the inline style** an image or a file with a line to itself stays drawn and is selected whole (decision 40, `workspace/inline/pictures.rs`). What is selected is its markdown in the editor state, so the clipboard, deleting and undo are the editor's. The view widens any selection that ends inside one, and puts what is typed on a line of its own. An image straight after a line of text is in the same paragraph in markdown; the parser patch `0008-image-lines.patch` gives it a block of its own in both views, and the file is not changed.
 - **Exports** have the same cards, with the page of a PDF as a picture. The file itself does not go with the page, so a card there has no button.
 
+### 3.22 Icons and descriptions for folders
+
+Added on 22 December 2026 (decision 41).
+
+- **The icons** are the whole of Lucide 1.43.0, 1,818 of them, under the ISC licence with some from Feather under MIT. The drawings are in `gpui-kit-assets`, which was already in the build and in the third-party notices. `crates/core/icons/lucide.tsv` has their names and Lucide's search words, from the same version. The app asks for them under `folder-icons/`, because some of its own icons have the same names.
+- **Giving one.** **Customise Folder…** on a folder's menu, or in the palette when a folder is on show, opens a panel with the icons, a search field and a description of up to 300 characters.
+- **The colour** is one of the seven accents (design document, section 5.4), as the theme in use shows them, or none, which is the neutral colour the other icons have. It is there for the plain folder too.
+- **Where they show.** The icon is on the folder's row in the sidebar. The description is over the note list while the folder is on show, and is the row's tooltip.
+- **Where they are kept.** `folders.json`, beside `pins.json`, by notes folder and then by path. They do not sync with the notes.
+- **What they follow.** A move or a rename in the app, of the folder or of one it is in, and the Trash: what a deleted folder had comes back with it, by Put Back or by undo, and goes when it is deleted for good. A folder renamed or moved outside the app is a new folder to it, with the plain icon. A folder that went to the Finder's Trash loses them too.
+- **An icon this version does not have,** from a file a later one wrote, is drawn as the plain folder and its name is kept. A colour it does not have is taken as none.
+- **Assistants** are given the description by `list_folders`, for the folders they may see. The icon and its colour are not given.
+
 ## 4. Look and feel
 
 "Modern and slick" is a requirement, so it gets its own acceptance list:
@@ -968,6 +982,8 @@ russ-md/
 │   │   ├── clients        Claude Desktop and Claude Code: where each keeps its configuration, the change Connect makes, the copy kept, the snippet (built)
 │   │   ├── layout         the window's frame, the column widths and their limits, which columns are on show: `window.json` (built)
 │   │   ├── pins           the pinned notes of each notes folder, and what a move, a rename and the Trash do to them: `pins.json` (built)
+│   │   ├── folders        the icon, its colour and the description of each folder, and what a move, a rename and the Trash do to them: `folders.json` (built)
+│   │   ├── folder_icons   the names of the icons a folder can have, and searching them (built)
 │   │   ├── resume         the note that was last on the sheet, for opening on it again: `last-note.json` (built)
 │   │   ├── login          what macOS's answer about opening at login means, whether a program is in an app bundle, and whether macOS runs that bundle from a temporary place (built)
 │   │   ├── error          the error type, which carries the path that failed (built)
@@ -986,6 +1002,7 @@ russ-md/
 │       ├── menu_bar       the menu bar's menus, renamed as what they show or hide changes, and what is put right in them through AppKit (built)
 │       ├── layout         the window's layout in use, saved a moment after it changes (built)
 │       ├── pins           the pinned notes in use, saved the same way (built)
+│       ├── folders        the folders' icons and descriptions in use, saved the same way (built)
 │       ├── main_window    the one main window: showing it, bringing it back, closing it (built)
 │       ├── inline_proof   milestone 9's proof: one editable paragraph in a window of its own, in `driver` builds only (built)
 │       ├── actions        every named action and its key binding, and the handlers of those that change the app as a whole (built)

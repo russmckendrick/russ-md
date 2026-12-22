@@ -170,9 +170,23 @@ An image or a file in the middle of a sentence or in a list is part of that text
 
 Folders are real folders. Make one with `⇧⌘N`, **File → New Folder**, or by right-clicking the sidebar. It is made at the top of your notes folder, called **New Folder**, with its name ready to type over.
 
-Right-click a folder for **New Note**, **New Folder** (inside it), **Rename**, **Move To**, **Reveal in Finder** and **Move to Trash**.
+Right-click a folder for **New Note**, **New Folder** (inside it), **Rename**, **Customise Folder…**, **Move To**, **Reveal in Finder** and **Move to Trash**.
 
 A folder's name cannot be empty or start with a full stop, and cannot hold `/`, `:`, `#`, `|`, `[` or `]`.
+
+### A folder's icon, colour and description
+
+Right-click a folder and choose **Customise Folder…**. You can also run it from the palette (`⌘K`) while the folder is on show.
+
+- **Search icons** finds an icon by its name or by what it is about, such as `travel` or `money`. Click one, or press `⇥` and use the arrow keys. The first is the plain folder, for going back.
+- The row of colours beside the folder's name colours its icon. The first is no colour. The rest are the accents in **Settings → Appearance**, and a folder keeps its own whichever accent you use there.
+- **Description** says what the folder is for, in up to 300 characters. It is shown above the folder's notes, and when the pointer rests on the folder in the sidebar.
+
+Press `↩` or **Save** to keep them, or `esc` to leave the folder as it was.
+
+They are kept in the app's own folder on this Mac, not with your notes, so they do not sync. They stay with a folder that you move, rename, delete or put back in the app. A folder that is renamed or moved in the Finder goes back to the plain icon with no colour or description.
+
+An assistant that lists your folders is given their descriptions, but not those of [private folders](ai-assistants.md#private-folders).
 
 ## Moving notes and folders
 
@@ -201,7 +215,7 @@ The sheet then says how many are selected. Dragging any of them, right-clicking 
 - The sidebar or the note list must have the keyboard. Click in one of them first if you have been typing. Inside a note, `⌘Z` undoes your typing.
 - Links that were rewritten are rewritten back. Now and then one comes back written another way, such as `../Reading/Plan.md` for `Plan.md`. It still goes to the same note.
 - What you typed in a note after moving it is kept.
-- **Delete Now**, **Empty Trash** and changes to pins cannot be undone this way. Nor can a deletion from a notes folder on another disk, which goes to the Finder's Trash.
+- **Delete Now**, **Empty Trash**, and changes to pins and to a folder's icon, colour or description, cannot be undone this way. Nor can a deletion from a notes folder on another disk, which goes to the Finder's Trash.
 - The app keeps the last 50 changes and forgets them when it quits.
 
 ## The order of the list

@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use russmd_core::dates::{self, Date};
+use russmd_core::folders::Folders;
 use russmd_core::index::Limits;
 use russmd_core::library::{self, Folder, Note};
 use russmd_core::reading::{self, LinkTarget};
@@ -416,6 +417,11 @@ pub fn list_folders_schema() -> Value {
 
 pub fn list_folders(vault: &mut Vault, given: Value, _who: &str) -> Outcome {
     let asked: ListFolders = arguments(given)?;
+    // What the user has written of each folder. Without it the folders can still be listed.
+    let said = Folders::load(&vault.options.data_dir).unwrap_or_else(|problem| {
+        eprintln!("russmd-mcp: {problem}");
+        Folders::default()
+    });
     let open = vault.open()?;
     let mut folders = Vec::new();
     flatten(&open.library.folders, &mut folders);
@@ -429,7 +435,14 @@ pub fn list_folders(vault: &mut Vault, given: Value, _who: &str) -> Outcome {
     };
     let listed: Vec<Value> = folders
         .iter()
-        .map(|folder| json!({"path": shown(folder), "notes": directly_in(folder)}))
+        .map(|folder| {
+            let mut listed = json!({"path": shown(folder), "notes": directly_in(folder)});
+            let details = said.get(&open.named, folder);
+            if let Some(description) = details.and_then(|said| said.description.as_ref()) {
+                listed["description"] = json!(description);
+            }
+            listed
+        })
         .collect();
     let page = page(listed, asked.cursor.as_deref(), asked.limit, 200, 500)?;
     let mut reply = json!({
@@ -819,6 +832,7 @@ mod tests {
     use std::os::unix::fs::symlink;
 
     use russmd_core::access::AccessLevel;
+    use russmd_core::folders::Details;
     use serde_json::json;
 
     use super::super::testing::{KICKOFF, Sample, Test};
@@ -1115,6 +1129,25 @@ mod tests {
         );
         assert_eq!(tree["folders"][3]["notes"], 2);
         assert_eq!(tree["your_folder"], "AI");
+        Ok(())
+    }
+
+    #[test]
+    fn folders_are_listed_with_what_the_user_says_they_are_for() -> Test {
+        let mut sample = Sample::new(AccessLevel::Read)?;
+        let mut said = Folders::default();
+        for (folder, words) in [("Work", "Client work"), ("Journal", "Not for anyone")] {
+            said.set(&sample.root, folder.as_ref(), Details::new(None, words));
+        }
+        said.save(&sample.data)?;
+        let tree = sample.ask("list_folders", json!({}))?;
+        assert_eq!(tree["folders"][3]["path"], "Work");
+        assert_eq!(tree["folders"][3]["description"], "Client work");
+        assert!(tree["folders"][0].get("description").is_none());
+        assert!(!tree.to_string().contains("Not for anyone"));
+        // A file that cannot be read is no reason not to answer.
+        std::fs::write(Folders::file(&sample.data), "{")?;
+        assert_eq!(sample.ask("list_folders", json!({}))?["total"], 4);
         Ok(())
     }
 

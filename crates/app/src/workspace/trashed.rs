@@ -27,6 +27,7 @@ use crate::actions::{
     DeleteNow, EmptyTrash, OpenNote, PutBack, ShowTrash, ShowTrashed, TrashFolder, TrashNotes,
 };
 use crate::assets::Icon;
+use crate::folders;
 use crate::menus::{self, Entry as MenuEntry};
 use crate::notices::{self, Answer, Level};
 use crate::reader::{self, Diagrams, NoteFolder};
@@ -262,6 +263,7 @@ impl Workspace {
                 for problem in &back.problems {
                     this.report(problem, cx);
                 }
+                this.details_come_back(&entry.id, &back.rel, cx);
                 this.disk_changed();
                 this.gone_from_trash(&entry.id, next, window, cx);
             },
@@ -345,7 +347,10 @@ impl Workspace {
                         let id = id.clone();
                         move || bin.delete(&id)
                     },
-                    move |this, (), window, cx| this.gone_from_trash(&id, next, window, cx),
+                    move |this, (), window, cx| {
+                        folders::change(cx, |folders| folders.deleted(&this.root, &id));
+                        this.gone_from_trash(&id, next, window, cx);
+                    },
                 );
             },
         );
@@ -381,6 +386,9 @@ impl Workspace {
                     false,
                     move || Ok(bin.empty(&root)),
                     |this, problems, _, cx| {
+                        if problems.is_empty() {
+                            folders::change(cx, |folders| folders.trash_emptied(&this.root));
+                        }
                         for problem in &problems {
                             this.report(problem, cx);
                         }

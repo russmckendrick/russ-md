@@ -192,9 +192,11 @@ This list is complete. Adding to it is a design change, not a detail.
 
 The last two were in the states table of section 8 from the start and were missing from this list, which made the two sections disagree. Asked on 19 December 2026 which held, the user said: "keep them in the accent". Selected text was already built that way in milestone 2.
 
-Everything else is neutral: the selected row in the sidebar, the note list and Settings, hover, focus rings on rows, dates, counts, folder icons, headings, the new-note button, and tags (section 7.13). A selected tag's row in the sidebar has its icon in the accent, as every selected sidebar row does; that is the entry for the selected sidebar row above, not a new place.
+Everything else is neutral: the selected row in the sidebar, the note list and Settings, hover, focus rings on rows, dates, counts, folder icons that have not been given a colour, headings, the new-note button, and tags (section 7.13). A selected tag's row in the sidebar has its icon in the accent, as every selected sidebar row does; that is the entry for the selected sidebar row above, not a new place.
 
 In a diagram, emphasis is a wash of the accent (section 7.7). That is the diagram's own content, drawn as a picture, and is not an addition to this list.
+
+A folder's icon can be given a colour of its own from the accent table (section 7.20). Asked for by the user on 22 December 2026: "Lets have custom colors from the accents to them too". Until then every folder icon was neutral. It is the user's choice for that folder and does not follow the accent chosen for the app, so it is not a use of the accent.
 
 The status colours of a callout (sections 5.2 and 7.11) are not the accent, in the same way as the misspelling mark: they are fixed values borrowed from the accent table, they do not follow the accent the user chose, and they appear only on a callout.
 
@@ -758,6 +760,20 @@ Added on 22 December 2026. A window of 480 by 460 that cannot be resized, on the
 Added on 22 December 2026. A file that is not an image is a card 440 wide, or the width of the text when that is less, with a 1-point hairline edge and a radius of 10. It has one row, 62 high: an icon for the kind of file, 26 points, in the secondary colour; the name in 14-point semibold, cut short if it is too long for the row; the kind and size under it in 12.5-point muted text; and a neutral button, **Open** for a PDF and **Show in Finder** for anything else. A PDF has its first page above the row, whole, in an area 300 high on the code tint, with a soft shadow round the paper. The card is as high before the file has been read as after, so nothing under it moves.
 
 A file in the middle of a sentence is a chip like a tag's, with a small icon and the name. A file that is not there is drawn as a missing image is. The accent is not used.
+
+### 7.20 A folder's icon and description
+
+Added on 22 December 2026. The panel is a sheet 424 wide, padded 16, radius 18, 96 from the top of the window over the scrim, on the sheet colour with the capture panel's shadow. It fades in over 140 ms. From the top:
+
+- The folder's icon as chosen so far, 20 points in its colour, and its name in 17-point semibold serif. At the right, eight 14-point discs for the colour: the secondary colour, which is none, then the seven accents. The one chosen has a ring in `fg`, as in Settings, and the row has a ring in `fg` at 30% while the keyboard is choosing.
+- A search field, 28 high, radius 8, on the field tint.
+- The icons, ten across and six rows in sight, each 18 points in a 36-point square with a radius of 8. They are in the secondary colour. The one chosen has the selection tint and the folder's colour, or the text colour without one, and a ring in `fg` at 30% while the keyboard is choosing. The plain folder is first, then forty that suit folders, then the rest by name. Hovering gives the hover tint and the name. When nothing fits, "No icons match" is in `muted`.
+- "Description", 12-point semibold in the secondary colour, over a field 30 high.
+- Cancel and Save, at the right, as the Settings window's buttons are.
+
+`⇥` goes round the colours, the search, the icons and the description, and stays in the panel. The arrow keys choose a colour or an icon, `↩` saves and `esc` closes. A click outside closes it only if nothing has been changed.
+
+In the sidebar the icon stands where the plain folder did, at the same size. In a colour of its own it keeps that colour, selected or not; without one it takes the accent on the selected row (section 5.5). While another window is in front it steps back to the secondary colour, as the selected icon does. The description is over the note list, under the header, in 12.5-point text in the secondary colour, at most three lines, 12 in from each side and 10 above the first note. It is not there while the list is a search. The mockup has the panel and the icons but not the description over the list. The app's accent is not used in the panel.
 
 ## 8. States
 

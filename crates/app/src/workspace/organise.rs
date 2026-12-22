@@ -15,10 +15,10 @@ use russmd_core::{Result, note, vault};
 use super::filing::Job;
 use super::{Renaming, Selection, Workspace, can_move_folder, is_within};
 use crate::actions::{
-    CancelName, CloseSearch, CopyNoteLink, DuplicateNotes, DuplicateOpenNote, MoveFolder,
-    MoveNotes, NewFolder, NewFolderIn, NewNote, NewNoteIn, OpenNoteInWindow, RenameFolder,
-    RenameNote, RenameOpenNote, RevealInFinder, SetNotesPinned, ShareNotes, TrashFolder,
-    TrashNotes, TrashOpenNote,
+    CancelName, CloseSearch, CopyNoteLink, CustomiseFolder, DuplicateNotes, DuplicateOpenNote,
+    MoveFolder, MoveNotes, NewFolder, NewFolderIn, NewNote, NewNoteIn, OpenNoteInWindow,
+    RenameFolder, RenameNote, RenameOpenNote, RevealInFinder, SetNotesPinned, ShareNotes,
+    TrashFolder, TrashNotes, TrashOpenNote,
 };
 use crate::menus::Entry;
 use crate::pins;
@@ -424,6 +424,7 @@ impl Workspace {
             self.linked.set_note(Some(open.clone()));
             self.open = Some(open);
         }
+        self.details_follow(from, to, cx);
         // A folder kept from assistants is still kept from them at its new path.
         if Session::global(cx).settings.clone().folder_moved(from, to) {
             Session::change(cx, |session| {
@@ -612,6 +613,12 @@ impl Workspace {
             Entry::item(
                 "Rename",
                 RenameFolder {
+                    folder: folder.to_path_buf(),
+                },
+            ),
+            Entry::item(
+                "Customise Folder…",
+                CustomiseFolder {
                     folder: folder.to_path_buf(),
                 },
             ),

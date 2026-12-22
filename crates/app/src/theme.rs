@@ -120,6 +120,9 @@ pub struct Palette {
     /// The wavy line under a misspelt word: the red accent for the theme's appearance,
     /// whatever accent is chosen.
     pub misspelling: Hsla,
+    /// The accents as the theme shows them, in the order of `Accent::ALL`, for the icons of
+    /// folders that have been given one.
+    folder_colours: [Hsla; Accent::ALL.len()],
     /// The ring round a folder that a dragged note is over: `fg` at 30%.
     pub drop_ring: Hsla,
     /// The selected row has the keyboard, and shows its ring.
@@ -204,6 +207,7 @@ impl Palette {
             selected_note_edge: derived.selected_note_edge.map(translucent),
             code_background: solid(derived.code_background),
             misspelling: solid(Accent::Red.colour(theme.appearance)),
+            folder_colours: Accent::ALL.map(|accent| solid(accent.colour(theme.appearance))),
             drop_ring: translucent(theme.fg.alpha(0.3)),
             ringed: false,
             scrim: translucent(derived.scrim),
@@ -230,10 +234,19 @@ impl Palette {
         if !active {
             palette.fg = self.secondary;
             palette.accent = self.secondary;
+            palette.folder_colours = self.folder_colours.map(|_| self.secondary);
             palette.selection = self.hover;
             palette.selected_note = self.selected_note.opacity(0.5);
         }
         palette
+    }
+
+    /// The colour a folder has been given for its icon.
+    pub fn folder_colour(&self, colour: Accent) -> Hsla {
+        Accent::ALL
+            .iter()
+            .position(|other| *other == colour)
+            .map_or(self.secondary, |index| self.folder_colours[index])
     }
 
     /// The colours of a callout in a note.

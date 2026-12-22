@@ -113,7 +113,8 @@ pub fn all() -> &'static [Spec] {
             name: "list_folders",
             title: "List folders",
             level: AccessLevel::Read,
-            description: "List every folder in the notes folder, with how many notes each holds.",
+            description: "List every folder in the notes folder, with how many notes each holds and, \
+                          where the user has written one, a description of what it is for.",
             schema: read::list_folders_schema,
             run: read::list_folders,
             idempotent: true,

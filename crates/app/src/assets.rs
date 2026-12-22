@@ -9,6 +9,7 @@ use std::borrow::Cow;
 use gpui_kit::{AssetSource, Result, SharedString};
 use russmd_core::attachment::Sort;
 use russmd_core::callout::Callout;
+use russmd_core::folder_icons;
 
 macro_rules! icons {
     ($($name:literal),+ $(,)?) => {
@@ -56,6 +57,19 @@ pub fn callout_icon(callout: Callout) -> &'static str {
         Callout::Important => "icons/callout-important.svg",
         Callout::Warning => "icons/callout-warning.svg",
         Callout::Caution => "icons/callout-caution.svg",
+    }
+}
+
+/// Where the icons a folder can be given are, apart from the app's own, some of which have
+/// the same names.
+const FOLDER_ICONS: &str = "folder-icons/";
+
+/// The asset path of a folder's icon, by the name it is kept under. With no name, or one
+/// this version does not have, it is the plain folder's.
+pub fn folder_icon(name: Option<&str>) -> SharedString {
+    match name.and_then(folder_icons::known) {
+        Some(name) => format!("{FOLDER_ICONS}{name}.svg").into(),
+        None => Icon::Folder.path().into(),
     }
 }
 
@@ -161,6 +175,9 @@ impl AssetSource for Assets {
         if let Some(sort) = Sort::ALL.into_iter().find(|sort| file_icon(*sort) == path) {
             return Ok(Some(Cow::Borrowed(sort.svg().as_bytes())));
         }
+        if let Some(name) = path.strip_prefix(FOLDER_ICONS) {
+            return gpui_kit::assets::AllAssets.load(&format!("icons/{name}"));
+        }
         gpui_kit::assets::Assets.load(path)
     }
 
@@ -187,6 +204,17 @@ mod tests {
             assert!(path.contains(sort.name()), "{path}");
             assert!(matches!(Assets.load(path), Ok(Some(_))), "{path}");
         }
+    }
+
+    #[test]
+    fn every_icon_a_folder_can_have_is_bundled() {
+        for name in folder_icons::all() {
+            let path = folder_icon(Some(name));
+            assert!(path.contains(name), "{path}");
+            assert!(matches!(Assets.load(&path), Ok(Some(_))), "{path}");
+        }
+        assert_eq!(folder_icon(None), Icon::Folder.path());
+        assert_eq!(folder_icon(Some("no-such-icon")), Icon::Folder.path());
     }
 
     #[test]

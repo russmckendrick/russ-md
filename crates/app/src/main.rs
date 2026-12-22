@@ -21,6 +21,7 @@ mod dock_icon;
 mod document;
 mod first_run;
 mod folder_choice;
+mod folders;
 mod hotkeys;
 mod import_window;
 #[cfg(feature = "driver")]
@@ -216,6 +217,10 @@ fn main() -> ExitCode {
         eprintln!("russmd: {error}");
         russmd_core::pins::Pins::default()
     });
+    let folder_details = russmd_core::folders::Folders::load(&data_dir).unwrap_or_else(|error| {
+        eprintln!("russmd: {error}");
+        russmd_core::folders::Folders::default()
+    });
     // The themes: the app's own and any file in its themes folder. Read before the first
     // window, so that it is drawn in the theme the settings name from its first frame.
     let themes = Themes::with_folder(&russmd_core::theme::themes_folder(&data_dir));
@@ -262,6 +267,7 @@ fn main() -> ExitCode {
         Session::clear_strays(cx);
         layout::init(window_layout, cx);
         pins::init(pinned, cx);
+        folders::init(folder_details, cx);
         // Before any window, so that each one is drawn in the theme from its first frame.
         theme::refresh(cx);
         actions::register(cx);

@@ -10,6 +10,7 @@ What has changed on `main` since the last release. A change that a user of the a
 - Files in notes. A PDF is shown as a card with its first page, and **Open** opens it. Any other file is a card with its name, kind and size, and **Show in Finder**. A file in the middle of a sentence is a small chip. They look the same in the read view, the inline style and exports.
 - Drag any file into a note, or paste one copied in Finder. It is copied to `assets`, as an image is, and goes where you drop it.
 - HEIC and AVIF photos are shown.
+- Icons, colours and descriptions for folders. Right-click a folder and choose **Customise Folder…** to pick from 1,818 icons, give the icon one of the seven accent colours, and say what the folder is for. The description is shown above the folder's notes, and AI assistants are given it when they list your folders.
 
 ## Changed
 

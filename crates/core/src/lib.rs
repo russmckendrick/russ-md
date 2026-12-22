@@ -58,6 +58,8 @@ pub mod emoji;
 pub mod error;
 pub mod export;
 pub mod fetch;
+pub mod folder_icons;
+pub mod folders;
 pub mod formatting;
 pub mod fs;
 pub mod images;

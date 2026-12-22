@@ -358,6 +358,10 @@ struct Outcome {
     /// Pins to put back, of what was put back.
     pins: Vec<PathBuf>,
     problems: Vec<Error>,
+    /// The folders that went there, which leave their icons and descriptions behind.
+    lost: Vec<PathBuf>,
+    /// What was put back: the entry it was in the Trash, and where it is.
+    back: Vec<(String, PathBuf)>,
     /// What went to the Finder's Trash, by name.
     to_finder: Vec<String>,
     /// What was put back under another name: where it was, and where it is.
@@ -529,6 +533,9 @@ impl Tools {
                 done.problems.extend(discarded.problems);
                 if discarded.to_finder {
                     done.to_finder.push(stem_of(&rel));
+                    if folder {
+                        done.lost.push(rel.clone());
+                    }
                 }
                 discarded.id.map(|id| Change::Trashed {
                     id,
@@ -549,6 +556,7 @@ impl Tools {
                     pins.iter()
                         .filter_map(|note| followed(note, &rel, &back.rel)),
                 );
+                done.back.push((id, back.rel.clone()));
                 if back.rel.file_name() != rel.file_name() {
                     done.renamed.push((rel, back.rel.clone(), folder));
                 }
@@ -1052,9 +1060,12 @@ impl Workspace {
                     self.placeholder_follows(from, to, cx);
                     notes.push((from.clone(), to.clone()));
                 }
-                Change::Trashed { rel, folder, .. } => {
+                Change::Trashed {
+                    id, rel, folder, ..
+                } => {
                     binned = true;
                     if *folder {
+                        self.details_go(rel, Some(id), window, cx);
                         self.folder_trashed(rel, cx);
                     } else {
                         self.note_trashed(rel, cx);
@@ -1078,6 +1089,12 @@ impl Workspace {
         }
         if !done.pins.is_empty() {
             self.pin_again(&done.pins, cx);
+        }
+        for folder in &done.lost {
+            self.details_go(folder, None, window, cx);
+        }
+        for (id, folder) in &done.back {
+            self.details_come_back(id, folder, cx);
         }
         self.say_in_finder(&done.to_finder, cx);
         for (was, now, folder) in &done.renamed {

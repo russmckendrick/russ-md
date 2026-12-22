@@ -34,7 +34,7 @@ The other groups in the pane take effect at once. Nothing needs the app to be re
 
 **Read and add** is the level you start at once access is on.
 
-In plain terms, at **Read only** an assistant can search the text of your notes, read a note or part of one, list your notes and folders, read a day's daily note, see which notes link to a note, list your tasks, and list your tags. A search that starts a word with `#`, such as `#work`, finds only the notes with that tag, as the app's own search does. At **Read and add** it can also add an entry to today's note, make a new note, and add text to the end of a note or of one heading's section. At **Full editing** it can also replace one passage of text with another, tick or untick a task, and move a note or give it a new title.
+In plain terms, at **Read only** an assistant can search the text of your notes, read a note or part of one, list your notes and folders, with any descriptions you have given the folders, read a day's daily note, see which notes link to a note, list your tasks, and list your tags. A search that starts a word with `#`, such as `#work`, finds only the notes with that tag, as the app's own search does. At **Read and add** it can also add an entry to today's note, make a new note, and add text to the end of a note or of one heading's section. At **Full editing** it can also replace one passage of text with another, tick or untick a task, and move a note or give it a new title.
 
 **No level lets an assistant delete a note.** Whatever the level, keeping your notes folder in a sync service with version history, or in git, lets you undo a change.
 
