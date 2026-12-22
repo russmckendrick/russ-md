@@ -20,6 +20,10 @@ merman.workspace = true
 emojis.workspace = true
 unicode-segmentation.workspace = true
 sha2.workspace = true
+zip.workspace = true
+unicode-normalization.workspace = true
+# A zip inside a zip is read from a file with no name, in the system's temporary folder.
+tempfile.workspace = true
 
 # Deleting moves to the Trash, which only the system can do properly, and an image added
 # by its address is fetched by the system's own loader (decision 26).
@@ -27,9 +31,6 @@ sha2.workspace = true
 objc2.workspace = true
 objc2-foundation.workspace = true
 block2.workspace = true
-
-[dev-dependencies]
-tempfile.workspace = true
 
 [lints]
 workspace = true

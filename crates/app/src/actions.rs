@@ -19,7 +19,7 @@ use russmd_core::theme::Accent;
 use crate::ai_access::{self, Client};
 use crate::session::Session;
 use crate::workspace;
-use crate::{about_window, capture, hotkeys, main_window, settings_window, updates};
+use crate::{about_window, capture, hotkeys, import_window, main_window, settings_window, updates};
 
 actions!(
     russmd,
@@ -228,6 +228,14 @@ actions!(
         SaveTodoCapture,
         /// Delete everything in the Trash for good, once the user has said so.
         EmptyTrash,
+        /// Choose a backup or an export from Bear, and look at what importing it would do.
+        ImportFromBear,
+        /// Import what the Import from Bear window shows.
+        StartImport,
+        /// List the notes that were imported, in the main window.
+        ShowImported,
+        /// Close the Import from Bear window.
+        CloseImport,
         /// Switch the open note between the edit view and the read view.
         ToggleEditRead,
         ToggleFoldersSection,
@@ -888,6 +896,20 @@ pub struct SetGlass {
     pub percent: u8,
 }
 
+/// Say whether an import from Bear makes folders from the notes' tags.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetImportTagFolders {
+    pub on: bool,
+}
+
+/// Say whether an import from Bear brings the notes that were archived there.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetImportArchived {
+    pub on: bool,
+}
+
 /// Show a file or folder in Finder.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
@@ -929,7 +951,13 @@ pub fn register(cx: &mut App) {
     });
     cx.on_action(|action: &SetGlass, cx| set_glass(action.percent, cx));
     cx.on_action(|_: &ResetGlass, cx| set_glass(GLASS_DEFAULT, cx));
-    cx.on_action(|action: &RevealInFinder, cx| cx.reveal_path(&action.path));
+    cx.on_action(|action: &RevealInFinder, cx| {
+        if cfg!(feature = "driver") && std::env::var_os("RUSSMD_DRIVER_NO_FINDER").is_some() {
+            eprintln!("russmd: would reveal {}", action.path.display());
+        } else {
+            cx.reveal_path(&action.path);
+        }
+    });
     cx.on_action(|action: &SetSpellChecking, cx| {
         let on = action.on;
         Session::change(cx, |session| session.settings.spell_check = on);
@@ -1093,6 +1121,8 @@ pub fn register(cx: &mut App) {
         let on = action.on;
         Session::change(cx, |session| session.settings.check_for_updates = on);
     });
+    cx.on_action(|_: &ImportFromBear, cx| import_window::choose(cx));
+    cx.on_action(|_: &CloseImport, cx| import_window::close(cx));
     cx.on_action(|_: &OpenWebsite, cx| cx.open_url(about_window::WEBSITE));
     cx.on_action(|_: &HideApp, cx| cx.hide());
     cx.on_action(|_: &HideOtherApps, cx| cx.hide_other_apps());
@@ -1107,6 +1137,8 @@ pub fn register(cx: &mut App) {
             settings_window::close(cx);
         } else if about_window::is_in_front(cx) {
             about_window::close(cx);
+        } else if import_window::is_in_front(cx) {
+            import_window::close(cx);
         } else {
             main_window::close(cx);
         }
@@ -1142,6 +1174,9 @@ pub fn register(cx: &mut App) {
         KeyBinding::new("cmd-w", CloseSettings, Some(settings_window::KEY_CONTEXT)),
         KeyBinding::new("cmd-w", CloseAbout, Some(about_window::KEY_CONTEXT)),
         KeyBinding::new("escape", CloseAbout, Some(about_window::KEY_CONTEXT)),
+        KeyBinding::new("cmd-w", CloseImport, Some(import_window::KEY_CONTEXT)),
+        KeyBinding::new("escape", CloseImport, Some(import_window::KEY_CONTEXT)),
+        KeyBinding::new("enter", StartImport, Some(import_window::KEY_CONTEXT)),
         // The plan, section 3.8. They belong to the main window; in the editor, the
         // editor's own keys come first, so ⌘⌫ there deletes to the start of the line.
         KeyBinding::new("cmd-n", NewNote, Some(workspace::KEY_CONTEXT)),
@@ -1347,6 +1382,7 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Move Note to Trash", Box::new(TrashOpenNote)),
         ("Show Trash", Box::new(ShowTrash)),
         ("Empty Trash", Box::new(EmptyTrash)),
+        ("Import from Bear…", Box::new(ImportFromBear)),
         ("Settings…", Box::new(OpenSettings)),
         ("Close Window", Box::new(CloseWindow)),
         ("Enter or Exit Full Screen", Box::new(ToggleFullScreen)),

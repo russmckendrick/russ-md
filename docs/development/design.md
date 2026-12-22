@@ -747,6 +747,10 @@ Added on 22 December 2026. A quotation that starts with one of GitHub's five mar
 
 The colours are fixed, like those of section 7.11, and do not follow the accent chosen. The wash is the colour at 9% and the edge at 28%, and both double with Increase Contrast. In the source style the marker is `muted`.
 
+### 7.18 Import from Bear
+
+Added on 22 December 2026. A window of 480 by 460 that cannot be resized, on the sheet colour, with the title bar of the Settings window. The page has a 17-point semibold heading, which is the count of notes, and a 12-point line under it in the secondary colour. The two switches are Settings rows in a field-tint box. What will be left out is a plain list under a small semibold heading. The buttons are at the bottom right, the one that goes on last. While the import runs there is a neutral bar, 6 high, and no button. The accent is not used.
+
 ## 8. States
 
 | State | Treatment |

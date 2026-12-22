@@ -25,7 +25,8 @@ use super::finding::Jump;
 use super::inline;
 use super::{Mode, Workspace};
 use crate::actions::{
-    CloseDiagram, EditCode, EnlargeDiagram, OpenLink, OpenWikiLink, ShowTag, ToggleTask,
+    CloseDiagram, EditCode, EnlargeDiagram, OpenLink, OpenWikiLink, RevealInFinder, ShowTag,
+    ToggleTask,
 };
 use crate::motion;
 use crate::reader::{self, Diagrams};
@@ -44,6 +45,7 @@ const LARGEST: f32 = 3.;
 /// What the callouts about links that lead nowhere are called. They go when a link is
 /// followed.
 const NO_NOTE: &str = "There is no note at this link";
+const NO_FILE: &str = "There is no file at this link";
 const NO_WAY: &str = "This link cannot be opened from a note";
 const MOST_PIXELS: f32 = 4096.;
 
@@ -514,8 +516,9 @@ impl Workspace {
             LinkTarget::Web(address) => cx.open_url(&address),
             LinkTarget::Note(path) => {
                 if self.library.notes.iter().any(|note| note.rel == path) {
-                    self.callouts
-                        .retain(|callout| callout.title != NO_NOTE && callout.title != NO_WAY);
+                    self.callouts.retain(|callout| {
+                        ![NO_NOTE, NO_FILE, NO_WAY].contains(&callout.title.as_ref())
+                    });
                     self.show_note(path, window, cx);
                 } else {
                     self.call_out(
@@ -528,8 +531,9 @@ impl Workspace {
                 }
             }
             LinkTarget::Wiki { target, heading } => {
-                self.callouts
-                    .retain(|callout| callout.title != NO_NOTE && callout.title != NO_WAY);
+                self.callouts.retain(|callout| {
+                    ![NO_NOTE, NO_FILE, NO_WAY].contains(&callout.title.as_ref())
+                });
                 window.dispatch_action(Box::new(OpenWikiLink { target, heading }), cx);
             }
             LinkTarget::Tag(tag) => {
@@ -545,6 +549,22 @@ impl Workspace {
                 self.go_to_note(note, Some(Jump::Heading(heading)), window, cx);
             }
             LinkTarget::App(address) => crate::opening::answer(vec![address], cx),
+            // A file beside the images, such as a PDF an import brought. It is shown and
+            // not opened, since what opening it would do is not the note's to say.
+            LinkTarget::File(path) => {
+                let file = self.root.join(&path);
+                if file.is_file() {
+                    window.dispatch_action(Box::new(RevealInFinder { path: file }), cx);
+                } else {
+                    self.call_out(
+                        Status::Info,
+                        NO_FILE,
+                        format!("“{}” is not in the notes folder.", path.display()),
+                        None,
+                        cx,
+                    );
+                }
+            }
             LinkTarget::Other => self.call_out(
                 Status::Info,
                 NO_WAY,

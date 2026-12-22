@@ -2605,7 +2605,7 @@ fn labelled_row(label: &'static str, about: Div, control: impl IntoElement) -> D
 }
 
 /// One setting: its name and a line about it at the left, its control at the right.
-fn setting_row(
+pub(crate) fn setting_row(
     label: &'static str,
     explanation: &'static str,
     control: impl IntoElement,
@@ -2653,7 +2653,7 @@ fn path_text(id: &'static str, path: &Path) -> impl IntoElement + use<> {
         .child(TextView::markdown(id, literal).selectable(true))
 }
 
-fn caption(text: impl Into<SharedString>, palette: &Palette) -> Div {
+pub(crate) fn caption(text: impl Into<SharedString>, palette: &Palette) -> Div {
     div()
         .text_size(px(12.))
         .line_height(relative(1.45))
@@ -2662,7 +2662,7 @@ fn caption(text: impl Into<SharedString>, palette: &Palette) -> Div {
 }
 
 /// A plain push button. Without an action it is drawn as unavailable.
-fn button(
+pub(crate) fn button(
     id: impl Into<ElementId>,
     label: &'static str,
     action: Option<Box<dyn Action>>,
@@ -2694,7 +2694,7 @@ fn button(
     }
 }
 
-fn counted(count: usize, one: &str, many: &str) -> String {
+pub(crate) fn counted(count: usize, one: &str, many: &str) -> String {
     if count == 1 {
         format!("1 {one}")
     } else {

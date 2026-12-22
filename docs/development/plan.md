@@ -66,6 +66,7 @@ Companion documents: the [design document](design.md) says how the app looks, [`
 | 35 | The rest of macOS | On 22 December 2026 the user asked what the app lacked to feel like "a premium native macOS application", and had the third pass of the answer built: sharing, printing, dragging notes out, opening files from Finder, `russmd://` links, a Dock menu and notes in windows of their own. The last changes the design's fourth principle, which was one window. Section 3.17 |
 | 36 | Callouts, emoji and better exports | Asked for by the user on 22 December 2026: "lets add in note GitHub style call outs", "lets add and use more icons - github emjoii style" and, of the exports, "they need some TLC - they are functional but don't wow me". Sections 3.18, 3.19 and 3.7, and sections 7.17 and 11 of the design document. |
 | 37 | The calendar opens from Today | On 22 December 2026 the user said of the calendar at the foot of the sidebar: "Not feeling it - thoughts?" Shown three drawings, a strip of the week, a month shaded by how much was written, and a popover opened from the Today row, they chose: "Popover from Today". So the month is no longer a part of the sidebar: a chevron at the end of the Today row opens it over the window, and it is gone once a day is chosen. The Calendar row at the foot is removed, and with it the `show_calendar` setting. This replaces the place and the toggle in decision 28; what the month shows is as it was. Section 3.2 and the design document, section 7.12. |
+| 38 | Importing from Bear | Asked for by the user on 22 December 2026: "Bear - Think we can write an importer ?", and, once told what it would do, "Build the importer". It reads a backup or an export the user saves from Bear, never Bear's own database, shows what it found before anything is written, and puts the notes in a new folder, so that no note already there can be changed. Section 3.20 and the design document, section 7.18. |
 
 ## 3. How it behaves
 
@@ -746,6 +747,27 @@ Built on 22 December 2026. The names are those of GitHub, from the `emojis` crat
 - A shortcode in code, in a bare address, after a backslash or touching a word is text. So is a name GitHub does not have, and a time such as 10:30:45.
 - Eight are offered after `:` and two letters, ranked as the palette ranks (section 3.8). `[[`, `> [!` and `:` share one list, which each editor style draws as it did for links.
 
+### 3.20 Importing from Bear
+
+Built on 22 December 2026 (decision 38). `core::bear` reads and writes; `import_window` is the window.
+
+```mermaid
+flowchart LR
+    source["Backup, export or folder"] --> read["Read every note's text"]
+    read --> preview["Show what was found"]
+    preview -->|"Import"| place["Give each note its place"]
+    place --> files["Save the files it uses"]
+    files --> write["Write the note"]
+```
+
+- **What is read.** A `.bear2bk` backup, which is a zip with a `.textbundle` folder for each note; `.textbundle` and `.textpack` exports; plain markdown beside its files; and folders or zips of any of these. The iPhone and iPad export holds Bear's database in place of the notes. It is recognised, and the window says to export from a Mac.
+- **What is written.** The notes go in `Bear`, or `Bear 2` when there is one, by first tag if that is asked for. A file a note uses goes in `assets/` under the month the note was made. A note keeps its creation and modification dates. Every file is made with `fs::create_atomic`, which replaces nothing.
+- **Links.** Every note is given its place first, so a link can be written to one that is still to come, and `links::Names` picks a target that reaches it whatever other notes are called.
+- **What is converted** is the table at the top of `core::bear::convert`. Code and front matter are not touched, and everything else is kept byte for byte.
+- **Limits.** A file of more than 1 GB is refused, and zips are followed three deep. No name from a zip is used as a path.
+- **A link to a file** that is not a note, which an import can bring, is shown in Finder on a click. It is not opened, because what opening it would do is not the note's to say.
+- **What to look for** came from Bear's help pages, the [TextBundle specification](http://textbundle.org/spec/) and the Bear importer in [Obsidian's Importer](https://github.com/obsidianmd/obsidian-importer) (MIT); the code is our own. It was tried on backups made up for the purpose. It has not been tried on one Bear saved, and how a backup marks a locked note is an assumption.
+
 ## 4. Look and feel
 
 "Modern and slick" is a requirement, so it gets its own acceptance list:
@@ -814,6 +836,7 @@ Versions were checked on crates.io on 19 December 2026. Section 11 lists the sou
 | File watching | `notify` 9.0.1 (FSEvents on macOS) | CC0-1.0. GPUI Kit already depends on it. The app waits for 150 ms of quiet after a change, then reads the folder again off the main thread. |
 | Dates | `jiff` 1.1.1 | Unlicense or MIT. Already in the tree through GPUI Kit. Local dates for the calendar, the daily note names and the relative dates in the note list. |
 | Emoji names | `emojis` 0.9.1 | (MIT or Apache-2.0) and Unicode-3.0, for the data. GitHub's shortcodes as a table compiled into `core`, with no dependency of its own. Added on 22 December 2026 (decision 36, section 3.19). |
+| Reading a Bear backup | `zip` 9.10.0, `unicode-normalization` 0.1.26 | MIT; MIT or Apache-2.0. `zip` is used with plain and deflated entries only, on the pure Rust zlib already locked; it brought in `typed-path`, `constant_time_eq` and a second `nix`, all permissive. `unicode-normalization` was already locked. `tempfile`, until then used only by tests, holds a zip that is inside a zip. Added on 22 December 2026 (decision 38, section 3.20). |
 | Global hotkeys | `global-hotkey` 0.11.0 | MIT or Apache-2.0. GPUI has no hotkey or status item support of its own. In milestone 0 both default shortcuts registered from inside GPUI's `run` callback; events are passed through a channel to a GPUI foreground task. Added to the app in milestone 4, pinned exactly, for the two system-wide shortcuts of section 3.3. It brought three crates into the lock file and upgraded none: itself, `keyboard-types` 0.8.3 and `crossbeam-channel` 0.5.17 (both MIT or Apache-2.0), with `windows-sys` 0.59.0 listed for Windows and not built here. It names keys by their position on a US keyboard. A physical key press still has to be tried by a person. |
 | Capture panel window | GPUI's `WindowKind::PopUp` | On macOS this is a non-activating `NSPanel` at pop-up level that joins all Spaces and can sit beside full-screen windows. Confirmed on the live window in milestone 0; no native shim was needed. GPUI cannot hide and re-show a window, so the panel is re-created each time (37 to 49 ms to the first frame in a debug build). Built in milestone 4 with no title bar, so its rounded corners, edge and shadow are the ones macOS gives such a panel (the design document, section 7.8). |
 | Menu bar icon | `NSStatusItem`, through `objc2-app-kit` 0.3.2 and `objc2` 0.6.5; `kurbo` 0.13.2 for the icon's drawing | GPUI has no status item of its own. `objc2-app-kit` (Zlib, Apache-2.0 or MIT) is already a direct dependency and already has the status bar bindings on. `objc2` (MIT) is added as a direct dependency, pinned exactly at the version already in the lock file, for the small Objective-C object that receives the icon's click and the menu's choices; no crate is added to the lock file and none changes version. Nothing here needs Xcode. As built, a second crate became a direct dependency in the same way: `kurbo` (Apache-2.0 or MIT), already locked at 0.13.2 through GPUI Kit's SVG renderer, reads the path data of `assets/brand/mark.svg`, so the icon is drawn from the mark's own file and not from a copy of its numbers; AppKit then fills the paths in a template image. The click is passed through a channel to a GPUI foreground task, as a hotkey press is, and ends in a named action. `tray-icon`, the Tauri project's crate, was the alternative and would have added several crates for what is three calls. |

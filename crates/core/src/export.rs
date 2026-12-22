@@ -889,6 +889,7 @@ impl<'a> Writer<'a> {
             | LinkTarget::Wiki { .. }
             | LinkTarget::Tag(_)
             | LinkTarget::App(_)
+            | LinkTarget::File(_)
             | LinkTarget::Other => None,
         };
         match href {

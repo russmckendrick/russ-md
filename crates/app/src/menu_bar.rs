@@ -23,15 +23,16 @@ use crate::actions::{
     BringUpToday, CheckForUpdates, CloseWindow, ConvertToTable, DecreaseTextSize,
     DeleteTableColumn, DeleteTableRow, DuplicateOpenNote, EmptyTrash, ExportHtml, ExportPdf,
     FindInNote, FindNext, FindPrevious, FocusNote, FocusNoteList, FocusSidebar, FollowLink,
-    HideApp, HideOtherApps, IncreaseTextSize, InsertCallout, InsertTable, InsertTableColumnLeft,
-    InsertTableColumnRight, InsertTableRowAbove, InsertTableRowBelow, MakeLink, MinimiseWindow,
-    MoveTableColumnLeft, MoveTableColumnRight, MoveTableRowDown, MoveTableRowUp, NewFolder,
-    NewNote, NextDay, OpenNoteWindow, OpenPalette, OpenSettings, PreviousDay, PrintNote, Quit,
-    RenameOpenNote, ResetTextSize, SearchNotes, SetListReversed, SetNoteSort, ShareOpenNote,
-    ShowAbout, ShowAllApps, ShowDayInCalendar, ShowMainWindow, ShowToday, ShowTodo, TidyTable,
-    ToggleBold, ToggleCapture, ToggleCode, ToggleEditRead, ToggleFocusMode, ToggleFullWidth,
-    ToggleItalic, ToggleNoteList, TogglePinOpenNote, ToggleSidebar, ToggleStrikethrough,
-    ToggleTaskAtCaret, ToggleTodoCapture, TrashOpenNote, ZoomWindow,
+    HideApp, HideOtherApps, ImportFromBear, IncreaseTextSize, InsertCallout, InsertTable,
+    InsertTableColumnLeft, InsertTableColumnRight, InsertTableRowAbove, InsertTableRowBelow,
+    MakeLink, MinimiseWindow, MoveTableColumnLeft, MoveTableColumnRight, MoveTableRowDown,
+    MoveTableRowUp, NewFolder, NewNote, NextDay, OpenNoteWindow, OpenPalette, OpenSettings,
+    PreviousDay, PrintNote, Quit, RenameOpenNote, ResetTextSize, SearchNotes, SetListReversed,
+    SetNoteSort, ShareOpenNote, ShowAbout, ShowAllApps, ShowDayInCalendar, ShowMainWindow,
+    ShowToday, ShowTodo, TidyTable, ToggleBold, ToggleCapture, ToggleCode, ToggleEditRead,
+    ToggleFocusMode, ToggleFullWidth, ToggleItalic, ToggleNoteList, TogglePinOpenNote,
+    ToggleSidebar, ToggleStrikethrough, ToggleTaskAtCaret, ToggleTodoCapture, TrashOpenNote,
+    ZoomWindow,
 };
 use crate::layout;
 use crate::main_window;
@@ -231,6 +232,8 @@ fn menus(shown: Shown) -> Vec<Menu> {
                 MenuItem::action("Export as Web Page…", ExportHtml),
                 MenuItem::action("Export as PDF…", ExportPdf),
                 MenuItem::action("Print…", PrintNote),
+                MenuItem::separator(),
+                MenuItem::action("Import from Bear…", ImportFromBear),
                 MenuItem::separator(),
                 MenuItem::action(
                     if shown.pinned {
@@ -649,6 +652,7 @@ mod tests {
                 "Export as Web Page…",
                 "Export as PDF…",
                 "Print…",
+                "Import from Bear…",
                 "Add Image from Address…",
                 "Find in Note…",
                 "Search All Notes…",

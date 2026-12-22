@@ -360,6 +360,14 @@ fn clean(line: &str) -> String {
             remaining = &after[end + 2..];
             continue;
         }
+        // The elements an import writes for a highlight and an underline.
+        if let Some(after) = ["<mark>", "</mark>", "<u>", "</u>"]
+            .iter()
+            .find_map(|tag| remaining.strip_prefix(tag))
+        {
+            remaining = after;
+            continue;
+        }
         // Links and images: [text](address) and ![text](address).
         let link = remaining
             .strip_prefix("![")
@@ -386,6 +394,14 @@ fn clean(line: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_highlight_and_an_underline_are_shown_as_plain_words() {
+        assert_eq!(
+            plain_line("a <mark>b</mark> <u>c</u> <x> 1 < 2"),
+            "a b c <x> 1 < 2"
+        );
+    }
 
     #[test]
     fn a_callout_s_marker_is_neither_a_title_nor_in_the_snippet() {

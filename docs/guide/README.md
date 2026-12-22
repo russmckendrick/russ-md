@@ -30,6 +30,7 @@ This guide is for someone who has the app and wants to know how to use it. It sa
 | [Daily notes and capture](daily-notes-and-capture.md) | Today's note, the capture panel and the menu bar quick entry box |
 | [Finding and linking](finding-and-linking.md) | The command palette, search, find in a note, tags and wiki links |
 | [Links and other apps](links-and-other-apps.md) | Opening files from Finder, the Dock, Spotlight, `russmd://` links and Shortcuts |
+| [Importing from Bear](importing-from-bear.md) | Bringing your notes over from Bear, and what changes in them |
 | [Themes and settings](themes-and-settings.md) | Every pane in Settings, and how to add a theme of your own |
 | [AI assistants](ai-assistants.md) | Letting an assistant use your notes, and what it may do |
 | [How your notes are kept](how-notes-are-kept.md) | Files, names, saving, changes made by other programs and what the app stores |

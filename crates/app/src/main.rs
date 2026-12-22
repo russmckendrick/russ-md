@@ -22,6 +22,7 @@ mod document;
 mod first_run;
 mod folder_choice;
 mod hotkeys;
+mod import_window;
 #[cfg(feature = "driver")]
 mod inline_proof;
 mod layout;

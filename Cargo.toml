@@ -99,6 +99,15 @@ global-hotkey = "=0.11.0"
 # at this version through merman.
 sha2 = "=0.11.3"
 
+# Reads the backup Bear makes, which is a zip file of its notes (plan, section 3.20 and
+# decision 38). MIT. Only plain and deflated entries are read, with the pure Rust zlib that
+# is already locked; the other methods and encryption are off.
+zip = { version = "=9.10.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+# Matches the name a Bear note gives an attachment with the name its file has, which may
+# spell an accented letter in another way. MIT or Apache-2.0. Already locked.
+unicode-normalization = "=0.1.26"
+
 # Where one character ends and the next begins, as a reader sees them, and where words
 # do: what the arrow keys and ⌫ step over in the inline editor (plan, section 5.2).
 # MIT or Apache-2.0. Already locked at this version through GPUI Kit.

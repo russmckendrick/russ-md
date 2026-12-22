@@ -508,6 +508,9 @@ pub enum LinkTarget {
     Tag(String),
     /// One of the app's own addresses, `russmd://…`, which the app answers itself.
     App(String),
+    /// A file in the notes folder that is not a note, such as a PDF beside the images, as
+    /// a path relative to the folder. It may not exist.
+    File(PathBuf),
     /// Anything else: another scheme, or a path outside the notes folder.
     Other,
 }
@@ -539,7 +542,7 @@ pub fn link_target(note: &Path, address: &str) -> LinkTarget {
     };
     match path.extension().and_then(|extension| extension.to_str()) {
         Some(extension) if is_markdown(extension) => LinkTarget::Note(path),
-        Some(_) => LinkTarget::Other,
+        Some(_) => LinkTarget::File(path),
         // `[the plan](Project kickoff)` names a note without its extension.
         None => {
             path.set_extension("md");
@@ -1182,7 +1185,11 @@ mod tests {
             LinkTarget::Note("Work/Projects/Kickoff.md".into())
         );
         assert_eq!(link_target(note, "../../../outside.md"), LinkTarget::Other);
-        assert_eq!(link_target(note, "report.pdf"), LinkTarget::Other);
+        assert_eq!(
+            link_target(note, "report.pdf"),
+            LinkTarget::File("Work/Projects/report.pdf".into())
+        );
+        assert_eq!(link_target(note, "../../../report.pdf"), LinkTarget::Other);
         assert_eq!(link_target(note, ""), LinkTarget::Other);
     }
 

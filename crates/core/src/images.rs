@@ -177,16 +177,58 @@ pub fn save(root: &Path, date: Date, name: &str, bytes: &[u8]) -> Result<Added> 
         detail: "it is not an image Russ.MD can show (PNG, JPEG, GIF, WebP, SVG, BMP, TIFF or ICO)"
             .into(),
     })?;
-    let stem = safe_stem(name);
+    save_named(
+        root,
+        date,
+        &safe_stem(name),
+        kind.extension(),
+        bytes,
+        "the image",
+    )
+}
+
+/// Saves a file that came with a note into the folder for `date`, as [`save`] does an
+/// image. One that is an image is saved as one; any other keeps the extension it has.
+/// The importer uses this: a note from another app may have a PDF or a recording with it.
+pub fn save_file(root: &Path, date: Date, name: &str, bytes: &[u8]) -> Result<Added> {
+    if Kind::sniff(bytes).is_some() {
+        return save(root, date, name, bytes);
+    }
+    let extension: String = Path::new(name)
+        .extension()
+        .map(|extension| extension.to_string_lossy().into_owned())
+        .unwrap_or_default()
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(12)
+        .collect();
+    let extension = if extension.is_empty() {
+        "bin"
+    } else {
+        &extension
+    };
+    save_named(root, date, &safe_stem(name), extension, bytes, "the file")
+}
+
+/// Writes `bytes` to the folder for `date` as `stem.extension`, or under that name with a
+/// number when another file has it.
+fn save_named(
+    root: &Path,
+    date: Date,
+    stem: &str,
+    extension: &str,
+    bytes: &[u8],
+    what: &'static str,
+) -> Result<Added> {
     let folder = folder_for(date);
     let dir = vault::resolve(root, &folder)?;
     std::fs::create_dir_all(&dir).map_err(|error| Error::io("create", &dir, error))?;
     let mut number = 1u32;
     loop {
         let file = if number == 1 {
-            format!("{stem}.{}", kind.extension())
+            format!("{stem}.{extension}")
         } else {
-            format!("{stem} {number}.{}", kind.extension())
+            format!("{stem} {number}.{extension}")
         };
         let rel = folder.join(&file);
         let path = vault::resolve(root, &rel)?;
@@ -203,7 +245,7 @@ pub fn save(root: &Path, date: Date, name: &str, bytes: &[u8]) -> Result<Added> 
         number += 1;
         if number > 10_000 {
             return Err(Error::Format {
-                what: "the image",
+                what,
                 path,
                 detail: "no free name could be found for it in assets".into(),
             });
