@@ -37,7 +37,8 @@
 //! `theme` learnt what macOS Increase Contrast asks for. Milestone 9 brought the text and
 //! the selection of the inline editing style (`inline`). The Todo view and quick add
 //! brought the Todo section of a daily note and the gathering of every note's items
-//! (`todo`).
+//! (`todo`). The diagram editor brought the reading of a Mermaid diagram into parts that
+//! can be changed one at a time, and where each is drawn (`sketch`).
 
 pub mod access;
 pub mod activity;
@@ -86,6 +87,7 @@ pub mod resume;
 pub mod retag;
 pub mod settings;
 pub mod shortcut;
+pub mod sketch;
 pub mod spelling;
 pub mod stray;
 pub mod table;

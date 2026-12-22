@@ -173,6 +173,60 @@ fn host_config() -> serde_json::Value {
     })
 }
 
+fn renderer() -> Renderer {
+    Renderer::new().with_presentation_engine(
+        merman::MermaidEngine::new()
+            .with_site_config(merman::SourcePresentationConfig::from_value(host_config())),
+    )
+}
+
+/// What a drawing is asked for with. Where things are is asked for with the same, or it
+/// would be where they are in some other drawing.
+fn request(theme: &DiagramTheme, id: &str) -> SvgRequest {
+    let mut request = SvgRequest::default().with_native_theme(theme.selection.clone());
+    request.options.diagram_id = Some(id.to_owned());
+    request
+}
+
+/// Where the parts of a diagram are in its drawing, as `merman` laid it out: its own
+/// account of it, moved so that the drawing's top left corner is nought.
+pub(crate) fn layout(source: &str, theme: &DiagramTheme) -> Result<serde_json::Value, String> {
+    let laid = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let mut out = Vec::new();
+        renderer()
+            .write_layout_json(
+                RenderRequest::layout_json(
+                    source,
+                    OperationControl::new(),
+                    request(theme, "diagram"),
+                ),
+                &mut out,
+                false,
+            )
+            .map(|drawn| drawn.then_some(out))
+    }));
+    match laid {
+        Ok(Ok(Some(out))) => serde_json::from_slice::<serde_json::Value>(&out)
+            .ok()
+            .and_then(|laid| laid.get("layout")?.as_object()?.values().next().cloned())
+            .ok_or_else(|| "The diagram was laid out in a form that is not known".to_owned()),
+        Ok(Ok(None)) => Err("This is not a kind of diagram Mermaid knows".to_owned()),
+        Ok(Err(error)) => Err(error.to_string()),
+        Err(_) => Err("The diagram could not be laid out".to_owned()),
+    }
+}
+
+/// Where a drawing's own coordinates begin, from its `viewBox`.
+pub(crate) fn origin(svg: &str) -> Option<(f32, f32)> {
+    let tag = &svg[svg.find("<svg")?..];
+    let tag = &tag[..tag.find('>')?];
+    let value = &tag[tag.find(" viewBox=\"")? + 10..];
+    let mut numbers = value[..value.find('"')?]
+        .split([' ', ','])
+        .filter_map(|part| part.parse().ok());
+    Some((numbers.next()?, numbers.next()?))
+}
+
 /// Draws one diagram. The error is the parser's own message, ready to show.
 pub fn render(source: &str, theme: &DiagramTheme) -> Drawn {
     render_as(source, theme, "diagram")
@@ -185,13 +239,11 @@ pub fn render_as(source: &str, theme: &DiagramTheme, id: &str) -> Drawn {
     // A diagram is the user's text, and `merman` is young: a panic inside it must show as
     // a diagram that could not be drawn, not end the app.
     let drawn = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let renderer = Renderer::new().with_presentation_engine(
-            merman::MermaidEngine::new()
-                .with_site_config(merman::SourcePresentationConfig::from_value(host_config())),
-        );
-        let mut request = SvgRequest::default().with_native_theme(theme.selection.clone());
-        request.options.diagram_id = Some(id.to_owned());
-        renderer.render(RenderRequest::svg(source, OperationControl::new(), request))
+        renderer().render(RenderRequest::svg(
+            source,
+            OperationControl::new(),
+            request(theme, id),
+        ))
     }));
     match drawn {
         Ok(Ok(RenderOutput::Svg(Some(svg)))) => {
