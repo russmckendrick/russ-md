@@ -169,6 +169,16 @@ impl Workspace {
     }
 
     /// What is in the field has changed: searches for it, off the main thread.
+    /// Searches for `text`, as if it had been typed in the field.
+    pub(super) fn search_for(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(search) = &self.search {
+            search
+                .input
+                .update(cx, |input, cx| input.set_value(text, window, cx));
+            self.search_typed(window, cx);
+        }
+    }
+
     fn search_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(search) = self.search.as_mut() else {
             return;

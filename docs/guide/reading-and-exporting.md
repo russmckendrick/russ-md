@@ -1,6 +1,6 @@
 # Reading and exporting
 
-Every note can be shown as markdown you edit, or rendered as it reads. You can also export a note as a web page or a PDF.
+Every note can be shown as markdown you edit, or rendered as it reads. You can also print a note, share it, or export it as a web page or a PDF.
 
 ## Switching views
 
@@ -47,6 +47,16 @@ The diagrams are drawn on your Mac, with no browser and no network.
 - A diagram that cannot be drawn shows its text, with the reason beneath it.
 
 An image that sits alone in its paragraph, and is a file in your notes folder, shows **Save** in the same way. It saves a copy of the image file.
+
+## Sharing
+
+Click the button with an arrow above the note, or choose **File → Share…**, to open the macOS Share menu for the note's file. What it offers, such as AirDrop, Mail and Messages, is set in System Settings. Right-click a note in the list and choose **Share…** to share that note, or every selected one.
+
+You can also drag a note, several selected notes or a folder out of the window. Drop them in Finder, a mail message or anything else that takes files. They get a copy, and your notes stay where they are.
+
+## Printing
+
+Press `⌘P`, or choose **File → Print…**. The macOS print panel shows the pages. A printed note looks as an exported one does, in Paper Light on white paper, whatever theme you use.
 
 ## Exporting
 

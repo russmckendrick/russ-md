@@ -544,6 +544,7 @@ impl Workspace {
                     .replace('-', " ");
                 self.go_to_note(note, Some(Jump::Heading(heading)), window, cx);
             }
+            LinkTarget::App(address) => crate::opening::answer(vec![address], cx),
             LinkTarget::Other => self.call_out(
                 Status::Info,
                 NO_WAY,

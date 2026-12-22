@@ -63,6 +63,7 @@ Companion documents: the [design document](design.md) says how the app looks, [`
 | 32 | The app's own Trash | Asked for by the user on 20 December 2026: "also add trash managment", then, given the choice between a list of what had gone to the macOS Trash and a Trash of the app's own, "App's own Trash", and: "Let the user manually delete the trash and have a trash section (with icon) between the calendar and settings on the side bar". A note or a folder that is deleted moves into a Trash in the app's own folder on this Mac, not the macOS Trash, and stays there until the user deletes it: there is no emptying after a set time. A Trash row with a bin icon sits at the foot of the sidebar, between the Calendar row and the Settings row, and lists what is in it, latest first. From there an item can be read, put back where it was, or deleted now, and the whole Trash emptied; deleting asks first. Section 3.5 |
 | 33 | Todos | Asked for by the user on 20 December 2026: "1. Quick add an item - lets add a quick add - this should add it to the top of the current days note - all daily notes should have a Todo section at the top 2. Todo view - we should add a Todo section to the main menu, it should show all todo's on a single page with options to show and hide completed ones". Given the choices, they took three ways to add one: a system-wide shortcut of its own, `⌃⌥A` by default and changeable in Settings, that opens a one-line box where `↩` adds and closes; a field at the top of the Todo page; and Todo as a third choice in the menu bar box beside Inbox and Today's note. They did not take a command in the app's menus. The Todo page lists every `- [ ]` in every note, grouped under its note, daily notes newest first and then the others; ticking one writes it back to its note, and a click on a note's name opens it. A new daily note is made with a `## Todo` section under its date; an older one gets the section only when a todo is added to it. Section 3.14 |
 | 34 | Updates | Asked for by the user on 20 December 2026: "GPUI has update support - can we use it downloading and update if it was install directly or show an update is available if installed via homebrew". GPUI and GPUI Kit have no updater of their own; the nearest is a community crate, `gpui-updater-core` (MIT or Apache-2.0). Its network code is fixed to `ureq` with `rustls` and `aws-lc-rs`, a second HTTP and TLS stack of about 140 crates, one of them C, and the app has kept such a stack out (decision 26). Given the choice, the user took code of our own on the system's loader, following that crate's way of putting an update in place. So: the app asks GitHub for the latest release; a copy installed by hand downloads its disk image, checks it, swaps itself and restarts; a copy the Homebrew cask installed is told and given `brew upgrade --cask russ-md`. Section 3.15 has the detail. As first built, everything about an update was said in a callout above the note. The user changed that the same day: "Think we should move these to proper native notifications", then, of the callouts, "they are pinned in the editor window which is not really the place for them", and, of the split proposed in answer, "yes, go ahead with that split". So a release the app finds by itself is said in a macOS notification, an answer to Check for Updates in the system's alert, and the download, the install and Restart in a row at the foot of the sidebar; callouts are kept for what is about the open note (the design document, sections 7.11 and 7.15). |
+| 35 | The rest of macOS | On 22 December 2026 the user asked what the app lacked to feel like "a premium native macOS application", and had the third pass of the answer built: sharing, printing, dragging notes out, opening files from Finder, `russmd://` links and a Dock menu. Section 3.17 |
 
 ## 3. How it behaves
 
@@ -709,6 +710,19 @@ As built:
 - **Typing.** What is typed goes into the cell's markdown. `⌫` at the start of a cell and `⌦` at its end do nothing, so that two cells are not run together by taking the bar between them, and a `|` typed in a cell is written `\|`, so that it stays in its cell. `⇥`, `⇧⇥` and `↩` do what they do in stage 1, and so do the Table commands, from the menu, the palette or a right click.
 - **Not stopped.** A selection that runs over more than one cell can still be typed over or deleted, which takes the bars in it, as it does in the source style; undo puts them back.
 
+### 3.17 The rest of macOS
+
+Built on 22 December 2026 (decision 35).
+
+- **Share.** The system's Share menu (`NSSharingServicePicker`), given the notes as files: from a button above the note, File → Share… and a note's menu. What has been typed is saved first.
+- **Print.** `⌘P` prints the page an export would make, in Paper Light with a white ground, with the system's print panel as a sheet on the window. It goes the way a PDF export goes (`pdf`), without the limit on how long it may take, since the user is answering the panel.
+- **Dragging out.** A note, the selected notes or a folder dragged out of the window is a file drag. GPUI allows only a copy, so nothing leaves the notes folder this way.
+- **Files from Finder.** The bundle declares markdown files with the rank `Alternate`: it is offered in Open With and does not become the default by being installed. A file in the notes folder is shown. For any other, an alert offers to add a copy to `Inbox/`; it is never edited where it is, because a note is always a file in the notes folder. A markdown file dropped on the window is treated the same way.
+- **`russmd://` addresses**: `today`, `todo`, `open?note=`, `search?text=`, `capture?text=` and `add-todo?text=`. A web page can open one, so none of them writes: `capture` and `add-todo` fill a box that the user saves or not, after whatever was left unsent there. A note is looked for among the notes there are, by path and then as a wiki link's target is, so an address cannot name another file. What it brings is cut at 64 KiB and loses its control characters. `core::address` reads them. An address opened while the app starts waits for the notes folder to be read.
+- **The Dock menu**: New Note, Today’s Note, Quick Capture and Add a Todo…, which work with no window open.
+- **Spotlight** needs nothing of the app. macOS indexes the text of a `.md` file with its own importer, which `mdimport -t` on a sample note showed, so an index of our own would only repeat it.
+- **Shortcuts** has no actions of the app's own. They need App Intents, which are written in Swift and need `appintentsmetadataprocessor`, a part of full Xcode that this Mac does not have. The Open URLs action with a `russmd://` address does the same work.
+
 ## 4. Look and feel
 
 "Modern and slick" is a requirement, so it gets its own acceptance list:
@@ -885,6 +899,7 @@ russ-md/
 │   │   ├── access         what an assistant may reach: the three levels, the notes-folder boundary, private folders (built)
 │   │   ├── passage        a note's text as an assistant works on it: its version, lines, sections, tasks, adding and exact replacement (built)
 │   │   ├── assistant      the assistant's folder, the instructions note and its starting text, the name an entry is signed with (built)
+│   │   ├── address        reading and writing `russmd://` addresses (built)
 │   │   ├── activity       the list of changes assistants have made, kept beside the settings (built)
 │   │   ├── clients        Claude Desktop and Claude Code: where each keeps its configuration, the change Connect makes, the copy kept, the snippet (built)
 │   │   ├── layout         the window's frame, the column widths and their limits, which columns are on show: `window.json` (built)
@@ -934,6 +949,7 @@ russ-md/
 │       │   ├── search     full-text search in the note list's column (built)
 │       │   ├── finding    find in note, in both views, and going to a line or a heading of a note (built)
 │       │   ├── linking    wiki links in the window: what is offered after `[[`, following, making, rewriting on a rename (built)
+│       │   ├── asked      what an address or an opened file asks of the window, sharing, and copying a note's address (built)
 │       │   ├── images     pasting, dropping and adding an image by its address, and the address bar (built)
 │       │   ├── updating   the update row at the foot of the sidebar (built)
 │       │   └── exporting  the two export commands: the save panel, making the file, saying where it is; Copy on drawn code, and Save on a diagram and an image (built)
@@ -946,7 +962,9 @@ russ-md/
 │       ├── spelling       the macOS spell checker behind GPUI Kit's trait (built)
 │       ├── reader         the type scale, the plugins and the code title bar that the read view and the inline style share: diagrams, an image alone in its paragraph, second-level headings (built)
 │       ├── code_tokens    the read view's highlighter, handed to `core` to colour code in an export (built)
-│       ├── pdf            printing a page to a PDF with the system's web view (built)
+│       ├── opening        `russmd://` addresses and files macOS asks the app to open (built)
+│       ├── sharing        the system's Share menu (built)
+│       ├── pdf            printing a page to a PDF or on paper with the system's web view (built)
 │       ├── capture        the floating capture panel, and the menu bar's quick entry box, which is the same view in a second form (built)
 │       ├── status_item    the menu bar icon and its menu, made with AppKit's `NSStatusItem` (built)
 │       ├── dock_icon      the running app's Dock icon: the notebook in the accent chosen, light or dark (built)

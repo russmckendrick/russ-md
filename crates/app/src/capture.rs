@@ -70,7 +70,7 @@ pub const TODO_KEY_CONTEXT: &str = "TodoCapture";
 /// Which of the two capture surfaces a window is. They are one view: the box is the
 /// panel in a smaller form, with a title and two options added.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Form {
+pub enum Form {
     /// The panel the capture shortcut opens, in the upper third of the screen.
     Panel,
     /// The quick entry box under the menu bar icon.
@@ -367,6 +367,52 @@ fn toggle_form(form: Form, cx: &mut App) {
             })
             .detach();
         }
+    });
+}
+
+/// Opens the panel, or the quick add box, with these words in it, for the user to save or
+/// not: what a `russmd://` address asks for. What was typed there before and not sent is
+/// kept, and the words go after it.
+pub fn with_words(form: Form, words: String, cx: &mut App) {
+    cx.defer(move |cx| {
+        let showing = open_panel(cx);
+        if let Some(window) = showing {
+            let _ = window.update(cx, |_, window, cx| {
+                window.dispatch_action(Box::new(CloseCapture), cx);
+            });
+        }
+        cx.spawn(async move |cx| {
+            if showing.is_some() {
+                cx.background_executor()
+                    .timer(motion::lasting(DISAPPEAR) + Duration::from_millis(40))
+                    .await;
+            }
+            cx.update(|cx| {
+                let draft = cx.default_global::<Draft>();
+                let (kept, between) = match form {
+                    Form::Todo => (draft.todo.trim_end(), " "),
+                    Form::Panel | Form::Box => (draft.text.trim_end(), "\n\n"),
+                };
+                let words = words.trim_end();
+                let whole = match (kept.is_empty(), words.is_empty()) {
+                    (_, true) => None,
+                    (true, false) => Some(words.to_owned()),
+                    // The same address opened again adds nothing.
+                    (false, false) if kept.ends_with(words) => None,
+                    (false, false) => Some(format!("{kept}{between}{words}")),
+                };
+                if let Some(whole) = whole {
+                    match form {
+                        Form::Todo => Draft::keep_todo(whole, cx),
+                        Form::Panel | Form::Box => Draft::keep(whole, cx),
+                    }
+                }
+                if open_panel(cx).is_none() {
+                    open(form, cx);
+                }
+            });
+        })
+        .detach();
     });
 }
 

@@ -21,6 +21,8 @@ pub struct Rgba {
 impl Rgb {
     /// Black, used only for shadows.
     pub const BLACK: Rgb = Rgb::hex(0x000000);
+    /// White, used only for a note printed on paper.
+    pub const WHITE: Rgb = Rgb::hex(0xffffff);
 
     /// A colour from `0xRRGGBB`.
     pub const fn hex(value: u32) -> Self {

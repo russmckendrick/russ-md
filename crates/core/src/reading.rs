@@ -482,6 +482,8 @@ pub enum LinkTarget {
     Anchor,
     /// A tag, as [`prepare`] wrote it for the view: its name.
     Tag(String),
+    /// One of the app's own addresses, `russmd://…`, which the app answers itself.
+    App(String),
     /// Anything else: another scheme, or a path outside the notes folder.
     Other,
 }
@@ -501,6 +503,7 @@ pub fn link_target(note: &Path, address: &str) -> LinkTarget {
     }
     match scheme(address) {
         Some("http" | "https" | "mailto") => return LinkTarget::Web(address.to_owned()),
+        Some(crate::address::SCHEME) => return LinkTarget::App(address.to_owned()),
         Some(_) => return LinkTarget::Other,
         None => {}
     }
@@ -550,7 +553,8 @@ pub fn image_target(note: &Path, address: &str) -> ImageTarget {
     }
 }
 
-fn is_markdown(extension: &str) -> bool {
+/// Whether a file whose name ends in this is a note.
+pub fn is_markdown(extension: &str) -> bool {
     ["md", "markdown"]
         .iter()
         .any(|known| extension.eq_ignore_ascii_case(known))
@@ -573,6 +577,7 @@ pub(crate) fn scheme(address: &str) -> Option<&'static str> {
         "http" => "http",
         "https" => "https",
         "mailto" => "mailto",
+        crate::address::SCHEME => crate::address::SCHEME,
         "data" => "data",
         "file" => "file",
         _ => "other",
@@ -620,6 +625,11 @@ pub(crate) fn resolve(note: &Path, address: &str) -> Option<PathBuf> {
 
 /// Turns `%20` and the like back into the characters they stand for.
 pub(crate) fn percent_decode(address: &str) -> String {
+    String::from_utf8_lossy(&percent_bytes(address)).into_owned()
+}
+
+/// The same as bytes, for a path, which need not be text.
+pub(crate) fn percent_bytes(address: &str) -> Vec<u8> {
     let bytes = address.as_bytes();
     let mut decoded = Vec::with_capacity(bytes.len());
     let mut index = 0;
@@ -635,7 +645,7 @@ pub(crate) fn percent_decode(address: &str) -> String {
             index += 1;
         }
     }
-    String::from_utf8_lossy(&decoded).into_owned()
+    decoded
 }
 
 #[cfg(test)]
@@ -1107,6 +1117,10 @@ mod tests {
         );
         assert_eq!(link_target(note, "#budget"), LinkTarget::Anchor);
         assert_eq!(link_target(note, "file:///etc/passwd"), LinkTarget::Other);
+        assert_eq!(
+            link_target(note, "russmd://today"),
+            LinkTarget::App("russmd://today".into())
+        );
         assert_eq!(link_target(note, "javascript:alert(1)"), LinkTarget::Other);
         assert_eq!(link_target(note, "//example.com/x.md"), LinkTarget::Other);
         assert_eq!(

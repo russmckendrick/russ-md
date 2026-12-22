@@ -10,7 +10,9 @@ use gpui_kit::{
 use russmd_core::library::{INBOX_FOLDER, Note};
 
 use super::{Workspace, icon};
-use crate::actions::{ExportHtml, ExportPdf, ShowFolder, ShowInbox, ShowNoteMenu};
+use crate::actions::{
+    ExportHtml, ExportPdf, PrintNote, ShareOpenNote, ShowFolder, ShowInbox, ShowNoteMenu,
+};
 use crate::assets::Icon;
 use crate::menus::{self, Entry};
 use crate::theme::Palette;
@@ -78,6 +80,26 @@ impl Workspace {
         )
     }
 
+    /// The button that opens the system's Share menu, before the last one.
+    pub(super) fn render_share_button(&self, palette: &Palette) -> impl IntoElement + use<> {
+        let hover = palette.hover;
+        div()
+            .id("share-note")
+            .role(Role::Button)
+            .aria_label("Share")
+            .ml(px(4.))
+            .size(px(28.))
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(7.))
+            .hover(move |style| style.bg(hover))
+            .child(icon(Icon::Share, 16., palette.secondary))
+            .tooltip(tip::plain("Share"))
+            .on_click(|_, window, cx| window.dispatch_action(Box::new(ShareOpenNote), cx))
+    }
+
     /// The button at the end of the strip.
     pub(super) fn render_more_button(&self, palette: &Palette) -> impl IntoElement + use<> {
         let hover = palette.hover;
@@ -114,6 +136,7 @@ impl Workspace {
         entries.splice(
             last..last,
             [
+                Entry::item("Print…", PrintNote),
                 Entry::item("Export as Web Page…", ExportHtml),
                 Entry::item("Export as PDF…", ExportPdf),
                 Entry::Separator,

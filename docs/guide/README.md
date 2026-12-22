@@ -16,7 +16,7 @@ This guide is for someone who has the app and wants to know how to use it. It sa
 - Write notes that save themselves, and read them back rendered, with tables, highlighted code and diagrams.
 - Keep a daily note and add to it from any app, using a shortcut or an icon in the menu bar.
 - Jump to any note by its title, search the text of every note, gather notes with `#tags`, and link notes together with `[[wiki links]]`.
-- Export a note as a web page or a PDF.
+- Share or print a note, or export it as a web page or a PDF.
 - Choose from fifteen themes, or add your own.
 - Let an AI assistant such as Claude Desktop or Claude Code use your notes, within limits you set.
 
@@ -26,9 +26,10 @@ This guide is for someone who has the app and wants to know how to use it. It sa
 |------|----------------|
 | [Getting started](getting-started.md) | What you need, installing, choosing your notes folder, and the parts of the window |
 | [Writing notes](writing-notes.md) | New notes, titles and file names, formatting, tasks, images, folders, pinning and the Trash |
-| [Reading and exporting](reading-and-exporting.md) | The read view, diagrams, and exporting a web page or a PDF |
+| [Reading and exporting](reading-and-exporting.md) | The read view, diagrams, sharing, printing, and exporting a web page or a PDF |
 | [Daily notes and capture](daily-notes-and-capture.md) | Today's note, the capture panel and the menu bar quick entry box |
 | [Finding and linking](finding-and-linking.md) | The command palette, search, find in a note, tags and wiki links |
+| [Links and other apps](links-and-other-apps.md) | Opening files from Finder, the Dock, Spotlight, `russmd://` links and Shortcuts |
 | [Themes and settings](themes-and-settings.md) | Every pane in Settings, and how to add a theme of your own |
 | [AI assistants](ai-assistants.md) | Letting an assistant use your notes, and what it may do |
 | [How your notes are kept](how-notes-are-kept.md) | Files, names, saving, changes made by other programs and what the app stores |

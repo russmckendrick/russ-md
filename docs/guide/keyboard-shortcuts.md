@@ -24,6 +24,7 @@ These are the keys you start with. You can change either in **Settings → Short
 | `⌘N` | Make a new note | **File → New Note** |
 | `⇧⌘N` | Make a new folder | **File → New Folder** |
 | `⌘E` | Switch between Read and the last editor used (Source or Inline) | **View → Switch Between Edit and Read** |
+| `⌘P` | Print the note | **File → Print…** |
 | `⌘⌫` | Move the open note to the Trash. This works only when the caret is not in the note's text. See below | **File → Move to Trash** |
 | `⌘B` | Bold | **Format → Bold** |
 | `⌘I` | Italic | **Format → Italic** |
@@ -82,7 +83,7 @@ Click a row, or use `⌥⌘1` or `⌥⌘2`, to give the column the keyboard. A r
 
 ### Commands with no keys
 
-These are in the menus and the palette only: **Strikethrough**, **Code**, **Link**, **Insert Table**, **Convert to Table** and the **Table** submenu in **Format**; **Add Image from Address…** in **Edit**; **Export as Web Page…**, **Export as PDF…**, **Pin Note**, **Rename Note**, **Duplicate Note** and **Empty Trash** in **File**; and **Sort Notes By** and showing or hiding the note list and the calendar in **View**. Listing the notes that have a tag has no key either. Click the tag in the sidebar or in a note, or choose it in the palette.
+These are in the menus and the palette only: **Strikethrough**, **Code**, **Link**, **Insert Table**, **Convert to Table** and the **Table** submenu in **Format**; **Add Image from Address…** in **Edit**; **Share…**, **Export as Web Page…**, **Export as PDF…**, **Pin Note**, **Rename Note**, **Duplicate Note** and **Empty Trash** in **File**; and **Sort Notes By** and showing or hiding the note list and the calendar in **View**. Listing the notes that have a tag has no key either. Click the tag in the sidebar or in a note, or choose it in the palette.
 
 ## Writing
 

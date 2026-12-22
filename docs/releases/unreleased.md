@@ -11,6 +11,12 @@ What has changed on `main` since the last release. A change that a user of the a
 - Select several notes in the list with a `⌘`-click, a `⇧`-click, `⇧↑` and `⇧↓`, or `⌘A`, and move, pin, duplicate or delete them together.
 - Sort the note list by date edited, date created or name, either way round, from the button above it or View → Sort Notes By. Each folder, each tag and All notes remember their own order.
 - A note's menu has Rename, which types the title in the list, and Duplicate. The same menu opens from a new button above the note, with the exports.
+- Share a note, or several, with the system's Share menu: from the new button above the note, File → Share… or a right click.
+- Print a note with `⌘P`.
+- Drag notes or a folder out of the window to Finder, Mail or any app that takes files.
+- Open a markdown file with Russ.MD from Finder. One in your notes folder is shown; for any other the app offers to add a copy to your Inbox. Dropping a markdown file on the window does the same.
+- `russmd://` links open a note, today's note, the Todo page or a search, or fill in the capture panel or the todo box, from Shortcuts and other apps. A note's menu has Copy Link.
+- The Dock icon's menu has New Note, Today’s Note, Quick Capture and Add a Todo….
 - Each folder in the path above a note can be clicked to show that folder.
 
 ## Changed

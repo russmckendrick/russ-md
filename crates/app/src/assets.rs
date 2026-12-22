@@ -42,6 +42,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "update",
     "more",
     "sort",
+    "share",
 ];
 
 /// An icon's asset path.
@@ -80,6 +81,8 @@ pub enum Icon {
     More,
     /// Lines that grow shorter: the button for the order of the list.
     Sort,
+    /// An arrow up out of a box, as macOS draws it: the Share button.
+    Share,
 }
 
 impl Icon {
@@ -109,6 +112,7 @@ impl Icon {
             Icon::Update => "icons/update.svg",
             Icon::More => "icons/more.svg",
             Icon::Sort => "icons/sort.svg",
+            Icon::Share => "icons/share.svg",
         }
     }
 }

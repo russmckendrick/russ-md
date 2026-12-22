@@ -15,9 +15,10 @@ use russmd_core::{Result, note, vault};
 use super::filing::Job;
 use super::{Renaming, Selection, Workspace, can_move_folder, is_within};
 use crate::actions::{
-    CancelName, CloseSearch, DuplicateNotes, DuplicateOpenNote, MoveFolder, MoveNotes, NewFolder,
-    NewFolderIn, NewNote, NewNoteIn, RenameFolder, RenameNote, RenameOpenNote, RevealInFinder,
-    SetNotesPinned, TrashFolder, TrashNotes, TrashOpenNote,
+    CancelName, CloseSearch, CopyNoteLink, DuplicateNotes, DuplicateOpenNote, MoveFolder,
+    MoveNotes, NewFolder, NewFolderIn, NewNote, NewNoteIn, RenameFolder, RenameNote,
+    RenameOpenNote, RevealInFinder, SetNotesPinned, ShareNotes, TrashFolder, TrashNotes,
+    TrashOpenNote,
 };
 use crate::menus::Entry;
 use crate::pins;
@@ -56,7 +57,7 @@ impl Workspace {
 
     // ----- Notes -----------------------------------------------------------------------
 
-    pub(super) fn new_note(&mut self, _: &NewNote, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn new_note(&mut self, _: &NewNote, window: &mut Window, cx: &mut Context<Self>) {
         // "The current folder" (the plan, section 3.8) is the folder on show. With no
         // folder on show, a new note goes where unsorted notes go.
         let folder = match &self.selection {
@@ -518,18 +519,25 @@ impl Workspace {
             ),
             Entry::submenu("Move To", folders),
             Entry::Separator,
+            Entry::item(
+                "Share…",
+                ShareNotes {
+                    notes: notes.to_vec(),
+                },
+            ),
         ]);
         if let Some(note) = one {
             entries.extend([
+                Entry::item("Copy Link", CopyNoteLink { note: note.clone() }),
                 Entry::item(
                     "Reveal in Finder",
                     RevealInFinder {
                         path: self.root.join(note),
                     },
                 ),
-                Entry::Separator,
             ]);
         }
+        entries.push(Entry::Separator);
         entries.push(Entry::item(
             "Move to Trash",
             TrashNotes {

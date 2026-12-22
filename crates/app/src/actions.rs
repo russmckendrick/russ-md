@@ -267,6 +267,10 @@ actions!(
         ExportHtml,
         /// Save the open note as a PDF.
         ExportPdf,
+        /// Print the open note, with the system's print panel.
+        PrintNote,
+        /// Open the system's Share menu for the open note, or the selected ones.
+        ShareOpenNote,
         /// Ask for the address of an image, to fetch it into `assets/` and link to it.
         AddImageFromUrl,
         /// Put away the bar that asks for an image's address.
@@ -777,6 +781,10 @@ actions!(
         /// Drop the files named by `RUSSMD_DRIVER_DROP` (separated by `:`) on the note.
         /// Driver builds only: the driver cannot drag a file in from Finder.
         DropDriverFiles,
+        /// Answer the addresses named by `RUSSMD_DRIVER_OPEN`, separated by spaces, one
+        /// for each press, as if macOS had asked for them. Driver builds only: a build
+        /// outside a bundle is not one macOS sends them to.
+        OpenDriverAddress,
     ]
 );
 
@@ -813,6 +821,20 @@ pub struct ResetHotkey {
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
 pub struct OpenNote {
+    pub note: PathBuf,
+}
+
+/// Open the system's Share menu for these notes. The paths are inside the notes folder.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ShareNotes {
+    pub notes: Vec<PathBuf>,
+}
+
+/// Put a note's `russmd://` address on the clipboard.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct CopyNoteLink {
     pub note: PathBuf,
 }
 
@@ -1015,6 +1037,13 @@ pub fn register(cx: &mut App) {
         let on = action.on;
         Session::change(cx, |session| session.settings.menu_bar_icon = on);
     });
+    // From the Dock's menu, or with no window open: the main window does it.
+    cx.on_action(|action: &NewNote, cx| {
+        let action = action.clone();
+        main_window::show_and(cx, move |workspace, window, cx| {
+            workspace.new_note(&action, window, cx);
+        });
+    });
     cx.on_action(|_: &BringUpToday, cx| {
         main_window::show_and(cx, |workspace, window, cx| {
             workspace.bring_up_today(window, cx);
@@ -1107,6 +1136,7 @@ pub fn register(cx: &mut App) {
         KeyBinding::new("cmd-l", ToggleTaskAtCaret, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-b", ToggleBold, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-i", ToggleItalic, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new("cmd-p", PrintNote, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-\\", ToggleSidebar, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new(
             "cmd-shift-\\",
@@ -1256,6 +1286,8 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Align Table Column Right", Box::new(AlignTableColumnRight)),
         ("Tidy Table", Box::new(TidyTable)),
         ("Add Image from Address…", Box::new(AddImageFromUrl)),
+        ("Share Note…", Box::new(ShareOpenNote)),
+        ("Print Note…", Box::new(PrintNote)),
         ("Export as Web Page…", Box::new(ExportHtml)),
         ("Export as PDF…", Box::new(ExportPdf)),
         ("Quick Capture", Box::new(ToggleCapture)),
@@ -1393,6 +1425,17 @@ pub fn register_for_driver(cx: &mut App) {
         crate::menus::print(entries, cx);
     });
     cx.on_action(|_: &PrintMenuBar, cx| crate::menu_bar::print(cx));
+    let pressed = std::cell::Cell::new(0);
+    cx.on_action(move |_: &OpenDriverAddress, cx| {
+        let named = std::env::var("RUSSMD_DRIVER_OPEN").unwrap_or_default();
+        match named
+            .split_whitespace()
+            .nth(pressed.replace(pressed.get() + 1))
+        {
+            Some(address) => crate::opening::answer(vec![address.to_owned()], cx),
+            None => eprintln!("russmd: open: RUSSMD_DRIVER_OPEN names no more addresses"),
+        }
+    });
     cx.on_action(|_: &OpenInlineProof, cx| crate::inline_proof::open(cx));
     cx.on_action(|_: &ComposeInInlineProof, cx| compose_in("Inline proof", cx));
     cx.on_action(|_: &ComposeInNote, cx| compose_in(russmd_core::APP_NAME, cx));
@@ -1449,6 +1492,7 @@ pub fn register_for_driver(cx: &mut App) {
         KeyBinding::new("ctrl-alt-shift-n", PrintMenuBarMenu, None),
         KeyBinding::new("ctrl-alt-shift-v", PasteDriverImage, None),
         KeyBinding::new("ctrl-alt-shift-d", DropDriverFiles, None),
+        KeyBinding::new("ctrl-alt-shift-o", OpenDriverAddress, None),
         // The driver cannot hold ⌘ while it moves the pointer, which is how the editor
         // learns where a ⌘-click would lead. This asks the editor the same question for
         // the place the caret is at, and follows the answer the same way.

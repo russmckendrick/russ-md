@@ -11,7 +11,8 @@
 //! paper colour from edge to edge. The page's style sheet also sets the scale it is
 //! printed at, so none is set here.
 //!
-//! Nothing is shown: no print panel and no progress panel. Nothing is fetched either:
+//! For a file nothing is shown: no print panel and no progress panel. Print… (`⌘P`) goes
+//! the same way to paper, and there the system's panel is what asks how. Nothing is fetched either:
 //! the page carries its images and its diagrams, its own policy forbids it everything
 //! else, and scripts are switched off in the view as well.
 //!
@@ -51,6 +52,8 @@ enum Stage {
 /// One note being printed to a PDF file.
 pub struct Job {
     native: native::Printer,
+    /// The user is asked, in the system's panel, and may take as long as they like.
+    on_paper: bool,
     stage: Stage,
 }
 
@@ -59,9 +62,21 @@ impl Job {
     /// must be a full path in a folder that exists. Call on the main thread, then call
     /// [`Job::progress`] until it is not [`Progress::Working`].
     pub fn start(html: &str, to: &Path) -> Result<Job, String> {
+        Self::new(html, Some(to))
+    }
+
+    /// Starts printing `html` on paper: the system's print panel opens on the window in
+    /// front once the page is laid out. Call [`Job::progress`] as for a file. It is done
+    /// when the panel has been answered, whether the note was printed or not.
+    pub fn on_paper(html: &str) -> Result<Job, String> {
+        Self::new(html, None)
+    }
+
+    fn new(html: &str, to: Option<&Path>) -> Result<Job, String> {
         let native = native::Printer::new(html, to, MARGIN)?;
         Ok(Job {
             native,
+            on_paper: to.is_none(),
             stage: Stage::Loading {
                 since: Instant::now(),
             },
@@ -93,10 +108,12 @@ impl Job {
             }
             Stage::Printing { since } => match self.native.printed() {
                 Some(true) => self.finish(Progress::Done),
+                // Cancelled in the panel. A printer that fails is macOS's to report.
+                Some(false) if self.on_paper => self.finish(Progress::Done),
                 Some(false) => self.finish(Progress::Failed(
                     "macOS could not print the page to a file".to_owned(),
                 )),
-                None if now.duration_since(*since) > PRINT_LIMIT => {
+                None if !self.on_paper && now.duration_since(*since) > PRINT_LIMIT => {
                     self.finish(Progress::Failed("Printing took too long".to_owned()));
                 }
                 None => {}
@@ -124,7 +141,7 @@ mod native {
     use objc2::runtime::AnyObject;
     use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
     use objc2_app_kit::{
-        NSBackingStoreType, NSPrintInfo, NSPrintJobDisposition, NSPrintJobSavingURL,
+        NSApplication, NSBackingStoreType, NSPrintInfo, NSPrintJobDisposition, NSPrintJobSavingURL,
         NSPrintOperation, NSPrintSaveJob, NSPrintingPaginationMode, NSWindow, NSWindowStyleMask,
     };
     use objc2_foundation::{
@@ -178,18 +195,24 @@ mod native {
         window: Retained<NSWindow>,
         listener: Retained<Listener>,
         info: Retained<NSPrintInfo>,
+        on_paper: bool,
         operation: Option<Retained<NSPrintOperation>>,
     }
 
     impl Printer {
-        pub(super) fn new(html: &str, to: &Path, margin: f64) -> Result<Self, String> {
+        pub(super) fn new(html: &str, to: Option<&Path>, margin: f64) -> Result<Self, String> {
             let mtm = MainThreadMarker::new()
                 .ok_or_else(|| "A PDF can only be made from the main thread".to_owned())?;
-            if !to.is_absolute() {
-                return Err("The PDF needs a full path to be written to".to_owned());
-            }
-            let url = NSURL::from_file_path(to)
-                .ok_or_else(|| "The PDF's path cannot be given to the system".to_owned())?;
+            let url = match to {
+                Some(to) if !to.is_absolute() => {
+                    return Err("The PDF needs a full path to be written to".to_owned());
+                }
+                Some(to) => Some(
+                    NSURL::from_file_path(to)
+                        .ok_or_else(|| "The PDF's path cannot be given to the system".to_owned())?,
+                ),
+                None => None,
+            };
 
             // The view's size on screen. Printing lays the page out again for the paper.
             let frame = NSRect::new(NSPoint::new(0., 0.), NSSize::new(640., 800.));
@@ -228,13 +251,15 @@ mod native {
             let shared = NSPrintInfo::sharedPrintInfo();
             // SAFETY: a copy of an `NSPrintInfo` is an `NSPrintInfo`.
             let info: Retained<NSPrintInfo> = unsafe { Retained::cast_unchecked(shared.copy()) };
-            // SAFETY: the dictionary is the print info's own mutable one, and the two
-            // keys take a string and a file address, which is what they are given.
-            unsafe {
-                let settings = info.dictionary();
-                let _: () =
-                    msg_send![&*settings, setObject: NSPrintSaveJob, forKey: NSPrintJobDisposition];
-                let _: () = msg_send![&*settings, setObject: &*url, forKey: NSPrintJobSavingURL];
+            if let Some(url) = &url {
+                // SAFETY: the dictionary is the print info's own mutable one, and the two
+                // keys take a string and a file address, which is what they are given.
+                unsafe {
+                    let settings = info.dictionary();
+                    let _: () = msg_send![&*settings, setObject: NSPrintSaveJob, forKey: NSPrintJobDisposition];
+                    let _: () =
+                        msg_send![&*settings, setObject: &**url, forKey: NSPrintJobSavingURL];
+                }
             }
             info.setTopMargin(margin);
             info.setBottomMargin(margin);
@@ -253,6 +278,7 @@ mod native {
                 window,
                 listener: Listener::new(mtm),
                 info,
+                on_paper: url.is_none(),
                 operation: None,
             })
         }
@@ -264,19 +290,29 @@ mod native {
 
         /// Asks WebKit to print the page to the file. The answer comes to the listener.
         pub(super) fn print(&mut self) -> Result<(), String> {
+            // The panel is a sheet on the window in front, and not on the one that holds
+            // the page, which is never shown.
+            let over = if self.on_paper {
+                let mtm = MainThreadMarker::from(&*self.window);
+                NSApplication::sharedApplication(mtm)
+                    .mainWindow()
+                    .ok_or_else(|| "There is no window to ask in".to_owned())?
+            } else {
+                self.window.clone()
+            };
             // SAFETY: the view has finished loading; the operation is WebKit's own for
-            // this view, run with no panels, and the listener's method has the
+            // this view, run with no panels but the one asked for, and the listener's method has the
             // signature AppKit sends `didRunSelector` with.
             unsafe {
                 let operation = self.view.printOperationWithPrintInfo(&self.info);
-                operation.setShowsPrintPanel(false);
-                operation.setShowsProgressPanel(false);
+                operation.setShowsPrintPanel(self.on_paper);
+                operation.setShowsProgressPanel(self.on_paper);
                 // WebKit's printing view has no size until it is given one.
                 if let Some(printing) = operation.view() {
                     printing.setFrame(self.view.bounds());
                 }
                 operation.runOperationModalForWindow_delegate_didRunSelector_contextInfo(
-                    &self.window,
+                    &over,
                     Some(&self.listener),
                     Some(sel!(printOperationDidRun:success:contextInfo:)),
                     std::ptr::null_mut(),

@@ -58,5 +58,55 @@
     <string>Your notes are plain files in a folder you choose. Russ.MD needs this to read and save them on a network volume.</string>
     <key>NSRemovableVolumesUsageDescription</key>
     <string>Your notes are plain files in a folder you choose. Russ.MD needs this to read and save them on a removable volume.</string>
+    <!-- Markdown files can be opened with the app. It is offered in Open With, and never makes
+         itself the app that opens them. -->
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Markdown note</string>
+            <key>CFBundleTypeRole</key>
+            <string>Editor</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>net.daringfireball.markdown</string>
+            </array>
+        </dict>
+    </array>
+    <!-- russmd:// addresses (core::address). -->
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>md.russ.RussMD</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>russmd</string>
+            </array>
+        </dict>
+    </array>
+    <key>UTImportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>net.daringfireball.markdown</string>
+            <key>UTTypeDescription</key>
+            <string>Markdown document</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.plain-text</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>md</string>
+                    <string>markdown</string>
+                </array>
+            </dict>
+        </dict>
+    </array>
 </dict>
 </plist>

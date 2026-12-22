@@ -181,6 +181,17 @@ impl Workspace {
     }
 
     fn dropped_paths(&mut self, paths: &[PathBuf], window: &mut Window, cx: &mut Context<Self>) {
+        // Notes are opened, or offered a place in the notes folder, whatever is on show.
+        let (notes, paths): (Vec<PathBuf>, Vec<PathBuf>) =
+            paths.iter().cloned().partition(|path| {
+                path.extension()
+                    .and_then(|extension| extension.to_str())
+                    .is_some_and(russmd_core::reading::is_markdown)
+            });
+        crate::opening::files(notes, cx);
+        if paths.is_empty() {
+            return;
+        }
         if !self.takes_images() {
             self.say_images_need_the_edit_view(cx);
             return;

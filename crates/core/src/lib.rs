@@ -41,6 +41,7 @@
 
 pub mod access;
 pub mod activity;
+pub mod address;
 pub mod assistant;
 pub mod clients;
 pub mod cloud;

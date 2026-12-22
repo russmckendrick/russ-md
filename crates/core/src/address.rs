@@ -1,0 +1,191 @@
+//! The app's own addresses, `russmd://…`, and what macOS asks the app to open (the plan,
+//! section 3.17).
+//!
+//! An address can come from anywhere: a shortcut the user made, but also a web page. So
+//! none of them changes a note. They show something, or put words in a box for the user to
+//! save. A note is only ever found by name among the notes there are, never by a path on
+//! the disk, so an address cannot reach a file that is not a note.
+//!
+//! | Address | What it does |
+//! |---|---|
+//! | `russmd://today` | Shows today's note |
+//! | `russmd://todo` | Shows the Todo view |
+//! | `russmd://open?note=Work/Plan` | Shows a note, named as a wiki link names one |
+//! | `russmd://search?text=budget` | Searches all notes |
+//! | `russmd://capture?text=Call%20Sam` | Opens the capture panel with the words in it |
+//! | `russmd://add-todo?text=Call%20Sam` | Opens the box that adds a todo, the same way |
+
+use std::ffi::OsString;
+use std::os::unix::ffi::OsStringExt;
+use std::path::{Path, PathBuf};
+
+use crate::reading::percent_bytes;
+
+pub const SCHEME: &str = "russmd";
+
+/// The most text an address can bring, in bytes. macOS passes longer ones on, and the
+/// boxes the words go in are for notes and not for files.
+const LONGEST: usize = 64 * 1024;
+
+/// What the app was asked for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Asked {
+    Today,
+    Todo,
+    /// A note, by its path in the notes folder or by its name.
+    Note(String),
+    Search(String),
+    Capture(String),
+    AddTodo(String),
+    /// A file, by its full path: opened from Finder or with Open With.
+    File(PathBuf),
+}
+
+/// Reads an address macOS has given the app. `None` if it is not one the app answers.
+pub fn read(address: &str) -> Option<Asked> {
+    let (scheme, rest) = address.trim().split_once(':')?;
+    let rest = rest.split('#').next().unwrap_or_default();
+    if scheme.eq_ignore_ascii_case("file") {
+        // `file:///Users/…`, or with a host, which is this Mac.
+        let path = rest.strip_prefix("//").unwrap_or(rest);
+        let path = path.strip_prefix("localhost").unwrap_or(path);
+        let path = path.split('?').next().unwrap_or_default();
+        return path
+            .starts_with('/')
+            .then(|| Asked::File(PathBuf::from(OsString::from_vec(percent_bytes(path)))));
+    }
+    if !scheme.eq_ignore_ascii_case(SCHEME) {
+        return None;
+    }
+    let (what, query) = rest.split_once('?').unwrap_or((rest, ""));
+    let value = |name: &str| {
+        query
+            .split('&')
+            .filter_map(|pair| pair.split_once('='))
+            .find(|(key, _)| key.eq_ignore_ascii_case(name))
+            .map(|(_, value)| words(value))
+            .unwrap_or_default()
+    };
+    let one_line = |text: String| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    match what.trim_matches('/').to_ascii_lowercase().as_str() {
+        // The address with nothing after it is the app itself.
+        "" | "today" => Some(Asked::Today),
+        "todo" => Some(Asked::Todo),
+        "open" => Some(one_line(value("note")))
+            .filter(|note| !note.is_empty())
+            .map(Asked::Note),
+        "search" => Some(Asked::Search(one_line(value("text")))),
+        "capture" => Some(Asked::Capture(value("text"))),
+        "add-todo" => Some(Asked::AddTodo(one_line(value("text")))),
+        _ => None,
+    }
+}
+
+/// The words in a value: decoded, without characters that cannot be seen, and no longer
+/// than [`LONGEST`].
+fn words(value: &str) -> String {
+    let mut text = String::from_utf8_lossy(&percent_bytes(value))
+        .replace("\r\n", "\n")
+        .replace('\r', "\n");
+    text.retain(|character| !character.is_control() || matches!(character, '\n' | '\t'));
+    let mut end = text.len().min(LONGEST);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    text.truncate(end);
+    text
+}
+
+/// The address that shows the note at `rel`, for pasting into another app.
+pub fn of_note(rel: &Path) -> String {
+    let mut address = format!("{SCHEME}://open?note=");
+    for byte in rel.to_string_lossy().bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~/".contains(&byte) {
+            address.push(byte as char);
+        } else {
+            address.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    address
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_address_says_what_it_asks_for() {
+        assert_eq!(read("russmd://today"), Some(Asked::Today));
+        assert_eq!(read("RUSSMD://Today/"), Some(Asked::Today));
+        assert_eq!(read("russmd://"), Some(Asked::Today));
+        assert_eq!(read("russmd:todo"), Some(Asked::Todo));
+        assert_eq!(
+            read("russmd://open?note=Work/Project%20kickoff"),
+            Some(Asked::Note("Work/Project kickoff".into()))
+        );
+        assert_eq!(
+            read("russmd://search?x=1&text=caf%C3%A9"),
+            Some(Asked::Search("café".into()))
+        );
+        assert_eq!(
+            read("russmd://capture?text=One%0D%0ATwo"),
+            Some(Asked::Capture("One\nTwo".into()))
+        );
+        assert_eq!(
+            read("russmd://add-todo?text=Call%0ASam"),
+            Some(Asked::AddTodo("Call Sam".into()))
+        );
+    }
+
+    #[test]
+    fn what_is_not_an_address_of_the_app_is_left_alone() {
+        for address in [
+            "",
+            "russmd",
+            "https://russ.md",
+            "russmd://delete?note=Plan",
+            "russmd://open",
+            "russmd://open?note=%20",
+            "russmd-wikilink:Plan",
+            "file:relative.md",
+        ] {
+            assert_eq!(read(address), None, "{address}");
+        }
+    }
+
+    #[test]
+    fn words_are_bounded_and_can_be_seen() {
+        assert_eq!(
+            read("russmd://capture?text=a%00b%1Bc%09d"),
+            Some(Asked::Capture("abc\td".into()))
+        );
+        // Not text at all, and an escape cut short.
+        assert_eq!(
+            read("russmd://capture?text=%FF%4"),
+            Some(Asked::Capture("\u{fffd}%4".into()))
+        );
+        let long = format!("russmd://capture?text=a{}", "%C3%A9".repeat(LONGEST));
+        let Some(Asked::Capture(text)) = read(&long) else {
+            panic!("not read");
+        };
+        assert_eq!(text.len(), LONGEST - 1);
+    }
+
+    #[test]
+    fn a_file_is_its_path() {
+        let file = |path: &str| Some(Asked::File(PathBuf::from(path)));
+        assert_eq!(
+            read("file:///Users/sam/My%20notes/a%23b.md"),
+            file("/Users/sam/My notes/a#b.md")
+        );
+        assert_eq!(read("file://localhost/a.md"), file("/a.md"));
+    }
+
+    #[test]
+    fn a_note_s_address_leads_back_to_it() {
+        for rel in ["Plan.md", "Work/Q&A = 100% #1?.md", "Café/Zoë.md"] {
+            let address = of_note(Path::new(rel));
+            assert_eq!(read(&address), Some(Asked::Note(rel.into())), "{address}");
+        }
+    }
+}

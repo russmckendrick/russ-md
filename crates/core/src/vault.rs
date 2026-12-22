@@ -378,6 +378,43 @@ pub fn duplicate_note(root: &Path, rel: &Path) -> Result<PathBuf> {
     }
 }
 
+/// Puts a copy of the file at `from`, which is somewhere else on the disk, into `folder`,
+/// byte for byte, and returns the copy's path inside the notes folder. The file itself is
+/// left as it is. A file that is not text is refused.
+pub fn bring_in(root: &Path, from: &Path, folder: &Path) -> Result<PathBuf> {
+    let whole = crate::library::read_note(from)?;
+    let dir = resolve(root, folder)?;
+    fs::create_dir_all(&dir).map_err(|error| Error::io("create", &dir, error))?;
+    // Its own name, unless a wiki link could not say it or the app would not show it.
+    let stem = from
+        .file_stem()
+        .and_then(|stem| note::file_stem(&stem.to_string_lossy()))
+        .unwrap_or_else(|| UNTITLED.to_owned());
+    let mut number = 1u32;
+    loop {
+        let name = match number {
+            1 => format!("{stem}.{EXTENSION}"),
+            number => format!("{stem} {number}.{EXTENSION}"),
+        };
+        let target = dir.join(name);
+        // It fails if the name is taken, so nothing is ever written over.
+        if crate::fs::create_atomic(&target, whole.as_bytes())? {
+            return Ok(rel_of(root, &target));
+        }
+        number += 1;
+    }
+}
+
+/// The path inside the notes folder of the file at `path`, if that is where it is. Both
+/// are resolved first, so that a link or `/tmp` for `/private/tmp` makes no difference.
+/// `None` for a file elsewhere, one that is not there, and a hidden one.
+pub fn inside(root: &Path, path: &Path) -> Option<PathBuf> {
+    let root = fs::canonicalize(root).ok()?;
+    let path = fs::canonicalize(path).ok()?;
+    let rel = path.strip_prefix(&root).ok()?.to_path_buf();
+    resolve(&root, &rel).ok().map(|_| rel)
+}
+
 // ----- Folders ---------------------------------------------------------------------------
 
 /// The characters a wiki link reads as its own marks: `#` starts a heading, `|` the
@@ -1140,6 +1177,58 @@ mod tests {
         let two = duplicate_note(root, Path::new("Long.md"))?;
         assert!(one.to_string_lossy().ends_with(" copy.md"));
         assert!(two.to_string_lossy().ends_with(" copy 2.md"));
+        Ok(())
+    }
+
+    #[test]
+    fn a_file_from_elsewhere_is_copied_and_left_as_it_is() -> Result<()> {
+        let dir = temporary()?;
+        let away = temporary()?;
+        let root = dir.path();
+        let whole = "---\r\nkind: x\r\n---\r\nText\r\n";
+        write(away.path(), "Plan #1.markdown", whole)?;
+        let from = away.path().join("Plan #1.markdown");
+        let inbox = Path::new("Inbox");
+        let first = bring_in(root, &from, inbox)?;
+        let second = bring_in(root, &from, inbox)?;
+        assert_eq!(first, Path::new("Inbox/Plan 1.md"));
+        assert_eq!(second, Path::new("Inbox/Plan 1 2.md"));
+        assert_eq!(
+            read(root, "Inbox/Plan 1.md").as_deref(),
+            Some("---\r\nkind: x\r\n---\r\nText\r\n")
+        );
+        assert_eq!(
+            read(away.path(), "Plan #1.markdown").as_deref(),
+            Some(whole)
+        );
+
+        // Not text, and not there.
+        let picture = away.path().join("picture.md");
+        fs::write(&picture, [0xff, 0xfe, 0x00]).map_err(|e| Error::io("write", &picture, e))?;
+        assert!(bring_in(root, &picture, inbox).is_err());
+        assert!(bring_in(root, &away.path().join("gone.md"), inbox).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_path_is_inside_the_notes_folder_only_if_the_file_is() -> Result<()> {
+        let dir = temporary()?;
+        let away = temporary()?;
+        let root = dir.path();
+        write(root, "Work/Plan.md", "Text")?;
+        write(root, ".hidden/Plan.md", "Text")?;
+        write(away.path(), "Plan.md", "Text")?;
+        assert_eq!(
+            inside(root, &root.join("Work/../Work/Plan.md")).as_deref(),
+            Some(Path::new("Work/Plan.md"))
+        );
+        assert_eq!(inside(root, &root.join("Gone.md")), None);
+        assert_eq!(inside(root, &root.join(".hidden/Plan.md")), None);
+        assert_eq!(inside(root, &away.path().join("Plan.md")), None);
+        // A link in the notes folder to a file elsewhere is that file.
+        std::os::unix::fs::symlink(away.path().join("Plan.md"), root.join("Link.md"))
+            .map_err(|e| Error::io("link", root, e))?;
+        assert_eq!(inside(root, &root.join("Link.md")), None);
         Ok(())
     }
 }

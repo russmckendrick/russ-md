@@ -12,6 +12,7 @@
 //! and fetching an image into `assets/`) and `exporting` (a web page or a PDF of the
 //! open note).
 
+mod asked;
 mod calendar;
 mod cloud;
 mod columns;
@@ -44,12 +45,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     Action, Animation, AnimationExt, AnyElement, AnyWindowHandle, App, AppContext, Context, Entity,
-    ExternalPaths, FocusHandle, Focusable, FontWeight, Global, Hsla, InteractiveElement,
-    IntoElement, KeyContext, ListAlignment, ListState, MouseButton, MouseDownEvent, ParentElement,
-    Pixels, Point, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription,
-    TextRun, WeakEntity, Window,
+    ExternalDragPayload, ExternalPaths, FileDragPaths, FocusHandle, Focusable, FontWeight, Global,
+    Hsla, InteractiveElement, IntoElement, KeyContext, ListAlignment, ListState, MouseButton,
+    MouseDownEvent, ParentElement, Pixels, Point, Render, Role, SharedString,
+    StatefulInteractiveElement, Styled, Subscription, TextRun, WeakEntity, Window,
     base::text::{MarkdownExtensions, RenderedText, TextViewState},
     component::input::{
         Editor, EditorState, Enter, Escape, IndentInline, Input, InputState, OutdentInline,
@@ -199,6 +201,13 @@ struct DraggedFolder {
     name: SharedString,
 }
 
+/// What another app is handed when notes, or a folder, are dragged out of the window.
+fn files_to_drag(root: &Path, rels: &[PathBuf], folders: bool) -> ExternalDragPayload {
+    ExternalDragPayload::Files(FileDragPaths::new(
+        rels.iter().map(|rel| (root.join(rel), folders)),
+    ))
+}
+
 /// What follows the pointer while a note is dragged.
 struct DragPreview {
     title: SharedString,
@@ -255,6 +264,8 @@ pub struct Workspace {
     daily_folder: String,
     library: Arc<Library>,
     scanned: bool,
+    /// What was asked for from outside before the notes folder had been read.
+    asked: Option<russmd_core::address::Asked>,
     selection: Selection,
     /// Folders open in the sidebar tree.
     expanded: HashSet<PathBuf>,
@@ -519,6 +530,7 @@ impl Workspace {
             daily_folder: Session::global(cx).settings.daily_folder().to_owned(),
             library: Arc::new(Library::default()),
             scanned: false,
+            asked: None,
             selection: Selection::AllNotes,
             expanded: HashSet::new(),
             tags: Vec::new(),
@@ -747,7 +759,10 @@ impl Workspace {
             },
             // The app opens on today's note, or on the note it was last on if Settings
             // asks for that (the plan, section 3.2).
-            None if first => self.open_at_launch(window, cx),
+            None if first => match self.asked.take() {
+                Some(asked) => self.answer(asked, window, cx),
+                None => self.open_at_launch(window, cx),
+            },
             None => {
                 if matches!(self.sheet, SheetState::Loading)
                     && self.going_to.is_none()
@@ -1374,6 +1389,19 @@ impl Workspace {
                         })
                     },
                 )
+                .map(|mut row| {
+                    let weak = weak.clone();
+                    row.interactivity().external_drag_payload(
+                        move |dragged: &DraggedFolder, window, cx| {
+                            weak.update(cx, |this, cx| {
+                                this.save(window, cx);
+                                files_to_drag(&this.root, std::slice::from_ref(&dragged.rel), true)
+                            })
+                            .ok()
+                        },
+                    );
+                    row
+                })
                 .on_mouse_down(MouseButton::Right, {
                     let weak = weak.clone();
                     let folder = folder.rel.clone();
@@ -1790,6 +1818,22 @@ impl Workspace {
                     })
                 },
             )
+            .map(|mut row| {
+                // Dragged out of the window, the notes are files, which another app or
+                // Finder takes a copy of.
+                let this = cx.weak_entity();
+                row.interactivity().external_drag_payload(
+                    move |dragged: &DraggedNotes, window, cx| {
+                        this.update(cx, |this, cx| {
+                            // What has been typed goes with them.
+                            this.save(window, cx);
+                            files_to_drag(&this.root, &dragged.notes, false)
+                        })
+                        .ok()
+                    },
+                );
+                row
+            })
             .on_mouse_down(MouseButton::Right, {
                 let note = note.rel.clone();
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
@@ -1878,6 +1922,7 @@ impl Workspace {
                 ))
                 .then(|| self.render_mode_switch(palette, window, cx, compact)),
             )
+            .children((self.has_note_menu() && !compact).then(|| self.render_share_button(palette)))
             .children(
                 self.has_note_menu()
                     .then(|| self.render_more_button(palette)),
@@ -2357,6 +2402,10 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::close_image_bar))
             .on_action(cx.listener(Self::export_html))
             .on_action(cx.listener(Self::export_pdf))
+            .on_action(cx.listener(Self::print_note))
+            .on_action(cx.listener(Self::share_open_note))
+            .on_action(cx.listener(Self::share_notes))
+            .on_action(cx.listener(Self::copy_note_link))
             // In a text field ⌘F and ⇧⌘F are GPUI Kit's keys for a search panel of its
             // own. No field here has one, so the field passes them up, and they mean
             // what they mean anywhere else in the window.

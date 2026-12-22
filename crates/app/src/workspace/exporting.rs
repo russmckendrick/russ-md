@@ -19,10 +19,11 @@ use std::time::Duration;
 use gpui_kit::{AppContext, ClipboardItem, Context, Window};
 use russmd_core::colour::Rgb;
 use russmd_core::export::{self, Highlighter, Options, Page};
+use russmd_core::theme::ThemeTokens;
 use russmd_core::{Error, fs, locations, note, paper};
 
 use super::{SheetState, Workspace};
-use crate::actions::{CopyCode, ExportHtml, ExportPdf, SaveDiagram, SaveImage};
+use crate::actions::{CopyCode, ExportHtml, ExportPdf, PrintNote, SaveDiagram, SaveImage};
 use crate::code_tokens::KitHighlighter;
 use crate::notices::{self, Level};
 use crate::pdf::{self, Progress};
@@ -118,7 +119,102 @@ fn left_out(page: &Page) -> Vec<String> {
     parts
 }
 
+/// The note as a web page that stands alone.
+fn page_of(text: &str, tokens: &ThemeTokens, root: &Path, rel: &Path, title: &str) -> Page {
+    let kit = KitHighlighter::new();
+    let highlighter: &dyn Highlighter = match &kit {
+        Some(kit) => kit,
+        None => &export::Plain,
+    };
+    export::html(
+        text,
+        &Options {
+            tokens,
+            root,
+            rel,
+            title,
+            highlighter,
+        },
+    )
+}
+
 impl Workspace {
+    /// Prints the open note: the page an export would make, in Paper Light whatever the
+    /// setting, since the paper is white. The system's print panel asks the rest.
+    pub(super) fn print_note(
+        &mut self,
+        _: &PrintNote,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(doc) = self
+            .doc
+            .as_ref()
+            .filter(|_| matches!(self.sheet, SheetState::Note))
+        else {
+            notices::alert(
+                Level::Info,
+                "There is no note to print",
+                "Open a note, then print it.",
+                &[],
+                cx,
+                |_, _| {},
+            );
+            return;
+        };
+        if self.printing {
+            return;
+        }
+        let rel = doc.rel.clone();
+        let text = self.editor.read(cx).value().to_string();
+        let title = note::title(&text).unwrap_or_else(|| {
+            rel.file_stem()
+                .map(|stem| stem.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        });
+        let mut tokens = ThemeTokens::paper_light(Session::global(cx).settings.accent);
+        // The page is the paper's own white, or the text would stand on a tinted patch.
+        tokens.bg = Rgb::WHITE;
+        let root = self.root.clone();
+        self.printing = true;
+        let page =
+            cx.background_spawn(async move { page_of(&text, &tokens, &root, &rel, &title).html });
+        cx.spawn_in(window, async move |this, cx| {
+            let page = page.await;
+            // The driver cannot answer the system's panel, so a run stops before it.
+            if cfg!(feature = "driver") && std::env::var_os("RUSSMD_DRIVER_PRINT").is_none() {
+                eprintln!("russmd: print: a page of {} bytes", page.len());
+                let _ = this.update(cx, |this, _| this.printing = false);
+                return;
+            }
+            let outcome = match pdf::Job::on_paper(&page) {
+                Ok(mut job) => loop {
+                    cx.background_executor().timer(PRINT_POLL).await;
+                    match job.progress() {
+                        Progress::Working => {}
+                        outcome => break outcome,
+                    }
+                },
+                Err(reason) => Progress::Failed(reason),
+            };
+            let _ = this.update(cx, |this, cx| {
+                this.printing = false;
+                if let Progress::Failed(reason) = outcome {
+                    eprintln!("russmd: print: {reason}");
+                    notices::alert(
+                        Level::Error,
+                        "The note could not be printed",
+                        format!("{reason}."),
+                        &[],
+                        cx,
+                        |_, _| {},
+                    );
+                }
+            });
+        })
+        .detach();
+    }
+
     pub(super) fn export_html(
         &mut self,
         _: &ExportHtml,
@@ -433,21 +529,7 @@ impl Workspace {
                         ),
                     });
                 }
-                let kit = KitHighlighter::new();
-                let highlighter: &dyn Highlighter = match &kit {
-                    Some(kit) => kit,
-                    None => &export::Plain,
-                };
-                let mut page = export::html(
-                    &text,
-                    &Options {
-                        tokens: &tokens,
-                        root: &root,
-                        rel: &rel,
-                        title: &page_title,
-                        highlighter,
-                    },
-                );
+                let mut page = page_of(&text, &tokens, &root, &rel, &page_title);
                 match kind {
                     Kind::Html => {
                         fs::write_atomic(&destination, page.html.as_bytes())?;

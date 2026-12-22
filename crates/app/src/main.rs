@@ -31,11 +31,13 @@ mod menu_bar;
 mod menus;
 mod motion;
 mod notices;
+mod opening;
 mod pdf;
 mod pins;
 mod reader;
 mod session;
 mod settings_window;
+mod sharing;
 mod shell;
 mod spelling;
 mod status_item;
@@ -247,6 +249,7 @@ fn main() -> ExitCode {
     application.on_reopen(|cx| {
         cx.spawn(async |cx| cx.update(main_window::show)).detach();
     });
+    let asked = opening::listen(&application);
     application.run(move |cx: &mut App| {
         gpui_kit::init(cx);
         // So that writing tools reach the focused text field (system.rs).
@@ -273,6 +276,7 @@ fn main() -> ExitCode {
         }
         main_window::init(cx);
         menu_bar::refresh(cx);
+        menu_bar::set_dock_menu(cx);
         // After the actions, which a press of a shortcut sends.
         hotkeys::init(cx);
         // The icon in the menu bar, if the setting asks for it.
@@ -280,6 +284,8 @@ fn main() -> ExitCode {
 
         cx.activate(true);
         main_window::show(cx);
+        // What macOS asked for while the app started, and whatever it asks for later.
+        opening::init(asked, cx);
         if open_settings {
             settings_window::open(cx);
         }

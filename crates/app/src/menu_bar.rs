@@ -20,17 +20,18 @@ use gpui_kit::{
 use crate::actions::SetNoteMode;
 use crate::actions::{
     AddImageFromUrl, AlignTableColumnCentre, AlignTableColumnLeft, AlignTableColumnRight,
-    CheckForUpdates, CloseWindow, ConvertToTable, DecreaseTextSize, DeleteTableColumn,
-    DeleteTableRow, DuplicateOpenNote, EmptyTrash, ExportHtml, ExportPdf, FindInNote, FindNext,
-    FindPrevious, FocusNote, FocusNoteList, FocusSidebar, FollowLink, HideApp, HideOtherApps,
-    IncreaseTextSize, InsertTable, InsertTableColumnLeft, InsertTableColumnRight,
-    InsertTableRowAbove, InsertTableRowBelow, MakeLink, MinimiseWindow, MoveTableColumnLeft,
-    MoveTableColumnRight, MoveTableRowDown, MoveTableRowUp, NewFolder, NewNote, NextDay,
-    OpenPalette, OpenSettings, PreviousDay, Quit, RenameOpenNote, ResetTextSize, SearchNotes,
-    SetListReversed, SetNoteSort, ShowAbout, ShowAllApps, ShowMainWindow, ShowToday, ShowTodo,
-    TidyTable, ToggleBold, ToggleCalendar, ToggleCapture, ToggleCode, ToggleEditRead,
-    ToggleFocusMode, ToggleFullWidth, ToggleItalic, ToggleNoteList, TogglePinOpenNote,
-    ToggleSidebar, ToggleStrikethrough, ToggleTaskAtCaret, TrashOpenNote, ZoomWindow,
+    BringUpToday, CheckForUpdates, CloseWindow, ConvertToTable, DecreaseTextSize,
+    DeleteTableColumn, DeleteTableRow, DuplicateOpenNote, EmptyTrash, ExportHtml, ExportPdf,
+    FindInNote, FindNext, FindPrevious, FocusNote, FocusNoteList, FocusSidebar, FollowLink,
+    HideApp, HideOtherApps, IncreaseTextSize, InsertTable, InsertTableColumnLeft,
+    InsertTableColumnRight, InsertTableRowAbove, InsertTableRowBelow, MakeLink, MinimiseWindow,
+    MoveTableColumnLeft, MoveTableColumnRight, MoveTableRowDown, MoveTableRowUp, NewFolder,
+    NewNote, NextDay, OpenPalette, OpenSettings, PreviousDay, PrintNote, Quit, RenameOpenNote,
+    ResetTextSize, SearchNotes, SetListReversed, SetNoteSort, ShareOpenNote, ShowAbout,
+    ShowAllApps, ShowMainWindow, ShowToday, ShowTodo, TidyTable, ToggleBold, ToggleCalendar,
+    ToggleCapture, ToggleCode, ToggleEditRead, ToggleFocusMode, ToggleFullWidth, ToggleItalic,
+    ToggleNoteList, TogglePinOpenNote, ToggleSidebar, ToggleStrikethrough, ToggleTaskAtCaret,
+    ToggleTodoCapture, TrashOpenNote, ZoomWindow,
 };
 use crate::layout;
 use crate::main_window;
@@ -94,6 +95,18 @@ pub fn refresh(cx: &mut App) {
     };
     cx.set_menus(menus(shown));
     native::finish();
+}
+
+/// Sets the menu the Dock shows for the app, above what macOS puts there itself: the open
+/// windows, Options and Quit. It is made once, since nothing in it changes.
+pub fn set_dock_menu(cx: &App) {
+    cx.set_dock_menu(vec![
+        MenuItem::action("New Note", NewNote),
+        MenuItem::action("Today’s Note", BringUpToday),
+        MenuItem::separator(),
+        MenuItem::action("Quick Capture", ToggleCapture),
+        MenuItem::action("Add a Todo…", ToggleTodoCapture),
+    ]);
 }
 
 /// The Table submenu of the Format menu (the plan, section 3.16). Its items work on the
@@ -203,8 +216,10 @@ fn menus(shown: Shown) -> Vec<Menu> {
                 MenuItem::separator(),
                 MenuItem::action("Close Window", CloseWindow),
                 MenuItem::separator(),
+                MenuItem::action("Share…", ShareOpenNote),
                 MenuItem::action("Export as Web Page…", ExportHtml),
                 MenuItem::action("Export as PDF…", ExportPdf),
+                MenuItem::action("Print…", PrintNote),
                 MenuItem::separator(),
                 MenuItem::action(
                     if shown.pinned {
@@ -617,8 +632,10 @@ mod tests {
             asking,
             [
                 "Settings…",
+                "Share…",
                 "Export as Web Page…",
                 "Export as PDF…",
+                "Print…",
                 "Add Image from Address…",
                 "Find in Note…",
                 "Search All Notes…",
