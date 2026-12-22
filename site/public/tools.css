@@ -1,87 +1,246 @@
-.tools { --sheet: light-dark(#fffdf8, #282523); display: block; min-height: 0; padding: 14px 0 90px }
-.tools h1 { font-size: clamp(44px, 5.6vw, 72px); margin-bottom: .55em }
-.tools h1 b { position: relative; display: inline-block }
-.tools h1 .underline { position: absolute; left: -1%; top: 92%; width: 103%; aspect-ratio: 240 / 25 }
-.tools h1 .short { left: auto; right: 0; width: 56% }
-.lead { max-width: 36em; margin: 0 0 32px; font-size: 19px; line-height: 1.5; letter-spacing: -.012em }
-.tools :is(p, .points, .elsewhere) a { color: var(--blue); text-decoration: underline; text-underline-offset: 3px }
-.tools > h2 { font: bold 27px/1.2 var(--serif); letter-spacing: -.02em; margin: 0 0 7px }
-.elsewhere { margin: 16px 0 0; padding-left: 1.2em; line-height: 1.6 }
-.elsewhere li { margin-bottom: 7px }
-
-.bench { display: grid; grid-template-columns: 1fr 1fr; gap: 28px }
-.pane { min-width: 0; display: grid; grid-template-rows: auto 1fr; align-content: start }
-.bar { display: flex; align-items: center; gap: 4px; min-height: 36px; margin: 0 0 10px; padding: 0; border: 0; min-width: 0; font-size: 15px }
-.bar > label[for], .bar legend { font-weight: 600 }
-.bar legend { float: left; margin-right: 10px; padding: 0 }
-.bar > button { margin-left: auto; color: var(--blue); padding: 6px 0 }
-.bar > button:hover { text-decoration: underline; text-underline-offset: 3px }
-.bar label:has(input) { position: relative; cursor: pointer }
-.bar input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer }
-.bar input + span { display: block; padding: 6px 12px; border-radius: 9px; border: 1px solid transparent; color: var(--muted); white-space: nowrap; text-decoration: none; opacity: 1 }
-.bar input:hover + span { color: var(--ink) }
-.bar input:checked + span { color: var(--blue); border-color: var(--blue); background: color-mix(in srgb, var(--blue) 8%, transparent); text-decoration: none; opacity: 1 }
-.bar input:focus-visible + span { outline: 3px solid var(--blue); outline-offset: 2px }
-
-.tools textarea, .result {
-  width: 100%;
-  height: clamp(300px, 54svh, 620px);
-  margin: 0;
-  padding: 20px 22px;
-  border: 1px solid var(--line);
-  border-radius: 13px;
-  background: var(--sheet);
-  color: var(--ink);
-  overflow: auto;
+/* The tools look like the app. The colours are Paper Light and Paper Dark, and the sizes are those of
+   docs/development/mockups/paper-glass.html. The accent is for links, ticks and what is chosen. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fcfbf8, #211f1d);
+  --panel: light-dark(#ece4d8, #161412);
+  --ink: light-dark(#26221e, #ebe5dd);
+  --muted: light-dark(#6d655a, #978e83);
+  --accent: light-dark(#2f5aa8, #8fb0f0);
+  --blue: var(--accent);
+  --keyword: light-dark(#8f3f8c, #dd98d4);
+  --type: light-dark(#9a5f14, #dfb074);
+  --string: light-dark(#3c7a45, #93cc98);
+  --ink2: color-mix(in srgb, var(--ink) 76%, var(--bg));
+  --line: color-mix(in srgb, var(--ink) 10%, transparent);
+  --tint: color-mix(in srgb, var(--ink) 8%, transparent);
+  --field: color-mix(in srgb, var(--ink) 7%, transparent);
+  --code: color-mix(in srgb, var(--panel) 50%, var(--bg));
+  --wash: color-mix(in srgb, var(--accent) 12%, transparent);
+  --raised: light-dark(#fcfbf8, #3a3633);
+  --chosen: light-dark(color-mix(in srgb, var(--bg) 38%, transparent), var(--tint));
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --serif: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
-.tools textarea { display: block; resize: none; font: 14px/1.6 Menlo, Consolas, monospace }
-.tools textarea::placeholder { color: var(--muted); opacity: 1 }
-.tools :is(textarea, .result):focus-visible { outline-width: 2px; outline-offset: 1px }
-.send { display: flex; align-items: center; gap: 20px; margin-top: 18px }
-.send .download { flex: none; min-width: 112px; justify-content: center; margin: 0 }
-.send .download:disabled { background: var(--line); color: var(--muted); box-shadow: none; transform: none; cursor: default }
-.send .download:hover { color: white }
-.send .download:disabled:hover { color: var(--muted) }
-.send p, .status { margin: 0; font-size: 14px; color: var(--muted) }
-.status { min-height: 1.5em; margin-top: 10px; color: var(--ink) }
-.more { margin: 26px 0 0; font-size: 15px; color: var(--muted) }
+*, ::before, ::after { box-sizing: border-box }
+[hidden] { display: none !important }
+html { background: var(--bg) }
+body { margin: 0; min-height: 100svh; display: flex; flex-direction: column; font: 13px/1.45 var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100% }
+body > header { height: 82px; flex: none; width: min(100% - 48px, 1360px); margin-inline: auto }
+button, input, textarea { font: inherit; color: inherit; letter-spacing: inherit }
+button { padding: 0; border: 0; background: none; cursor: pointer }
+button:disabled { opacity: .4; cursor: default }
+a { color: inherit; text-decoration: none }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+.ic { flex: none; display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round }
 
-/* What will be copied, much as the other app shows it. */
-.result { line-height: 1.5; overflow-wrap: anywhere }
-.result.empty { color: var(--muted) }
-.result > :first-child { margin-top: 0 }
-.result > :last-child { margin-bottom: 0 }
-.result p { margin: 0 0 .8em }
-.result :is(h1, h2, h3, h4, h5, h6) { font: bold 1.05em/1.3 -apple-system, BlinkMacSystemFont, sans-serif; letter-spacing: normal; margin: 1.1em 0 .5em }
-.result h1 { font-size: 1.7em }
-.result h2 { font-size: 1.4em }
-.result h3 { font-size: 1.18em }
-.result :is(ul, ol) { margin: 0 0 .8em; padding-left: 1.6em }
-.result li :is(ul, ol, p) { margin: 0 }
-.result .task { list-style: none }
-.result li:has(> ul, > ol, > p) { margin-bottom: .2em }
-.result blockquote { margin: 0 0 .8em; padding-left: 14px; border-left: 3px solid var(--line) }
-.result blockquote > :last-child { margin-bottom: 0 }
-.result code, .result pre { font: .87em/1.5 Menlo, Consolas, monospace }
-.result code { padding: 1px 5px; border-radius: 5px; background: var(--line) }
-.result pre { margin: 0 0 .8em; padding: 10px 13px; border-radius: 8px; background: color-mix(in srgb, var(--ink) 7%, transparent); white-space: pre; overflow-x: auto; overflow-wrap: normal }
-.result.plain pre { padding: 0; background: none; white-space: pre-wrap; overflow-wrap: anywhere }
-.result table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; margin: 0 0 .9em; overflow-wrap: normal }
-.result :is(th, td) { border: 1px solid var(--line); padding: 5px 10px; text-align: left }
-.result [align=right] { text-align: right }
-.result [align=center] { text-align: center }
-.result th { background: color-mix(in srgb, var(--ink) 6%, transparent) }
-.result hr { border: 0; border-top: 1px solid var(--line); margin: 1.2em 0 }
+/* The window */
+.window { flex: 1 0 auto; height: max(560px, calc(100svh - 82px - 34px)); width: min(100% - 48px, 1360px); max-height: 980px; margin: 0 auto 34px; display: grid; grid-template-columns: 198px 280px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); overflow: hidden; border-radius: 14px; background: var(--panel); box-shadow: 0 24px 60px light-dark(rgb(0 0 0 / .17), rgb(0 0 0 / .5)), 0 0 0 .5px light-dark(rgb(0 0 0 / .22), rgb(255 255 255 / .18)) }
+.side { display: flex; flex-direction: column; min-height: 0; overflow: auto; padding: 16px 8px 12px 12px }
+.lights { display: flex; gap: 8px; margin: 2px 0 20px 6px }
+.lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .18) }
+.lights i:nth-child(2) { background: #febc2e }
+.lights i:nth-child(3) { background: #28c840 }
+.side a { display: flex; align-items: center; gap: 8px; margin-bottom: 1px; padding: 6px 8px; border-radius: 7px; white-space: nowrap }
+.side .ic { color: var(--ink2) }
+.side a:hover { background: var(--field) }
+.side [aria-current] { background: var(--tint); font-weight: 600 }
+.side [aria-current] .ic { color: var(--accent) }
+.side .n { margin-left: auto; font: 11px/1 var(--sans); color: var(--muted) }
+.foot { margin-top: auto; padding-top: 16px }
+.foot p { margin: 0 8px 10px; font-size: 11px; line-height: 1.45; color: var(--muted) }
 
+.list { display: flex; flex-direction: column; min-height: 0; padding: 12px 8px 0; border-left: 1px solid var(--line) }
+.top { display: flex; gap: 8px; padding: 0 4px 10px }
+.paste, .round { display: flex; align-items: center; height: 28px; border-radius: 8px; background: var(--field); color: var(--ink2) }
+.paste { flex: 1; min-width: 0; gap: 7px; padding: 0 9px; font-size: 12.5px; white-space: nowrap }
+.paste kbd { margin-left: auto; font: 11px/1 var(--sans); color: var(--muted) }
+.round { flex: none; justify-content: center; width: 28px }
+.paste:hover, .round:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); color: var(--ink) }
+.items { flex: 1; min-height: 0; overflow: auto; padding: 0 0 12px }
+.items h2 { margin: 14px 12px 6px; font: 600 11px/1.3 var(--sans); color: var(--muted) }
+.items > h2:first-child { margin-top: 6px }
+.item { position: relative; display: block; width: 100%; padding: 10px 12px 11px; border-radius: 10px; text-align: left }
+.item::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: -.5px; height: 1px; background: var(--line) }
+.item:last-child::after, .item[aria-pressed=true]::after, .item:has(+ [aria-pressed=true])::after { background: none }
+.item strong { display: block; font: 600 14.5px/1.3 var(--serif) }
+.item span { display: block; margin-top: 3px; font-size: 12.5px; color: var(--ink2); overflow-wrap: anywhere }
+.item small { display: block; margin-top: 5px; font-size: 11px; color: var(--muted) }
+.item:hover { background: var(--field) }
+.item[aria-pressed=true] { background: var(--chosen); box-shadow: inset 0 0 0 .5px var(--line) }
+.rows, .quiet { margin: 0 12px; font-size: 12.5px; color: var(--muted) }
+.rows button { display: block; width: calc(100% + 16px); margin: 0 -8px; padding: 4px 8px; border-radius: 7px; font-size: 13px; text-align: left; color: var(--ink); overflow-wrap: anywhere }
+.rows button:hover { background: var(--field) }
+.rows [data-depth="2"] { padding-left: 20px }
+.rows [data-depth="3"] { padding-left: 32px; color: var(--ink2) }
+.rows [data-depth="4"] { padding-left: 44px; color: var(--ink2) }
+.rows small { display: block; font: 11px/1.4 var(--mono); color: var(--muted) }
+.facts { margin: 0 12px }
+.facts div { display: flex; justify-content: space-between; padding: 4px 0 }
+.facts dt { color: var(--ink2) }
+.facts dd { margin: 0; font-variant-numeric: tabular-nums }
+
+/* The sheet */
+.sheet { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; margin: 10px 10px 10px 2px; overflow: hidden; border-radius: 12px; background: var(--bg); box-shadow: 0 0 0 .5px var(--line), 0 2px 4px rgb(0 0 0 / .05), 0 8px 26px rgb(0 0 0 / .11) }
+.sheet.drop { outline: 2px solid var(--accent); outline-offset: -2px }
+.note-head { flex: none; display: flex; align-items: center; gap: 10px; height: 50px; padding: 0 14px 0 20px; border-bottom: 1px solid var(--line) }
+.note-head h1 { margin: 0 auto 0 0; overflow: hidden; font: 600 13px/1.5 var(--sans); white-space: nowrap; text-overflow: ellipsis }
+.note-head h1 :is(a, i) { font-weight: 400; font-style: normal; color: var(--muted) }
+.note-head h1 i { margin: 0 6px }
+.note-head h1 a:hover { color: var(--ink) }
+.seg { flex: none; display: flex; padding: 2px; border-radius: 8px; background: var(--field) }
+.seg button { padding: 3px 13px; border-radius: 6px; font-size: 12px; line-height: 18px; color: var(--ink2) }
+.seg [aria-pressed=true] { background: var(--raised); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / .16) }
+.act { flex: none; min-width: 62px; padding: 4px 13px; border-radius: 7px; background: var(--field); font-size: 13px; font-weight: 500; line-height: 20px; text-align: center }
+.act:not(:disabled):hover { background: color-mix(in srgb, var(--ink) 12%, transparent) }
+.menu { flex: none; position: relative }
+.menu summary { list-style: none; cursor: pointer }
+.menu summary::-webkit-details-marker { display: none }
+.menu > div { position: absolute; z-index: 4; right: 0; top: calc(100% + 6px); padding: 5px; border-radius: 10px; background: var(--bg); box-shadow: 0 12px 34px rgb(0 0 0 / .2), 0 0 0 .5px color-mix(in srgb, var(--ink) 18%, transparent) }
+.menu > div button { display: block; width: 100%; padding: 5px 26px 5px 10px; border-radius: 6px; text-align: left; white-space: nowrap }
+.menu > div button:is(:hover, :focus-visible) { background: var(--tint) }
+.panes { flex: 1; min-height: 0; display: flex }
+.page { flex: 1 1 0; min-width: 0; overflow: auto; padding: 30px 48px 60px }
+.page:focus-visible { outline-offset: -3px; border-radius: 12px }
+[data-mode=read] .source-pane, [data-mode=source] .read-pane { display: none }
+[data-mode=both] .page { padding-inline: 30px }
+[data-mode=both] .read-pane { border-left: 1px solid var(--line) }
+.toast { position: absolute; z-index: 5; left: 50%; bottom: 16px; display: flex; gap: 14px; width: max-content; max-width: calc(100% - 32px); margin: 0; padding: 8px 14px; border-radius: 9px; background: var(--raised); box-shadow: 0 8px 24px rgb(0 0 0 / .18), 0 0 0 .5px color-mix(in srgb, var(--ink) 18%, transparent); visibility: hidden; opacity: 0; transform: translate(-50%, 6px); transition: opacity .16s, transform .16s, visibility .16s }
+.toast.on { visibility: visible; opacity: 1; transform: translate(-50%, 0) }
+.toast button { font-weight: 600; color: var(--accent) }
+
+/* As it is written. The field is over a painted copy that has the same measurements. */
+.src, .doc { max-width: 640px; margin: 0 auto }
+.src { position: relative; min-height: 100%; font: 15.5px/1.75 var(--sans) }
+.src.code { font: 13.5px/1.65 var(--mono) }
+.paint, .src textarea { padding: 0; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; font-variant-ligatures: none }
+.paint { padding-bottom: 2em }
+.paint > div { min-height: 1lh; border-radius: 4px; transition: background .5s }
+.paint .lit { background: var(--wash); transition: none }
+.paint i { font-style: normal; color: var(--muted) }
+/* Bold that is drawn and not set, as bold letters are wider than those in the field. */
+.paint b { font-weight: inherit; -webkit-text-stroke: .5px currentColor }
+.paint u { text-decoration: none; color: var(--accent) }
+.paint s { color: var(--muted) }
+.paint code { font: inherit; color: var(--type) }
+.paint em { font-style: normal; color: var(--string) }
+.code .paint b { -webkit-text-stroke: 0; color: var(--keyword) }
+.src textarea { position: absolute; inset: 0; display: block; width: 100%; height: 100%; margin: 0; border: 0; border-radius: 0; outline: 0; resize: none; overflow: hidden; background: none; font: inherit; color: transparent; caret-color: var(--accent) }
+.src textarea::placeholder { color: var(--muted); opacity: 1 }
+.src textarea::selection { background: color-mix(in srgb, var(--accent) 24%, transparent) }
+
+/* As it reads */
+.doc { font-size: 16px; line-height: 1.72; overflow-wrap: anywhere }
+.doc > :first-child { margin-top: 0 }
+.doc h1 { margin: 0 0 18px; font: 700 32px/1.18 var(--serif); letter-spacing: -.012em }
+.doc h2 { margin: 30px 0 6px; overflow: hidden; font: 600 19px/1.3 var(--serif) }
+.doc h2::after { content: ''; display: inline-block; width: 100%; height: 1px; margin: 0 -100% 0 16px; vertical-align: .3em; background: var(--line) }
+.doc h3 { margin: 24px 0 4px; font: 600 17px/1.35 var(--serif) }
+.doc :is(h4, h5, h6) { margin: 20px 0 4px; font: 600 16px/1.4 var(--sans) }
+.doc h5 { font-size: 14px }
+.doc h6 { font-size: 13px; color: var(--muted) }
+.doc p { margin: 0 0 12px }
+.doc a { color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px }
+.doc a:hover { text-decoration-color: currentColor }
+.doc :is(ul, ol) { margin: 0 0 12px; padding-left: 24px }
+.doc li :is(ul, ol, p) { margin: 0 }
+.doc li::marker { color: var(--muted) }
+.doc .task { list-style: none; margin-left: -24px }
+.doc .task:has(> input:checked) { color: var(--muted); text-decoration: line-through }
+.doc .task input { appearance: none; width: 17px; height: 17px; margin: 0 4px 0 0; vertical-align: -3px; border: 1.5px solid var(--muted); border-radius: 4.5px; opacity: 1 }
+.doc .task input:checked { border-color: var(--accent); background: var(--accent) }
+.doc .task input:checked::after { content: ''; display: block; width: 4px; height: 8px; margin: .5px 0 0 4.5px; border: solid var(--bg); border-width: 0 1.7px 1.7px 0; transform: rotate(42deg) }
+.doc blockquote { margin: 0 0 14px; padding-left: 16px; border-left: 3px solid var(--line); color: var(--ink2) }
+.doc blockquote > :last-child { margin-bottom: 0 }
+.doc code, .doc pre { font: 13.5px/1.65 var(--mono) }
+.doc :not(pre) > code { padding: 2px 5px; border-radius: 5px; background: var(--field) }
+.doc pre { margin: 14px 0 16px; padding: 14px 16px; overflow: auto; border-radius: 10px; background: var(--code) }
+.doc pre[data-language]::before { content: attr(data-language); display: block; margin: -14px -16px 12px; padding: 6px 16px; border-bottom: 1px solid var(--line); font: 12px/1.5 var(--sans); color: var(--muted) }
+.doc table { display: block; width: max-content; max-width: 100%; margin: 14px 0 16px; overflow: auto; border-collapse: collapse; font-size: 14px; line-height: 1.5; overflow-wrap: normal }
+.doc :is(th, td) { padding: 6px 12px; border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); text-align: left }
+.doc [align=right] { text-align: right }
+.doc [align=center] { text-align: center }
+.doc th { background: var(--field); font-weight: 600 }
+.doc hr { height: 1px; margin: 26px 0; border: 0; background: var(--line) }
+.doc.as-plain pre { margin: 0; padding: 0; border-radius: 0; background: none; white-space: pre-wrap }
+.doc .nothing, .note { color: var(--muted) }
+.note { font-size: 13px }
+
+/* Diagrams */
+.drawing { --pele-bg: var(--bg); --pele-fg: var(--ink); --pele-muted: var(--muted); --pele-line: var(--muted); --pele-surface: var(--code); --pele-surface-alt: var(--wash); --pele-border: color-mix(in srgb, var(--ink) 24%, var(--bg)); --pele-accent: var(--accent); --pele-series-1: light-dark(#2f5aa8, #6f93d8); --pele-series-2: light-dark(#b9772a, #c9964f); --pele-series-3: light-dark(#3c7a45, #6ba671); --pele-series-4: light-dark(#8f3f8c, #b972b1); --pele-series-5: light-dark(#a8443a, #cf7467); --pele-series-6: light-dark(#2f7f86, #5fa6ac); --pele-series-7: light-dark(#7a6a55, #a08f79); --pele-series-8: light-dark(#5c5aa0, #8b89cc); max-width: none; min-height: 100%; display: grid; align-content: safe center; justify-items: safe center }
+.drawing svg { display: block; max-width: 100%; height: auto }
+.drawing pre { width: 100%; margin: 0 0 12px; padding: 14px 16px; overflow: auto; border-radius: 10px; background: var(--code); font: 13.5px/1.65 var(--mono) }
+.drawing p { width: 100%; margin: 0 0 12px }
+.drawing .act { justify-self: start }
+
+/* Tables */
+.tools-bar { flex: none; display: flex; align-items: center; gap: 2px; padding: 6px 14px; overflow-x: auto; border-bottom: 1px solid var(--line) }
+.tools-bar button { flex: none; padding: 5px 8px; border-radius: 6px; font-size: 12px; line-height: 16px; color: var(--ink2); white-space: nowrap }
+.tools-bar button:not(:disabled):hover { background: var(--field) }
+.tools-bar [aria-pressed=true] { background: var(--tint); color: var(--ink) }
+.tools-bar i { flex: none; width: 1px; height: 16px; margin: 0 6px; background: var(--line) }
+[data-mode=source] .tools-bar { display: none }
+.output { margin: 0; font: 13.5px/1.65 var(--mono); tab-size: 8 }
+.grid table { border-collapse: collapse; font-size: 14px; line-height: 1.5 }
+.grid :is(th, td) { min-width: 96px; max-width: 340px; height: 35px; padding: 6px 12px; border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); font-weight: 400; text-align: left; vertical-align: top; white-space: pre-wrap; overflow-wrap: break-word; cursor: text }
+.grid th { background: var(--field); font-weight: 600 }
+.grid .center { text-align: center }
+.grid .right { text-align: right }
+.grid .here { background: var(--wash) }
+.grid :focus { outline: 2px solid var(--accent); outline-offset: -2px }
+
+/* Front matter */
+.title { display: block; width: 100%; margin: 0 0 14px; padding: 0; border: 0; outline: 0; background: none; font: 700 32px/1.25 var(--serif); letter-spacing: -.012em }
+.title::placeholder, .field ::placeholder { color: var(--muted); opacity: .7 }
+.field { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; min-height: 41px; border-bottom: 1px solid var(--line); font-size: 14px }
+.field label { color: var(--muted) }
+.field input:not([type=checkbox]) { width: 100%; height: 30px; padding: 0 8px; border: 0; border-radius: 7px; background: none }
+.field input:not([type=checkbox]):is(:hover, :focus) { background: var(--field) }
+.field input[type=checkbox] { width: 16px; height: 16px; margin: 0 8px; accent-color: var(--accent) }
+.block { margin: 26px 0 12px; overflow: hidden; border-radius: 10px; background: var(--code) }
+.block:focus-within { box-shadow: 0 0 0 2px var(--accent) }
+.bar { padding: 6px 16px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted) }
+.bar b { font-weight: 400 }
+.block textarea { display: block; width: 100%; padding: 14px 16px; border: 0; outline: 0; resize: none; overflow: hidden; background: none; font: 13.5px/1.65 var(--mono) }
+
+@media (max-width: 1080px) {
+  .window { grid-template-columns: 178px 236px minmax(0, 1fr) }
+  .page { padding-inline: 30px }
+  .paste kbd { display: none }
+}
+/* Where there is no room for three columns the tools become a row and the choices sit under them. */
 @media (max-width: 860px) {
-  .tools { text-align: left; padding-top: 22px }
-  .lead { font-size: 17px }
-  .bench { grid-template-columns: 100%; gap: 26px }
-  .tools textarea { height: 34svh; min-height: 200px; font-size: 16px }
-  .result { height: auto; min-height: 160px; max-height: 62svh }
+  body > header { width: calc(100% - 32px); height: 72px }
+  .window { flex: 1; display: flex; flex-direction: column; width: 100%; height: auto; max-height: none; margin: 0; overflow: visible; border-radius: 0; box-shadow: none }
+  .side { flex: none; flex-direction: row; gap: 4px; padding: 8px 12px; overflow-x: auto; scrollbar-width: none }
+  .side::-webkit-scrollbar, .items::-webkit-scrollbar { display: none }
+  .side a { margin: 0; padding: 8px 10px }
+  .lights, .foot, .side .n { display: none }
+  .list { flex: none; padding: 10px 12px 0; border: 0; border-top: 1px solid var(--line) }
+  .top { padding: 0 0 8px }
+  .paste, .round { height: 36px }
+  .round { width: 36px }
+  .items { flex: none; max-height: 236px; padding-bottom: 4px }
+  .items:has(> [data-choice], > [data-example]) { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none }
+  .items > h2:has(+ [data-choice], + [data-example]) { display: none }
+  .item:is([data-choice], [data-example]) { flex: none; width: auto; padding: 8px 12px }
+  .item:is([data-choice], [data-example]) :is(span, small), .item:is([data-choice], [data-example])::after { display: none }
+  .item:is([data-choice], [data-example]) { background: var(--field) }
+  .item[data-choice][aria-pressed=true] { background: var(--bg) }
+  .items:has(> a) { max-height: none }
+  .sheet { flex: 1 0 auto; min-height: 460px; margin: 8px 8px 12px }
+  .panes { min-height: 0 }
+  .page { padding: 22px 20px 48px; overflow-x: auto }
+  .note-head { padding: 0 10px 0 16px; gap: 8px }
+  .note-head h1 :is(a, i) { display: none }
+  .src { font-size: 16px }
+  .src.code { font-size: 16px }
+  .field input:not([type=checkbox]), .block textarea { font-size: 16px }
 }
 @media (max-width: 440px) {
-  .bar legend { float: none; width: 100%; margin-bottom: 6px }
-  fieldset.bar { flex-wrap: wrap }
-  .bar input + span { padding: 6px 10px }
+  .note-head h1:not(:last-child) { flex: 1 1 0; min-width: 0 }
+  .seg button { padding-inline: 10px }
+  .act { min-width: 0; padding-inline: 11px }
 }
+@media (prefers-reduced-motion: reduce) { .toast, .paint > div { transition: none } }

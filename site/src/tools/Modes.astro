@@ -1,0 +1,10 @@
+---
+// The app's Source and Read switch. Both shows the two side by side, where the sheet has room.
+interface Props { labels?: [string, string], both?: boolean }
+const { labels = ['Source', 'Read'], both = true } = Astro.props;
+---
+<div class="seg" id="modes" role="group" aria-label="View">
+  <button type="button" data-mode="source" aria-pressed="false">{labels[0]}</button>
+  {both && <button type="button" data-mode="both" aria-pressed="false">Both</button>}
+  <button type="button" data-mode="read" aria-pressed="true">{labels[1]}</button>
+</div>

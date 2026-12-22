@@ -1,0 +1,38 @@
+---
+import Window from '../../tools/Window.astro';
+import Modes from '../../tools/Modes.astro';
+const icon = { left: 'M2.5 4h11M2.5 8h6M2.5 12h9', center: 'M2.5 4h11M5 8h6M3.5 12h9', right: 'M2.5 4h11M7.5 8h6M4.5 12h9' };
+---
+<Window tool="tables" paste="Paste a table" files=".csv,.tsv,.txt,.md,.json,.xlsx">
+  <Fragment slot="list">
+    <h2>Take it away as</h2>
+    <button type="button" class="item" data-choice="markdown"><strong>Markdown</strong><span>Columns lined up, for GitHub, Russ.MD and most other places.</span></button>
+    <button type="button" class="item" data-choice="csv"><strong>CSV</strong><span>Commas between the cells, for a spreadsheet or a script.</span></button>
+    <button type="button" class="item" data-choice="tsv"><strong>Tabs</strong><span>Pastes straight into the cells of Excel, Numbers or Google Sheets.</span></button>
+    <button type="button" class="item" data-choice="json"><strong>JSON</strong><span>One object for each row, named by the headings.</span></button>
+    <button type="button" class="item" data-choice="html"><strong>HTML</strong><span>A table for a web page, with its alignment.</span></button>
+    <button type="button" class="item" data-choice="latex"><strong>LaTeX</strong><span>A tabular, with its special characters escaped.</span></button>
+  </Fragment>
+  <Fragment slot="head">
+    <Modes labels={['Text', 'Table']} both={false} />
+    <button type="button" class="act" id="save">Save</button><button type="button" class="act" id="copy">Copy</button>
+  </Fragment>
+  <div class="tools-bar" id="bar" role="toolbar" aria-label="Table">
+    {Object.entries(icon).map(([side, d]) => (<button type="button" data-align={side} aria-pressed="false" title={`Align the column ${side === 'center' ? 'in the centre' : side}`} aria-label={`Align the column ${side === 'center' ? 'in the centre' : side}`}><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d={d}/></svg></button>))}
+    <i></i>
+    <button type="button" data-do="addRow">Add row</button>
+    <button type="button" data-do="addColumn">Add column</button>
+    <button type="button" data-do="dropRow">Delete row</button>
+    <button type="button" data-do="dropColumn">Delete column</button>
+    <i></i>
+    <button type="button" data-do="header" aria-pressed="true">Header</button>
+    <button type="button" data-do="undo" title="Undo" aria-label="Undo"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3 2.5 6l3 3M3 6h6.5a3.5 3.5 0 0 1 0 7H6"/></svg></button>
+    <button type="button" data-do="redo" title="Redo" aria-label="Redo"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m10.5 3 3 3-3 3M13 6H6.5a3.5 3.5 0 0 0 0 7H10"/></svg></button>
+  </div>
+  <div class="panes">
+    <div class="page source-pane"><pre class="output" id="output" tabindex="0" aria-label="The table as text"></pre></div>
+    <div class="page read-pane"><div class="grid" id="grid"></div></div>
+  </div>
+  <noscript><p class="page">This tool needs JavaScript, as it does its work in your browser.</p></noscript>
+  <Fragment slot="script"><script>import '../../tools/page-tables.js';</script></Fragment>
+</Window>

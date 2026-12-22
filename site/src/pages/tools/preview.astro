@@ -1,0 +1,18 @@
+---
+import Window from '../../tools/Window.astro';
+import Modes from '../../tools/Modes.astro';
+import Note from '../../tools/Note.astro';
+---
+<Window tool="preview">
+  <Fragment slot="list"><h2>Contents</h2><div class="rows" id="contents"></div><h2>Details</h2><dl class="facts" id="facts"></dl></Fragment>
+  <Fragment slot="head">
+    <Modes />
+    <details class="menu" id="save"><summary class="act">Save</summary><div>
+      <button type="button" data-do="page">Web page</button>
+      <button type="button" data-do="markdown">Markdown file</button>
+      <button type="button" data-do="html">Copy HTML</button>
+    </div></details>
+  </Fragment>
+  <Note />
+  <Fragment slot="script"><script>import '../../tools/page-preview.js';</script></Fragment>
+</Window>

@@ -1,0 +1,16 @@
+---
+// One document, as it is written and as it reads. The painted copy sits under the text field and
+// gives it its height, so the two scroll as one.
+interface Props { label?: string, code?: boolean }
+const { label = 'Markdown', code = false } = Astro.props;
+---
+<div class="panes">
+  <div class="page source-pane" id="source-pane">
+    <div class:list={['src', { code }]}>
+      <div class="paint" id="paint" aria-hidden="true"></div>
+      <textarea id="source" aria-label={label} spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="Paste or write here"></textarea>
+    </div>
+  </div>
+  <div class="page read-pane" id="read-pane" tabindex="0" role="region" aria-label="As it reads"><div class="doc" id="read"><slot /></div></div>
+</div>
+<noscript><p class="page">This tool needs JavaScript, as it does its work in your browser.</p></noscript>

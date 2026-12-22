@@ -38,6 +38,27 @@ function address(href) {
   return /^(https?:\/\/|mailto:)/i.test(url) ? url : null;
 }
 
+// In a web page of its own, an address beside the page or a heading in it still leads somewhere.
+// Browsers drop spaces and control characters from a scheme, so they are dropped before looking.
+function pageAddress(href) {
+  const url = href.replace(/&amp;/g, '&');
+  const scheme = /^([a-z][a-z\d+.-]*):/i.exec(url.replace(/[\u0000-\u0020\u007f-\u009f]+/g, ''));
+  return url && (!scheme || /^(https?|mailto|tel)$/i.test(scheme[1])) ? url : null;
+}
+
+/** The anchor GitHub gives a heading. `seen` counts the ones already given. */
+export function slug(title, seen = new Map()) {
+  const base = title.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, '').replace(/ /g, '-');
+  let name = base;
+  while (seen.has(name)) {
+    seen.set(base, seen.get(base) + 1);
+    name = `${base}-${seen.get(base)}`;
+  }
+  seen.set(name, 0);
+  return name;
+}
+export const words = tokens => inlineText(tokens, {});
+
 const isBreak = html => /^<br\s*\/?>$/i.test(html.trim());
 const withoutTags = html => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<br\s*\/?>/gi, '\n')
   .replace(/<[^>]*>/g, '').split('\n').map(line => line.trim()).filter(Boolean);
@@ -84,7 +105,7 @@ function records(table) {
 // Chinese, Japanese, Korean and emoji take two columns.
 const wide = /\p{Emoji_Presentation}|[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹯＀-｠￠-￦]/u;
 const segments = new Intl.Segmenter();
-const columns = line => Array.from(segments.segment(line)).reduce((sum, { segment }) => sum + (wide.test(segment) ? 2 : 1), 0);
+export const columns = line => Array.from(segments.segment(line)).reduce((sum, { segment }) => sum + (wide.test(segment) ? 2 : 1), 0);
 
 function lineUp(table) {
   const cell = ({ tokens }) => inlineText(tokens, {}).replace(/\s*\n\s*/g, ' / ').trim();
@@ -104,8 +125,8 @@ function lineUp(table) {
 function inlineHtml(tokens, to) {
   return tokens.map(token => {
     switch (token.type) {
-      case 'strong': return `<b>${inlineHtml(token.tokens, to)}</b>`;
-      case 'em': return `<i>${inlineHtml(token.tokens, to)}</i>`;
+      case 'strong': return to.page ? `<strong>${inlineHtml(token.tokens, to)}</strong>` : `<b>${inlineHtml(token.tokens, to)}</b>`;
+      case 'em': return to.page ? `<em>${inlineHtml(token.tokens, to)}</em>` : `<i>${inlineHtml(token.tokens, to)}</i>`;
       // Word can take <del> for a tracked change.
       case 'del': return `<s>${inlineHtml(token.tokens, to)}</s>`;
       case 'codespan': return `<code${to.style('code')}>${escape(token.text)}</code>`;
@@ -113,12 +134,13 @@ function inlineHtml(tokens, to) {
       case 'html': return isBreak(token.text) ? '<br>' : '';
       case 'escape': return escape(token.text);
       case 'link': {
-        const url = address(token.href);
+        const url = (to.page ? pageAddress : address)(token.href);
         const label = inlineHtml(token.tokens, { ...to, linked: true });
         return url && !to.linked ? `<a href="${escape(url)}">${label}</a>` : label;
       }
       case 'image': {
-        const url = address(token.href);
+        const url = (to.page ? pageAddress : address)(token.href);
+        if (to.page && !to.preview && url) return `<img src="${escape(url)}" alt="${prose(token.text)}">`;
         const label = prose(token.text || 'image');
         return url && !to.linked ? `<a href="${escape(url)}">${label}</a>` : label;
       }
@@ -142,11 +164,18 @@ function blockHtml(tokens, to) {
     switch (token.type) {
       case 'heading': {
         const body = inlineHtml(token.tokens, to);
-        return to.slack ? `<p><b>${body}</b></p>` : `<h${token.depth}>${body}</h${token.depth}>`;
+        if (to.slack) return `<p><b>${body}</b></p>`;
+        // The site's own page has names of its own, so a preview keeps its anchors apart from them.
+        const id = to.page ? ` ${to.preview ? 'data-anchor' : 'id'}="${escape(slug(words(token.tokens), to.seen))}"` : '';
+        return `<h${token.depth}${id}>${body}</h${token.depth}>`;
       }
       case 'paragraph':
       case 'text': return `<p>${inlineHtml(token.tokens ?? [token], to)}</p>`;
-      case 'code': return `<pre${to.style('pre')}>${escape(token.text)}</pre>`;
+      case 'code': {
+        const language = /^[\w+#.-]+/.exec(token.lang ?? '')?.[0];
+        if (to.page) return `<pre${to.preview && language ? ` data-language="${language}"` : ''}><code${language ? ` class="language-${language}"` : ''}>${escape(token.text)}\n</code></pre>`;
+        return `<pre${to.style('pre')}>${escape(token.text)}</pre>`;
+      }
       case 'blockquote': return `<blockquote${to.style('blockquote')}>${blockHtml(callout(token), to)}</blockquote>`;
       case 'hr': return to.slack ? '<p>———</p>' : '<hr>';
       case 'list': {
@@ -154,7 +183,8 @@ function blockHtml(tokens, to) {
         const start = token.ordered && token.start !== 1 ? ` start="${token.start}"` : '';
         return `<${tag}${start}>${token.items.map(item => {
           const { inline, nested } = parts(item);
-          return `<li${item.task ? to.style('task') : ''}>${box(item)}${inlineHtml(inline, to)}${blockHtml(nested, to)}</li>`;
+          const tick = !to.page || !item.task ? box(item) : `<input type="checkbox" disabled${item.checked ? ' checked' : ''}> `;
+          return `<li${item.task ? to.style('task') : ''}>${tick}${inlineHtml(inline, to)}${blockHtml(nested, to)}</li>`;
         }).join('')}</${tag}>`;
       }
       case 'table': {
@@ -242,7 +272,7 @@ function unwrap(source) {
   const inner = /^ {0,3}(?:`{3,}|~{3,})(.*)$/m.exec(match[2]);
   return inner && !inner[1].trim() ? source : match[2];
 }
-const withoutFrontMatter = source => source.replace(/^---[ \t]*\n(?=[\w-]+[ \t]*:)[\s\S]*?\n(?:---|\.\.\.)[ \t]*(?:\n|$)/, '');
+export const withoutFrontMatter = source => source.replace(/^---[ \t]*\n(?=[\w-]+[ \t]*:)[\s\S]*?\n(?:---|\.\.\.)[ \t]*(?:\n|$)/, '');
 
 const plain = {};
 const slack = { strong: '*', em: '_', del: '~', code: '`', fence: '```', quote: '> ' };
@@ -250,13 +280,24 @@ const slack = { strong: '*', em: '_', del: '~', code: '`', fence: '```', quote: 
 const classed = name => name === 'task' ? ' class="task"' : '';
 const styled = name => styles[name] ? ` style="${styles[name]}"` : '';
 
+const read = source => marked.lexer(tidy(source), { gfm: true });
+/** Line endings made the same, so that every tool counts the same lines. */
+export const tidy = source => source.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
+
+/** A whole document as a web page: `html` to keep, and `preview` to show on this one. */
+export function page(source) {
+  const tokens = read(withoutFrontMatter(tidy(source)));
+  const make = preview => blockHtml(tokens, { page: true, preview, seen: new Map(), style: classed });
+  return { html: make(false), preview: make(true) };
+}
+
 /**
  * `kind` is `document`, `slack` or `plain`. `html` and `text` go on the clipboard together, and
  * the app that is pasted into takes the one it wants. `preview` is the HTML without its styles,
  * which the site's security policy would refuse.
  */
 export function convert(source, kind) {
-  const tokens = marked.lexer(withoutFrontMatter(unwrap(source.replace(/\r\n?/g, '\n').replace(/^\ufeff/, ''))), { gfm: true });
+  const tokens = read(withoutFrontMatter(unwrap(tidy(source))));
   if (kind === 'plain') return { text: blockText(tokens, plain) };
   const to = { slack: kind === 'slack', style: kind === 'slack' ? () => '' : classed };
   return {

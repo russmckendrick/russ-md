@@ -1,0 +1,22 @@
+---
+import Window from '../../tools/Window.astro';
+import Modes from '../../tools/Modes.astro';
+import Note from '../../tools/Note.astro';
+import { examples } from '../../tools/examples.js';
+---
+<Window tool="diagrams" paste="Paste Mermaid" files=".mmd,.mermaid,.md,.txt,text/plain">
+  <Fragment slot="list">
+    <h2>Start from</h2>
+    {Object.entries(examples).map(([id, { name, about }]) => (<button type="button" class="item" data-example={id}><strong>{name}</strong><span>{about}</span></button>))}
+  </Fragment>
+  <Fragment slot="head">
+    <Modes />
+    <details class="menu" id="save"><summary class="act">Save</summary><div>
+      <button type="button" data-do="png">PNG picture</button>
+      <button type="button" data-do="svg">SVG drawing</button>
+      <button type="button" data-do="source">Copy as markdown</button>
+    </div></details>
+  </Fragment>
+  <Note label="Mermaid" code />
+  <Fragment slot="script"><script>import '../../tools/page-diagrams.js';</script></Fragment>
+</Window>

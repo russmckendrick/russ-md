@@ -20,21 +20,42 @@ The [guide](https://russ.md/guide) uses the chapters in the order listed in `doc
 
 ## Tools
 
-[russ.md/tools](https://russ.md/tools) lists small tools that run in the browser. It links to the markdown tools on [russ.tools](https://russ.tools/), so a tool that is already there is not made again here. What is pasted into a tool is not sent anywhere or saved.
+[russ.md/tools](https://russ.md/tools) holds six small tools for markdown in one window that looks like the app: the tools are in the sidebar, the choices or results in the list, and the work on the sheet. They run in the browser and nothing is uploaded. What is pasted is kept in the tab's session storage, so that it survives a reload and can go from one tool to the next, and closing the tab forgets it.
 
-**Copy markdown** (`/tools/copy-markdown`) turns markdown, such as an answer from ChatGPT or Claude, into something another app can take:
+| Tool | Address | What it does |
+|---|---|---|
+| Copy to other apps | `/tools/copy-markdown` | Copies markdown ready for Word, Google Docs, email, Slack or plain text |
+| Read and export | `/tools/preview` | Shows a file as it reads, with its contents, and saves it as a web page |
+| Tables | `/tools/tables` | Edits a table as a grid. Reads markdown, CSV, tabs, JSON and `.xlsx`, and writes markdown, CSV, tabs, JSON, HTML and LaTeX |
+| Check links | `/tools/links` | Finds links to headings that are not there, repeated headings, images without a description and empty links. It does not visit addresses on the web |
+| Diagrams | `/tools/diagrams` | Draws Mermaid, saves it as PNG or SVG, and offers to quote flowchart labels that stop it drawing |
+| Front matter | `/tools/front-matter` | Writes, checks and converts YAML, TOML and JSON |
 
-| Choice | What goes on the clipboard |
+The last five were first made for [russ.tools](https://russ.tools/), which still has its own versions. These were written again here to share one look and one set of rules.
+
+### How they are put together
+
+`site/src/tools/Window.astro` is the window and `site/public/tools.css` its style, with the colours and sizes of Paper Light, Paper Dark and [the mockup](mockups/paper-glass.html). `window.js` has what the tools share: pasting, opening and dropping files, the Source and Read switch, copying, saving and the coloured source. Each tool has a page script beside it, `page-*.js`. The rest has no page in it and is tested by `site/tools.test.mjs`:
+
+| File | What it does |
 |---|---|
-| Word, Docs, email | HTML with headings, lists, links and tables, and plain text beside it |
-| Slack | HTML with bold headings and lined-up tables, and text with Slack's own marks beside it |
-| Plain text | Text without the markdown symbols |
+| `convert.js` | Markdown to HTML, Slack and plain text |
+| `inspect.js` | Links, headings and their lines |
+| `table.js` | Reads and writes tables |
+| `matter.js` | Reads and writes front matter |
+| `mend.js` | Quotes flowchart labels |
 
-For Slack and plain text, a table wider than 72 characters becomes a short list for each row. An answer that is wrapped whole in a `markdown` code block is unwrapped, and YAML front matter is left out. An image becomes a link to its address. A link that only works beside the original, such as `/page` or `#section`, keeps its words and loses its address.
+To add a tool, add it to `tools.js`, which the sidebar, the list and the build test read, then add its page.
 
-`site/src/tools/convert.js` does the conversion and `site/src/tools/copy.js` runs the page. [marked](https://github.com/markedjs/marked) (MIT) parses the markdown, and `convert.js` writes every tag itself. HTML in the source is never passed through, and `site/tools.test.mjs` holds it to a list of allowed tags and addresses.
+[marked](https://github.com/markedjs/marked), [pele](https://www.npmjs.com/package/pele), [js-yaml](https://github.com/nodeca/js-yaml) and [read-excel-file](https://www.npmjs.com/package/read-excel-file) are MIT, and [smol-toml](https://www.npmjs.com/package/smol-toml) is BSD-3-Clause. `scripts/site.sh` puts their licences and those of what they bring in `/tools-licences.txt`. A new package has to be added to its list.
 
-The page copies with the browser's copy command, and uses the newer clipboard only if that is refused. Chrome checks HTML given to the newer clipboard against the site's security policy, which objects to the table borders. Safari runs the command only while something is selected, so the result is selected for a moment.
+### What to know before changing them
+
+- `convert.js` writes every tag itself. HTML in the source is never passed through, and the tests hold it to a list of allowed tags and addresses.
+- The security policy refuses styles in markup. A drawing's styles are set one by one after it is parsed, and a saved PNG is drawn from a `data:` address.
+- The source is a clear text field over a coloured copy. The two must wrap alike, so the copy changes colour only: bold is drawn with a stroke, as bold letters are wider.
+- For Slack and plain text, a table wider than 72 characters becomes a short list for each row. An answer wrapped whole in a `markdown` code block is unwrapped, and front matter is left out. A link that only works beside the original, such as `/page` or `#section`, keeps its words and loses its address.
+- Copying uses the browser's copy command, and the newer clipboard only if that is refused. Chrome checks HTML given to the newer clipboard against the security policy, which objects to the table borders. Safari runs the command only while something is selected, so the title is selected for a moment.
 
 ## Refreshing the screenshots before pushing
 

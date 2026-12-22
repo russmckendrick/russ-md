@@ -53,6 +53,12 @@ for f in assets/brand/icon/accents/*.svg; do
         "$f" > "$assets/icons/$(basename "$f")"
 done
 cp target/site-inputs/apple-touch-icon.png "$assets/"
+# The tools at /tools are built with these, and their licences ask for the notices to go with them.
+for name in marked pele js-yaml smol-toml read-excel-file fflate saxen unzipper-esm worker-f; do
+    printf '%s\n\n' "$name"
+    cat "$tools"/node_modules/.pnpm/"$name"@*/node_modules/"$name"/LICENSE*
+    printf '\n\n'
+done > "$assets/tools-licences.txt"
 (cd "$tools" && ASTRO_TELEMETRY_DISABLED=1 ./node_modules/.bin/astro build)
 rm -rf "$out"
 mv "$tools/dist" "$out"

@@ -1,7 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 // The copy scripts/site.sh stages beside node_modules, where marked is.
-import {convert} from '../target/site-build/src/tools/convert.js';
+import {convert, page} from '../target/site-build/src/tools/convert.js';
+import {inspect} from '../target/site-build/src/tools/inspect.js';
+import {formats, fromSheet, readTable} from '../target/site-build/src/tools/table.js';
+import {complaint, readMatter, write} from '../target/site-build/src/tools/matter.js';
+import {mend} from '../target/site-build/src/tools/mend.js';
+import {render} from '../target/site-build/node_modules/pele/dist/pele.js';
 
 const preview = (source, kind = 'document') => convert(source, kind).preview;
 const text = (source, kind = 'plain') => convert(source, kind).text;
@@ -92,4 +97,80 @@ test('empty and unfinished markdown is taken as it comes', () => {
     assert.equal(convert('', kind).text, '');
     for (const source of ['**a', '```\nopen', '|a|b|\n|-|', '- ', '- [ ]', '> ', '[a](', '#']) convert(source, kind);
   }
+});
+
+test('a web page has anchors, languages, boxes and images, and no scripts', () => {
+  const {html, preview} = page('# A & B\n\n## Same\n\n## Same\n\n[down](#same-1) [file](notes/b.md)\n\n- [x] done\n\n```js\n<b>\n```\n\n![Alt](a.png)');
+  assert.equal(html, '<h1 id="a--b">A &amp; B</h1><h2 id="same">Same</h2><h2 id="same-1">Same</h2><p><a href="#same-1">down</a> <a href="notes/b.md">file</a></p>'
+    + '<ul><li class="task"><input type="checkbox" disabled checked> done</li></ul><pre><code class="language-js">&lt;b&gt;\n</code></pre><p><img src="a.png" alt="Alt"></p>');
+  // The preview has no names that could clash with the page's own, and fetches no image.
+  assert.doesNotMatch(preview, / id=|<img/);
+  for (const link of ['javascript:alert(1)', '<java\tscript:alert(1)>', '< javascript:alert(1)>', 'JaVaScRiPt:alert(1)', 'data:text/html,x', 'vbscript:x']) {
+    assert.doesNotMatch(page(`[a](${link}) ![b](${link})`).html, /<a|<img/, link);
+  }
+  assert.doesNotMatch(page('<img src=x onerror=alert(1)>\n\n```"onload="x\na\n```\n\n# "><script>').html, /<img|onload|<script/);
+});
+
+test('links and headings are checked, with the lines they are on', () => {
+  const source = '---\ntitle: A\n---\n# One\n\n[ok](#two) [gone](#three)\n\n## Two\n\n- item\n- ![](a.png)\n\n## Two\n\n[x]()\n\n[y](javascript:z)\n\n[open](https://a.example';
+  const {findings, headings, links} = inspect(source);
+  assert.deepEqual(findings.map(({kind, line}) => [kind, line]), [['Missing heading', 6], ['Image without a description', 11],
+    ['Repeated heading', 13], ['Empty link', 15], ['Unusual address', 17], ['Unfinished link', 19]]);
+  assert.deepEqual(headings.map(({anchor, line}) => [anchor, line]), [['one', 4], ['two', 8], ['two-1', 13]]);
+  assert.equal(links, 6);
+  assert.deepEqual(inspect('# Café 5\n\n[a](#caf%C3%A9-5) [b](#top) [c](#mark)\n\n<a id="mark"></a>').findings, []);
+  assert.match(inspect('# My Plan\n\n[a](#My_Plan)').findings[0].why, /#my-plan/);
+  // The same words twice are still two places.
+  assert.deepEqual(inspect('[a](#x)\n\n[a](#x)').findings.map(f => f.line), [1, 3]);
+});
+
+test('a table is read from markdown, a spreadsheet, CSV and JSON', () => {
+  const rows = source => readTable(source).rows;
+  assert.deepEqual(readTable('Before\n\n| a | b |\n|:-:|--:|\n| x\\|y | 1<br>2 |\n| z |\n\nAfter'),
+    {rows: [['a', 'b'], ['x|y', '1\n2'], ['z', '']], align: ['center', 'right'], header: true});
+  assert.deepEqual(rows('a\tb, c\r\n1\t2'), [['a', 'b, c'], ['1', '2']]);
+  assert.deepEqual(rows('name,note\n"Lee, Jo","two\nlines and ""quotes"""\nSam, x '), [['name', 'note'], ['Lee, Jo', 'two\nlines and "quotes"'], ['Sam', 'x']]);
+  assert.deepEqual(rows('a;b\n1,5;2'), [['a', 'b'], ['1,5', '2']]);
+  assert.deepEqual(rows('[{"a":0,"b":false},{"a":null,"c":[1]}]'), [['a', 'b', 'c'], ['0', 'false', ''], ['', '', '[1]']]);
+  assert.deepEqual(rows('[not json]'), [['[not json]']]);
+  assert.throws(() => readTable(' \n'), /nothing/);
+  assert.deepEqual(fromSheet([['a', null], [new Date('2026-01-02'), null], [null, null], [0, null]]).rows, [['a'], ['2026-01-02'], ['0']]);
+});
+
+test('a table is written in each format and read back the same', () => {
+  const table = {rows: [['Name', 'Cost'], ['a|b', '1'], ['"q", x', 'two\nlines']], align: [null, 'right'], header: true};
+  assert.equal(formats.markdown.write(table), '| Name   |         Cost |\n| ------ | -----------: |\n| a\\|b   |            1 |\n| "q", x | two<br>lines |');
+  for (const format of ['markdown', 'csv', 'tsv', 'json']) assert.deepEqual(readTable(formats[format].write(table)).rows, table.rows, format);
+  const bare = {...table, header: false};
+  assert.deepEqual(readTable(formats.markdown.write(bare)), bare);
+  assert.match(formats.html.write({...table, rows: [['<b>', '&']]}), /<th>&lt;b&gt;<\/th>\n      <th style="text-align:right">&amp;<\/th>/);
+  assert.match(formats.latex.write({...table, rows: [['50% \\ {a}', 'b_c']]}), /50\\% \\textbackslash\{\} \\\{a\\\} & b\\_c/);
+  assert.deepEqual(JSON.parse(formats.json.write({...table, rows: [['a', 'a', ''], ['1', '2', '3']]})), [{a: '1', 'a 2': '2', 'Column 3': '3'}]);
+});
+
+test('front matter is written, read and kept whole', () => {
+  const data = {title: 'Notes: one', date: '2026-01-02', tags: ['a', 'b c'], draft: true};
+  assert.equal(write(data, 'yaml'), "---\ntitle: 'Notes: one'\ndate: 2026-01-02\ntags:\n  - a\n  - b c\ndraft: true\n---");
+  assert.equal(write(data, 'toml'), '+++\ntitle = "Notes: one"\ndate = 2026-01-02\ntags = [ "a", "b c" ]\ndraft = true\n+++');
+  for (const format of ['yaml', 'toml', 'json']) assert.deepEqual(readMatter(write({...data, extra: {deep: [1]}}, format)), {format, data: {...data, extra: {deep: [1]}}});
+  assert.deepEqual(readMatter('---\ntitle: A\n---\n\n# Body\n\n---\n').data, {title: 'A'});
+  assert.equal(write({title: '', tags: []}, 'yaml'), '---\n---');
+  for (const bad of ['# Not', '---\ntitle: A', '---\na: [\n---', '{', '---\n- a\n---']) assert.throws(() => readMatter(bad), Error, bad);
+  assert.equal(complaint(data), '');
+  assert.match(complaint({title: ' '}), /title/);
+  assert.match(complaint({title: 'a', tags: 'b'}), /list/);
+  assert.match(complaint({title: 'a', date: 'soon'}), /date/);
+});
+
+test('a flowchart with bare brackets in its labels is mended so that it draws', () => {
+  const broken = 'flowchart TD\n  A[Start (now)] --> B{Is it "ok"?}\n  B -->|Yes (all)| C(Save: file)\n  B -- no --> D[a\\nb]';
+  assert.throws(() => render(broken));
+  assert.equal(mend(broken), 'flowchart TD\n  A["Start (now)"] --> B{"Is it #quot;ok#quot;?"}\n  B -->|"Yes (all)"| C("Save: file")\n  B -- no --> D["a<br>b"]');
+  assert.match(render(mend(broken)).svg, /^<svg/);
+  // Shapes, and what is quoted already, are left as they are.
+  for (const fine of ['flowchart LR\n  A([Go]) --> B[(Store)] --> C((x)) --> D{{y}} --> E[/z/]', 'graph TD\n  A["a (b)"] --> B', 'sequenceDiagram\n  A->>B: hi (there)']) {
+    assert.equal(mend(fine), null, fine);
+    assert.match(render(fine).svg, /^<svg/);
+  }
+  assert.equal(mend('```mermaid\npie\n "a":1\n```'), 'pie\n "a":1');
 });

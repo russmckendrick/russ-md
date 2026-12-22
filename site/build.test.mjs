@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {tools} from '../target/site-build/src/tools/tools.js';
 import assert from 'node:assert/strict';
 import {readFileSync, statSync} from 'node:fs';
 import {published, requireLatest} from './releases.mjs';
@@ -21,7 +22,7 @@ test('release builds require the tagged version and its uploaded checksum', () =
 test('static pages have working internal links, section anchors and assets', () => {
   const pages = JSON.parse(readFileSync('target/site-build/src/guide.json'));
   const read = href => readFileSync('target/site' + (href === '/' ? '/index' : href) + '.html', 'utf8');
-  for (const url of ['/', '/about', '/tools', '/tools/copy-markdown', ...pages.map(p => p.href)]) {
+  for (const url of ['/', '/about', '/tools', ...tools.map(tool => '/tools/' + tool.id), ...pages.map(p => p.href)]) {
     const html = read(url);
     const header = html.match(/<header>([\s\S]*?)<\/header>/)[1];
     if (url !== '/') {

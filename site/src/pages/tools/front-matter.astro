@@ -1,0 +1,23 @@
+---
+import Window from '../../tools/Window.astro';
+---
+<Window tool="front-matter" paste="Paste front matter">
+  <Fragment slot="list">
+    <h2>Written as</h2>
+    <button type="button" class="item" data-choice="yaml"><strong>YAML</strong><span>Between lines of ---. Obsidian, Jekyll, Hugo, Astro and Russ.MD read it.</span></button>
+    <button type="button" class="item" data-choice="toml"><strong>TOML</strong><span>Between lines of +++. Hugo and Zola read it.</span></button>
+    <button type="button" class="item" data-choice="json"><strong>JSON</strong><span>In braces. Hugo reads it, and so does any script.</span></button>
+  </Fragment>
+  <Fragment slot="head"><button type="button" class="act last" id="copy">Copy</button></Fragment>
+  <div class="panes"><form class="page" id="details"><div class="doc">
+    <input class="title" id="title" aria-label="Title" placeholder="Title" autocomplete="off">
+    <div class="field"><label for="date">Date</label><input type="date" id="date"></div>
+    <div class="field"><label for="tags">Tags</label><input id="tags" placeholder="notes, travel" autocomplete="off" autocapitalize="off"></div>
+    <div class="field"><label for="description">Description</label><input id="description" autocomplete="off"></div>
+    <div class="field"><label for="draft">Draft</label><input type="checkbox" id="draft"></div>
+    <div class="block"><div class="bar"><b id="language">yaml</b></div><textarea id="matter" aria-label="Front matter" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off"></textarea></div>
+    <p class="note" id="complaint" role="status"></p>
+  </div></form></div>
+  <noscript><p class="page">This tool needs JavaScript, as it does its work in your browser.</p></noscript>
+  <Fragment slot="script"><script>import '../../tools/page-front-matter.js';</script></Fragment>
+</Window>
