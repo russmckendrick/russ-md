@@ -22,6 +22,7 @@ macro_rules! icons {
 
 const ICONS: &[(&str, &[u8])] = icons![
     "calendar",
+    "compare",
     "notes",
     "inbox",
     "folder",
@@ -133,6 +134,8 @@ pub enum Icon {
     Explore,
     /// A clock with an arrow running back round it: an earlier version of a note.
     History,
+    /// Two halves of a box: the two sides of a conflict.
+    Compare,
 }
 
 impl Icon {
@@ -166,6 +169,7 @@ impl Icon {
             Icon::Spark => "icons/spark.svg",
             Icon::Explore => "icons/explore.svg",
             Icon::History => "icons/history.svg",
+            Icon::Compare => "icons/compare.svg",
         }
     }
 }

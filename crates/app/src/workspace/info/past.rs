@@ -8,7 +8,7 @@
 //! thread.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -26,20 +26,23 @@ use russmd_core::history::{self, By};
 use russmd_core::index::Index;
 use russmd_core::layout::InfoTab;
 use russmd_core::timeline::{self, Row, What};
-use russmd_core::{activity, dates, text};
+use russmd_core::{activity, dates, text, vault};
 
+use super::super::filing::Job;
 use super::super::reading::paint_tick;
 use super::super::{Workspace, icon, segment_shape};
 use super::{EVENT_ROW, HEIGHT, Info, PADDING, REST, arrive, nothing, page, placed, scroller};
 use crate::actions::{
-    BackToVersions, ClearNoteHistory, CloseComparison, ComparisonPageDown, ComparisonPageUp,
-    CopyVersion, NewerVersion, OlderVersion, OpenComparison, RestoreVersion, ShowHistory,
-    ShowSinceThen, ShowThisChange, ShowVersion, ToggleNoteInfo,
+    BackToVersions, ClearNoteHistory, CloseComparison, CloseFind, CompareConflict, CompareCopy,
+    ComparisonPageDown, ComparisonPageUp, CopyVersion, KeepThisNote, NewerVersion, OlderVersion,
+    OpenComparison, RestoreVersion, ShowHistory, ShowSinceThen, ShowThisChange, ShowVersion,
+    ToggleNoteInfo, UseMyVersion,
 };
 use crate::assets::Icon;
+use crate::callout::Callout;
 use crate::document::{Apart, Restored};
 use crate::session::Session;
-use crate::theme::{MONO, NoteType, Palette, SERIF};
+use crate::theme::{MONO, NoteType, Palette, SERIF, Tint};
 use crate::tip;
 use crate::versions;
 
@@ -61,12 +64,15 @@ pub(in crate::workspace) enum Against {
     /// One of its versions, by the version's id. `since` compares it with the note as it
     /// is, and not with the version after it.
     Version { id: String, since: bool },
+    /// The conflict copy of the note, which holds what the user was typing.
+    Copy(PathBuf),
 }
 
 /// The version being looked at, ready to be drawn.
 struct Shown {
     against: Against,
-    /// The text of the version, which Restore puts in the note.
+    /// The text of the version, or of the copy, which Restore or Use My Version puts in
+    /// the note.
     text: String,
     lines: Vec<Drawn>,
     pieces: Vec<Piece>,
@@ -122,6 +128,8 @@ pub(in crate::workspace) struct Past {
     copied: Option<Task<()>>,
     /// How many times the whole history had been cleared when this last looked.
     cleared: usize,
+    /// A note that is being opened to be compared with its conflict copy, and the copy.
+    to_compare: Option<(PathBuf, PathBuf)>,
 }
 
 impl Past {
@@ -144,6 +152,7 @@ impl Past {
             focus: cx.focus_handle(),
             copied: None,
             cleared: 0,
+            to_compare: None,
         }
     }
 
@@ -183,7 +192,15 @@ impl Past {
     fn chosen_id(&self) -> Option<&str> {
         match &self.chosen {
             Some(Against::Version { id, .. }) => Some(id),
-            None => None,
+            Some(Against::Copy(_)) | None => None,
+        }
+    }
+
+    /// The conflict copy the note is being compared with.
+    fn copy(&self) -> Option<&PathBuf> {
+        match &self.chosen {
+            Some(Against::Copy(copy)) => Some(copy),
+            _ => None,
         }
     }
 
@@ -244,7 +261,11 @@ impl Workspace {
     }
 
     /// Keeps the list and the comparison true to the note, while either is on show.
-    pub(in crate::workspace) fn refresh_past(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::workspace) fn refresh_past(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let note = self
             .doc
             .as_ref()
@@ -256,6 +277,20 @@ impl Workspace {
         let Some(note) = note else {
             return;
         };
+        // The note that was wanted is open, or the user has gone to another meanwhile.
+        if let Some((_, copy)) = self
+            .past
+            .to_compare
+            .take()
+            .filter(|(wanted, _)| *wanted == note)
+        {
+            self.past.put_down();
+            self.past.chosen = Some(Against::Copy(copy));
+            self.past.on_sheet = true;
+            // The comparison is about to be drawn, and cannot have the keyboard before.
+            let focus = self.past.focus.clone();
+            window.defer(cx, move |window, cx| focus.focus(window, cx));
+        }
         let listed = self
             .info
             .as_ref()
@@ -394,7 +429,13 @@ impl Workspace {
         let (Some(against), Some(note)) = (self.past.chosen.clone(), self.past.note.clone()) else {
             return;
         };
-        let Against::Version { id, since } = &against;
+        let (id, since) = match &against {
+            Against::Version { id, since } => (id, since),
+            Against::Copy(copy) => {
+                self.compare_with(copy.clone(), cx);
+                return;
+            }
+        };
         if self.past.rows.is_none() {
             return;
         }
@@ -434,7 +475,47 @@ impl Workspace {
                         Some(next) => history.read(&note, next)?,
                         None => now.to_string(),
                     };
-                    Ok::<_, russmd_core::Error>(Shown::of(against, was, &after))
+                    Ok::<_, russmd_core::Error>(Shown::of(against, was.clone(), &was, &after))
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                match shown {
+                    Ok(shown) => this.show_lines(shown, again),
+                    Err(error) => {
+                        this.past.put_down();
+                        this.report(&error, cx);
+                    }
+                }
+                cx.notify();
+            });
+        }));
+    }
+
+    /// Compares the note with its conflict copy, if that has not been done. What is only
+    /// in the copy, which the user typed, is what is added.
+    fn compare_with(&mut self, copy: PathBuf, cx: &mut Context<Self>) {
+        let wanted = Compared {
+            against: Against::Copy(copy.clone()),
+            next: None,
+            now: Some(self.text.clone()),
+        };
+        if self
+            .past
+            .compared
+            .as_ref()
+            .is_some_and(|compared| compared.is(&wanted))
+        {
+            return;
+        }
+        self.past.compared = Some(wanted);
+        let again = self.past.ready().is_some();
+        let (root, now) = (self.root.clone(), self.text.clone());
+        self.past.comparing = Some(cx.spawn(async move |this, cx| {
+            let shown = cx
+                .background_spawn(async move {
+                    let mine = vault::read_whole(&root, &copy)?;
+                    let against = Against::Copy(copy);
+                    Ok::<_, russmd_core::Error>(Shown::of(against, mine.clone(), &now, &mine))
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
@@ -528,6 +609,9 @@ impl Workspace {
 
     /// Goes from one version to the one beside it. With none chosen it is the latest.
     fn step_version(&mut self, older: bool, cx: &mut Context<Self>) {
+        if self.past.copy().is_some() {
+            return;
+        }
         let changes = self.past.changes();
         let at = self
             .past
@@ -616,7 +700,7 @@ impl Workspace {
         if !self.has_note_menu() {
             return;
         }
-        self.close_find(&crate::actions::CloseFind, window, cx);
+        self.close_find(&CloseFind, window, cx);
         self.past.on_sheet = true;
         self.past.focus.focus(window, cx);
         cx.notify();
@@ -686,10 +770,111 @@ impl Workspace {
             self.show_history(&ShowHistory, window, cx);
             return;
         }
+        if self.past.copy().is_some() {
+            self.use_my_version(&UseMyVersion, window, cx);
+            return;
+        }
         let Some(text) = self.past.ready().map(|shown| shown.text.clone()) else {
             return;
         };
         self.put_text_in_note(&text, By::Restore, window, cx);
+    }
+
+    // ----- The two sides of a conflict -------------------------------------------------
+
+    /// The note a conflict copy came from, while it is still there.
+    pub(in crate::workspace) fn original_of(&self, copy: &Path) -> Option<PathBuf> {
+        vault::conflict_original(copy).filter(|note| self.library.note_at(note).is_some())
+    }
+
+    /// Whether the comparison on the sheet is of the conflict that `callout` tells of.
+    pub(in crate::workspace) fn is_comparing_for(&self, callout: &Callout) -> bool {
+        self.comparing()
+            && self
+                .past
+                .copy()
+                .is_some_and(|copy| callout.offers.iter().any(|offer| offer.note() == copy))
+    }
+
+    /// Opens the note that a conflict copy came from, compared with the copy.
+    pub(in crate::workspace) fn compare_copy(
+        &mut self,
+        action: &CompareCopy,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(note) = self.original_of(&action.copy) else {
+            return;
+        };
+        self.close_find(&CloseFind, window, cx);
+        self.past.to_compare = Some((note.clone(), action.copy.clone()));
+        if self.open.as_ref() != Some(&note) || !self.has_note_menu() {
+            self.show_note(note, window, cx);
+        }
+        cx.notify();
+    }
+
+    /// The same from either of the two, whichever is open. A note with several copies is
+    /// compared with the latest.
+    pub(in crate::workspace) fn compare_conflict(
+        &mut self,
+        _: &CompareConflict,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(open) = self.open.clone().filter(|_| self.has_note_menu()) else {
+            return;
+        };
+        let copy = if self.original_of(&open).is_some() {
+            Some(open)
+        } else {
+            self.library
+                .notes
+                .iter()
+                .map(|note| &note.rel)
+                .filter(|rel| vault::conflict_original(rel).as_ref() == Some(&open))
+                .max()
+                .cloned()
+        };
+        if let Some(copy) = copy {
+            self.compare_copy(&CompareCopy { copy }, window, cx);
+        }
+    }
+
+    pub(in crate::workspace) fn keep_this_note(
+        &mut self,
+        _: &KeepThisNote,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(copy) = self.past.copy().cloned() {
+            self.leave_comparison(window, cx);
+            self.conflict_settled(copy, window, cx);
+        }
+    }
+
+    pub(in crate::workspace) fn use_my_version(
+        &mut self,
+        _: &UseMyVersion,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(copy) = self.past.copy().cloned() else {
+            return;
+        };
+        let Some(text) = self.past.ready().map(|shown| shown.text.clone()) else {
+            return;
+        };
+        // The copy goes first, so that undo is about the text and then about the copy.
+        self.conflict_settled(copy, window, cx);
+        self.put_text_in_note(&text, By::Mine, window, cx);
+    }
+
+    /// The copy is of no more use: it goes to the Trash, and what was said of it goes.
+    fn conflict_settled(&mut self, copy: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        self.callouts
+            .retain(|callout| !callout.offers.iter().any(|offer| *offer.note() == copy));
+        self.file(Job::TrashNotes { notes: vec![copy] }, window, cx);
     }
 
     /// Replaces the text of the open note as one edit, which is a step of its own in the
@@ -1239,7 +1424,12 @@ impl Workspace {
             .flex_none()
             .items_center()
             .gap(px(8.))
-            .child(self.render_since_switch(palette))
+            .children(
+                self.past
+                    .copy()
+                    .is_none()
+                    .then(|| self.render_since_switch(palette)),
+            )
             .child(
                 div()
                     .id("close-comparison")
@@ -1268,7 +1458,9 @@ impl Workspace {
     ) -> AnyElement {
         let ready = self.past.ready().cloned();
         let change = self.past.chosen_id().and_then(|id| self.past.change(id));
+        let conflict = self.past.copy().is_some();
         let (title, detail) = match change {
+            _ if conflict => ("Two versions of this note".to_owned(), String::new()),
             Some(change) => {
                 let when = change
                     .at
@@ -1296,7 +1488,15 @@ impl Workspace {
             .py(px(10.))
             .border_b(px(1.))
             .border_color(palette.hairline)
-            .child(icon(Icon::History, 16., palette.secondary))
+            .child(icon(
+                if conflict {
+                    Icon::Compare
+                } else {
+                    Icon::History
+                },
+                16.,
+                palette.secondary,
+            ))
             .child(
                 div()
                     .flex_1()
@@ -1314,17 +1514,40 @@ impl Workspace {
                             .truncate()
                             .text_size(px(12.))
                             .text_color(palette.secondary)
-                            .child(detail),
+                            .map(|line| {
+                                if conflict {
+                                    line.child(sides(palette))
+                                } else {
+                                    line.child(detail)
+                                }
+                            }),
                     ),
-            )
-            .child(self.render_copy_button("comparison-copy", 26., palette))
-            .child(button(
-                "comparison-restore",
-                "Restore",
-                RestoreVersion,
+            );
+        let bar = if conflict {
+            bar.child(button(
+                "keep-this-note",
+                "Keep This Note",
+                KeepThisNote,
                 26.,
                 palette,
-            ));
+            ))
+            .child(button(
+                "use-my-version",
+                "Use My Version",
+                UseMyVersion,
+                26.,
+                palette,
+            ))
+        } else {
+            bar.child(self.render_copy_button("comparison-copy", 26., palette))
+                .child(button(
+                    "comparison-restore",
+                    "Restore",
+                    RestoreVersion,
+                    26.,
+                    palette,
+                ))
+        };
         let note_type = NoteType::global(cx);
         let body = match ready {
             Some(shown) => {
@@ -1371,9 +1594,10 @@ impl Workspace {
 }
 
 impl Shown {
-    fn of(against: Against, was: String, now: &str) -> Shown {
-        let comparison = compare::compare(&was, now);
-        let lines = compared::draw(&was, now, &comparison);
+    /// What differs between `was` and `now`. `text` is the one that can be put in the note.
+    fn of(against: Against, text: String, was: &str, now: &str) -> Shown {
+        let comparison = compare::compare(was, now);
+        let lines = compared::draw(was, now, &comparison);
         Shown {
             pieces: comparison.excerpt(),
             counts: comparison.counts(),
@@ -1381,13 +1605,29 @@ impl Shown {
                 .iter()
                 .any(|line| line.kind != Kind::Same && line.shape != Shape::Blank),
             lines,
-            text: was,
+            text,
             against,
         }
     }
 }
 
 // ----- Small pieces ----------------------------------------------------------------------
+
+/// Which side of a conflict each mark is for.
+fn sides(palette: &Palette) -> impl IntoElement + use<> {
+    let side = |mark: &'static str, tint: Tint, words: &'static str| {
+        div()
+            .flex()
+            .gap(px(5.))
+            .child(div().text_color(tint.mark).child(mark))
+            .child(words)
+    };
+    div()
+        .flex()
+        .gap(px(14.))
+        .child(side("−", palette.removed(), "Only in this note"))
+        .child(side("+", palette.added(), "Only in your version"))
+}
 
 /// Where a line is drawn: in the panel, at one small size, or on the sheet, as the read
 /// view has it.
@@ -1695,12 +1935,17 @@ mod tests {
             since: false,
         };
         let was = "# Plan\n\none\ntwo\nthree\nfour\n";
-        let shown = Shown::of(against.clone(), was.into(), &was.replace("four", "five"));
+        let shown = Shown::of(
+            against.clone(),
+            was.into(),
+            was,
+            &was.replace("four", "five"),
+        );
         assert_eq!(shown.counts, (1, 1));
         assert!(!shown.only_blank);
         assert_eq!(shown.text, was);
         assert!(matches!(shown.pieces[0], Piece::Gap(3)));
-        let blank = Shown::of(against, was.into(), &was.replace("one\n", "one\n\n"));
+        let blank = Shown::of(against, was.into(), was, &was.replace("one\n", "one\n\n"));
         assert!(blank.only_blank);
         assert_eq!(blank.counts, (1, 0));
     }

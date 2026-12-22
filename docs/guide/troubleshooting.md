@@ -32,7 +32,7 @@ The file name follows the note's first heading, a couple of seconds after you st
 
 ## This note was changed outside Russ.MD while you were editing it
 
-Another program changed the note on disk while you had edits that were not saved yet. Neither version has been lost. **Show My Version** opens your version, which was saved beside the other as `Title (conflict 2026-12-19 14.32).md`. Compare the two and keep the one you want. See [How your notes are kept](how-notes-are-kept.md#when-something-else-changes-a-note).
+Another program changed the note on disk while you had edits that were not saved yet. Neither version has been lost. **Compare** shows what differs and lets you keep one of the two. **Show My Version** opens your version, which was saved beside the other as `Title (conflict 2026-12-19 14.32).md`. See [How your notes are kept](how-notes-are-kept.md#when-something-else-changes-a-note).
 
 ## A note shows a cloud, or cannot be downloaded
 

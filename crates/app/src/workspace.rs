@@ -83,7 +83,7 @@ use crate::actions::{
     ToggleFoldersSection, ToggleNoteSelected, ToggleTag, ToggleTagsSection,
 };
 use crate::assets::Icon;
-use crate::callout::{Callout, Offer};
+use crate::callout::Callout;
 use crate::document::Document;
 use crate::menus;
 use crate::motion;
@@ -1239,8 +1239,12 @@ impl Workspace {
 
     fn open_note(&mut self, action: &OpenNote, window: &mut Window, cx: &mut Context<Self>) {
         // Opening the kept version is the answer to the callout that offered it.
-        self.callouts
-            .retain(|callout| callout.offer.as_ref().and_then(Offer::note) != Some(&action.note));
+        self.callouts.retain(|callout| {
+            !callout
+                .offers
+                .iter()
+                .any(|offer| *offer.note() == action.note)
+        });
         self.show_note(action.note.clone(), window, cx);
     }
 
@@ -2148,7 +2152,13 @@ impl Workspace {
 
     /// The callouts above the note, if there are any.
     fn render_callouts(&self, palette: &Palette) -> Option<impl IntoElement + use<>> {
-        if self.callouts.is_empty() {
+        // One that offers what is already on the sheet waits until it is closed.
+        let callouts: Vec<&Callout> = self
+            .callouts
+            .iter()
+            .filter(|callout| !self.is_comparing_for(callout))
+            .collect();
+        if callouts.is_empty() {
             return None;
         }
         Some(
@@ -2159,7 +2169,7 @@ impl Workspace {
                 .gap(px(8.))
                 .px(px(16.))
                 .pt(px(12.))
-                .children(self.callouts.iter().map(|callout| callout.render(palette))),
+                .children(callouts.into_iter().map(|callout| callout.render(palette))),
         )
     }
 
@@ -2461,6 +2471,10 @@ impl Workspace {
             .on_action(cx.listener(Self::go_to_place))
             .on_action(cx.listener(Self::open_backlink))
             .on_action(cx.listener(Self::show_history))
+            .on_action(cx.listener(Self::compare_copy))
+            .on_action(cx.listener(Self::compare_conflict))
+            .on_action(cx.listener(Self::keep_this_note))
+            .on_action(cx.listener(Self::use_my_version))
             .on_action(cx.listener(Self::show_version))
             .on_action(cx.listener(Self::back_to_versions))
             .on_action(cx.listener(Self::older_version))
@@ -2617,7 +2631,7 @@ impl Render for Workspace {
         }
         self.settle_read_scroll(window, cx);
         self.advance_tick(window, cx);
-        self.refresh_past(cx);
+        self.refresh_past(window, cx);
         self.todos
             .advance(matches!(self.sheet, SheetState::Todo), window);
         let mut context = KeyContext::default();

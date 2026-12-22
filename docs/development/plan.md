@@ -274,7 +274,7 @@ Sync clients and other editors will modify the folder while the app is open.
 
 - The folder is watched. New, changed, moved and deleted files show up in the sidebar and list without a refresh.
 - If the open note changes on disk and has no unsaved edits, it reloads in place, keeping the cursor where possible.
-- If it changes on disk while there are unsaved edits, neither side is thrown away: the app's version is saved alongside as `Title (conflict 2026-12-19 14.32).md` and a callout above the note says so (the design document, section 7.11). As built in milestone 2 it is a warning with one button, "Show My Version", which opens the copy. A comparison of the two is not built: they are two ordinary notes. It is planned with note history (decision 46), and section 3.25 says how it works.
+- If it changes on disk while there are unsaved edits, neither side is thrown away: the app's version is saved alongside as `Title (conflict 2026-12-19 14.32).md` and a callout above the note says so (the design document, section 7.11). As built in milestone 2 it is a warning with one button, "Show My Version", which opens the copy. Since 22 December 2026 it has a second button before that one, **Compare**, which shows the two sides as one text with what differs marked (decision 46; section 3.25).
   ```mermaid
   flowchart TD
       change["A file changes on disk"] --> open{"Is it the open note?"}
@@ -936,8 +936,8 @@ A shorter time takes effect at the next clearing out, at launch or within a day,
 
 **Comparing the two sides of a conflict** (decision 46). Section 3.6 keeps both sides when a note changes on disk under unsaved edits: the note as it is on disk, and the app's version beside it as a conflict copy. The same comparison shows them.
 
-- The callout gains **Compare**, beside "Show My Version". That is two buttons, where the design document allows a callout one (its section 7.11), so that rule changes with it. A conflict copy opened later has the same command in its menu and the palette, while the note it came from is still there. The two are matched by the copy's name, which only the app writes in that form.
-- The bar over the comparison names both, and has **Keep This Note** and **Use My Version**. Use My Version puts the copy's text in the note as Restore does, so what the note held is kept as a version first and `⌘Z` takes it back. After either, the copy goes to the app's Trash, from which it can be put back.
+- The callout has **Compare**, beside "Show My Version". That is two buttons, where the design document allowed a callout one (its section 7.11), so that rule changed with it. The callout is out of sight while its own comparison is on the sheet. A conflict copy opened later has the command as **Compare with Original** in its menu, and the palette has **Compare Conflict Copy** for either of the two, while the note it came from is still there. A note with several copies is compared with the latest. The two are matched by the copy's name, which only the app writes in that form.
+- The bar over the comparison says which mark is for which side: − for what is only in the note, + for what is only in the user's version. It has **Keep This Note** and **Use My Version**. Use My Version puts the copy's text in the note as Restore does, so what the note held is kept as a version first and `⌘Z` takes it back. The History tab then says "You used your version". After either, the copy goes to the app's Trash, from which it can be put back.
 - Closing the comparison changes nothing. Taking some lines from one side and some from the other is not part of it: Copy, and the two notes, are there for that.
 
 **What it is built from.** A `core` module, `history`: keeping, listing, reading, following a move, the Trash, clearing out by age, and the lines that differ. Nearly every change to a note already goes through `vault::save_note`, so a version is kept beside that call, on the thread that does the write. No crate is added to the lock file (section 5.1).
@@ -952,7 +952,7 @@ A shorter time takes effect at the next clearing out, at launch or within a day,
 6. Comparing the two sides of a conflict.
 7. Renaming and removing a tag (section 3.13). The edits are `core`'s, with tests for each form of front matter, nested tags, two tags becoming one, names YAML would misread, Windows line endings, and that no other byte changes.
 
-Steps 1 to 5 are built. With 6 and 7, the words that will no longer be true are changed in the same commit: decision 31, sections 3.6 and 3.13 here, section 7.11 of the design document, `AGENTS.md` on front matter, and the guide. To be measured: saving, with a version kept and without, in the 10,012-line sample, and a change from outside to thousands of notes at once.
+Steps 1 to 6 are built. With 7, the words that will no longer be true are changed in the same commit: decision 31 and section 3.13 here, `AGENTS.md` on front matter, and the guide. To be measured: saving, with a version kept and without, in the 10,012-line sample, and a change from outside to thousands of notes at once.
 
 ## 4. Look and feel
 

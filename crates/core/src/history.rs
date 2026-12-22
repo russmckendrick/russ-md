@@ -56,6 +56,8 @@ pub enum By {
     You,
     /// The user put an earlier version back.
     Restore,
+    /// The user took their own side of a conflict.
+    Mine,
     /// The user renamed or removed a tag.
     Tag,
     /// Links were brought up to date after a note was moved or renamed.

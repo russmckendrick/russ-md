@@ -701,7 +701,7 @@ impl Workspace {
         for offer in self
             .callouts
             .iter_mut()
-            .filter_map(|callout| callout.offer.as_mut())
+            .flat_map(|callout| callout.offers.iter_mut())
         {
             offer.note_moved(&from, &rel);
         }
@@ -848,7 +848,7 @@ impl Workspace {
                     Status::Warning,
                     "This note was changed outside Russ.MD while you were editing it",
                     format!("It now shows that version. Yours is kept beside it as “{name}”."),
-                    Some(Offer::open("Show My Version", copy)),
+                    Offer::conflict(copy),
                     cx,
                 );
                 this.replace_text(text, window, cx);
@@ -990,7 +990,7 @@ impl Workspace {
             Status::Warning,
             format!("“{name}” was changed outside Russ.MD while you were editing it"),
             format!("That version is in the note. Yours is kept beside it as “{kept}”."),
-            Some(Offer::open("Show My Version", copy.to_path_buf())),
+            Offer::conflict(copy.to_path_buf()),
             cx,
         );
     }
@@ -1027,7 +1027,7 @@ impl Workspace {
         status: Status,
         title: impl Into<SharedString>,
         text: impl Into<SharedString>,
-        offer: Option<Offer>,
+        offers: impl IntoIterator<Item = Offer>,
         cx: &mut Context<Self>,
     ) {
         let title = title.into();
@@ -1042,7 +1042,7 @@ impl Workspace {
             status,
             title,
             text: text.into(),
-            offer,
+            offers: offers.into_iter().collect(),
             until_saved: false,
             hotkey: None,
         });
@@ -1106,9 +1106,11 @@ impl Workspace {
                 status,
                 title: title.into(),
                 text: text.into(),
-                offer: offers.then(|| {
-                    Offer::open("Show My Version", PathBuf::from("Inbox/Call with Sam.md"))
-                }),
+                offers: offers
+                    .then(|| Offer::conflict(PathBuf::from("Inbox/Call with Sam.md")))
+                    .into_iter()
+                    .flatten()
+                    .collect(),
                 until_saved: false,
                 hotkey: None,
             })

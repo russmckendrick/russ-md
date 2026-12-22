@@ -117,6 +117,7 @@ pub fn said(by: &By) -> String {
     match by {
         By::You => "You edited".into(),
         By::Restore => "You restored a version".into(),
+        By::Mine => "You used your version".into(),
         By::Tag => "You changed a tag".into(),
         By::Links => "Links were updated".into(),
         By::Outside => "Changed by another app".into(),
@@ -140,6 +141,7 @@ pub fn before(by: &By) -> String {
     match by {
         By::You => "Before your edit".into(),
         By::Restore => "Before you restored a version".into(),
+        By::Mine => "Before you used your version".into(),
         By::Tag => "Before you changed a tag".into(),
         By::Links => "Before links were updated".into(),
         By::Outside => "Before another app’s change".into(),

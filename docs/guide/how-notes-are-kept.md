@@ -68,7 +68,12 @@ flowchart TD
     unsaved -- "Yes" --> conflict["Both versions are kept"]
 ```
 
-If you have the note open and it changes on disk while you have edits that are not saved yet, neither version is thrown away. The version on disk is shown, and your version is saved beside it as `Title (conflict 2026-12-19 14.32).md`. A message above the note says so, with a **Show My Version** button that opens the copy. The two are ordinary notes. There is no side by side comparison.
+If you have the note open and it changes on disk while you have edits that are not saved yet, neither version is thrown away. The version on disk is shown, and your version is saved beside it as `Title (conflict 2026-12-19 14.32).md`. A message above the note says so, with two buttons:
+
+- **Compare** shows the whole note with the differences marked. Lines with a **−** are only in the note, and lines with a **+** are only in your version. **Keep This Note** leaves the note as it is, and **Use My Version** puts your version in it. Either way the copy then goes to the Trash, from which you can put it back. `⌘Z` takes your version out of the note again. Press `esc` to decide later.
+- **Show My Version** opens the copy, which is an ordinary note.
+
+If you closed the message, right-click the copy in the note list and choose **Compare with Original**.
 
 A file that you rename or move outside the app is respected. The app only renames a file to follow its heading when you change the heading in the app, and does not rewrite links for a change made outside it.
 

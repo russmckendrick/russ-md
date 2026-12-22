@@ -3,7 +3,7 @@
 //! in a notification or the system's alert (`crate::notices`, section 7.15).
 //!
 //! A callout is a card at the top of the sheet with an icon, a title, a sentence or two
-//! and, where there is something to do about it, one button. Its status (info, success,
+//! and, where there is something to do about it, a button, or two for a conflict. Its status (info, success,
 //! warning or error) chooses the icon and the three colours, which come from the theme.
 //!
 //! GPUI Kit's `Alert` is the same idea and is not used: it has no place for a button, and
@@ -18,7 +18,7 @@ use gpui_kit::{
 use russmd_core::settings::Hotkey;
 use russmd_core::theme::Status;
 
-use crate::actions::{DismissCallout, OpenNote};
+use crate::actions::{CompareCopy, DismissCallout, OpenNote};
 use crate::assets::Icon;
 use crate::theme::Palette;
 
@@ -33,7 +33,7 @@ pub struct Callout {
     pub title: SharedString,
     /// The rest of it. May be empty.
     pub text: SharedString,
-    pub offer: Option<Offer>,
+    pub offers: Vec<Offer>,
     /// Whether the next save that works answers it: it says that a save failed.
     pub until_saved: bool,
     /// The system-wide shortcut it is about, if it says that one could not be taken. It
@@ -41,11 +41,12 @@ pub struct Callout {
     pub hotkey: Option<Hotkey>,
 }
 
-/// The one thing a callout offers to do about what it says: open a note, which is inside
-/// the notes folder. What used to offer other things, an update or an export, is now
+/// What a callout offers to do about what it says: open a note, which is inside the notes
+/// folder, or compare a conflict copy with the note it came from. What used to offer other things, an update or an export, is now
 /// said in a notification or an alert (`crate::notices`).
 pub enum Offer {
     Open { label: &'static str, note: PathBuf },
+    Compare { copy: PathBuf },
 }
 
 impl Offer {
@@ -57,6 +58,7 @@ impl Offer {
     pub fn label(&self) -> &'static str {
         match self {
             Offer::Open { label, .. } => label,
+            Offer::Compare { .. } => "Compare",
         }
     }
 
@@ -64,21 +66,29 @@ impl Offer {
     pub fn action(&self) -> Box<dyn Action> {
         match self {
             Offer::Open { note, .. } => Box::new(OpenNote { note: note.clone() }),
+            Offer::Compare { copy } => Box::new(CompareCopy { copy: copy.clone() }),
         }
     }
 
-    /// The note it offers to open.
-    pub fn note(&self) -> Option<&PathBuf> {
+    /// The two things there are to do about a conflict copy.
+    pub fn conflict(copy: PathBuf) -> [Offer; 2] {
+        [
+            Offer::Compare { copy: copy.clone() },
+            Offer::open("Show My Version", copy),
+        ]
+    }
+
+    /// The note it is about.
+    pub fn note(&self) -> &PathBuf {
         match self {
-            Offer::Open { note, .. } => Some(note),
+            Offer::Open { note, .. } | Offer::Compare { copy: note } => note,
         }
     }
 
     /// The note it offers has been renamed or moved.
     pub fn note_moved(&mut self, from: &Path, to: &Path) {
-        if let Offer::Open { note, .. } = self
-            && note == from
-        {
+        let (Offer::Open { note, .. } | Offer::Compare { copy: note }) = self;
+        if note == from {
             *note = to.to_path_buf();
         }
     }
@@ -130,12 +140,12 @@ impl Callout {
                     .text_color(palette.secondary)
                     .child(self.text.clone())
             }))
-            .children(self.offer.as_ref().map(|offer| {
-                let action = offer.action();
-                let label = offer.label();
-                div().mt(px(9.)).mb(px(1.)).flex().child(
+            .children((!self.offers.is_empty()).then(|| {
+                let buttons = self.offers.iter().enumerate().map(|(at, offer)| {
+                    let action = offer.action();
+                    let label = offer.label();
                     div()
-                        .id(("callout-offer", id))
+                        .id(SharedString::from(format!("callout-offer-{id}-{at}")))
                         .role(Role::Button)
                         .aria_label(label)
                         .h(px(26.))
@@ -152,8 +162,14 @@ impl Callout {
                         .child(label)
                         .on_click(move |_, window, cx| {
                             window.dispatch_action(action.boxed_clone(), cx);
-                        }),
-                )
+                        })
+                });
+                div()
+                    .mt(px(9.))
+                    .mb(px(1.))
+                    .flex()
+                    .gap(px(8.))
+                    .children(buttons)
             }));
 
         let close = div()

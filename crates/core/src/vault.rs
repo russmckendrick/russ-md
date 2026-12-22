@@ -152,6 +152,41 @@ pub fn conflict_stem(stem: &str, when: LocalTime) -> String {
     )
 }
 
+/// The note that the conflict copy at `copy` was made from, by the copy's name: only the
+/// app writes one of that form. `None` if it is not a conflict copy. Whether the note is
+/// still there is not looked at.
+pub fn conflict_original(copy: &Path) -> Option<PathBuf> {
+    let stem = copy.file_stem()?.to_str()?;
+    let (of, rest) = stem.rsplit_once(" (conflict ")?;
+    let (when, number) = rest.split_once(')')?;
+    // `2026-12-19 14.32`, and ` 2` after it for a second in the same minute.
+    let form = when.len() == 16
+        && when.bytes().enumerate().all(|(at, byte)| match at {
+            4 | 7 => byte == b'-',
+            10 => byte == b' ',
+            13 => byte == b'.',
+            _ => byte.is_ascii_digit(),
+        });
+    let numbered = number.is_empty()
+        || number.strip_prefix(' ').is_some_and(|number| {
+            !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
+        });
+    if of.is_empty() || !form || !numbered {
+        return None;
+    }
+    let name = match copy.extension() {
+        Some(extension) => format!("{of}.{}", extension.to_string_lossy()),
+        None => of.to_owned(),
+    };
+    Some(copy.with_file_name(name))
+}
+
+/// The whole text of the note at `rel`, as the file has it.
+pub fn read_whole(root: &Path, rel: &Path) -> Result<String> {
+    let path = resolve(root, rel)?;
+    fs::read_to_string(&path).map_err(|error| Error::io("read", &path, error))
+}
+
 /// Saves `contents` beside the note at `rel` as its conflict copy, and returns the copy's
 /// path inside the notes folder. A second conflict in the same minute gets ` 2`.
 pub fn save_conflict_copy(
@@ -729,6 +764,29 @@ mod tests {
         let untouched = crate::text::encode(&text, format);
         assert_eq!(untouched, original);
         Ok(())
+    }
+
+    #[test]
+    fn a_conflict_copy_names_the_note_it_came_from() {
+        let of = |copy: &str| conflict_original(Path::new(copy));
+        let plan = Some(PathBuf::from("Work/Plan.md"));
+        assert_eq!(of("Work/Plan (conflict 2026-12-19 14.32).md"), plan);
+        assert_eq!(of("Work/Plan (conflict 2026-12-19 14.32) 2.md"), plan);
+        // A copy of a copy is the first copy's.
+        assert_eq!(
+            of("Plan (conflict 2026-12-19 14.32) (conflict 2026-12-20 09.00).markdown"),
+            Some(PathBuf::from("Plan (conflict 2026-12-19 14.32).markdown"))
+        );
+        for other in [
+            "Work/Plan.md",
+            "Plan (conflict).md",
+            "Plan (conflict of interest).md",
+            "Plan (conflict 2026-12-19 14.32) and more.md",
+            "Plan (conflict 2026-12-19 14:32).md",
+            " (conflict 2026-12-19 14.32).md",
+        ] {
+            assert_eq!(of(other), None, "{other}");
+        }
     }
 
     #[test]

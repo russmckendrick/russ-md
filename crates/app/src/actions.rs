@@ -105,6 +105,13 @@ actions!(
         ComparisonPageDown,
         /// Delete every earlier version of the note on the sheet, after asking.
         ClearNoteHistory,
+        /// Compare the two sides of the open note's conflict: the note and the copy that
+        /// was kept beside it.
+        CompareConflict,
+        /// The conflict is settled as the note has it. The copy goes to the Trash.
+        KeepThisNote,
+        /// Put the copy's text in the note. The copy goes to the Trash.
+        UseMyVersion,
         /// Give the sidebar the keyboard, showing it if it is hidden.
         FocusSidebar,
         /// Give the note list the keyboard, showing it if it is hidden.
@@ -735,6 +742,13 @@ pub struct SetSpellChecking {
 #[action(namespace = russmd, no_json)]
 pub struct SetExportInCurrentTheme {
     pub on: bool,
+}
+
+/// Compare a conflict copy with the note it came from.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct CompareCopy {
+    pub copy: PathBuf,
 }
 
 /// Keep earlier versions of notes, or keep no more of them (the plan, section 3.25).
@@ -1599,6 +1613,9 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Compare Since Then", Box::new(ShowSinceThen)),
         ("Restore Version", Box::new(RestoreVersion)),
         ("Copy Version", Box::new(CopyVersion)),
+        ("Compare Conflict Copy", Box::new(CompareConflict)),
+        ("Keep This Note", Box::new(KeepThisNote)),
+        ("Use My Version", Box::new(UseMyVersion)),
         ("Clear This Note’s History…", Box::new(ClearNoteHistory)),
         ("Clear the History of Every Note…", Box::new(ClearHistory)),
         ("Go to Sidebar", Box::new(FocusSidebar)),

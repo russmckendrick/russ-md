@@ -15,10 +15,10 @@ use russmd_core::{Result, note, vault};
 use super::filing::Job;
 use super::{Renaming, Selection, Workspace, can_move_folder, is_within};
 use crate::actions::{
-    CancelName, CloseSearch, CopyNoteLink, CustomiseFolder, DuplicateNotes, DuplicateOpenNote,
-    ExploreNote, MoveFolder, MoveNotes, NewFolder, NewFolderIn, NewNote, NewNoteIn,
-    OpenNoteInWindow, RenameFolder, RenameNote, RenameOpenNote, RevealInFinder, SetNotesPinned,
-    ShareNotes, TrashFolder, TrashNotes, TrashOpenNote,
+    CancelName, CloseSearch, CompareCopy, CopyNoteLink, CustomiseFolder, DuplicateNotes,
+    DuplicateOpenNote, ExploreNote, MoveFolder, MoveNotes, NewFolder, NewFolderIn, NewNote,
+    NewNoteIn, OpenNoteInWindow, RenameFolder, RenameNote, RenameOpenNote, RevealInFinder,
+    SetNotesPinned, ShareNotes, TrashFolder, TrashNotes, TrashOpenNote,
 };
 use crate::menus::Entry;
 use crate::pins;
@@ -539,6 +539,13 @@ impl Workspace {
             ),
         ]);
         if let Some(note) = one {
+            // A conflict copy, while the note it came from is there.
+            if !self.alone && self.original_of(note).is_some() {
+                entries.push(Entry::item(
+                    "Compare with Original",
+                    CompareCopy { copy: note.clone() },
+                ));
+            }
             entries.extend([
                 Entry::item("Explore Links", ExploreNote { note: note.clone() }),
                 Entry::item("Copy Link", CopyNoteLink { note: note.clone() }),
