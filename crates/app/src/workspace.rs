@@ -48,11 +48,12 @@ use std::time::{Duration, SystemTime};
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    Action, Animation, AnimationExt, AnyElement, AnyWindowHandle, App, AppContext, Context, Entity,
-    ExternalDragPayload, ExternalPaths, FileDragPaths, FocusHandle, Focusable, FontWeight, Global,
-    Hsla, InteractiveElement, IntoElement, KeyContext, ListAlignment, ListState, MouseButton,
-    MouseDownEvent, ParentElement, Pixels, Point, Render, Role, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, TextRun, WeakEntity, Window,
+    Action, Animation, AnimationExt, AnyElement, AnyWindowHandle, App, AppContext, Context,
+    DragMoveEvent, Entity, ExternalDragPayload, ExternalPaths, FileDragPaths, FocusHandle,
+    Focusable, FontWeight, Global, Hsla, InteractiveElement, IntoElement, KeyContext,
+    ListAlignment, ListState, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Render,
+    Role, SharedString, StatefulInteractiveElement, Styled, Subscription, TextRun, WeakEntity,
+    Window,
     base::text::{MarkdownExtensions, RenderedText, TextViewState},
     component::input::{
         Editor, EditorState, Enter, Escape, IndentInline, Input, InputState, OutdentInline,
@@ -2264,16 +2265,7 @@ impl Workspace {
             .rounded(px(12.))
             .bg(palette.bg)
             .shadow(palette.sheet_shadow())
-            // Image files dragged in from Finder (the plan, section 3.7). While they are
-            // over the sheet it has the ring a folder has under a dragged note.
-            .drag_over::<ExternalPaths>({
-                let mut ringed = palette.sheet_shadow();
-                ringed.extend(palette.drop_ring_shadow());
-                move |style, _, _, _| style.shadow(ringed.clone())
-            })
-            .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
-                this.dropped(paths, window, cx);
-            }))
+            .relative()
             .text_color(palette.fg)
             .child(self.render_note_header(frame, palette, window, cx))
             .children(self.render_callouts(palette))
@@ -2288,6 +2280,26 @@ impl Workspace {
                     .child(page)
                     .children(self.render_find(palette, cx))
                     .children(self.render_image_bar(palette)),
+            )
+            // Files dragged in from Finder (the plan, section 3.21). This is in front of the
+            // rest, because the note's views keep the mouse from what is behind them, and
+            // it lets everything but a dropped file through. While files are over the
+            // sheet it has the ring a folder has under a dragged note.
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .rounded(px(12.))
+                    .on_drag_move(|event: &DragMoveEvent<ExternalPaths>, window, cx| {
+                        Self::dragged_over(event, window, cx);
+                    })
+                    .drag_over::<ExternalPaths>({
+                        let ring = palette.drop_ring_shadow();
+                        move |style, _, _, _| style.shadow(ring.clone())
+                    })
+                    .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
+                        this.dropped(paths, window, cx);
+                    })),
             )
     }
 }

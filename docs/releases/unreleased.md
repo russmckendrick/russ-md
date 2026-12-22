@@ -24,4 +24,5 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## Fixed
 
+- A file dragged on to a note from Finder is added in the inline style too. It was ignored there, and in the source style when a key was the last thing pressed.
 - A markdown file that is attached to a note, and kept with the images, is not listed as a note.

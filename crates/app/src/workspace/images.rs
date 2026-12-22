@@ -13,9 +13,9 @@
 use std::path::{Path, PathBuf};
 
 use gpui_kit::{
-    App, AppContext, ClipboardEntry, ClipboardItem, Context, Entity, ExternalPaths, Focusable,
-    InteractiveElement, IntoElement, ParentElement, Role, StatefulInteractiveElement, Styled,
-    Subscription, Window,
+    App, AppContext, ClipboardEntry, ClipboardItem, Context, DragMoveEvent, Entity, ExternalPaths,
+    Focusable, InteractiveElement, IntoElement, ParentElement, PlatformInput, Role,
+    StatefulInteractiveElement, Styled, Subscription, Window,
     component::input::{Escape, Input, InputEvent, InputState},
     div, px,
 };
@@ -100,6 +100,9 @@ pub(crate) fn from_clipboard(item: &ClipboardItem, cx: &App) -> Vec<Source> {
     sources
 }
 
+#[cfg(feature = "driver")]
+use gpui::FileDropEvent;
+
 impl Workspace {
     /// Whether an image can be put into what is on the sheet: a note, in the edit view.
     fn takes_images(&self) -> bool {
@@ -149,6 +152,24 @@ impl Workspace {
     }
 
     // ----- Dropping --------------------------------------------------------------------
+
+    /// Files are being dragged over the window. GPUI takes nothing to be under the
+    /// pointer after a key press until the mouse has moved, and does not count a drag from
+    /// Finder as the mouse moving, so files dragged in after typing would land nowhere.
+    /// This tells it that the mouse has moved.
+    pub(super) fn dragged_over(
+        event: &DragMoveEvent<ExternalPaths>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        if !window.last_input_was_keyboard() {
+            return;
+        }
+        let moved = event.event.clone();
+        window.defer(cx, move |window, cx| {
+            window.dispatch_event(PlatformInput::MouseMove(moved), cx);
+        });
+    }
 
     /// Files were dropped on the note.
     pub(super) fn dropped(
@@ -538,7 +559,8 @@ impl Workspace {
     }
 
     /// Stands in for dropping files from Finder: the files named by `RUSSMD_DRIVER_DROP`,
-    /// separated as a `PATH` is.
+    /// separated as a `PATH` is. The window is sent what macOS sends it for a drag, so
+    /// that what is under the pointer decides whether anything takes the files.
     #[cfg(feature = "driver")]
     pub(super) fn drop_driver_files(
         &mut self,
@@ -550,7 +572,27 @@ impl Workspace {
             eprintln!("russmd: drop: RUSSMD_DRIVER_DROP is not set");
             return;
         };
-        let paths: Vec<PathBuf> = std::env::split_paths(&named).collect();
-        self.dropped_paths(&paths, window, cx);
+        let paths = ExternalPaths(std::env::split_paths(&named).collect());
+        let position = window.mouse_position();
+        cx.spawn_in(window, async move |_, cx| {
+            for event in [
+                FileDropEvent::Entered { position, paths },
+                FileDropEvent::Pending { position },
+                FileDropEvent::Submit { position },
+                FileDropEvent::Exited,
+            ] {
+                let sent = cx.update(|window, cx| {
+                    window.dispatch_event(PlatformInput::FileDrop(event), cx);
+                });
+                if let Err(error) = sent {
+                    eprintln!("russmd: drop: {error}");
+                }
+                // A frame or two between them, as with a hand on the mouse.
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(400))
+                    .await;
+            }
+        })
+        .detach();
     }
 }
