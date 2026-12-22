@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 84" fill="none" stroke="#2f5aa8" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+  <title>Note map</title>
+  <path d="M41 36Q32 24 23 19M59 36Q68 22 78 17M42 50Q32 62 24 67M59 49Q70 56 77 65M27 14Q50 4 73 13"/>
+  <circle cx="50" cy="43" r="11"/>
+  <circle cx="17" cy="15" r="7"/>
+  <circle cx="84" cy="14" r="7"/>
+  <circle cx="18" cy="71" r="7"/>
+  <circle cx="83" cy="69" r="7"/>
+</svg>

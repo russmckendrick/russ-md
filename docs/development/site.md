@@ -2,13 +2,13 @@
 
 russ.md is a home page with a Mac download, a Homebrew command and links to the guide, releases and repository, and a short page about the app at `/about`. The download points to the Apple silicon disk image for the release shown on the page.
 
-Astro builds the pages in `site/src/pages/` with the assets in `site/public/`. The page and the notes follow the system appearance by default. The appearance button cycles through System, Light and Dark. The choice follows the reader across pages in the same tab. The notebook starts in Graphite. The animated flowchart and waving robot beside the cover open the Mermaid example and AI instructions directly. The notebook is drawn in CSS with a grain texture and SVG details. Each sheet has a note and navigation on its front and ruled paper on the back. The whole sheet turns at the spine.
+Astro builds the pages in `site/src/pages/` with the assets in `site/public/`. The page and the notes follow the system appearance by default. The appearance button cycles through System, Light and Dark. The choice follows the reader across pages in the same tab. The notebook starts in Graphite. The animated flowchart, waving robot and note map beside the cover open the Mermaid example, AI instructions and Explore directly. The notebook is drawn in CSS with a grain texture and SVG details. Each sheet has a note and navigation on its front and ruled paper on the back. The whole sheet turns at the spine.
 
 [The website artwork](../../assets/brand/website/) is also available as standalone SVGs. The two Graphite notebooks are static drawings of the closed cover. The wordmarks and the handwritten “Open me” are outlines, so they need no installed fonts. The illustrations use ink blue. `banner.svg` and `banner-dark.svg`, the README's title, are the tilted notebook and the wordmark side by side, copied from those two files into one drawing; if either changes, the banner is made again from them. The home page keeps its interactive drawings inline so that the parts can move independently.
 
 The About page uses the notebook image and CSS masks for the blue illustrations. About and the guide tell the header which link to highlight, so the menu looks the same in the development server and the static build. The shared header uses the original two-colour wordmark and draws its underline unless Reduce Motion is on.
 
-`site.js` lets the reader change the cover colour, open the notebook, turn pages with the arrows or keyboard and copy the install command. The notebook has a checklist, a Mermaid flowchart with its Markdown source, the starter text from `crates/core/src/assistant.rs` and a daily note. The flowchart is a fixed illustration of the example. Nothing is saved. The page respects reduced motion. With scripting off, the download, command and links remain available.
+`site.js` lets the reader change the cover colour, open the notebook, turn pages with the arrows or keyboard and copy the install command. The notebook has a checklist, a small Explore map whose notes can be clicked to see their links, a callout that can be changed between its five kinds, a Mermaid flowchart with its Markdown source, the starter text from `crates/core/src/assistant.rs` and a daily note. The flowchart is a fixed illustration of the example. Nothing is saved. The page respects reduced motion. With scripting off, the download, command and links remain available.
 
 On a visit to the home page, `site/worker.mjs` checks GitHub’s latest release and uses the same version for the label, release notes and download. It checks that the matching Apple silicon disk image has finished uploading. The result is cached for five minutes at each Cloudflare location. If GitHub is unavailable or the release is incomplete, the Worker keeps the previous version while cached, with the version from the site build as a fallback. No browser script or GitHub credentials are needed for this.
 
@@ -24,10 +24,24 @@ Run `node scripts/screenshots.mjs` on this Mac after visible app changes and bef
 
 The debug driver opens the current app in Paper Light and Paper Dark against a fresh sample folder under `target/`. It uses isolated settings and client configuration, disables global hotkeys and captures only the app window. The glass is opaque because the driver cannot capture the desktop blur.
 
-Check all four PNGs in `target/screenshots/`. Today should show Todo, the three modes and the complete code block. Diagrams should show the whole flowchart. After checking, refresh the copies used on GitHub before committing and pushing the change.
+There are seven screens, each in light and dark:
+
+| Files | What to look for |
+|---|---|
+| `today` | Todo, the three modes and the complete code block |
+| `diagram` | The whole flowchart |
+| `explore` | The map, with titles and the folders' colours |
+| `links` | Project kickoff in the middle, with notes on both sides |
+| `info` | The note info panel on Contents, with its map |
+| `folder` | The icons, colours and description of Projects |
+| `callouts` | A tip, a warning and the first page of a PDF |
+
+The first two use `scripts/sample-notes.sh`. The rest use the linked notes in `scripts/screenshot-notes.mjs`. The four runs of the app go side by side, so it takes about half a minute after the build.
+
+Check all of them in `target/screenshots/`. After checking, refresh the copies used on GitHub before committing and pushing the change.
 
 ```sh
-cp target/screenshots/today-*.png target/screenshots/diagram-*.png docs/images/
+cp target/screenshots/*.png docs/images/
 git add docs/images/
 ```
 

@@ -28,7 +28,9 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 - Notes are saved as you type, as plain `.md` files. Nothing is kept in a database.
 - Choose Source, Inline or Read at the top of a note. Source keeps the markdown visible. Inline shows the markdown of the block you are editing and draws the rest as it appears in Read.
 - `⌘B`, `⌘I` and `⌘L` make text bold, italic or a task. Misspelt words are underlined by the macOS spelling checker.
-- An image pasted into a note, or dropped on it from the Finder, is saved into the folder's `assets/`, filed by year and month, and linked from the note.
+- An image or any other file pasted into a note, or dropped on it from the Finder, is saved into the folder's `assets/`, filed by year and month, and linked from the note. A PDF is shown as a card with its first page.
+- Callouts and emoji are written as on GitHub: `> [!TIP]` and `:tada:`.
+- **File → Import from Bear…** brings in a backup or an export from Bear.
 
 **Reading**
 
@@ -46,7 +48,16 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 - `⌘K` jumps to any note by its title or runs any command. `⇧⌘F` searches the text of every note, and `⌘F` finds within the open one.
 - `[[Wiki links]]` connect notes. Typing `[[` offers the notes there are, and renaming or moving a note updates every link that points to it.
 - Notes can be tagged as in Bear. A `#tag` in a note, a nested `#work/clients`, or a tag in its front matter lists the note under that tag in the sidebar. A tag is drawn as a chip that lists its notes when clicked, and a note's front matter is drawn as a row of its tags. `#tag` in the search finds the notes with that tag.
-- Notes live in ordinary folders. Folders can be dragged into one another, and notes can be pinned to the top of the list.
+- Explore is a map of the notes and the links between them. Click a note to put it in the middle, and go from one to the next.
+- `⇧⌘I` shows a note's contents, figures, links and history.
+- Notes live in ordinary folders. Folders can be dragged into one another, and each can have an icon, a colour and a description. Notes can be pinned to the top of the list.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/explore-dark.png">
+    <img src="docs/images/explore-light.png" alt="Explore showing the notes as dots in their folders' colours, with lines for the links between them">
+  </picture>
+</p>
 
 **Looks**
 

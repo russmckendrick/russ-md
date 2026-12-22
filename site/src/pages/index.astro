@@ -65,6 +65,14 @@ const {version} = latest;
 	  <g class="wave"><path d="M40 73Q18 78 15 62M9 53q-4 11 7 9 7-1 5-9"/></g>
 	</svg>
       </button>
+      <button class="shortcut links" hidden aria-label="Open Explore example" aria-controls="explore" title="Explore">
+	<svg viewBox="0 0 100 84" aria-hidden="true">
+	  <path d="M41 36Q32 24 23 19M59 36Q68 22 78 17M42 50Q32 62 24 67M59 49Q70 56 77 65M27 14Q50 4 73 13"/>
+	  <circle cx="50" cy="43" r="11"/>
+	  <circle cx="17" cy="15" r="7"/><circle cx="84" cy="14" r="7"/>
+	  <circle cx="18" cy="71" r="7"/><circle cx="83" cy="69" r="7"/>
+	</svg>
+      </button>
       <div class="book">
 	<div id="page" inert>
 	  <div class="notes" aria-live="polite">
@@ -74,6 +82,43 @@ const {version} = latest;
 	      <label><input type="checkbox" checked><span>Pack the camera</span></label>
 	      <label><input type="checkbox"><span>Check the tide</span></label>
 	      <label><input type="checkbox"><span>Fill the flask</span></label>
+	    </article>
+	    <article id="explore" hidden tabindex="-1">
+	      <strong>Explore</strong>
+	      <div class="map" role="group" aria-label="Notes and the links between them">
+		<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+		  <path data-from="saturday" data-to="path" d="M50 10Q54 23.5 50 47"/>
+		  <path data-from="saturday" data-to="camera" d="M50 10Q27.5 37 17 72"/>
+		  <path data-from="path" data-to="tides" d="M50 47Q37.5 33 17 29"/>
+		  <path data-from="path" data-to="birds" d="M50 47Q70.5 33 83 29"/>
+		  <path data-from="camera" data-to="tides" d="M17 72Q10 50.5 17 29"/>
+		  <path data-from="birds" data-to="seals" d="M83 29Q90.5 49.5 82 70"/>
+		  <path data-from="path" data-to="seals" d="M50 47Q70 53.5 82 70"/>
+		</svg>
+		<button class="daily" data-note="saturday" aria-pressed="false" style="left:50%;top:10%">Saturday</button>
+		<button class="walks" data-note="path" aria-pressed="true" style="left:50%;top:47%">Coast path</button>
+		<button class="walks" data-note="tides" aria-pressed="false" style="left:17%;top:29%">Tide times</button>
+		<button class="nature" data-note="birds" aria-pressed="false" style="left:83%;top:29%">Seabirds</button>
+		<button class="kit" data-note="camera" aria-pressed="false" style="left:17%;top:72%">Camera</button>
+		<button class="nature" data-note="seals" aria-pressed="false" style="left:82%;top:70%">Seals</button>
+	      </div>
+	      <p id="links" aria-live="polite">Links to Tide times, Seabirds and Seals. Saturday links here.</p>
+	    </article>
+	    <article id="callouts" hidden tabindex="-1">
+	      <strong>Callouts</strong>
+	      <div class="callout tip" aria-live="polite">
+		<b>Tip</b>
+		<p>Go at low tide and walk back along the sand.</p>
+	      </div>
+	      <div class="kinds" role="group" aria-label="Kind of callout">
+		<button class="note" aria-label="Note" aria-pressed="false" data-text="The gate at the top is stiff. Lift, then push."></button>
+		<button class="tip" aria-label="Tip" aria-pressed="true" data-text="Go at low tide and walk back along the sand."></button>
+		<button class="important" aria-label="Important" aria-pressed="false" data-text="Tell someone which way you are going."></button>
+		<button class="warning" aria-label="Warning" aria-pressed="false" data-text="The lower steps are slippery after rain."></button>
+		<button class="caution" aria-label="Caution" aria-pressed="false" data-text="The cove is cut off two hours after low tide."></button>
+	      </div>
+	      <pre id="quoted">&gt; [!TIP]
+&gt; Go at low tide and walk back along the sand.</pre>
 	    </article>
 	    <article id="mermaid" hidden tabindex="-1">
 	      <strong>Mermaid</strong>
@@ -119,7 +164,7 @@ flowchart TD
 	  <template id="navigation">
 	    <div class="turn">
 	    <button class="prev" aria-label="Previous page">←</button>
-	    <span aria-live="polite">1 / 4</span>
+	    <span aria-live="polite">1 / 6</span>
 	    <button class="next" aria-label="Next page">→</button>
 	    <button class="close" aria-label="Close notebook">×</button>
 	    </div>

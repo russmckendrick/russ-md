@@ -338,6 +338,7 @@ input:checked + span { text-decoration: line-through; opacity: .6 }
 .arrow { --art: url(/images/arrow.svg) }
 .markdown { --art: url(/images/markdown.svg) }
 .plane { --art: url(/images/paper-plane-trail.svg) }
+.note-map { --art: url(/images/note-map.svg) }
 .flowchart { --art: url(/images/flowchart.svg) }
 .ai-robot { --art: url(/images/ai-robot.svg) }
 .sparkles { --art: url(/images/sparkles.svg) }
@@ -373,3 +374,60 @@ kbd { font: 500 .9em -apple-system, BlinkMacSystemFont, sans-serif; padding: 1px
   .about h1 { font-size: 56px }
   .about section p { font-size: 19px }
 }
+
+/* The Explore and callout pages of the notebook, in the app's folder and callout colours. */
+#page {
+  --green: light-dark(#2f6f4e, #86cfa5);
+  --plum: light-dark(#7a4a94, #c9a2e0);
+  --ochre: light-dark(#a0620c, #e8b260);
+  --red: light-dark(#bd3d2a, #f2806c);
+}
+.map { position: relative; height: 33cqw; margin: 1cqw 0 }
+.map svg { position: absolute; width: 100%; height: 100% }
+.map path { stroke: var(--line); stroke-width: 1.5px; vector-effect: non-scaling-stroke; transition: stroke .25s }
+.map path.on { stroke: var(--blue) }
+.map button {
+  --dot: var(--muted);
+  position: absolute;
+  translate: -50% -1.7cqw;
+  display: grid;
+  justify-items: center;
+  font: bold max(10px, 2.7cqw)/1.25 var(--serif);
+  white-space: nowrap;
+  --halo: light-dark(#fffaf0, #302d2a);
+  text-shadow: 0 0 2px var(--halo), 0 0 3px var(--halo), 0 0 4px var(--halo);
+  opacity: .62;
+  transition: opacity .25s;
+}
+.map button::before { content: ""; width: 3.4cqw; height: 3.4cqw; border-radius: 50%; background: var(--dot); transition: scale .25s }
+.map :is(.near, [aria-pressed=true], :hover, :focus-visible) { opacity: 1 }
+.map [aria-pressed=true]::before { scale: 1.45 }
+.map .walks { --dot: var(--blue) }
+.map .nature { --dot: var(--green) }
+.map .kit { --dot: var(--ochre) }
+#links { margin: 0 }
+.callout, .kinds button { --kind: var(--blue) }
+.notes .tip { --kind: var(--green) }
+.notes .important { --kind: var(--plum) }
+.notes .warning { --kind: var(--ochre) }
+.notes .caution { --kind: var(--red) }
+.callout {
+  margin: 2cqw 0;
+  padding: 1.6cqw 2.4cqw;
+  border: 1px solid color-mix(in srgb, var(--kind) 40%, transparent);
+  border-radius: 1.8cqw;
+  background: color-mix(in srgb, var(--kind) 10%, transparent);
+}
+.callout b { color: var(--kind) }
+.callout p { margin: 0; min-height: 3em }
+.kinds { display: flex; justify-content: center }
+.kinds button { padding: max(5px, 1.4cqw) }
+.kinds button::before { content: ""; display: block; width: 3.6cqw; height: 3.6cqw; border-radius: 50%; background: var(--kind) }
+.kinds [aria-pressed=true]::before { outline: 1.5px solid var(--kind); outline-offset: 3px }
+#quoted { font: 2.9cqw/1.5 Menlo, monospace; margin: 1.5cqw 0 0; color: var(--muted); white-space: pre-wrap }
+.links { left: 1%; top: 80%; rotate: 7deg; width: 15% }
+.links circle { animation: pulse 5s ease-in-out infinite; fill: currentColor; fill-opacity: 0 }
+.links circle:nth-of-type(2) { animation-delay: .5s }
+.links circle:nth-of-type(3) { animation-delay: .9s }
+.links circle:nth-of-type(4) { animation-delay: 1.3s }
+.links circle:nth-of-type(5) { animation-delay: 1.7s }

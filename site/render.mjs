@@ -24,7 +24,10 @@ save('public/paper.css', css + '\n' + night.replace(':root', ':root[data-theme=d
 function illustration({light, dark, alt}) {
   return ['light', 'dark'].map(mode => {
     const src = '/images/' + (mode === 'light' ? light : dark);
-    return `<a class="zoom ${mode}" href="${src}"><img src="${src}" alt="${alt}" loading="lazy"></a>`;
+    // Screenshots are 1600 by 1093. Keep their place while they load, so a link to a section
+    // further down the page stays on it.
+    const size = src.endsWith('.png') ? ' width="439" height="300"' : '';
+    return `<a class="zoom ${mode}" href="${src}"><img src="${src}"${size} alt="${alt}" loading="lazy"></a>`;
   }).join('');
 }
 

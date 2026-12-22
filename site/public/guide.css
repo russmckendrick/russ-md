@@ -44,7 +44,7 @@ h2,h3 { scroll-margin:32px }
 footer { margin:auto; max-width:var(--measure); padding:0 32px 36px; justify-content:space-between }
 footer a:last-child:not(:first-child) { text-align:right }
 .zoom { display:block; margin:20px auto; text-align:center; cursor:zoom-in }
-.zoom img { max-height:300px; vertical-align:middle; border-radius:8px }
+.zoom img { max-width:100%; height:auto; max-height:300px; vertical-align:middle; border-radius:8px }
 .zoom.dark, [data-theme=dark] .zoom.light { display:none }
 [data-theme=dark] .zoom.dark { display:block }
 @media (prefers-color-scheme:dark) {

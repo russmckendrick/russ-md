@@ -117,3 +117,37 @@ source.onclick = () => {
   source.setAttribute('aria-expanded', !markdown.hidden);
   source.textContent = markdown.hidden ? 'Show source' : 'Show diagram';
 };
+
+// Explore: choosing a note picks out its links and says what they are.
+const dots = Array.from(page.querySelectorAll('.map button'));
+const lines = Array.from(page.querySelectorAll('.map path'));
+const list = new Intl.ListFormat('en-GB');
+function explore(dot) {
+  const name = dot.dataset.note;
+  const titles = names => list.format(names.map(name => dots.find(d => d.dataset.note === name).textContent));
+  const to = lines.filter(l => l.dataset.from === name).map(l => l.dataset.to);
+  const from = lines.filter(l => l.dataset.to === name).map(l => l.dataset.from);
+  for (const other of dots) {
+    other.setAttribute('aria-pressed', other === dot);
+    other.classList.toggle('near', to.includes(other.dataset.note) || from.includes(other.dataset.note));
+  }
+  for (const line of lines) line.classList.toggle('on', [line.dataset.from, line.dataset.to].includes(name));
+  page.querySelector('#links').textContent = [
+    to.length && 'Links to ' + titles(to) + '.',
+    from.length && titles(from) + (from.length > 1 ? ' link here.' : ' links here.'),
+  ].filter(Boolean).join(' ');
+}
+for (const dot of dots) dot.onclick = () => explore(dot);
+explore(dots.find(dot => dot.getAttribute('aria-pressed') === 'true'));
+
+const callout = page.querySelector('.callout');
+const kinds = page.querySelectorAll('.kinds button');
+for (const kind of kinds) {
+  kind.onclick = () => {
+    for (const other of kinds) other.setAttribute('aria-pressed', other === kind);
+    callout.className = 'callout ' + kind.className;
+    callout.querySelector('b').textContent = kind.ariaLabel;
+    callout.querySelector('p').textContent = kind.dataset.text;
+    page.querySelector('#quoted').textContent = `> [!${kind.ariaLabel.toUpperCase()}]\n> ${kind.dataset.text}`;
+  };
+}

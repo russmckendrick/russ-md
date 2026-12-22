@@ -61,6 +61,13 @@ Press `⇧⌘I`, or click the button to the left of Share, to open a panel in th
 - **Links** shows this note as a dot, with the notes that link to it on the left and the notes it links to on the right. Click one to open it. If there are more than fit, the last row says how many, and opens them in [Explore](#explore). **Explore** at the bottom does the same.
 - **History** says when the note was made and last changed, and lists what AI assistants have done to it. Russ.MD does not keep earlier versions of a note.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/info-dark.png">
+    <img src="../images/info-light.png" alt="The note info panel in the corner of the window, listing the note's headings beside a small map of it">
+  </picture>
+</p>
+
 When you point somewhere else the panel shrinks to the map. Point at the map to bring it back. After a click in the panel, `←` and `→` change the tab, `↑` and `↓` go between sections, and `esc` hides it.
 
 ## Explore
@@ -69,7 +76,21 @@ Explore is a map of your notes and the wiki links between them. Click **Explore*
 
 Each dot is a note, in the colour of its folder, and the more notes link to it the larger it is. Notes in one folder are near one another, and linked notes are drawn together. Point at a dot to see its title and what it is linked to.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/explore-dark.png">
+    <img src="../images/explore-light.png" alt="Explore showing the notes as dots in their folders' colours, with lines for the links between them">
+  </picture>
+</p>
+
 Click a dot to put that note in the middle. The notes that link to it are on the left and the notes it links to are on the right, each with the words the link is in. Click one of those to go to it in turn, or click the note in the middle to open it. The way you came is along the top, and each name in it can be clicked. **Show every note** goes back to the map.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/links-dark.png">
+    <img src="../images/links-light.png" alt="A note in the middle of Explore, with the notes that link to it on the left and those it links to on the right">
+  </picture>
+</p>
 
 To start from a particular note, right-click it in the note list and choose **Explore Links**, or use **Explore** in the Links tab of [note info](#note-info).
 

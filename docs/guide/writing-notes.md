@@ -103,6 +103,13 @@ A callout is a quotation that begins with one of five markers on a line of its o
 
 The markers are `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` and `[!CAUTION]`. The read view and the inline style draw each as a card with its own colour and icon. In another app that does not know them, a callout is an ordinary quotation.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/callouts-dark.png">
+    <img src="../images/callouts-light.png" alt="A note with a green tip, an orange warning and a card showing the first page of a PDF">
+  </picture>
+</p>
+
 - Type `> [!` and choose from the list.
 - Or choose **Format → Insert Callout**. It makes the selected lines a callout, or starts an empty one. The palette has the five as commands too.
 
@@ -183,6 +190,13 @@ Right-click a folder and choose **Customise Folder…**. You can also run it fro
 - **Description** says what the folder is for, in up to 300 characters. It is shown above the folder's notes, and when the pointer rests on the folder in the sidebar.
 
 Press `↩` or **Save** to keep them, or `esc` to leave the folder as it was.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/folder-dark.png">
+    <img src="../images/folder-light.png" alt="The panel for a folder, with its colours, a grid of icons and a description">
+  </picture>
+</p>
 
 They are kept in the app's own folder on this Mac, not with your notes, so they do not sync. They stay with a folder that you move, rename, delete or put back in the app. A folder that is renamed or moved in the Finder goes back to the plain icon with no colour or description.
 

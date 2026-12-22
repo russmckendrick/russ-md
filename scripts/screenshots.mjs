@@ -1,8 +1,10 @@
 // Capture only the driver's app window. All notes, settings and output stay under target.
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { folders, writeNotes } from './screenshot-notes.mjs';
 
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 execFileSync('cargo', ['build', '--locked', '-p', 'russmd-app', '--features', 'driver'], {stdio:'inherit'});
@@ -28,37 +30,62 @@ const flow = read(notes + '/' + diagram).match(/\x60{3}mermaid[\s\S]*?\x60{3}/);
 if (!flow) throw new Error('The sample flowchart is missing');
 prepare(notes + '/' + diagram, '# Diagrams\nHow Russ.MD handles changes to an open note.\n## Flowchart\n' + flow[0] + '\n');
 
-const pictures = [];
-for (const mode of ['light', 'dark']) {
-  const data = run + '/' + mode;
-  mkdirSync(data);
-  mkdirSync(data + '/clients');
-  const commands = [
-    'wait 800', 'key secondary-e', 'wait 350', 'frame 3',
-    'screenshot ' + data + '/today.png',
-    'key secondary-k', 'wait 150', 'type Diagrams', 'wait 200', 'key enter',
-    'wait 900', 'frame 3', 'screenshot ' + data + '/diagram.png', 'quit',
-  ];
-  const output = execFileSync('target/debug/russmd', [
+const linked = run + '/linked';
+writeNotes(linked);
+
+const open = title => ['key secondary-k', 'wait 200', 'type ' + title, 'wait 300', 'key enter', 'wait 900'];
+const read_view = ['key secondary-e', 'wait 350'];
+// Each set is one run of the app. `last` is the note it must end on, which shows that the
+// keys went where they were meant to.
+const sets = [
+  { notes, last: diagram, shots: {
+    today: ['wait 800', ...read_view],
+    diagram: open('Diagrams'),
+  } },
+  { notes: linked, last: 'Projects/Launch checklist.md', shots: {
+    explore: ['wait 1200', ...open('Explore Notes'), 'wait 2500'],
+    links: ['key escape', ...open('Project kickoff'), ...open('Explore Links of Note'), 'wait 2000'],
+    info: [...open('Project kickoff'), ...read_view, 'key secondary-shift-i', 'wait 900'],
+    folder: ['key secondary-shift-i', 'wait 400', 'click 75 362', 'wait 400', ...open('Customise Folder')],
+    callouts: ['key escape', 'wait 300', ...open('Launch checklist'), 'key secondary-alt-3', 'wait 1500'],
+  } },
+];
+
+// The runs share nothing but the notes, which none of them changes, so they go side by side.
+async function capture(mode, set) {
+  const {notes, last, shots} = sets[set];
+  const data = run + '/' + mode + set;
+  mkdirSync(data + '/clients', {recursive:true});
+  if (notes === linked) {
+    writeFileSync(data + '/folders.json', JSON.stringify({roots: {[resolve(notes)]: {folders}}}));
+  }
+  const commands = Object.entries(shots).flatMap(([name, steps]) =>
+    [...steps, 'frame 3', 'screenshot ' + data + '/' + name + '.png']);
+  const running = promisify(execFile)('target/debug/russmd', [
     '--notes', resolve(notes), '--data-dir', resolve(data),
     '--clients-home', resolve(data + '/clients'), '--no-hotkeys',
     '--theme', 'paper-' + mode, '--glass', '100',
   ], {
     env: {...process.env, GPUI_KIT_DRIVER:'stdin', GPUI_KIT_DRIVER_SIZE:'1260x860',
       RUSSMD_DRIVER_REDUCE_MOTION:'1'},
-    input: commands.join('\n') + '\n', encoding:'utf8', timeout:45000,
+    encoding:'utf8', timeout:60000,
   });
+  running.child.stdin.end([...commands, 'quit'].join('\n') + '\n');
+  const {stdout: output} = await running;
+  const names = Object.keys(shots);
   const replies = output.trim().split('\n').map(line => JSON.parse(line));
-  if (replies.some(r => !r.ok) || replies.filter(r => r.path).length !== 2 ||
-      JSON.parse(read(data + '/last-note.json')).note !== diagram) {
-    throw new Error('Could not capture both notes in Paper ' + mode + '\n' + output);
+  if (replies.some(r => !r.ok) || replies.filter(r => r.path).length !== names.length ||
+      JSON.parse(read(data + '/last-note.json')).note !== last) {
+    throw new Error('Could not capture ' + names.join(', ') + ' in Paper ' + mode + '\n' + output);
   }
-  for (const note of ['today', 'diagram']) {
+  return names.map(note => {
     const name = note + '-' + mode + '.png';
     execFileSync('sips', ['-Z', '1600', data + '/' + note + '.png', '--out', run + '/' + name]);
-    pictures.push(name);
-  }
+    return name;
+  });
 }
+const pictures = (await Promise.all(['light', 'dark'].flatMap(mode =>
+  sets.map((_, set) => capture(mode, set))))).flat();
 mkdirSync('target/screenshots', {recursive:true});
 for (const name of pictures) renameSync(run + '/' + name, 'target/screenshots/' + name);
 rmSync(run, {recursive:true});

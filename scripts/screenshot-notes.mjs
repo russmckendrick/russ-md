@@ -1,0 +1,88 @@
+// The linked notes shown in the Explore, note info, folder and callout screenshots. The other
+// sample notes test the reader and have too few links for a map. This writes only to `dest`.
+import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
+
+const notes = {
+  'Projects/Project kickoff': ['We move the shop to the new platform before the summer. The money is in [[Budget 2027]] and what we agreed to leave out is in [[Scope]].',
+    '## People', 'Priya runs the build and Sam has the budget. [[Suppliers]] need a decision by the end of the month.',
+    '## This week', '- [x] Agree the [[Scope]] with Sam\n- [x] Book the rehearsal\n- [ ] Send the [[Migration plan]] round',
+    '## What could go wrong', 'The worst cases are written down in [[Risks]], with who watches each one. We read them again before the [[Team offsite]].',
+    '## Afterwards', 'Write up what we learnt, as [[How teams learn]] suggests.'],
+  'Projects/Launch checklist': ['One page, from the [[Migration plan]] and [[The Checklist Manifesto]]. :rocket:',
+    '> [!TIP]\n> Read each line aloud, and tick it when someone answers.',
+    '- [x] Rehearse the move twice\n- [ ] Tell customers on Thursday',
+    '> [!WARNING]\n> Orders stop at 22:00. See [[Risks]] for the way back.',
+    '![Running order](../assets/running-order.pdf)'],
+  'Projects/Migration plan': ['Two rehearsals, then one quiet Sunday. The runbook borrows its shape from [[The Checklist Manifesto]].', 'Targets are in [[Hosting options]].'],
+  'Projects/Risks': ['The date depends on one supplier. If they slip, we fall back to the smaller [[Scope]].', 'The cutover needs the [[Migration plan]].'],
+  'Projects/Scope': ['In: catalogue, checkout, accounts. Out: the loyalty scheme, which keeps coming back in [[Customer interviews]].'],
+  'Projects/Suppliers': ['Three quotes so far. The cheapest one worries me, and I have said why in [[Risks]].', 'Terms are compared in [[Budget 2027]].'],
+  'Work/Budget 2027': ['The first pass came in high. Hosting is the easy saving, see [[Hosting options]].', 'Training is the line to protect, for the reasons in [[How teams learn]].'],
+  'Work/Customer interviews': ['Nine calls. People want to find their last order.', 'This changed the [[Scope]] and started [[Search that forgives]].'],
+  'Work/Hosting options': ['Two real choices, and the dull one wins. Costs feed [[Budget 2027]].'],
+  'Work/Talk outline': ['Open with [[Why paper works]], end with [[Calm software]]. Ten minutes, no slides.'],
+  'Work/Team offsite': ['Two days, one question: what do we stop doing? Use the exercise in [[How teams learn]].', 'Show the [[Migration plan]] on day two.'],
+  'Ideas/A year of notes': ['What stuck was what I linked. It began with [[Linking your thinking]] and [[Why paper works]].', 'Turn this into a [[Talk outline]].'],
+  'Ideas/Calm software': ['Tools that wait to be asked. The best example is still a notebook, as in [[Why paper works]].'],
+  'Ideas/Search that forgives': ['Spelling should never be the reason someone finds nothing. Came out of [[Customer interviews]], and is close to [[Calm software]].'],
+  'Ideas/Why paper works': ['Paper has edges. You know how much is left. More in [[Linking your thinking]].', 'I want [[Calm software]] to feel like this.'],
+  'Reading/How teams learn': ['Practice in small groups beats a day of slides. It pairs with [[The Checklist Manifesto]].'],
+  'Reading/Linking your thinking': ['Write one idea to a note, then link it to another. See [[A year of notes]].'],
+  'Reading/The Checklist Manifesto': ['Short lists, made by the people who use them. Good for [[How teams learn]].'],
+  'Reading/Thinking in Systems': ['Look for the loop before the culprit. Changed how I wrote [[Risks]].'],
+  'Inbox/Garden in spring': ['Move the ferns. Ask about the wall.'],
+};
+const entries = [
+  'Talked through [[X]] with Priya.', 'Read over [[X]] on the train.',
+  'Spent the morning on [[X]] and got further than I expected.',
+  'Came back to [[X]]. It reads better now.', 'A question to add to [[X]]: who is it for?',
+];
+
+export const folders = {
+  Ideas: { icon: 'lightbulb', colour: 'ochre' },
+  Projects: { icon: 'rocket', colour: 'ink-blue', description: 'Work with an end date. Finish with a checklist.' },
+  Reading: { icon: 'book-open', colour: 'forest' },
+  Work: { icon: 'briefcase', colour: 'plum' },
+};
+
+// One page with a heading and a few lines. The offsets have to be right for macOS to read it.
+function pdf() {
+  const lines = [['22:00', 'Close the shop'], ['22:15', 'Last copy of the orders'], ['23:00', 'Move the address'],
+    ['23:30', 'Place a test order'], ['00:00', 'Open again']];
+  const text = 'BT /F1 34 Tf 56 330 Td (Running order) Tj ET\n' + lines.map(([time, what], i) =>
+    `BT /F1 18 Tf 56 ${270 - i * 44} Td (${time}) Tj /F2 18 Tf 84 0 Td (${what}) Tj ET 0.8 G 56 ${256 - i * 44} m 544 ${256 - i * 44} l S`).join('\n');
+  const objects = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R]/Count 1>>',
+    '<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 400]/Contents 4 0 R/Resources<</Font<</F1 5 0 R/F2 6 0 R>>>>>>',
+    `<</Length ${text.length}>>\nstream\n${text}\nendstream`,
+    '<</Type/Font/Subtype/Type1/BaseFont/Helvetica-Bold>>', '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>'];
+  let file = '%PDF-1.4\n';
+  const offsets = objects.map((object, i) => {
+    const at = file.length;
+    file += `${i + 1} 0 obj\n${object}\nendobj\n`;
+    return String(at).padStart(10, '0') + ' 00000 n \n';
+  });
+  return file + `xref\n0 7\n0000000000 65535 f \n${offsets.join('')}trailer\n<</Size 7/Root 1 0 R>>\nstartxref\n${file.length}\n%%EOF\n`;
+}
+
+export function writeNotes(dest) {
+  const now = new Date();
+  const save = (path, text, days) => {
+    const file = dest + '/' + path;
+    mkdirSync(file.slice(0, file.lastIndexOf('/')), {recursive:true});
+    writeFileSync(file, text);
+    const time = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days, 9, 30);
+    const when = time < now ? time : now;
+    utimesSync(file, when, when);
+  };
+  const paths = Object.keys(notes);
+  paths.forEach((path, i) => save(path + '.md', `# ${path.split('/')[1]}\n\n${notes[path].join('\n\n')}\n`, i));
+  save('assets/running-order.pdf', pdf(), 1);
+  // The same few weeks of daily notes each time, so the map changes only when the app does.
+  for (let i = 0; i < 40; i++) {
+    const days = Math.floor(i * 2.3);
+    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days);
+    const name = [day.getFullYear(), day.getMonth() + 1, day.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+    const line = n => entries[(n + Math.floor(n / 5)) % entries.length].replace('X', paths[(n * 7) % paths.length].split('/')[1]);
+    save(`Daily/${name}.md`, `# ${day.toLocaleDateString('en-GB', {weekday:'long', day:'numeric', month:'long', year:'numeric'}).replace(',', '')}\n\n${line(i)}${i % 3 ? '' : '\n\n' + line(i + 11)}\n`, days);
+  }
+}

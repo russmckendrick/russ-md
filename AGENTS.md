@@ -56,7 +56,7 @@ The decisions in section 2 of the plan and the design are locked. Do not reopen 
 - `cargo build`, `cargo test` and `cargo clippy --all-targets` must pass before a commit. `cargo fmt` before every commit. Run them on this Mac, and push only after they pass.
 - `core` changes come with unit tests against temporary folders.
 - UI changes are checked by launching the app and looking at it, in Paper Light and Paper Dark, against the mockup. A change that only compiles is not checked.
-- Before pushing visible app changes or preparing a release, [refresh the guide screenshots](docs/development/site.md#refreshing-the-screenshots-before-pushing). Run `node scripts/screenshots.mjs` or the full site build, check all four images in `target/screenshots/` and include the reviewed copies in `docs/images/` in the commit.
+- Before pushing visible app changes or preparing a release, [refresh the guide screenshots](docs/development/site.md#refreshing-the-screenshots-before-pushing). Run `node scripts/screenshots.mjs` or the full site build, check every image in `target/screenshots/` and include the reviewed copies in `docs/images/` in the commit.
 - Say plainly what was and was not verified.
 - **The checks are not run on GitHub.** The user asked for that on 20 December 2026, because every run on a macOS runner uses up the account's Actions allowance. A workflow that ran them on every push was removed that day. Do not add a workflow, a job or a step that runs the tests, clippy or the format check on GitHub, and do not add a workflow that starts on a push to a branch or on a pull request. What is pushed has already been checked here.
 

@@ -39,7 +39,7 @@ cp assets/brand/icon/icon-default.svg assets/brand/icon/icon-dark.svg "$assets/i
 # The about page draws with the website artwork, as it is in assets/brand/website.
 cp docs/images/*.png assets/brand/website/*.svg "$assets/images/"
 if [ "$mode" != release ]; then
-    cp target/screenshots/today-*.png target/screenshots/diagram-*.png "$assets/images/"
+    cp target/screenshots/*.png "$assets/images/"
 fi
 # The notebooks without the icon's tile: the tile, its clip and its edge are left out, and
 # the drawing is cropped to the notebook, its ribbon and its shadow.

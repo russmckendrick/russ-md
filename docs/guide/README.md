@@ -16,6 +16,7 @@ This guide is for someone who has the app and wants to know how to use it. It sa
 - Write notes that save themselves, and read them back rendered, with tables, highlighted code and diagrams.
 - Keep a daily note and add to it from any app, using a shortcut or an icon in the menu bar.
 - Jump to any note by its title, search the text of every note, gather notes with `#tags`, and link notes together with `[[wiki links]]`.
+- See how your notes are linked on a map, and bring notes in from Bear.
 - Share or print a note, or export it as a web page or a PDF.
 - Choose from fifteen themes, or add your own.
 - Let an AI assistant such as Claude Desktop or Claude Code use your notes, within limits you set.
