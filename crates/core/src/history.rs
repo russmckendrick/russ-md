@@ -290,8 +290,9 @@ impl History {
         }
         let dir = self.note_dir(rel);
         fs::create_dir_all(&dir).map_err(|error| Error::io("create", &dir, error))?;
-        if !dir.join(NOTE).exists() {
-            self.name_dir(&dir, rel)?;
+        // Written again too if it cannot be read, as after the Mac has lost power.
+        if whose(&dir).is_none() {
+            self.name_dir(&dir, rel, sync)?;
         }
         // Never before the newest, so that a clock put back does not change the order.
         let kept = versions
@@ -302,7 +303,7 @@ impl History {
         self.add_line(&dir, &id, now, by)
     }
 
-    fn name_dir(&self, dir: &Path, rel: &Path) -> Result<()> {
+    fn name_dir(&self, dir: &Path, rel: &Path, sync: bool) -> Result<()> {
         let path = dir.join(NOTE);
         let whose = Whose {
             folder: self.root.clone(),
@@ -313,7 +314,7 @@ impl History {
             path: path.clone(),
             detail: error.to_string(),
         })?;
-        crate::fs::write_atomic(&path, text.as_bytes())
+        write_whole(&path, text.as_bytes(), sync)
     }
 
     fn add_line(&self, dir: &Path, id: &str, at: i64, by: Option<By>) -> Result<()> {
@@ -370,7 +371,7 @@ impl History {
         if !dir.exists() {
             fs::create_dir_all(&self.dir).map_err(|error| Error::io("create", &self.dir, error))?;
             fs::rename(from, &dir).map_err(|error| Error::io("move", from, error))?;
-            return self.name_dir(&dir, to);
+            return self.name_dir(&dir, to, true);
         }
         let lines = lines_in(from)?;
         for version in versions_in(from)? {
@@ -630,16 +631,21 @@ fn write_version(path: &Path, contents: &str, sync: bool) -> Result<()> {
     let mut packed = GzEncoder::new(Vec::new(), Compression::default());
     packed.write_all(contents.as_bytes()).map_err(failed)?;
     let packed = packed.finish().map_err(failed)?;
+    write_whole(path, &packed, sync)
+}
+
+/// Writes a file of the history. Without `sync` the disk is not waited for.
+fn write_whole(path: &Path, contents: &[u8], sync: bool) -> Result<()> {
     if sync {
-        return crate::fs::write_atomic(path, &packed);
+        return crate::fs::write_atomic(path, contents);
     }
     // Many at once, after a sync. The rename still means a file is whole or not there.
     let part = path.with_extension("part");
-    fs::write(&part, packed)
+    fs::write(&part, contents)
         .and_then(|()| fs::rename(&part, path))
         .map_err(|error| {
             let _ = fs::remove_file(&part);
-            failed(error)
+            Error::io("keep an earlier version in", path, error)
         })
 }
 
@@ -839,6 +845,19 @@ mod tests {
         assert_eq!(it.texts(note())?, [whole]);
         assert!(it.history.read(note(), "../note.json").is_err());
         assert!(it.history.size() > 0);
+        Ok(())
+    }
+
+    #[test]
+    fn a_history_that_has_lost_its_name_is_named_again() -> Test {
+        let it = sample()?;
+        it.history.keep(note(), "one", Some(By::You))?;
+        let dir = it.history.note_dir(note());
+        fs::write(dir.join(NOTE), "")?;
+        it.history
+            .found_changed(note(), "two", "three", SystemTime::now(), true);
+        assert_eq!(it.texts(note())?, ["two", "one"]);
+        assert!(whose(&dir).is_some_and(|whose| whose.note == note()));
         Ok(())
     }
 

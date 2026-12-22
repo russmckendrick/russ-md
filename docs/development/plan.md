@@ -952,7 +952,11 @@ A shorter time takes effect at the next clearing out, at launch or within a day,
 6. Comparing the two sides of a conflict.
 7. Renaming and removing a tag (section 3.13). The edits are `core`'s, with tests for each form of front matter, nested tags, two tags becoming one, names YAML would misread, Windows line endings, and that no other byte changes.
 
-All seven are built. To be measured: saving, with a version kept and without, in the 10,012-line sample, and a change from outside to thousands of notes at once.
+All seven are built.
+
+**Measured** on 22 December 2026, in an optimised build of `core` alone. Saving a note of 10,012 lines (558 KiB) took 4 to 5 ms, and 9 ms when a version was kept with it, off the main thread. Keeping what 5,000 notes of 3 KiB held before something else changed them all took 24 s at first, because the file that names each note's history was forced to the disk one at a time, and the search index waits for this. It is no longer forced for changes from outside, as their versions were not, and the same took 1.7 s and 3.3 MiB. If that file is lost with the power, it is written again.
+
+**Not checked:** the menu of a tag's row as macOS draws it, since the driver cannot use the right button (section 3.24). Its two commands were run from the palette.
 
 ## 4. Look and feel
 
