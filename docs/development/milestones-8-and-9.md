@@ -22,7 +22,7 @@ Milestone 8 was built in five parts, which the plan's notes on it name: 8a, the 
 |----------|----------------|-------------------------|
 | Is the pinned group right as drawn? | It was drawn in the mockup and built by the same session, as the plan asked, and the user has not seen it: two quiet labels, "Pinned" and "Notes", and no mark on a pinned row | Section 3.1; the design document, section 7.2; step 3 of the note on milestone 8a |
 | May a sample folder be tried in a real iCloud Drive? | Showing and fetching a note that is not downloaded was built from Apple's documentation and checked with stand-in files only. No session may point a build at a sync client's folder unasked | Section 3.6; section 7, "Cloud folders"; step 8 of the note on milestone 8a |
-| Apple silicon only, or a universal build for Intel Macs too? | It changes the build and the size of the download | Section 9, question 2 |
+| Apple silicon only, or a universal build for Intel Macs too? | It changes the build and the size of the download | Section 9, question 2. Answered on 22 December 2026: Apple silicon only (decision 44) |
 | Does the app still need its own notice of a new version? | With Homebrew installing it, `brew upgrade` is the update | Section 10 |
 | Should the app be allowed to fetch an image over plain `http`? | macOS refuses it for a bundled app unless its `Info.plist` allows it. `https` is unaffected. The bundle 8b built allows no exception, so plain `http` is refused until this is answered | Section 7, "Fetching an image over plain `http`" |
 | Should the programs be stripped? | `russmd` is 98 MB and stripping takes about 15% off it, at the cost of the symbols a crash report is read with | [release.md](release.md), section 11 |
@@ -32,9 +32,9 @@ One more only arises if the LanguageTool check fails with the signed app: whethe
 
 ## Still to make
 
-- **The Icon Composer file.** The layered icon macOS 26 and later can show, with its dark, clear and tinted appearances (design section 14.4). It is drawn by hand in the Icon Composer app, which is not on this Mac, and compiled by Xcode's `actool`, which the runner has and this Mac does not. Until it exists, `packaging/AppIcon.icns` is what every version shows. [release.md](release.md), section 2.
+- **The Icon Composer file.** The layered icon macOS 26 and later can show, with its dark, clear and tinted appearances (design section 14.4). It is drawn by hand in the Icon Composer app, which is not on this Mac, and compiled by Xcode's `actool`, which the runner has and this Mac does not. `packaging/AppIcon.icns` is what every version shows. Dropped on 22 December 2026 (decision 44). [release.md](release.md), section 2.
 - **The update check,** if one is still wanted beside `brew upgrade` (the plan, section 10).
-- **A universal build,** if Intel Macs are wanted.
+- **A universal build,** if Intel Macs are wanted. Dropped on 22 December 2026 (decision 44).
 
 ## Checks that wait for a person
 

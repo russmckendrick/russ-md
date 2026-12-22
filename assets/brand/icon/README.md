@@ -59,7 +59,7 @@ The folders are the three groups, in stacking order from the back. Each layer is
 
 ## What is not done
 
-- The Icon Composer file has not been made. Icon Composer is not installed on the Mac this was drawn on, so the layers have not been imported, the glass has not been tuned and the clear and tinted appearances have not been seen as macOS renders them.
+- The Icon Composer file has not been made, and was dropped on 22 December 2026 (decision 44 in the plan). Icon Composer is not installed on the Mac this was drawn on, so the layers have not been imported, the glass has not been tuned and the clear and tinted appearances have not been seen as macOS renders them.
 - An Icon Composer icon has one set of colours, so it would be the graphite notebook, as the `.icns` is. The accent reaches only the Dock icon of the running app.
 - Apple does not publish the corner radius or the margin of the icon shape. The shape cut into the files here was traced from the system icons on macOS 27.3: 824 points square inside the 1024 canvas. The layers do not depend on it, because macOS applies the mask.
 - The SVGs use only filled paths, two linear gradients and a clip, with no strokes inside the tile, transforms, masks or text, to keep the risk small that Icon Composer or AppKit draws them differently.

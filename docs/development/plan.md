@@ -19,7 +19,7 @@ Companion documents: the [design document](design.md) says how the app looks, [`
 ### Not in the first version
 
 - Sync of our own. The folder can live in iCloud Drive, OneDrive or anything else that syncs files; the app only has to behave well when files change underneath it.
-- Renaming or removing a tag across notes. Tags are in the first version (decision 31), read from what the notes say; a tag is changed by changing the notes that hold it. A rename in the app could change a `#tag` in a note's text but never one in its front matter, which is not modified, so it would leave the tag half renamed.
+- Renaming or removing a tag across notes. Tags are in the first version (decision 31), read from what the notes say; a tag is changed by changing the notes that hold it. A rename in the app could change a `#tag` in a note's text but never one in its front matter, which is not modified, so it would leave the tag half renamed. The user still wants it (decision 44, 22 December 2026), so what to do about front matter is to be settled before it is built.
 - More than one notes folder open at a time. The folder can be switched in Settings.
 - iOS, Windows or Linux builds. GPUI runs on Windows and Linux, so the core is kept portable, but only macOS is targeted.
 - Collaboration, publishing, plugins.
@@ -72,6 +72,7 @@ Companion documents: the [design document](design.md) says how the app looks, [`
 | 41 | Icons and descriptions for folders | Asked for by the user on 22 December 2026: "custom icons for folders !!! find a compatible icon library and embed them then let the user add icons (and also meta data like desicrtiptions etc etc) for each folder", and, once told the choices, "Build it". The icons are Lucide's, which GPUI Kit already brings, so there is no new dependency. While it was being built the user added: "Lets have custom colors from the accents to them too". A folder can have an icon, a colour for it from the seven accents, and a description, kept in the app's own folder and never in the notes folder. Section 3.22 and the design document, section 7.20. |
 | 42 | A note info overlay | Asked for by the user on 22 December 2026, after ideas borrowed from Bear were offered: "I like the idea of an overlay showing a ToC, Stats and over data (like history)", "Overlay bottom right", and then "maybe also show AI interactions? and a mini map - it should also be easily hidden and openable". It is inside the window, in tabs, at the user's word, and history is dates and not copies of earlier versions. Section 3.23 and the design document, section 7.21. |
 | 43 | The Explore page | Asked for by the user on 22 December 2026: "One of the biggest selling points of obsidian is its deep links and views etc etc - what can we borrow ?", then "I like the idea of some sort explorer - what do you suggest?" and "we need to wow the user". Shown three mockups, they chose "Constellation only": a map of every note and the links between them, and any note in the middle with those it is linked to round it. While it was being built they asked for it to be fast with thousands of notes, for a zoom "so the user can get their bearings", for the folders at its foot to filter, for the wheel to zoom and the right button to drag, and for the Links tab of note info to be a small version of it. Section 3.24 and the design document, section 7.22. |
+| 44 | What is dropped, and what is still wanted | On 22 December 2026, when a roadmap was written after 0.0.7, the user was asked whether three things not built were still wanted: renaming or removing a tag across notes, a universal build for Intel Macs, and the Icon Composer file. They answered "Dropped", and then "Lets keep Tag renaming". So the app stays Apple silicon only and keeps its `.icns` icon, and renaming a tag is still to be built. It has no milestone yet. Sections 1, 3.13, 9 and 10. |
 
 ## 3. How it behaves
 
@@ -634,7 +635,7 @@ Decision 31. A tag is a second way to find notes beside the folders, written in 
 
 **For assistants.** `search_notes` takes `#tag` as the app's search does, and `list_tags` lists the tags with their counts (section 3.10). The MCP server builds its index from a scan with the private folders already taken out, so a tag that only a private note has is never listed or found.
 
-**Left out.** Renaming or removing a tag across notes is not built (section 1). Adding a tag from a menu, and offering tags as one is typed after `#`, are not built either: a tag is added by typing it.
+**Left out.** Renaming or removing a tag across notes is not built, but is still wanted (section 1, decision 44). Adding a tag from a menu, and offering tags as one is typed after `#`, are not built either: a tag is added by typing it.
 
 ### 3.14 Todos
 
@@ -2236,7 +2237,7 @@ Settled without asking:
 Left, and why:
 
 - The Icon Composer file: it is drawn in the Icon Composer app, which is not on this Mac, and compiled by Xcode's `actool` ([`release.md`](release.md), section 2).
-- The update check and a universal build: both wait on the user's answer (section 10), and the brief for this part said not to build them. The update check was built later as milestone 12 (decision 34).
+- The update check and a universal build: both wait on the user's answer (section 10), and the brief for this part said not to build them. The update check was built later as milestone 12 (decision 34). The universal build and the Icon Composer file were dropped on 22 December 2026 (decision 44).
 - Whether to strip the programs, and the check of the bundled themes against their sources with each one's licence recorded (the design document, section 5.6): neither was asked for in this part, and both are listed for the user.
 - The release itself: the token for the cask, the repository's visibility, and the tag.
 
@@ -2343,7 +2344,7 @@ Written before the build began and kept as a record. Milestones 0 to 4 have been
 ## 9. Open questions
 
 1. **Apple Developer Program.** Signing and notarising need a paid membership. Is there one already? It is not needed until milestone 8. (20 December 2026: the user's Token Use app is released signed with a Developer ID certificate, so there appears to be one. That is read from its workflow and is still the user's to confirm. The certificate and the notarising key would be added to this repository's secrets by the user.) Milestone 8b built the workflow that reads them, and it names the six secrets ([`release.md`](release.md), section 6). The user added them on 20 December 2026 and the signed build worked, so the membership is there: question answered.
-2. **Intel Macs.** Apple silicon only, or a universal build? The first bundle, in milestone 8b, is Apple silicon only, as that part was asked to be; the question stands for the release.
+2. **Intel Macs.** Apple silicon only, or a universal build? The first bundle, in milestone 8b, is Apple silicon only, as that part was asked to be; the question stood for the release. On 22 December 2026 the user dropped the universal build (decision 44): Apple silicon only, question answered.
 
 3. **LanguageTool through its HTTP API, if the Accessibility route fails.** Only needed if the check shows that LanguageTool for Desktop cannot work with the editor and that it cannot be fixed from our side. The first try, on 19 December 2026 with an unbundled, unsigned program, did not work, and does not show that: the question stays open until the check is repeated with the signed app in milestone 8. The fallback is an optional built-in checker, off by default, that sends the text of the note being edited to a LanguageTool server: the public one, a Premium account's, or one the user runs themselves. Is that acceptable, and with which servers? On 20 December 2026 the check was repeated with the signed app, and the Accessibility route works once what the editor exposes is fixed. The fix was brought in that day (section 5.8), so this is not needed.
 
@@ -2363,7 +2364,7 @@ The app will be given to other people, so milestone 8 includes:
 - A disk image attached to a GitHub Release, built by a workflow in this repository when a version tag is pushed, and a Homebrew cask in the user's tap that installs it (decision 29, 20 December 2026). This line said before that the download could be hosted at `russ.md`; a page there can still point to the release. The cask downloads from the release, so nobody else can install the app while the repository is private. None of this is built: milestone 8b's workflow is started by hand and attaches the image to its run, not to a release.
 - An update check. This said at first a simple "new version available" notice, with Sparkle as a later step, and that whether it was needed beside `brew upgrade` was the user's to say. They answered on 20 December 2026 (decision 34): a copy installed by hand downloads the release and replaces itself, and a copy Homebrew installed is told and given the command. It is built (section 3.15, milestone 12), without Sparkle.
 - A public repository under the MIT licence, with a README and the third-party licence notices the dependencies require, including those of the MPL-2.0 crates (decision 19). The notices were built with 8e on 20 December 2026: `scripts/notices.py` writes them from `Cargo.lock` into the bundle, and the README says where they are. Making the repository public is the user's.
-- A universal build if Intel Macs need supporting.
+- Apple silicon only. This line said a universal build if Intel Macs need supporting; the user dropped it on 22 December 2026 (decision 44).
 
 Sharing also raises the bar on three risks in section 7: the absence of autocorrect, compatibility with writing tools, and how the app reads in VoiceOver all matter more for other people than for a personal tool.
 
