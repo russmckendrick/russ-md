@@ -1,6 +1,8 @@
-// The linked notes shown in the Explore, note info, folder and callout screenshots. The other
-// sample notes test the reader and have too few links for a map. This writes only to `dest`.
+// The linked notes shown in the Explore, note info, history, folder and callout screenshots. The other
+// sample notes test the reader and have too few links for a map. These write only where they are told.
+import { createHash } from 'node:crypto';
 import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 
 const notes = {
   'Projects/Project kickoff': ['We move the shop to the new platform before the summer. The money is in [[Budget 2027]] and what we agreed to leave out is in [[Scope]].',
@@ -64,6 +66,37 @@ function pdf() {
   return file + `xref\n0 7\n0000000000 65535 f \n${offsets.join('')}trailer\n<</Size 7/Root 1 0 R>>\nstartxref\n${file.length}\n%%EOF\n`;
 }
 
+const whole = path => `# ${path.split('/')[1]}\n\n${notes[path].join('\n\n')}\n`;
+
+// Earlier versions of Project kickoff, as the app keeps them in its data folder
+// (crates/core/src/history.rs): what the note said before each change, and who made it.
+export function writeHistory(data, root) {
+  const name = 'Projects/Project kickoff';
+  const text = [whole(name)];
+  const before = (...changes) => text.unshift(changes.reduce((text, [now, was]) => {
+    if (!text.includes(now)) throw new Error('The kickoff note no longer says: ' + now);
+    return text.replace(now, was);
+  }, text[0]));
+  before(['\n## Afterwards\n\nWrite up what we learnt, as [[How teams learn]] suggests.\n', '']);
+  before(['build and Sam has the budget. [[Suppliers]] need a decision by the end of the month.', 'build. Sam has the budget.'],
+    ['- [x] Book', '- [ ] Book'], [', with who watches each one. We read them again before the [[Team offsite]].', '.']);
+  before([' and what we agreed to leave out is in [[Scope]]', '']);
+  before(['before the summer', 'in the spring']);
+  const who = [{by:'you'}, {by:'outside'}, {by:'assistant', name:'Claude', change:'replaced'}, {by:'you'}];
+  const hash = (bytes, length) => createHash('sha256').update(bytes).digest('hex').slice(0, length);
+  const dir = `${data}/History/${hash(root, 32)}/${hash(name + '.md', 32)}`;
+  mkdirSync(dir, {recursive:true});
+  writeFileSync(dir + '/note.json', JSON.stringify({folder:root, note:name + '.md'}));
+  const now = new Date();
+  writeFileSync(dir + '/versions.jsonl', who.map((by, i) => {
+    const [days, hour, minute] = [[6, 15, 20], [3, 9, 5], [1, 11, 40], [1, 16, 10]][i];
+    const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days, hour, minute).getTime();
+    const file = `${at}-${hash(text[i], 16)}.md.gz`;
+    writeFileSync(dir + '/' + file, gzipSync(text[i]));
+    return JSON.stringify({file, at, ...by}) + '\n';
+  }).join(''));
+}
+
 export function writeNotes(dest) {
   const now = new Date();
   const save = (path, text, days) => {
@@ -75,7 +108,7 @@ export function writeNotes(dest) {
     utimesSync(file, when, when);
   };
   const paths = Object.keys(notes);
-  paths.forEach((path, i) => save(path + '.md', `# ${path.split('/')[1]}\n\n${notes[path].join('\n\n')}\n`, i));
+  paths.forEach((path, i) => save(path + '.md', whole(path), i));
   save('assets/running-order.pdf', pdf(), 1);
   // The same few weeks of daily notes each time, so the map changes only when the app does.
   for (let i = 0; i < 40; i++) {

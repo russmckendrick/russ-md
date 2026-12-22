@@ -339,6 +339,7 @@ input:checked + span { text-decoration: line-through; opacity: .6 }
 .markdown { --art: url(/images/markdown.svg) }
 .plane { --art: url(/images/paper-plane-trail.svg) }
 .note-map { --art: url(/images/note-map.svg) }
+.history { --art: url(/images/history.svg) }
 .flowchart { --art: url(/images/flowchart.svg) }
 .ai-robot { --art: url(/images/ai-robot.svg) }
 .sparkles { --art: url(/images/sparkles.svg) }
@@ -375,10 +376,11 @@ kbd { font: 500 .9em -apple-system, BlinkMacSystemFont, sans-serif; padding: 1px
   .about section p { font-size: 19px }
 }
 
-/* The Explore and Markdown pages of the notebook, in the app's folder and callout colours. */
+/* The Explore, Earlier versions and Markdown pages of the notebook, in the app's colours. */
 #page {
   --green: light-dark(#2f6f4e, #86cfa5);
   --ochre: light-dark(#a0620c, #e8b260);
+  --red: light-dark(#c4432e, #f0705a);
 }
 .map { position: relative; height: 33cqw; margin: 1cqw 0 }
 .map svg { position: absolute; width: 100%; height: 100% }
@@ -404,6 +406,19 @@ kbd { font: 500 .9em -apple-system, BlinkMacSystemFont, sans-serif; padding: 1px
 .map .nature { --dot: var(--green) }
 .map .kit { --dot: var(--ochre) }
 #links { margin: 0 }
+.changes { display: flex; gap: 1.2cqw; margin: 1.6cqw 0 2.4cqw }
+.changes button { flex: 1 0 auto; padding: .3em .4em; font-size: max(10px, 3.1cqw); border: 1px solid var(--line); border-radius: 1.5cqw; white-space: nowrap }
+.changes span { color: var(--muted) }
+.changes [aria-pressed=true] { border-color: var(--blue); color: var(--blue) }
+.diff > * { display: block; margin: 0; padding: .3em .3em .3em 1.4em; text-indent: -1.1em; text-decoration: none }
+.diff > :is(del, ins)::before { display: inline-block; width: 1.1em; text-indent: 0; color: var(--tint) }
+.diff > p::before { content: ""; display: inline-block; width: 1.1em }
+.diff del { --tint: var(--red) }
+.diff ins { --tint: var(--green) }
+.diff del::before { content: "−" / "Taken away: " }
+.diff ins::before { content: "+" / "Added: " }
+.diff :is(del, ins) { background: color-mix(in srgb, var(--tint) 11%, transparent) }
+.diff mark { color: inherit; background: color-mix(in srgb, var(--tint) 26%, transparent) }
 .callout {
   margin: 1.4cqw 0;
   padding: 1cqw 2cqw;

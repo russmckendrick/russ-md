@@ -120,6 +120,17 @@ for (const source of page.querySelectorAll('.source')) {
   };
 }
 
+// Earlier versions: choosing a change shows what it did.
+const changes = page.querySelectorAll('.changes button');
+for (const change of changes) {
+  change.onclick = () => {
+    for (const other of changes) {
+      other.setAttribute('aria-pressed', other === change);
+      page.querySelector('#' + other.getAttribute('aria-controls')).hidden = other !== change;
+    }
+  };
+}
+
 // Explore: choosing a note picks out its links and says what they are.
 const dots = Array.from(page.querySelectorAll('.map button'));
 const lines = Array.from(page.querySelectorAll('.map path'));

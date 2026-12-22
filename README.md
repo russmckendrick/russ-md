@@ -50,6 +50,7 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 - Notes can be tagged as in Bear. A `#tag` in a note, a nested `#work/clients`, or a tag in its front matter lists the note under that tag in the sidebar. A tag is drawn as a chip that lists its notes when clicked, and a note's front matter is drawn as a row of its tags. `#tag` in the search finds the notes with that tag.
 - Explore is a map of the notes and the links between them. Click a note to put it in the middle, and go from one to the next.
 - `⇧⌘I` shows a note's contents, figures, links and history.
+- Russ.MD keeps what a note said before each change, on this Mac only. You can see which lines and words changed and who changed them, and put an earlier version back.
 - Notes live in ordinary folders. Folders can be dragged into one another, and each can have an icon, a colour and a description. Notes can be pinned to the top of the list.
 
 <p align="center">

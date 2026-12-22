@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, uti
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { folders, writeNotes } from './screenshot-notes.mjs';
+import { folders, writeHistory, writeNotes } from './screenshot-notes.mjs';
 
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 execFileSync('cargo', ['build', '--locked', '-p', 'russmd-app', '--features', 'driver'], {stdio:'inherit'});
@@ -46,7 +46,8 @@ const sets = [
     explore: ['wait 1200', ...open('Explore Notes'), 'wait 2500'],
     links: ['key escape', ...open('Project kickoff'), ...open('Explore Links of Note'), 'wait 2000'],
     info: [...open('Project kickoff'), ...read_view, 'key secondary-shift-i', 'wait 900'],
-    folder: ['key secondary-shift-i', 'wait 400', 'click 75 362', 'wait 400', ...open('Customise Folder')],
+    history: [...open('Show Earlier Versions'), 'key down', 'wait 200', 'key down', 'wait 500', 'key enter', 'wait 700'],
+    folder: ['key escape', 'wait 400', 'key secondary-shift-i', 'wait 400', 'click 75 362', 'wait 400', ...open('Customise Folder')],
     callouts: ['key escape', 'wait 300', ...open('Launch checklist'), 'key secondary-alt-3', 'wait 1500'],
   } },
 ];
@@ -58,6 +59,7 @@ async function capture(mode, set) {
   mkdirSync(data + '/clients', {recursive:true});
   if (notes === linked) {
     writeFileSync(data + '/folders.json', JSON.stringify({roots: {[resolve(notes)]: {folders}}}));
+    writeHistory(data, resolve(notes));
   }
   const commands = Object.entries(shots).flatMap(([name, steps]) =>
     [...steps, 'frame 3', 'screenshot ' + data + '/' + name + '.png']);

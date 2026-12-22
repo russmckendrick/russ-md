@@ -76,6 +76,13 @@ Russ.MD keeps what a note said before each change, on this Mac only. To see it, 
 
 Click a change to see it. Lines that were added have a **+** and a green background, and lines that were taken away have a **−** and a red one. The words that changed are darker.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/history-dark.png">
+    <img src="../images/history-light.png" alt="A note opened as a comparison, with the lines a change took away in red and the lines it added in green">
+  </picture>
+</p>
+
 - **This change** shows what that one change did. **Since then** shows everything from before it to the note as it is now.
 - **Restore** puts the note back to what it said before that change. If there were later changes, they are undone too, and the comparison says how many. `⌘Z` takes the restore back, and what the note said is kept as a version as well.
 - **Copy** copies the text from before that change, so you can take only a part of it.

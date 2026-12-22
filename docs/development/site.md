@@ -8,7 +8,7 @@ Astro builds the pages in `site/src/pages/` with the assets in `site/public/`. T
 
 The About page uses the notebook image and CSS masks for the blue illustrations. About and the guide tell the header which link to highlight, so the menu looks the same in the development server and the static build. The shared header uses the original two-colour wordmark and draws its underline unless Reduce Motion is on.
 
-`site.js` lets the reader change the cover colour, open the notebook, turn pages with the arrows or keyboard and copy the install command. The notebook has a checklist, a small Explore map whose notes can be clicked to see their links, a Mermaid flowchart with its Markdown source, the starter text from `crates/core/src/assistant.rs` a daily note and a page of general Markdown, with a callout, and its source. The flowchart is a fixed illustration of the example. Nothing is saved. The page respects reduced motion. With scripting off, the download, command and links remain available.
+`site.js` lets the reader change the cover colour, open the notebook, turn pages with the arrows or keyboard and copy the install command. The notebook has a checklist, a small Explore map whose notes can be clicked to see their links, two changes to a note with their lines and words marked, a Mermaid flowchart with its Markdown source, the starter text from `crates/core/src/assistant.rs`, a daily note and a page of general Markdown, with a callout, and its source. The flowchart is a fixed illustration of the example. Nothing is saved. The page respects reduced motion. With scripting off, the download, command and links remain available.
 
 On a visit to the home page, `site/worker.mjs` checks GitHub’s latest release and uses the same version for the label, release notes and download. It checks that the matching Apple silicon disk image has finished uploading. The result is cached for five minutes at each Cloudflare location. If GitHub is unavailable or the release is incomplete, the Worker keeps the previous version while cached, with the version from the site build as a fallback. No browser script or GitHub credentials are needed for this.
 
@@ -24,7 +24,7 @@ Run `node scripts/screenshots.mjs` on this Mac after visible app changes and bef
 
 The debug driver opens the current app in Paper Light and Paper Dark against a fresh sample folder under `target/`. It uses isolated settings and client configuration, disables global hotkeys and captures only the app window. The glass is opaque because the driver cannot capture the desktop blur.
 
-There are seven screens, each in light and dark:
+There are eight screens, each in light and dark:
 
 | Files | What to look for |
 |---|---|
@@ -33,6 +33,7 @@ There are seven screens, each in light and dark:
 | `explore` | The map, with titles and the folders' colours |
 | `links` | Project kickoff in the middle, with notes on both sides |
 | `info` | The note info panel on Contents, with its map |
+| `history` | A change made by Claude opened as a comparison, with red and green lines and the changed words darker |
 | `folder` | The icons, colours and description of Projects |
 | `callouts` | A tip, a warning and the first page of a PDF |
 

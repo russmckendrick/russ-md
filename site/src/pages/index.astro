@@ -104,6 +104,28 @@ const {version} = latest;
 	      </div>
 	      <p id="links" aria-live="polite">Links to Tide times, Seabirds and Seals. Saturday links here.</p>
 	    </article>
+	    <article id="versions" hidden tabindex="-1">
+	      <strong>Earlier versions</strong>
+	      <div class="changes" role="group" aria-label="Changes to the note">
+		<button aria-pressed="true" aria-controls="yours">You <span>16:10</span></button>
+		<button aria-pressed="false" aria-controls="claudes">Claude <span>11:40</span></button>
+	      </div>
+	      <div aria-live="polite">
+		<div class="diff" id="yours">
+		  <p>Low tide is at <b>11:05</b>.</p>
+		  <del>Meet at <mark>nine</mark> by the gate.</del>
+		  <ins>Meet at <mark>ten</mark> by the gate.</ins>
+		  <ins>Bring the big flask.</ins>
+		  <p>Home by four.</p>
+		</div>
+		<div class="diff" id="claudes" hidden>
+		  <del>Low tide is <mark>around noon</mark>.</del>
+		  <ins>Low tide is <mark>at <b>11:05</b></mark>.</ins>
+		  <p>Meet at nine by the gate.</p>
+		  <p>Home by four.</p>
+		</div>
+	      </div>
+	    </article>
 	    <article id="mermaid" hidden tabindex="-1">
 	      <strong>Mermaid</strong>
 	      <button class="source" aria-expanded="false" aria-controls="flow-source" data-shown="diagram">Show source</button>
@@ -167,7 +189,7 @@ flowchart TD
 	  <template id="navigation">
 	    <div class="turn">
 	    <button class="prev" aria-label="Previous page">←</button>
-	    <span aria-live="polite">1 / 6</span>
+	    <span aria-live="polite">1 / 7</span>
 	    <button class="next" aria-label="Next page">→</button>
 	    <button class="close" aria-label="Close notebook">×</button>
 	    </div>
