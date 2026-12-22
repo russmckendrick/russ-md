@@ -83,6 +83,7 @@ pub mod pins;
 pub mod rank;
 pub mod reading;
 pub mod resume;
+pub mod retag;
 pub mod settings;
 pub mod shortcut;
 pub mod spelling;

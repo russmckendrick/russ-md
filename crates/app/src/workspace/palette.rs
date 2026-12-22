@@ -24,8 +24,8 @@ use russmd_core::shortcut;
 
 use super::{Workspace, icon};
 use crate::actions::{
-    self, ClosePalette, CustomiseShownFolder, OpenNote, OpenPalette, SetNoteSort, ShowTag,
-    ToggleCapture, ToggleTodoCapture,
+    self, ClosePalette, CustomiseShownFolder, OpenNote, OpenPalette, RemoveShownTag,
+    RenameShownTag, SetNoteSort, ShowTag, ToggleCapture, ToggleTodoCapture,
 };
 use crate::assets::Icon;
 use crate::motion;
@@ -109,10 +109,15 @@ impl Workspace {
         let todo = settings.hotkey(Hotkey::Todo).map(|keys| keys.glyphs());
         let sorts = self.can_sort();
         let folder = self.shown_folder().is_some();
+        let tag = self.shown_tag().is_some();
         let commands = actions::palette_commands()
             .into_iter()
             .filter(|(_, action)| sorts || !action.as_any().is::<SetNoteSort>())
             .filter(|(_, action)| folder || !action.as_any().is::<CustomiseShownFolder>())
+            .filter(|(_, action)| {
+                let action = action.as_any();
+                tag || !(action.is::<RenameShownTag>() || action.is::<RemoveShownTag>())
+            })
             .map(|(label, action)| {
                 let keys = if action.partial_eq(&ToggleCapture) {
                     // A system-wide shortcut, which is not in the window's key map.

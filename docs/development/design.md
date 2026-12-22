@@ -808,6 +808,17 @@ Added on 22 December 2026. The page is on the glass, in the place of the note li
 - **Zoomed in,** the dots grow more slowly than the map does and more titles appear. The map stops short of the strip and the foot, which are for words.
 - **The foot of the map** has the folders with their colours, the number of notes and links, and the zoom: −, the percentage, which shows the whole map, and +. The folder on show is on the pressed tint and the others are at 60%. The notes in other folders are at 10%.
 
+### 7.23 Renaming and removing a tag
+
+Added on 22 December 2026. One sheet for both, shown as the Customise Folder panel is (section 7.20): over a dimmed window, 96 from the top, 480 wide.
+
+- **The heading** is the tag icon in the secondary colour, then "Rename “work”" or "Remove “work”" in the serif at 17.
+- **The new name** is a field with a muted `#` before it, with the old name in it and selected. Removing has no field.
+- **What will happen** is in ordinary sentences at 12.5 in the secondary colour, with the tags and the number of notes in the text colour and semibold: how many notes change and how many of them in their front matter, what becomes of the tags under it, whether two tags become one, which notes stay as they are and why, and how many were not looked at. When the name cannot be used it says why instead.
+- **The lines** are under that between two hairlines, 264 high, and scroll. Each note has its title in the serif at 13 and its folder in the muted colour, then the lines that change, drawn as in the History panel (section 7.21). Until there is a new name they are shown as they are, without marks. After about 300 lines the other notes are counted: "And 12 more notes".
+- **The buttons** are Cancel and one that says what it does, "Rename in 5 Notes" or "Remove from 1 Note". It is unavailable until there is something to do. `↩` presses it and `esc` cancels. A click outside closes the sheet if no other name has been typed.
+- **Afterwards** the sidebar has the keyboard, so `⌘Z` takes the whole change back. If a note was left as it was, a warning callout names it: "The tag was not changed in 1 note".
+
 ## 8. States
 
 | State | Treatment |

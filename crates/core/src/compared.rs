@@ -71,6 +71,25 @@ pub fn draw(was: &str, now: &str, comparison: &Comparison) -> Vec<Drawn> {
         .collect()
 }
 
+/// The lines that differ between two texts, ready to be drawn.
+pub fn changed(was: &str, now: &str) -> Vec<Drawn> {
+    draw(was, now, &crate::compare::compare(was, now))
+        .into_iter()
+        .filter(|line| line.kind != Kind::Same)
+        .collect()
+}
+
+impl Drawn {
+    /// The same line, as one that has not changed.
+    pub fn unmarked(mut self) -> Drawn {
+        self.kind = Kind::Same;
+        for (_, look) in &mut self.looks {
+            look.marked = false;
+        }
+        self
+    }
+}
+
 /// Whether each line of a text, taken in order, is code or front matter.
 struct Literal {
     lines: Vec<Range<usize>>,

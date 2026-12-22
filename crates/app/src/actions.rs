@@ -49,6 +49,13 @@ actions!(
         ShowDayInCalendar,
         /// Open the calendar, or close it: a click on the chevron of the Today row.
         ToggleCalendar,
+        /// Give the tag on show another name, or take it out of the notes.
+        RenameShownTag,
+        RemoveShownTag,
+        /// Close the sheet that a tag is renamed or removed in, changing nothing: `esc`.
+        CloseTagPanel,
+        /// Do what that sheet says.
+        ChangeTag,
         /// Give the folder on show an icon and a description.
         CustomiseShownFolder,
         /// Close the panel a folder's icon and description are given in, keeping what the
@@ -862,6 +869,20 @@ pub struct ShowTag {
     pub tag: SharedString,
 }
 
+/// Open the sheet that gives a tag another name in every note that has it (decision 46).
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct RenameTag {
+    pub tag: SharedString,
+}
+
+/// Open the sheet that takes a tag out of every note that has it.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct RemoveTag {
+    pub tag: SharedString,
+}
+
 /// Open or close a tag in the sidebar's tree of tags, to show the tags nested under it.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
@@ -1408,6 +1429,8 @@ pub fn register(cx: &mut App) {
             Some(workspace::FOLDER_PANEL_CONTEXT),
         ),
         KeyBinding::new("enter", SaveFolder, Some(workspace::FOLDER_PANEL_CONTEXT)),
+        KeyBinding::new("escape", CloseTagPanel, Some(workspace::TAG_PANEL_CONTEXT)),
+        KeyBinding::new("enter", ChangeTag, Some(workspace::TAG_PANEL_CONTEXT)),
         KeyBinding::new(
             "left",
             PreviousFolderIcon,
@@ -1596,6 +1619,8 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("New Note", Box::new(NewNote)),
         ("New Folder", Box::new(NewFolder)),
         ("Customise Folder…", Box::new(CustomiseShownFolder)),
+        ("Rename Tag…", Box::new(RenameShownTag)),
+        ("Remove Tag…", Box::new(RemoveShownTag)),
         ("Go to Today", Box::new(ShowToday)),
         ("Previous Day", Box::new(PreviousDay)),
         ("Next Day", Box::new(NextDay)),

@@ -24,6 +24,7 @@ use gpui_kit::{
 use russmd_core::deleted::Trash;
 use russmd_core::history::{self, By};
 use russmd_core::index::Index;
+use russmd_core::retag::Retag;
 use russmd_core::vault::Saved;
 use russmd_core::{Error, Result, images, library, note, text, vault};
 
@@ -70,6 +71,13 @@ pub(super) enum Job {
     TrashFolder {
         folder: PathBuf,
     },
+    /// A tag renamed, or taken out. `edits` has what each of `notes` held when it was gone
+    /// through, and what it is to hold.
+    Retag {
+        retag: Retag,
+        notes: Vec<PathBuf>,
+        edits: Vec<(String, String)>,
+    },
     Undo,
     Redo,
 }
@@ -82,6 +90,8 @@ impl Job {
             Job::RenameNote { .. } | Job::RenameFolder { .. } => "Rename",
             Job::Duplicate { .. } => "Duplicate",
             Job::TrashNotes { .. } | Job::TrashFolder { .. } => "Move to Trash",
+            Job::Retag { retag, .. } if retag.to().is_some() => "Rename Tag",
+            Job::Retag { .. } => "Remove Tag",
             Job::Undo | Job::Redo => "",
         }
     }
@@ -89,9 +99,10 @@ impl Job {
     /// The paths it names.
     fn paths(&mut self) -> &mut [PathBuf] {
         match self {
-            Job::MoveNotes { notes, .. } | Job::Duplicate { notes } | Job::TrashNotes { notes } => {
-                notes
-            }
+            Job::MoveNotes { notes, .. }
+            | Job::Duplicate { notes }
+            | Job::TrashNotes { notes }
+            | Job::Retag { notes, .. } => notes,
             Job::RenameNote { note, .. } => std::slice::from_mut(note),
             Job::MoveFolder { folder, .. }
             | Job::RenameFolder { folder, .. }
@@ -127,12 +138,20 @@ enum Change {
     },
     /// In the notes folder, where it was not: a copy, or something put back.
     Arrived { rel: PathBuf, folder: bool },
+    /// The whole file went from `was` to `now`.
+    Rewritten {
+        rel: PathBuf,
+        was: String,
+        now: String,
+    },
 }
 
 /// What one job did.
 #[derive(Clone, Debug, PartialEq)]
 struct Step {
     name: &'static str,
+    /// The tag that was renamed, for the list of its notes to follow.
+    retag: Option<Retag>,
     changes: Vec<Change>,
 }
 
@@ -152,6 +171,9 @@ pub(super) struct Filing {
     /// A note to bring into sight once the list has been read again: it is new there, or
     /// may have another place.
     pub(super) reveal: Option<PathBuf>,
+    /// The tag that was renamed last, until the index has read the notes again: the list
+    /// that was of the old one is then of the new.
+    retagged: Option<Retag>,
 }
 
 /// Where a path that was at `from`, or in it, is now.
@@ -223,7 +245,7 @@ impl Filing {
                         follow(at);
                         follow(back);
                     }
-                    Change::Arrived { rel, .. } => follow(rel),
+                    Change::Arrived { rel, .. } | Change::Rewritten { rel, .. } => follow(rel),
                     // It is not in the notes folder.
                     Change::Trashed { .. } => {}
                 }
@@ -240,6 +262,15 @@ impl Filing {
                     .retain(|change| !matches!(change, Change::Trashed { id, .. } if !there(id)));
             }
             steps.retain(|step| !step.changes.is_empty());
+        }
+    }
+
+    /// The tag that was renamed last. It is let go of once the index is up to date.
+    pub(super) fn retagged(&mut self) -> Option<Retag> {
+        if self.read >= self.changed {
+            self.retagged.take()
+        } else {
+            self.retagged.clone()
         }
     }
 
@@ -317,6 +348,20 @@ enum Act {
         line: Option<String>,
         to: PathBuf,
     },
+    /// Puts `now` in a file that holds `was`. `retag` is how one came from the other, for
+    /// a note whose text has moved on in the editor.
+    Rewrite {
+        note: PathBuf,
+        was: String,
+        now: String,
+        retag: Option<Retag>,
+    },
+    /// The same for the open note, whose text the editor already has.
+    RewriteOpen {
+        note: PathBuf,
+        was: String,
+        now: String,
+    },
 }
 
 impl Act {
@@ -335,6 +380,8 @@ impl Act {
             | Act::Retitle { note, .. }
             | Act::RetitleOpen { note, .. }
             | Act::Duplicate { note }
+            | Act::Rewrite { note, .. }
+            | Act::RewriteOpen { note, .. }
             | Act::TitleBack { note, .. } => Some(note),
             Act::MoveFolder { folder, .. } | Act::NameFolder { folder, .. } => Some(folder),
             Act::PlaceBack { from, .. } => Some(from),
@@ -370,6 +417,10 @@ struct Outcome {
     renamed: Vec<(PathBuf, PathBuf, bool)>,
     /// What the open note's file holds, if it was written.
     wrote: Option<String>,
+    /// The notes that were not rewritten: something else had changed them, or they could
+    /// not be written.
+    moved_on: Vec<PathBuf>,
+    failed: Vec<PathBuf>,
 }
 
 impl Outcome {
@@ -515,6 +566,33 @@ impl Tools {
                     line,
                 })
             }
+            Act::Rewrite { note, was, now, .. } => match self.rewrite(&note, &was, &now) {
+                Ok(true) => Some(Change::Rewritten {
+                    rel: note,
+                    was,
+                    now,
+                }),
+                Ok(false) => {
+                    done.moved_on.push(note);
+                    None
+                }
+                Err(error) => {
+                    eprintln!("russmd: {error}");
+                    done.failed.push(note);
+                    None
+                }
+            },
+            Act::RewriteOpen { note, was, now } => {
+                let Some(disk) = disk else {
+                    return Ok(None);
+                };
+                self.write(disk, &now, done)?;
+                Some(Change::Rewritten {
+                    rel: note,
+                    was,
+                    now,
+                })
+            }
             Act::Duplicate { note } => Some(Change::Arrived {
                 rel: vault::duplicate_note(root, &note)?,
                 folder: false,
@@ -568,6 +646,19 @@ impl Tools {
                 })
             }
         })
+    }
+
+    /// Puts `now` in the note, if it still holds `was`. Returns whether it did.
+    fn rewrite(&self, note: &Path, was: &str, now: &str) -> Result<bool> {
+        let path = vault::resolve(&self.root, note)?;
+        // Read first: a note that has gone is not to be made again.
+        if vault::read_whole(&self.root, note)? != was {
+            return Ok(false);
+        }
+        Ok(matches!(
+            vault::save_note(&path, now, Some(was))?,
+            Saved::Written
+        ))
     }
 
     /// The images in `assets/` that go to the Trash with a note: those it shows that no
@@ -756,7 +847,7 @@ impl Workspace {
     // ----- One job ---------------------------------------------------------------------
 
     fn begin(&mut self, job: Job, window: &mut Window, cx: &mut Context<Self>) -> Task<()> {
-        let (name, way, acts) = match job {
+        let (name, retag, way, acts) = match job {
             Job::Undo | Job::Redo => {
                 let back = matches!(job, Job::Undo);
                 let steps = if back {
@@ -774,17 +865,35 @@ impl Workspace {
                     .rev()
                     .map(|change| self.take_back(change, cx))
                     .collect();
-                (step.name, if back { Way::Back } else { Way::Again }, acts)
+                let retag = step.retag.as_ref().and_then(Retag::back);
+                let way = if back { Way::Back } else { Way::Again };
+                (step.name, retag, way, acts)
             }
-            job => (job.name(), Way::Forward, self.acts_for(job, cx)),
+            job => {
+                let retag = match &job {
+                    Job::Retag { retag, .. } => Some(retag.clone()),
+                    _ => None,
+                };
+                (job.name(), retag, Way::Forward, self.acts_for(job, cx))
+            }
         };
+        let mut moved_on = Vec::new();
         let acts: Vec<Act> = acts
             .into_iter()
-            .filter_map(|act| self.with_open_text(act, window, cx))
+            .filter_map(|act| self.with_open_text(act, &mut moved_on, window, cx))
             .collect();
         if acts.is_empty() {
+            self.say_tag_left(&moved_on, &[], cx);
             return Task::ready(());
         }
+        let by = if acts
+            .iter()
+            .any(|act| matches!(act, Act::Rewrite { .. } | Act::RewriteOpen { .. }))
+        {
+            By::Tag
+        } else {
+            By::You
+        };
 
         let going = |rel: &Path| {
             acts.iter()
@@ -865,14 +974,15 @@ impl Workspace {
         };
         let history = versions::of(&self.root, cx);
         let work = cx.background_spawn(async move {
-            history::writing(&history, By::You, || match &disk {
+            history::writing(&history, by, || match &disk {
                 Some(disk) => document::holding(disk, |disk| tools.run(acts, Some(disk), unsaved)),
                 None => tools.run(acts, None, None),
             })
         });
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
-            let done = work.await;
+            let mut done = work.await;
+            done.moved_on.extend(moved_on);
             let _ = this.update_in(cx, |this, window, cx| {
                 // The windows first, so that a note shown next is known to have one.
                 let moves = done.moves();
@@ -893,7 +1003,7 @@ impl Workspace {
                         alone.let_be(now, window, cx);
                     },
                 );
-                this.filed(name, way, done, revision, next, window, cx);
+                this.filed(name, retag, way, done, revision, next, window, cx);
             });
         })
     }
@@ -919,6 +1029,20 @@ impl Workspace {
                 .map(|note| self.discard(note, false, cx))
                 .collect(),
             Job::TrashFolder { folder } => vec![self.discard(folder, true, cx)],
+            Job::Retag {
+                retag,
+                notes,
+                edits,
+            } => notes
+                .into_iter()
+                .zip(edits)
+                .map(|(note, (was, now))| Act::Rewrite {
+                    note,
+                    was,
+                    now,
+                    retag: Some(retag.clone()),
+                })
+                .collect(),
             Job::Undo | Job::Redo => Vec::new(),
         }
     }
@@ -963,6 +1087,12 @@ impl Workspace {
                 pins,
             },
             Change::Arrived { rel, folder } => self.discard(rel, folder, cx),
+            Change::Rewritten { rel, was, now } => Act::Rewrite {
+                note: rel,
+                was: now,
+                now: was,
+                retag: None,
+            },
         }
     }
 
@@ -971,9 +1101,47 @@ impl Workspace {
     fn with_open_text(
         &mut self,
         act: Act,
+        moved_on: &mut Vec<PathBuf>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Act> {
+        if let Act::Rewrite {
+            note,
+            was,
+            now,
+            retag,
+        } = act
+        {
+            let Some(doc) = self.doc.as_ref().filter(|doc| doc.rel == note) else {
+                return Some(Act::Rewrite {
+                    note,
+                    was,
+                    now,
+                    retag,
+                });
+            };
+            let before = self.editor.read(cx).value().to_string();
+            let whole = if doc.dirty {
+                text::encode(&before, doc.format)
+            } else {
+                doc.on_disk.clone()
+            };
+            let now = if whole == was {
+                Some(now)
+            } else {
+                retag.and_then(|retag| retag.apply(&whole).ok().flatten())
+            };
+            let Some(now) = now else {
+                moved_on.push(note);
+                return None;
+            };
+            self.edit_to(&before, &text::decode(&now).0, window, cx);
+            return Some(Act::RewriteOpen {
+                note,
+                was: whole,
+                now,
+            });
+        }
         let (Act::Retitle { note, .. } | Act::TitleBack { note, .. }) = &act else {
             return Some(act);
         };
@@ -1080,6 +1248,7 @@ impl Workspace {
     fn filed(
         &mut self,
         name: &'static str,
+        retag: Option<Retag>,
         way: Way,
         done: Outcome,
         revision: Option<u64>,
@@ -1103,6 +1272,7 @@ impl Workspace {
         let mut arrived = Vec::new();
         for change in &done.changes {
             match change {
+                Change::Rewritten { .. } => {}
                 Change::Moved { from, to, folder } if *folder => {
                     self.folder_moved(from, to, cx);
                     // Links written with the folder's path follow it.
@@ -1165,9 +1335,14 @@ impl Workspace {
         for problem in &done.problems {
             self.report(problem, cx);
         }
+        self.say_tag_left(&done.moved_on, &done.failed, cx);
+        if retag.is_some() {
+            self.filing.retagged = retag.clone();
+        }
 
         let step = Step {
             name,
+            retag,
             changes: done.changes,
         };
         match way {
@@ -1233,6 +1408,7 @@ mod tests {
         Filing {
             undo: vec![Step {
                 name: "Move",
+                retag: None,
                 changes,
             }],
             ..Filing::default()
@@ -1280,6 +1456,55 @@ mod tests {
         assert_eq!(filing.names(), (Some("Move"), None));
         filing.only_in_trash(|_| false);
         assert_eq!(filing.names(), (None, None));
+    }
+
+    #[test]
+    fn a_note_is_rewritten_only_while_it_holds_what_was_read()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path().to_path_buf();
+        std::fs::write(root.join("A.md"), "#work\r\n")?;
+        std::fs::write(root.join("B.md"), "#work and more\n")?;
+        std::fs::write(root.join("Open.md"), "#work\n")?;
+        let tools = Tools {
+            root: root.clone(),
+            bin: Trash::new(&dir.path().join("data")),
+            index: Arc::default(),
+            open_text: None,
+            now: SystemTime::now(),
+        };
+        let mut disk = Disk {
+            rel: "Open.md".into(),
+            contents: "#work\n".into(),
+        };
+        let rewrite = |note: &str, was: &str, now: &str| Act::Rewrite {
+            note: note.into(),
+            was: was.into(),
+            now: now.into(),
+            retag: None,
+        };
+        let acts = vec![
+            rewrite("A.md", "#work\r\n", "#job\r\n"),
+            rewrite("B.md", "#work\n", "#job\n"),
+            rewrite("Gone.md", "#work\n", "#job\n"),
+            Act::RewriteOpen {
+                note: "Open.md".into(),
+                was: "#work\n".into(),
+                now: "#job and typed\n".into(),
+            },
+        ];
+        let done = tools.run(acts, Some(&mut disk), None);
+        assert_eq!(done.moved_on, [Path::new("B.md")]);
+        assert_eq!(done.failed, [Path::new("Gone.md")]);
+        assert_eq!((done.changes.len(), done.problems.len()), (2, 0));
+        assert_eq!(done.wrote.as_deref(), Some("#job and typed\n"));
+        let read = |name: &str| std::fs::read_to_string(root.join(name));
+        assert_eq!(read("A.md")?, "#job\r\n");
+        assert_eq!(read("B.md")?, "#work and more\n");
+        assert_eq!(read("Open.md")?, disk.contents);
+        // A note that has gone is not made again.
+        assert!(!root.join("Gone.md").exists());
+        Ok(())
     }
 
     #[test]

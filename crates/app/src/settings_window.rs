@@ -2746,10 +2746,20 @@ pub(crate) fn button(
     action: Option<Box<dyn Action>>,
     palette: &Palette,
 ) -> Stateful<Div> {
+    button_labelled(id, label.into(), action, palette)
+}
+
+/// The same, with a label that is put together as it is drawn.
+pub(crate) fn button_labelled(
+    id: impl Into<ElementId>,
+    label: SharedString,
+    action: Option<Box<dyn Action>>,
+    palette: &Palette,
+) -> Stateful<Div> {
     let button = div()
         .id(id)
         .role(Role::Button)
-        .aria_label(label)
+        .aria_label(label.clone())
         .flex_none()
         .h(px(26.))
         .px(px(11.))

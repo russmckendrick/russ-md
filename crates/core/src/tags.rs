@@ -2,8 +2,8 @@
 //!
 //! A tag is `#` and a name written in a note's running text, `#work`, or a nested one,
 //! `#work/clients`. The tags written in a note's YAML front matter count too. Tags are
-//! read from what the notes say; nothing here writes a note, and front matter is never
-//! changed.
+//! read from what the notes say; nothing here writes a note. Renaming a tag or
+//! taking it out is [`crate::retag`]'s.
 //!
 //! What is a tag:
 //!

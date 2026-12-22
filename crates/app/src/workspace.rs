@@ -38,6 +38,7 @@ mod pinning;
 mod reading;
 mod search;
 mod sorting;
+mod tagging;
 mod todos;
 mod trashed;
 mod updating;
@@ -110,6 +111,7 @@ pub use keyboard::{COLUMN_CONTEXT, SHEET_CONTEXT};
 pub use reading::DIAGRAM_CONTEXT;
 pub use search::SEARCH_FIELD_KEYS;
 pub use sorting::{directions, reversed};
+pub use tagging::TAG_PANEL_CONTEXT;
 
 /// The workspace of the main window, for what reaches it from outside the window: the
 /// system-wide shortcuts and the capture panel.
@@ -333,6 +335,7 @@ pub struct Workspace {
     calendar: Option<calendar::Calendar>,
     /// The panel a folder is given an icon and a description in, while it is open.
     folder_panel: Option<customise::FolderPanel>,
+    tag_panel: Option<tagging::TagPanel>,
     /// A column that was hidden or shown and has not finished sliding.
     slide: Option<columns::Slide>,
     /// Captures for the open note, which is still being read.
@@ -665,6 +668,7 @@ impl Workspace {
             past: info::past::Past::new(cx),
             image_bar: None,
             folder_panel: None,
+            tag_panel: None,
             info: if alone {
                 None
             } else {
@@ -1605,6 +1609,7 @@ impl Workspace {
                         window.dispatch_action(toggle.boxed_clone(), cx);
                     })
             });
+            let menu_of = key.clone();
             let show = ShowTag { tag: key };
             parent = parent.child(
                 div()
@@ -1649,6 +1654,11 @@ impl Workspace {
                             .text_color(palette.muted)
                             .child(tag.notes.to_string()),
                     )
+                    .on_mouse_down(MouseButton::Right, move |event, window, cx| {
+                        // This row's menu, not the sidebar's.
+                        cx.stop_propagation();
+                        menus::show(Self::tag_menu(&menu_of), event.position, window, cx);
+                    })
                     .on_click(move |_, window, cx| window.dispatch_action(show.boxed_clone(), cx)),
             );
         }
@@ -2565,6 +2575,12 @@ impl Workspace {
             .on_action(cx.listener(Self::customise_folder))
             .on_action(cx.listener(Self::customise_shown_folder))
             .on_action(cx.listener(Self::close_folder_panel))
+            .on_action(cx.listener(Self::rename_tag))
+            .on_action(cx.listener(Self::remove_tag))
+            .on_action(cx.listener(Self::rename_shown_tag))
+            .on_action(cx.listener(Self::remove_shown_tag))
+            .on_action(cx.listener(Self::close_tag_panel))
+            .on_action(cx.listener(Self::change_tag))
             .on_action(cx.listener(Self::save_folder))
             .on_action(cx.listener(Self::choose_folder_icon))
             .on_action(cx.listener(Self::previous_folder_icon))
@@ -2700,6 +2716,7 @@ impl Render for Workspace {
             .children(self.render_calendar(&palette, cx))
             .children(self.render_info(&palette, window, cx))
             .children(self.render_folder_panel(&palette, window, cx))
+            .children(self.render_tag_panel(&palette, cx))
             .children(self.render_zoom(&palette, cx))
             .children(self.render_palette(&palette, cx))
     }

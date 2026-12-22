@@ -142,7 +142,7 @@ A nested tag, #work/clients, and one in **bold**: **#design**.
 - [ ] Write the release notes #writing
 ```
 
-There is no menu for adding a tag, and the app does not suggest tags as you type. You add one by typing it, and take it away by deleting it.
+There is no menu for adding a tag, and the app does not suggest tags as you type. You add one by typing it, and take it away by deleting it. To change a tag in every note at once, see [Renaming or removing a tag](#renaming-or-removing-a-tag).
 
 What makes a tag:
 
@@ -190,7 +190,7 @@ tags: work, reading
 
 Quotes and a leading `#` are taken off each name. A name that could not be written as a tag, such as one with no letter in it, is left out.
 
-Russ.MD reads front matter and never changes it. To add a tag in the app, write it in the text of the note.
+To add a tag in the app, write it in the text of the note. Russ.MD changes front matter only when you ask it to: when you rename or remove a tag, and when you restore an earlier version of a note.
 
 A tag in front matter is listed in the sidebar's **TAGS** section like any other, and is found by the palette and by search.
 
@@ -206,7 +206,22 @@ In the read view and the inline style, a note's front matter is drawn as one row
 - In the source style. A tag is written as it is, in the muted text colour. It is not a link. Use the sidebar, the palette or search to list its notes.
 - In exports. A web page or a PDF shows the same chips. They lead nowhere, since the other notes are not in the file.
 
-Tags are read from your notes whenever they are indexed, and held in memory with the search index. They are written nowhere. Renaming a tag, or taking a tag out of every note at once, is not built.
+Tags are read from your notes whenever they are indexed, and held in memory with the search index. They are written nowhere.
+
+### Renaming or removing a tag
+
+Right-click a tag in the sidebar and choose **Rename Tag…** or **Remove Tag…**. Both are also in the palette (`⌘K`) while the tag's notes are listed.
+
+A sheet shows what would change before anything does: how many notes, and each line that has the tag, before and after. Type the new name and press `↩`, or `esc` to leave everything as it is.
+
+- Tags nested under it go with it. Renaming `work` to `job` turns `#work/clients` into `#job/clients`. Removing `work` removes `#work/clients` too.
+- If there is already a tag with the new name, the two become one.
+- Tags in front matter are changed as well. Nothing else in the front matter is touched.
+- A `#work` in code or in a link is not a tag, and stays.
+- A note is left alone if taking the tag out would make something else of the line, such as a list. The sheet names it, and you can change it by hand.
+- Notes that are not downloaded are not looked at. The sheet says how many there are.
+
+The sidebar has the keyboard afterwards, so `⌘Z` takes the whole change back. A note you have edited since is left as it is. What each note said before is also in its [history](how-notes-are-kept.md).
 
 ### Finding notes by tag
 

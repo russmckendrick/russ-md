@@ -270,6 +270,8 @@ impl Hotkey {
     }
 }
 
+/// How the list of a tag begins in [`ListKey`].
+const TAG_LIST: &str = "tag/";
 /// How the list of a folder begins in [`ListKey`].
 const FOLDER_LIST: &str = "folder/";
 
@@ -292,7 +294,7 @@ impl ListKey {
 
     /// The notes with a tag, by the tag's key.
     pub fn tag(key: &str) -> ListKey {
-        ListKey(format!("tag/{key}"))
+        ListKey(format!("{TAG_LIST}{key}"))
     }
 }
 
@@ -793,6 +795,27 @@ impl Settings {
         changed || reordered
     }
 
+    /// Keeps the order chosen for a tag's list when the tag is given another name.
+    /// `now` gives the tag that one has become, by key, and nothing for one that is still
+    /// what it was. A list that has an order of its own keeps that. Returns whether
+    /// anything changed.
+    pub fn tags_renamed(&mut self, now: impl Fn(&str) -> Option<String>) -> bool {
+        let moved: Vec<(String, String)> = self
+            .list_orders
+            .keys()
+            .filter_map(|list| {
+                let to = now(list.strip_prefix(TAG_LIST)?)?;
+                Some((list.clone(), ListKey::tag(&to).0))
+            })
+            .collect();
+        for (from, to) in &moved {
+            if let Some(order) = self.list_orders.remove(from) {
+                self.list_orders.entry(to.clone()).or_insert(order);
+            }
+        }
+        !moved.is_empty()
+    }
+
     /// Reads the settings from `dir`. A missing file is not an error: it means a first
     /// launch, and gives the defaults.
     pub fn load(dir: &Path) -> Result<Self> {
@@ -961,6 +984,27 @@ mod tests {
             QuickEntryDestination::Today
         );
         Ok(())
+    }
+
+    #[test]
+    fn the_order_of_a_tags_list_goes_with_its_new_name() {
+        let mut settings = Settings::default();
+        let by = |settings: &Settings, tag| settings.note_order(&ListKey::tag(tag), false);
+        settings.set_note_sort(&ListKey::tag("work"), SortBy::Title);
+        settings.set_note_sort(&ListKey::tag("work/new"), SortBy::Title);
+        settings.set_note_sort(&ListKey::tag("job/new"), SortBy::Created);
+        settings.set_note_sort(&ListKey::folder(Path::new("work")), SortBy::Title);
+        let (work, new) = (by(&settings, "work"), by(&settings, "job/new"));
+        let plain = by(&settings, "none");
+        let now = |key: &str| Some(format!("job{}", key.strip_prefix("work")?));
+        assert!(settings.tags_renamed(now));
+        assert_eq!(by(&settings, "job"), work);
+        // One that had an order of its own keeps it.
+        assert_eq!(by(&settings, "job/new"), new);
+        assert_eq!(by(&settings, "work"), plain);
+        let folder = ListKey::folder(Path::new("work"));
+        assert_eq!(settings.note_order(&folder, false), work);
+        assert!(!settings.tags_renamed(now));
     }
 
     #[test]

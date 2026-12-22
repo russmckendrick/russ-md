@@ -138,7 +138,7 @@ In the capture panel, `⌘↩` adds the text to today's note, `⌥⌘↩` saves 
 - Daily notes go in `Daily/`, captures in `Inbox/` and images in `assets/`. The daily folder's name can be changed.
 - The app keeps nothing of its own in your notes folder: no index, no database, no settings. Its settings are in `~/Library/Application Support/Russ.MD/` and its caches in `~/Library/Caches/Russ.MD/`.
 - Every save writes the new version to a hidden temporary file beside the note and then renames it over the original, so a crash cannot leave half a note. A temporary file left behind by a crash is moved to the Trash the next time the app starts. YAML front matter is never changed, and a file's line endings are kept.
-- Tags are read from a note's text and its front matter each time the folder is read, and kept only in memory. A tag is added by typing it in the note; the front matter is never changed to add or remove one.
+- Tags are read from a note's text and its front matter each time the folder is read, and kept only in memory. A tag is added by typing it in the note. The front matter is changed only when you rename or remove a tag, and then only the tag.
 - Changes made by other programs show straight away. If a note changes on disk while it has unsaved edits in the app, both versions are kept.
 - A note that iCloud Drive or another sync service has not downloaded yet is marked with a cloud and fetched when you open it.
 
