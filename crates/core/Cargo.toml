@@ -8,6 +8,13 @@ license.workspace = true
 authors.workspace = true
 publish.workspace = true
 
+[features]
+default = ["all-diagrams"]
+# Every kind of diagram, with merman's default features, as the app and the export draw
+# them (the plan, decision 20). `crates/web` leaves this off: a browser downloads only what
+# draws the kinds that can be edited.
+all-diagrams = ["merman/default"]
+
 # This crate never depends on GPUI or Tokio (AGENTS.md).
 [dependencies]
 jiff.workspace = true
@@ -16,6 +23,7 @@ serde.workspace = true
 serde_json.workspace = true
 markdown.workspace = true
 pulldown-cmark.workspace = true
+# Its default features come with `all-diagrams`, above.
 merman.workspace = true
 emojis.workspace = true
 unicode-segmentation.workspace = true

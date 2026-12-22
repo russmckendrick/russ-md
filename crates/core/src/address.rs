@@ -15,8 +15,6 @@
 //! | `russmd://capture?text=Call%20Sam` | Opens the capture panel with the words in it |
 //! | `russmd://add-todo?text=Call%20Sam` | Opens the box that adds a todo, the same way |
 
-use std::ffi::OsString;
-use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 
 use crate::reading::percent_bytes;
@@ -41,6 +39,19 @@ pub enum Asked {
     File(PathBuf),
 }
 
+/// A path from its bytes, which on a Mac need not be text.
+#[cfg(unix)]
+fn path_of(bytes: Vec<u8>) -> PathBuf {
+    use std::os::unix::ffi::OsStringExt;
+    std::ffi::OsString::from_vec(bytes).into()
+}
+
+/// `crates/web` builds this crate for a browser, where there are no files to open.
+#[cfg(not(unix))]
+fn path_of(bytes: Vec<u8>) -> PathBuf {
+    String::from_utf8_lossy(&bytes).into_owned().into()
+}
+
 /// Reads an address macOS has given the app. `None` if it is not one the app answers.
 pub fn read(address: &str) -> Option<Asked> {
     let (scheme, rest) = address.trim().split_once(':')?;
@@ -52,7 +63,7 @@ pub fn read(address: &str) -> Option<Asked> {
         let path = path.split('?').next().unwrap_or_default();
         return path
             .starts_with('/')
-            .then(|| Asked::File(PathBuf::from(OsString::from_vec(percent_bytes(path)))));
+            .then(|| Asked::File(path_of(percent_bytes(path))));
     }
     if !scheme.eq_ignore_ascii_case(SCHEME) {
         return None;

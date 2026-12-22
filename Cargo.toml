@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/app", "crates/mcp"]
+members = ["crates/core", "crates/app", "crates/mcp", "crates/web"]
 # Spikes are throwaway code with their own workspace and lock file (see spikes/README.md).
 # The patched crates in vendor/ are dependencies, not members.
 exclude = ["spikes", "vendor"]
@@ -46,9 +46,20 @@ lsp-types = "=0.97.0"
 # GitHub's emoji shortcodes, `:tada:` and the like, and what each stands for. MIT or
 # Apache-2.0. A table compiled into the app: it reads nothing and fetches nothing.
 emojis = "=0.9.1"
-# Mermaid diagrams, drawn in process. Default features plus `parity-svg` (plan, decision 20).
+# Mermaid diagrams, drawn in process. `core`'s `all-diagrams` adds the default features, which
+# the app is built with (plan, decision 20). What is here is what `crates/web` needs.
 # The ELK layout features bring in EPL-2.0 code and stay off.
-merman = { version = "=0.13.0", features = ["parity-svg"] }
+merman = { version = "=0.13.0", default-features = false, features = [
+    "parity-svg",
+    "layout-shoal",
+    "native-compact",
+    "diagram-flowchart",
+    "diagram-sequence",
+    "diagram-state",
+    "diagram-class",
+    "diagram-er",
+    "diagram-mindmap",
+] }
 # For what GPUI does not report about macOS: whether Reduce Transparency is on.
 objc2-app-kit = "=0.3.2"
 # For the Trash (NSFileManager) and for the strings and ranges the spell checker takes.
@@ -165,6 +176,16 @@ tokio = { version = "=1.54.2", features = ["rt", "io-std", "sync", "time"] }
 [patch.crates-io]
 gpui-base = { path = "vendor/gpui-base" }
 accesskit_macos = { path = "vendor/accesskit_macos" }
+
+# `crates/web`, the diagram editor on russ.md, which is downloaded each time and so is made
+# small. `scripts/site-inputs.sh` builds it.
+[profile.web]
+inherits = "release"
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
 
 [workspace.lints.rust]
 unsafe_code = "warn"

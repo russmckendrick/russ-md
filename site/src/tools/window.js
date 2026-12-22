@@ -268,6 +268,8 @@ export function note({ key, sample, code = false, changed }) {
     get text() { return text; },
     get own() { return own; },
     refresh: update,
+    /** The same document, changed by the tool. */
+    write(value) { put(value, true); },
     replace(value, message, mine = true) {
       const before = [text, own];
       put(value, mine);

@@ -25,6 +25,8 @@ pub use areas::{Area, Arrangement, Spot};
 
 use std::ops::Range;
 
+use serde::{Deserialize, Serialize};
+
 use crate::attachment;
 use crate::diagram::DiagramTheme;
 use crate::formatting::Change;
@@ -102,7 +104,8 @@ impl Family {
 }
 
 /// One thing in a diagram that can be selected.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Part {
     /// A box, by its name in the source. A mind map's have none, and go by their place.
     Node(String),
@@ -125,14 +128,14 @@ pub struct Item {
 }
 
 /// One of a few things a part can be.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct Choice {
     pub key: &'static str,
     pub name: &'static str,
 }
 
 /// Something about a part that is one of a few things: its shape, or the kind of line.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Choices {
     pub title: &'static str,
     pub chosen: Option<&'static str>,

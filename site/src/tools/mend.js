@@ -40,9 +40,15 @@ function mendLine(line) {
   return out;
 }
 
+/** A diagram, and what is round it: it may have been brought with its fence. */
+export function unfenced(source) {
+  const [, before, body, after] = /^(\s*```(?:mermaid)?[ \t]*\n)([\s\S]*?)(\n?```\s*)$/.exec(source) ?? [, '', source, ''];
+  return { before, body, after };
+}
+
 /** The same flowchart with its labels quoted, or null where there is nothing to do. */
 export function mend(source) {
-  const text = source.replace(/^\s*```(?:mermaid)?[ \t]*\n([\s\S]*?)\n?```\s*$/, '$1');
+  const text = unfenced(source).body;
   if (!/^\s*(?:%%[^\n]*\n\s*)*(?:flowchart|graph)\b/.test(text)) return text === source ? null : text;
   const mended = text.split('\n').map(line => /^\s*(?:%%|flowchart|graph|subgraph|end\b|style|classDef|class|click|linkStyle|direction)/.test(line) ? line : mendLine(line)).join('\n');
   return mended === source ? null : mended;

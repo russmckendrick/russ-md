@@ -227,7 +227,8 @@ russ-md/
 ├── crates/
 │   ├── core/    everything that is not UI; no GPUI dependency
 │   ├── app/     the GPUI window (binary: russmd)
-│   └── mcp/     the MCP server for AI assistants (binary: russmd-mcp)
+│   ├── mcp/     the MCP server for AI assistants (binary: russmd-mcp)
+│   └── web/     the diagram editor of the tools on russ.md, as WebAssembly
 ├── docs/
 │   ├── guide/         the user guide
 │   ├── development/   the plan, the design, the release guide and the mockups

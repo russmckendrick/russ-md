@@ -19,6 +19,15 @@ export const examples = {
   Review --> Draft: changes
   Review --> Published: approve
   Published --> [*]` },
+  class: { name: 'Classes', about: 'Kinds of thing, what they hold and how they relate.', source: `classDiagram
+  class Note {
+    +title
+    +save()
+  }
+  class Folder
+  class DailyNote
+  Folder o-- Note : holds
+  Note <|-- DailyNote` },
   gantt: { name: 'Gantt', about: 'Work laid out over days or weeks.', source: `gantt
   title Moving house
   dateFormat YYYY-MM-DD

@@ -28,7 +28,7 @@ The [guide](https://russ.md/guide) uses the chapters in the order listed in `doc
 | Read and export | `/tools/preview` | Shows a file as it reads, with its contents, and saves it as a web page |
 | Tables | `/tools/tables` | Edits a table as a grid. Reads markdown, CSV, tabs, JSON and `.xlsx`, and writes markdown, CSV, tabs, JSON, HTML and LaTeX |
 | Check links | `/tools/links` | Finds links to headings that are not there, repeated headings, images without a description and empty links. It does not visit addresses on the web |
-| Diagrams | `/tools/diagrams` | Draws Mermaid, saves it as PNG or SVG, and offers to quote flowchart labels that stop it drawing |
+| Diagrams | `/tools/diagrams` | Draws Mermaid and saves it as PNG or SVG. Flowcharts, sequence, state, class and entity diagrams and mind maps can be edited in the drawing, as in the app. Offers to quote flowchart labels that stop it drawing |
 | Front matter | `/tools/front-matter` | Writes, checks and converts YAML, TOML and JSON |
 
 The last five were first made for [russ.tools](https://russ.tools/), which still has its own versions. These were written again here to share one look and one set of rules.
@@ -43,11 +43,23 @@ The last five were first made for [russ.tools](https://russ.tools/), which still
 | `inspect.js` | Links, headings and their lines |
 | `table.js` | Reads and writes tables |
 | `matter.js` | Reads and writes front matter |
-| `mend.js` | Quotes flowchart labels |
+| `mend.js` | Quotes flowchart labels, and takes the fence off a diagram |
+| `engine.js` | Asks the diagram editor's module and reads its answers |
 
 To add a tool, add it to `tools.js`, which the sidebar, the list and the build test read, then add its page.
 
-[marked](https://github.com/markedjs/marked), [pele](https://www.npmjs.com/package/pele), [js-yaml](https://github.com/nodeca/js-yaml) and [read-excel-file](https://www.npmjs.com/package/read-excel-file) are MIT, and [smol-toml](https://www.npmjs.com/package/smol-toml) is BSD-3-Clause. `scripts/site.sh` puts their licences and those of what they bring in `/tools-licences.txt`. A new package has to be added to its list.
+[marked](https://github.com/markedjs/marked), [pele](https://www.npmjs.com/package/pele), [js-yaml](https://github.com/nodeca/js-yaml) and [read-excel-file](https://www.npmjs.com/package/read-excel-file) are MIT, and [smol-toml](https://www.npmjs.com/package/smol-toml) is BSD-3-Clause. `scripts/site.sh` puts their licences and those of what they bring in `/tools-licences.txt`. A new package has to be added to its list. `scripts/notices.py --website` adds the notices of the Rust crates in the diagram editor.
+
+### The diagram editor
+
+The Diagrams tool edits with the app's own code. `crates/web` builds `core`'s reading, drawing and editing of Mermaid as a WebAssembly module, `editor.wasm`, and `board.js` puts the selection, the bar, the field and the keys over the drawing.
+
+- `scripts/site-inputs.sh` builds the module with the `web` profile and `scripts/site.sh` stages it beside the scripts. It needs the `wasm32-unknown-unknown` target, which the script adds with `rustup` if it is missing.
+- The module is about 12 MB, and 3.3 MB as Brotli sends it. Only this page asks for it, after the first drawing. Most of it is `merman`. It has the six kinds that can be edited and no others, which halves it.
+- `pele` draws until the module has loaded, and draws every other kind. If the module does not load, the page draws and edits source as it did before.
+- The page and the module exchange JSON through the module's memory. The questions are listed at the top of `crates/web/src/lib.rs`. A fault stops the module, and `engine.js` starts another.
+- The security policy lets WebAssembly run on `/tools/diagrams` and on no other page. A test holds the two policies in `_headers` to that one difference. `astro dev` sends neither, so check changes with `wrangler dev`.
+- The module's drawing is shown as an image, which the policy on styles does not reach. What is selected is drawn over it.
 
 ### What to know before changing them
 
@@ -63,12 +75,13 @@ Run `node scripts/screenshots.mjs` on this Mac after visible app changes and bef
 
 The debug driver opens the current app in Paper Light and Paper Dark against a fresh sample folder under `target/`. It uses isolated settings and client configuration, disables global hotkeys and captures only the app window. The glass is opaque because the driver cannot capture the desktop blur.
 
-There are eight screens, each in light and dark:
+There are nine screens, each in light and dark:
 
 | Files | What to look for |
 |---|---|
 | `today` | Todo, the three modes and the complete code block |
 | `diagram` | The whole flowchart |
+| `editing` | A box selected in a diagram, with the bar above it |
 | `explore` | The map, with titles and the folders' colours |
 | `links` | Project kickoff in the middle, with notes on both sides |
 | `info` | The note info panel on Contents, with its map |
@@ -113,7 +126,7 @@ If the renderer changes, Cargo rebuilds it using the website dependency cache, f
 
 ### Publishing with an app release
 
-A version tag runs [the release workflow](release.md#8-releasing). Before signing, the existing macOS job runs `scripts/site-inputs.sh release`. It reuses the compiled Rust dependencies and uploads the rendered guide, numbered release notes and touch icon as a separate artefact. No window opens on the runner.
+A version tag runs [the release workflow](release.md#8-releasing). Before signing, the existing macOS job runs `scripts/site-inputs.sh release`. It reuses the compiled Rust dependencies and uploads the rendered guide, numbered release notes, touch icon and diagram editor as a separate artefact. No window opens on the runner.
 
 After GitHub publishes the Release, it calls `website.yml` with that version. The workflow skips its own Mac job. A Linux job downloads that artefact and waits for the disk image and checksum to appear in the release list. It runs `scripts/site.sh release "$VERSION"` with the tagged source and screenshots. This mode only builds the site. It refuses an older tag if a newer release is already available. The final step deploys the Worker and assets with Wrangler.
 

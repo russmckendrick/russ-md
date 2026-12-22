@@ -44,6 +44,13 @@ test('static pages have working internal links, section anchors and assets', () 
   assert.match(read('/guide/getting-started'), /class="f">brew/);
 });
 
+test('only the diagram page may run WebAssembly, under a policy that is otherwise the same', () => {
+  const policies = [...readFileSync('target/site/_headers', 'utf8').matchAll(/^(\/\S*)\n(?:  .*\n)*?  Content-Security-Policy: (.*)$/gm)];
+  assert.deepEqual(policies.map(([, path]) => path), ['/*', '/tools/diagrams']);
+  assert.ok(!policies[0][2].includes('wasm'));
+  assert.equal(policies[1][2].replace(" 'wasm-unsafe-eval'", ''), policies[0][2]);
+});
+
 test('the closed cover lies above every sheet of the notebook', () => {
   const sheets = readFileSync('site/public/site.js', 'utf8').match(/\/ notes\.length \* ([\d.]+) \+ 'px'/);
   const cover = readFileSync('site/public/style.css', 'utf8').match(/\n\.cover \{[^}]*translateZ\(([\d.]+)px\)/);

@@ -24,6 +24,7 @@ The decisions in section 2 of the plan and the design are locked. Do not reopen 
 
 - **`crates/core` never depends on GPUI.** Everything that is not UI lives there so it can be tested without a window, and so the MCP server can be built from it.
 - **`crates/mcp` is the only crate that uses Tokio,** and it never depends on GPUI. It writes nothing but protocol messages to standard output; diagnostics go to standard error.
+- **`crates/web` is `core`'s diagram editor for russ.md, as WebAssembly.** It never depends on GPUI or Tokio, and `core` must go on building for `wasm32-unknown-unknown` without its default features. Everyone who opens the Diagrams tool downloads it, so do not add to it lightly.
 - **The MCP server enforces its own limits.** The access level, the private folders and the notes-folder boundary are checked on every call, by resolving the path and comparing components. See section 3.10 of the plan before touching it.
 - **The notes folder holds only the user's notes.** App state goes in `~/Library/Application Support/Russ.MD/` and `~/Library/Caches/Russ.MD/`. Never write a hidden file, index or cache into the notes folder.
 - **Writes are atomic.** Write a temporary file, then rename it over the original. The app never modifies YAML front matter by itself. There are two exceptions, both asked for by the user: renaming or removing a tag changes the tag there and no other byte (`core::retag`, section 3.13 of the plan), and putting back an earlier version of a note restores that version's front matter, because the user asked for that text (section 3.25 of the plan). Preserve line endings.
@@ -32,7 +33,7 @@ The decisions in section 2 of the plan and the design are locked. Do not reopen 
 - **The accent appears only in the places listed in section 5.5 of the design document.**
 - **Disk access and indexing run off the main thread.**
 - **Every user action is a named GPUI action,** so menus, key bindings and the palette share one code path.
-- **Permissive licences only.** The project is MIT. Do not add GPL, AGPL or EPL dependencies. Zed's own `editor` and `markdown` crates are GPL and must not be used or copied from. `merman` is used with its default features and `parity-svg` (decision 20 in the plan); its ELK layout features are EPL and stay off. `basic-memory` is AGPL: read it for ideas, copy nothing.
+- **Permissive licences only.** The project is MIT. Do not add GPL, AGPL or EPL dependencies. Zed's own `editor` and `markdown` crates are GPL and must not be used or copied from. `merman` is used with its default features and `parity-svg` (decision 20 in the plan), which `core` turns on through `all-diagrams`; `crates/web` has fewer. Its ELK layout features are EPL and stay off. `basic-memory` is AGPL: read it for ideas, copy nothing.
 
 ## Working with GPUI and GPUI Kit
 

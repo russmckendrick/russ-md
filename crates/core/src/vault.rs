@@ -8,7 +8,6 @@
 
 use std::fs;
 use std::io::{self, ErrorKind};
-use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
 use crate::dates::LocalTime;
@@ -55,11 +54,19 @@ pub fn resolve(root: &Path, rel: &Path) -> Result<PathBuf> {
 
 /// Whether two paths are the same file on disk. On a file system that ignores case,
 /// `sam.md` and `Sam.md` are.
+#[cfg(unix)]
 fn same_file(a: &Path, b: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
     match (fs::symlink_metadata(a), fs::symlink_metadata(b)) {
         (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
         _ => false,
     }
+}
+
+/// `crates/web` builds this crate for a browser, where there are no files.
+#[cfg(not(unix))]
+fn same_file(a: &Path, b: &Path) -> bool {
+    a == b
 }
 
 /// A name in `dir` that nothing else has: `stem.md`, then `stem 2.md`, `stem 3.md`.

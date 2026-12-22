@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 // The copy scripts/site.sh stages beside node_modules, where marked is.
 import {convert, page} from '../target/site-build/src/tools/convert.js';
 import {inspect} from '../target/site-build/src/tools/inspect.js';
 import {formats, fromSheet, readTable} from '../target/site-build/src/tools/table.js';
 import {complaint, readMatter, write} from '../target/site-build/src/tools/matter.js';
-import {mend} from '../target/site-build/src/tools/mend.js';
+import {mend, unfenced} from '../target/site-build/src/tools/mend.js';
+import {engine} from '../target/site-build/src/tools/engine.js';
+import {examples} from '../target/site-build/src/tools/examples.js';
 import {render} from '../target/site-build/node_modules/pele/dist/pele.js';
 
 const preview = (source, kind = 'document') => convert(source, kind).preview;
@@ -173,4 +176,30 @@ test('a flowchart with bare brackets in its labels is mended so that it draws', 
     assert.match(render(fine).svg, /^<svg/);
   }
   assert.equal(mend('```mermaid\npie\n "a":1\n```'), 'pie\n "a":1');
+});
+
+test('a fence round a diagram is kept apart from it', () => {
+  for (const source of ['pie\n "a":1\n', '```mermaid\npie\n "a":1\n```\n', '\n```\npie\n```']) {
+    const {before, body, after} = unfenced(source);
+    assert.equal(before + body + after, source);
+    assert.match(body, /^pie/);
+    assert.doesNotMatch(body, /```/);
+  }
+});
+
+test('the diagram editor opens and changes the examples it is for', async () => {
+  const ask = await engine(await WebAssembly.compile(readFileSync('target/site-build/src/tools/editor.wasm')));
+  for (const [kind, {source}] of Object.entries(examples)) {
+    const opened = ask({do: 'open', source, dark: true});
+    if (['gantt', 'pie'].includes(kind)) {
+      assert.ok(!opened.sketch, kind);
+      assert.match(render(source).svg, /^<svg/);
+      continue;
+    }
+    assert.match(opened.svg, /^<svg[^>]* width="/, kind);
+    const {part} = opened.sketch.parts.find(({part}) => 'node' in part);
+    const {source: made} = ask({do: 'edit', edit: {label: {part, text: 'Changed'}}});
+    assert.match(made, /Changed/, kind);
+    assert.ok(ask({do: 'open', source: made, dark: false}).sketch, kind);
+  }
 });

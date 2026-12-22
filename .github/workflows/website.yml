@@ -55,12 +55,15 @@ jobs:
         run: echo "rust=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
 
       # Only an exact match may skip Cargo. Always render this checkout's notes.
-      - name: "⚡ Restore the compiled guide renderer"
+      - name: "⚡ Restore the compiled guide renderer and diagram editor"
         id: renderer
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: target/release/examples/guide
-          key: guide-v1-${{ runner.os }}-${{ runner.arch }}-rust-${{ steps.runner.outputs.rust }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '.cargo/**', 'crates/*/Cargo.toml', 'crates/core/**', 'crates/app/build.rs', 'crates/app/examples/**', 'crates/app/src/code_tokens.rs', 'vendor/**', 'scripts/site-inputs.sh') }}
+          path: |
+            target/release/examples/guide
+            target/site-inputs/editor.wasm
+            target/site-inputs/editor-licences.txt
+          key: guide-v2-${{ runner.os }}-${{ runner.arch }}-rust-${{ steps.runner.outputs.rust }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '.cargo/**', 'crates/*/Cargo.toml', 'crates/core/**', 'crates/web/**', 'crates/app/build.rs', 'crates/app/examples/**', 'crates/app/src/code_tokens.rs', 'vendor/**', 'scripts/site-inputs.sh', 'scripts/notices.py') }}
 
       # On a renderer miss, let Cargo validate and reuse dependencies. The
       # signing workflow's cache is a read-only fallback for a cold start.
@@ -82,11 +85,14 @@ jobs:
       - name: "📖 Render the guide and release notes"
         run: scripts/site-inputs.sh "${{ steps.renderer.outputs.cache-hit == 'true' && 'cached' || 'release' }}"
 
-      - name: "💾 Save the compiled guide renderer"
+      - name: "💾 Save the compiled guide renderer and diagram editor"
         if: github.ref == 'refs/heads/main' && steps.renderer.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: target/release/examples/guide
+          path: |
+            target/release/examples/guide
+            target/site-inputs/editor.wasm
+            target/site-inputs/editor-licences.txt
           key: ${{ steps.renderer.outputs.cache-primary-key }}
 
       - name: "💾 Save Rust dependencies for future renderer builds"

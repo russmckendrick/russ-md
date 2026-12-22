@@ -6,13 +6,14 @@
 
 use std::collections::HashMap;
 
+use serde::Serialize;
 use serde_json::Value;
 
 use super::{Family, Part, Sketch};
 use crate::diagram::{self, DiagramTheme};
 
 /// A rectangle in a drawing, from its top left corner, in the drawing's own size.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Spot {
     pub x: f32,
     pub y: f32,

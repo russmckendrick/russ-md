@@ -1,0 +1,23 @@
+[package]
+name = "russmd-web"
+description = "The diagram editor for the tools on russ.md: core's drawing and editing of Mermaid, built for a browser."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# This crate never depends on GPUI or Tokio (AGENTS.md). It has no binding generator either:
+# the page and the module pass each other JSON through the module's memory.
+[dependencies]
+# Without `all-diagrams`: the module is half the size for it.
+russmd-core = { path = "../core", default-features = false }
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -14,6 +14,9 @@
 //! [`image`] blocks until the image has arrived or the fetch has failed, so it is called
 //! off the main thread.
 
+// The browser's build of this crate fetches nothing.
+#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
+
 use std::path::Path;
 
 use crate::dates::Date;

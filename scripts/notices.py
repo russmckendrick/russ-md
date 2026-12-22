@@ -21,7 +21,10 @@ contains them.
 It uses Cargo and Python's standard library, and reads only what Cargo has already
 downloaded. It writes one file, under target/.
 
-Usage: scripts/notices.py --out target/<folder>/THIRD-PARTY-NOTICES.txt
+With --website it writes the notices of the crates in the diagram editor on russ.md
+(crates/web) instead, as Cargo resolves them for WebAssembly.
+
+Usage: scripts/notices.py [--website] --out target/<folder>/THIRD-PARTY-NOTICES.txt
 """
 
 import argparse
@@ -35,6 +38,8 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TARGET = "aarch64-apple-darwin"
 PROGRAMS = ("russmd-app", "russmd-mcp")
+WEB_TARGET = "wasm32-unknown-unknown"
+WEB_PROGRAMS = ("russmd-web",)
 
 # Licences a dependency may be used under. GPL, LGPL, AGPL and EPL are not here, and
 # MPL-2.0 is accepted only because decision 19 of the plan accepts it.
@@ -146,10 +151,10 @@ def chosen(tree):
     return min(options, key=lambda under: (rank(under), len(under)))
 
 
-def metadata():
+def metadata(target):
     try:
         out = subprocess.run(
-            ["cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", TARGET],
+            ["cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", target],
             cwd=ROOT,
             check=True,
             capture_output=True,
@@ -162,13 +167,13 @@ def metadata():
     return json.loads(out)
 
 
-def shipped(meta):
-    """The third-party packages the two programs are built from, by id."""
+def shipped(meta, programs):
+    """The third-party packages the programs are built from, by id."""
     packages = {package["id"]: package for package in meta["packages"]}
     nodes = {node["id"]: node for node in meta["resolve"]["nodes"]}
-    roots = [id for id, package in packages.items() if package["name"] in PROGRAMS]
-    if len(roots) != len(PROGRAMS):
-        fail("the two programs were not found in the workspace")
+    roots = [id for id, package in packages.items() if package["name"] in programs]
+    if len(roots) != len(programs):
+        fail(f"{' and '.join(programs)} not found in the workspace")
     seen = set()
     stack = list(roots)
     while stack:
@@ -248,14 +253,17 @@ def source_of(package):
 def main():
     parser = argparse.ArgumentParser(description="Writes the third-party licence notices.")
     parser.add_argument("--out", required=True, help="the file to write, under target/")
+    parser.add_argument("--website", action="store_true", help="for the diagram editor on russ.md")
     args = parser.parse_args()
     out = os.path.normpath(args.out)
     if not out.startswith("target" + os.sep) or ".." in out.split(os.sep):
         fail("the notices are only written under target/")
 
-    meta = metadata()
+    meta = metadata(WEB_TARGET if args.website else TARGET)
+    what = "The diagram editor on russ.md" if args.website else "Russ.MD"
+    built = "WebAssembly" if args.website else "Apple silicon"
     version = next(p["version"] for p in meta["packages"] if p["name"] == "russmd-app")
-    packages = shipped(meta)
+    packages = shipped(meta, WEB_PROGRAMS if args.website else PROGRAMS)
 
     texts = {}  # digest -> [text, [users]]
     order = []
@@ -305,9 +313,9 @@ def main():
         "Russ.MD: third-party licence notices",
         rule,
         "",
-        f"Russ.MD {version} is built from the open-source Rust crates listed below. Each is",
+        f"{what} {version} is built from the open-source Rust crates listed below. Each is",
         "used under the licence given with it. This file was made from the crates locked in",
-        "the app's Cargo.lock, as they are built for Apple silicon.",
+        f"the app's Cargo.lock, as they are built for {built}.",
         "",
         "Russ.MD itself is under the MIT licence:",
         "",

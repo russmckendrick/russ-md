@@ -30,6 +30,7 @@ esac
 rm -rf "$tools/src" "$tools/public"
 cp -R site/src site/public "$tools/"
 cp assets/brand/website/wordmark.svg "$tools/src/"
+cp target/site-inputs/editor.wasm "$tools/src/tools/"
 cp site/package.json site/pnpm-lock.yaml site/pnpm-workspace.yaml site/wrangler.jsonc site/worker.mjs site/astro.config.mjs "$tools/"
 (cd "$tools" && pnpm install --frozen-lockfile --prefer-offline --store-dir ../guide-store)
 assets="$tools/public"
@@ -59,6 +60,7 @@ for name in marked pele js-yaml smol-toml read-excel-file fflate saxen unzipper-
     cat "$tools"/node_modules/.pnpm/"$name"@*/node_modules/"$name"/LICENSE*
     printf '\n\n'
 done > "$assets/tools-licences.txt"
+cat target/site-inputs/editor-licences.txt >> "$assets/tools-licences.txt"
 (cd "$tools" && ASTRO_TELEMETRY_DISABLED=1 ./node_modules/.bin/astro build)
 rm -rf "$out"
 mv "$tools/dist" "$out"
