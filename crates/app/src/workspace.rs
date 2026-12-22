@@ -26,6 +26,7 @@ mod finding;
 mod formatting;
 mod header;
 pub(crate) mod images;
+mod info;
 mod inline;
 mod keyboard;
 mod linking;
@@ -100,6 +101,7 @@ pub const EMPTY_DAY_CONTEXT: &str = "DayWithoutNote";
 pub use calendar::CALENDAR_CONTEXT;
 pub use customise::{FOLDER_COLOURS_CONTEXT, FOLDER_ICONS_CONTEXT, FOLDER_PANEL_CONTEXT};
 pub use finding::FIND_FIELD_KEYS;
+pub use info::INFO_CONTEXT;
 pub use keyboard::{COLUMN_CONTEXT, SHEET_CONTEXT};
 pub use reading::DIAGRAM_CONTEXT;
 pub use search::SEARCH_FIELD_KEYS;
@@ -410,6 +412,9 @@ pub struct Workspace {
     find: Option<finding::Find>,
     /// The bar that asks for an image's address, while it is on the sheet.
     image_bar: Option<images::ImageBar>,
+    /// The note info overlay, while it is open.
+    info: Option<info::Info>,
+    info_showings: u64,
     /// Where the last export of this run was saved, which is where the next is offered.
     export_folder: Option<PathBuf>,
     /// A PDF is being printed. One is made at a time.
@@ -639,6 +644,12 @@ impl Workspace {
             find: None,
             image_bar: None,
             folder_panel: None,
+            info: if alone {
+                None
+            } else {
+                Self::remembered_info(cx)
+            },
+            info_showings: 0,
             export_folder: None,
             printing: false,
             marks,
@@ -1997,6 +2008,10 @@ impl Workspace {
                 ))
                 .then(|| self.render_mode_switch(palette, window, cx, compact)),
             )
+            .children(
+                self.has_note_menu()
+                    .then(|| self.render_info_button(palette)),
+            )
             .children((self.has_note_menu() && !compact).then(|| self.render_share_button(palette)))
             .children(
                 self.has_note_menu()
@@ -2386,6 +2401,15 @@ impl Workspace {
             .on_action(cx.listener(Self::share_open_note))
             .on_action(cx.listener(Self::share_notes))
             .on_action(cx.listener(Self::copy_note_link))
+            .on_action(cx.listener(Self::toggle_note_info))
+            .on_action(cx.listener(Self::close_note_info))
+            .on_action(cx.listener(Self::set_info_tab))
+            .on_action(cx.listener(Self::previous_info_tab))
+            .on_action(cx.listener(Self::next_info_tab))
+            .on_action(cx.listener(Self::previous_section))
+            .on_action(cx.listener(Self::next_section))
+            .on_action(cx.listener(Self::go_to_place))
+            .on_action(cx.listener(Self::open_backlink))
             // In a text field ⌘F and ⇧⌘F are GPUI Kit's keys for a search panel of its
             // own. No field here has one, so the field passes them up, and they mean
             // what they mean anywhere else in the window.
@@ -2578,6 +2602,7 @@ impl Render for Workspace {
             .child(self.render_sheet(&frame, &palette, window, cx))
             .children(self.render_dividers(&frame))
             .children(self.render_calendar(&palette, cx))
+            .children(self.render_info(&palette, window, cx))
             .children(self.render_folder_panel(&palette, window, cx))
             .children(self.render_zoom(&palette, cx))
             .children(self.render_palette(&palette, cx))

@@ -189,6 +189,7 @@ This list is complete. Adding to it is a design change, not a detail.
 - Selected text in the note, as a wash of the accent at 22% (section 8).
 - Find-in-note matches, as a wash of the accent, with the current match at 35% (section 8). Built in milestone 5 with the accent wash of section 5.2, 12%, in the edit view and the read view; the line a search result points at is marked the same way, at 35%.
 - The ".MD" and the underline of the word mark in the About window, where the website has its blue (section 14.2). Added on 20 December 2026, when the user asked for the website's word mark there. The window's link to the website is a link, which the list already has.
+- In the note info overlay (section 7.21): the mark beside the section in view, the frame round what is on the sheet and the heading of that section in the map, the bar for tasks done, and the ticked boxes and links the map draws, which are the note's own. Added on 22 December 2026 with the overlay, which the user asked to be shown pictures of and saw with the accent in these places.
 
 The last two were in the states table of section 8 from the start and were missing from this list, which made the two sections disagree. Asked on 19 December 2026 which held, the user said: "keep them in the accent". Selected text was already built that way in milestone 2.
 
@@ -775,6 +776,23 @@ Added on 22 December 2026. The panel is a sheet 424 wide, padded 16, radius 18, 
 
 In the sidebar the icon stands where the plain folder did, at the same size. In a colour of its own it keeps that colour, selected or not; without one it takes the accent on the selected row (section 5.5). While another window is in front it steps back to the secondary colour, as the selected icon does. The description is over the note list, under the header, in 12.5-point text in the secondary colour, at most three lines, 12 in from each side and 10 above the first note. It is not there while the list is a search. The mockup has the panel and the icons but not the description over the list. The app's accent is not used in the panel.
 
+### 7.21 Note info
+
+Added on 22 December 2026. A panel in the bottom right corner of the window, over everything else in it, 20 in from the right and the bottom. It is on the sheet colour, which in a dark theme is mixed with 5% of the text colour so that it stands off the note, with a radius of 14, a hairline and a soft shadow. It has two sizes.
+
+- **Whole,** 304 by 316, less in a low window. The top row has four tabs in the segmented control of the note's header, Contents, Stats, Links and History, and a close button at the right.
+- **Resting,** the map alone, 60 wide and as tall as the note needs, up to 188. It goes to this 450 ms after the pointer leaves it, or 3.5 seconds after it is opened if the pointer never comes. Pointing at it for 110 ms brings it back whole. The user found the first version, which was larger and always whole, "a little big and in the way".
+
+The tabs:
+
+- **Contents.** The headings, each in a 23-point row and indented by its level, beside the map. A rail runs down the left with a mark in the accent at the section in view. A click goes to the heading.
+- **The map** draws each line of the note as a row of small bars, one for each word: headings in the text colour, prose in a fainter one, code in the theme's code colours, links and ticked boxes in the accent. The frame round the part on the sheet is a wash of the accent. A press goes to that place and a drag follows the pointer. A long note's map slides as the note scrolls.
+- **Stats.** The words in large serif figures, then minutes to read, characters, sections and links in four boxes on the field tint, and a bar for the tasks done when there are any.
+- **Links.** The notes that link to this one, each with the line the link is in. A click opens the note at that line.
+- **History.** When the note was made and last changed, and what AI assistants did to it, newest first, on a rail. An assistant's entry has a spark in a disc and its name. There are dates only and no earlier versions.
+
+Hidden, it leaves nothing behind. The button in the header, left of Share, has the field tint while the overlay is there.
+
 ## 8. States
 
 | State | Treatment |
@@ -808,6 +826,9 @@ Short and functional. Nothing moves for decoration.
 | Checkbox | The tick draws in 80 ms in Inline, Read and Todo. Completed items stay in the note. |
 | Todo completion | The same tick draws, then the struck-through row stays visible until 180 ms. With completed items hidden, the row fades and closes up over the next 180 ms. The last row takes its heading with it. Reduce Motion uses a short fade without movement. |
 | Diagram overlay | 140 ms fade and scale from 96% |
+| Note info overlay | Rises and fades in over 260 ms, its rows arriving one after another and the map writing itself in; goes in 160 ms. Between its two sizes, 240 ms |
+| Note info tabs | The active segment slides as the edit/read switch does, the contents cross-fade and the figures count up over 620 ms |
+| Going to a place from the overlay | The note glides there in 340 ms |
 
 With Reduce Motion turned on in macOS, slides and scales become plain fades of 80 ms or less.
 

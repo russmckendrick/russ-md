@@ -781,6 +781,35 @@ impl InlineEditor {
             })
     }
 
+    /// The bytes of the note at the top and the foot of the view as it was last drawn. A
+    /// place inside a block is judged by how far down the block it is.
+    pub(super) fn span(&self) -> Option<Range<usize>> {
+        let frame = self.frame.borrow();
+        let place = |y: Pixels| {
+            let part = frame
+                .parts
+                .iter()
+                .find(|part| part.bounds.size.height > px(0.) && part.bounds.bottom() > y)?;
+            let down = ((y - part.bounds.top()) / part.bounds.size.height).clamp(0., 1.);
+            let (start, end) = (part.content.start, part.content.end.max(part.content.start));
+            Some(start + ((end - start) as f32 * down) as usize)
+        };
+        let start = place(frame.viewport.top())?;
+        let end = place(frame.viewport.bottom()).unwrap_or(frame.length);
+        Some(start..end.max(start))
+    }
+
+    /// How far down its block a place in the note is.
+    pub(super) fn within(&self, at: usize) -> Pixels {
+        let frame = self.frame.borrow();
+        let Some(part) = frame.parts.iter().rfind(|part| part.content.start <= at) else {
+            return px(0.);
+        };
+        let length = part.content.end.saturating_sub(part.content.start).max(1);
+        let down = (at - part.content.start) as f32 / length as f32;
+        part.bounds.size.height * down.min(1.)
+    }
+
     /// Scrolls the view, when it is next laid out, so that `anchor` is at its top.
     pub(super) fn scroll_to(&mut self, anchor: Anchor, cx: &mut Context<Self>) {
         self.anchor.set(Some(anchor));

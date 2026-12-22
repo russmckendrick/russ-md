@@ -30,9 +30,9 @@ use crate::actions::{
     PreviousDay, PrintNote, Quit, RenameOpenNote, ResetTextSize, SearchNotes, SetListReversed,
     SetNoteSort, ShareOpenNote, ShowAbout, ShowAllApps, ShowDayInCalendar, ShowMainWindow,
     ShowToday, ShowTodo, TidyTable, ToggleBold, ToggleCapture, ToggleCode, ToggleEditRead,
-    ToggleFocusMode, ToggleFullWidth, ToggleItalic, ToggleNoteList, TogglePinOpenNote,
-    ToggleSidebar, ToggleStrikethrough, ToggleTaskAtCaret, ToggleTodoCapture, TrashOpenNote,
-    ZoomWindow,
+    ToggleFocusMode, ToggleFullWidth, ToggleItalic, ToggleNoteInfo, ToggleNoteList,
+    TogglePinOpenNote, ToggleSidebar, ToggleStrikethrough, ToggleTaskAtCaret, ToggleTodoCapture,
+    TrashOpenNote, ZoomWindow,
 };
 use crate::layout;
 use crate::main_window;
@@ -48,6 +48,8 @@ use russmd_core::settings::EditorStyle;
 pub struct Shown {
     pub sidebar: bool,
     pub list: bool,
+    /// The note info overlay is open.
+    pub info: bool,
     /// The note on the sheet is pinned.
     pub pinned: bool,
     /// There is a main window. macOS lists it in the Window menu itself; while there is
@@ -89,6 +91,7 @@ pub fn refresh(cx: &mut App) {
         told: told(cx),
         sidebar: columns.sidebar,
         list: columns.list,
+        info: columns.note_info,
         pinned: pins::open_pinned(cx),
         window: main_window::is_open(cx),
     };
@@ -333,6 +336,7 @@ fn menus(shown: Shown) -> Vec<Menu> {
                 ),
                 MenuItem::submenu(sort_menu(shown.told.order)),
                 MenuItem::separator(),
+                MenuItem::action(show_or_hide(shown.info, "Note Info"), ToggleNoteInfo),
                 MenuItem::action("Show Calendar", ShowDayInCalendar),
                 // AppKit appends its own Full Screen command when View opens.
                 // The GPUI shortcut and palette action still work independently.
@@ -684,6 +688,7 @@ mod tests {
         let all = Shown {
             sidebar: true,
             list: true,
+            info: false,
             window: true,
             ..Shown::default()
         };
@@ -706,6 +711,7 @@ mod tests {
                 "Enter Focus Mode",
                 "Sort Notes By ▸",
                 "-",
+                "Show Note Info",
                 "Show Calendar",
             ]
         );
@@ -713,6 +719,7 @@ mod tests {
             pinned: true,
             window: true,
             full_width: true,
+            info: true,
             ..Shown::default()
         };
         assert!(names(&menus(sheet_alone), "File").contains(&"Unpin Note".to_owned()));
@@ -734,11 +741,13 @@ mod tests {
                 "Exit Focus Mode",
                 "Sort Notes By ▸",
                 "-",
+                "Hide Note Info",
                 "Show Calendar",
             ]
         );
         let list_only = Shown {
             list: true,
+            info: false,
             ..Shown::default()
         };
         assert!(names(&menus(list_only), "View").contains(&"Enter Focus Mode".to_owned()));

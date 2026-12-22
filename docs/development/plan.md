@@ -70,6 +70,7 @@ Companion documents: the [design document](design.md) says how the app looks, [`
 | 39 | Files in notes | On 22 December 2026, after importing their own notes from Bear, the user said: "Think we need to handle non-image types better - PDF embed, SVG embed (and also dragging of files into the note to add them) thoughts?", and then: "For ones which we can not display inline - have a nice "file" view?". A PDF shows its first page on a card, a HEIC or AVIF photo is drawn, and any other file is a card with its name, kind and size. Any file can be dropped on a note or pasted in it, and goes in `assets/` as an image does. Section 3.21 and the design document, section 7.19. |
 | 40 | Images and files stay drawn in the inline style | On 22 December 2026 the user said: "Images and inline editing in inline mode is terrible - it feels a little meh as we switch to the RAW mark down - is there a better way of handling this which means that images and content doesn't jump all over the place ? this also applys to non-rendered file types". So one with a line to itself is an exception to showing the markdown of the block the caret is in: it is selected where it stands, with a small bar for its description. Section 3.21 and the design document, section 6.3. |
 | 41 | Icons and descriptions for folders | Asked for by the user on 22 December 2026: "custom icons for folders !!! find a compatible icon library and embed them then let the user add icons (and also meta data like desicrtiptions etc etc) for each folder", and, once told the choices, "Build it". The icons are Lucide's, which GPUI Kit already brings, so there is no new dependency. While it was being built the user added: "Lets have custom colors from the accents to them too". A folder can have an icon, a colour for it from the seven accents, and a description, kept in the app's own folder and never in the notes folder. Section 3.22 and the design document, section 7.20. |
+| 42 | A note info overlay | Asked for by the user on 22 December 2026, after ideas borrowed from Bear were offered: "I like the idea of an overlay showing a ToC, Stats and over data (like history)", "Overlay bottom right", and then "maybe also show AI interactions? and a mini map - it should also be easily hidden and openable". It is inside the window, in tabs, at the user's word, and history is dates and not copies of earlier versions. Section 3.23 and the design document, section 7.21. |
 
 ## 3. How it behaves
 
@@ -588,7 +589,7 @@ Every setting that had been waiting for a pane now has one. The update check, th
 
 A shortcut is written as its modifiers and its key joined with `+`; an empty string means it is turned off, and one that cannot be read falls back to the default. A setting that names a theme the app does not have, because a newer version wrote it or because the theme's file has been taken out of the themes folder, falls back to the first theme of the right kind and is left as it is in the file. `glass_opacity` is a whole number of percent; a value outside 50 to 100, which only a hand-edited file can hold, is treated as the nearest end of the range.
 
-**The window's layout** is kept apart from the settings, in `window.json` in the same folder: where the main window was and how big, the widths of the sidebar and the note list, which of the two are on show, and which of them leaving focus mode brings back. It is apart because it changes with every drag of a divider and the MCP server has no use for it. It is written a moment after the last change and when the app quits. The window opens where it was only if enough of that place is on a display that is there now; otherwise it opens in the middle of the screen at the reference size, as on a first launch. A file that cannot be read is reported on standard error and the defaults are used. A full-screen or zoomed window is not remembered as such: the place it would go back to is.
+**The window's layout** is kept apart from the settings, in `window.json` in the same folder: where the main window was and how big, the widths of the sidebar and the note list, which of the two are on show, which of them leaving focus mode brings back, and whether note info is shown and on which tab. It is apart because it changes with every drag of a divider and the MCP server has no use for it. It is written a moment after the last change and when the app quits. The window opens where it was only if enough of that place is on a display that is there now; otherwise it opens in the middle of the screen at the reference size, as on a first launch. A file that cannot be read is reported on standard error and the defaults are used. A full-screen or zoomed window is not remembered as such: the place it would go back to is.
 
 **The pinned notes** are `pins.json` beside it: for each notes folder the app has been pointed at, the pinned notes as paths inside that folder, so that choosing another notes folder and coming back loses nothing. It is written a moment after a change and when the app quits, and read once at launch; a file that cannot be read is reported on standard error and nothing is pinned. `folders.json`, the icons and descriptions of folders (section 3.22), is kept the same way.
 
@@ -798,6 +799,18 @@ Added on 22 December 2026 (decision 41).
 - **An icon this version does not have,** from a file a later one wrote, is drawn as the plain folder and its name is kept. A colour it does not have is taken as none.
 - **Assistants** are given the description by `list_folders`, for the folders they may see. The icon and its colour are not given.
 
+### 3.23 Note info
+
+Added on 22 December 2026 (decision 42). How it looks and moves is in the design document, section 7.21.
+
+- **Showing it.** `⇧⌘I`, the button in the note's header, **View → Show Note Info** or the palette. The same hides it, as does `esc` while the overlay has the keyboard. Whether it is shown, and its tab, are in `window.json`. A note's own window starts without it, and what is done there is not remembered. It is not there on Todo or with no note open.
+- **The key** was to be `⌥⌘I`. GPUI Kit binds that to its inspector, which took it before the app could, so it is `⇧⌘I`.
+- **Contents and stats** come from one pass over the text in `core` (`overview.rs`), made off the main thread 140 ms after the last change. The words are counted as an export counts them.
+- **The map** is painted for the rows in sight only, so its cost does not grow with the note.
+- **Going to a place** works in Source, Inline and Read. It moves the view and not the caret.
+- **Links** are the index's backlinks.
+- **History** is the file's own dates and the entries for the note in `activity.jsonl`, followed back through moves an assistant made. A note renamed in the app or in Finder does not bring its earlier entries with it. Russ.MD keeps no earlier versions of a note.
+
 ## 4. Look and feel
 
 "Modern and slick" is a requirement, so it gets its own acceptance list:
@@ -984,6 +997,7 @@ russ-md/
 │   │   ├── pins           the pinned notes of each notes folder, and what a move, a rename and the Trash do to them: `pins.json` (built)
 │   │   ├── folders        the icon, its colour and the description of each folder, and what a move, a rename and the Trash do to them: `folders.json` (built)
 │   │   ├── folder_icons   the names of the icons a folder can have, and searching them (built)
+│   │   ├── overview       a note's headings, figures and the rows of its map (built)
 │   │   ├── resume         the note that was last on the sheet, for opening on it again: `last-note.json` (built)
 │   │   ├── login          what macOS's answer about opening at login means, whether a program is in an app bundle, and whether macOS runs that bundle from a temporary place (built)
 │   │   ├── error          the error type, which carries the path that failed (built)

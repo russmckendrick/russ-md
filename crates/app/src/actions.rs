@@ -10,6 +10,7 @@ use gpui_kit::{
 use russmd_core::access::AccessLevel;
 use russmd_core::attachment::{Shown, shown};
 use russmd_core::callout::Callout;
+use russmd_core::layout::InfoTab;
 use russmd_core::library::SortBy;
 use russmd_core::settings::{
     EditorStyle, GLASS_DEFAULT, Hotkey, LINE_WIDTH_DEFAULT, NoteFont, TEXT_SIZE_DEFAULT, ThemeSlot,
@@ -72,6 +73,16 @@ actions!(
         /// Hide the sidebar and the note list, leaving the sheet alone, or bring back
         /// the ones that were on show.
         ToggleFocusMode,
+        /// Show the overlay that tells of the note on the sheet, or put it away.
+        ToggleNoteInfo,
+        /// Put the overlay away: `esc` in it.
+        CloseNoteInfo,
+        /// Show the part of the overlay beside the one on show.
+        PreviousInfoTab,
+        NextInfoTab,
+        /// Go to the section of the note before or after the one on show.
+        PreviousSection,
+        NextSection,
         /// Give the sidebar the keyboard, showing it if it is hidden.
         FocusSidebar,
         /// Give the note list the keyboard, showing it if it is hidden.
@@ -881,6 +892,28 @@ pub struct OpenNote {
     pub note: PathBuf,
 }
 
+/// Show a part of the note info overlay.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetInfoTab {
+    pub tab: InfoTab,
+}
+
+/// Scroll the note on the sheet to one of its sections, counted from the top.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct GoToPlace {
+    pub section: usize,
+}
+
+/// Show a note that links to the one on the sheet, at the line the link is on.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct OpenBacklink {
+    pub note: PathBuf,
+    pub line: usize,
+}
+
 /// Open a note in a window of its own. The path is inside the notes folder.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
@@ -1297,6 +1330,12 @@ pub fn register(cx: &mut App) {
             ToggleFocusMode,
             Some(workspace::KEY_CONTEXT),
         ),
+        KeyBinding::new("cmd-shift-i", ToggleNoteInfo, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new("escape", CloseNoteInfo, Some(workspace::INFO_CONTEXT)),
+        KeyBinding::new("left", PreviousInfoTab, Some(workspace::INFO_CONTEXT)),
+        KeyBinding::new("right", NextInfoTab, Some(workspace::INFO_CONTEXT)),
+        KeyBinding::new("up", PreviousSection, Some(workspace::INFO_CONTEXT)),
+        KeyBinding::new("down", NextSection, Some(workspace::INFO_CONTEXT)),
         // The keyboard in the columns (the plan, section 3.8).
         KeyBinding::new("cmd-alt-1", FocusSidebar, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-alt-2", FocusNoteList, Some(workspace::KEY_CONTEXT)),
@@ -1391,6 +1430,7 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Show or Hide Sidebar", Box::new(ToggleSidebar)),
         ("Show or Hide Note List", Box::new(ToggleNoteList)),
         ("Enter or Exit Focus Mode", Box::new(ToggleFocusMode)),
+        ("Show or Hide Note Info", Box::new(ToggleNoteInfo)),
         ("Go to Sidebar", Box::new(FocusSidebar)),
         ("Go to Note List", Box::new(FocusNoteList)),
         ("Go to Note", Box::new(FocusNote)),

@@ -94,7 +94,9 @@ pub fn change(cx: &mut App, change: impl FnOnce(&mut Layout)) {
     state.layout = after;
     state.unsaved = true;
     state.saving = Some(saving);
-    if (after.sidebar, after.list) != (before.sidebar, before.list) {
+    if (after.sidebar, after.list, after.note_info)
+        != (before.sidebar, before.list, before.note_info)
+    {
         menu_bar::refresh(cx);
     }
     // A window that has only moved draws itself; one whose columns changed is told to.

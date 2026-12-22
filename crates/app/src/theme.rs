@@ -88,6 +88,9 @@ pub struct Palette {
     pub dark: bool,
     /// The sheet.
     pub bg: Hsla,
+    /// The note info overlay: the sheet, or in a dark theme a little lighter, since a
+    /// shadow hardly shows there.
+    pub raised: Hsla,
     pub fg: Hsla,
     pub muted: Hsla,
     pub accent: Hsla,
@@ -123,6 +126,9 @@ pub struct Palette {
     /// The accents as the theme shows them, in the order of `Accent::ALL`, for the icons of
     /// folders that have been given one.
     folder_colours: [Hsla; Accent::ALL.len()],
+    /// Code in the note info overlay's map: plain text, then the theme's keyword,
+    /// function, type and string colours.
+    pub code_colours: [Hsla; 5],
     /// The ring round a folder that a dragged note is over: `fg` at 30%.
     pub drop_ring: Hsla,
     /// The selected row has the keyboard, and shows its ring.
@@ -186,6 +192,11 @@ impl Palette {
         Palette {
             dark: theme.appearance == Appearance::Dark,
             bg: solid(theme.bg),
+            raised: solid(if theme.appearance == Appearance::Dark {
+                theme.fg.mix(theme.bg, 0.05)
+            } else {
+                theme.bg
+            }),
             fg: solid(theme.fg),
             muted: solid(theme.muted),
             accent: solid(theme.accent),
@@ -208,6 +219,14 @@ impl Palette {
             code_background: solid(derived.code_background),
             misspelling: solid(Accent::Red.colour(theme.appearance)),
             folder_colours: Accent::ALL.map(|accent| solid(accent.colour(theme.appearance))),
+            code_colours: [
+                theme.fg,
+                theme.keyword,
+                theme.function,
+                theme.type_,
+                theme.string,
+            ]
+            .map(solid),
             drop_ring: translucent(theme.fg.alpha(0.3)),
             ringed: false,
             scrim: translucent(derived.scrim),
@@ -314,6 +333,18 @@ impl Palette {
                 inset: false,
             },
         ]
+    }
+
+    /// The shadow of the note info overlay, which floats over the note it tells of and so
+    /// must not dim it: a hairline edge and a closer, lighter shadow than a panel's.
+    pub fn overlay_shadow(&self) -> Vec<BoxShadow> {
+        let mut shadow = self.panel_shadow();
+        if let Some(far) = shadow.get_mut(1) {
+            far.color = self.panel_shadow.opacity(0.55);
+            far.offset = point(px(0.), px(10.));
+            far.blur_radius = px(32.);
+        }
+        shadow
     }
 
     /// The shadow under the active segment of a switch: `0 1 2` at 16% black.

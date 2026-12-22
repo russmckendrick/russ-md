@@ -199,9 +199,6 @@ fn contents(sections: &[(String, String)]) -> String {
     out
 }
 
-/// How many words are read in a minute.
-const READING_SPEED: usize = 230;
-
 /// The line above the note: the day it was last changed, and how long it takes to read
 /// if that is more than a minute. A daily note's title is its date, which is not said
 /// twice.
@@ -213,7 +210,10 @@ fn about(note: &str, options: &Options) -> String {
             parts.push(day);
         }
     }
-    let minutes = note.split_whitespace().count().div_ceil(READING_SPEED);
+    let minutes = note
+        .split_whitespace()
+        .count()
+        .div_ceil(crate::overview::READING_SPEED);
     if minutes > 1 {
         parts.push(format!("{minutes} minute read"));
     }

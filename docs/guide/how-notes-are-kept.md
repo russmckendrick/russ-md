@@ -86,7 +86,7 @@ The app's own state is never in your notes folder. No index, cache or hidden fil
 
 | Place | What is in it |
 |-------|---------------|
-| `~/Library/Application Support/Russ.MD/` | `settings.json`, your settings. `window.json`, the window's size, place and column widths. `pins.json`, which notes are pinned. `folders.json`, the icons, colours and descriptions you have given folders. `last-note.json`, the note you last had open. `capture-draft.md` and `capture-draft-title.txt`, text left in the capture panel or quick entry box. `themes/`, your own themes. `activity.jsonl`, the list of changes made by assistants. `backups/`, copies of an assistant's configuration file made by Connect. `Trash/`, what you have deleted, until you empty it |
+| `~/Library/Application Support/Russ.MD/` | `settings.json`, your settings. `window.json`, the window's size, place and column widths, and whether note info is shown. `pins.json`, which notes are pinned. `folders.json`, the icons, colours and descriptions you have given folders. `last-note.json`, the note you last had open. `capture-draft.md` and `capture-draft-title.txt`, text left in the capture panel or quick entry box. `themes/`, your own themes. `activity.jsonl`, the list of changes made by assistants. `backups/`, copies of an assistant's configuration file made by Connect. `Trash/`, what you have deleted, until you empty it |
 | `~/Library/Caches/Russ.MD/` | A PDF while it is being made, in `exports/` |
 
 **Settings → Notes folder** shows both folders, and has a **Reveal in Finder** button for each.

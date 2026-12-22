@@ -49,6 +49,18 @@ impl Change {
             Change::Moved => "Moved",
         }
     }
+
+    /// The same, after the assistant's name, where the note is the one being looked at.
+    pub fn to_this_note(self) -> &'static str {
+        match self {
+            Change::DailyEntry => "added an entry",
+            Change::Created => "created this note",
+            Change::Appended => "added to this note",
+            Change::Replaced => "changed some text",
+            Change::TaskSet => "ticked or unticked a task",
+            Change::Moved => "moved this note",
+        }
+    }
 }
 
 /// One change, as the list keeps it.
@@ -122,6 +134,23 @@ pub fn recent(data_dir: &Path, most: usize) -> Result<Vec<Entry>> {
         .filter_map(|line| serde_json::from_str(line).ok())
         .take(most)
         .collect())
+}
+
+/// The changes made to the note that is now at `note`, from a list that is newest first. A
+/// note that an assistant moved is followed back to where it was.
+pub fn of_note(list: Vec<Entry>, note: &Path) -> Vec<Entry> {
+    let mut name = note.to_path_buf();
+    list.into_iter()
+        .filter(|entry| {
+            if entry.note != name {
+                return false;
+            }
+            if let Some(from) = &entry.from {
+                name.clone_from(from);
+            }
+            true
+        })
+        .collect()
 }
 
 /// When a change was made, as the list shows it: "Today, 14:32", "Yesterday, 09:05",
@@ -271,5 +300,27 @@ mod tests {
         assert_eq!(kept.len(), KEEP);
         assert_eq!(kept[0].at, 42);
         Ok(())
+    }
+
+    #[test]
+    fn a_note_s_changes_follow_it_back_through_a_move() {
+        let moved = Entry {
+            change: Change::Moved,
+            from: Some("Inbox/Plan.md".into()),
+            ..entry(3, "Work/Plan.md")
+        };
+        let list = vec![
+            entry(5, "Work/Plan.md"),
+            entry(4, "Inbox/Plan.md"),
+            moved,
+            entry(2, "Inbox/Plan.md"),
+            entry(1, "Other.md"),
+        ];
+        let at: Vec<_> = of_note(list, Path::new("Work/Plan.md"))
+            .iter()
+            .map(|entry| entry.at)
+            .collect();
+        // The one at 4 is a new note that took the old name.
+        assert_eq!(at, [5, 3, 2]);
     }
 }

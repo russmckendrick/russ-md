@@ -98,6 +98,8 @@ For any other assistant, **Another assistant** has a **Copy** button that copies
 
 **Changes made by assistants** lists the latest 30 changes, newest first. Each has the time, the assistant's name, what it did and the note. What it did reads as **Added an entry to**, **Created**, **Added to**, **Changed text in**, **Ticked or unticked a task in** or **Moved**. Click the note's name to open it in the main window. A change made while the pane is open appears within a few seconds. Until there is one, the pane says **No assistant has changed anything yet**.
 
+The changes made to one note are also in its [note info](finding-and-linking.md#note-info), under **History**.
+
 ## What keeps this safe
 
 - The program reads and writes only inside your notes folder. It resolves every path, symbolic links included, and compares the result with your notes folder, and refuses anything outside it.

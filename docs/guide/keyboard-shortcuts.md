@@ -75,6 +75,7 @@ Click a row, or use `⌥⌘1` or `⌥⌘2`, to give the column the keyboard. A r
 |------|--------------|------|
 | `⌘\` | Show or hide the sidebar | **View → Hide Sidebar** or **Show Sidebar** |
 | `⇧⌘\` | Hide the sidebar and the note list together, or bring them back | **View → Enter Focus Mode** or **Exit Focus Mode** |
+| `⇧⌘I` | Show or hide note info | **View → Show Note Info** or **Hide Note Info** |
 | `⌃⌘F` | Enter or leave full screen | **View → Enter Full Screen** or **Exit Full Screen** |
 | `⌘+` or `⌘=` | Make the text bigger | **View → Make Text Bigger** |
 | `⌘−` | Make the text smaller | **View → Make Text Smaller** |

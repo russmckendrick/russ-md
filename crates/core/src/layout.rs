@@ -63,6 +63,35 @@ pub struct Columns {
     pub list: f32,
 }
 
+/// The parts of the note info overlay.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InfoTab {
+    #[default]
+    Contents,
+    Stats,
+    Links,
+    History,
+}
+
+impl InfoTab {
+    pub const ALL: [InfoTab; 4] = [
+        InfoTab::Contents,
+        InfoTab::Stats,
+        InfoTab::Links,
+        InfoTab::History,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            InfoTab::Contents => "Contents",
+            InfoTab::Stats => "Stats",
+            InfoTab::Links => "Links",
+            InfoTab::History => "History",
+        }
+    }
+}
+
 /// Everything remembered about the main window.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -86,6 +115,9 @@ pub struct Layout {
     pub focus_restores_sidebar: bool,
     /// The same for the note list.
     pub focus_restores_list: bool,
+    /// Whether the note info overlay is open, and which part of it is on show.
+    pub note_info: bool,
+    pub info_tab: InfoTab,
 }
 
 impl Default for Layout {
@@ -100,6 +132,8 @@ impl Default for Layout {
             list: true,
             focus_restores_sidebar: true,
             focus_restores_list: true,
+            note_info: false,
+            info_tab: InfoTab::Contents,
         }
     }
 }
@@ -326,6 +360,8 @@ mod tests {
             list: true,
             focus_restores_sidebar: false,
             focus_restores_list: true,
+            note_info: true,
+            info_tab: InfoTab::History,
         };
         layout.save(&state)?;
         assert_eq!(Layout::load(&state)?, layout);
@@ -349,6 +385,7 @@ mod tests {
         assert_eq!(layout.sidebar_width, 250.);
         assert_eq!(layout.list_width, LIST_DEFAULT);
         assert!(layout.sidebar && layout.list);
+        assert!(!layout.note_info);
         Ok(())
     }
 

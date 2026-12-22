@@ -52,6 +52,17 @@ Every match in the note is marked as you type, in any case, in the edit view and
 
 **Edit → Find Next** and **Find Previous** do the same. The bar has buttons for **Previous match**, **Next match** and **Close** too. The search goes round at the ends.
 
+## Note info
+
+Press `⇧⌘I`, or click the button to the left of Share, to open a panel in the bottom right corner of the window. The same key or button hides it. It has four tabs:
+
+- **Contents** lists the headings. Click one to go to it. Beside them is a map of the note, with a frame round the part you can see. Click the map to go to a place, or drag to move through the note.
+- **Stats** has the number of words, characters, sections and links, how long the note takes to read, and how many of its tasks are done.
+- **Links** lists the notes that link to this one. Click one to open it at the link.
+- **History** says when the note was made and last changed, and lists what AI assistants have done to it. Russ.MD does not keep earlier versions of a note.
+
+When you point somewhere else the panel shrinks to the map. Point at the map to bring it back. After a click in the panel, `←` and `→` change the tab, `↑` and `↓` go between sections, and `esc` hides it.
+
 ## Tags
 
 A tag is another way to gather notes, beside folders. You write it in the note, and the app collects them. Nothing about tags is stored anywhere but in your notes.

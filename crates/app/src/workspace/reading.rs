@@ -186,6 +186,10 @@ impl ReadCopy {
     pub(super) fn source(&self) -> &ReadSource {
         &self.source
     }
+
+    pub(super) fn blocks(&self) -> &[usize] {
+        &self.blocks
+    }
 }
 
 impl Workspace {
