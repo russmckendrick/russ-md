@@ -57,7 +57,7 @@ See [Finding and linking](finding-and-linking.md#tags).
 
 ## An image will not go in
 
-- **“…” is not an image** means the file is not one of the kinds the app knows: PNG, JPEG, GIF, WebP, SVG, BMP, TIFF and ICO. HEIC and AVIF are refused. Open the picture in Preview and export it as PNG or JPEG.
+- **“…” is not an image** means the file is named as an image but does not hold one, or an address gave something else. Open the picture in Preview and export it as PNG or JPEG.
 - Images over 25 MB are refused.
 - For **Add Image from Address…**, use an `https` address. macOS may refuse plain `http`.
 - The read view and exports show an image only if the file is in your notes folder. The app puts the images it adds in `assets`.

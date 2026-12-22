@@ -142,6 +142,7 @@ fn page_of(text: &str, tokens: &ThemeTokens, root: &Path, rel: &Path, title: &st
             title,
             changed: changed_on(&root.join(rel)),
             highlighter,
+            previews: &crate::preview::System,
         },
     )
 }

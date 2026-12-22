@@ -29,6 +29,7 @@ use pulldown_cmark::{
     Alignment, BlockQuoteKind, CodeBlockKind, Event, HeadingLevel, LinkType, Parser, Tag, TagEnd,
 };
 
+use crate::attachment::{self, Shown};
 use crate::callout::Callout;
 use crate::diagram::{self, DiagramTheme};
 use crate::images::Kind;
@@ -106,6 +107,26 @@ pub struct Options<'a> {
     /// The day the note was last changed, which is shown above it.
     pub changed: Option<Date>,
     pub highlighter: &'a dyn Highlighter,
+    /// Draws a file macOS has to read: a PDF, or a photo the app cannot show itself.
+    pub previews: &'a dyn Previews,
+}
+
+/// A file drawn as a picture, by whoever can read it.
+pub struct Preview {
+    pub png: Vec<u8>,
+    /// How many pages it has, for a file with pages.
+    pub pages: Option<usize>,
+}
+
+pub trait Previews {
+    fn preview(&self, path: &Path) -> Option<Preview>;
+}
+
+/// No previews: a PDF is a card with no page above it.
+impl Previews for Plain {
+    fn preview(&self, _: &Path) -> Option<Preview> {
+        None
+    }
 }
 
 /// An exported page, and what could not go into it.
@@ -335,6 +356,19 @@ p.caption { margin: -10px 0 20px; text-align: center; font-size: 13px; line-heig
 figure.diagram { margin: 22px 0; text-align: center; }
 figure.diagram svg { max-width: 100%; height: auto; }
 .diagram-error { color: var(--muted); font-size: 13px; margin: 6px 0; }
+.file { padding: 2px 8px 3px 6px; border-radius: 6px; background: var(--tint); font-size: 0.9em; color: var(--secondary); overflow-wrap: anywhere; }
+.file .page, .file small { display: none; }
+.file svg { width: 1.1em; height: 1.1em; margin-right: 5px; vertical-align: -0.18em; }
+.file b { font-weight: inherit; }
+p.files .file { display: block; width: 440px; max-width: 100%; box-sizing: border-box; margin: 0 0 16px; padding: 0; background: none; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; break-inside: avoid; line-height: 1.4; }
+p.files .page { display: flex; align-items: center; justify-content: center; height: 300px; padding: 16px; background: var(--code); border-bottom: 1px solid var(--line); box-sizing: border-box; }
+p.files .page img { max-width: 100%; max-height: 100%; margin: 0; border-radius: 1px; }
+p.files .about { display: flex; align-items: center; gap: 12px; padding: 11px 14px; }
+p.files .about svg { flex: none; width: 26px; height: 26px; margin: 0; }
+p.files .about > span { min-width: 0; }
+p.files b, p.files small { display: block; overflow-wrap: anywhere; }
+p.files b { font-size: 14px; font-weight: 600; color: var(--fg); }
+p.files small { font-size: 12.5px; color: var(--muted); }
 .missing { color: var(--muted); border: 1px dashed var(--line); border-radius: 6px; padding: 1px 8px; }
 .footnotes { margin-top: 48px; border-top: 1px solid var(--line); padding-top: 14px; font-size: 13.5px; line-height: 1.6; color: var(--secondary); }
 .footnotes .note { display: flex; gap: 8px; }
@@ -1017,6 +1051,11 @@ impl<'a> Writer<'a> {
                 .replace_range(at..at + "<p>".len(), "<p class=\"picture\">");
             self.out.push_str(&caption.unwrap_or_default());
             self.keep_with_lead();
+        } else if only_files(written) {
+            // Cards, where a file named in a sentence is a chip.
+            self.out
+                .replace_range(at..at + "<p>".len(), "<p class=\"files\">");
+            self.keep_with_lead();
         } else if written.len() > LEAD_PARAGRAPH {
             self.lead = None;
         } else if let Some(lead) = self.lead.as_mut().filter(|lead| !lead.has_paragraph) {
@@ -1173,6 +1212,7 @@ impl<'a> Writer<'a> {
             return;
         }
         match reading::image_target(self.options.rel, address) {
+            ImageTarget::File(rel) if self.file(&rel, address, alt) => {}
             ImageTarget::File(rel) => match self.embedded(&rel) {
                 Some(source) => {
                     self.images += 1;
@@ -1214,6 +1254,62 @@ impl<'a> Writer<'a> {
         let _ = write!(self.out, "<span class=\"missing\">{}</span>", escape(shown));
     }
 
+    /// Writes a file that is not an ordinary image: its picture, its card, or both. The
+    /// file itself does not go with the page. `false` when it is an image, or not there.
+    fn file(&mut self, rel: &Path, address: &str, alt: &str) -> bool {
+        let shown = attachment::shown(address);
+        if shown == Shown::Image {
+            return false;
+        }
+        let Ok(path) = vault::resolve(self.options.root, rel) else {
+            return false;
+        };
+        let Some(about) = std::fs::metadata(&path)
+            .ok()
+            .filter(|about| about.is_file())
+        else {
+            return false;
+        };
+        let preview = match shown {
+            Shown::Photo | Shown::Pdf => self.options.previews.preview(&path),
+            Shown::Image | Shown::Card => None,
+        };
+        let picture = preview.as_ref().map(|preview| {
+            format!(
+                "<img src=\"data:image/png;base64,{}\" alt=\"{}\">",
+                base64(&preview.png),
+                escape(alt)
+            )
+        });
+        if shown == Shown::Photo {
+            if let Some(picture) = picture {
+                self.images += 1;
+                self.out.push_str(&picture);
+            }
+            return preview.is_some();
+        }
+        let name = rel
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let called = if alt.trim().is_empty() { &name } else { alt };
+        let page = picture.map_or(String::new(), |picture| {
+            format!("<span class=\"page\">{picture}</span>")
+        });
+        let _ = write!(
+            self.out,
+            "<span class=\"file\">{page}<span class=\"about\">{}<span><b>{}</b><small>{}</small>{FILE_END}",
+            attachment::describe(&name).0.svg(),
+            escape(called),
+            escape(&attachment::detail(
+                &name,
+                about.len(),
+                preview.and_then(|preview| preview.pages)
+            )),
+        );
+        true
+    }
+
     /// The image file at `rel` in the notes folder as an address that carries it.
     fn embedded(&self, rel: &Path) -> Option<String> {
         let path = vault::resolve(self.options.root, rel).ok()?;
@@ -1228,6 +1324,33 @@ impl<'a> Writer<'a> {
 }
 
 // ----- Small things --------------------------------------------------------------------------
+
+/// How what [`Writer::file`] writes for a file ends, after its size.
+const FILE_END: &str = "</span></span></span>";
+
+/// Whether a paragraph, as written, holds files and nothing else.
+fn only_files(written: &str) -> bool {
+    let Some(mut rest) = written
+        .strip_prefix("<p>")
+        .and_then(|rest| rest.trim_end().strip_suffix("</p>"))
+    else {
+        return false;
+    };
+    let end = format!("</small>{FILE_END}");
+    let mut found = false;
+    while !rest.trim().is_empty() {
+        let Some((_, after)) = rest
+            .trim_start()
+            .strip_prefix("<span class=\"file\">")
+            .and_then(|rest| rest.split_once(&end))
+        else {
+            return false;
+        };
+        found = true;
+        rest = after;
+    }
+    found
+}
 
 fn callout_of(kind: BlockQuoteKind) -> Callout {
     match kind {
@@ -1447,6 +1570,7 @@ mod tests {
                 title: "A note",
                 changed: None,
                 highlighter: &Plain,
+                previews: &Plain,
             },
         )
     }
@@ -1713,6 +1837,7 @@ mod tests {
                 title: "T",
                 changed: None,
                 highlighter: &Words,
+                previews: &Plain,
             },
         );
         assert!(page.html.contains(
@@ -1852,6 +1977,7 @@ mod tests {
             title: "T",
             changed: Some(jiff::civil::date(2026, 12, 22)),
             highlighter: &Plain,
+            previews: &Plain,
         };
         let long = html(&note, &options).html;
         assert!(long.contains("<p class=\"meta\">22 December 2026 \u{b7} 3 minute read</p>"));
@@ -1873,6 +1999,51 @@ mod tests {
         assert!(written.contains("<blockquote>\n<p>Quoted</p>\n</blockquote>"));
         assert!(written.contains("<hr>"));
         assert!(written.contains("<code class=\"math\">x^2</code>"));
+    }
+
+    #[test]
+    fn a_file_is_a_card_with_its_name_kind_and_size() {
+        struct Drawn;
+        impl Previews for Drawn {
+            fn preview(&self, _: &Path) -> Option<Preview> {
+                Some(Preview {
+                    png: b"abc".to_vec(),
+                    pages: Some(2),
+                })
+            }
+        }
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(folder.path().join("a.pdf"), b"%PDF").unwrap();
+        fs::write(folder.path().join("b.zip"), b"PK").unwrap();
+        let tokens = ThemeTokens::paper_light(Accent::InkBlue);
+        let page = html(
+            "![The lease](a.pdf)\n\n![](b.zip)\n\nSee ![](b.zip) here.\n\n![](gone.pdf)\n",
+            &Options {
+                tokens: &tokens,
+                root: folder.path(),
+                rel: Path::new("N.md"),
+                title: "T",
+                changed: None,
+                highlighter: &Plain,
+                previews: &Drawn,
+            },
+        );
+        assert!(
+            page.html
+                .contains("<span class=\"page\"><img src=\"data:image/png;base64,YWJj\"")
+        );
+        assert!(
+            page.html
+                .contains("<b>The lease</b><small>PDF \u{b7} 2 pages \u{b7} 4 bytes</small>")
+        );
+        assert!(
+            page.html
+                .contains("<b>b.zip</b><small>ZIP archive \u{b7} 2 bytes</small>")
+        );
+        // The two on their own are cards; the one in a sentence is not.
+        assert_eq!(page.html.matches("<p class=\"files\">").count(), 2);
+        assert!(page.html.contains("<p>See <span class=\"file\">"));
+        assert_eq!(page.missing_images, ["gone.pdf"]);
     }
 
     #[test]

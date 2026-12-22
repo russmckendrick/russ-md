@@ -31,6 +31,20 @@ pub fn folder_for(date: Date) -> PathBuf {
         .join(format!("{:02}", date.month()))
 }
 
+/// Whether a path inside the notes folder is in one of the folders [`folder_for`] names.
+/// Markdown there is a file some note has with it, and not a note.
+pub fn is_filed(rel: &Path) -> bool {
+    let mut pieces = rel.iter().map(|piece| piece.to_string_lossy());
+    let digits = |piece: Option<std::borrow::Cow<'_, str>>, length: usize| {
+        piece.is_some_and(|piece| {
+            piece.len() == length && piece.bytes().all(|byte| byte.is_ascii_digit())
+        })
+    };
+    pieces.next().is_some_and(|first| first == ASSETS_FOLDER)
+        && digits(pieces.next(), 4)
+        && digits(pieces.next(), 2)
+}
+
 /// The kinds of image a note can show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -281,32 +295,56 @@ pub fn going_with(text: &str, rel: &Path, others: Option<&[&str]>) -> Vec<PathBu
         .collect()
 }
 
-/// Adds the image file at `source`, which may be anywhere on the disk, to the notes
-/// folder. A file that is already inside the notes folder is used where it is, and
-/// nothing is copied; one from elsewhere is copied into the folder for `date`. Anything
-/// that is not an image is refused.
+/// The largest file that is copied into the notes folder. Notes are often synced, and a
+/// film does not belong with them.
+const LARGEST_ADDED: u64 = 500_000_000;
+
+/// Adds the file at `source`, which may be anywhere on the disk, to the notes folder. A
+/// file that is already inside the notes folder is used where it is, and nothing is
+/// copied; one from elsewhere is copied into the folder for `date`. A file named as an
+/// image that holds something else is refused, and so is a folder.
 pub fn add_file(root: &Path, date: Date, source: &Path) -> Result<Added> {
-    let bytes = std::fs::read(source).map_err(|error| Error::io("read", source, error))?;
-    if Kind::sniff(&bytes).is_none() {
-        return Err(Error::Format {
-            what: "the file",
-            path: source.to_path_buf(),
-            detail:
-                "it is not an image Russ.MD can show (PNG, JPEG, GIF, WebP, SVG, BMP, TIFF or ICO)"
-                    .into(),
-        });
-    }
-    if let Some(rel) = inside(root, source) {
-        return Ok(Added {
-            rel,
-            written: false,
-        });
+    let refused = |detail: &str| Error::Format {
+        what: "the file",
+        path: source.to_path_buf(),
+        detail: detail.into(),
+    };
+    let about = std::fs::metadata(source).map_err(|error| Error::io("read", source, error))?;
+    if about.is_dir() {
+        return Err(refused(
+            "it is a folder, and only files can be added to a note",
+        ));
     }
     let name = source
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
-    save(root, date, &name, &bytes)
+    let rel = inside(root, source);
+    if rel.is_none() && about.len() > LARGEST_ADDED {
+        return Err(refused(
+            "it is larger than 500 MB, the most that is copied into the notes folder",
+        ));
+    }
+    let named_image = Kind::of_name(&name).is_some();
+    if let Some(rel) = rel.as_ref().filter(|_| !named_image) {
+        return Ok(Added {
+            rel: rel.clone(),
+            written: false,
+        });
+    }
+    let bytes = std::fs::read(source).map_err(|error| Error::io("read", source, error))?;
+    if named_image && Kind::sniff(&bytes).is_none() {
+        return Err(refused(
+            "it is not an image Russ.MD can show (PNG, JPEG, GIF, WebP, SVG, BMP, TIFF or ICO)",
+        ));
+    }
+    match rel {
+        Some(rel) => Ok(Added {
+            rel,
+            written: false,
+        }),
+        None => save_file(root, date, &name, &bytes),
+    }
 }
 
 /// The path of `path` inside the notes folder, when it is in it and not hidden.
@@ -412,8 +450,15 @@ pub fn markdown(note: &Path, image: &Path, alt: &str) -> String {
 }
 
 /// The text shown in place of an image when it cannot be seen: the file's name without
-/// its extension.
+/// its extension. A file that is not an image is called by its whole name.
 pub fn alt_for(image: &Path) -> String {
+    use crate::attachment::{Shown, shown};
+    let name = image.file_name().map(|name| name.to_string_lossy());
+    if let Some(name) = name
+        && matches!(shown(&name), Shown::Pdf | Shown::Card)
+    {
+        return name.into_owned();
+    }
     image
         .file_stem()
         .map(|stem| stem.to_string_lossy().into_owned())
@@ -606,7 +651,13 @@ pub(crate) mod tests {
 
         let text = elsewhere.path().join("notes.txt");
         fs::write(&text, "hello").unwrap();
-        assert!(add_file(folder.path(), day(), &text).is_err());
+        let added = add_file(folder.path(), day(), &text).unwrap();
+        assert_eq!(added.rel, Path::new("assets/2026/12/notes.txt"));
+        // Not a folder, nor something else under an image's name.
+        assert!(add_file(folder.path(), day(), elsewhere.path()).is_err());
+        let false_image = elsewhere.path().join("false.png");
+        fs::write(&false_image, "hello").unwrap();
+        assert!(add_file(folder.path(), day(), &false_image).is_err());
         assert!(add_file(folder.path(), day(), &elsewhere.path().join("gone.png")).is_err());
     }
 

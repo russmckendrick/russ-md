@@ -3,7 +3,8 @@
 //! A scan reads the folder and nothing else. It never writes, never follows symbolic
 //! links, and never looks inside hidden files or folders (the plan, sections 3.4 and 3.5).
 //! The `assets` folder at the top, where the app keeps the images notes show, is left out
-//! of the tree: it holds pictures, not notes. A note someone put in it is still listed.
+//! of the tree: it holds pictures, not notes. A note someone put in it is still listed, unless it is in a
+//! folder for a month, where it is a file attached to another note.
 
 use std::cmp::{Ordering, Reverse};
 use std::fs::{self, File, Metadata};
@@ -370,7 +371,7 @@ fn scan_folder(
                 }),
                 Err(error) => problems.push(error.to_string()),
             }
-        } else if kind.is_file() && is_note_name(name) {
+        } else if kind.is_file() && is_note_name(name) && !crate::images::is_filed(rel) {
             // The details come from the folder listing, without opening the file.
             let waiting = entry
                 .metadata()
@@ -605,6 +606,8 @@ mod tests {
         sample.note("assets/2026/12/picture.png", "not text", 4)?;
         sample.note("assets/Stray.md", "# Stray\n", 3)?;
         sample.note("Work/assets/Kept.md", "# Kept\n", 2)?;
+        // Markdown filed by the month was attached to a note.
+        sample.note("assets/2026/12/list.md", "# List\n", 1)?;
         let library = scan(sample.root(), "Daily")?;
         let names: Vec<_> = library.folders.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, ["Work"]);

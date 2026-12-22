@@ -8,6 +8,7 @@ use gpui_kit::{
     Action, App, AppContext, KeyBinding, PathPromptOptions, SharedString, Window, actions,
 };
 use russmd_core::access::AccessLevel;
+use russmd_core::attachment::{Shown, shown};
 use russmd_core::callout::Callout;
 use russmd_core::library::SortBy;
 use russmd_core::settings::{
@@ -917,6 +918,13 @@ pub struct RevealInFinder {
     pub path: PathBuf,
 }
 
+/// Open a file that a note shows, or show it in Finder if it is not a PDF.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct OpenFile {
+    pub path: PathBuf,
+}
+
 /// Registers the actions that change the app as a whole, and their keys. They are handled
 /// here, not in a view, so they work whichever window is in front and whatever has the
 /// keyboard focus.
@@ -951,6 +959,19 @@ pub fn register(cx: &mut App) {
     });
     cx.on_action(|action: &SetGlass, cx| set_glass(action.percent, cx));
     cx.on_action(|_: &ResetGlass, cx| set_glass(GLASS_DEFAULT, cx));
+    // A PDF opens in the app that reads PDFs. What opening anything else would do is not
+    // the note's to say, so it is shown in Finder and the user opens it from there.
+    cx.on_action(|action: &OpenFile, cx| {
+        let pdf = shown(&action.path.to_string_lossy()) == Shown::Pdf;
+        if cfg!(feature = "driver") && std::env::var_os("RUSSMD_DRIVER_NO_FINDER").is_some() {
+            let verb = if pdf { "open" } else { "reveal" };
+            eprintln!("russmd: would {verb} {}", action.path.display());
+        } else if pdf {
+            cx.open_with_system(&action.path);
+        } else {
+            cx.reveal_path(&action.path);
+        }
+    });
     cx.on_action(|action: &RevealInFinder, cx| {
         if cfg!(feature = "driver") && std::env::var_os("RUSSMD_DRIVER_NO_FINDER").is_some() {
             eprintln!("russmd: would reveal {}", action.path.display());

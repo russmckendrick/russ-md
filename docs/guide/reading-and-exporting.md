@@ -24,7 +24,7 @@ Choose **Source**, **Inline** or **Read** at the top of the note. Press `⌘E` o
 
 Links work as you would expect. A link to a web page opens it in your browser. A link to another note, including a wiki link, opens that note. A wiki link is drawn with its shown text, or its target, and with `›` before a heading.
 
-Images show when they are files in your notes folder. An image whose address is on the web is not fetched, and shows its description instead.
+Images show when they are files in your notes folder. A PDF is a card with its first page, and any other file is a card with its name, kind and size ([Writing notes](writing-notes.md#other-files)). An image whose address is on the web is not fetched, and shows its description instead.
 
 The size of the text is the setting in **Settings → Editor**. See [Themes and settings](themes-and-settings.md#editor).
 
@@ -77,6 +77,7 @@ Because the page stands alone:
 - Front matter is not shown.
 - A link to another note, and a wiki link, become plain text. The note they pointed at is not in the file.
 - Links to the web, and links to a heading of the same note, still work.
+- A PDF or another file in the note is a card, as in the read view. The file itself is not in the page.
 - An image on the web is not fetched. It becomes a link showing its description.
 - Raw HTML in a note is shown as text, apart from simple marking tags such as `<kbd>` and `<sub>`.
 

@@ -314,3 +314,47 @@ fn what_is_not_an_export_says_so() {
     assert!(wrong("c.bear2bk", &database).contains("TextBundle"));
     assert!(Export::open(&[set.dir.path().join("none.bear2bk")]).is_err());
 }
+
+#[test]
+fn an_export_as_markdown_keeps_attachments_with_their_note() {
+    let set = set();
+    set.put(
+        "out/Trip.md",
+        b"# Trip\ncolour #FF4E6B\n[list.md](Trip/my%20list.md)<!-- {\"embed\":\"true\"} -->\n[a.zip](Trip/a.zip)<!-- {\"embed\":\"true\"} -->\n![](Trip/gone.png) [x](example.com/a)\n#travel\n",
+    );
+    set.put("out/Trip/my list.md", b"# A list\n");
+    set.put(
+        "out/Trip/a.zip",
+        &zipped(&[("Inside.md", b"# Inside\n".to_vec())]),
+    );
+    set.put("out/Trip/unused.txt", b"x");
+    set.put(
+        "out/Deal.pdf.md",
+        b"[Deal.pdf](Deal.pdf/Deal.pdf)<!-- {\"embed\":\"true\", \"preview\":\"true\"} -->\n\n#travel",
+    );
+    set.put("out/Deal.pdf/Deal.pdf", b"%PDF-1.4");
+    set.put("out/2023-07-02T160934Z.md", b"# \n\ntext\n");
+    let mut export = Export::open(&[set.dir.path().join("out")]).unwrap();
+    assert_eq!(export.amount(Choices::default()).notes, 3);
+    assert_eq!(export.amount(Choices::default()).files, 3);
+    assert_eq!(
+        (export.left_out().missing, export.left_out().unused),
+        (1, 1)
+    );
+    let done = export
+        .import(&set.root, &[], Choices::default(), &|_| {})
+        .unwrap();
+    assert_eq!(done.problems, Vec::<String>::new());
+    let notes = tree(&set.root.join("Bear"));
+    assert_eq!(
+        notes,
+        [
+            "Note from Sunday 2 July 2023.md",
+            "travel/Deal.pdf.md",
+            "travel/Trip.md"
+        ]
+    );
+    let trip = set.read("Bear/travel/Trip.md");
+    assert!(trip.contains("![list.md](../../assets/"), "{trip}");
+    assert!(trip.contains("/a.zip)\n"), "{trip}");
+}

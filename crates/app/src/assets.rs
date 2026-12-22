@@ -7,6 +7,7 @@
 use std::borrow::Cow;
 
 use gpui_kit::{AssetSource, Result, SharedString};
+use russmd_core::attachment::Sort;
 use russmd_core::callout::Callout;
 
 macro_rules! icons {
@@ -55,6 +56,19 @@ pub fn callout_icon(callout: Callout) -> &'static str {
         Callout::Important => "icons/callout-important.svg",
         Callout::Warning => "icons/callout-warning.svg",
         Callout::Caution => "icons/callout-caution.svg",
+    }
+}
+
+/// The asset path of the mark on a file's card.
+pub fn file_icon(sort: Sort) -> &'static str {
+    match sort {
+        Sort::Text => "icons/file-text.svg",
+        Sort::Sheet => "icons/file-sheet.svg",
+        Sort::Archive => "icons/file-archive.svg",
+        Sort::Audio => "icons/file-audio.svg",
+        Sort::Video => "icons/file-video.svg",
+        Sort::Code => "icons/file-code.svg",
+        Sort::Other => "icons/file-other.svg",
     }
 }
 
@@ -144,6 +158,9 @@ impl AssetSource for Assets {
         {
             return Ok(Some(Cow::Borrowed(callout.svg().as_bytes())));
         }
+        if let Some(sort) = Sort::ALL.into_iter().find(|sort| file_icon(*sort) == path) {
+            return Ok(Some(Cow::Borrowed(sort.svg().as_bytes())));
+        }
         gpui_kit::assets::Assets.load(path)
     }
 
@@ -162,6 +179,15 @@ impl AssetSource for Assets {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_sort_of_file_has_its_icon() {
+        for sort in Sort::ALL {
+            let path = file_icon(sort);
+            assert!(path.contains(sort.name()), "{path}");
+            assert!(matches!(Assets.load(path), Ok(Some(_))), "{path}");
+        }
+    }
 
     #[test]
     fn every_callout_has_its_icon() {

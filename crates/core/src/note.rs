@@ -360,6 +360,13 @@ fn clean(line: &str) -> String {
             remaining = &after[end + 2..];
             continue;
         }
+        // A comment is not shown anywhere. Bear writes one after a file.
+        if remaining.starts_with("<!--")
+            && let Some(end) = remaining.find("-->")
+        {
+            remaining = &remaining[end + 3..];
+            continue;
+        }
         // The elements an import writes for a highlight and an underline.
         if let Some(after) = ["<mark>", "</mark>", "<u>", "</u>"]
             .iter()

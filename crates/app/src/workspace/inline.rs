@@ -945,6 +945,11 @@ impl InlineEditor {
         true
     }
 
+    /// The place in the note drawn at `position`, for something dropped there.
+    pub(super) fn offset_at(&self, position: Point<Pixels>) -> Option<usize> {
+        Some(self.frame.borrow().hit(position)?.offset)
+    }
+
     fn mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.editor
             .update(cx, |editor, cx| editor.focus(window, cx));

@@ -2,7 +2,7 @@
 //! or a single note, and however deep the zips go. Nothing is unpacked beside it: a file is read
 //! from where it is when it is needed.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -39,6 +39,8 @@ pub(super) struct Files {
     /// The paths as [`fold`] gives them, for an address that spells a name another way.
     folded: HashMap<String, String>,
     pub problems: Vec<String>,
+    /// Markdown files that are attached to a note and are not notes.
+    pub attached: HashSet<String>,
 }
 
 impl Files {
@@ -84,6 +86,7 @@ impl Files {
     fn add_folder(&mut self, folder: &Path, at: &str, depth: usize) -> Result<()> {
         let entries =
             std::fs::read_dir(folder).map_err(|error| Error::io("list", folder, error))?;
+        let attached = in_a_note(at) || folder.with_added_extension("md").is_file();
         for entry in entries {
             let entry = entry.map_err(|error| Error::io("list", folder, error))?;
             let path = entry.path();
@@ -103,7 +106,7 @@ impl Files {
                     self.problems.push(error.to_string());
                 }
             } else if kind.is_file() {
-                if is_zip(&name) && !in_a_note(at) {
+                if is_zip(&name) && !attached {
                     let opened = File::open(&path)
                         .map_err(|error| error.to_string())
                         .and_then(|file| self.add_zip(file, &inside, 0));
@@ -128,6 +131,7 @@ impl Files {
                 _ => None,
             })
             .collect();
+        let all: HashSet<String> = names.iter().flatten().cloned().collect();
         self.archives.push(archive);
         for (index, name) in names.into_iter().enumerate() {
             let Some(name) = name else {
@@ -146,7 +150,11 @@ impl Files {
             }
             let inside = format!("{at}/{name}");
             let folder = inside.rsplit_once('/').map_or("", |(folder, _)| folder);
-            if is_zip(&name) && !in_a_note(folder) && depth < DEEPEST_ZIP {
+            let attached = in_a_note(folder)
+                || name
+                    .rsplit_once('/')
+                    .is_some_and(|(folder, _)| all.contains(&format!("{folder}.md")));
+            if is_zip(&name) && !attached && depth < DEEPEST_ZIP {
                 let opened = self
                     .unpack(number, index)
                     .and_then(|file| self.add_zip(file, &inside, depth + 1));
@@ -178,6 +186,10 @@ impl Files {
             .and_then(|_| file.seek(SeekFrom::Start(0)))
             .map_err(|error| error.to_string())?;
         Ok(file)
+    }
+
+    pub(super) fn has(&self, path: &str) -> bool {
+        self.entries.contains_key(path)
     }
 
     pub(super) fn paths(&self) -> impl Iterator<Item = &str> {
@@ -257,7 +269,8 @@ fn is_zip(name: &str) -> bool {
 }
 
 /// Whether a folder belongs to a note, so that a zip in it is a file the user attached
-/// and not more notes.
+/// and not more notes. An export as plain markdown keeps the files of `Trip.md` in a
+/// folder called `Trip` beside it, which is looked for where the folder is listed.
 fn in_a_note(folder: &str) -> bool {
     folder
         .split('/')

@@ -124,17 +124,28 @@ A `#` followed by a number is not a tag, but a colour such as `#fff` is. Put a c
 Three ways add an image to a note, all in the edit view:
 
 - Copy an image and press `⌘V`. Image files copied in the Finder work too.
-- Drag image files from the Finder onto the note.
+- Drag image files from the Finder onto the note. They go where you drop them.
 - Choose **Edit → Add Image from Address…**, type the address of an image in the bar that opens, and press `↩`. Press `esc` to close the bar.
 
 The image is saved in the `assets/` folder at the top of your notes folder, in a folder for the year and month, and the note links to it with an ordinary markdown image, such as `![](../assets/2026/12/2026-12-19-143212.png)`. So the note still shows the image in other markdown programs, and works offline.
 
 - A pasted image has no name, so it is named for the moment you pasted it. A dropped or fetched one keeps its own name. A name that is already taken that month gets a number, and a file in `assets/` is never replaced. The `assets` folder is not shown in the sidebar.
-- PNG, JPEG, GIF, WebP, SVG, BMP, TIFF and ICO are accepted. HEIC and AVIF are refused. A file is judged by its contents, not its name.
+- PNG, JPEG, GIF, WebP, SVG, BMP, TIFF and ICO are accepted from the clipboard, the Finder or an address. HEIC and AVIF photos can be added from the Finder.
 - An address is fetched once, when you add it, and never again. Nothing over 25 MB is taken. Use an address that begins `https://`. The app accepts `http://` too, but macOS may refuse to fetch it.
 - In the read view, an image you added shows, and one whose address is on the web does not: it shows its description instead. Nothing is fetched when you read a note.
 
 If you try to add an image in the read view, the app says **Images are added in the edit view**. Press `⌘E` and try again.
+
+### Other files
+
+Any file can go in a note, not only an image. Drag it from the Finder onto the note, or copy it in the Finder and press `⌘V`. The app copies it to `assets/`, where images go, and leaves the original where it was. A folder is refused, and so is a file over 500 MB.
+
+On a line of its own, a file is shown as a card in the inline style and the read view:
+
+- A PDF shows its first page. **Open** opens it in Preview, or in the app you have chosen for PDFs.
+- Anything else shows its name, kind and size. **Show in Finder** takes you to it.
+
+In the middle of a sentence it is a small chip with its name. In the note it is written as an image is: `![Lease.pdf](../assets/2026/12/Lease.pdf)`. Take away the `!` to have an ordinary link.
 
 ## Folders
 
@@ -196,7 +207,7 @@ Russ.MD has a Trash of its own. What you delete goes there, not to the macOS Tra
 
 **File → Move to Trash** moves the open note to the Trash. So does `⌘⌫`, but only when the caret is not in the text of the note. Inside the text, `⌘⌫` deletes to the start of the line. A note's right-click menu has **Move to Trash** too, and so does a folder's, which takes everything in it. You can also drag a note from the note list, or a folder from the sidebar, on to **Trash** at the foot of the sidebar.
 
-Images go with the note. An image in `assets/` that the note shows goes to the Trash with it, unless another note mentions it, in which case it stays. If some note has not been downloaded yet, every image stays, because the app cannot tell whether that note shows it.
+Images and other files go with the note. One in `assets/` that the note shows goes to the Trash with it, unless another note mentions it, in which case it stays. If some note has not been downloaded yet, every one stays, because the app cannot tell whether that note shows it.
 
 Click **Trash**, above **Settings** at the foot of the sidebar, to see what is in it, the latest first. Its count is beside it. Click an item to read it, with its images. It cannot be changed while it is in the Trash. Above it are two buttons:
 

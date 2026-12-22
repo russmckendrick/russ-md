@@ -36,6 +36,7 @@ mod notices;
 mod opening;
 mod pdf;
 mod pins;
+mod preview;
 mod reader;
 mod session;
 mod settings_window;

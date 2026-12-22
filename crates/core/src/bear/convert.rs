@@ -440,8 +440,17 @@ impl Converter<'_> {
         let found = choices(written)
             .into_iter()
             .find_map(|part| self.around.file(&written[part.clone()]).map(|f| (part, f)));
-        // A file that is not an image is linked to, not shown.
-        if image && found.as_ref().is_none_or(|(_, file)| file.image) {
+        // Bear keeps what it knows of a file in a comment after the link: an image's
+        // size, which means nothing here, and whether a file is shown or only linked to.
+        let note = &self.text[after..end];
+        let comment = note
+            .strip_prefix("<!--")
+            .filter(|inside| inside.trim_start().starts_with('{'))
+            .and_then(|inside| inside.find("-->"))
+            .filter(|length| !note[..4 + length].contains('\n'))
+            .map_or("", |length| &note[..length + 7]);
+        let shown = image || found.is_some() && says_embed(comment);
+        if shown {
             self.out.push('!');
         }
         self.out.push('[');
@@ -463,15 +472,20 @@ impl Converter<'_> {
         self.out
             .push_str(written[part.end..].trim_start_matches('>'));
         self.out.push(')');
-        // Bear keeps an image's size in a comment after it, which means nothing here.
-        let note = &self.text[after..end];
-        let comment = note
-            .strip_prefix("<!--")
-            .filter(|inside| inside.trim_start().starts_with('{'))
-            .and_then(|inside| inside.find("-->"))
-            .filter(|length| !note[..4 + length].contains('\n'))
-            .map_or(0, |length| length + 7);
-        Some(after + comment - at)
+        Some(after + comment.len() - at)
+    }
+}
+
+/// Whether the comment Bear leaves after a link says that the file is shown in the note.
+fn says_embed(comment: &str) -> bool {
+    let details = comment
+        .strip_prefix("<!--")
+        .and_then(|inside| inside.strip_suffix("-->"))
+        .and_then(|inside| serde_json::from_str::<serde_json::Value>(inside.trim()).ok());
+    match details.as_ref().and_then(|details| details.get("embed")) {
+        Some(serde_json::Value::Bool(on)) => *on,
+        Some(serde_json::Value::String(on)) => on == "true",
+        _ => false,
     }
 }
 
@@ -529,8 +543,11 @@ fn address_end(rest: &str) -> Option<usize> {
 
 /// How much of `rest` is the web address it starts with.
 fn address_length(rest: &str) -> usize {
-    rest.find(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | ')' | ']' | '`' | '"' | '\\'))
-        .unwrap_or(rest.len())
+    let end = rest
+        .find(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | ')' | ']' | '`' | '"' | '\\'))
+        .unwrap_or(rest.len());
+    // An image can follow an address with no space between them.
+    rest[..end].find("![").unwrap_or(end)
 }
 
 /// A tag's name with everything a name cannot hold made into a hyphen.
@@ -702,10 +719,14 @@ mod tests {
             "![](assets/a.png \"T\")",
             "![](../assets/2026/12/a.png \"T\")",
         );
-        // A file that is not an image is a link, with its name for words.
+        // A file that is shown stays shown, with its name for words.
+        check(
+            "https://e.com/x![](assets/a.png)",
+            "https://e.com/x![](../assets/2026/12/a.png)",
+        );
         check(
             "![](assets/r.pdf)<!-- {\"embed\":\"true\"} -->",
-            "[r.pdf](../assets/2026/12/r.pdf)",
+            "![r.pdf](../assets/2026/12/r.pdf)",
         );
         check(
             "[Report](assets/r.pdf)",

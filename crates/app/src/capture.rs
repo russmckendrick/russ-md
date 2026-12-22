@@ -902,7 +902,7 @@ impl CaptureView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let (sources, others) = pasting::from_clipboard(item, cx);
+        let sources = pasting::from_clipboard(item, cx);
         if sources.is_empty() {
             return false;
         }
@@ -920,7 +920,7 @@ impl CaptureView {
         cx.spawn_in(window, async move |this, cx| {
             let made = job.await;
             let _ = this.update_in(cx, |this, window, cx| {
-                this.link_images(made, &others, window, cx);
+                this.link_images(made, window, cx);
             });
         })
         .detach();
@@ -933,7 +933,6 @@ impl CaptureView {
     fn link_images(
         &mut self,
         made: Vec<russmd_core::Result<Linked>>,
-        others: &[String],
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -947,20 +946,6 @@ impl CaptureView {
                     problem = Some(document::brief(&error));
                 }
             }
-        }
-        if problem.is_none() {
-            problem = match others {
-                [] => None,
-                [one] => Some(format!("“{one}” is not an image, so it was left out").into()),
-                several => Some(
-                    format!(
-                        "{} files are not images, so they were left out: {}",
-                        several.len(),
-                        several.join(", ")
-                    )
-                    .into(),
-                ),
-            };
         }
         if !linked.is_empty() {
             match &self.line {

@@ -751,6 +751,12 @@ The colours are fixed, like those of section 7.11, and do not follow the accent 
 
 Added on 22 December 2026. A window of 480 by 460 that cannot be resized, on the sheet colour, with the title bar of the Settings window. The page has a 17-point semibold heading, which is the count of notes, and a 12-point line under it in the secondary colour. The two switches are Settings rows in a field-tint box. What will be left out is a plain list under a small semibold heading. The buttons are at the bottom right, the one that goes on last. While the import runs there is a neutral bar, 6 high, and no button. The accent is not used.
 
+### 7.19 Files in a note
+
+Added on 22 December 2026. A file that is not an image is a card 440 wide, or the width of the text when that is less, with a 1-point hairline edge and a radius of 10. It has one row, 62 high: an icon for the kind of file, 26 points, in the secondary colour; the name in 14-point semibold, cut short if it is too long for the row; the kind and size under it in 12.5-point muted text; and a neutral button, **Open** for a PDF and **Show in Finder** for anything else. A PDF has its first page above the row, whole, in an area 300 high on the code tint, with a soft shadow round the paper. The card is as high before the file has been read as after, so nothing under it moves.
+
+A file in the middle of a sentence is a chip like a tag's, with a small icon and the name. A file that is not there is drawn as a missing image is. The accent is not used.
+
 ## 8. States
 
 | State | Treatment |

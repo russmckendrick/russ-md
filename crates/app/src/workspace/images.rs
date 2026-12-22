@@ -1,4 +1,4 @@
-//! Images in a note (the plan, section 3.7 and decision 26).
+//! Images and files in a note (the plan, sections 3.7 and 3.21, and decision 26).
 //!
 //! An image reaches a note in three ways: pasted, dropped on the note, or fetched once
 //! from an address the user gives. Each ends the same way: the image is a file in
@@ -20,8 +20,9 @@ use gpui_kit::{
     div, px,
 };
 use russmd_core::dates::Date;
+use russmd_core::settings::EditorStyle;
 use russmd_core::theme::Status;
-use russmd_core::{fetch, images};
+use russmd_core::{attachment, fetch, images};
 
 use super::{Mode, SheetState, Workspace, icon};
 use crate::actions::{AddImageFromUrl, CloseImageBar};
@@ -75,13 +76,11 @@ pub(crate) struct Linked {
     pub(crate) alt: String,
 }
 
-/// The images on the clipboard, and the names of files copied with them that are not
-/// images. An image's bytes are named for the moment of pasting; the kind is read from
+/// The images on the clipboard, and the files copied in Finder. An image's bytes are named for the moment of pasting; the kind is read from
 /// the bytes again when they are saved, and decides the extension. Text on the clipboard
 /// is not looked at: it is the field's to paste.
-pub(crate) fn from_clipboard(item: &ClipboardItem, cx: &App) -> (Vec<Source>, Vec<String>) {
+pub(crate) fn from_clipboard(item: &ClipboardItem, cx: &App) -> Vec<Source> {
     let mut sources = Vec::new();
-    let mut others = Vec::new();
     for entry in item.entries() {
         match entry {
             ClipboardEntry::Image(image) => {
@@ -93,30 +92,12 @@ pub(crate) fn from_clipboard(item: &ClipboardItem, cx: &App) -> (Vec<Source>, Ve
                 });
             }
             ClipboardEntry::ExternalPaths(paths) => {
-                for path in paths.paths() {
-                    if looks_like_an_image(path) {
-                        sources.push(Source::File(path.clone()));
-                    } else {
-                        others.push(name_of(path));
-                    }
-                }
+                sources.extend(paths.paths().iter().cloned().map(Source::File));
             }
             ClipboardEntry::String(_) => {}
         }
     }
-    (sources, others)
-}
-
-/// The file's name, for telling the user about it.
-fn name_of(path: &Path) -> String {
-    path.file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_else(|| path.display().to_string())
-}
-
-/// Whether a file is an image by its name. What it holds is checked when it is read.
-fn looks_like_an_image(path: &Path) -> bool {
-    images::Kind::of_name(&name_of(path)).is_some()
+    sources
 }
 
 impl Workspace {
@@ -130,8 +111,8 @@ impl Workspace {
         if self.doc.is_some() && matches!(self.sheet, SheetState::Note) {
             self.call_out(
                 Status::Info,
-                "Images are added in the edit view",
-                "Press ⌘E to edit the note, then add the image where the caret is.",
+                "Images and files are added in the edit view",
+                "Press ⌘E to edit the note, then add it again.",
                 None,
                 cx,
             );
@@ -140,8 +121,7 @@ impl Workspace {
 
     // ----- Pasting ---------------------------------------------------------------------
 
-    /// Something was pasted into the note. Takes it if it is an image, or files of
-    /// which at least one is an image, or cells from a spreadsheet, and says whether it
+    /// Something was pasted into the note. Takes it if it is an image, or files, or cells from a spreadsheet, and says whether it
     /// did; anything else is the editor's to paste as text.
     ///
     /// macOS gives the app text before an image when the clipboard holds both, so text
@@ -160,11 +140,11 @@ impl Workspace {
         if !self.takes_images() {
             return false;
         }
-        let (sources, others) = from_clipboard(item, cx);
+        let sources = from_clipboard(item, cx);
         if sources.is_empty() {
             return false;
         }
-        self.add_images(sources, others, true, window, cx);
+        self.add_images(sources, None, window, cx);
         true
     }
 
@@ -196,23 +176,28 @@ impl Workspace {
             self.say_images_need_the_edit_view(cx);
             return;
         }
-        let (pictures, others): (Vec<_>, Vec<_>) =
-            paths.iter().partition(|path| looks_like_an_image(path));
-        let sources = pictures.into_iter().cloned().map(Source::File).collect();
-        let others = others.into_iter().map(|path| name_of(path)).collect();
-        self.add_images(sources, others, false, window, cx);
+        // Each goes under the line it was dropped on, as a block of its own.
+        let position = window.mouse_position();
+        let inline = Session::global(cx).settings.editor_style() == EditorStyle::Inline;
+        let under = if inline {
+            self.inline.read(cx).offset_at(position)
+        } else {
+            Some(self.editor.read(cx).index_for_mouse_position(position).0)
+        };
+        let under = under.unwrap_or_else(|| self.editor.read(cx).cursor());
+        let sources = paths.into_iter().map(Source::File).collect();
+        self.add_images(sources, Some(under), window, cx);
     }
 
     // ----- Saving and linking ----------------------------------------------------------
 
     /// Saves each image into `assets/`, off the main thread, and then writes its link
-    /// into the note. `others` are the names of files that came with them and are not
-    /// images. A paste replaces what is selected, as any paste does; a drop does not.
+    /// into the note. A paste replaces what is selected, as any paste does. A drop goes
+    /// under the line at `dropped`, a place in the note.
     fn add_images(
         &mut self,
         sources: Vec<Source>,
-        others: Vec<String>,
-        replace_selection: bool,
+        dropped: Option<usize>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -221,6 +206,12 @@ impl Workspace {
         };
         let note = doc.rel.clone();
         let root = self.root.clone();
+        // The caret keeps the place while the files are copied, and moves with the text.
+        if let Some(dropped) = dropped {
+            self.editor.update(cx, |editor, cx| {
+                editor.set_selected_range(dropped..dropped, cx);
+            });
+        }
         // Images are filed by the month they were added in.
         let today = Session::global(cx).clock.today();
         self.run(
@@ -241,23 +232,7 @@ impl Workspace {
                         Err(error) => this.report(&error, cx),
                     }
                 }
-                this.link_images(&note, &linked, replace_selection, window, cx);
-                if !others.is_empty() {
-                    let (title, text) = match others.as_slice() {
-                        [one] => (
-                            format!("“{one}” is not an image"),
-                            "Only images can be added to a note this way.".to_owned(),
-                        ),
-                        several => (
-                            format!("{} files are not images", several.len()),
-                            format!(
-                                "Only images can be added to a note this way. Left out: {}.",
-                                several.join(", ")
-                            ),
-                        ),
-                    };
-                    this.call_out(Status::Info, title, text, None, cx);
-                }
+                this.link_images(&note, &linked, dropped.is_some(), window, cx);
             },
         );
     }
@@ -269,7 +244,7 @@ impl Workspace {
         &mut self,
         note: &Path,
         linked: &[Linked],
-        replace_selection: bool,
+        dropped: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -286,7 +261,7 @@ impl Workspace {
                 .join(", ");
             self.call_out(
                 Status::Info,
-                "The image was saved, but not added to a note",
+                "The file was saved, but not added to a note",
                 format!(
                     "The note it was for is no longer open. It is in the notes folder at {places}."
                 ),
@@ -301,11 +276,15 @@ impl Workspace {
             .collect::<Vec<_>>()
             .join("\n\n");
         self.editor.update(cx, |editor, cx| {
-            if !replace_selection {
-                let end = editor.selected_range().end;
-                editor.set_selected_range(end..end, cx);
+            if dropped {
+                let whole = editor.value();
+                let (at, before, after) =
+                    attachment::drop_place(&whole, editor.selected_range().end);
+                editor.set_selected_range(at..at, cx);
+                editor.replace(format!("{before}{text}{after}").as_str(), window, cx);
+            } else {
+                editor.replace(text.as_str(), window, cx);
             }
-            editor.replace(text.as_str(), window, cx);
         });
         self.text_changed(window, cx);
     }
@@ -418,6 +397,11 @@ impl Workspace {
                         alt: images::alt_for(&added.rel),
                         rel: added.rel,
                     }];
+                    // It is not to take the place of anything selected.
+                    this.editor.update(cx, |editor, cx| {
+                        let end = editor.selected_range().end;
+                        editor.set_selected_range(end..end, cx);
+                    });
                     this.link_images(&note, &linked, false, window, cx);
                 }
                 Err(error) => {

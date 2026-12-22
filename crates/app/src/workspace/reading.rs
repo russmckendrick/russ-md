@@ -25,8 +25,7 @@ use super::finding::Jump;
 use super::inline;
 use super::{Mode, Workspace};
 use crate::actions::{
-    CloseDiagram, EditCode, EnlargeDiagram, OpenLink, OpenWikiLink, RevealInFinder, ShowTag,
-    ToggleTask,
+    CloseDiagram, EditCode, EnlargeDiagram, OpenFile, OpenLink, OpenWikiLink, ShowTag, ToggleTask,
 };
 use crate::motion;
 use crate::reader::{self, Diagrams};
@@ -549,12 +548,11 @@ impl Workspace {
                 self.go_to_note(note, Some(Jump::Heading(heading)), window, cx);
             }
             LinkTarget::App(address) => crate::opening::answer(vec![address], cx),
-            // A file beside the images, such as a PDF an import brought. It is shown and
-            // not opened, since what opening it would do is not the note's to say.
+            // A file beside the images, such as a PDF.
             LinkTarget::File(path) => {
                 let file = self.root.join(&path);
                 if file.is_file() {
-                    window.dispatch_action(Box::new(RevealInFinder { path: file }), cx);
+                    window.dispatch_action(Box::new(OpenFile { path: file }), cx);
                 } else {
                     self.call_out(
                         Status::Info,

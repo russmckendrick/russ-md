@@ -541,7 +541,10 @@ pub fn link_target(note: &Path, address: &str) -> LinkTarget {
         return LinkTarget::Other;
     };
     match path.extension().and_then(|extension| extension.to_str()) {
-        Some(extension) if is_markdown(extension) => LinkTarget::Note(path),
+        // Markdown filed with the images is an attachment, and so a file as well.
+        Some(extension) if is_markdown(extension) && !crate::images::is_filed(&path) => {
+            LinkTarget::Note(path)
+        }
         Some(_) => LinkTarget::File(path),
         // `[the plan](Project kickoff)` names a note without its extension.
         None => {
@@ -651,7 +654,7 @@ pub(crate) fn resolve(note: &Path, address: &str) -> Option<PathBuf> {
 }
 
 /// Turns `%20` and the like back into the characters they stand for.
-pub(crate) fn percent_decode(address: &str) -> String {
+pub fn percent_decode(address: &str) -> String {
     String::from_utf8_lossy(&percent_bytes(address)).into_owned()
 }
 

@@ -98,6 +98,8 @@ struct Draft {
     text: String,
     /// The folder of the export its files are named from.
     base: String,
+    /// Where the files that came with it are, ending in `/`.
+    kept: String,
     archived: bool,
     created: Option<SystemTime>,
     modified: Option<SystemTime>,
@@ -124,7 +126,7 @@ impl Export {
             problems: std::mem::take(&mut files.problems),
             ..LeftOut::default()
         };
-        let found = notes_in(&files);
+        let found = notes_in(&mut files);
         let mut drafts = Vec::new();
         for text in found {
             if let Some(draft) = read_note(&mut files, &text, &mut left_out) {
@@ -165,15 +167,12 @@ impl Export {
             draft.tags = tags::of_note(&text);
         }
         let used: HashSet<&String> = drafts.iter().flat_map(|draft| &draft.uses).collect();
-        let bundles: HashSet<String> = drafts
-            .iter()
-            .map(|draft| format!("{}/assets/", draft.base))
-            .collect();
+        let bundles: HashSet<String> = drafts.iter().map(|draft| draft.kept.clone()).collect();
         left_out.unused = files
             .paths()
             .filter(|path| {
-                path.match_indices("/assets/")
-                    .any(|(at, found)| bundles.contains(&path[..at + found.len()]))
+                path.match_indices('/')
+                    .any(|(at, _)| bundles.contains(&path[..=at]))
                     && !used.contains(&(*path).to_owned())
             })
             .count();
@@ -333,7 +332,7 @@ impl Export {
 }
 
 /// The text file of each note in an export, in order of path.
-fn notes_in(files: &Files) -> Vec<String> {
+fn notes_in(files: &mut Files) -> Vec<String> {
     let all: HashSet<&str> = files.paths().collect();
     let mut bundles: HashMap<&str, &str> = HashMap::new();
     for path in files.paths() {
@@ -365,8 +364,50 @@ fn notes_in(files: &Files) -> Vec<String> {
             .filter(|path| crate::reading::is_markdown(&extension(path)) && !in_bundle(path))
             .map(str::to_owned),
     );
+    // Markdown can be a file attached to a note, as anything can: `Trip/list.md`, when
+    // `Trip.md` is beside that folder and links to it.
+    let mut attached = HashSet::new();
+    let mut texts: HashMap<String, String> = HashMap::new();
+    for path in &notes {
+        let Some((folder, name)) = path.rsplit_once('/') else {
+            continue;
+        };
+        let owner = format!("{folder}.md");
+        if !files.has(&owner) {
+            continue;
+        }
+        let text = texts.entry(owner).or_insert_with_key(|owner| {
+            let bytes = files.read(owner).unwrap_or_default();
+            crate::reading::percent_decode(&String::from_utf8_lossy(&bytes))
+        });
+        let folder = folder.rsplit('/').next().unwrap_or(folder);
+        if text.contains(&format!("]({folder}/{name})")) {
+            attached.insert(path.clone());
+        }
+    }
+    notes.retain(|path| !attached.contains(path));
+    files.attached = attached;
     notes.sort();
     notes
+}
+
+/// The date in the name Bear gives the export of a note with no title, which is the
+/// moment it was made: `2023-07-02T160934Z`.
+fn unnamed(name: &str) -> Option<dates::Date> {
+    let (date, time) = name.split_once('T')?;
+    let time = time.strip_suffix('Z')?;
+    (time.len() == 6 && time.bytes().all(|byte| byte.is_ascii_digit()))
+        .then(|| dates::parse_daily_stem(date))
+        .flatten()
+}
+
+/// Whether a tag is a colour, such as `#FF4E6B`, written in a note about something else.
+/// It is still a tag, as it is in Bear, but not one to name a folder by.
+fn is_colour(tag: &str) -> bool {
+    let first = tag.chars().next();
+    matches!(tag.len(), 6 | 8)
+        && tag.bytes().all(|byte| byte.is_ascii_hexdigit())
+        && (tag.bytes().any(|byte| byte.is_ascii_digit()) || tag.chars().all(|c| Some(c) == first))
 }
 
 /// Reads one note, or counts why it is left out.
@@ -423,6 +464,7 @@ fn read_note(files: &mut Files, path: &str, left_out: &mut LeftOut) -> Option<Dr
         .and_then(|path| std::fs::metadata(path).ok());
     Some(Draft {
         title: note::title(&text)
+            .or_else(|| unnamed(named).map(|date| format!("Note from {}", dates::long_date(date))))
             .or_else(|| (!named.trim().is_empty()).then(|| named.trim().to_owned()))
             .unwrap_or_else(|| UNTITLED.to_owned()),
         id: bear
@@ -430,6 +472,11 @@ fn read_note(files: &mut Files, path: &str, left_out: &mut LeftOut) -> Option<Dr
             .and_then(Value::as_str)
             .map(str::to_owned),
         base: folder.to_owned(),
+        kept: if bundled {
+            format!("{folder}/assets/")
+        } else {
+            format!("{folder}/{named}/")
+        },
         archived: is_set(bear.get("archived")),
         created: when(bear.get("creationDate"))
             .or_else(|| on_disk.as_ref().and_then(|disk| disk.created().ok())),
@@ -528,7 +575,7 @@ fn places(drafts: &[Draft], folder: &Path, choices: Choices) -> Vec<PathBuf> {
                 dir.push(ARCHIVE);
             }
             if choices.tag_folders
-                && let Some(tag) = draft.tags.first()
+                && let Some(tag) = draft.tags.iter().find(|tag| !is_colour(tag))
             {
                 for piece in tag.split('/').filter_map(note::file_stem) {
                     let key = dir.join(&piece).to_string_lossy().to_lowercase();
@@ -592,7 +639,24 @@ fn named_file(files: &Files, base: &str, written: &str) -> Option<String> {
         .find(base, &crate::reading::percent_decode(written))
         .or_else(|| files.find(base, written))
         // A link from one loose note to another is not an attachment.
-        .filter(|path| !crate::reading::is_markdown(&extension(path)) || path.contains("/assets/"))
+        .filter(|path| {
+            !crate::reading::is_markdown(&extension(path))
+                || path.contains("/assets/")
+                || files.attached.contains(path)
+        })
+}
+
+/// Whether an address with nothing at the end of it was meant for a file that came with
+/// the note, and not for a site written without its `https://`, or for another note.
+fn means_a_file(written: &str) -> bool {
+    let kind = extension(written);
+    let first = written.split('/').next().unwrap_or(written);
+    !written.contains(':')
+        && !written.starts_with(['/', '#'])
+        && !kind.is_empty()
+        && !crate::reading::is_markdown(&kind)
+        && (is_image_name(written)
+            || written.contains('/') && (matches!(first, "." | "..") || !first.contains('.')))
 }
 
 /// The conversion made before anything is written: it only takes note of what it meets.
@@ -606,7 +670,7 @@ struct Look<'a> {
 impl Surroundings for Look<'_> {
     fn file(&mut self, written: &str) -> Option<Attached> {
         let Some(path) = named_file(self.files, self.base, written) else {
-            if written.starts_with("assets/") {
+            if means_a_file(written) {
                 self.missing += 1;
             }
             return None;

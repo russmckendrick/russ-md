@@ -38,13 +38,18 @@ use gpui_kit::{
     },
     canvas, div, img, point, px, relative, rems, size, svg,
 };
+use russmd_core::attachment::{self, Shown, shown};
 use russmd_core::callout::Callout;
 use russmd_core::diagram::{Cache, DiagramTheme};
 use russmd_core::reading::{self, END_OF_NOTE, ImageTarget, MERMAID, TAG_SCHEME};
 use russmd_core::theme::ThemeTokens;
 
-use crate::actions::{CopyCode, EditCode, EnlargeDiagram, OpenLink, SaveDiagram, SaveImage};
+use crate::actions::{
+    CopyCode, EditCode, EnlargeDiagram, OpenFile, OpenLink, SaveDiagram, SaveImage,
+};
 use crate::assets::callout_icon;
+use crate::assets::file_icon;
+use crate::preview::Looks;
 use crate::theme::{MONO, NoteType, Palette, SANS, SERIF};
 
 /// The space below the last line of a note: 60, less the gap the last block leaves.
@@ -569,6 +574,11 @@ impl MarkdownPlugin for DiagramPlugin {
 
 // ----- Images ------------------------------------------------------------------------------
 
+/// A file's card: the most it is across, and how high its two parts are.
+const FILE_CARD_WIDTH: f32 = 440.;
+const FILE_PAGE_HEIGHT: f32 = 300.;
+const FILE_ROW_HEIGHT: f32 = 62.;
+
 /// An image that is alone in its paragraph. One that is a file in the notes folder is
 /// drawn with Save in its corner; any other is not fetched (decision 26) and gets the
 /// mark of a picture that is not there. Both views draw it from here, so it is the same
@@ -607,7 +617,7 @@ impl MarkdownPlugin for ImagePlugin {
         Some(MarkdownNode::new(self.name().to_owned(), block).text(image.alt.clone()))
     }
 
-    fn render(&self, node: &MarkdownNode, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(&self, node: &MarkdownNode, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = Palette::global(cx);
         let Some(block) = node.data::<ImageBlock>() else {
             return div();
@@ -617,6 +627,12 @@ impl MarkdownPlugin for ImagePlugin {
         let Some(path) = self.folder.file(&block.address) else {
             return div().w_full().child(missing_image(alt, fg, side));
         };
+        let kind = shown(&block.address);
+        if matches!(kind, Shown::Pdf | Shown::Card) {
+            return div()
+                .w_full()
+                .child(file_card(block, kind, path, window, cx));
+        }
         let group = SharedString::from(format!("image-{}", block.at));
         let address = block.address.clone();
         // As the Kit draws an image: at its own size, and never wider than the column.
@@ -628,7 +644,7 @@ impl MarkdownPlugin for ImagePlugin {
                 .min_w_0()
                 .max_w_full()
                 .child(
-                    img(ImageSource::Resource(Resource::Path(Arc::from(path))))
+                    img(file_image(path))
                         .object_fit(ObjectFit::Contain)
                         .max_w(relative(1.))
                         .with_fallback(move || missing_image(alt.clone(), fg, side)),
@@ -646,6 +662,228 @@ impl MarkdownPlugin for ImagePlugin {
                         }),
                 ),
         )
+    }
+}
+
+/// The picture in a file. One GPUI cannot read is read by macOS (see [`crate::preview`]).
+fn file_image(path: PathBuf) -> ImageSource {
+    if shown(&path.to_string_lossy()) != Shown::Photo {
+        return ImageSource::Resource(Resource::Path(Arc::from(path)));
+    }
+    ImageSource::Custom(Arc::new(move |window, cx| {
+        let look = window.use_asset::<Looks>(&path, cx)?;
+        Some(
+            look.and_then(|look| look.picture)
+                .ok_or_else(|| ImageCacheError::Asset("macOS cannot read this image".into())),
+        )
+    }))
+}
+
+/// A file that is not an image (the design document, section 7.19): a card with its name,
+/// kind and size, and over it the first page of a PDF. The card is as high while the
+/// file is being read as it is afterwards, so nothing below it moves.
+///
+/// The button works in both views. A click anywhere else on the card opens the file too
+/// in the read view; in the inline style it puts the caret in the block, as a click on an
+/// image does, and the card is gone before the click is over.
+fn file_card(
+    block: &ImageBlock,
+    kind: Shown,
+    path: PathBuf,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let look = window.use_asset::<Looks>(&path, cx);
+    let palette = Palette::global(cx);
+    if matches!(look, Some(None)) {
+        let side = px(NoteType::global(cx).size);
+        return missing_image(block.alt.clone(), palette.fg, side);
+    }
+    let look = look.flatten();
+    let file = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let name = if block.alt.trim().is_empty() {
+        SharedString::from(file.clone())
+    } else {
+        block.alt.clone()
+    };
+    let detail = look.as_ref().map_or_else(
+        || attachment::describe(&file).1,
+        |look| attachment::detail(&file, look.size, look.pages),
+    );
+    let label = if kind == Shown::Pdf {
+        "Open"
+    } else {
+        "Show in Finder"
+    };
+    let (fg, hover, pressed) = (palette.fg, palette.hover, palette.pressed);
+    let open = move |window: &mut Window, cx: &mut App| {
+        window.dispatch_action(Box::new(OpenFile { path: path.clone() }), cx);
+    };
+    let press = open.clone();
+    let page = (kind == Shown::Pdf).then(|| {
+        let picture = look.and_then(|look| look.picture);
+        div()
+            .h(px(FILE_PAGE_HEIGHT))
+            .w_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .p(px(16.))
+            // The card's corners, less its edge: what is in a box is not cut to them.
+            .rounded_t(px(9.))
+            .bg(palette.code_background)
+            .border_b_1()
+            .border_color(palette.hairline)
+            .children(picture.map(|picture| {
+                // The whole page, as large as the space above the card lets it be.
+                let size = picture.size(0);
+                let ratio = i32::from(size.width) as f32 / i32::from(size.height).max(1) as f32;
+                let high = (FILE_PAGE_HEIGHT - 33.).min((FILE_CARD_WIDTH - 34.) / ratio);
+                img(ImageSource::Render(picture))
+                    .h(px(high))
+                    .w(px(high * ratio))
+                    .max_w_full()
+                    .object_fit(ObjectFit::Contain)
+                    .shadow(palette.control_shadow())
+            }))
+    });
+    div()
+        .id(("file", block.at))
+        .w_full()
+        .max_w(px(FILE_CARD_WIDTH))
+        .rounded(px(10.))
+        .border_1()
+        .border_color(palette.hairline)
+        .overflow_hidden()
+        .cursor_pointer()
+        .on_click(move |_, window, cx| open(window, cx))
+        .children(page)
+        .child(
+            div()
+                .h(px(FILE_ROW_HEIGHT))
+                .px(px(14.))
+                .flex()
+                .items_center()
+                .gap(px(12.))
+                .font_family(SANS)
+                .child(
+                    svg()
+                        .path(file_icon(attachment::describe(&file).0))
+                        .size(px(26.))
+                        .flex_none()
+                        .text_color(palette.secondary),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(px(14.))
+                                .line_height(px(20.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(palette.fg)
+                                .child(name.clone()),
+                        )
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(px(12.5))
+                                .line_height(px(18.))
+                                .text_color(palette.muted)
+                                .child(detail),
+                        ),
+                )
+                .child(
+                    div()
+                        .id(("open-file", block.at))
+                        .role(Role::Button)
+                        .aria_label(SharedString::from(format!("{label}: {name}")))
+                        .flex_none()
+                        .px(px(10.))
+                        .py(px(4.))
+                        .rounded(px(7.))
+                        .bg(palette.field)
+                        .text_size(px(12.5))
+                        .line_height(px(18.))
+                        .text_color(palette.secondary)
+                        .hover(move |button| button.bg(hover).text_color(fg))
+                        .active(move |button| button.bg(pressed))
+                        .child(label)
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(move |_, window, cx| {
+                            cx.stop_propagation();
+                            press(window, cx);
+                        }),
+                ),
+        )
+        .into_any_element()
+}
+
+/// A file in a line of text, where there is no room for a card: its mark and its name.
+struct FileChip {
+    address: String,
+    name: SharedString,
+}
+
+struct FilePlugin {
+    folder: NoteFolder,
+}
+
+impl MarkdownPlugin for FilePlugin {
+    fn name(&self) -> &str {
+        "russmd-file"
+    }
+
+    fn parse(&self, node: &Node, _: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
+        let Node::Image(image) = node else {
+            return None;
+        };
+        if !matches!(shown(&image.url), Shown::Pdf | Shown::Card) {
+            return None;
+        }
+        let name = if image.alt.trim().is_empty() {
+            let last = image.url.rsplit('/').next().unwrap_or(&image.url);
+            reading::percent_decode(last)
+        } else {
+            image.alt.clone()
+        };
+        let chip = FileChip {
+            address: image.url.clone(),
+            name: name.clone().into(),
+        };
+        Some(MarkdownNode::new(self.name().to_owned(), chip).text(name))
+    }
+
+    fn render_inline(
+        &self,
+        node: &MarkdownNode,
+        context: &InlineRenderContext,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<InlineElement> {
+        let chip = node.data::<FileChip>()?;
+        let palette = Palette::global(cx);
+        let (element, baseline) = chip_box(palette, context, window);
+        let path = self.folder.file(&chip.address);
+        let icon = file_icon(attachment::describe(&chip.address).0);
+        let size = context.font_size() * TAG_SCALE;
+        let element = element
+            .gap(px(4.))
+            .child(svg().path(icon).size(size).text_color(palette.muted))
+            .child(chip.name.clone())
+            .id(SharedString::from(format!("file-chip-{}", chip.address)))
+            .cursor_pointer()
+            .on_click(move |_, window, cx| {
+                if let Some(path) = path.clone() {
+                    window.dispatch_action(Box::new(OpenFile { path }), cx);
+                }
+            });
+        Some(InlineElement::new(element).with_baseline(baseline))
     }
 }
 
@@ -1002,6 +1240,39 @@ struct TagChip {
     name: SharedString,
 }
 
+/// The box of a chip in a line of text, and where its baseline is.
+fn chip_box(
+    palette: &Palette,
+    context: &InlineRenderContext,
+    window: &mut Window,
+) -> (Div, Pixels) {
+    let size = context.font_size() * TAG_SCALE;
+    // The chip's text sits on the line's baseline, as the words either side do.
+    let mut run = context.text_style().to_run(1);
+    run.underline = None;
+    run.strikethrough = None;
+    let shaped = window
+        .text_system()
+        .shape_line("#".into(), size, &[run], None);
+    let height = (size * TAG_LINE).max(shaped.ascent + shaped.descent);
+    let baseline = (height - shaped.ascent - shaped.descent) / 2. + shaped.ascent;
+    let pressed = palette.pressed;
+    let element = div()
+        .flex()
+        .items_center()
+        .h(height)
+        .px(px(6.))
+        .rounded(px(6.))
+        .bg(palette.field)
+        .hover(move |chip| chip.bg(pressed))
+        .text_size(size)
+        .line_height(height)
+        .whitespace_nowrap()
+        .text_decoration_0()
+        .text_color(palette.secondary);
+    (element, baseline)
+}
+
 struct TagPlugin;
 
 impl MarkdownPlugin for TagPlugin {
@@ -1042,29 +1313,8 @@ impl MarkdownPlugin for TagPlugin {
     ) -> Option<InlineElement> {
         let chip = node.data::<TagChip>()?;
         let palette = Palette::global(cx);
-        let size = context.font_size() * TAG_SCALE;
-        // The chip's text sits on the line's baseline, as the words either side do.
-        let mut run = context.text_style().to_run(1);
-        run.underline = None;
-        run.strikethrough = None;
-        let shaped = window
-            .text_system()
-            .shape_line("#".into(), size, &[run], None);
-        let height = (size * TAG_LINE).max(shaped.ascent + shaped.descent);
-        let baseline = (height - shaped.ascent - shaped.descent) / 2. + shaped.ascent;
-        let element = div()
-            .flex()
-            .items_center()
-            .h(height)
-            .px(px(6.))
-            .rounded(px(6.))
-            .bg(palette.field)
-            .hover(|chip| chip.bg(palette.pressed))
-            .text_size(size)
-            .line_height(height)
-            .whitespace_nowrap()
-            .text_decoration_0()
-            .text_color(palette.secondary)
+        let (element, baseline) = chip_box(palette, context, window);
+        let element = element
             .child(div().text_color(palette.muted).child("#"))
             .child(chip.name.clone());
         Some(InlineElement::new(element).with_baseline(baseline))
@@ -1128,6 +1378,9 @@ pub fn extensions(painter: &Painter, folder: &NoteFolder) -> MarkdownExtensions 
         .plugin(EndPlugin)
         .plugin(TagPlugin)
         .plugin(ImagePlugin {
+            folder: folder.clone(),
+        })
+        .plugin(FilePlugin {
             folder: folder.clone(),
         })
         .parser_revision(painter.key())
@@ -1231,7 +1484,7 @@ pub fn image_with(
     match reading::image_target(note, address.as_ref()) {
         ImageTarget::File(path) => {
             let path: PathBuf = either(root, behind, &path);
-            ImageSource::Resource(Resource::Path(Arc::from(path)))
+            file_image(path)
         }
         ImageTarget::Remote | ImageTarget::Other => ImageSource::Custom(Arc::new(|_, _| {
             Some(Err(ImageCacheError::Asset(
