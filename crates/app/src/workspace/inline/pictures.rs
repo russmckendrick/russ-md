@@ -22,6 +22,7 @@ use gpui_kit::{
 use russmd_core::attachment::{Shown, shown};
 use russmd_core::{images, inline};
 
+use super::diagrams::diagram;
 use super::{InlineEditor, Kind, Part, floating};
 use crate::actions::{EditImageMarkdown, RevealInFinder};
 use crate::assets::Icon;
@@ -146,8 +147,8 @@ impl InlineEditor {
         let Some(part) = parsed.parts.get(ix) else {
             return;
         };
-        let inside =
-            part.kind == Kind::Picture && (part.content.start..=part.content.end).contains(&head);
+        let inside = matches!(part.kind, Kind::Picture | Kind::Diagram)
+            && (part.content.start..=part.content.end).contains(&head);
         // The space is kept while its markdown is only half written, and is no picture's.
         self.mount = self
             .mount
@@ -389,6 +390,8 @@ impl InlineEditor {
                 SharedString::from(written),
             ))
         }) else {
+            // A diagram, which has a bar of its own.
+            self.about = None;
             return;
         };
         if let Some(about) = &mut self.about
@@ -492,6 +495,7 @@ impl InlineEditor {
         self.about
             .as_ref()
             .is_some_and(|about| about.input.focus_handle(cx).is_focused(window))
+            || self.writing_field(window, cx)
     }
 
     /// The keyboard back to the note, leaving the description as it was.
@@ -701,13 +705,26 @@ impl InlineEditor {
             .filter(|(_, part)| {
                 selection.start < part.content.end && selection.end > part.content.start
             })
-            .filter_map(|(ix, part)| Some((ix, picture(&part.node)?.at)))
+            .filter_map(|(ix, part)| {
+                let at = picture(&part.node).map(|picture| picture.at);
+                Some((ix, at.or_else(|| Some(diagram(&part.node)?.at))?))
+            })
             .collect()
     }
 
     /// Whether a part is a picture that is drawn whatever the caret does.
     pub(super) fn stays_drawn(&self, part: &Part) -> bool {
-        part.kind == Kind::Picture && !part.pending && self.writing != Some(part.content.start)
+        let start = part.content.start;
+        match part.kind {
+            Kind::Picture => !part.pending && self.writing != Some(start),
+            // One that has just been changed by its parts is drawn as it was until the
+            // note has been read again.
+            Kind::Diagram => {
+                let changing = self.board.as_ref().is_some_and(|board| board.is_at(start));
+                (!part.pending || changing) && self.writing != Some(start)
+            }
+            _ => false,
+        }
     }
 }
 

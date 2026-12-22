@@ -23,16 +23,16 @@ use crate::actions::{
     BringUpToday, CheckForUpdates, CloseWindow, ConvertToTable, DecreaseTextSize,
     DeleteTableColumn, DeleteTableRow, DuplicateOpenNote, EmptyTrash, ExportHtml, ExportPdf,
     FindInNote, FindNext, FindPrevious, FocusNote, FocusNoteList, FocusSidebar, FollowLink,
-    HideApp, HideOtherApps, ImportFromBear, IncreaseTextSize, InsertCallout, InsertTable,
-    InsertTableColumnLeft, InsertTableColumnRight, InsertTableRowAbove, InsertTableRowBelow,
-    MakeLink, MinimiseWindow, MoveTableColumnLeft, MoveTableColumnRight, MoveTableRowDown,
-    MoveTableRowUp, NewFolder, NewNote, NextDay, OpenNoteWindow, OpenPalette, OpenSettings,
-    PreviousDay, PrintNote, Quit, RenameOpenNote, ResetTextSize, SearchNotes, SetListReversed,
-    SetNoteSort, ShareOpenNote, ShowAbout, ShowAllApps, ShowDayInCalendar, ShowExplore,
-    ShowHistory, ShowMainWindow, ShowToday, ShowTodo, TidyTable, ToggleBold, ToggleCapture,
-    ToggleCode, ToggleEditRead, ToggleFocusMode, ToggleFullWidth, ToggleItalic, ToggleNoteInfo,
-    ToggleNoteList, TogglePinOpenNote, ToggleSidebar, ToggleStrikethrough, ToggleTaskAtCaret,
-    ToggleTodoCapture, TrashOpenNote, ZoomWindow,
+    HideApp, HideOtherApps, ImportFromBear, IncreaseTextSize, InsertCallout, InsertDiagram,
+    InsertTable, InsertTableColumnLeft, InsertTableColumnRight, InsertTableRowAbove,
+    InsertTableRowBelow, MakeLink, MinimiseWindow, MoveTableColumnLeft, MoveTableColumnRight,
+    MoveTableRowDown, MoveTableRowUp, NewFolder, NewNote, NextDay, OpenNoteWindow, OpenPalette,
+    OpenSettings, PreviousDay, PrintNote, Quit, RenameOpenNote, ResetTextSize, SearchNotes,
+    SetListReversed, SetNoteSort, ShareOpenNote, ShowAbout, ShowAllApps, ShowDayInCalendar,
+    ShowExplore, ShowHistory, ShowMainWindow, ShowToday, ShowTodo, TidyTable, ToggleBold,
+    ToggleCapture, ToggleCode, ToggleEditRead, ToggleFocusMode, ToggleFullWidth, ToggleItalic,
+    ToggleNoteInfo, ToggleNoteList, TogglePinOpenNote, ToggleSidebar, ToggleStrikethrough,
+    ToggleTaskAtCaret, ToggleTodoCapture, TrashOpenNote, ZoomWindow,
 };
 use crate::layout;
 use crate::main_window;
@@ -42,6 +42,7 @@ use crate::workspace::{directions, reversed};
 use russmd_core::callout::Callout;
 use russmd_core::library::{Order, SortBy};
 use russmd_core::settings::EditorStyle;
+use russmd_core::sketch::Family;
 
 /// What the items that show or hide something are named for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -109,6 +110,18 @@ pub fn set_dock_menu(cx: &App) {
         MenuItem::action("Quick Capture", ToggleCapture),
         MenuItem::action("Add a Todo…", ToggleTodoCapture),
     ]);
+}
+
+/// The Insert Diagram submenu of the Format menu (the plan, section 3.26).
+fn diagram_menu() -> Menu {
+    Menu {
+        name: "Insert Diagram".into(),
+        items: Family::ALL
+            .into_iter()
+            .map(|family| MenuItem::action(family.name(), InsertDiagram { family }))
+            .collect(),
+        disabled: false,
+    }
 }
 
 /// The Insert Callout submenu of the Format menu (the plan, section 3.18).
@@ -290,6 +303,7 @@ fn menus(shown: Shown) -> Vec<Menu> {
                 MenuItem::action("Convert to Table", ConvertToTable),
                 MenuItem::separator(),
                 MenuItem::submenu(callout_menu()),
+                MenuItem::submenu(diagram_menu()),
             ],
             disabled: false,
         },

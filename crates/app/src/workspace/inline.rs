@@ -17,6 +17,7 @@
 //! where the renderer has no span. It decides where a click lands and
 //! where a found word is marked, never what the note holds.
 
+mod diagrams;
 mod pictures;
 
 use std::cell::{Cell, RefCell};
@@ -59,13 +60,16 @@ use russmd_core::inline::{self, Alignment};
 use russmd_core::markdown::{self, Scan};
 use russmd_core::passage;
 use russmd_core::reading::{self, ReadSource};
+use russmd_core::sketch::{Edit, Spot};
 use russmd_core::table;
 
 use super::linking::Linked;
 use super::{Mode, Workspace};
 use crate::actions::{
-    DescribeImage, EditCode, EditImageMarkdown, MakeLink, NewTableRow, NextTableCell, OpenFile,
-    OpenLink, PreviousTableCell, ToggleBold, ToggleCode, ToggleItalic, ToggleStrikethrough,
+    AddToDiagram, ChooseInDiagram, DescribeImage, EditCode, EditDiagramDetails, EditDiagramLabel,
+    EditDiagramSource, EditImageMarkdown, MakeLink, MoveDiagramPartDown, MoveDiagramPartUp,
+    NewTableRow, NextTableCell, OpenFile, OpenLink, PreviousTableCell, RemoveDiagramPart,
+    ReverseDiagramLine, ToggleBold, ToggleCode, ToggleItalic, ToggleStrikethrough,
     ToggleTaskAtCaret,
 };
 use crate::theme::{MONO, NoteType, Palette, SANS, SERIF};
@@ -108,6 +112,9 @@ enum Kind {
     /// An image or a file with a line to itself, which stays drawn and is selected whole
     /// (the plan, section 3.21, and [`pictures`]).
     Picture,
+    /// A Mermaid diagram that draws, which stays drawn too, and whose parts can be
+    /// changed where they are (the plan, section 3.26, and [`diagrams`]).
+    Diagram,
 }
 
 #[derive(Clone)]
@@ -409,6 +416,14 @@ enum Pin {
     },
     /// Over a picture, by its part's place in the note.
     Picture(usize),
+    /// On a part of a diagram: the diagram's place in the reader's record, where the
+    /// part is in a drawing of `size`, and how wide the thing is.
+    Piece {
+        place: usize,
+        spot: Spot,
+        size: (f32, f32),
+        width: Pixels,
+    },
 }
 
 /// What the last frame drew, which the keys and the mouse are answered from. Places in
@@ -685,6 +700,10 @@ pub struct InlineEditor {
     anchor: Rc<Cell<Option<Anchor>>>,
     /// The bar over the picture that is selected.
     about: Option<pictures::About>,
+    /// The diagram that is selected, and what of it is.
+    board: Option<diagrams::Board>,
+    /// The drawing under a diagram's source.
+    preview: Option<diagrams::Preview>,
     /// Where the picture begins whose markdown is shown, until the caret leaves it.
     writing: Option<usize>,
     /// The space that picture had, which its markdown is shown in.
@@ -741,6 +760,8 @@ impl InlineEditor {
             offer: None,
             anchor: Rc::default(),
             about: None,
+            board: None,
+            preview: None,
             writing: None,
             mount: None,
             places: reader::NoteFolder::default(),
@@ -761,6 +782,8 @@ impl InlineEditor {
         self.dragging = false;
         self.drag_unit = None;
         self.about = None;
+        self.board = None;
+        self.preview = None;
         self.writing = None;
         self.mount = None;
         self.settle = false;
@@ -1030,6 +1053,13 @@ impl InlineEditor {
             self.select_unit(character, event.click_count >= 3, cx);
             return;
         }
+        // A part of a diagram is taken by itself.
+        if !event.modifiers.shift
+            && !event.modifiers.platform
+            && self.press_board(event, window, cx)
+        {
+            return;
+        }
         // An image or a file is taken whole, where it is, and nothing about it moves.
         if !event.modifiers.shift
             && !event.modifiers.platform
@@ -1118,6 +1148,10 @@ impl InlineEditor {
     }
 
     fn mouse_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let pressed = event.pressed_button == Some(MouseButton::Left);
+        if !self.dragging && self.move_on_board(event.position, pressed, cx) {
+            return;
+        }
         if !self.dragging {
             if event.pressed_button.is_none() {
                 let link = self.frame.borrow().link_at(event.position);
@@ -1153,7 +1187,8 @@ impl InlineEditor {
         }
     }
 
-    fn mouse_up(&mut self, _: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn mouse_up(&mut self, event: &MouseUpEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.release_board(event.position, window, cx);
         if std::mem::take(&mut self.dragging) {
             // The formatting bar waits for the button to come up.
             cx.notify();
@@ -1340,11 +1375,17 @@ impl InlineEditor {
     ) {
         self.editor
             .update(cx, |editor, cx| editor.focus(window, cx));
+        // The menu is for the part of a diagram that is under the pointer.
+        let on_piece = self.press_board(event, window, cx);
+        if on_piece && let Some(board) = &mut self.board {
+            board.let_go();
+        }
         let Some(hit) = self.frame.borrow().hit(event.position) else {
             return;
         };
         let selection = self.editor.read(cx).selected_range();
-        if !(selection.start..=selection.end).contains(&hit.offset) || selection.is_empty() {
+        if on_piece {
+        } else if !(selection.start..=selection.end).contains(&hit.offset) || selection.is_empty() {
             match self.picture_at(event.position) {
                 Some(content) => {
                     self.select_picture(content, cx);
@@ -1354,14 +1395,17 @@ impl InlineEditor {
                 None => self.move_to(hit.offset, hit.affinity, false, cx),
             }
         }
-        let on_picture = self.picture_selected(cx).is_some();
+        self.keep_board(window, cx);
+        let mut board = self.board_menu();
+        let on_picture = self.picture_selected(cx).is_some() && board.is_empty();
         let entries = self
             .workspace
             .update(cx, |workspace, cx| {
                 workspace.inline_menu(hit.offset, on_picture, cx)
             })
             .unwrap_or_default();
-        menus::show(entries, event.position, window, cx);
+        board.extend(entries);
+        menus::show(board, event.position, window, cx);
         cx.notify();
     }
 }
@@ -1541,7 +1585,10 @@ fn parts(
             BlockNode::Custom { node, .. } if node.data::<reader::HeadingLine>().is_some() => {
                 Kind::Heading(2)
             }
-            // So is a diagram, which is fenced code.
+            _ if diagrams::diagram(&node).is_some_and(|diagram| diagram.drawn.is_ok()) => {
+                Kind::Diagram
+            }
+            // A diagram that does not draw is fenced code.
             BlockNode::Custom { .. }
                 if text[content.clone()].starts_with("```")
                     || text[content.clone()].starts_with("~~~") =>
@@ -2021,7 +2068,7 @@ fn raw_node(
     styled: &[(Range<usize>, markdown::Style)],
     separator: bool,
 ) -> BlockNode {
-    if matches!(kind, Kind::Code | Kind::FrontMatter) {
+    if matches!(kind, Kind::Code | Kind::Diagram | Kind::FrontMatter) {
         let code = CodeBlock::from_code(shown.to_owned(), None::<SharedString>);
         return BlockNode::CodeBlock(code.with_leaf_key(key));
     }
@@ -2388,6 +2435,25 @@ impl Render for InlineEditor {
             self.offer = None;
         }
         self.keep_about(window, cx);
+        self.keep_board(window, cx);
+        // A diagram whose source is shown has its drawing under it.
+        let mut previews: HashMap<usize, AnyElement> = HashMap::new();
+        if known.editing
+            && let Some(ix) = self.parsed.as_ref().map(|parsed| {
+                parsed
+                    .parts
+                    .partition_point(|part| part.source.end <= head)
+                    .min(parsed.parts.len().saturating_sub(1))
+            })
+            && self
+                .parsed
+                .as_ref()
+                .and_then(|parsed| parsed.parts.get(ix))
+                .is_some_and(|part| !self.stays_drawn(part))
+            && let Some(preview) = self.preview(ix, &palette, &note_type)
+        {
+            previews.insert(ix, preview);
+        }
         let describing = self.describing(window, cx);
         let Some(parsed) = self.parsed.as_ref() else {
             return div().into_any_element();
@@ -2752,7 +2818,9 @@ impl Render for InlineEditor {
             .parts
             .iter()
             .zip(&raws)
-            .map(|(part, raw)| raw.is_some() && matches!(part.kind, Kind::Code | Kind::FrontMatter))
+            .map(|(part, raw)| {
+                raw.is_some() && matches!(part.kind, Kind::Code | Kind::Diagram | Kind::FrontMatter)
+            })
             .collect();
         let blocks = window.with_text_style(Some(note_text), |window| {
             let mut next = 0;
@@ -2792,6 +2860,16 @@ impl Render for InlineEditor {
                             window,
                             cx,
                         );
+                        if let Some(preview) = previews.remove(&ix) {
+                            return Some((
+                                ix..ix + 1,
+                                div()
+                                    .w_full()
+                                    .child(block)
+                                    .child(preview)
+                                    .into_any_element(),
+                            ));
+                        }
                         match mounted.filter(|(mounted, _)| *mounted == ix) {
                             Some((_, mount)) => mount.hold(block, &palette),
                             None => block,
@@ -2821,10 +2899,13 @@ impl Render for InlineEditor {
             if (focused || describing)
                 && !self.dragging
                 && !self.dismissed_bar
-                && let Some(bar) = self.about_bar(&palette, cx)
+                && let Some(bar) = self
+                    .about_bar(&palette, cx)
+                    .or_else(|| self.board_bar(&palette, cx))
             {
                 floats.push((Pin::Picture(ix), bar));
             }
+            floats.extend(self.board_field(&palette));
         } else if focused
             && !selection.is_empty()
             && !self.dragging
@@ -2861,7 +2942,9 @@ impl Render for InlineEditor {
         let head_picture = (caret.is_none() && known.editing)
             .then(|| self.picture_part(head).map(|(ix, _)| ix))
             .flatten();
+        let overlay = self.overlay(&palette).filter(|_| known.editing);
         let places = self.places.clone();
+        places.set_editing(known.editing);
         places.forget_places();
 
         let weak = cx.weak_entity();
@@ -2888,6 +2971,33 @@ impl Render for InlineEditor {
                     cx.stop_propagation();
                 }
             }))
+            .on_action(cx.listener(|this, _: &EditDiagramLabel, window, cx| {
+                this.open_field(false, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &EditDiagramDetails, window, cx| {
+                this.open_field(true, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &EditDiagramSource, window, cx| {
+                this.edit_source(window, cx);
+            }))
+            .on_action(cx.listener(|this, action: &AddToDiagram, window, cx| {
+                this.add_to_board(action.key, window, cx);
+            }))
+            .on_action(cx.listener(|this, action: &ChooseInDiagram, window, cx| {
+                this.choose_in_board(action.key, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ReverseDiagramLine, window, cx| {
+                this.change_piece(|part| Edit::Reverse { part }, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &RemoveDiagramPart, window, cx| {
+                this.change_piece(|part| Edit::Remove { part }, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &MoveDiagramPartUp, window, cx| {
+                this.change_piece(|part| Edit::Move { part, later: false }, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &MoveDiagramPartDown, window, cx| {
+                this.change_piece(|part| Edit::Move { part, later: true }, window, cx);
+            }))
             .on_action(cx.listener(|this, _: &EditImageMarkdown, window, cx| {
                 this.edit_picture_markdown(window, cx);
             }))
@@ -2896,12 +3006,16 @@ impl Render for InlineEditor {
             }))
             // A picture is stepped over whole, by whichever key comes to it.
             .capture_action(cx.listener(|this, _: &MoveLeft, window, cx| {
-                if this.step_off(false, false, false, window, cx) {
+                if this.step_board(-1., 0., window, cx)
+                    || this.step_off(false, false, false, window, cx)
+                {
                     cx.stop_propagation();
                 }
             }))
             .capture_action(cx.listener(|this, _: &MoveRight, window, cx| {
-                if this.step_off(true, false, false, window, cx) {
+                if this.step_board(1., 0., window, cx)
+                    || this.step_off(true, false, false, window, cx)
+                {
                     cx.stop_propagation();
                 }
             }))
@@ -2944,6 +3058,7 @@ impl Render for InlineEditor {
             // the editor state, which would make them in its own layout, sees them.
             .capture_action(cx.listener(|this, _: &MoveUp, window, cx| {
                 if this.choose(false, cx)
+                    || this.step_board(0., -1., window, cx)
                     || this.step_off(false, true, false, window, cx)
                     || (!this.describing(window, cx) && this.vertical(false, false, None, cx))
                 {
@@ -2952,6 +3067,7 @@ impl Render for InlineEditor {
             }))
             .capture_action(cx.listener(|this, _: &MoveDown, window, cx| {
                 if this.choose(true, cx)
+                    || this.step_board(0., 1., window, cx)
                     || this.step_off(true, true, false, window, cx)
                     || (!this.describing(window, cx) && this.vertical(true, false, None, cx))
                 {
@@ -2976,13 +3092,19 @@ impl Render for InlineEditor {
                     }
                 },
             ))
-            .capture_action(cx.listener(|this, _: &MovePageUp, _, cx| {
+            .capture_action(cx.listener(|this, _: &MovePageUp, window, cx| {
+                if this.describing(window, cx) {
+                    return;
+                }
                 let page = this.frame.borrow().viewport.size.height * 0.9;
                 if this.vertical(false, false, Some(page), cx) {
                     cx.stop_propagation();
                 }
             }))
-            .capture_action(cx.listener(|this, _: &MovePageDown, _, cx| {
+            .capture_action(cx.listener(|this, _: &MovePageDown, window, cx| {
+                if this.describing(window, cx) {
+                    return;
+                }
                 let page = this.frame.borrow().viewport.size.height * 0.9;
                 if this.vertical(true, false, Some(page), cx) {
                     cx.stop_propagation();
@@ -3031,10 +3153,13 @@ impl Render for InlineEditor {
                 }
             }))
             .capture_action(cx.listener(|this, _: &Escape, window, cx| {
-                if this.describing(window, cx) {
+                if this.leave_piece(window, cx) {
+                    cx.stop_propagation();
+                } else if this.describing(window, cx) {
                     this.leave_description(window, cx);
                     cx.stop_propagation();
-                } else if this.offer.is_none() && this.leave_markdown(cx) {
+                } else if this.offer.is_none() && (this.leave_markdown(cx) || this.leave_source(cx))
+                {
                     cx.stop_propagation();
                 } else if this.offer.take().is_some()
                     || this.hover.take().is_some_and(|hover| hover.shown)
@@ -3050,6 +3175,11 @@ impl Render for InlineEditor {
             // In a table drawn as a grid, deleting stops at the edges of a cell, so that
             // two cells are not run together by taking the bar between them.
             .capture_action(cx.listener(|this, _: &Backspace, window, cx| {
+                if this.piece_with_keys(window, cx).is_some() {
+                    window.dispatch_action(Box::new(RemoveDiagramPart), cx);
+                    cx.stop_propagation();
+                    return;
+                }
                 let head = this.editor.read(cx).cursor();
                 if this
                     .cell_at_caret(cx)
@@ -3060,6 +3190,11 @@ impl Render for InlineEditor {
                 }
             }))
             .capture_action(cx.listener(|this, _: &Delete, window, cx| {
+                if this.piece_with_keys(window, cx).is_some() {
+                    window.dispatch_action(Box::new(RemoveDiagramPart), cx);
+                    cx.stop_propagation();
+                    return;
+                }
                 let head = this.editor.read(cx).cursor();
                 if this.cell_at_caret(cx).is_some_and(|cell| head == cell.end)
                     || this.delete_reaches_picture(true, window, cx)
@@ -3069,7 +3204,9 @@ impl Render for InlineEditor {
             }))
             // In a table `⇥`, `⇧⇥` and `↩` move through it, as in the source style.
             .capture_action(cx.listener(|this, _: &IndentInline, window, cx| {
-                if this.picture_with_keys(window, cx).is_some() {
+                if this.board.is_some() && this.cycle_board(true, window, cx) {
+                    cx.stop_propagation();
+                } else if this.picture_with_keys(window, cx).is_some() {
                     // On to the bar, as `⇥` goes on to a field anywhere else.
                     cx.stop_propagation();
                     window.dispatch_action(Box::new(DescribeImage), cx);
@@ -3079,13 +3216,18 @@ impl Render for InlineEditor {
                 }
             }))
             .capture_action(cx.listener(|this, _: &OutdentInline, window, cx| {
-                if this.takes_table_keys(cx) {
+                if this.board.is_some() && this.cycle_board(false, window, cx) {
+                    cx.stop_propagation();
+                } else if this.takes_table_keys(cx) {
                     cx.stop_propagation();
                     window.dispatch_action(Box::new(PreviousTableCell), cx);
                 }
             }))
             .capture_action(cx.listener(|this, action: &Enter, window, cx| {
-                if this.leave_markdown(cx) || this.line_beside(!action.shift, window, cx) {
+                if this.piece_with_keys(window, cx).is_some() {
+                    this.open_field(false, None, window, cx);
+                    cx.stop_propagation();
+                } else if this.leave_markdown(cx) || this.line_beside(!action.shift, window, cx) {
                     cx.stop_propagation();
                 } else if !action.secondary && !action.shift && this.takes_table_keys(cx) {
                     cx.stop_propagation();
@@ -3174,7 +3316,14 @@ impl Render for InlineEditor {
                                         anchor: self.anchor.clone(),
                                         head_picture,
                                         rings,
-                                        ring_colour: palette.secondary,
+                                        // With a part of a diagram selected, the ring
+                                        // that counts is the part's.
+                                        ring_colour: if self.on_piece() {
+                                            palette.hairline
+                                        } else {
+                                            palette.secondary
+                                        },
+                                        overlay,
                                         places,
                                     }),
                             ),
@@ -3243,6 +3392,8 @@ struct Host {
     /// The pictures that are selected: each one's part, and its place in `places`.
     rings: Vec<(usize, usize)>,
     ring_colour: Hsla,
+    /// What is painted over the diagram that is selected.
+    overlay: Option<diagrams::Overlay>,
     /// Where the reader has put each picture.
     places: reader::NoteFolder,
 }
@@ -3512,6 +3663,15 @@ impl Element for Host {
                     }),
                     Corner::BottomLeft,
                 ),
+                Pin::Piece {
+                    place,
+                    spot,
+                    size,
+                    width,
+                } => (
+                    diagrams::field_place(&self.places, place, &spot, size, width),
+                    Corner::TopLeft,
+                ),
             };
             let Some(at) = at else {
                 continue;
@@ -3572,6 +3732,9 @@ impl Element for Host {
             {
                 pictures::paint_ring(picture, self.ring_colour, window);
             }
+        }
+        if let Some(overlay) = &self.overlay {
+            overlay.paint(&self.places, window);
         }
         for float in &mut laid.floats {
             float.paint(window, cx);
@@ -3679,6 +3842,12 @@ impl EntityInputHandler for InlineEditor {
             text
         };
         if range_utf16.is_none() && !text.is_empty() {
+            // With a part of a diagram selected, what is typed goes on it.
+            if self.piece_with_keys(window, cx).is_some()
+                && self.open_field(false, Some(text), window, cx)
+            {
+                return;
+            }
             self.line_beside(true, window, cx);
         }
         self.editor.update(cx, |editor, cx| {
@@ -4038,5 +4207,28 @@ mod tests {
             }
             assert_eq!(from, text.len());
         }
+    }
+
+    #[test]
+    fn a_diagram_that_draws_is_a_part_of_its_own_and_one_that_does_not_is_code()
+    -> Result<(), String> {
+        let ext = Arc::new(reader::diagram_extensions()?);
+        for ending in ["\n", "\r\n"] {
+            let drawn = "```mermaid\nflowchart LR\n    a --> b\n```".replace('\n', ending);
+            let broken = "```mermaid\nflowchart LR\n    a --> [\n```".replace('\n', ending);
+            let text = ["One", "", &drawn, "", &broken, "", "Two"].join(ending);
+            let parsed = Parsed::new(text.clone().into(), &ext);
+            let at = |kind: Kind| -> Vec<&str> {
+                parsed
+                    .parts
+                    .iter()
+                    .filter(|part| part.kind == kind)
+                    .map(|part| text[part.content.clone()].trim_end())
+                    .collect()
+            };
+            assert_eq!(at(Kind::Diagram), [drawn.as_str()]);
+            assert_eq!(at(Kind::Code), [broken.as_str()]);
+        }
+        Ok(())
     }
 }

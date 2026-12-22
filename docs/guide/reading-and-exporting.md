@@ -30,7 +30,7 @@ The size of the text is the setting in **Settings → Editor**. See [Themes and 
 
 ## Diagrams
 
-A fenced block whose language is `mermaid` is drawn as a diagram in the read view, in the colours of your theme. In the edit view with the default Source style it stays as text. In the inline style it is drawn unless the caret is in it.
+A fenced block whose language is `mermaid` is drawn as a diagram in the read view, in the colours of your theme. In the edit view with the default Source style it stays as text. In the inline style it is drawn, and you can [edit it there](writing-notes.md#diagrams).
 
 ````markdown
 ```mermaid
@@ -42,7 +42,7 @@ flowchart LR
 
 The diagrams are drawn on your Mac, with no browser and no network.
 
-- Click a diagram to see it larger. Press `esc` to put it away.
+- Click a diagram in the read view to see it larger. Press `esc` to put it away.
 - Rest the pointer on a diagram and **Save** appears. It writes the diagram as an SVG file, wherever the save panel says, in the colours of the theme in use.
 - A diagram that cannot be drawn shows its text, with the reason beneath it.
 

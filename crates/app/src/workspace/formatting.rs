@@ -13,15 +13,16 @@ use std::ops::Range;
 use gpui_kit::{App, ClipboardItem, Context, Focusable, Window};
 use russmd_core::callout;
 use russmd_core::formatting::{self, Change, Emphasis};
+use russmd_core::sketch;
 use russmd_core::table::{self, Align, Command};
 
 use super::{Mode, SheetState, Workspace};
 use crate::actions::{
     AlignTableColumnCentre, AlignTableColumnLeft, AlignTableColumnRight, ConvertToTable,
-    DeleteTableColumn, DeleteTableRow, InsertCallout, InsertTable, InsertTableColumnLeft,
-    InsertTableColumnRight, InsertTableRowAbove, InsertTableRowBelow, MakeLink,
-    MoveTableColumnLeft, MoveTableColumnRight, MoveTableRowDown, MoveTableRowUp, NewTableRow,
-    NextTableCell, PreviousTableCell, TidyTable, ToggleBold, ToggleCode, ToggleItalic,
+    DeleteTableColumn, DeleteTableRow, InsertCallout, InsertDiagram, InsertTable,
+    InsertTableColumnLeft, InsertTableColumnRight, InsertTableRowAbove, InsertTableRowBelow,
+    MakeLink, MoveTableColumnLeft, MoveTableColumnRight, MoveTableRowDown, MoveTableRowUp,
+    NewTableRow, NextTableCell, PreviousTableCell, TidyTable, ToggleBold, ToggleCode, ToggleItalic,
     ToggleStrikethrough, ToggleTaskAtCaret,
 };
 
@@ -149,6 +150,22 @@ impl Workspace {
         self.format(window, cx, |text, selection, literal| {
             callout::insert(text, selection, literal, kind)
         });
+    }
+
+    pub(super) fn insert_diagram(
+        &mut self,
+        action: &InsertDiagram,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let family = action.family;
+        let made = self.format(window, cx, |text, selection, literal| {
+            sketch::insert(text, selection, literal, family)
+        });
+        if made {
+            // In the inline style it is drawn at once, and selected.
+            self.inline.update(cx, |inline, _| inline.settle());
+        }
     }
 
     fn table(&mut self, window: &mut Window, cx: &mut Context<Self>, command: Command) {

@@ -21,6 +21,7 @@
 use std::collections::HashMap;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -37,7 +38,9 @@ use gpui_kit::{
         InlineElement, InlineRenderContext, MarkdownExtensions, MarkdownNode, MarkdownParseContext,
         MarkdownPlugin, TextViewStyle, markdown_ast::Node,
     },
-    canvas, div, img, point, px, relative, rems, size, svg,
+    canvas, div, img, point,
+    prelude::FluentBuilder,
+    px, relative, rems, size, svg,
 };
 use russmd_core::attachment::{self, Shown, shown};
 use russmd_core::callout::Callout;
@@ -310,9 +313,12 @@ fn save_button(id: impl Into<ElementId>, group: &SharedString, palette: &Palette
 #[derive(Clone, Default)]
 pub struct NoteFolder(
     Arc<Mutex<(PathBuf, PathBuf, Option<PathBuf>)>>,
-    /// Where the view last drew each image and file, by where its block begins. The
+    /// Where the view last drew each image, file and diagram, by where its block begins. The
     /// inline style draws a ring round the ones that are selected.
     Arc<Mutex<HashMap<usize, Bounds<Pixels>>>>,
+    /// The note is being edited where it is drawn, so a click on a diagram takes hold of it
+    /// and what can be done with it is in the bar over it.
+    Arc<AtomicBool>,
 );
 
 impl NoteFolder {
@@ -334,6 +340,10 @@ impl NoteFolder {
         }
     }
 
+    pub(super) fn set_editing(&self, editing: bool) {
+        self.2.store(editing, Ordering::Relaxed);
+    }
+
     /// Drops the places of the frame before, as a new one is made.
     pub(super) fn forget_places(&self) {
         if let Ok(mut places) = self.1.lock() {
@@ -341,7 +351,7 @@ impl NoteFolder {
         }
     }
 
-    /// Where the image or file whose block begins at `at` was put in this frame.
+    /// Where the image, file or diagram whose block begins at `at` was put in this frame.
     pub(super) fn place_of(&self, at: usize) -> Option<Bounds<Pixels>> {
         self.1.lock().ok()?.get(&at).copied()
     }
@@ -448,6 +458,11 @@ impl Painter {
             .unwrap_or_default()
     }
 
+    /// The theme, for laying a diagram out as it is drawn.
+    pub fn theme(&self) -> Option<&DiagramTheme> {
+        self.theme.as_ref()
+    }
+
     /// The drawing of `source`, made now if it has not been made in this theme before.
     pub fn draw(&self, source: &str) -> Arc<russmd_core::diagram::Drawn> {
         match &self.theme {
@@ -458,15 +473,16 @@ impl Painter {
 }
 
 /// A Mermaid block as the read view holds it.
-struct DiagramBlock {
+pub(super) struct DiagramBlock {
     /// Where the block begins in the note as the view was given it: the diagram's own
     /// name among the elements on the sheet, as for a heading.
-    at: usize,
-    source: SharedString,
-    drawn: Result<Picture, SharedString>,
+    pub(super) at: usize,
+    pub(super) source: SharedString,
+    pub(super) drawn: Result<Picture, SharedString>,
 }
 
-struct Picture {
+#[derive(Clone)]
+pub(super) struct Picture {
     image: Arc<Image>,
     width: f32,
     height: f32,
@@ -474,6 +490,44 @@ struct Picture {
 
 struct DiagramPlugin {
     painter: Painter,
+    folder: NoteFolder,
+}
+
+/// The drawing of a diagram whose source is shown above it, as it is being typed. While
+/// the source does not draw, `drawn` is the last drawing there was, faded, and `error`
+/// what the parser says.
+pub(super) fn diagram_preview(
+    drawn: Option<&Picture>,
+    error: Option<&SharedString>,
+    palette: &Palette,
+    note_type: &NoteType,
+) -> impl IntoElement + use<> {
+    div()
+        .w_full()
+        .py(px(12.))
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(px(8.))
+        .when_some(error.cloned(), |preview, error| {
+            preview.child(
+                div()
+                    .w_full()
+                    .text_size(note_type.scaled(13.))
+                    .line_height(relative(1.4))
+                    .text_color(palette.muted)
+                    .child(error),
+            )
+        })
+        .when_some(drawn, |preview, picture| {
+            preview.child(
+                img(ImageSource::Image(picture.image.clone()))
+                    .w(px(picture.width))
+                    .max_w_full()
+                    .aspect_ratio(picture.width / picture.height)
+                    .when(error.is_some(), |picture| picture.opacity(0.4)),
+            )
+        })
 }
 
 impl MarkdownPlugin for DiagramPlugin {
@@ -526,6 +580,7 @@ impl MarkdownPlugin for DiagramPlugin {
                 let source = block.source.clone();
                 let saved = block.source.clone();
                 let group = SharedString::from(format!("diagram-{}", block.at));
+                let editing = self.folder.2.load(Ordering::Relaxed);
                 div()
                     .w_full()
                     .py(px(16. - BLOCK_GAP - DIAGRAM_INSET))
@@ -538,7 +593,11 @@ impl MarkdownPlugin for DiagramPlugin {
                             .id(("diagram", block.at))
                             .role(Role::Button)
                             .aria_label("Diagram")
-                            .aria_description("Shows the diagram larger")
+                            .aria_description(if editing {
+                                "Selects the diagram"
+                            } else {
+                                "Shows the diagram larger"
+                            })
                             .group(group.clone())
                             .relative()
                             .w(px(picture.width))
@@ -549,27 +608,30 @@ impl MarkdownPlugin for DiagramPlugin {
                                     .w_full()
                                     .aspect_ratio(picture.width / picture.height),
                             )
-                            .on_click(move |_, window, cx| {
-                                window.dispatch_action(
-                                    Box::new(EnlargeDiagram {
-                                        source: source.clone(),
-                                    }),
-                                    cx,
-                                );
-                            })
-                            .child(
-                                save_button(("save-diagram", block.at), &group, palette)
-                                    .aria_label("Save diagram")
+                            .child(self.folder.noting(block.at))
+                            .when(!editing, |drawing| {
+                                drawing
                                     .on_click(move |_, window, cx| {
-                                        cx.stop_propagation();
+                                        let source = source.clone();
                                         window.dispatch_action(
-                                            Box::new(SaveDiagram {
-                                                source: saved.clone(),
-                                            }),
+                                            Box::new(EnlargeDiagram { source }),
                                             cx,
                                         );
-                                    }),
-                            ),
+                                    })
+                                    .child(
+                                        save_button(("save-diagram", block.at), &group, palette)
+                                            .aria_label("Save diagram")
+                                            .on_click(move |_, window, cx| {
+                                                cx.stop_propagation();
+                                                window.dispatch_action(
+                                                    Box::new(SaveDiagram {
+                                                        source: saved.clone(),
+                                                    }),
+                                                    cx,
+                                                );
+                                            }),
+                                    )
+                            }),
                     )
             }
             // The source as a code block, with what the parser said beneath it.
@@ -1423,6 +1485,7 @@ pub fn extensions(painter: &Painter, folder: &NoteFolder) -> MarkdownExtensions 
         .preserve_line_breaks()
         .plugin(DiagramPlugin {
             painter: painter.clone(),
+            folder: folder.clone(),
         })
         .plugin(HeadingPlugin)
         .plugin(EndPlugin)
@@ -1444,6 +1507,21 @@ pub(super) fn image_extensions() -> MarkdownExtensions {
         .plugin(ImagePlugin {
             folder: NoteFolder::default(),
         })
+}
+
+/// The part of [`extensions`] that draws diagrams, for tests with no window.
+#[cfg(test)]
+pub(super) fn diagram_extensions() -> Result<MarkdownExtensions, String> {
+    use russmd_core::theme::Accent;
+    let tokens = ThemeTokens::paper_light(Accent::InkBlue);
+    let painter = Painter {
+        theme: Some(DiagramTheme::new(&tokens, DIAGRAM_FONT)?),
+        cache: Arc::default(),
+    };
+    Ok(MarkdownExtensions::default().plugin(DiagramPlugin {
+        painter,
+        folder: NoteFolder::default(),
+    }))
 }
 
 /// The read view's type scale and colours (the design document, section 6.2).

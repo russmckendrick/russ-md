@@ -16,6 +16,7 @@ use russmd_core::settings::{
     EditorStyle, GLASS_DEFAULT, Hotkey, LINE_WIDTH_DEFAULT, NoteFont, TEXT_SIZE_DEFAULT, ThemeSlot,
 };
 use russmd_core::shortcut::Shortcut;
+use russmd_core::sketch::Family;
 use russmd_core::theme::Accent;
 
 use crate::ai_access::{self, Client};
@@ -150,6 +151,21 @@ actions!(
         DescribeImage,
         /// Show the markdown of the image or file that is selected in the inline style.
         EditImageMarkdown,
+        /// Edit the words on the part of a diagram that is selected in the inline style:
+        /// `↩`.
+        EditDiagramLabel,
+        /// Edit the lines inside a class or an entity: its members or its attributes.
+        EditDiagramDetails,
+        /// Turn a line of a diagram round.
+        ReverseDiagramLine,
+        /// Move a message, or a branch of a mind map, before the one above it.
+        MoveDiagramPartUp,
+        /// Move a message, or a branch of a mind map, after the one below it.
+        MoveDiagramPartDown,
+        /// Take the selected part out of a diagram: `⌫`.
+        RemoveDiagramPart,
+        /// Show the source of the diagram that is selected, with the drawing under it.
+        EditDiagramSource,
         /// Make the selection bold, or take the bold away.
         ToggleBold,
         /// Make the selection italic, or take the italic away.
@@ -734,6 +750,29 @@ pub struct SaveImage {
 #[action(namespace = russmd, no_json)]
 pub struct EnlargeDiagram {
     pub source: SharedString,
+}
+
+/// Put a small diagram of a kind in the note, to start from.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct InsertDiagram {
+    pub family: Family,
+}
+
+/// Add a part to the diagram that is selected in the inline style, beside the part of it
+/// that is selected if one is. `key` is one of `core::sketch`'s additions.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct AddToDiagram {
+    pub key: &'static str,
+}
+
+/// Change the shape, the line or the direction of what is selected in a diagram. `key` is
+/// one of `core::sketch`'s choices.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ChooseInDiagram {
+    pub key: &'static str,
 }
 
 /// Check spelling in the editor, or stop.
@@ -1608,6 +1647,10 @@ pub fn register(cx: &mut App) {
     ]);
 }
 
+fn insert_diagram(family: Family) -> Box<dyn Action> {
+    Box::new(InsertDiagram { family })
+}
+
 fn insert_callout(callout: Callout) -> Box<dyn Action> {
     Box::new(InsertCallout { callout })
 }
@@ -1678,6 +1721,15 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Toggle Task", Box::new(ToggleTaskAtCaret)),
         ("Insert Table", Box::new(InsertTable)),
         ("Convert to Table", Box::new(ConvertToTable)),
+        ("Insert Flowchart", insert_diagram(Family::Flowchart)),
+        ("Insert Sequence Diagram", insert_diagram(Family::Sequence)),
+        ("Insert State Diagram", insert_diagram(Family::State)),
+        ("Insert Class Diagram", insert_diagram(Family::Class)),
+        (
+            "Insert Entity Relationship Diagram",
+            insert_diagram(Family::Entity),
+        ),
+        ("Insert Mind Map", insert_diagram(Family::MindMap)),
         ("Insert Note Callout", insert_callout(Callout::Note)),
         ("Insert Tip Callout", insert_callout(Callout::Tip)),
         (

@@ -41,6 +41,7 @@ const sets = [
   { notes, last: diagram, shots: {
     today: ['wait 800', ...read_view],
     diagram: open('Diagrams'),
+    editing: [...read_view, 'click 808 391', 'wait 400'],
   } },
   { notes: linked, last: 'Projects/Launch checklist.md', shots: {
     explore: ['wait 1200', ...open('Explore Notes'), 'wait 2500'],
@@ -57,6 +58,7 @@ async function capture(mode, set) {
   const {notes, last, shots} = sets[set];
   const data = run + '/' + mode + set;
   mkdirSync(data + '/clients', {recursive:true});
+  if (notes !== linked) writeFileSync(data + '/settings.json', JSON.stringify({editor_style: 'inline'}));
   if (notes === linked) {
     writeFileSync(data + '/folders.json', JSON.stringify({roots: {[resolve(notes)]: {folders}}}));
     writeHistory(data, resolve(notes));

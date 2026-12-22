@@ -29,6 +29,7 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 - Choose Source, Inline or Read at the top of a note. Source keeps the markdown visible. Inline shows the markdown of the block you are editing and draws the rest as it appears in Read.
 - `⌘B`, `⌘I` and `⌘L` make text bold, italic or a task. Misspelt words are underlined by the macOS spelling checker.
 - An image or any other file pasted into a note, or dropped on it from the Finder, is saved into the folder's `assets/`, filed by year and month, and linked from the note. A PDF is shown as a card with its first page.
+- In the Inline view, flowcharts, sequence, state, class and entity relationship diagrams and mind maps are edited where they are drawn, and kept in the note as Mermaid text.
 - Callouts and emoji are written as on GitHub: `> [!TIP]` and `:tada:`.
 - **File → Import from Bear…** brings in a backup or an export from Bear.
 

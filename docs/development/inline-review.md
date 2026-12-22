@@ -75,7 +75,9 @@ Inline, Read and the index used to switch views opt into the same parser setting
 
 Tests cover leading and trailing rows, LF and CRLF, blank rows after lists and tables, nested marks, escaped pipes, an image beside text, combining accents and repeated footnotes. Inline follows numbered references and returns using the reader’s targets. Definitions stay where they were written in Inline and are gathered at the end in Read. Custom content without source spans still uses alignment.
 
-An image or a file with a line to itself is the one block that never shows its markdown because the caret is in it (`workspace/inline/pictures.rs`). It has no text geometry, so moves, hits and scrolling use the bounds of its block. Selecting anything must not move what is not selected: compare a screenshot before and after Select All.
+An image or a file with a line to itself never shows its markdown because the caret is in it, and nor does a diagram that draws (`workspace/inline/pictures.rs`). It has no text geometry, so moves, hits and scrolling use the bounds of its block. Selecting anything must not move what is not selected: compare a screenshot before and after Select All.
+
+A diagram is selected as an image is, and then by its parts (`workspace/inline/diagrams.rs`). What is known of the selected one, its `Board`, is made again whenever its source or the theme changes. In a long note the block is redrawn only when the background parse returns, so until then the board keeps the old drawing and the old selection, and refuses a second edit. Turn a place on the screen into a place in the drawing with `fitted`: for one frame after an edit the box can have the old height. Do not write to a diagram whose text in the note is not the source it was read from, which is so for one indented in a list.
 
 ## Remaining manual checks
 

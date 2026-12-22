@@ -94,9 +94,23 @@ Click a row, or use `⌥⌘1` or `⌥⌘2`, to give the column the keyboard. A r
 | `0` or `⌘0` | Show the whole map |
 | `esc` | Show every note. On the map, show all the folders and the whole map |
 
+### In a diagram
+
+These work in the inline style, with a diagram selected.
+
+| Keys | What it does |
+|------|--------------|
+| `⇥` and `⇧⇥` | Select the next or previous part |
+| `←` `→` `↑` `↓` | With a part selected, select the nearest part that way |
+| `↩` | With a part selected, write on it |
+| Letters | With a part selected, replace what is on it |
+| `⌫` | Remove the part, or the diagram when the whole of it is selected |
+| `⌘↩` | Keep the members or attributes being written |
+| `esc` | Leave the field, then the part. In the diagram's source, go back to the drawing |
+
 ### Commands with no keys
 
-These are in the menus and the palette only: **Strikethrough**, **Code**, **Link**, **Insert Table**, **Convert to Table** and the **Table** and **Insert Callout** submenus in **Format**; **Add Image from Address…** in **Edit**; **Open Note in New Window**, **Share…**, **Export as Web Page…**, **Export as PDF…**, **Import from Bear…**, **Pin Note**, **Rename Note**, **Duplicate Note** and **Empty Trash** in **File**; **Explore** in **Go**; and **Sort Notes By** and showing or hiding the note list and the calendar in **View**. Listing the notes that have a tag has no key either. Click the tag in the sidebar or in a note, or choose it in the palette.
+These are in the menus and the palette only: **Strikethrough**, **Code**, **Link**, **Insert Table**, **Convert to Table** and the **Table**, **Insert Callout** and **Insert Diagram** submenus in **Format**; **Add Image from Address…** in **Edit**; **Open Note in New Window**, **Share…**, **Export as Web Page…**, **Export as PDF…**, **Import from Bear…**, **Pin Note**, **Rename Note**, **Duplicate Note** and **Empty Trash** in **File**; **Explore** in **Go**; and **Sort Notes By** and showing or hiding the note list and the calendar in **View**. Listing the notes that have a tag has no key either. Click the tag in the sidebar or in a note, or choose it in the palette.
 
 ## Writing
 

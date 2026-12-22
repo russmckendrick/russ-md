@@ -66,7 +66,7 @@ See [Writing notes](writing-notes.md#images).
 
 ## A diagram shows its source instead
 
-Mermaid could not draw the diagram, and the read view shows the text with the reason underneath. Fix the diagram's text in the edit view. See [Reading and exporting](reading-and-exporting.md#diagrams).
+Mermaid could not draw the diagram, and the read view shows the text with the reason underneath. Fix the diagram's text in the edit view. In the inline style the reason is shown under the text as you type, and goes when the diagram can be drawn. See [Reading and exporting](reading-and-exporting.md#diagrams).
 
 ## Exporting fails
 

@@ -90,7 +90,7 @@ The table keys and commands work in a table at the left edge or in a list. A tab
 
 ### What markdown works
 
-Russ.MD reads CommonMark with the GitHub extensions: headings, lists, block quotes, links, images, tables, task lists, strikethrough, footnotes and fenced code. A fenced block marked `mermaid` is drawn as a diagram in the read view. See [Reading and exporting](reading-and-exporting.md).
+Russ.MD reads CommonMark with the GitHub extensions: headings, lists, block quotes, links, images, tables, task lists, strikethrough, footnotes and fenced code. A fenced block marked `mermaid` is drawn as a diagram. See [Diagrams](#diagrams).
 
 ### Callouts
 
@@ -126,6 +126,30 @@ A name in code, or one that GitHub does not have, is left as it is written.
 Type `#` and a name anywhere in a note's text to tag it: `#reading`, or `#work/clients` to nest one tag in another. The note is then listed under that tag in the sidebar, and a search for `#reading` finds it. The app never adds or changes a tag for you, and it never changes a note's front matter. [Finding and linking](finding-and-linking.md#tags) has the rules for what counts as a tag, including tags in front matter.
 
 A `#` followed by a number is not a tag, but a colour such as `#fff` is. Put a colour in code, `` `#fff` ``, to keep it as text.
+
+## Diagrams
+
+A diagram is [Mermaid](https://mermaid.js.org/) text in a fenced block marked `mermaid`. **Format → Insert Diagram** puts a small one in the note to start from: a flowchart, a sequence, state, class or entity relationship diagram, or a mind map.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/editing-dark.png">
+    <img src="../images/editing-light.png" alt="A flowchart in the inline style with one shape selected, and a bar over it to add, change and remove">
+  </picture>
+</p>
+
+In the inline style you can edit those six kinds in the drawing. What you do changes the Mermaid text in the note, and `⌘Z` takes it back.
+
+- Click a shape, a line or a note in the diagram to select it. Click an empty part of the diagram to select the whole of it.
+- Double-click a part to write on it, or select it and type. `↩` keeps what you wrote, `⇧↩` starts another line and `esc` leaves it as it was.
+- Drag from one box to another to join them. In a mind map this moves the idea, with everything under it, to the other one.
+- The bar over the diagram has the rest: **Add**, the shape or the kind of line, **Members** of a class or **Attributes** of an entity, **Reverse** for a line, the direction of the whole diagram, and a bin. A right click has the same.
+
+Mermaid decides where each box goes, so a box cannot be dragged to a place. A change that Mermaid could not draw is not made, and the bar says so.
+
+**Source** in the bar shows the Mermaid text, with the drawing under it as you type. This works for every kind of diagram, such as a Gantt chart or a pie chart. When the text has a mistake in it, the reason is shown above the last drawing that worked. Press `esc` to go back to the drawing.
+
+If clicking a flowchart or one of the other five kinds only selects the whole diagram, there is something in its text the app does not know how to edit. Use **Source** for that one.
 
 ## Images
 

@@ -2438,6 +2438,7 @@ impl Workspace {
             .on_action(cx.listener(Self::insert_table))
             .on_action(cx.listener(Self::convert_to_table))
             .on_action(cx.listener(Self::insert_callout))
+            .on_action(cx.listener(Self::insert_diagram))
             .on_action(cx.listener(Self::next_table_cell))
             .on_action(cx.listener(Self::previous_table_cell))
             .on_action(cx.listener(Self::new_table_row))
