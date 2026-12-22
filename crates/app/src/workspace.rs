@@ -105,6 +105,7 @@ pub use customise::{FOLDER_COLOURS_CONTEXT, FOLDER_ICONS_CONTEXT, FOLDER_PANEL_C
 pub use explore::EXPLORE_CONTEXT;
 pub use finding::FIND_FIELD_KEYS;
 pub use info::INFO_CONTEXT;
+pub use info::past::{COMPARISON_CONTEXT, VERSION_CONTEXT};
 pub use keyboard::{COLUMN_CONTEXT, SHEET_CONTEXT};
 pub use reading::DIAGRAM_CONTEXT;
 pub use search::SEARCH_FIELD_KEYS;
@@ -427,6 +428,8 @@ pub struct Workspace {
     image_bar: Option<images::ImageBar>,
     /// The note info overlay, while it is open.
     info: Option<info::Info>,
+    /// The earlier versions of the note on the sheet, and the one being looked at.
+    past: info::past::Past,
     info_showings: u64,
     /// Where the last export of this run was saved, which is where the next is offered.
     export_folder: Option<PathBuf>,
@@ -553,6 +556,8 @@ impl Workspace {
             cx.observe_global::<Session>(Self::daily_folder_renamed),
             // A system-wide shortcut was taken, or could not be.
             cx.observe_global::<crate::hotkeys::Hotkeys>(Self::tell_of_hotkeys),
+            // Every version was cleared in Settings.
+            cx.observe_global::<versions::Kept>(Self::history_may_be_cleared),
             // The sidebar's update row follows the update.
             cx.observe_global::<crate::updates::Updates>(|_, cx| cx.notify()),
             // Nothing typed is lost when the app quits or the window goes. GPUI gives its
@@ -657,6 +662,7 @@ impl Workspace {
             palette_showing: 0,
             search: None,
             find: None,
+            past: info::past::Past::new(cx),
             image_bar: None,
             folder_panel: None,
             info: if alone {
@@ -1990,6 +1996,8 @@ impl Workspace {
             f32::from(window.viewport_size().width) - frame.sidebar_width() - frame.list_width();
         let compact = available < 620.;
         let day = self.day_on_show();
+        let comparing = self.comparing();
+        let note = self.has_note_menu() && !comparing;
         let open_note = self
             .open
             .as_ref()
@@ -2040,27 +2048,23 @@ impl Workspace {
             )
             // Something in the Trash can only be read, the Todo page is not a note, and
             // with no note selected there is nothing to switch.
+            .children(comparing.then(|| self.render_comparison_controls(palette)))
             .children(
-                (!matches!(
-                    self.sheet,
-                    SheetState::Trashed
-                        | SheetState::Todo
-                        | SheetState::Explore
-                        | SheetState::Several
-                        | SheetState::Elsewhere
-                        | SheetState::Empty(_)
-                ))
+                (!comparing
+                    && !matches!(
+                        self.sheet,
+                        SheetState::Trashed
+                            | SheetState::Todo
+                            | SheetState::Explore
+                            | SheetState::Several
+                            | SheetState::Elsewhere
+                            | SheetState::Empty(_)
+                    ))
                 .then(|| self.render_mode_switch(palette, window, cx, compact)),
             )
-            .children(
-                self.has_note_menu()
-                    .then(|| self.render_info_button(palette)),
-            )
-            .children((self.has_note_menu() && !compact).then(|| self.render_share_button(palette)))
-            .children(
-                self.has_note_menu()
-                    .then(|| self.render_more_button(palette)),
-            )
+            .children(note.then(|| self.render_info_button(palette)))
+            .children((note && !compact).then(|| self.render_share_button(palette)))
+            .children(note.then(|| self.render_more_button(palette)))
     }
 
     fn active_segment(&self, cx: &App) -> Option<EditorStyle> {
@@ -2264,6 +2268,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let page = match &self.sheet {
+            SheetState::Note if self.comparing() => self.render_comparison(palette, cx),
             // Just after the switch is thrown the two views of the note are both on the
             // sheet, one fading out under the other fading in.
             SheetState::Note => match (self.read_show, self.mode_fade) {
@@ -2455,6 +2460,20 @@ impl Workspace {
             .on_action(cx.listener(Self::next_section))
             .on_action(cx.listener(Self::go_to_place))
             .on_action(cx.listener(Self::open_backlink))
+            .on_action(cx.listener(Self::show_history))
+            .on_action(cx.listener(Self::show_version))
+            .on_action(cx.listener(Self::back_to_versions))
+            .on_action(cx.listener(Self::older_version))
+            .on_action(cx.listener(Self::newer_version))
+            .on_action(cx.listener(Self::show_this_change))
+            .on_action(cx.listener(Self::show_since_then))
+            .on_action(cx.listener(Self::restore_version))
+            .on_action(cx.listener(Self::copy_version))
+            .on_action(cx.listener(Self::open_comparison))
+            .on_action(cx.listener(Self::close_comparison))
+            .on_action(cx.listener(Self::comparison_page_up))
+            .on_action(cx.listener(Self::comparison_page_down))
+            .on_action(cx.listener(Self::clear_note_history))
             // In a text field ⌘F and ⇧⌘F are GPUI Kit's keys for a search panel of its
             // own. No field here has one, so the field passes them up, and they mean
             // what they mean anywhere else in the window.
@@ -2598,6 +2617,7 @@ impl Render for Workspace {
         }
         self.settle_read_scroll(window, cx);
         self.advance_tick(window, cx);
+        self.refresh_past(cx);
         self.todos
             .advance(matches!(self.sheet, SheetState::Todo), window);
         let mut context = KeyContext::default();
@@ -2614,11 +2634,7 @@ impl Render for Workspace {
             .track_focus(&self.focus);
         // Only while there is something to take back, so that the items are dimmed
         // otherwise. In a text field and in the editor the keys are its own.
-        let (undo, redo) = if self.undo_is_filing(window) {
-            self.filing.names()
-        } else {
-            (None, None)
-        };
+        let (undo, redo) = self.undo_names(window);
         let root = match undo {
             Some(_) => root.on_action(cx.listener(Self::undo_filing)),
             None => root,

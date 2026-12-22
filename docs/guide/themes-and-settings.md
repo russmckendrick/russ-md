@@ -19,6 +19,14 @@ The panes are **General**, **Appearance**, **Editor**, **Shortcuts**, **Quick ad
 
 **Updates** has **Check for updates automatically**, on to begin with: the app looks for a new release when it opens and once a day. Under it are the version you have, where an update stands, and buttons for what can be done: **Install Update** or **Copy Command**, **Restart**, **Release Notes** and **Check Now**. See [Getting started](getting-started.md#updating).
 
+### History
+
+- **Keep earlier versions of notes** is on to begin with. Turned off, no more are kept, and the ones there stay until they are old enough to go or you clear them.
+- **Keep them for** one month, six months, one year or forever. A shorter time takes effect within a day.
+- **Clear History…** deletes every earlier version of every note in this notes folder. Your notes stay as they are. It cannot be undone.
+
+[Earlier versions of a note](finding-and-linking.md#earlier-versions-of-a-note) says how to see and restore them.
+
 ## Appearance
 
 ### Theme

@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use gpui_kit::{
-    AppContext, Context, Task, Window,
+    AppContext, Context, SharedString, Task, Window,
     component::input::{Redo, Undo},
 };
 use russmd_core::deleted::Trash;
@@ -604,6 +604,12 @@ impl Workspace {
 
     /// Does `job` when what was asked for before it is done.
     pub(super) fn file(&mut self, job: Job, window: &mut Window, cx: &mut Context<Self>) {
+        // Undo is about the last thing done, which is now this.
+        if !matches!(job, Job::Undo | Job::Redo)
+            && let Some(doc) = self.doc.as_mut()
+        {
+            doc.restored = None;
+        }
         self.filing.waiting.push_back(job);
         if std::mem::replace(&mut self.filing.running, true) {
             return;
@@ -684,6 +690,47 @@ impl Workspace {
         self.read_folder_again();
     }
 
+    /// What `⌘Z` and `⇧⌘Z` would take back while no text has the keyboard: an earlier
+    /// version put back in the open note, or else what was done to notes and folders.
+    pub(super) fn undo_names(
+        &self,
+        window: &Window,
+    ) -> (Option<&'static str>, Option<&'static str>) {
+        let filing = self.undo_is_filing(window);
+        if !filing && !self.past_has_keyboard(window) {
+            return (None, None);
+        }
+        let (undo, redo) = if filing {
+            self.filing.names()
+        } else {
+            (None, None)
+        };
+        let restore = |back| self.restore_turned(back).map(|_| "Restore");
+        (restore(true).or(undo), restore(false).or(redo))
+    }
+
+    /// The text that taking back a restore gives, or doing it again: only while the note
+    /// says just what it did after it, or before it.
+    fn restore_turned(&self, back: bool) -> Option<SharedString> {
+        let put = self.doc.as_ref()?.restored.as_ref()?;
+        let (now, then) = if back {
+            (&put.after, &put.before)
+        } else {
+            (&put.before, &put.after)
+        };
+        (self.text == *now).then(|| then.clone())
+    }
+
+    /// Takes a restore back, or does it again. Says whether there was one.
+    fn turn_restore(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(then) = self.restore_turned(back) else {
+            return false;
+        };
+        let now = self.text.clone();
+        self.edit_to(&now, &then, window, cx);
+        true
+    }
+
     /// Whether `⌘Z` is about notes and folders and not about text: the sidebar or the
     /// list has the keyboard, or nothing has it.
     pub(super) fn undo_is_filing(&self, window: &Window) -> bool {
@@ -693,10 +740,16 @@ impl Workspace {
     }
 
     pub(super) fn undo_filing(&mut self, _: &Undo, window: &mut Window, cx: &mut Context<Self>) {
+        if self.turn_restore(true, window, cx) {
+            return;
+        }
         self.file(Job::Undo, window, cx);
     }
 
     pub(super) fn redo_filing(&mut self, _: &Redo, window: &mut Window, cx: &mut Context<Self>) {
+        if self.turn_restore(false, window, cx) {
+            return;
+        }
         self.file(Job::Redo, window, cx);
     }
 
@@ -961,7 +1014,13 @@ impl Workspace {
 
     /// Changes the editor's text from `before` to `after` where the two differ, and
     /// leaves the caret in the words it was in.
-    fn edit_to(&mut self, before: &str, after: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn edit_to(
+        &mut self,
+        before: &str,
+        after: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if before == after {
             return;
         }

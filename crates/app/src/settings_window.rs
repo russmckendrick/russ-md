@@ -28,29 +28,30 @@ use gpui_kit::{
 use russmd_core::access::AccessLevel;
 use russmd_core::activity;
 use russmd_core::assistant;
+use russmd_core::attachment::size_label;
 use russmd_core::clients::{self, Server, State};
 use russmd_core::daily;
 use russmd_core::locations::{self, Location};
 use russmd_core::login::LoginItem;
 use russmd_core::settings::{
-    GLASS_DEFAULT, GLASS_MAX, GLASS_MIN, GLASS_STEP, Hotkey, LINE_WIDTH_DEFAULT, LINE_WIDTH_MAX,
-    LINE_WIDTH_MIN, LINE_WIDTH_STEP, NoteFont, QuickEntryDestination, TEXT_SIZE_DEFAULT,
-    TEXT_SIZE_MAX, TEXT_SIZE_MIN, ThemeSlot,
+    GLASS_DEFAULT, GLASS_MAX, GLASS_MIN, GLASS_STEP, Hotkey, KeptFor, LINE_WIDTH_DEFAULT,
+    LINE_WIDTH_MAX, LINE_WIDTH_MIN, LINE_WIDTH_STEP, NoteFont, QuickEntryDestination,
+    TEXT_SIZE_DEFAULT, TEXT_SIZE_MAX, TEXT_SIZE_MIN, ThemeSlot,
 };
 use russmd_core::shortcut::{Refused, Shortcut};
 use russmd_core::theme::{Accent, Appearance, Status};
 use russmd_core::update::{Install, UPGRADE_COMMAND};
 
 use crate::actions::{
-    CancelClientChange, CancelHotkeyRecording, ChangeNotesFolder, CheckForUpdates,
+    CancelClientChange, CancelHotkeyRecording, ChangeNotesFolder, CheckForUpdates, ClearHistory,
     ConfirmClientChange, ConnectClient, CopyClientSnippet, CopyUpgradeCommand, DisconnectClient,
     InstallUpdate, OpenAssistantInstructions, OpenLoginItems, OpenReleasePage, OpenThemesFolder,
     RecordHotkey, ResetGlass, ResetHotkey, ResetLineWidth, ResetTextSize, RestartToUpdate,
     RevealInFinder, SetAccent, SetAiAccess, SetAiAccessLevel, SetAssistantFolder,
     SetCheckForUpdates, SetDailyFolder, SetDefaultQuickEntryDestination, SetExportInCurrentTheme,
-    SetFolderPrivate, SetFollowSystem, SetGlass, SetHotkey, SetLaunchAtLogin, SetLineWidth,
-    SetMenuBarIcon, SetNoteFont, SetOpenAfterQuickEntry, SetReopenLastNote, SetSpellChecking,
-    SetTextSize, SetTheme, ShowNote, ToggleFullWidth,
+    SetFolderPrivate, SetFollowSystem, SetGlass, SetHistoryKeptFor, SetHotkey, SetKeepHistory,
+    SetLaunchAtLogin, SetLineWidth, SetMenuBarIcon, SetNoteFont, SetOpenAfterQuickEntry,
+    SetReopenLastNote, SetSpellChecking, SetTextSize, SetTheme, ShowNote, ToggleFullWidth,
 };
 use crate::ai_access::{self, AiAccess, Client, Pending, Said, Step};
 use crate::assets::Icon;
@@ -61,6 +62,7 @@ use crate::session::Session;
 use crate::theme::{self, MONO, Palette, SANS};
 use crate::tip;
 use crate::updates::{Phase, Updates};
+use crate::versions::{self, Kept};
 use crate::workspace::{LibraryCounts, segment_shape};
 
 /// The key context of the window, for the keys that belong to it alone.
@@ -345,6 +347,8 @@ impl SettingsView {
         ai_access::look(false, cx);
         // What macOS says about opening at login, asked each time the window opens.
         login_item::refresh(cx);
+        // How much space the earlier versions of notes take.
+        versions::measure(cx);
         // And what is in the themes folder now.
         Session::reload_themes(cx);
         let looking = cx.spawn(async move |_, cx| {
@@ -377,6 +381,7 @@ impl SettingsView {
                 cx.observe_global::<AiAccess>(|_, cx| cx.notify()),
                 cx.observe_global::<LoginState>(|_, cx| cx.notify()),
                 cx.observe_global::<Updates>(|_, cx| cx.notify()),
+                cx.observe_global::<Kept>(|_, cx| cx.notify()),
                 // The main window does this too, but it may have been closed.
                 cx.observe_window_appearance(window, |_, _, cx| theme::refresh(cx)),
                 cx.observe_window_activation(window, |this, window, cx| {
@@ -703,6 +708,9 @@ impl SettingsView {
             },
             login: LoginState::global(cx).item,
             login_problem: LoginState::global(cx).problem.clone(),
+            keep_history: session.settings.keep_history,
+            history_kept_for: session.settings.history_kept_for(),
+            history_size: cx.try_global::<Kept>().and_then(|kept| kept.size),
             export_in_current_theme: session.settings.export_in_current_theme,
             menu_bar_icon: session.settings.menu_bar_icon,
             quick_entry_destination: session.settings.quick_entry_destination(),
@@ -789,6 +797,10 @@ struct Model {
     /// was not made.
     login: LoginItem,
     login_problem: Option<SharedString>,
+    /// Whether earlier versions of notes are kept, for how long, and the bytes they take.
+    keep_history: bool,
+    history_kept_for: KeptFor,
+    history_size: Option<u64>,
     export_in_current_theme: bool,
     menu_bar_icon: bool,
     /// How the menu bar's quick entry box starts: where it saves to, and whether it opens
@@ -903,6 +915,7 @@ impl Render for SettingsView {
             .resettable(false)
             .group(group("When Russ.MD opens".into(), start_up))
             .group(group("Daily notes".into(), daily_notes))
+            .group(group("History".into(), history))
             .group(group("Updates".into(), updates_group));
         let appearance = SettingPage::new("Appearance")
             .icon(IconName::Palette)
@@ -1439,6 +1452,65 @@ fn start_up(model: &Model) -> AnyElement {
             "When this is off, Russ.MD opens on today’s note, making it if there is none yet",
             reopen,
             palette,
+        ))
+        .into_any_element()
+}
+
+/// Earlier versions of notes: whether they are kept, for how long, and clearing them (the
+/// plan, section 3.25).
+fn history(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let keep = Switch::new("keep-history")
+        .accessibility_label("Keep earlier versions of notes")
+        .checked(model.keep_history)
+        .color(palette.secondary)
+        .on_click(|on, window, cx| {
+            window.dispatch_action(Box::new(SetKeepHistory { on: *on }), cx);
+        });
+    let kept_for = div()
+        .flex()
+        .flex_none()
+        .p(px(2.))
+        .rounded(px(8.))
+        .bg(palette.field)
+        .children(KeptFor::ALL.into_iter().map(|kept| {
+            segment_shape(kept.label(), kept == model.history_kept_for, palette).on_click(
+                move |_, window, cx| {
+                    window.dispatch_action(Box::new(SetHistoryKeptFor { kept }), cx);
+                },
+            )
+        }));
+    let (space, any) = match model.history_size {
+        None => ("".into(), false),
+        Some(0) => ("There are none on this Mac".into(), false),
+        Some(size) => (format!("They take {} on this Mac", size_label(size)), true),
+    };
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(14.))
+        .child(setting_row(
+            "Keep earlier versions of notes",
+            "Copies of a note from before each change, on this Mac only. Note info shows them \
+             under History",
+            keep,
+            palette,
+        ))
+        .child(setting_row(
+            "Keep them for",
+            "After a week, the last of each day",
+            kept_for,
+            palette,
+        ))
+        .child(labelled_row(
+            "Space used",
+            caption(space, palette),
+            button(
+                "clear-history",
+                "Clear History…",
+                any.then(|| Box::new(ClearHistory) as Box<dyn Action>),
+                palette,
+            ),
         ))
         .into_any_element()
 }
@@ -2145,8 +2217,14 @@ fn ai_level(model: &Model) -> AnyElement {
     // The plan's section 7: an assistant can be steered by what it reads, so a way back
     // is recommended at the place the level is chosen.
     rows.child(caption(
-        "No level lets an assistant delete a note. Whatever the level, a notes folder kept \
-         in a sync service with version history, or in git, lets a change be undone.",
+        if model.keep_history {
+            "No level lets an assistant delete a note. What a note said before an assistant \
+             changed it is kept, and can be put back from History in note info."
+        } else {
+            "No level lets an assistant delete a note. Earlier versions of notes are not being \
+             kept, so a change an assistant makes to what is there can’t be put back. That is \
+             in General."
+        },
         palette,
     ))
     .into_any_element()

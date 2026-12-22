@@ -313,6 +313,15 @@ pub struct Document {
     pub written: bool,
     /// The edit waiting to be saved is one to be told apart in the note's history.
     pub apart: Option<Apart>,
+    /// The last time the whole text was put back, so that Undo takes it back wherever the
+    /// keyboard is, and Redo puts it back again.
+    pub restored: Option<Restored>,
+}
+
+/// What the note said before an earlier version was put back, and after.
+pub struct Restored {
+    pub before: SharedString,
+    pub after: SharedString,
 }
 
 /// An edit that is a step of its own in a note's history, such as putting an earlier
@@ -339,6 +348,7 @@ impl Document {
             retitled: false,
             written: false,
             apart: None,
+            restored: None,
         }
     }
 

@@ -59,7 +59,7 @@ Press `⇧⌘I`, or click the button to the left of Share, to open a panel in th
 - **Contents** lists the headings. Click one to go to it. Beside them is a map of the note, with a frame round the part you can see. Click the map to go to a place, or drag to move through the note.
 - **Stats** has the number of words, characters, sections and links, how long the note takes to read, and how many of its tasks are done.
 - **Links** shows this note as a dot, with the notes that link to it on the left and the notes it links to on the right. Click one to open it. If there are more than fit, the last row says how many, and opens them in [Explore](#explore). **Explore** at the bottom does the same.
-- **History** says when the note was made and last changed, and lists what AI assistants have done to it. Russ.MD does not keep earlier versions of a note.
+- **History** lists the changes made to the note, by you, by AI assistants and by other apps, and when it was made. See [Earlier versions of a note](#earlier-versions-of-a-note).
 
 <p align="center">
   <picture>
@@ -69,6 +69,25 @@ Press `⇧⌘I`, or click the button to the left of Share, to open a panel in th
 </p>
 
 When you point somewhere else the panel shrinks to the map. Point at the map to bring it back. After a click in the panel, `←` and `→` change the tab, `↑` and `↓` go between sections, and `esc` hides it.
+
+## Earlier versions of a note
+
+Russ.MD keeps what a note said before each change, on this Mac only. To see it, choose **View → Show Earlier Versions**, or open note info and click **History**. Each row is a change, with who made it, when, and how many lines it added and took away.
+
+Click a change to see it. Lines that were added have a **+** and a green background, and lines that were taken away have a **−** and a red one. The words that changed are darker.
+
+- **This change** shows what that one change did. **Since then** shows everything from before it to the note as it is now.
+- **Restore** puts the note back to what it said before that change. If there were later changes, they are undone too, and the comparison says how many. `⌘Z` takes the restore back, and what the note said is kept as a version as well.
+- **Copy** copies the text from before that change, so you can take only a part of it.
+- **Open Comparison** shows the whole note with the changes marked. Press `esc` to go back to your note.
+
+`↑` and `↓` go to the change after and the change before, `←` and `→` switch between **This change** and **Since then**, and `↩` opens the comparison.
+
+While you are typing, a version is kept about every five minutes, and another when you leave the note. After a week only the last version of each day is kept, and after a year none. You can change how long in [Settings](themes-and-settings.md#history).
+
+If something should not have been in a note, such as a password, taking it out of the note leaves it in the earlier versions. Choose **Clear This Note’s History…** at the end of the list, or in the jump-to palette, to delete them all.
+
+Images and other attached files are not kept in earlier versions.
 
 ## Explore
 

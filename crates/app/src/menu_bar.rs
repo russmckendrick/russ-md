@@ -29,10 +29,10 @@ use crate::actions::{
     MoveTableRowUp, NewFolder, NewNote, NextDay, OpenNoteWindow, OpenPalette, OpenSettings,
     PreviousDay, PrintNote, Quit, RenameOpenNote, ResetTextSize, SearchNotes, SetListReversed,
     SetNoteSort, ShareOpenNote, ShowAbout, ShowAllApps, ShowDayInCalendar, ShowExplore,
-    ShowMainWindow, ShowToday, ShowTodo, TidyTable, ToggleBold, ToggleCapture, ToggleCode,
-    ToggleEditRead, ToggleFocusMode, ToggleFullWidth, ToggleItalic, ToggleNoteInfo, ToggleNoteList,
-    TogglePinOpenNote, ToggleSidebar, ToggleStrikethrough, ToggleTaskAtCaret, ToggleTodoCapture,
-    TrashOpenNote, ZoomWindow,
+    ShowHistory, ShowMainWindow, ShowToday, ShowTodo, TidyTable, ToggleBold, ToggleCapture,
+    ToggleCode, ToggleEditRead, ToggleFocusMode, ToggleFullWidth, ToggleItalic, ToggleNoteInfo,
+    ToggleNoteList, TogglePinOpenNote, ToggleSidebar, ToggleStrikethrough, ToggleTaskAtCaret,
+    ToggleTodoCapture, TrashOpenNote, ZoomWindow,
 };
 use crate::layout;
 use crate::main_window;
@@ -337,6 +337,7 @@ fn menus(shown: Shown) -> Vec<Menu> {
                 MenuItem::submenu(sort_menu(shown.told.order)),
                 MenuItem::separator(),
                 MenuItem::action(show_or_hide(shown.info, "Note Info"), ToggleNoteInfo),
+                MenuItem::action("Show Earlier Versions", ShowHistory),
                 MenuItem::action("Show Calendar", ShowDayInCalendar),
                 // AppKit appends its own Full Screen command when View opens.
                 // The GPUI shortcut and palette action still work independently.
@@ -713,6 +714,7 @@ mod tests {
                 "Sort Notes By ▸",
                 "-",
                 "Show Note Info",
+                "Show Earlier Versions",
                 "Show Calendar",
             ]
         );
@@ -743,6 +745,7 @@ mod tests {
                 "Sort Notes By ▸",
                 "-",
                 "Hide Note Info",
+                "Show Earlier Versions",
                 "Show Calendar",
             ]
         );

@@ -151,11 +151,7 @@ impl Workspace {
     /// its items are named for. Called as the window is drawn; the bar is made again
     /// after the frame, and only when the answer is a new one.
     pub(super) fn tell_menu_bar(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let (undo, redo) = if self.undo_is_filing(window) {
-            self.filing.names()
-        } else {
-            (None, None)
-        };
+        let (undo, redo) = self.undo_names(window);
         let told = Told {
             undo,
             redo,

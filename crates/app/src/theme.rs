@@ -277,6 +277,28 @@ impl Palette {
         self.callouts[index]
     }
 
+    /// The colours of text that was added, in a comparison of two versions of a note:
+    /// the mark before a line, what is behind it, and what is behind the words that
+    /// changed. They are the green a callout has, and never the accent.
+    pub fn added(&self) -> Tint {
+        self.change(Status::Success, 0.11, 0.26)
+    }
+
+    /// The same for text that was taken away.
+    pub fn removed(&self) -> Tint {
+        self.change(Status::Error, 0.09, 0.24)
+    }
+
+    fn change(&self, status: Status, line: f32, words: f32) -> Tint {
+        let mark = self.status(status).mark;
+        let stronger = if self.increase_contrast { 1.6 } else { 1. };
+        Tint {
+            mark,
+            wash: mark.opacity(line * stronger),
+            edge: mark.opacity(words * stronger),
+        }
+    }
+
     /// The colours of a callout with this status.
     pub fn status(&self, status: Status) -> Tint {
         let index = Status::ALL

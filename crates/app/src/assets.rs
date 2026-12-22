@@ -48,6 +48,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "keyboard",
     "spark",
     "explore",
+    "history",
 ];
 
 /// The asset path of the icon of a callout in a note. The drawings are in `core`, which
@@ -130,6 +131,8 @@ pub enum Icon {
     Spark,
     /// Dots joined to one in the middle: the Explore row under Todo.
     Explore,
+    /// A clock with an arrow running back round it: an earlier version of a note.
+    History,
 }
 
 impl Icon {
@@ -162,6 +165,7 @@ impl Icon {
             Icon::Keyboard => "icons/keyboard.svg",
             Icon::Spark => "icons/spark.svg",
             Icon::Explore => "icons/explore.svg",
+            Icon::History => "icons/history.svg",
         }
     }
 }

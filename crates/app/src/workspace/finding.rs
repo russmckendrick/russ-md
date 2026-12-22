@@ -275,6 +275,7 @@ impl Workspace {
         if self.doc.is_none() || !matches!(self.sheet, SheetState::Note) {
             return;
         }
+        self.leave_comparison(window, cx);
         if let Some(find) = &self.find {
             // Already open: back to the field, with what is in it ready to type over.
             find.input.update(cx, |input, cx| {

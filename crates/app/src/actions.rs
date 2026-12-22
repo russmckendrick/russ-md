@@ -83,6 +83,28 @@ actions!(
         /// Go to the section of the note before or after the one on show.
         PreviousSection,
         NextSection,
+        /// Show the earlier versions of the note on the sheet, in the overlay.
+        ShowHistory,
+        /// Go from the version being looked at back to the list: `esc` in the overlay.
+        BackToVersions,
+        /// Look at the version kept before the one being looked at, or after it.
+        OlderVersion,
+        NewerVersion,
+        /// Compare the version with the one after it, or with the note as it is.
+        ShowThisChange,
+        ShowSinceThen,
+        /// Put the note back to what the version holds.
+        RestoreVersion,
+        /// Copy the version's text.
+        CopyVersion,
+        /// Show the whole note on the sheet with what differs marked, or go back from
+        /// that to the note.
+        OpenComparison,
+        CloseComparison,
+        ComparisonPageUp,
+        ComparisonPageDown,
+        /// Delete every earlier version of the note on the sheet, after asking.
+        ClearNoteHistory,
         /// Give the sidebar the keyboard, showing it if it is hidden.
         FocusSidebar,
         /// Give the note list the keyboard, showing it if it is hidden.
@@ -363,6 +385,8 @@ actions!(
         ToggleFullWidth,
         /// Open System Settings at Login Items, where opening at login is allowed.
         OpenLoginItems,
+        /// Delete every earlier version of every note, after asking.
+        ClearHistory,
         /// Open the folder a theme file is put in, making it if it is not there.
         OpenThemesFolder,
     ]
@@ -713,6 +737,20 @@ pub struct SetExportInCurrentTheme {
     pub on: bool,
 }
 
+/// Keep earlier versions of notes, or keep no more of them (the plan, section 3.25).
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetKeepHistory {
+    pub on: bool,
+}
+
+/// How long earlier versions of notes are kept.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetHistoryKeptFor {
+    pub kept: russmd_core::settings::KeptFor,
+}
+
 /// Where the quick entry box saves to.
 pub use russmd_core::settings::QuickEntryDestination as Destination;
 
@@ -927,6 +965,14 @@ pub struct GoToPlace {
     pub section: usize,
 }
 
+/// Look at what a change did to the note, from the version before it. `id` names that
+/// version.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ShowVersion {
+    pub id: String,
+}
+
 /// Show a note that links to the one on the sheet, at the line the link is on.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
@@ -1108,6 +1154,17 @@ pub fn register(cx: &mut App) {
         let on = action.on;
         Session::change(cx, |session| session.settings.export_in_current_theme = on);
     });
+    cx.on_action(|action: &SetKeepHistory, cx| {
+        let on = action.on;
+        Session::change(cx, |session| session.settings.keep_history = on);
+    });
+    cx.on_action(|action: &SetHistoryKeptFor, cx| {
+        let kept = action.kept;
+        Session::change(cx, |session| {
+            session.settings.history_for = kept.id().to_owned();
+        });
+    });
+    cx.on_action(|_: &ClearHistory, cx| crate::versions::ask_to_clear(cx));
 
     // How a note's text is set (the plan, sections 3.12 and 4). The settings keep each
     // value within its range.
@@ -1385,6 +1442,43 @@ pub fn register(cx: &mut App) {
         KeyBinding::new("right", NextInfoTab, Some(workspace::INFO_CONTEXT)),
         KeyBinding::new("up", PreviousSection, Some(workspace::INFO_CONTEXT)),
         KeyBinding::new("down", NextSection, Some(workspace::INFO_CONTEXT)),
+        // While a version is being looked at, in the overlay or on the sheet. These come
+        // after the overlay's own keys, and so before them.
+        KeyBinding::new("escape", BackToVersions, Some(workspace::VERSION_CONTEXT)),
+        KeyBinding::new("left", ShowThisChange, Some(workspace::VERSION_CONTEXT)),
+        KeyBinding::new("right", ShowSinceThen, Some(workspace::VERSION_CONTEXT)),
+        KeyBinding::new("up", NewerVersion, Some(workspace::VERSION_CONTEXT)),
+        KeyBinding::new("down", OlderVersion, Some(workspace::VERSION_CONTEXT)),
+        KeyBinding::new("enter", OpenComparison, Some(workspace::VERSION_CONTEXT)),
+        KeyBinding::new(
+            "escape",
+            CloseComparison,
+            Some(workspace::COMPARISON_CONTEXT),
+        ),
+        KeyBinding::new("left", ShowThisChange, Some(workspace::COMPARISON_CONTEXT)),
+        KeyBinding::new("right", ShowSinceThen, Some(workspace::COMPARISON_CONTEXT)),
+        KeyBinding::new("up", NewerVersion, Some(workspace::COMPARISON_CONTEXT)),
+        KeyBinding::new("down", OlderVersion, Some(workspace::COMPARISON_CONTEXT)),
+        KeyBinding::new(
+            "pageup",
+            ComparisonPageUp,
+            Some(workspace::COMPARISON_CONTEXT),
+        ),
+        KeyBinding::new(
+            "pagedown",
+            ComparisonPageDown,
+            Some(workspace::COMPARISON_CONTEXT),
+        ),
+        KeyBinding::new(
+            "space",
+            ComparisonPageDown,
+            Some(workspace::COMPARISON_CONTEXT),
+        ),
+        KeyBinding::new(
+            "shift-space",
+            ComparisonPageUp,
+            Some(workspace::COMPARISON_CONTEXT),
+        ),
         // The Explore page (the plan, section 3.24).
         KeyBinding::new("left", ExploreLeft, Some(workspace::EXPLORE_CONTEXT)),
         KeyBinding::new("right", ExploreRight, Some(workspace::EXPLORE_CONTEXT)),
@@ -1496,6 +1590,17 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Show or Hide Note List", Box::new(ToggleNoteList)),
         ("Enter or Exit Focus Mode", Box::new(ToggleFocusMode)),
         ("Show or Hide Note Info", Box::new(ToggleNoteInfo)),
+        ("Show Earlier Versions", Box::new(ShowHistory)),
+        ("Open Comparison with Version", Box::new(OpenComparison)),
+        ("Close Comparison", Box::new(CloseComparison)),
+        ("Show Newer Version", Box::new(NewerVersion)),
+        ("Show Older Version", Box::new(OlderVersion)),
+        ("Compare This Change", Box::new(ShowThisChange)),
+        ("Compare Since Then", Box::new(ShowSinceThen)),
+        ("Restore Version", Box::new(RestoreVersion)),
+        ("Copy Version", Box::new(CopyVersion)),
+        ("Clear This Note’s History…", Box::new(ClearNoteHistory)),
+        ("Clear the History of Every Note…", Box::new(ClearHistory)),
         ("Go to Sidebar", Box::new(FocusSidebar)),
         ("Go to Note List", Box::new(FocusNoteList)),
         ("Go to Note", Box::new(FocusNote)),

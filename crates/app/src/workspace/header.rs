@@ -11,7 +11,8 @@ use russmd_core::library::{INBOX_FOLDER, Note};
 
 use super::{Workspace, icon};
 use crate::actions::{
-    ExportHtml, ExportPdf, PrintNote, ShareOpenNote, ShowFolder, ShowInbox, ShowNoteMenu,
+    ExportHtml, ExportPdf, PrintNote, ShareOpenNote, ShowFolder, ShowHistory, ShowInbox,
+    ShowNoteMenu,
 };
 use crate::assets::Icon;
 use crate::menus::{self, Entry};
@@ -136,6 +137,8 @@ impl Workspace {
         entries.splice(
             last..last,
             [
+                Entry::item("Show Earlier Versions", ShowHistory),
+                Entry::Separator,
                 Entry::item("Print…", PrintNote),
                 Entry::item("Export as Web Page…", ExportHtml),
                 Entry::item("Export as PDF…", ExportPdf),

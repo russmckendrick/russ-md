@@ -405,7 +405,7 @@ impl Workspace {
 
     /// Asks the user, in the system's alert, before something is deleted for good. `then`
     /// runs only if they say yes.
-    fn confirm(
+    pub(super) fn confirm(
         &mut self,
         message: &str,
         detail: &str,

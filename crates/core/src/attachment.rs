@@ -167,7 +167,7 @@ pub fn detail(name: &str, size: u64, pages: Option<usize>) -> String {
 }
 
 /// A size as Finder writes it, in thousands.
-fn size_label(size: u64) -> String {
+pub fn size_label(size: u64) -> String {
     match size {
         1 => "1 byte".into(),
         0..1_000 => format!("{size} bytes"),

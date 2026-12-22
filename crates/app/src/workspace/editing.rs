@@ -1123,6 +1123,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.leave_comparison(window, cx);
         self.set_mode(
             match self.mode {
                 Mode::Edit => Mode::Read,
@@ -1139,6 +1140,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.leave_comparison(window, cx);
         if matches!(
             self.sheet,
             super::SheetState::Trashed | super::SheetState::Todo | super::SheetState::Explore

@@ -1,6 +1,6 @@
 //! Note info: the overlay at the bottom right of the window, with the note's contents and
 //! a small map of it, its figures, the notes that link to it and its history (the plan,
-//! section 3.23; the design document, section 7.21).
+//! section 3.23; the design document, section 7.21). The history is in `past`.
 //!
 //! What it says is worked out off the main thread, a moment after the note was last
 //! changed, so typing does not wait for it. The map and the mark beside the section on
@@ -13,13 +13,14 @@
 //! to it or it is opened, and goes back when it has been left alone.
 
 mod linked;
+pub(super) mod past;
 
 use std::cell::Cell;
 use std::ops::Range;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
@@ -29,8 +30,6 @@ use gpui_kit::{
     SharedString, StatefulInteractiveElement, Styled, Task, Window, canvas, div, ease_out_quint,
     fill, point, px, relative, size,
 };
-use russmd_core::activity;
-use russmd_core::dates;
 use russmd_core::index::Index;
 use russmd_core::layout::InfoTab;
 use russmd_core::overview::{COLUMNS, Ink, Overview};
@@ -52,6 +51,8 @@ use crate::tip;
 
 /// The key context of the overlay while it has the keyboard.
 pub const INFO_CONTEXT: &str = "NoteInfo";
+/// The same while a version of the note is being looked at in it.
+const VERSION_KEYS: &str = "NoteInfo NoteVersion";
 
 const WIDTH: f32 = 304.;
 const HEIGHT: f32 = 316.;
@@ -91,26 +92,12 @@ const LOOKED_AT: u64 = 3500;
 /// How long after the last change to the note it is looked at again.
 const REST: Duration = Duration::from_millis(140);
 
-/// How far apart a file's date and an assistant's change can be and still be one change:
-/// the list keeps whole seconds.
-const SAME_CHANGE: Duration = Duration::from_secs(3);
-
 /// What the overlay says of a note.
 struct Facts {
     note: PathBuf,
     overview: Overview,
     /// The notes at the other end of its links, both ways.
     around: linked::Around,
-    /// Newest first.
-    events: Vec<Event>,
-    /// Whether an assistant made any of them.
-    assisted: bool,
-}
-
-struct Event {
-    at: SystemTime,
-    said: SharedString,
-    assistant: bool,
 }
 
 /// What the facts were worked out from.
@@ -118,7 +105,6 @@ struct Source {
     note: PathBuf,
     text: SharedString,
     index: Arc<Index>,
-    modified: Option<SystemTime>,
 }
 
 impl Source {
@@ -129,7 +115,6 @@ impl Source {
             && self.text.as_ptr() == other.text.as_ptr()
             && self.text.len() == other.text.len()
             && Arc::ptr_eq(&self.index, &other.index)
-            && self.modified == other.modified
     }
 }
 
@@ -152,6 +137,8 @@ struct Aim {
 
 pub(super) struct Info {
     focus: FocusHandle,
+    /// It takes the keyboard when it is next drawn: until then there is nothing to have it.
+    wants_keyboard: bool,
     tab: InfoTab,
     previous: InfoTab,
     /// Counts the changes of tab, and says when the last was, for what moves with one.
@@ -189,6 +176,7 @@ impl Info {
     fn new(tab: InfoTab, cx: &mut App) -> Info {
         Info {
             focus: cx.focus_handle(),
+            wants_keyboard: false,
             tab,
             previous: tab,
             turn: 0,
@@ -301,11 +289,6 @@ impl MapPlace {
     }
 }
 
-fn apart(one: SystemTime, other: SystemTime) -> Duration {
-    one.duration_since(other)
-        .unwrap_or_else(|error| error.duration())
-}
-
 /// `1284` as `1,284`.
 fn grouped(number: usize) -> String {
     let digits = number.to_string();
@@ -350,6 +333,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.comparing() {
+            self.leave_comparison(window, cx);
+        }
         if self.info_is_open() {
             self.close_note_info(&CloseNoteInfo, window, cx);
             return;
@@ -421,11 +407,14 @@ impl Workspace {
         info.resting = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(motion::lasting(after)).await;
             let _ = this.update(cx, |this, cx| {
+                let reading = this.version_in_panel();
                 let Some(info) = this.info.as_mut() else {
                     return;
                 };
                 if info.held.get().is_some() {
                     this.rest_info(LEFT, cx);
+                } else if reading {
+                    // What differs is being read beside the note.
                 } else if !info.pointed && info.leaving.is_none() {
                     info.set_grown(false);
                     cx.notify();
@@ -527,16 +516,11 @@ impl Workspace {
         let Some(doc) = &self.doc else {
             return;
         };
-        let listed = self.library.note_at(&doc.rel);
-        let modified = listed.map(|note| note.modified);
-        let created = listed.and_then(|note| note.created);
         let now = Source {
             note: doc.rel.clone(),
             text: self.text.clone(),
             index: self.index.clone(),
-            modified,
         };
-        let data_dir = Session::global(cx).data_dir.clone();
         let Some(info) = self.info.as_mut() else {
             return;
         };
@@ -563,51 +547,10 @@ impl Workspace {
             }
             let facts = cx
                 .background_spawn(async move {
-                    let changes = activity::recent(&data_dir, usize::MAX).unwrap_or_else(|error| {
-                        eprintln!("russmd: {error}");
-                        Vec::new()
-                    });
-                    let changes = activity::of_note(changes, &note);
-                    let assisted = !changes.is_empty();
-                    let made_by_assistant = changes
-                        .iter()
-                        .any(|entry| entry.change == activity::Change::Created);
-                    let mut events: Vec<Event> = changes
-                        .into_iter()
-                        .map(|entry| Event {
-                            at: UNIX_EPOCH + Duration::from_secs(entry.at.max(0) as u64),
-                            said: format!("{} {}", entry.assistant, entry.change.to_this_note())
-                                .into(),
-                            assistant: true,
-                        })
-                        .collect();
-                    let dated = |at: Option<SystemTime>, said: &'static str| {
-                        at.map(|at| Event {
-                            at,
-                            said: said.into(),
-                            assistant: false,
-                        })
-                    };
-                    // An assistant's change is an edit, and a note it made was created then:
-                    // neither is said twice.
-                    let by_assistant = modified.is_some_and(|modified| {
-                        events
-                            .iter()
-                            .any(|event| apart(event.at, modified) < SAME_CHANGE)
-                    });
-                    if !by_assistant {
-                        events.extend(dated(modified, "Last edited"));
-                    }
-                    if !made_by_assistant {
-                        events.extend(dated(created, "Created"));
-                    }
-                    events.sort_by_key(|event| std::cmp::Reverse(event.at));
                     let links = index.backlinks(&note);
                     Facts {
                         overview: Overview::of(&text),
                         around: linked::Around::of(&note, &text, &links, &index),
-                        events,
-                        assisted,
                         note,
                     }
                 })
@@ -762,6 +705,9 @@ impl Workspace {
     }
 
     fn step_section(&mut self, forward: bool, cx: &mut Context<Self>) {
+        if self.step_into_versions(cx) {
+            return;
+        }
         let Some(info) = self
             .info
             .as_ref()
@@ -1110,13 +1056,18 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         // It waits while something that is not a note is on the sheet.
-        if self.info.is_none() || !self.has_note_menu() {
+        if self.info.is_none() || !self.has_note_menu() || self.comparing() {
             return None;
         }
         self.refresh_info(cx);
         self.advance_glide(window, cx);
         let height = (f32::from(window.viewport_size().height) - MARGIN - HEADROOM).min(HEIGHT);
-        self.info.as_mut()?.height = height;
+        let info = self.info.as_mut()?;
+        info.height = height;
+        if info.facts.is_some() && std::mem::take(&mut info.wants_keyboard) {
+            let focus = info.focus.clone();
+            window.defer(cx, move |window, cx| focus.focus(window, cx));
+        }
         let info = self.info.as_ref()?;
         let (growth, growing) = info.growth();
         if growing {
@@ -1148,7 +1099,7 @@ impl Workspace {
                     |went, delta| went.opacity(1. - delta),
                 ));
             }
-            div()
+            let whole = div()
                 .absolute()
                 .right_0()
                 .bottom_0()
@@ -1156,7 +1107,11 @@ impl Workspace {
                 .h(px(height))
                 .flex()
                 .flex_col()
-                .opacity(((growth - 0.3) / 0.7).clamp(0., 1.))
+                .opacity(((growth - 0.3) / 0.7).clamp(0., 1.));
+            if self.version_in_panel() {
+                return whole.child(self.render_version(palette, cx));
+            }
+            whole
                 .child(self.render_info_header(info, palette, window))
                 .child(body.child(self.render_info_tab(info, info.tab, true, palette, cx)))
         });
@@ -1181,7 +1136,11 @@ impl Workspace {
             .id("note-info-panel")
             .role(Role::Group)
             .aria_label("Note info")
-            .key_context(INFO_CONTEXT)
+            .key_context(if self.version_in_panel() {
+                VERSION_KEYS
+            } else {
+                INFO_CONTEXT
+            })
             .track_focus(&info.focus)
             .occlude()
             .on_hover(cx.listener(|this, pointed, window, cx| {
@@ -1321,7 +1280,7 @@ impl Workspace {
             InfoTab::Contents => self.render_contents(info, &facts, coming, palette, cx),
             InfoTab::Stats => render_stats(info, &facts, coming, palette),
             InfoTab::Links => self.render_linked(info, &facts, coming, palette, cx),
-            InfoTab::History => self.render_history(info, &facts, coming, palette),
+            InfoTab::History => self.render_history(info, coming, palette, cx),
         }
     }
 
@@ -1448,113 +1407,6 @@ impl Workspace {
             .hover(move |style| style.bg(hover))
             .child("Explore")
             .on_click(|_, window, cx| window.dispatch_action(Box::new(ExploreOpenNote), cx))
-    }
-
-    fn render_history(
-        &self,
-        info: &Info,
-        facts: &Facts,
-        coming: bool,
-        palette: &Palette,
-    ) -> AnyElement {
-        let count = facts.events.len();
-        let rows = seen(count, EVENT_ROW, &info.rows).map(|index| {
-            let event = &facts.events[index];
-            let when = dates::local(event.at)
-                .map(|when| {
-                    let day = dates::relative_day(when.date, self.today);
-                    format!("{day}, {:02}:{:02}", when.hour, when.minute)
-                })
-                .unwrap_or_default();
-            let mark = if event.assistant {
-                div()
-                    .size(px(20.))
-                    .rounded_full()
-                    .bg(palette.code_background)
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(icon(Icon::Spark, 12., palette.fg))
-            } else {
-                div()
-                    .size(px(9.))
-                    .rounded_full()
-                    .bg(palette.raised)
-                    .border_2()
-                    .border_color(palette.muted)
-            };
-            let row = div()
-                .h(px(EVENT_ROW))
-                .flex()
-                .gap(px(9.))
-                .child(
-                    // The line from one to the next is behind the marks.
-                    div()
-                        .relative()
-                        .flex_none()
-                        .w(px(22.))
-                        .h_full()
-                        .child(
-                            div()
-                                .absolute()
-                                .left(px(10.5))
-                                .w(px(1.))
-                                .top(px(if index == 0 { 18. } else { 0. }))
-                                .when(index + 1 < count, |line| line.bottom_0())
-                                .when(index + 1 == count, |line| line.h(px(18.)))
-                                .bg(palette.hairline),
-                        )
-                        .child(
-                            div()
-                                .absolute()
-                                .inset_0()
-                                .h(px(34.))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .child(mark),
-                        ),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(
-                            div()
-                                .truncate()
-                                .text_size(px(12.5))
-                                .font_weight(FontWeight::MEDIUM)
-                                .child(event.said.clone()),
-                        )
-                        .child(
-                            div()
-                                .text_size(px(11.5))
-                                .text_color(palette.muted)
-                                .child(when),
-                        ),
-                );
-            placed(index, EVENT_ROW, arrive(row, index, info, coming))
-        });
-        page()
-            .child(
-                scroller("info-history", &info.rows).child(
-                    div()
-                        .relative()
-                        .h(px(count as f32 * EVENT_ROW))
-                        .children(rows),
-                ),
-            )
-            .when(!facts.assisted, |page| {
-                page.child(
-                    div()
-                        .flex_none()
-                        .pt(px(8.))
-                        .text_size(px(12.))
-                        .text_color(palette.muted)
-                        .child("No AI assistant has changed this note"),
-                )
-            })
-            .into_any_element()
     }
 }
 
