@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Russ.MD mockup: note history</title>
+<style>
+/* The window, its columns and the colours are those of paper-glass.html. A theme sets nine
+   colours and everything else is derived. --add and --del are the fixed status colours a
+   callout already has, forest and red, in their light or dark value. */
+:root{
+  --bg:#fcfbf8; --panel:#ece4d8; --fg:#26221e; --muted:#6d655a; --accent:#2f5aa8;
+  --add:#2f6f4f; --del:#c4432e; --warn:#a8690f; --lift:0%;
+  --glass:color-mix(in srgb,var(--panel) 70%,transparent);
+  --line:color-mix(in srgb,var(--fg) 10%,transparent);
+  --ink2:color-mix(in srgb,var(--fg) 76%,var(--bg));
+  --sel:color-mix(in srgb,var(--fg) 8%,transparent);
+  --field:color-mix(in srgb,var(--fg) 7%,transparent);
+  --code:color-mix(in srgb,var(--panel) 50%,var(--bg));
+  --desk:linear-gradient(135deg,#d8bfa0,#dcc6da 48%,#abbddc);
+  --shadow:0 32px 80px rgba(0,0,0,.28),0 0 0 .5px rgba(0,0,0,.2);
+  --serif:ui-serif,"New York","Iowan Old Style",Georgia,serif;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+}
+html.dark{color-scheme:dark;--add:#86c9a3;--del:#f0705a;--warn:#e3b262;--lift:5%;
+  --desk:linear-gradient(135deg,#3a2e1f,#35243a 48%,#2b3850);
+  --shadow:0 32px 80px rgba(0,0,0,.62),0 0 0 .5px rgba(255,255,255,.16)}
+*{box-sizing:border-box;margin:0;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--fg) 22%,transparent) transparent}
+body{font:13px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;background:var(--desk) fixed;color:var(--fg);min-height:100vh;display:flex;flex-direction:column;align-items:center;gap:16px;padding:18px 20px 40px;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid color-mix(in srgb,var(--fg) 30%,transparent);outline-offset:1px}
+svg.ic{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+
+/* The page's own controls */
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;width:1200px;max-width:100%}
+.bar>b{font-size:14px}
+.pick{display:flex;align-items:center;gap:8px;font-size:12px}
+.pick>span{color:var(--ink2)}
+.ctl{display:inline-flex;background:color-mix(in srgb,var(--bg) 82%,transparent);border-radius:8px;padding:2px}
+.ctl button{padding:4px 11px;border-radius:6px;font-size:12px}
+.ctl button.on{background:var(--bg);box-shadow:0 1px 2px rgba(0,0,0,.2)}
+html.dark .ctl button.on{background:color-mix(in srgb,var(--fg) 20%,var(--bg))}
+html.dark .seg .on{background:color-mix(in srgb,var(--fg) 14%,var(--bg))}
+.right{margin-left:auto}
+.stage{width:1200px;height:760px;position:relative;flex:none}
+.about{width:1200px;max-width:100%;display:grid;grid-template-columns:repeat(3,1fr);gap:28px;font-size:13px;line-height:1.55}
+.about h3{font-size:13px;margin-bottom:5px}
+.about p+p{margin-top:6px}
+
+/* The window */
+.win{position:absolute;inset:0;border-radius:14px;overflow:hidden;box-shadow:var(--shadow);display:grid;grid-template-columns:198px 280px 1fr;background:var(--glass);-webkit-backdrop-filter:blur(44px) saturate(1.7);backdrop-filter:blur(44px) saturate(1.7)}
+.side{padding:16px 8px 12px 12px;display:flex;flex-direction:column;gap:2px}
+.lights{display:flex;gap:8px;padding:2px 4px 22px}
+.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.18)}
+.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.side a{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:7px}
+.side a .ic{color:var(--ink2)}
+.side a.on{background:var(--sel);font-weight:600}.side a.on .ic{color:var(--accent)}
+.side a em{margin-left:auto;font-style:normal;color:var(--muted);font-size:11px;font-weight:400}
+.side a.sub{padding-left:30px}
+.side h5{font-size:12px;font-weight:600;color:var(--ink2);margin-top:12px;padding:4px 8px}
+.foot{margin-top:auto}
+.list{border-left:1px solid var(--line);padding:12px 8px;overflow:hidden}
+.list header{display:flex;gap:8px;padding:0 4px 10px}
+.search{flex:1;display:flex;align-items:center;gap:6px;height:28px;padding:0 9px;border-radius:8px;background:var(--field);color:var(--muted);font-size:12.5px}
+.list article{padding:10px 12px 11px;border-radius:10px;border-bottom:1px solid var(--line)}
+.list article.on{background:color-mix(in srgb,var(--bg) 38%,transparent);border-color:transparent}
+html.dark .list article.on{background:var(--sel)}
+.list h4{font:600 14.5px/1.3 var(--serif);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.list p{font-size:12.5px;line-height:1.45;color:var(--ink2);margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.list time{display:block;font-size:11px;color:var(--muted);margin-top:6px}
+.sheet{margin:10px 10px 10px 2px;background:var(--bg);border-radius:12px;box-shadow:0 0 0 .5px var(--line),0 2px 4px rgba(0,0,0,.05),0 8px 26px rgba(0,0,0,.11);display:flex;flex-direction:column;overflow:hidden;min-width:0}
+.head{height:50px;flex:none;display:flex;align-items:center;gap:10px;padding:0 16px 0 24px;border-bottom:1px solid var(--line)}
+.head .path{margin-right:auto;color:var(--ink2)}
+.seg{flex:none;display:inline-flex;background:var(--field);border-radius:8px;padding:2px}
+.seg button,.seg span{padding:0 11px;height:22px;line-height:22px;border-radius:6px;font-size:12px;color:var(--ink2);white-space:nowrap}
+.seg .on{background:var(--bg);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.14)}
+.hbtn{width:28px;height:28px;border-radius:7px;display:grid;place-items:center;color:var(--ink2)}
+.hbtn.on{background:var(--field)}
+.b{height:26px;padding:0 11px;border-radius:6px;background:var(--field);font-size:12.5px;font-weight:500;white-space:nowrap}
+.b:hover{background:var(--sel)}
+.b:disabled{opacity:.45;cursor:default}
+.x{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;color:var(--ink2);flex:none}
+.x:hover{background:var(--field)}
+.x .ic{width:12px;height:12px}
+.page{flex:1;overflow:auto;padding:26px 48px 60px}
+.page>div{max-width:640px;margin:0 auto}
+
+/* A bar under the header, as an item in the Trash has */
+.under{display:flex;align-items:center;gap:10px;margin:0 20px;padding:10px 0;border-bottom:1px solid var(--line);flex:none}
+.under>.ic{color:var(--ink2)}
+.under .say{flex:1;min-width:0}
+.under .say b{display:block;font-weight:600}
+.under .say span{font-size:12px;color:var(--ink2)}
+.callout{margin:12px 16px 0;padding:10px 8px 10px 12px;border-radius:10px;display:flex;gap:10px;flex:none;background:color-mix(in srgb,var(--warn) 9%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--warn) 28%,transparent)}
+.callout>.ic{color:var(--warn);margin-top:1px}
+.callout div{flex:1}.callout b{font-weight:600}
+.callout p{font-size:12.5px;line-height:1.45;color:var(--ink2);margin:2px 0 9px}
+
+/* The note's text, a line at a time */
+.tx{font-size:16px;line-height:1.6}
+.ln{position:relative;padding:3px 10px 3px 26px;margin:0 -10px 0 -26px;border-radius:5px}
+.ln.h1{font:700 32px/1.2 var(--serif);letter-spacing:-.012em}
+.ln.h2{font:600 19px/1.35 var(--serif);margin-top:20px}
+.ln .sg{position:absolute;left:9px;top:3px;font:500 13px/25px var(--mono)}
+.ln.h1 .sg{top:9px}
+.cb{display:inline-block;width:1em;height:1em;border-radius:.3em;border:1.5px solid var(--muted);vertical-align:-.15em;margin-right:.6em;position:relative}
+.cb.on{background:var(--accent);border-color:var(--accent)}
+.cb.on::after{content:"";position:absolute;left:30%;top:8%;width:28%;height:52%;border:solid var(--bg);border-width:0 .12em .12em 0;transform:rotate(45deg)}
+.tx .done,.two .done{color:var(--muted);text-decoration:line-through}
+.lk{color:var(--accent);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--accent) 35%,transparent);text-underline-offset:3px}
+
+/* What was added and taken away. The sign is always there; colour is never the only mark. */
+.add .sg,.add .sg i{color:var(--add)}.del .sg{color:var(--del)}
+.ln mark{background:none;color:inherit;border-radius:3px}
+[data-look=colour] .add{background:color-mix(in srgb,var(--add) 11%,transparent)}
+[data-look=colour] .del{background:color-mix(in srgb,var(--del) 9%,transparent)}
+[data-look=colour] .add mark{background:color-mix(in srgb,var(--add) 26%,transparent)}
+[data-look=colour] .del mark{background:color-mix(in srgb,var(--del) 24%,transparent)}
+[data-look=ink] .add{background:var(--field)}
+[data-look=ink] .add mark{background:color-mix(in srgb,var(--fg) 14%,transparent)}
+[data-look=ink] .add .sg,[data-look=ink] .del .sg{color:var(--ink2)}
+[data-look=ink] .del,[data-look=ink] .del .lk{color:var(--muted);text-decoration:line-through}
+[data-look=ink] .del .sg{text-decoration:none}
+[data-look=margin] .add,[data-look=margin] .del{border-radius:0}
+[data-look=margin] .add{box-shadow:inset 3px 0 0 var(--add)}
+[data-look=margin] .del{box-shadow:inset 3px 0 0 var(--del);color:var(--muted)}
+[data-look=margin] .add mark{box-shadow:inset 0 -2px 0 color-mix(in srgb,var(--add) 60%,transparent);border-radius:0}
+[data-look=margin] .del mark{text-decoration:line-through;text-decoration-color:var(--del)}
+.figs{font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.figs i{font-style:normal;color:var(--add);margin-right:5px}.figs s{text-decoration:none;color:var(--del)}
+[data-look=ink] .figs i,[data-look=ink] .figs s{color:var(--ink2)}
+
+/* Side by side */
+.two{display:grid;grid-template-columns:1fr 1fr;column-gap:18px;font-size:14px;line-height:1.55}
+.two .cap{font-size:12px;font-weight:600;color:var(--ink2);padding:0 0 8px 8px}
+.two .ln{margin:0;padding:3px 8px 3px 22px;min-height:28px}
+.two .ln.h1{font-size:23px}.two .ln.h2{font-size:16px;margin-top:12px}
+.two .ln .sg{left:7px;line-height:22px}
+.two .gap{background:repeating-linear-gradient(135deg,var(--field) 0 3px,transparent 3px 8px);border-radius:5px;opacity:.6}
+.page>div.wide{max-width:none;margin:0 -28px}
+
+/* Note info */
+.info{position:absolute;right:20px;bottom:20px;width:304px;height:316px;border-radius:14px;overflow:hidden;background:color-mix(in srgb,var(--fg) var(--lift),var(--bg));box-shadow:0 10px 34px rgba(0,0,0,.16),0 0 0 .5px var(--line);padding:10px;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;flex:none;min-height:26px}
+.top .x{margin-left:auto}
+.info .seg button,.info .seg span{padding:0 9px}
+.rows{flex:1;overflow:auto;margin:6px -10px 0;padding:0 10px 4px}
+.day{font-size:11px;font-weight:600;color:var(--muted);padding:9px 0 3px 31px}
+.ev{display:flex;gap:9px;width:100%;height:40px;border-radius:7px}
+.ev:not(:disabled):hover{background:var(--field)}
+.ev:disabled{cursor:default}
+.ev .rail{position:relative;width:22px;flex:none}
+.ev .rail::before{content:"";position:absolute;left:10.5px;top:0;bottom:0;width:1px;background:var(--line)}
+.dot{position:absolute;left:6.5px;top:13px;width:9px;height:9px;border-radius:50%;border:2px solid var(--muted);background:var(--bg)}
+.dot.sp{left:1px;top:7px;width:20px;height:20px;border:0;background:var(--code);display:grid;place-items:center}
+.dot.sp .ic{width:12px;height:12px}
+.dot.now{background:var(--muted)}
+.ev .w{flex:1;min-width:0;padding-top:2px;line-height:17px}
+.ev .w b{display:block;font-size:12.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev .w span{font-size:11.5px;color:var(--muted)}
+.ev .figs{padding:4px 6px 0 0}
+.back{display:flex;align-items:center;gap:6px;min-width:0;border-radius:6px;padding:2px 6px 2px 2px}
+.back:hover{background:var(--field)}
+.back .ic{width:12px;height:12px;transform:rotate(180deg);color:var(--ink2)}
+.back b{font-size:12.5px;font-weight:600;white-space:nowrap}
+.back span{font-size:11.5px;color:var(--muted);white-space:nowrap}
+.which{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:7px 0 7px;flex:none}
+.small{flex:1;overflow:auto;margin:0 -10px;padding:2px 0;border-block:1px solid var(--line);font-size:12px;line-height:17px}
+.small .ln{margin:0;padding:2px 10px 2px 24px;border-radius:0;font:inherit}
+.small .ln.h1,.small .ln.h2{font-weight:600;letter-spacing:0}
+.small .ln .sg{left:10px;top:2px;line-height:17px;font-size:12px}
+.small .same{color:var(--ink2)}
+.skip{font-size:11px;color:var(--muted);padding:3px 10px 3px 24px}
+.act{display:flex;gap:6px;align-items:center;padding-top:9px;flex:none}
+.act .b{height:24px;font-size:12px;padding:0 10px}
+.act .far{margin-left:auto}
+.strip{position:relative;display:flex;justify-content:space-between;align-items:center;height:30px;margin:8px 6px 2px;flex:none}
+.strip::before{content:"";position:absolute;left:4px;right:4px;top:50%;height:1px;background:var(--line)}
+.strip button{position:relative;width:24px;height:24px;border-radius:50%}
+.strip .dot{left:7.5px;top:7.5px}.strip .dot.sp{left:2px;top:2px}
+.strip button.on::after{content:"";position:absolute;inset:0;border-radius:50%;box-shadow:0 0 0 1.5px var(--fg)}
+.strip .now{pointer-events:none}
+
+/* The sheet for a tag */
+.scrim{position:absolute;inset:0;border-radius:14px;background:rgba(0,0,0,.16);display:flex;justify-content:center;align-items:flex-start;padding-top:96px}
+.box{width:480px;padding:16px;border-radius:18px;background:var(--bg);box-shadow:0 26px 76px rgba(0,0,0,.34),0 0 0 .5px var(--line)}
+.box h2{display:flex;align-items:center;gap:8px;font:600 17px/28px var(--serif);margin-bottom:10px}
+.box h2 .ic{color:var(--ink2)}
+.entry{display:flex;align-items:center;height:30px;border-radius:8px;background:var(--field);padding:0 9px;color:var(--muted)}
+.entry input{flex:1;border:0;background:none;color:var(--fg);font:13px/30px inherit;font-family:inherit;outline:0;padding:0 0 0 2px;caret-color:var(--accent)}
+.told{font-size:12.5px;line-height:1.45;color:var(--ink2);margin:9px 0 10px;min-height:36px}
+.told b{color:var(--fg);font-weight:600}
+.hits{height:264px;overflow:auto;margin:0 -16px;border-block:1px solid var(--line);padding:4px 16px 10px;font-size:12.5px}
+.hits h4{font:600 13px/1.3 var(--serif);margin:10px 0 2px;display:flex;align-items:baseline;gap:8px}
+.hits h4 small{font:11px var(--mono);font-family:inherit;color:var(--muted)}
+.hits .ln{margin:0 -8px;padding:2px 8px 2px 22px;font-size:12.5px;line-height:18px}
+.hits .ln .sg{left:8px;top:2px;line-height:18px;font-size:12px}
+.box footer{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="cal" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="11" rx="2.5"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></symbol>
+<symbol id="all" viewBox="0 0 16 16"><rect x="3" y="2" width="10" height="12" rx="2"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3"/></symbol>
+<symbol id="in" viewBox="0 0 16 16"><path d="M2 9.5l2-6h8l2 6v3a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12.5z"/><path d="M2 9.5h3.5a2.5 2.5 0 0 0 5 0H14"/></symbol>
+<symbol id="fo" viewBox="0 0 16 16"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.5 1.5h4.5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/></symbol>
+<symbol id="se" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></symbol>
+<symbol id="ch" viewBox="0 0 16 16"><path d="M6 3.5l4.5 4.5L6 12.5"/></symbol>
+<symbol id="tag" viewBox="0 0 16 16"><path d="M6.4 2.5L5.2 13.5M10.8 2.5L9.6 13.5M3 6h10.5M2.5 10h10.5"/></symbol>
+<symbol id="set" viewBox="0 0 16 16"><path d="M2 5h5.8M11.8 5H14M2 11h2.2M8.2 11H14"/><circle cx="9.8" cy="5" r="2"/><circle cx="6.2" cy="11" r="2"/></symbol>
+<symbol id="bin" viewBox="0 0 16 16"><path d="M2.5 4.5h11M6 4.5V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5M4 4.5l.6 8.2a1.3 1.3 0 0 0 1.3 1.3h4.2a1.3 1.3 0 0 0 1.3-1.3L12 4.5M6.7 7v4.5M9.3 7v4.5"/></symbol>
+<symbol id="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 7.3v3.6M8 5.1h.01"/></symbol>
+<symbol id="cross" viewBox="0 0 16 16"><path d="M3 3l10 10M13 3L3 13"/></symbol>
+<symbol id="clock" viewBox="0 0 16 16"><path d="M2.3 6.2A6 6 0 1 1 2 8M2.2 3v3.3h3.3M8 4.8V8l2.3 1.6"/></symbol>
+<symbol id="warn" viewBox="0 0 16 16"><path d="M8 2.2l6.2 11H1.8zM8 6.6v3M8 11.3h.01"/></symbol>
+<symbol id="two" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M8 3v10"/></symbol>
+<symbol id="spark" viewBox="0 0 16 16"><path d="M8 2l1.5 4.5L14 8l-4.5 1.5L8 14l-1.5-4.5L2 8l4.5-1.5z"/></symbol>
+</defs></svg>
+
+<div class="bar">
+  <b>Russ.MD · Note history</b>
+  <span class="ctl" data-key="scene"><button data-v="list">History</button><button data-v="compare">Comparison</button><button data-v="conflict">Conflict</button><button data-v="tag">Rename a tag</button></span>
+  <span class="ctl right" data-key="theme"><button data-v="light">Paper Light</button><button data-v="dark">Paper Dark</button><button data-v="nord">Nord</button></span>
+</div>
+<div class="bar">
+  <span class="pick"><span>1. Changes drawn in</span><span class="ctl" data-key="look"><button data-v="colour">Colour</button><button data-v="ink">Ink</button><button data-v="margin">Margin</button></span></span>
+  <span class="pick"><span>2. History tab</span><span class="ctl" data-key="tab"><button data-v="list">List</button><button data-v="strip">Strip</button></span></span>
+  <span class="pick"><span>3. Comparison</span><span class="ctl" data-key="layout"><button data-v="one">One text</button><button data-v="two">Side by side</button></span></span>
+</div>
+
+<div class="stage">
+  <div class="win">
+    <aside class="side">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <a><svg class="ic"><use href="#cal"/></svg>Today</a>
+      <a data-nav="all"><svg class="ic"><use href="#all"/></svg>All notes<em>60</em></a>
+      <a><svg class="ic"><use href="#in"/></svg>Inbox<em>1</em></a>
+      <h5>Folders</h5>
+      <a><svg class="ic"><use href="#fo"/></svg>Daily</a><a><svg class="ic"><use href="#fo"/></svg>Ideas</a><a><svg class="ic"><use href="#fo"/></svg>Projects</a><a><svg class="ic"><use href="#fo"/></svg>Work</a>
+      <h5>Tags</h5>
+      <a><svg class="ic"><use href="#tag"/></svg>design<em>6</em></a><a><svg class="ic"><use href="#tag"/></svg>reading<em>4</em></a>
+      <a data-nav="tag"><svg class="ic"><use href="#tag"/></svg>work<em>5</em></a><a class="sub"><svg class="ic"><use href="#tag"/></svg>clients<em>2</em></a>
+      <div class="foot"><a><svg class="ic"><use href="#bin"/></svg>Trash</a><a><svg class="ic"><use href="#set"/></svg>Settings</a></div>
+    </aside>
+    <section class="list">
+      <header><div class="search"><svg class="ic"><use href="#se"/></svg>Search</div></header>
+      <article class="on"><h4>Project kickoff</h4><p>We move the shop to the new platform before the summer. The money is in Budget 2027.</p><time>Today, 14:32</time></article>
+      <article id="copy" hidden><h4>Project kickoff (conflict 2026-12-22 14.32)</h4><p>We move the shop to the new platform before the summer. The money is in Budget 2027.</p><time>Today, 14:32</time></article>
+      <article><h4>Tuesday 22 December 2026</h4><p>Talked through Project kickoff with Priya. Came back to The Checklist Manifesto.</p><time>Today, 09:30</time></article>
+      <article><h4>Launch checklist</h4><p>One page, from the Migration plan and The Checklist Manifesto.</p><time>Yesterday</time></article>
+      <article><h4>Migration plan</h4><p>Two rehearsals, then one quiet Sunday. The runbook borrows its shape from The Checklist Manifesto.</p><time>Sunday</time></article>
+      <article><h4>Risks</h4><p>The date depends on one supplier. If they slip, we fall back to the smaller Scope.</p><time>Saturday</time></article>
+    </section>
+    <main class="sheet" id="sheet"></main>
+  </div>
+  <div class="info" id="info"></div>
+  <div class="scrim" id="tagsheet" hidden></div>
+</div>
+
+<div class="about">
+  <div><h3>1. Changes drawn in</h3><p><b>Colour</b> (recommended) uses the green and red a callout already has, as a wash, with the changed words in a stronger one. <b>Ink</b> has no colour at all. <b>Margin</b> leaves the text clear and puts a coloured line beside it.</p><p>Every line has a + or − whichever is chosen, so colour is never the only sign.</p></div>
+  <div><h3>2. History tab</h3><p><b>List</b> (recommended) has a row for each change; click one for its diff. <b>Strip</b> goes straight to a diff, with a dot for each change to move between.</p><p>↑ and ↓ go between changes, and esc goes back. Restore works here, and adds a row of its own.</p></div>
+  <div><h3>3. Comparison</h3><p><b>One text</b> (recommended) reads as the note does. <b>Side by side</b> shows both whole, in half the width each.</p><p>This change is what that one change did. Since then is everything from that point to now. Restore puts the note back to before the change either way.</p></div>
+</div>
+
+<script>
+const $=q=>document.querySelector(q), esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const ic=n=>`<svg class="ic"><use href="#${n}"/></svg>`;
+const THEMES={light:null,dark:{bg:'#211f1d',panel:'#161412',fg:'#ebe5dd',muted:'#978e83',accent:'#8fb0f0'},nord:{bg:'#2e3440',panel:'#272c36',fg:'#d8dee9',muted:'#616e88',accent:'#88c0d0'}};
+const S={scene:'list',theme:'light',look:'colour',tab:'list',layout:'one',at:null,since:false,conflictOpen:false,tagMode:'rename'};
+
+/* What the note said, oldest first. CHANGES[n] took TEXT[n] to TEXT[n+1]. */
+const T0=`# Project kickoff
+We move the shop to the new platform in the spring. The money is in [[Budget 2027]].
+## People
+Priya runs the build. Sam has the budget.
+## This week
+- [ ] Agree the scope with Sam
+- [ ] Book the rehearsal`;
+const T1=`# Project kickoff
+We move the shop to the new platform in the spring. The money is in [[Budget 2027]].
+## People
+Priya runs the build. Sam has the budget.
+## This week
+- [x] Agree the [[Scope]] with Sam
+- [ ] Book the rehearsal
+- [ ] Send the [[Migration plan]] round
+## What could go wrong
+The worst cases are written down in [[Risks]], with who watches each. We read it again before the [[Team offsite]].`;
+const T2=T1.replace('in the spring. The money is in [[Budget 2027]].','before the summer. The money is in [[Budget 2027]].');
+const T3=T2.replace('Priya runs the build. Sam has the budget.','Priya runs the build and Sam has the budget. [[Suppliers]] need a decision by the end of the month.').replace('- [ ] Book the rehearsal','- [x] Book the rehearsal');
+const T4=T3.replace('The money is in [[Budget 2027]].','The money is in [[Budget 2027]] and what we agreed to leave out is in [[Scope]].').replace('The worst cases are written down in [[Risks]], with who watches each. We read it again before the [[Team offsite]].','The main risks are in [[Risks]].')+`
+## Afterwards
+Write up what we learnt, as [[How teams learn]] suggests.`;
+const T5=T4.replace('## Afterwards','## After the launch').replace('Write up what we learnt, as','Write up what we learnt within a week, as');
+const YOU='You edited';
+const text=[T0,T1,T2,T3,T4,T5];
+const changes=[
+ {who:YOU,day:'Monday 14 December',time:'15:20'},
+ {who:'Changed by another app',day:'Friday 18 December',time:'09:05'},
+ {who:YOU,day:'Yesterday',time:'16:40'},
+ {who:'Claude changed some text',short:'Claude',ai:true,day:'Today',time:'11:57'},
+ {who:YOU,day:'Today',time:'14:02'}];
+const now=()=>text[text.length-1];
+/* The two sides of a conflict: what is on disk, and what was in the editor. */
+const DISK=T5.replace('- [ ] Send the [[Migration plan]] round','- [x] Send the [[Migration plan]] round').replace('Priya runs the build and','Priya and Joe run the build and');
+const MINE=T5.replace('by the end of the month','by Friday 15 January')+'\nBook the room for it now.';
+
+/* ---- comparing ---- */
+function lcs(a,b){const m=a.length,n=b.length,t=Array.from({length:m+1},()=>new Uint16Array(n+1));
+ for(let i=m-1;i>=0;i--)for(let j=n-1;j>=0;j--)t[i][j]=a[i]===b[j]?t[i+1][j+1]+1:Math.max(t[i+1][j],t[i][j+1]);
+ const out=[];let i=0,j=0;while(i<m||j<n){if(i<m&&j<n&&a[i]===b[j]){out.push([' ',a[i]]);i++;j++}else if(i<m&&(j>=n||t[i+1][j]>=t[i][j+1]))out.push(['-',a[i++]]);else out.push(['+',b[j++]])}return out}
+const split=l=>{const m=l.match(/^(# |## |- \[[ x]\] |- )?(.*)$/s);return[m[1]||'',m[2]]};
+const words=s=>s.match(/\[\[[^\]]+\]\]|#[\w\/-]+|\s+|[^\s.,[\]]+|[.,[\]]/g)||[];
+/* Rows: {k:' '|'-'|'+', line, marks}. A line that was changed and not replaced has its words compared. */
+function diff(a,b){const raw=lcs(a.split('\n'),b.split('\n')),out=[];let i=0;
+ while(i<raw.length){if(raw[i][0]===' '){out.push({k:' ',line:raw[i][1]});i++;continue}
+  const del=[],add=[];while(i<raw.length&&raw[i][0]!==' '){(raw[i][0]==='-'?del:add).push(raw[i][1]);i++}
+  const used=new Set();
+  for(const d of del){let best=-1,score=.35;const[,db]=split(d);
+   add.forEach((x,n)=>{if(used.has(n))return;const w=words(db),same=lcs(w,words(split(x)[1])).filter(r=>r[0]===' '&&r[1].trim()).length,s=2*same/(w.filter(q=>q.trim()).length+words(split(x)[1]).filter(q=>q.trim()).length);if(s>score){score=s;best=n}});
+   if(best<0){out.push({k:'-',line:d});continue}
+   for(let n=0;n<best;n++)if(!used.has(n)){used.add(n);out.push({k:'+',line:add[n]})}
+   used.add(best);const w=lcs(words(db),words(split(add[best])[1])),side=(sg)=>w.filter(r=>r[0]===' '||r[0]===sg).map(r=>[r[1],r[0]!==' ']);
+   out.push({k:'-',line:d,marks:side('-')},{k:'+',line:add[best],marks:side('+'),pair:true})}
+  add.forEach((x,n)=>{if(!used.has(n))out.push({k:'+',line:x})})}
+ return out}
+const count=r=>[r.filter(x=>x.k==='+').length,r.filter(x=>x.k==='-').length];
+const figs=r=>{const[a,d]=count(r);return`<span class="figs" title="${a} lines added, ${d} taken away"><i>+${a}</i><s>−${d}</s></span>`};
+
+/* ---- drawing a line ---- */
+const word=w=>w.startsWith('[[')?`<span class="lk">${esc(w.slice(2,-2))}</span>`:esc(w);
+function line(r){const[p,body]=split(r.line),kind=p==='# '?'h1':p==='## '?'h2':'';
+ let t=(r.marks||words(body).map(w=>[w,false]));
+ /* A space between two changed words is marked with them, and one at either end is not. */
+ t=t.map(([w,m],i)=>/^\s+$/.test(w)?[w,!!(t[i-1]&&t[i-1][1]&&t[i+1]&&t[i+1][1])]:[w,m]);
+ let html='',open=false;t.forEach(([w,m])=>{if(m!==open){html+=m?'<mark>':'</mark>';open=m}html+=word(w)});if(open)html+='</mark>';
+ if(p.startsWith('- ['))html=`<span class="cb ${p[3]==='x'?'on':''}"></span>`+(p[3]==='x'&&r.k!=='-'?`<span class="done">${html}</span>`:html);
+ const c=r.k==='+'?'add':r.k==='-'?'del':'same',say=r.k==='+'?'Added':'Taken away';
+ return`<div class="ln ${kind} ${c}">${r.k===' '?'':`<span class="sg" aria-label="${say}">${r.k==='-'?'−':'+'}</span>`}${html}</div>`}
+const whole=t=>t.split('\n').map(l=>line({k:' ',line:l})).join('');
+function short(rows){const keep=rows.map((r,i)=>r.k!==' '||(rows[i-1]||{k:' '}).k!==' '||(rows[i+1]||{k:' '}).k!==' ');
+ let h='',gone=0;const say=()=>{if(gone)h+=`<div class="skip">${gone} unchanged line${gone>1?'s':''}</div>`;gone=0};
+ rows.forEach((r,i)=>{if(keep[i]){say();h+=line(r)}else gone++});say();return h}
+function sides(rows,left,right){let h=`<div class="cap">${left}</div><div class="cap">${right}</div>`;
+ for(let i=0;i<rows.length;i++){const r=rows[i];
+  if(r.k===' ')h+=line(r)+line(r);
+  else if(r.k==='-'&&rows[i+1]&&rows[i+1].k==='+'){h+=line(r)+line(rows[++i])}
+  else h+=r.k==='-'?line(r)+'<div class="gap"></div>':'<div class="gap"></div>'+line(r)}
+ return h}
+
+/* ---- the parts ---- */
+const pickRows=()=>diff(text[S.at],S.since?now():text[S.at+1]);
+const latest=()=>changes.length-1;
+const mode=()=>`<span class="seg"><button data-do="this" class="${S.since?'':'on'}">This change</button><button data-do="since" class="${S.since?'on':''}">Since then</button></span>`;
+const later=()=>{const n=latest()-S.at;return n?`Restoring also undoes ${n} later change${n>1?'s':''}`:'The latest change'};
+const mark=(c,cls='')=>c.ai?`<span class="dot sp">${ic('spark')}</span>`:`<span class="dot ${cls}"></span>`;
+
+function drawInfo(){const box=$('#info');box.hidden=S.scene!=='list';if(box.hidden)return;
+ const tabs=`<div class="top"><span class="seg"><span>Contents</span><span>Stats</span><span>Links</span><span class="on">History</span></span><button class="x" aria-label="Close">${ic('cross')}</button></div>`;
+ const act=`<div class="act"><button class="b" data-do="restore" title="${later()}">Restore</button><button class="b" data-do="copy">Copy</button><button class="b far" data-do="open">Open Comparison</button></div>`;
+ if(S.tab==='strip'){if(S.at===null)S.at=latest();const c=changes[S.at],r=pickRows();
+  box.innerHTML=tabs+`<div class="strip">${changes.map((c,i)=>`<button data-at="${i}" class="${i===S.at?'on':''}" title="${c.who}, ${c.day}, ${c.time}">${mark(c)}</button>`).join('')}<button class="now" title="Now"><span class="dot now"></span></button></div>
+  <div style="display:flex;align-items:center;padding:0 2px;font-size:12px;flex:none"><b style="font-weight:600">${c.short||(c.who===YOU?'You':'Another app')}</b><span style="color:var(--muted);margin:0 auto 0 6px;font-size:11.5px">${c.day.replace(' December',' Dec')}, ${c.time}</span>${figs(r)}</div>
+  <div class="which" style="margin:5px 0 6px">${mode()}</div><div class="small">${short(r)}</div>`+act;return}
+ if(S.at===null){let h='',day='';
+  h+=`<button class="ev" disabled><span class="rail"><span class="dot now"></span></span><span class="w"><b>Now</b><span>Last edited today, 14:32</span></span></button>`;
+  for(let i=latest();i>=0;i--){const c=changes[i];if(c.day!==day){day=c.day;h+=`<div class="day">${day}</div>`}
+   h+=`<button class="ev" data-at="${i}"><span class="rail">${mark(c)}</span><span class="w"><b>${c.who}</b><span>${c.time}</span></span>${figs(diff(text[i],text[i+1]))}</button>`}
+  h+=`<button class="ev" disabled><span class="rail"><span class="dot"></span></span><span class="w"><b>Created</b><span>09:12</span></span></button>`;
+  box.innerHTML=tabs+`<div class="rows">${h}</div>`;return}
+ const c=changes[S.at],r=pickRows();
+ box.innerHTML=`<div class="top"><button class="back" data-do="back" title="Back to the list">${ic('ch')}<b>${c.short||c.who}</b><span>${c.day.replace(' December',' Dec')}, ${c.time}</span></button><button class="x" data-do="back" aria-label="Close">${ic('cross')}</button></div>
+ <div class="which">${mode()}${figs(r)}</div><div class="small">${short(r)}</div>`+act}
+
+const path='<span class="path">Projects / Project kickoff</span>';
+function body(rows,l,r){return S.layout==='two'?`<div class="page"><div class="wide two">${sides(rows,l,r)}</div></div>`:`<div class="page"><div class="tx">${rows.map(line).join('')}</div></div>`}
+function drawSheet(){const s=$('#sheet');
+ const head=`<header class="head">${path}<span class="seg"><span>Source</span><span>Inline</span><span class="on">Read</span></span><button class="hbtn on" aria-label="Note info">${ic('i')}</button></header>`;
+ if(S.scene==='compare'){if(S.at===null)S.at=3;const c=changes[S.at],r=pickRows(),[a,d]=count(r);
+  const who=c.ai?'Before Claude’s change':c.who===YOU?'Before your edit':'Before another app’s change';
+  s.innerHTML=`<header class="head">${path}${mode()}<button class="x" data-do="close" aria-label="Close the comparison" title="Back to the note (esc)">${ic('cross')}</button></header>
+  <div class="under">${ic('clock')}<div class="say"><b>${who}, ${c.day==='Today'||c.day==='Yesterday'?c.day.toLowerCase():c.day} at ${c.time}</b><span>${a} line${a===1?'':'s'} added, ${d} taken away. ${later()}.</span></div><button class="b" data-do="copy">Copy</button><button class="b" data-do="restore">Restore</button></div>`+body(r,'Before',S.since?'Now':'After');return}
+ if(S.scene==='conflict'&&S.conflictOpen){
+  s.innerHTML=`<header class="head">${path}<button class="x" data-do="unconflict" aria-label="Close the comparison" title="Back to the note (esc)">${ic('cross')}</button></header>
+  <div class="under">${ic('two')}<div class="say"><b>Two versions of this note</b><span><span class="figs" style="font-size:12px"><s>−</s> only in this note &nbsp; <i>+</i>only in your version</span></span></div><button class="b" data-do="keep">Keep This Note</button><button class="b" data-do="mine">Use My Version</button></div>`+body(diff(DISK,MINE),'This note, from disk','Your version, 14:32');return}
+ if(S.scene==='conflict'){
+  s.innerHTML=head.replace('hbtn on','hbtn')+`<div class="callout">${ic('warn')}<div><b>This note changed on disk while you were editing</b><p>It now shows what is on disk. What you had written was kept as “Project kickoff (conflict 2026-12-22 14.32)”.</p><button class="b" data-do="conflict">Compare</button> <button class="b" data-do="showmine">Show My Version</button></div><button class="x" aria-label="Dismiss">${ic('cross')}</button></div><div class="page"><div class="tx">${whole(DISK)}</div></div>`;return}
+ s.innerHTML=head+`<div class="page"><div class="tx">${whole(now())}</div></div>`}
+
+/* ---- renaming a tag ---- */
+const HITS=[
+ ['Client calls','Work',[['tags: [work/clients, calls]',1]]],
+ ['Tuesday 22 December 2026','Daily',[['Call with Priya about the launch. #work'],['Send the invoice #work/clients']]],
+ ['Launch checklist','Projects',[['One page, read aloud. #work']]],
+ ['Quarterly review','Work',[['tags: work, review',1],['Ask for the figures early #work']]],
+ ['Desk move','Inbox',[['Label the boxes #work #office']]]];
+const swap=(l,to)=>l.replace(/(#|\[|: |, )work(?=\/|\b)(\/clients)?/g,(m,a,b)=>to===null?(a==='#'?'':a):a+to+(b||''));
+const tidy=l=>l.replace(/\[, /,'[').replace(/: , /,': ').replace(/\s+$/,'').replace(/ {2,}/g,' ');
+let typed='job';
+function tagState(){const n=typed.replace(/^#/,'').trim();
+ if(!/^[\p{L}\p{N}_-]+(\/[\p{L}\p{N}_-]+)*$/u.test(n))return{bad:n?'A tag can hold letters, digits, _, - and /, with no spaces.':'Type the tag’s new name.'};
+ if(!/\p{L}/u.test(n))return{bad:'A tag needs at least one letter.'};
+ if(n==='work')return{bad:'That is its name now.'};
+ return{n,joins:['design','reading','office','review','calls'].includes(n.toLowerCase())}}
+function drawTag(first){const w=$('#tagsheet');w.hidden=S.scene!=='tag';if(w.hidden)return;
+ const ren=S.tagMode==='rename';
+ if(first)w.innerHTML=`<div class="box" role="dialog" aria-label="${ren?'Rename':'Remove'} tag"><h2>${ic('tag')}${ren?'Rename':'Remove'} “work”<span class="seg" style="margin-left:auto;font:400 12px -apple-system,sans-serif" title="For this mockup: they are two commands"><button data-tagmode="rename" class="${ren?'on':''}">Rename</button><button data-tagmode="remove" class="${ren?'':'on'}">Remove</button></span></h2>${ren?`<div class="entry">#<input value="${esc(typed)}" aria-label="New name" spellcheck="false"></div>`:''}<p class="told"></p><div class="hits"></div><footer><button class="b" data-do="untag">Cancel</button><button class="b" data-do="untag" id="go">${ren?'Rename in 5 Notes':'Remove from 5 Notes'}</button></footer></div>`;
+ const st=ren?tagState():{n:null};
+ w.querySelector('.told').innerHTML=st.bad?st.bad:(ren?(st.joins?`There is already a <b>#${esc(st.n)}</b>. The two become one. `:'')+`<b>5 notes</b> change, 2 of them in their front matter. <b>#work/clients</b> becomes <b>#${esc(st.n)}/clients</b>.`:`It is taken out of <b>5 notes</b>, 2 of them in their front matter. <b>#work/clients</b> is under it and goes too.`)+' One note is not downloaded and is not looked at.';
+ $('#go').disabled=!!st.bad;
+ w.querySelector('.hits').innerHTML=HITS.map(([t,f,ls])=>`<h4>${t}<small>${f}</small></h4>`+ls.map(([l,fm])=>st.bad?`<div class="ln same">${esc(l)}</div>`:diff(l,tidy(swap(l,st.n))).map(line).join('')).join('')).join('')}
+
+/* ---- running it ---- */
+function draw(){const t=THEMES[S.theme],root=document.documentElement;
+ for(const k of['bg','panel','fg','muted','accent'])t?root.style.setProperty('--'+k,t[k]):root.style.removeProperty('--'+k);
+ root.classList.toggle('dark',S.theme!=='light');document.body.dataset.look=S.look;
+ document.querySelectorAll('[data-key]').forEach(c=>c.querySelectorAll('button').forEach(b=>{const on=S[c.dataset.key]===b.dataset.v;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)}));
+ $('[data-nav=all]').classList.toggle('on',S.scene!=='tag');$('[data-nav=tag]').classList.toggle('on',S.scene==='tag');
+ $('#copy').hidden=S.scene!=='conflict'||S.conflictDone;
+ drawSheet();drawInfo();drawTag(true)}
+function flash(b,t){const was=b.textContent;b.textContent=t;setTimeout(()=>{b.textContent=was},1200)}
+function act(what,b){
+ if(what==='back')S.at=null;
+ if(what==='this')S.since=false;
+ if(what==='since')S.since=true;
+ if(what==='open')S.scene='compare';
+ if(what==='close')S.scene='list';
+ if(what==='untag')S.scene='list',S.at=null;
+ if(what==='copy')return flash(b,'Copied');
+ if(what==='conflict')S.conflictOpen=true;
+ if(what==='showmine')return;
+ if(what==='unconflict'||what==='keep'||what==='mine'){S.conflictOpen=false;if(what!=='unconflict'){if(!text.includes(DISK)){text.push(DISK);changes.push({who:'Changed by another app',day:'Today',time:'14:32'})}if(what==='mine'&&now()!==MINE){text.push(MINE);changes.push({who:'You used your version',short:'You',day:'Today',time:'14:33'})}S.scene='list';S.at=null}}
+ if(what==='restore'){const back=text[S.at];if(back!==now()){text.push(back);changes.push({who:'You restored a version',short:'You restored',day:'Today',time:'14:33'})}S.at=null;S.since=false;S.scene='list'}
+ draw()}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ const c=b.closest('[data-key]');
+ if(c){S[c.dataset.key]=b.dataset.v;if(c.dataset.key==='scene'){S.conflictOpen=false;S.since=false;S.at=null}if(c.dataset.key==='tab')S.at=null;return draw()}
+ if(b.dataset.tagmode){S.tagMode=b.dataset.tagmode;return draw()}
+ if(b.dataset.at){S.at=+b.dataset.at;return draw()}
+ if(b.dataset.do)act(b.dataset.do,b)});
+document.addEventListener('input',e=>{if(e.target.matches('.entry input')){typed=e.target.value;drawTag(false)}});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'){if(S.scene==='compare')act('close');else if(S.conflictOpen)act('unconflict');else if(S.scene==='tag')act('untag');else if(S.at!==null)act('back')}
+ if((e.key==='ArrowUp'||e.key==='ArrowDown')&&S.at!==null&&(S.scene==='list'||S.scene==='compare')){e.preventDefault();S.at=Math.max(0,Math.min(latest(),S.at+(e.key==='ArrowUp'?1:-1)));draw()}});
+for(const p of new URLSearchParams(location.hash.slice(1)))if(p[0]==='at')S.at=+p[1];else if(p[0]==='since'||p[0]==='conflictOpen')S[p[0]]=p[1]==='1';else if(p[0] in S)S[p[0]]=p[1];
+draw();
+</script>
+</body>
+</html>
