@@ -26,12 +26,12 @@ use crate::actions::{
     HideApp, HideOtherApps, IncreaseTextSize, InsertTable, InsertTableColumnLeft,
     InsertTableColumnRight, InsertTableRowAbove, InsertTableRowBelow, MakeLink, MinimiseWindow,
     MoveTableColumnLeft, MoveTableColumnRight, MoveTableRowDown, MoveTableRowUp, NewFolder,
-    NewNote, NextDay, OpenPalette, OpenSettings, PreviousDay, PrintNote, Quit, RenameOpenNote,
-    ResetTextSize, SearchNotes, SetListReversed, SetNoteSort, ShareOpenNote, ShowAbout,
-    ShowAllApps, ShowMainWindow, ShowToday, ShowTodo, TidyTable, ToggleBold, ToggleCalendar,
-    ToggleCapture, ToggleCode, ToggleEditRead, ToggleFocusMode, ToggleFullWidth, ToggleItalic,
-    ToggleNoteList, TogglePinOpenNote, ToggleSidebar, ToggleStrikethrough, ToggleTaskAtCaret,
-    ToggleTodoCapture, TrashOpenNote, ZoomWindow,
+    NewNote, NextDay, OpenNoteWindow, OpenPalette, OpenSettings, PreviousDay, PrintNote, Quit,
+    RenameOpenNote, ResetTextSize, SearchNotes, SetListReversed, SetNoteSort, ShareOpenNote,
+    ShowAbout, ShowAllApps, ShowMainWindow, ShowToday, ShowTodo, TidyTable, ToggleBold,
+    ToggleCalendar, ToggleCapture, ToggleCode, ToggleEditRead, ToggleFocusMode, ToggleFullWidth,
+    ToggleItalic, ToggleNoteList, TogglePinOpenNote, ToggleSidebar, ToggleStrikethrough,
+    ToggleTaskAtCaret, ToggleTodoCapture, TrashOpenNote, ZoomWindow,
 };
 use crate::layout;
 use crate::main_window;
@@ -214,6 +214,7 @@ fn menus(shown: Shown) -> Vec<Menu> {
                 MenuItem::action("New Folder", NewFolder),
                 MenuItem::action("Quick Capture", ToggleCapture),
                 MenuItem::separator(),
+                MenuItem::action("Open Note in New Window", OpenNoteWindow),
                 MenuItem::action("Close Window", CloseWindow),
                 MenuItem::separator(),
                 MenuItem::action("Share…", ShareOpenNote),

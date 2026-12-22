@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::io::ErrorKind;
 use std::ops::Range;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, SystemTime};
 
@@ -160,6 +160,17 @@ impl Workspace {
         let Some(open) = self.open.clone() else {
             return;
         };
+        // It has a window of its own, and is edited there.
+        if !self.alone && crate::note_window::has(&open, cx) {
+            if std::mem::take(&mut self.focus_on_load) {
+                crate::note_window::show(&open, cx);
+            }
+            self.sheet = SheetState::Elsewhere;
+            self.remember_open(cx);
+            self.place_waiting(false, window, cx);
+            cx.notify();
+            return;
+        }
         let path = self.root.join(&open);
         // A write to this file that is still under way (the note being put away a moment
         // ago, or a capture) is let finish first, so that what is read is what it left.
@@ -182,7 +193,7 @@ impl Workspace {
             let contents = read.await;
             let _ = this.update_in(cx, |this, window, cx| {
                 // The selection may have moved on while the file was being read.
-                if this.open.as_ref() != Some(&open) || this.doc.is_some() {
+                if this.open.as_ref() != Some(&open) || this.doc.is_some() || this.is_elsewhere() {
                     this.place_waiting(true, window, cx);
                     return;
                 }
@@ -211,6 +222,11 @@ impl Workspace {
                         this.sheet = SheetState::Note;
                         this.remember_open(cx);
                         this.restyle(cx);
+                        if this.alone {
+                            // The window is for this note, so it is ready to be typed in.
+                            this.editor
+                                .update(cx, |editor, cx| editor.focus(window, cx));
+                        }
                         if std::mem::take(&mut this.focus_on_load) {
                             this.mode = Mode::Edit;
                             this.read_show = super::reading::Show::Editor;
@@ -668,6 +684,9 @@ impl Workspace {
         {
             offer.note_moved(&from, &rel);
         }
+        if self.alone {
+            crate::note_window::renamed(&from, &rel, cx);
+        }
         self.linked.set_note(Some(rel.clone()));
         self.open = Some(rel);
         // The note the next launch would open on has this name now.
@@ -817,7 +836,10 @@ impl Workspace {
     /// Lets go of the open note: saves it if it has unsaved edits and renames it if its
     /// title was edited, off the main thread. Returns the job, if there is one, with what
     /// became of the note.
-    fn put_away_job(&mut self, cx: &mut App) -> Option<Task<Option<(PathBuf, PutAway)>>> {
+    pub(super) fn put_away_job(
+        &mut self,
+        cx: &mut App,
+    ) -> Option<Task<Option<(PathBuf, PutAway)>>> {
         let doc = self.doc.take()?;
         Spelling::set_current(None, cx);
         let text = self.editor.read(cx).value();
@@ -854,6 +876,7 @@ impl Workspace {
     pub(super) fn put_away(&mut self, cx: &mut App) -> Option<Task<()>> {
         let job = self.put_away_job(cx)?;
         let library = self.library.clone();
+        let alone = self.alone;
         let index = self.indexed.then(|| self.index.clone());
         let data_dir = Session::global(cx).data_dir.clone();
         Some(cx.background_spawn(async move {
@@ -869,7 +892,7 @@ impl Workspace {
                     folder: library.root.clone(),
                     note: renamed,
                 };
-                if let Err(error) = last.save(&data_dir) {
+                if !alone && let Err(error) = last.save(&data_dir) {
                     eprintln!("russmd: {error}");
                 }
             }
@@ -878,14 +901,18 @@ impl Workspace {
 
     /// Puts the open note away as the workspace moves to another, and says so above the
     /// next note if the file had changed on disk and a copy was kept.
-    pub(super) fn put_away_quietly(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// What comes back is the note's new path, if it was renamed.
+    pub(super) fn put_away_quietly(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<Option<PathBuf>> {
         let Some(job) = self.put_away_job(cx) else {
-            return;
+            return Task::ready(None);
         };
         cx.spawn_in(window, async move |this, cx| {
-            let Some((rel, done)) = job.await else {
-                return;
-            };
+            let (rel, done) = job.await?;
+            let renamed = done.renamed.clone();
             let _ = this.update_in(cx, |this, window, cx| {
                 if let Some(renamed) = done.renamed {
                     Spelling::renamed(&rel, &renamed, cx);
@@ -896,27 +923,23 @@ impl Workspace {
                     this.relink(moved, window, cx);
                 }
                 if let Some(copy) = done.conflict_copy {
-                    let name = rel
-                        .file_stem()
-                        .map(|stem| stem.to_string_lossy().into_owned())
-                        .unwrap_or_default();
-                    let kept = copy
-                        .file_stem()
-                        .map(|stem| stem.to_string_lossy().into_owned())
-                        .unwrap_or_default();
-                    this.call_out(
-                        Status::Warning,
-                        format!("“{name}” was changed outside Russ.MD while you were editing it"),
-                        format!(
-                            "That version is in the note. Yours is kept beside it as “{kept}”."
-                        ),
-                        Some(Offer::open("Show My Version", copy)),
-                        cx,
-                    );
+                    this.say_kept(&rel, &copy, cx);
                 }
             });
+            renamed
         })
-        .detach();
+    }
+
+    /// A note that was put away had changed on the disk: where the app's version is.
+    pub(super) fn say_kept(&mut self, rel: &Path, copy: &Path, cx: &mut Context<Self>) {
+        let (name, kept) = (super::filing::stem_of(rel), super::filing::stem_of(copy));
+        self.call_out(
+            Status::Warning,
+            format!("“{name}” was changed outside Russ.MD while you were editing it"),
+            format!("That version is in the note. Yours is kept beside it as “{kept}”."),
+            Some(Offer::open("Show My Version", copy.to_path_buf())),
+            cx,
+        );
     }
 
     /// Says above the note that something could not be done.

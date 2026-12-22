@@ -29,6 +29,7 @@ use russmd_core::{Error, Result, images, library, note, text, vault};
 use super::linking::Moved;
 use super::{Selection, SheetState, Workspace, is_within, trashed};
 use crate::document::{self, Disk, InFlight};
+use crate::note_window;
 use crate::notices::{self, Level};
 use crate::pins;
 
@@ -365,6 +366,23 @@ struct Outcome {
     wrote: Option<String>,
 }
 
+impl Outcome {
+    /// What has another path, from where it was to where it is.
+    fn moves(&self) -> Vec<(PathBuf, PathBuf)> {
+        self.changes
+            .iter()
+            .filter_map(|change| match change {
+                Change::Moved { from, to, .. } | Change::Retitled { from, to, .. }
+                    if from != to =>
+                {
+                    Some((from.clone(), to.clone()))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+}
+
 impl Tools {
     fn run(&self, acts: Vec<Act>, mut disk: Option<&mut Disk>, unsaved: Option<String>) -> Outcome {
         let mut done = Outcome::default();
@@ -609,6 +627,13 @@ impl Workspace {
                 }) else {
                     return;
                 };
+                // So may what was typed in a note's own window.
+                let Ok(typed) = this.update(cx, |_, cx| note_window::save_all(cx)) else {
+                    return;
+                };
+                for save in typed {
+                    save.await;
+                }
                 for save in saves {
                     save.await;
                 }
@@ -705,6 +730,19 @@ impl Workspace {
         };
         let open_goes = self.open.as_deref().is_some_and(going);
         let picked_go = self.picked.notes.iter().any(|note| going(note));
+        // Notes in windows of their own: the window of one that goes is closed, and one that
+        // is moved or written saves nothing until it has been.
+        note_window::each(going, cx, |alone, window, _| alone.went(window));
+        let touched: Vec<PathBuf> = acts
+            .iter()
+            .filter_map(Act::touches)
+            .map(Path::to_path_buf)
+            .collect();
+        note_window::each(
+            |note| touched.iter().any(|touched| is_within(note, touched)),
+            cx,
+            |alone, _, _| alone.held(),
+        );
         let next = (open_goes || picked_go)
             .then(|| self.after_going(going))
             .flatten();
@@ -772,6 +810,25 @@ impl Workspace {
         cx.spawn_in(window, async move |this, cx| {
             let done = work.await;
             let _ = this.update_in(cx, |this, window, cx| {
+                // The windows first, so that a note shown next is known to have one.
+                let moves = done.moves();
+                note_window::each(
+                    |note| touched.iter().any(|touched| is_within(note, touched)),
+                    cx,
+                    |alone, window, cx| {
+                        let now = |note: &Path| {
+                            moves.iter().find_map(|(from, to)| {
+                                let inside = note.strip_prefix(from).ok()?;
+                                Some(if inside.as_os_str().is_empty() {
+                                    to.clone()
+                                } else {
+                                    to.join(inside)
+                                })
+                            })
+                        };
+                        alone.let_be(now, window, cx);
+                    },
+                );
                 this.filed(name, way, done, revision, next, window, cx);
             });
         })
@@ -992,6 +1049,7 @@ impl Workspace {
                     if self.doc.as_ref().is_some_and(|doc| doc.rel == *from) {
                         self.moved_to(to.clone(), cx);
                     }
+                    self.placeholder_follows(from, to, cx);
                     notes.push((from.clone(), to.clone()));
                 }
                 Change::Trashed { rel, folder, .. } => {

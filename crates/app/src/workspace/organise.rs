@@ -16,9 +16,9 @@ use super::filing::Job;
 use super::{Renaming, Selection, Workspace, can_move_folder, is_within};
 use crate::actions::{
     CancelName, CloseSearch, CopyNoteLink, DuplicateNotes, DuplicateOpenNote, MoveFolder,
-    MoveNotes, NewFolder, NewFolderIn, NewNote, NewNoteIn, RenameFolder, RenameNote,
-    RenameOpenNote, RevealInFinder, SetNotesPinned, ShareNotes, TrashFolder, TrashNotes,
-    TrashOpenNote,
+    MoveNotes, NewFolder, NewFolderIn, NewNote, NewNoteIn, OpenNoteInWindow, RenameFolder,
+    RenameNote, RenameOpenNote, RevealInFinder, SetNotesPinned, ShareNotes, TrashFolder,
+    TrashNotes, TrashOpenNote,
 };
 use crate::menus::Entry;
 use crate::pins;
@@ -487,7 +487,17 @@ impl Workspace {
             [note] => Some(note),
             _ => None,
         };
-        let mut entries = vec![
+        let mut entries = Vec::new();
+        if let Some(note) = one.filter(|_| !self.alone) {
+            entries.extend([
+                Entry::item(
+                    "Open in New Window",
+                    OpenNoteInWindow { note: note.clone() },
+                ),
+                Entry::Separator,
+            ]);
+        }
+        entries.extend([
             Entry::item(
                 match (pinned, one.is_some()) {
                     (true, true) => "Unpin Note",
@@ -501,7 +511,7 @@ impl Workspace {
                 },
             ),
             Entry::Separator,
-        ];
+        ]);
         if let Some(note) = one {
             let rename = RenameNote { note: note.clone() };
             entries.push(if self.can_rename(note) {

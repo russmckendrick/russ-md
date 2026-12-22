@@ -144,6 +144,9 @@ impl Workspace {
     /// Says above the note that a system-wide shortcut could not be taken, once for each
     /// such shortcut, and takes the callout away when that is no longer so.
     pub(super) fn tell_of_hotkeys(&mut self, cx: &mut Context<Self>) {
+        if self.alone {
+            return;
+        }
         for hotkey in Hotkey::ALL {
             let title =
                 Hotkeys::problem(hotkey, cx).map(|problem| SharedString::from(problem.title()));
@@ -323,6 +326,28 @@ impl Workspace {
         cx.notify();
     }
 
+    /// The day of a note in its own window, which has no way to the days either side.
+    pub(super) fn date_alone(
+        &self,
+        day: Date,
+        compact: bool,
+        palette: &Palette,
+    ) -> impl IntoElement + use<> {
+        let name = dates::long_date(day);
+        let label = if compact {
+            name.split_once(' ').map_or(name.as_str(), |(_, date)| date)
+        } else {
+            &name
+        };
+        div()
+            .flex_none()
+            .px(px(8.))
+            .text_size(px(13.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(palette.fg)
+            .child(label.to_owned())
+    }
+
     pub(super) fn date_controls(
         &self,
         day: Date,
@@ -449,7 +474,7 @@ impl Workspace {
             let _ = capture.told.try_send(Ok(()));
         } else if may_wait
             && self.open.as_deref() == Some(rel.as_path())
-            && !matches!(self.sheet, SheetState::Problem(_))
+            && !matches!(self.sheet, SheetState::Problem(_) | SheetState::Elsewhere)
         {
             // The note is being read. Writing to its file now could pass the reading;
             // the capture is typed in when the note is here.

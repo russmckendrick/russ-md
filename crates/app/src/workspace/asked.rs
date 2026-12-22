@@ -74,7 +74,7 @@ impl Workspace {
     }
 
     /// Has the list be one the note is in: the one on show, or else `other`.
-    fn list_with(
+    pub(super) fn list_with(
         &mut self,
         note: &Path,
         other: Selection,
@@ -177,7 +177,7 @@ impl Workspace {
     }
 
     /// Saves what has been typed now, and ends when it is on the disk.
-    pub(super) fn saved_now(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Task<()> {
+    pub fn saved_now(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Task<()> {
         self.save(window, cx);
         cx.spawn_in(window, async move |this, cx| {
             for _ in 0..SAVE_POLLS {

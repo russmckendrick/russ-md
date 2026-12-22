@@ -455,6 +455,15 @@ impl Workspace {
         self.pins_follow(&moved, cx);
         for (from, to) in moved.paths() {
             self.filing.follow(from, to);
+            if self.alone {
+                // The main window has the list of what can be taken back, and its sheet
+                // may be about this note.
+                let (from, to) = (from.to_path_buf(), to.to_path_buf());
+                crate::note_window::tell_main(cx, move |main, _, cx| {
+                    main.filing.follow(&from, &to);
+                    main.placeholder_follows(&from, &to, cx);
+                });
+            }
         }
         self.picked_follow(|note| {
             moved.paths().into_iter().find_map(|(from, to)| {
@@ -487,6 +496,7 @@ impl Workspace {
         let open = self
             .open
             .as_deref()
+            .filter(|_| !self.is_elsewhere())
             .map(|open| renames.now(open).to_path_buf());
         if let Some(open) = &open {
             notes.retain(|note| note != open);

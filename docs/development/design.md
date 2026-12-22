@@ -13,7 +13,7 @@ Russ.MD is a notebook on a pane of glass. The window itself is frosted and lets 
 1. **Glass is for finding, paper is for reading and writing.** Anything used to get to a note is translucent. The note is opaque. Nothing else in the window is allowed to be as solid or as bright as the sheet.
 2. **The accent is a mark, not a fill.** Selection, hover and the active row are neutral tints of the text colour. The accent appears only where it carries meaning: where the cursor is, what is a link, what is done, which day is today.
 3. **Type does the work.** Hierarchy comes from the serif titles, weight and spacing, not from boxes, rules or colour.
-4. **One window, no toolbar.** Formatting is typed or done by shortcut. The header holds the path or the daily date controls and the note switch.
+4. **One main window, no toolbar.** A note can be opened in a window of its own, which is the sheet and nothing else (section 3). Formatting is typed or done by shortcut. The header holds the path or the daily date controls and the note switch.
 5. **A theme is nine colours.** Everything else is derived from them, so any theme styles the whole app and no surface can be left behind.
 
 ## 3. Window anatomy
@@ -46,6 +46,8 @@ flowchart LR
 | Window corner radius | 14 in the mockup | In the app, macOS sets this. |
 
 Collapsing: the sidebar and the note list each slide away. With both hidden the sheet keeps its 10-point inset on all sides, so the glass still frames it. The traffic lights stay where they are, so whatever is then under them makes room: with the sidebar hidden the note list starts 28 points lower, with no hairline at its left; in focus mode the header starts 56 points further in.
+
+**A note's own window.** Added on 22 December 2026. 720 × 720, at least 420 × 320, opened 28 right and down of the main window's corner, and each further one 28 more. It is the sheet on the glass with 10 all round, as in focus mode, with the traffic lights at 22, 28. While a note has a window, the main window's sheet says "This note is open in its own window" in 13-point `muted`, centred, with a Show Window button 12 below it: 13-point weight 500 `fg` on the field tint, radius 7.
 
 ## 4. Surfaces
 
@@ -397,6 +399,8 @@ The header is 50 points high. On a daily note, a semibold date sits between two 
 Other notes show their path in the secondary colour, truncated as needed. Each folder in it is a button that shows the folder, with radius 5 and the hover tint, and the slashes are in `muted`. At the far right, after the switch, is a 28-point button with three dots in a ring, which opens the note's menu with the exports added. Both were added on 22 December 2026. Before it is a button of the same size with an arrow rising out of a box, which opens the Share menu; it is left out when the header is narrower than 620. The switch stays on the right. This replaces the week at the user’s request on 21 December 2026.
 
 On the Todo page the header holds the summary at the left, where a note's path would be, and Show completed at the right in place of the switch. With no note selected, or something in the Trash on the sheet, there is no switch, since there is nothing to switch.
+
+In a note's own window the strip starts past the traffic lights, which are level with it. A daily note's date has no chevrons there. In the main window, the sheet of a note that is open in its own window has the path and no buttons.
 
 ### 7.4 Note switch
 
@@ -836,6 +840,7 @@ As built in milestone 6:
 - On 20 December 2026, with 0.0.1 installed, the user saw the icon in the Dock and found that it did not work: it was too busy at small sizes, its ink blue tile disappeared into a blue desktop and Dock, and it was a picture of the window rather than an idea. They asked for a rethink rather than a revisit of the first round: its choice, in their words, had been "the best of a bad bunch". Four new directions were drawn from scratch and are kept in `mockups/icon-rethink.html`: a red pilcrow on paper, a white hash on ochre, a cloth notebook with a ribbon on paper, and a brass pen nib on black. The choice was the notebook (section 14). The user then asked for it in each of the seven accents and for the icon to follow the accent setting; the running app's Dock icon does. The bundle's icon was first forest; asked whether it should be ink blue, the default accent, the user chose graphite (section 14.3). The window, the sheet, the week strip and the `.md` letters left the mark and the icon. The mark was first the notebook solid, scaled down to the menu bar, where it was a narrow slab with a hairline for the band; seen there, the user said it needed "ALOT of work". Four versions drawn for 18 points were put to them, in `mockups/menu-bar-mark.html`, and the choice was the outline with the band and the ribbon (section 14.2).
 - On 22 December 2026 the user asked for the app to feel like a finished native macOS app, and agreed to a first pass that changed this document. `muted` in the Paper themes went from `#a0968a` to `#6d655a` and from `#7a7168` to `#978e83`, so that dates and counts reach 4.5:1 on the sheet and on the solid panel colour, and secondary text went from 64% to 76% of `fg` in every theme so that the two stay apart. A single blank line between blocks closed up (section 6.2). The Todo page's summary and Show completed moved into the header (sections 7.3 and 7.14). Tooltips (section 7.16), keyboard focus in the columns and the look of a window that is not in front (section 8) were added. The mockup's colours were changed to match.
 - The second pass, the same day, added the sort button and the orders, several notes selected at once, the title typed in the row, the path whose folders can be clicked and the button for the note's menu (sections 7.2 and 7.3). While it was being built the user asked for the daily notes to be kept in date order and then for month dividers in that list. The mockup shows none of these.
+- The third pass, the same day, added the Share button (section 7.3) and notes in windows of their own (section 3), which changed the fourth principle from "One window" to one main window. The user had agreed to separate windows as part of that pass.
 
 ## 14. Mark and app icon
 

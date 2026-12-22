@@ -126,12 +126,20 @@ The note is on the right, on a solid page.
 
 Drag the right-hand edge of the sidebar or the note list to make it wider or narrower, and double-click the edge to put it back to its first width. The window's size and place, the widths and which columns are showing are remembered.
 
+### A note in its own window
+
+Double-click a note in the list to open it in a window of its own. **Open in New Window** in its right-click menu and **File → Open Note in New Window** do the same. You can have as many of these windows as you like.
+
+The window has the note, its views, and the buttons to share it and for its menu. Links, tags, search and new notes open in the main window. A note is edited in one window at a time, so the main window shows **Show Window** in its place. Close the note's window with `⌘W` to have the note back there.
+
+These windows are not opened again when you next start the app.
+
 ## The menus
 
 | Menu | What is in it |
 |------|---------------|
 | **Russ.MD** | **About Russ.MD**, **Settings…**, **Services**, **Hide Russ.MD**, **Hide Others**, **Show All**, **Quit Russ.MD** |
-| **File** | **New Note**, **New Folder**, **Quick Capture**, **Close Window**, **Share…**, **Export as Web Page…**, **Export as PDF…**, **Print…**, **Pin Note** or **Unpin Note**, **Rename Note**, **Duplicate Note**, **Move to Trash**, **Empty Trash** |
+| **File** | **New Note**, **New Folder**, **Quick Capture**, **Open Note in New Window**, **Close Window**, **Share…**, **Export as Web Page…**, **Export as PDF…**, **Print…**, **Pin Note** or **Unpin Note**, **Rename Note**, **Duplicate Note**, **Move to Trash**, **Empty Trash** |
 | **Edit** | **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Select All**, **Add Image from Address…**, **Find in Note…**, **Find Next**, **Find Previous**, **Search All Notes…** |
 | **Format** | **Bold**, **Italic**, **Strikethrough**, **Code**, **Link**, **Toggle Task** |
 | **View** | **Switch Between Edit and Read**, **Edit as Source**, **Edit Inline**, **Read Note**, **Make Text Bigger**, **Make Text Smaller**, **Actual Size**, the sidebar, note list and focus mode items, **Sort Notes By**, and the calendar and full screen items |

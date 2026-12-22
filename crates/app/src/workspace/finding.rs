@@ -78,6 +78,24 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.alone && self.open.as_ref() != Some(&note) {
+            crate::note_window::in_main(true, cx, move |main, window, cx| {
+                main.go_to_note(note, jump, window, cx);
+            });
+            return;
+        }
+        // A note with a window of its own is gone to there.
+        if !self.alone
+            && let Some((other, workspace)) = crate::note_window::of(&note, cx)
+        {
+            crate::note_window::show(&note, cx);
+            cx.defer(move |cx| {
+                let _ = other.update(cx, |_, window, cx| {
+                    workspace.update(cx, |alone, cx| alone.go_to_note(note, jump, window, cx));
+                });
+            });
+            return;
+        }
         self.jump = jump.map(|jump| (note.clone(), jump));
         let on_sheet = self.doc.as_ref().is_some_and(|doc| doc.rel == note)
             && matches!(self.sheet, SheetState::Note);

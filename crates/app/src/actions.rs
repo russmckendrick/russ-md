@@ -271,6 +271,10 @@ actions!(
         PrintNote,
         /// Open the system's Share menu for the open note, or the selected ones.
         ShareOpenNote,
+        /// Open the note on the sheet in a window of its own.
+        OpenNoteWindow,
+        /// Bring the window of the note the sheet is about forward.
+        ShowNoteWindow,
         /// Ask for the address of an image, to fetch it into `assets/` and link to it.
         AddImageFromUrl,
         /// Put away the bar that asks for an image's address.
@@ -824,6 +828,13 @@ pub struct OpenNote {
     pub note: PathBuf,
 }
 
+/// Open a note in a window of its own. The path is inside the notes folder.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct OpenNoteInWindow {
+    pub note: PathBuf,
+}
+
 /// Open the system's Share menu for these notes. The paths are inside the notes folder.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
@@ -1286,6 +1297,7 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Align Table Column Right", Box::new(AlignTableColumnRight)),
         ("Tidy Table", Box::new(TidyTable)),
         ("Add Image from Address…", Box::new(AddImageFromUrl)),
+        ("Open Note in New Window", Box::new(OpenNoteWindow)),
         ("Share Note…", Box::new(ShareOpenNote)),
         ("Print Note…", Box::new(PrintNote)),
         ("Export as Web Page…", Box::new(ExportHtml)),

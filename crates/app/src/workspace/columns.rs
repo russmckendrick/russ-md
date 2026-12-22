@@ -321,7 +321,12 @@ impl Workspace {
     /// The widths and insets for this frame.
     pub(super) fn frame(&self, window: &Window, cx: &Context<Self>) -> Frame {
         let width = f32::from(window.viewport_size().width);
-        let layout = layout::get(cx);
+        let mut layout = layout::get(cx);
+        if self.alone {
+            // The sheet and nothing else, as in focus mode.
+            layout.sidebar = false;
+            layout.list = false;
+        }
         Frame {
             now: shape(&layout, width),
             from: self

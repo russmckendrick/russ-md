@@ -11,6 +11,7 @@ What has changed on `main` since the last release. A change that a user of the a
 - Select several notes in the list with a `⌘`-click, a `⇧`-click, `⇧↑` and `⇧↓`, or `⌘A`, and move, pin, duplicate or delete them together.
 - Sort the note list by date edited, date created or name, either way round, from the button above it or View → Sort Notes By. Each folder, each tag and All notes remember their own order.
 - A note's menu has Rename, which types the title in the list, and Duplicate. The same menu opens from a new button above the note, with the exports.
+- Open a note in its own window: double-click it in the list, right click it, or choose File → Open Note in New Window.
 - Share a note, or several, with the system's Share menu: from the new button above the note, File → Share… or a right click.
 - Print a note with `⌘P`.
 - Drag notes or a folder out of the window to Finder, Mail or any app that takes files.

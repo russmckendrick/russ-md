@@ -12,6 +12,7 @@
 //! and fetching an image into `assets/`) and `exporting` (a web page or a PDF of the
 //! open note).
 
+mod alone;
 mod asked;
 mod calendar;
 mod cloud;
@@ -72,9 +73,9 @@ use russmd_core::watch::{self, FolderWatcher};
 use self::keyboard::Focused;
 use crate::actions::{
     CancelName, ExtendSelection, FindInNote, MoveFolder, MoveNotes, NewNote, NewTableRow,
-    NextTableCell, OpenNote, PreviousTableCell, SearchNotes, SetNoteMode, ShowAllNotes, ShowFolder,
-    ShowInbox, ShowSortMenu, ShowTag, ShowToday, ToggleFolder, ToggleFoldersSection,
-    ToggleNoteSelected, ToggleTag, ToggleTagsSection,
+    NextTableCell, OpenNote, OpenNoteInWindow, PreviousTableCell, SearchNotes, SetNoteMode,
+    ShowAllNotes, ShowFolder, ShowInbox, ShowSortMenu, ShowTag, ShowToday, ToggleFolder,
+    ToggleFoldersSection, ToggleNoteSelected, ToggleTag, ToggleTagsSection,
 };
 use crate::assets::Icon;
 use crate::callout::{Callout, Offer};
@@ -248,6 +249,8 @@ enum SheetState {
     /// A day that has no daily note, with the offer to start one.
     EmptyDay(Date),
     Note,
+    /// The open note is in a window of its own, which is where it is edited.
+    Elsewhere,
     /// Several notes are selected, and none is open.
     Several,
     Problem(SharedString),
@@ -259,6 +262,10 @@ enum SheetState {
 
 pub struct Workspace {
     root: PathBuf,
+    /// This is the sheet of a window with one note in it (`alone`).
+    alone: bool,
+    /// What that window is called.
+    named: SharedString,
     /// The folder the daily notes are in, as Settings names it. The notes folder was
     /// last read with this name.
     daily_folder: String,
@@ -288,8 +295,6 @@ pub struct Workspace {
     pinned_shown: usize,
     /// The list's rows: the notes, and the two labels when some are pinned.
     rows: Vec<pinning::Row>,
-    /// Whether the menu bar has been told that the open note is pinned.
-    menu_pinned: bool,
     list: ListState,
     /// The open note, as a path inside the notes folder.
     open: Option<PathBuf>,
@@ -425,7 +430,19 @@ pub struct Workspace {
 }
 
 impl Workspace {
+    /// The workspace of the main window.
     pub fn new(root: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut workspace = Self::build(root, false, window, cx);
+        workspace.keep_current(window, cx);
+        workspace.load_trash(cx);
+        workspace.tell_of_hotkeys(cx);
+        Self::keep_the_date(window, cx);
+        let this = cx.weak_entity();
+        cx.set_global(Current(Some((window.window_handle(), this))));
+        workspace
+    }
+
+    fn build(root: PathBuf, alone: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let editor = cx.new(|cx| {
             EditorState::new(window, cx)
                 .line_number(false)
@@ -477,8 +494,16 @@ impl Workspace {
             // marked in it is drawn when it has.
             cx.observe(&reader, |this, _, cx| this.draw_read_marks(cx)),
             // The Mac may have slept through midnight with the window in the background.
-            cx.observe_window_activation(window, |this, _, cx| {
+            cx.observe_window_activation(window, |this, window, cx| {
                 this.date_now(cx);
+                if window.is_window_active() {
+                    if let Some(doc) = &this.doc {
+                        Spelling::set_current(Some(&doc.rel), cx);
+                    }
+                } else {
+                    // Another window may be about to change this note or its file.
+                    this.save(window, cx);
+                }
                 // The columns step back while another window is in front.
                 cx.notify();
             }),
@@ -519,14 +544,20 @@ impl Workspace {
                 async {}
             }),
             cx.on_release(|this, cx| {
+                if this.alone {
+                    this.let_go(cx);
+                    return;
+                }
                 if let Some(saving) = this.put_away(cx) {
                     saving.detach();
                 }
             }),
         ];
 
-        let mut workspace = Workspace {
-            root: root.clone(),
+        Workspace {
+            root,
+            alone,
+            named: SharedString::default(),
             daily_folder: Session::global(cx).settings.daily_folder().to_owned(),
             library: Arc::new(Library::default()),
             scanned: false,
@@ -543,7 +574,6 @@ impl Workspace {
             filing: filing::Filing::default(),
             pinned_shown: 0,
             rows: Vec::new(),
-            menu_pinned: false,
             list: ListState::new(0, ListAlignment::Top, px(400.)),
             open: None,
             sheet: SheetState::Loading,
@@ -612,14 +642,7 @@ impl Workspace {
             rescan: None,
             _watcher: None,
             _subscriptions: subscriptions,
-        };
-        workspace.keep_current(window, cx);
-        workspace.load_trash(cx);
-        workspace.tell_of_hotkeys(cx);
-        Self::keep_the_date(window, cx);
-        let this = cx.weak_entity();
-        cx.set_global(Current(Some((window.window_handle(), this))));
-        workspace
+        }
     }
 
     /// Reads the notes folder, then reads it again whenever something in it changes.
@@ -904,6 +927,10 @@ impl Workspace {
     /// Notes which note is on the sheet in the app's own folder, so that the next launch
     /// can open on it. Written off the main thread, after any earlier write.
     fn remember_open(&mut self, cx: &mut Context<Self>) {
+        // The next launch opens the main window, on what was in it.
+        if self.alone {
+            return;
+        }
         let Some(open) = self.open.clone() else {
             return;
         };
@@ -986,7 +1013,11 @@ impl Workspace {
 
     /// Shows no note. What was open is saved first.
     fn close_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.leave_note(window, cx);
+        if self.alone {
+            window.remove_window();
+            return;
+        }
+        self.leave_note(window, cx).detach();
         self.open = None;
         self.linked.set_note(None);
         self.sheet = self.empty_state();
@@ -1041,6 +1072,12 @@ impl Workspace {
     }
 
     fn show_note(&mut self, note: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        if self.alone {
+            if self.open.as_ref() != Some(&note) {
+                self.show_in_main(note, cx);
+            }
+            return;
+        }
         if let Some(day) = self.daily_date(&note) {
             self.calendar_follows(day);
         }
@@ -1051,7 +1088,7 @@ impl Workspace {
             return;
         }
         self.day = None;
-        self.leave_note(window, cx);
+        self.leave_note(window, cx).detach();
         self.linked.set_note(Some(note.clone()));
         // A different note starts at its top, whatever the last one was scrolled to. One
         // that has not been downloaded says so while the read that fetches it runs.
@@ -1070,15 +1107,20 @@ impl Workspace {
     }
 
     /// The sheet is about to show something else: what was on it is saved, and what
-    /// belonged to it goes.
-    fn leave_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// belonged to it goes. What comes back is the note's new path, if putting it away
+    /// renamed it.
+    fn leave_note(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::Task<Option<PathBuf>> {
         self.relink_unread(cx);
         self.put_away_find(false, window, cx);
         self.put_away_image_bar(window, cx);
         self.landed = None;
         // A place asked for in the note before is not a place in this one.
         self.reveal = None;
-        self.put_away_quietly(window, cx);
+        self.put_away_quietly(window, cx)
     }
 
     fn show_all(&mut self, _: &ShowAllNotes, window: &mut Window, cx: &mut Context<Self>) {
@@ -1844,7 +1886,9 @@ impl Workspace {
             .on_click(move |event, window, cx| {
                 let held = event.modifiers();
                 let note = rel.clone();
-                let action: Box<dyn Action> = if held.platform {
+                let action: Box<dyn Action> = if event.click_count() == 2 {
+                    Box::new(OpenNoteInWindow { note })
+                } else if held.platform {
                     Box::new(ToggleNoteSelected { note })
                 } else if held.shift {
                     Box::new(ExtendSelection { note })
@@ -1886,7 +1930,14 @@ impl Workspace {
             .border_color(palette.hairline)
             // In focus mode the traffic lights are over the strip, and it starts past them.
             .child(frame.beside_strip())
-            .children(day.map(|date| self.date_controls(date, compact, palette)))
+            .children(day.map(|date| {
+                if self.alone {
+                    self.date_alone(date, compact, palette).into_any_element()
+                } else {
+                    self.date_controls(date, compact, palette)
+                        .into_any_element()
+                }
+            }))
             .child(
                 div()
                     .flex_1()
@@ -1918,6 +1969,7 @@ impl Workspace {
                     SheetState::Trashed
                         | SheetState::Todo
                         | SheetState::Several
+                        | SheetState::Elsewhere
                         | SheetState::Empty(_)
                 ))
                 .then(|| self.render_mode_switch(palette, window, cx, compact)),
@@ -2161,6 +2213,7 @@ impl Workspace {
             SheetState::Trashed => self.render_trashed_page(palette, cx),
             SheetState::Todo => self.render_todo_page(palette, cx),
             SheetState::Several => self.render_several(palette).into_any_element(),
+            SheetState::Elsewhere => self.render_elsewhere(palette).into_any_element(),
             state => div()
                 .flex_1()
                 .flex()
@@ -2180,6 +2233,7 @@ impl Workspace {
                         | SheetState::EmptyDay(_)
                         | SheetState::Trashed
                         | SheetState::Several
+                        | SheetState::Elsewhere
                         | SheetState::Todo => None,
                     }
                     // In a box of its own, so that a long message takes a second line
@@ -2230,13 +2284,186 @@ impl Workspace {
     }
 }
 
+impl Workspace {
+    /// Whether what the menu bar shows of the note and the list is this window's to say:
+    /// it is in front, or it is the main window and no note's window is.
+    fn tells_menu_bar(&self, window: &Window, cx: &App) -> bool {
+        window.is_window_active() || (!self.alone && !crate::note_window::is_in_front(cx))
+    }
+
+    /// What is done to the note on the sheet, in any window that has one.
+    fn note_actions(
+        &self,
+        root: gpui_kit::Stateful<gpui_kit::Div>,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::Stateful<gpui_kit::Div> {
+        root.on_action(cx.listener(Self::open_note))
+            .on_action(cx.listener(Self::show_note_menu))
+            .on_action(cx.listener(Self::toggle_edit_read))
+            .on_action(cx.listener(Self::set_note_mode))
+            .on_action(cx.listener(Self::ignore_spelling))
+            .on_action(cx.listener(Self::dismiss_callout))
+            .on_action(cx.listener(Self::toggle_task))
+            .on_action(cx.listener(Self::open_link))
+            .on_action(cx.listener(Self::enlarge_diagram))
+            .on_action(cx.listener(Self::copy_code))
+            .on_action(cx.listener(Self::edit_code))
+            .on_action(cx.listener(Self::save_diagram))
+            .on_action(cx.listener(Self::save_image))
+            .on_action(cx.listener(Self::toggle_task_at_caret))
+            .on_action(cx.listener(Self::toggle_bold))
+            .on_action(cx.listener(Self::toggle_italic))
+            .on_action(cx.listener(Self::toggle_strikethrough))
+            .on_action(cx.listener(Self::toggle_code))
+            .on_action(cx.listener(Self::make_link))
+            .on_action(cx.listener(Self::insert_table))
+            .on_action(cx.listener(Self::convert_to_table))
+            .on_action(cx.listener(Self::next_table_cell))
+            .on_action(cx.listener(Self::previous_table_cell))
+            .on_action(cx.listener(Self::new_table_row))
+            .on_action(cx.listener(Self::insert_table_row_above))
+            .on_action(cx.listener(Self::insert_table_row_below))
+            .on_action(cx.listener(Self::insert_table_column_left))
+            .on_action(cx.listener(Self::insert_table_column_right))
+            .on_action(cx.listener(Self::delete_table_row))
+            .on_action(cx.listener(Self::delete_table_column))
+            .on_action(cx.listener(Self::move_table_row_up))
+            .on_action(cx.listener(Self::move_table_row_down))
+            .on_action(cx.listener(Self::move_table_column_left))
+            .on_action(cx.listener(Self::move_table_column_right))
+            .on_action(cx.listener(Self::align_table_column_left))
+            .on_action(cx.listener(Self::align_table_column_centre))
+            .on_action(cx.listener(Self::align_table_column_right))
+            .on_action(cx.listener(Self::tidy_table))
+            .on_action(cx.listener(Self::toggle_pin_open_note))
+            .on_action(cx.listener(Self::set_notes_pinned))
+            .on_action(cx.listener(Self::find_in_note))
+            .on_action(cx.listener(Self::find_next))
+            .on_action(cx.listener(Self::find_previous))
+            .on_action(cx.listener(Self::close_find))
+            .on_action(cx.listener(Self::follow_link))
+            .on_action(cx.listener(Self::open_wiki_link))
+            .on_action(cx.listener(Self::add_image_from_url))
+            .on_action(cx.listener(Self::close_image_bar))
+            .on_action(cx.listener(Self::export_html))
+            .on_action(cx.listener(Self::export_pdf))
+            .on_action(cx.listener(Self::print_note))
+            .on_action(cx.listener(Self::share_open_note))
+            .on_action(cx.listener(Self::share_notes))
+            .on_action(cx.listener(Self::copy_note_link))
+            // In a text field ⌘F and ⇧⌘F are GPUI Kit's keys for a search panel of its
+            // own. No field here has one, so the field passes them up, and they mean
+            // what they mean anywhere else in the window.
+            .on_action(|_: &Search, window, cx| {
+                window.dispatch_action(Box::new(FindInNote), cx);
+            })
+            .on_action(|_: &Replace, window, cx| {
+                window.dispatch_action(Box::new(SearchNotes), cx);
+            })
+    }
+
+    /// Finding and filing notes, and the columns: the main window's alone.
+    fn main_actions(
+        &self,
+        root: gpui_kit::Stateful<gpui_kit::Div>,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::Stateful<gpui_kit::Div> {
+        root.on_action(cx.listener(Self::show_today))
+            .on_action(cx.listener(Self::open_note_window))
+            .on_action(cx.listener(Self::open_note_in_window))
+            .on_action(cx.listener(Self::show_note_window))
+            .on_action(cx.listener(Self::show_all))
+            .on_action(cx.listener(Self::show_inbox))
+            .on_action(cx.listener(Self::show_folder))
+            .on_action(cx.listener(Self::toggle_folder))
+            .on_action(cx.listener(Self::show_tag))
+            .on_action(cx.listener(Self::show_todo))
+            .on_action(cx.listener(Self::add_todo))
+            .on_action(cx.listener(Self::set_todo))
+            .on_action(cx.listener(Self::toggle_tag))
+            .on_action(cx.listener(|_, _: &ToggleFoldersSection, _, cx| {
+                crate::layout::change(cx, |layout| layout.folders_closed = !layout.folders_closed);
+                cx.notify();
+            }))
+            .on_action(cx.listener(|_, _: &ToggleTagsSection, _, cx| {
+                crate::layout::change(cx, |layout| layout.tags_closed = !layout.tags_closed);
+                cx.notify();
+            }))
+            .on_action(cx.listener(Self::new_note))
+            .on_action(cx.listener(Self::new_note_in))
+            .on_action(cx.listener(Self::new_folder))
+            .on_action(cx.listener(Self::new_folder_in))
+            .on_action(cx.listener(Self::trash_open_note))
+            .on_action(cx.listener(Self::trash_notes))
+            .on_action(cx.listener(Self::move_notes))
+            .on_action(cx.listener(Self::duplicate_open_note))
+            .on_action(cx.listener(Self::duplicate_notes))
+            .on_action(cx.listener(Self::rename_open_note))
+            .on_action(cx.listener(Self::rename_note))
+            .on_action(cx.listener(Self::show_sort_menu))
+            .on_action(cx.listener(Self::set_note_sort))
+            .on_action(cx.listener(Self::set_list_reversed))
+            .on_action(cx.listener(Self::toggle_note_selected))
+            .on_action(cx.listener(Self::extend_selection))
+            .on_action(cx.listener(Self::extend_selection_down))
+            .on_action(cx.listener(Self::extend_selection_up))
+            .on_action(cx.listener(Self::select_one_note))
+            .on_action(cx.listener(Self::rename_folder))
+            .on_action(cx.listener(Self::move_folder))
+            .on_action(cx.listener(Self::cancel_name))
+            .on_action(cx.listener(Self::trash_folder))
+            .on_action(cx.listener(Self::show_trash))
+            .on_action(cx.listener(Self::show_trashed))
+            .on_action(cx.listener(Self::put_back))
+            .on_action(cx.listener(Self::delete_now))
+            .on_action(cx.listener(Self::empty_trash))
+            .on_action(cx.listener(Self::previous_day))
+            .on_action(cx.listener(Self::next_day))
+            .on_action(cx.listener(Self::show_day_clicked))
+            .on_action(cx.listener(Self::start_day_note))
+            .on_action(cx.listener(Self::show_day_in_calendar))
+            .on_action(cx.listener(Self::toggle_calendar))
+            .on_action(cx.listener(Self::previous_month))
+            .on_action(cx.listener(Self::next_month))
+            .on_action(cx.listener(Self::show_this_month))
+            .on_action(cx.listener(Self::toggle_sidebar))
+            .on_action(cx.listener(Self::focus_sidebar))
+            .on_action(cx.listener(Self::focus_note_list))
+            .on_action(cx.listener(Self::focus_note))
+            .on_action(cx.listener(Self::focus_next_column))
+            .on_action(cx.listener(Self::focus_previous_column))
+            .on_action(cx.listener(Self::select_next_row))
+            .on_action(cx.listener(Self::select_previous_row))
+            .on_action(cx.listener(Self::select_first_row))
+            .on_action(cx.listener(Self::select_last_row))
+            .on_action(cx.listener(Self::open_row_action))
+            .on_action(cx.listener(Self::close_row))
+            .on_action(cx.listener(Self::toggle_note_list))
+            .on_action(cx.listener(Self::toggle_focus_mode))
+            .on_drag_move(cx.listener(Self::drag_sidebar_edge))
+            .on_drag_move(cx.listener(Self::drag_list_edge))
+            .on_action(cx.listener(Self::open_palette))
+            .on_action(cx.listener(Self::close_palette))
+            .on_action(cx.listener(Self::search_notes))
+            .on_action(cx.listener(Self::close_search))
+            .on_action(cx.listener(Self::next_search_result))
+            .on_action(cx.listener(Self::previous_search_result))
+            .on_action(cx.listener(Self::open_search_result))
+    }
+}
+
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Palette::global(cx).clone();
         let frame = self.frame(window, cx);
         let in_front = Self::in_front(window);
-        self.tell_menu_bar_of_pin(cx);
-        self.tell_menu_bar(window, cx);
+        if self.tells_menu_bar(window, cx) {
+            self.tell_menu_bar_of_pin(cx);
+            self.tell_menu_bar(window, cx);
+        }
+        if self.alone {
+            self.name_window(window);
+        }
         self.settle_read_scroll(window, cx);
         self.advance_tick(window, cx);
         self.todos
@@ -2274,148 +2501,13 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::show_sample_callouts))
             .on_action(cx.listener(Self::paste_driver_image))
             .on_action(cx.listener(Self::drop_driver_files));
-        root.on_action(cx.listener(Self::show_today))
-            .on_action(cx.listener(Self::show_all))
-            .on_action(cx.listener(Self::show_inbox))
-            .on_action(cx.listener(Self::show_folder))
-            .on_action(cx.listener(Self::toggle_folder))
-            .on_action(cx.listener(Self::show_tag))
-            .on_action(cx.listener(Self::show_todo))
-            .on_action(cx.listener(Self::add_todo))
-            .on_action(cx.listener(Self::set_todo))
-            .on_action(cx.listener(Self::toggle_tag))
-            .on_action(cx.listener(|_, _: &ToggleFoldersSection, _, cx| {
-                crate::layout::change(cx, |layout| layout.folders_closed = !layout.folders_closed);
-                cx.notify();
-            }))
-            .on_action(cx.listener(|_, _: &ToggleTagsSection, _, cx| {
-                crate::layout::change(cx, |layout| layout.tags_closed = !layout.tags_closed);
-                cx.notify();
-            }))
-            .on_action(cx.listener(Self::open_note))
-            .on_action(cx.listener(Self::new_note))
-            .on_action(cx.listener(Self::new_note_in))
-            .on_action(cx.listener(Self::new_folder))
-            .on_action(cx.listener(Self::new_folder_in))
-            .on_action(cx.listener(Self::trash_open_note))
-            .on_action(cx.listener(Self::trash_notes))
-            .on_action(cx.listener(Self::move_notes))
-            .on_action(cx.listener(Self::duplicate_open_note))
-            .on_action(cx.listener(Self::duplicate_notes))
-            .on_action(cx.listener(Self::rename_open_note))
-            .on_action(cx.listener(Self::rename_note))
-            .on_action(cx.listener(Self::show_note_menu))
-            .on_action(cx.listener(Self::show_sort_menu))
-            .on_action(cx.listener(Self::set_note_sort))
-            .on_action(cx.listener(Self::set_list_reversed))
-            .on_action(cx.listener(Self::toggle_note_selected))
-            .on_action(cx.listener(Self::extend_selection))
-            .on_action(cx.listener(Self::extend_selection_down))
-            .on_action(cx.listener(Self::extend_selection_up))
-            .on_action(cx.listener(Self::select_one_note))
-            .on_action(cx.listener(Self::rename_folder))
-            .on_action(cx.listener(Self::move_folder))
-            .on_action(cx.listener(Self::cancel_name))
-            .on_action(cx.listener(Self::trash_folder))
-            .on_action(cx.listener(Self::show_trash))
-            .on_action(cx.listener(Self::show_trashed))
-            .on_action(cx.listener(Self::put_back))
-            .on_action(cx.listener(Self::delete_now))
-            .on_action(cx.listener(Self::empty_trash))
-            .on_action(cx.listener(Self::toggle_edit_read))
-            .on_action(cx.listener(Self::set_note_mode))
-            .on_action(cx.listener(Self::ignore_spelling))
-            .on_action(cx.listener(Self::dismiss_callout))
-            .on_action(cx.listener(Self::toggle_task))
-            .on_action(cx.listener(Self::open_link))
-            .on_action(cx.listener(Self::enlarge_diagram))
-            .on_action(cx.listener(Self::copy_code))
-            .on_action(cx.listener(Self::edit_code))
-            .on_action(cx.listener(Self::save_diagram))
-            .on_action(cx.listener(Self::save_image))
-            .on_action(cx.listener(Self::previous_day))
-            .on_action(cx.listener(Self::next_day))
-            .on_action(cx.listener(Self::show_day_clicked))
-            .on_action(cx.listener(Self::start_day_note))
-            .on_action(cx.listener(Self::show_day_in_calendar))
-            .on_action(cx.listener(Self::toggle_calendar))
-            .on_action(cx.listener(Self::previous_month))
-            .on_action(cx.listener(Self::next_month))
-            .on_action(cx.listener(Self::show_this_month))
-            .on_action(cx.listener(Self::toggle_task_at_caret))
-            .on_action(cx.listener(Self::toggle_bold))
-            .on_action(cx.listener(Self::toggle_italic))
-            .on_action(cx.listener(Self::toggle_strikethrough))
-            .on_action(cx.listener(Self::toggle_code))
-            .on_action(cx.listener(Self::make_link))
-            .on_action(cx.listener(Self::insert_table))
-            .on_action(cx.listener(Self::convert_to_table))
-            .on_action(cx.listener(Self::next_table_cell))
-            .on_action(cx.listener(Self::previous_table_cell))
-            .on_action(cx.listener(Self::new_table_row))
-            .on_action(cx.listener(Self::insert_table_row_above))
-            .on_action(cx.listener(Self::insert_table_row_below))
-            .on_action(cx.listener(Self::insert_table_column_left))
-            .on_action(cx.listener(Self::insert_table_column_right))
-            .on_action(cx.listener(Self::delete_table_row))
-            .on_action(cx.listener(Self::delete_table_column))
-            .on_action(cx.listener(Self::move_table_row_up))
-            .on_action(cx.listener(Self::move_table_row_down))
-            .on_action(cx.listener(Self::move_table_column_left))
-            .on_action(cx.listener(Self::move_table_column_right))
-            .on_action(cx.listener(Self::align_table_column_left))
-            .on_action(cx.listener(Self::align_table_column_centre))
-            .on_action(cx.listener(Self::align_table_column_right))
-            .on_action(cx.listener(Self::tidy_table))
-            .on_action(cx.listener(Self::toggle_pin_open_note))
-            .on_action(cx.listener(Self::set_notes_pinned))
-            .on_action(cx.listener(Self::toggle_sidebar))
-            .on_action(cx.listener(Self::focus_sidebar))
-            .on_action(cx.listener(Self::focus_note_list))
-            .on_action(cx.listener(Self::focus_note))
-            .on_action(cx.listener(Self::focus_next_column))
-            .on_action(cx.listener(Self::focus_previous_column))
-            .on_action(cx.listener(Self::select_next_row))
-            .on_action(cx.listener(Self::select_previous_row))
-            .on_action(cx.listener(Self::select_first_row))
-            .on_action(cx.listener(Self::select_last_row))
-            .on_action(cx.listener(Self::open_row_action))
-            .on_action(cx.listener(Self::close_row))
-            .on_action(cx.listener(Self::toggle_note_list))
-            .on_action(cx.listener(Self::toggle_focus_mode))
-            .on_drag_move(cx.listener(Self::drag_sidebar_edge))
-            .on_drag_move(cx.listener(Self::drag_list_edge))
-            .on_action(cx.listener(Self::open_palette))
-            .on_action(cx.listener(Self::close_palette))
-            .on_action(cx.listener(Self::search_notes))
-            .on_action(cx.listener(Self::close_search))
-            .on_action(cx.listener(Self::next_search_result))
-            .on_action(cx.listener(Self::previous_search_result))
-            .on_action(cx.listener(Self::open_search_result))
-            .on_action(cx.listener(Self::find_in_note))
-            .on_action(cx.listener(Self::find_next))
-            .on_action(cx.listener(Self::find_previous))
-            .on_action(cx.listener(Self::close_find))
-            .on_action(cx.listener(Self::follow_link))
-            .on_action(cx.listener(Self::open_wiki_link))
-            .on_action(cx.listener(Self::add_image_from_url))
-            .on_action(cx.listener(Self::close_image_bar))
-            .on_action(cx.listener(Self::export_html))
-            .on_action(cx.listener(Self::export_pdf))
-            .on_action(cx.listener(Self::print_note))
-            .on_action(cx.listener(Self::share_open_note))
-            .on_action(cx.listener(Self::share_notes))
-            .on_action(cx.listener(Self::copy_note_link))
-            // In a text field ⌘F and ⇧⌘F are GPUI Kit's keys for a search panel of its
-            // own. No field here has one, so the field passes them up, and they mean
-            // what they mean anywhere else in the window.
-            .on_action(|_: &Search, window, cx| {
-                window.dispatch_action(Box::new(FindInNote), cx);
-            })
-            .on_action(|_: &Replace, window, cx| {
-                window.dispatch_action(Box::new(SearchNotes), cx);
-            })
-            .relative()
+        let root = self.note_actions(root, cx);
+        let root = if self.alone {
+            self.forwarded_actions(root, cx)
+        } else {
+            self.main_actions(root, cx)
+        };
+        root.relative()
             .size_full()
             .flex()
             .font_family(SANS)

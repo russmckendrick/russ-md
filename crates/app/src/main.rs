@@ -30,6 +30,7 @@ mod main_window;
 mod menu_bar;
 mod menus;
 mod motion;
+mod note_window;
 mod notices;
 mod opening;
 mod pdf;

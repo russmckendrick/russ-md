@@ -129,6 +129,11 @@ impl Workspace {
 
     /// The list is put in order again, keeping its place.
     fn pins_changed(&mut self, cx: &mut Context<Self>) {
+        if self.alone {
+            crate::note_window::tell_main(cx, |main, _, cx| main.pins_changed(cx));
+            cx.notify();
+            return;
+        }
         let library = self.library.clone();
         self.refresh_list(Some(&library), cx);
         cx.notify();
@@ -175,8 +180,7 @@ impl Workspace {
             .open
             .as_ref()
             .is_some_and(|open| pins::is_pinned(&self.root, open, cx));
-        if pinned != self.menu_pinned {
-            self.menu_pinned = pinned;
+        if pinned != pins::open_pinned(cx) {
             cx.defer(move |cx| pins::show_open(pinned, cx));
         }
     }
