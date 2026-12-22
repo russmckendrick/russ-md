@@ -86,13 +86,13 @@ To add a theme, save a file ending in `.json` in that folder, and go back to Set
 
 ### Accent
 
-The accent row has seven swatches: **Ink blue**, **Petrol**, **Forest**, **Ochre**, **Plum**, **Graphite** and **Red**. **Ink blue** is the default. **Graphite** is a neutral close to the text colour, so it adds no colour of its own. The swatches are drawn as the theme in use would show them.
+The first swatch in the accent row is **Theme default**, the accent the theme in use brings. After it are seven more: **Ink blue**, **Petrol**, **Forest**, **Ochre**, **Plum**, **Graphite** and **Red**. **Graphite** is a neutral close to the text colour, so it adds no colour of its own. The swatches are drawn as the theme in use would show them.
 
-The accent applies to the two Paper themes. The other themes bring their own, and under one of them the row is dimmed and says **This theme has an accent of its own**.
+Choose one of the seven and it is used in every theme, in a lighter or darker shade to suit. Choose **Theme default** to go back to each theme's own. The Paper themes bring ink blue.
 
 The accent is used sparingly: for the caret, links, ticked boxes, today in the sidebar calendar, the selected sidebar icon, and as a wash behind selected text and matches when you find in a note.
 
-The app's icon follows it too. While Russ.MD is running, the notebook in the Dock is the colour chosen here, light or dark as macOS is set, whichever theme is in use. When the app is not running, the Dock, the Finder and Launchpad show the graphite notebook, because macOS reads that icon from the app itself.
+The app's icon follows it too. While Russ.MD is running, the notebook in the Dock is the colour chosen here, or ink blue under **Theme default**, light or dark as macOS is set, whichever theme is in use. When the app is not running, the Dock, the Finder and Launchpad show the graphite notebook, because macOS reads that icon from the app itself.
 
 ### Window
 

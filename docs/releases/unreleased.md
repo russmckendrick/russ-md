@@ -8,7 +8,8 @@ Nothing yet.
 
 ## Changed
 
-Nothing yet.
+- The accent works in every theme. **Settings → Appearance → Accent** starts with the theme's own, and any of the seven after it is used whichever theme you are in. An accent you had already chosen is kept, and now applies to all themes.
+- The icons for Settings in the sidebar, and for General and Shortcuts in the Settings window, have been redrawn.
 
 ## Fixed
 

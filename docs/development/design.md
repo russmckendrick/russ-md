@@ -153,7 +153,7 @@ These are the app's own themes and its defaults.
 | `panel` | `#ece4d8` | `#161412` |
 | `fg` | `#26221e` | `#ebe5dd` |
 | `muted` | `#6d655a` | `#978e83` |
-| `accent` | from the accent setting | from the accent setting |
+| `accent` | `#2f5aa8`, ink blue | `#8fb0f0`, ink blue |
 | `keyword` | `#8f3f8c` | `#dd98d4` |
 | `function` | `#2f5aa8` | `#8fb4ee` |
 | `type` | `#9a5f14` | `#dfb074` |
@@ -175,7 +175,7 @@ The accent is a setting. All seven ship. Each has a light and a dark value so it
 | Graphite (no colour) | `#3d3833` | `#d9d2c8` |
 | Red | `#c4432e` | `#f0705a` |
 
-The accent setting applies to the Paper themes. Bundled IDE themes use their own accent.
+The accent setting starts at "Theme default", which is the accent the theme brings: ink blue for the Paper themes, and its own for every other. Any of the seven can be chosen in its place and is then used in every theme, in its light or its dark value to suit. Until 22 December 2026 the setting applied to the Paper themes alone; the user asked for it "for all themes", with the theme's default shown first and then our selection.
 
 ### 5.5 Where the accent may appear
 
@@ -222,7 +222,7 @@ Each is expressed in the same nine tokens.
 
 These values were chosen from each theme's published palette for the mockup. Before release they are checked against the upstream definitions, and each theme's licence is recorded.
 
-As built in milestone 8: each row is a file of the app's theme format in `crates/core/themes/`, compiled into the app, and a test reads this table and compares it with the files value for value, so the table stays the one place the values are decided. The picker lists them in this order after the two Paper themes. A theme from a file brings its own accent, so the accent swatches of section 5.4 are unavailable while one is in use, as section 7.10 already had it. The check against the upstream definitions and the record of each theme's licence have not been made; they are still to do before release.
+As built in milestone 8: each row is a file of the app's theme format in `crates/core/themes/`, compiled into the app, and a test reads this table and compares it with the files value for value, so the table stays the one place the values are decided. The picker lists them in this order after the two Paper themes. A theme from a file brings its own accent, which is the first swatch of section 7.10 while that theme is in use. The check against the upstream definitions and the record of each theme's licence have not been made; they are still to do before release.
 
 ## 6. Typography
 
@@ -353,7 +353,7 @@ Checked against the code in milestone 8, row by row, with sections 6.2 and 6.3: 
 - Folder rows carry a 10-point chevron, rotated 90° when open. Child folders are indented to 30.
 - Selected row: selection tint, weight 600, icon in the accent. All other icons are secondary text colour.
 - Icons are 16-point line icons, 1.4 stroke, round caps and joins, no fills.
-- The foot (decisions 28, 30 and 32 of the plan). Three rows are fixed at the bottom of the sidebar, below the folder tree and at least 8 points clear of it: Calendar, with its month calendar beneath it when expanded (section 7.12), Trash, and last of all Settings. They are built as the other rows are, 2 apart. The Settings row is a gear icon and the word "Settings", with nothing at the right; a click opens the Settings window, the same action as `⌘,`. Neither the Calendar row nor the Settings row is ever drawn selected, and their icons stay neutral. The folder tree scrolls in the space above the foot, and the foot does not scroll with it. Asked for by the user on 20 December 2026: "move the calendar to the bottom on the side rather then where we have it - also add a settings button at the very bottom below the calendar".
+- The foot (decisions 28, 30 and 32 of the plan). Three rows are fixed at the bottom of the sidebar, below the folder tree and at least 8 points clear of it: Calendar, with its month calendar beneath it when expanded (section 7.12), Trash, and last of all Settings. They are built as the other rows are, 2 apart. The Settings row is an icon of two sliders (a gear until 22 December 2026, when the user found it "meh": its teeth ran together at 16 points) and the word "Settings", with nothing at the right; a click opens the Settings window, the same action as `⌘,`. Neither the Calendar row nor the Settings row is ever drawn selected, and their icons stay neutral. The folder tree scrolls in the space above the foot, and the foot does not scroll with it. Asked for by the user on 20 December 2026: "move the calendar to the bottom on the side rather then where we have it - also add a settings button at the very bottom below the calendar".
 - The Trash row (decision 32 of the plan), between Calendar and Settings, and the Trash it opens. Asked for by the user on 20 December 2026: "Let the user manually delete the trash and have a trash section (with icon) between the calendar and settings on the side bar".
   - The row is built as the others are: a bin icon (a lid with a handle over a body that narrows to its foot, with two upright strokes inside, the same line icon), the word "Trash" and, at the right, how many items it holds, in `muted` 11-point type as a folder's count, with nothing when it is empty. Unlike the other two rows of the foot it is drawn selected while its list is shown, as Inbox is, icon in the accent. A note or a folder dragged over it takes a folder row's drop look, the selection tint with the drop ring. Its right-click menu holds Empty Trash.
   - Its list takes the note list's column. The header reads "Trash", with an Empty button at the right while it holds anything. The rows are built as note rows are, latest first, with the meta line "Today, 14:32 · Work": when it was deleted and the folder it was in. A folder's row has the folder icon before its name and "3 notes" where a snippet would be. With nothing in it the column says "The Trash is empty" in `muted`, where the list's other empty states sit.
@@ -573,9 +573,10 @@ Source and Inline moved to the note switch on 21 December 2026. The Editor pane 
 
 **Swatch row.** The third group of Appearance.
 
-- Seven circles 20 points across, 6 points apart, in the order of section 5.4, each in the value that accent has under the theme in use (its light value on a light theme, its dark value on a dark one).
-- The chosen swatch has the same 2-point ring in `fg`. The chosen accent's name follows the row in 12-point secondary text.
-- Under a theme that brings its own accent the row is drawn at 40%, does nothing when clicked, and has a caption saying that the theme has an accent of its own.
+- First the theme's own accent, then a hairline 18 points tall with 10 clear on each side, then the seven accents in the order of section 5.4, each in the value that accent has under the theme in use (its light value on a light theme, its dark value on a dark one). Each is a circle 20 points across, 6 points apart, with its name as a tooltip.
+- The chosen swatch has the same 2-point ring in `fg`. The chosen accent's name follows the row in 12-point secondary text; the first is named "Theme default".
+- A caption under the row: "The first is the theme’s own. Any other is used in every theme". Until 22 December 2026 the row was dimmed under a theme that brought its own accent.
+- In the list at the left of the window, General has the sidebar's two sliders and Shortcuts a keyboard, both our own drawings. Shortcuts had the Kit's gear.
 - The swatches show the accents as samples of the setting. That is not a use of the accent, and the list in section 5.5 is unchanged: the rings, the switch, the selected pane and the buttons are all neutral.
 
 **Window group.** The fourth group of Appearance, headed "Window". It holds the settings for what the window is made of, one row each. It has one row today and is where the next ones go.

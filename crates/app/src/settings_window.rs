@@ -53,11 +53,13 @@ use crate::actions::{
     SetTextSize, SetTheme, ShowNote, ToggleFullWidth,
 };
 use crate::ai_access::{self, AiAccess, Client, Pending, Said, Step};
+use crate::assets::Icon;
 use crate::folder_choice;
 use crate::hotkeys::{self, Hotkeys};
 use crate::login_item::{self, LoginState};
 use crate::session::Session;
 use crate::theme::{self, MONO, Palette, SANS};
+use crate::tip;
 use crate::updates::{Phase, Updates};
 use crate::workspace::{LibraryCounts, segment_shape};
 
@@ -668,7 +670,12 @@ impl SettingsView {
                 .clone()
                 .into(),
             accent: session.settings.accent,
-            accent_applies: in_use.uses_accent,
+            theme_accent: session
+                .themes
+                .tokens(&in_use.id, None)
+                .map_or(Palette::global(cx).accent, |tokens| {
+                    theme::solid(tokens.accent)
+                }),
             appearance: in_use.appearance,
             glass: self.glass.clone(),
             glass_percent: session_glass(cx),
@@ -752,9 +759,10 @@ struct Model {
     fixed_theme: SharedString,
     light_theme: SharedString,
     dark_theme: SharedString,
-    accent: Accent,
-    /// Whether the theme in use takes the accent setting.
-    accent_applies: bool,
+    /// The accent chosen, or `None` for each theme's own.
+    accent: Option<Accent>,
+    /// The accent the theme in use brings, which is what `None` gives.
+    theme_accent: gpui_kit::Hsla,
     /// Of the theme in use: the swatches show the accents as that theme would.
     appearance: Appearance,
     glass: Entity<SliderState>,
@@ -891,7 +899,7 @@ impl Render for SettingsView {
         };
 
         let general = SettingPage::new("General")
-            .icon(IconName::Settings2)
+            .icon(pane_icon(Icon::Settings))
             .resettable(false)
             .group(group("When Russ.MD opens".into(), start_up))
             .group(group("Daily notes".into(), daily_notes))
@@ -910,7 +918,7 @@ impl Render for SettingsView {
             .group(group("Text".into(), note_text))
             .group(group("Spelling".into(), spelling));
         let shortcuts = SettingPage::new("Shortcuts")
-            .icon(IconName::Settings)
+            .icon(pane_icon(Icon::Keyboard))
             .resettable(false)
             .group(group("Anywhere on this Mac".into(), shortcuts))
             .group(group("Menu bar".into(), menu_bar));
@@ -1224,16 +1232,21 @@ fn preview(
         .into_any_element()
 }
 
-/// The seven accents, as the theme in use shows them.
+/// One of the app's own icons, for a pane in the list at the left.
+fn pane_icon(icon: Icon) -> gpui_kit::component::Icon {
+    gpui_kit::component::Icon::empty().path(icon.path())
+}
+
+/// The accent the theme in use brings, then, past a hairline, the seven that can take
+/// its place in every theme, as the theme in use shows them.
 fn accent_row(model: &Model) -> AnyElement {
     let palette = &model.palette;
-    let applies = model.accent_applies;
-    let swatches = Accent::ALL.into_iter().enumerate().map(|(index, accent)| {
+    let swatch = |index: usize, accent: Option<Accent>| {
         let chosen = accent == model.accent;
-        let swatch = div()
+        div()
             .id(("accent", index))
             .role(Role::RadioButton)
-            .aria_label(accent.label())
+            .aria_label(accent_label(accent))
             .aria_selected(chosen)
             .p(px(2.))
             .rounded_full()
@@ -1243,43 +1256,49 @@ fn accent_row(model: &Model) -> AnyElement {
             } else {
                 palette.bg.opacity(0.)
             })
-            .child(
-                div()
-                    .size(px(SWATCH))
-                    .rounded_full()
-                    .bg(theme::solid(accent.colour(model.appearance))),
-            );
-        if applies {
-            swatch.on_click(move |_, window, cx| {
+            .child(div().size(px(SWATCH)).rounded_full().bg(
+                accent.map_or(model.theme_accent, |accent| {
+                    theme::solid(accent.colour(model.appearance))
+                }),
+            ))
+            .tooltip(tip::plain(accent_label(accent)))
+            .on_click(move |_, window, cx| {
                 window.dispatch_action(Box::new(SetAccent { accent }), cx);
             })
-        } else {
-            swatch
-        }
-    });
+    };
+    let own = swatch(0, None);
+    let others = Accent::ALL
+        .into_iter()
+        .enumerate()
+        .map(|(index, accent)| swatch(index + 1, Some(accent)));
     let row = div()
         .flex()
         .items_center()
         .gap(px(6.))
-        .children(swatches)
+        .child(own)
+        .child(div().mx(px(4.)).w(px(1.)).h(px(18.)).bg(palette.hairline))
+        .children(others)
         .child(
             div()
                 .ml(px(8.))
                 .text_size(px(12.))
                 .text_color(palette.secondary)
-                .child(model.accent.label()),
+                .child(accent_label(model.accent)),
         );
-    if applies {
-        row.into_any_element()
-    } else {
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(8.))
-            .child(row.opacity(0.4))
-            .child(caption("This theme has an accent of its own", palette))
-            .into_any_element()
-    }
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(8.))
+        .child(row)
+        .child(caption(
+            "The first is the theme’s own. Any other is used in every theme",
+            palette,
+        ))
+        .into_any_element()
+}
+
+fn accent_label(accent: Option<Accent>) -> &'static str {
+    accent.map_or("Theme default", Accent::label)
 }
 
 /// What the window itself is made of. One row per setting, so that the next one is

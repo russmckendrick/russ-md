@@ -43,6 +43,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "more",
     "sort",
     "share",
+    "keyboard",
 ];
 
 /// An icon's asset path.
@@ -65,7 +66,7 @@ pub enum Icon {
     Image,
     /// A month: the Calendar row at the foot of the sidebar.
     Month,
-    /// A gear: the Settings row under it.
+    /// Two sliders: the Settings row under it, and the General pane.
     Settings,
     /// A cloud: beside the date of a note that has not been downloaded.
     Cloud,
@@ -83,6 +84,8 @@ pub enum Icon {
     Sort,
     /// An arrow up out of a box, as macOS draws it: the Share button.
     Share,
+    /// A keyboard: the Shortcuts pane in Settings.
+    Keyboard,
 }
 
 impl Icon {
@@ -113,6 +116,7 @@ impl Icon {
             Icon::More => "icons/more.svg",
             Icon::Sort => "icons/sort.svg",
             Icon::Share => "icons/share.svg",
+            Icon::Keyboard => "icons/keyboard.svg",
         }
     }
 }
@@ -165,6 +169,7 @@ mod tests {
             Icon::Month,
             Icon::Settings,
             Icon::Cloud,
+            Icon::Keyboard,
         ] {
             let loaded = Assets.load(icon.path()).ok().flatten();
             assert!(

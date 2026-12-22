@@ -270,7 +270,13 @@ pub struct Settings {
     pub light_theme: String,
     /// The theme while macOS is dark, when following it.
     pub dark_theme: String,
-    pub accent: Accent,
+    /// The accent used in every theme, or `None` for the one each theme brings.
+    #[serde(rename = "accent_choice")]
+    pub accent: Option<Accent>,
+    /// The accent as versions up to 0.0.6 wrote it, when it was for the Paper themes
+    /// alone. It is read once, by [`Settings::load`], and never written.
+    #[serde(rename = "accent", skip_serializing)]
+    pub old_accent: Option<Accent>,
     /// How opaque the window's glass is, in percent: 50 to 100, where 100 is a solid
     /// window. Read it with [`Settings::glass`], which keeps it in range.
     pub glass_opacity: u8,
@@ -350,7 +356,8 @@ impl Default for Settings {
             theme: theme::PAPER_LIGHT.to_owned(),
             light_theme: theme::PAPER_LIGHT.to_owned(),
             dark_theme: theme::PAPER_DARK.to_owned(),
-            accent: Accent::default(),
+            accent: None,
+            old_accent: None,
             glass_opacity: GLASS_DEFAULT,
             spell_check: true,
             capture_hotkey: CAPTURE_HOTKEY_DEFAULT.to_owned(),
@@ -732,11 +739,21 @@ impl Settings {
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Settings::default()),
             Err(error) => return Err(Error::io("read", &path, error)),
         };
-        serde_json::from_str(&text).map_err(|error| Error::Format {
-            what: "the settings file",
-            path,
-            detail: error.to_string(),
-        })
+        let mut settings: Settings =
+            serde_json::from_str(&text).map_err(|error| Error::Format {
+                what: "the settings file",
+                path,
+                detail: error.to_string(),
+            })?;
+        // An accent chosen before it could be used in every theme is kept. Ink blue was
+        // what nobody had to choose, and is what the Paper themes bring.
+        if let Some(old) = settings.old_accent.take()
+            && settings.accent.is_none()
+            && old != Accent::default()
+        {
+            settings.accent = Some(old);
+        }
+        Ok(settings)
     }
 
     /// Writes the settings into `dir`, creating the folder if it is not there.
@@ -770,7 +787,7 @@ mod tests {
         assert!(settings.follow_system);
         assert_eq!(settings.light_theme, "paper-light");
         assert_eq!(settings.dark_theme, "paper-dark");
-        assert_eq!(settings.accent, Accent::InkBlue);
+        assert_eq!(settings.accent, None);
         assert_eq!(settings.glass_opacity, 70);
         assert!(!settings.show_calendar);
         Ok(())
@@ -784,7 +801,7 @@ mod tests {
             notes_folder: Some(PathBuf::from("/Users/someone/Notes")),
             follow_system: false,
             theme: "paper-dark".into(),
-            accent: Accent::Forest,
+            accent: Some(Accent::Forest),
             glass_opacity: 85,
             spell_check: false,
             menu_bar_icon: false,
@@ -799,6 +816,29 @@ mod tests {
     }
 
     #[test]
+    fn an_accent_from_before_every_theme_took_one_is_kept() -> Result<()> {
+        let dir = temporary()?;
+        let read = |text: &str| {
+            fs::write(dir.path().join(FILE_NAME), text)
+                .map_err(|e| Error::io("write", dir.path(), e))?;
+            Settings::load(dir.path())
+        };
+        assert_eq!(read(r#"{"accent": "plum"}"#)?.accent, Some(Accent::Plum));
+        // Ink blue was the default, so a theme's own accent stays as it was.
+        assert_eq!(read(r#"{"accent": "ink-blue"}"#)?.accent, None);
+        // Once chosen for every theme, ink blue is a choice, and is kept as one.
+        let chosen = Settings {
+            accent: Some(Accent::InkBlue),
+            ..Settings::default()
+        };
+        chosen.save(dir.path())?;
+        assert_eq!(Settings::load(dir.path())?, chosen);
+        Settings::default().save(dir.path())?;
+        assert_eq!(Settings::load(dir.path())?.accent, None);
+        Ok(())
+    }
+
+    #[test]
     fn unknown_and_missing_keys_are_tolerated() -> Result<()> {
         let dir = temporary()?;
         fs::write(
@@ -809,7 +849,7 @@ mod tests {
         let settings = Settings::load(dir.path())?;
         assert_eq!(settings.theme, "paper-dark");
         assert!(settings.follow_system);
-        assert_eq!(settings.accent, Accent::InkBlue);
+        assert_eq!(settings.accent, None);
         assert!(settings.spell_check);
         // The menu bar icon is there, and a saved note is not opened, until asked.
         assert!(settings.menu_bar_icon);

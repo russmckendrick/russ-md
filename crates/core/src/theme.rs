@@ -23,7 +23,7 @@ pub enum Appearance {
     Dark,
 }
 
-/// The accent setting (the design document, section 5.4). It applies to the Paper themes.
+/// An accent the user can choose for every theme (the design document, section 5.4).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Accent {
@@ -192,7 +192,7 @@ pub const DEFAULT_GLASS_OPACITY: f32 = 0.70;
 /// Where a theme comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Origin {
-    /// The app's own two themes, which take the accent setting.
+    /// The app's own two themes.
     Paper,
     /// One of the themes the app is shipped with (the design document, section 5.6).
     Bundled,
@@ -209,9 +209,6 @@ pub struct ThemeInfo {
     /// The name in the picker: `Paper Light`.
     pub name: String,
     pub appearance: Appearance,
-    /// Whether the accent setting applies. The Paper themes take it; every other theme
-    /// brings its own accent (the design document, section 5.4).
-    pub uses_accent: bool,
     pub origin: Origin,
 }
 
@@ -336,7 +333,7 @@ pub struct ThemeProblem {
 #[derive(Clone, Debug, PartialEq)]
 struct Entry {
     info: ThemeInfo,
-    /// `None` for the Paper themes, whose accent is the setting's.
+    /// `None` for the Paper themes, which are in code.
     colours: Option<Nine>,
 }
 
@@ -364,7 +361,6 @@ impl Themes {
                 id: id.to_owned(),
                 name: name.to_owned(),
                 appearance,
-                uses_accent: true,
                 origin: Origin::Paper,
             },
             colours: None,
@@ -481,17 +477,21 @@ impl Themes {
             .unwrap_or(&self.entries[0].info)
     }
 
-    /// The colours of the theme with this id. The accent is used only by the themes
-    /// that take one.
-    pub fn tokens(&self, id: &str, accent: Accent) -> Option<ThemeTokens> {
+    /// The colours of the theme with this id, with `accent` in place of its own if one is
+    /// given. The accent's light or dark value is used, whichever suits the theme.
+    pub fn tokens(&self, id: &str, accent: Option<Accent>) -> Option<ThemeTokens> {
         let entry = self.entries.iter().find(|entry| entry.info.id == id)?;
-        Some(match &entry.colours {
+        let mut tokens = match &entry.colours {
             Some(nine) => nine.tokens(&entry.info),
             None => match entry.info.appearance {
-                Appearance::Light => ThemeTokens::paper_light(accent),
-                Appearance::Dark => ThemeTokens::paper_dark(accent),
+                Appearance::Light => ThemeTokens::paper_light(Accent::default()),
+                Appearance::Dark => ThemeTokens::paper_dark(Accent::default()),
             },
-        })
+        };
+        if let Some(accent) = accent {
+            tokens.accent = accent.colour(tokens.appearance);
+        }
+        Some(tokens)
     }
 
     /// The files in the themes folder that could not be used, in the order they were met.
@@ -506,7 +506,6 @@ fn entry(id: &str, file: ThemeFile, origin: Origin) -> Entry {
             id: id.to_owned(),
             name: file.name,
             appearance: file.appearance,
-            uses_accent: false,
             origin,
         },
         colours: Some(file.colours),
@@ -846,7 +845,7 @@ mod tests {
         let themes = Themes::bundled();
         assert_eq!(themes.list().count(), 15);
         for theme in themes.list() {
-            let tokens = themes.tokens(&theme.id, Accent::default());
+            let tokens = themes.tokens(&theme.id, None);
             assert_eq!(
                 tokens.as_ref().map(|tokens| tokens.appearance),
                 Some(theme.appearance),
@@ -857,12 +856,12 @@ mod tests {
             assert_eq!(themes.find(&theme.id), Some(theme));
         }
         assert_eq!(themes.find("no-such-theme"), None);
-        assert_eq!(themes.tokens("no-such-theme", Accent::default()), None);
+        assert_eq!(themes.tokens("no-such-theme", None), None);
         assert!(themes.problems().is_empty());
     }
 
     #[test]
-    fn the_paper_themes_come_first_and_alone_take_the_accent() {
+    fn the_paper_themes_come_first_and_every_theme_takes_an_accent() {
         let themes = Themes::bundled();
         let ids: Vec<&str> = themes.list().map(|theme| theme.id.as_str()).collect();
         assert_eq!(
@@ -886,16 +885,23 @@ mod tests {
             ]
         );
         for theme in themes.list() {
-            let paper = theme.origin == Origin::Paper;
-            assert_eq!(theme.uses_accent, paper, "{}", theme.id);
-            // A theme that brings its own accent keeps it whatever the setting says.
-            let one = themes
-                .tokens(&theme.id, Accent::InkBlue)
-                .map(|theme| theme.accent);
-            let other = themes
-                .tokens(&theme.id, Accent::Red)
-                .map(|theme| theme.accent);
-            assert_eq!(one != other, paper, "{}", theme.id);
+            let own = themes.tokens(&theme.id, None);
+            let red = themes.tokens(&theme.id, Some(Accent::Red));
+            assert_eq!(
+                red.as_ref().map(|tokens| tokens.accent),
+                Some(Accent::Red.colour(theme.appearance)),
+                "{}",
+                theme.id
+            );
+            // The accent is all that changes.
+            let accent = own.as_ref().map(|tokens| tokens.accent);
+            assert_eq!(
+                red.zip(accent)
+                    .map(|(red, accent)| ThemeTokens { accent, ..red }),
+                own,
+                "{}",
+                theme.id
+            );
         }
         let dark = themes
             .list()
@@ -938,7 +944,7 @@ mod tests {
         assert_eq!(bundled.len(), table.len());
         for (theme, (name, colours)) in bundled.iter().zip(&table) {
             assert_eq!(&theme.name, name);
-            let tokens = themes.tokens(&theme.id, Accent::default());
+            let tokens = themes.tokens(&theme.id, None);
             let got = tokens.map(|theme| {
                 [
                     theme.bg,
@@ -1011,8 +1017,7 @@ mod tests {
         assert_eq!(added[1].id, "harbour");
         assert_eq!(added[1].name, "Harbour");
         assert_eq!(added[1].appearance, Appearance::Dark);
-        assert!(!added[1].uses_accent);
-        let tokens = themes.tokens("harbour", Accent::Red);
+        let tokens = themes.tokens("harbour", None);
         assert_eq!(
             tokens.map(|theme| theme.accent.to_string()).as_deref(),
             Some("#5fb3c8")
@@ -1062,7 +1067,7 @@ mod tests {
             ("huge.json", "The file is too large to be a theme")
         );
         // The bundled theme of that name is untouched.
-        let dracula = themes.tokens("dracula", Accent::default());
+        let dracula = themes.tokens("dracula", None);
         assert_eq!(
             dracula.map(|theme| theme.bg.to_string()).as_deref(),
             Some("#282a36")

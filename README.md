@@ -51,7 +51,7 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 **Looks**
 
 - Paper Light and Paper Dark, made for the app, follow the system's appearance. Thirteen familiar themes, from Dracula to Solarized, are included, and a theme of your own is a small file of nine colours.
-- The Paper themes take one of seven accent colours. While the app runs, the notebook in the Dock is the same colour.
+- Every theme can use its own accent or one of seven. While the app runs, the notebook in the Dock is the same colour.
 - The note's font, size and line width can be set. `⌘\` hides the sidebar and `⇧⌘\` leaves the note alone in the window.
 - It follows Reduce Transparency, Increase Contrast and Reduce Motion, and its controls are labelled for VoiceOver.
 

@@ -60,7 +60,7 @@ fn artwork(accent: Accent) -> (&'static [u8], &'static [u8]) {
 /// now. Called with the theme: at launch, when a setting changes and when macOS
 /// switches between light and dark.
 pub fn refresh(cx: &mut App) {
-    let accent = Session::global(cx).settings.accent;
+    let accent = Session::global(cx).settings.accent.unwrap_or_default();
     let dark = matches!(
         cx.window_appearance(),
         WindowAppearance::Dark | WindowAppearance::VibrantDark

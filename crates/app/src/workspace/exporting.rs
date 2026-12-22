@@ -172,7 +172,8 @@ impl Workspace {
                 .map(|stem| stem.to_string_lossy().into_owned())
                 .unwrap_or_default()
         });
-        let mut tokens = ThemeTokens::paper_light(Session::global(cx).settings.accent);
+        let mut tokens =
+            ThemeTokens::paper_light(Session::global(cx).settings.accent.unwrap_or_default());
         // The page is the paper's own white, or the text would stand on a tinted patch.
         tokens.bg = Rgb::WHITE;
         let root = self.root.clone();

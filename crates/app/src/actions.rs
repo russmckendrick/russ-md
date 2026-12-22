@@ -864,11 +864,11 @@ pub struct SetTheme {
     pub theme: SharedString,
 }
 
-/// Choose the accent colour.
+/// Choose the accent colour for every theme, or `None` for each theme's own.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
 pub struct SetAccent {
-    pub accent: Accent,
+    pub accent: Option<Accent>,
 }
 
 /// Set how opaque the window's glass is, in percent.

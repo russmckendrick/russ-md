@@ -210,8 +210,12 @@ impl Session {
         self.themes
             .tokens(&theme.id, self.settings.accent)
             .unwrap_or_else(|| match theme.appearance {
-                Appearance::Light => ThemeTokens::paper_light(self.settings.accent),
-                Appearance::Dark => ThemeTokens::paper_dark(self.settings.accent),
+                Appearance::Light => {
+                    ThemeTokens::paper_light(self.settings.accent.unwrap_or_default())
+                }
+                Appearance::Dark => {
+                    ThemeTokens::paper_dark(self.settings.accent.unwrap_or_default())
+                }
             })
     }
 
@@ -223,7 +227,7 @@ impl Session {
             .export_theme(&self.themes, self.theme_in_use(system));
         self.themes
             .tokens(&theme.id, self.settings.accent)
-            .unwrap_or_else(|| ThemeTokens::paper_light(self.settings.accent))
+            .unwrap_or_else(|| ThemeTokens::paper_light(self.settings.accent.unwrap_or_default()))
     }
 
     /// Changes the session, saves the settings and shows the result at once.
