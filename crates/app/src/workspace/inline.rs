@@ -17,6 +17,8 @@
 //! where the renderer has no span. It decides where a click lands and
 //! where a found word is marked, never what the note holds.
 
+mod pictures;
+
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ops::Range;
@@ -44,8 +46,9 @@ use gpui_kit::{
     },
     component::input::{
         Backspace, Copy, Delete, Editor, EditorState, Enter, Escape, IndentInline, MoveDown,
-        MoveEnd, MoveHome, MovePageDown, MovePageUp, MoveUp, OutdentInline, SelectToEndOfLine,
-        SelectToStartOfLine,
+        MoveEnd, MoveHome, MoveLeft, MovePageDown, MovePageUp, MoveRight, MoveToNextWord,
+        MoveToPreviousWord, MoveUp, OutdentInline, Paste, Redo, SelectToEndOfLine,
+        SelectToStartOfLine, Undo,
     },
     deferred, div, fill, point,
     prelude::FluentBuilder,
@@ -61,8 +64,9 @@ use russmd_core::table;
 use super::linking::Linked;
 use super::{Mode, Workspace};
 use crate::actions::{
-    EditCode, MakeLink, NewTableRow, NextTableCell, OpenLink, PreviousTableCell, ToggleBold,
-    ToggleCode, ToggleItalic, ToggleStrikethrough, ToggleTaskAtCaret,
+    DescribeImage, EditCode, EditImageMarkdown, MakeLink, NewTableRow, NextTableCell, OpenFile,
+    OpenLink, PreviousTableCell, ToggleBold, ToggleCode, ToggleItalic, ToggleStrikethrough,
+    ToggleTaskAtCaret,
 };
 use crate::theme::{MONO, NoteType, Palette, SANS, SERIF};
 use crate::tip;
@@ -101,6 +105,9 @@ enum Kind {
     /// A table, which stays a grid while the caret is in it, each cell showing its own
     /// markdown (the plan, section 3.16).
     Table,
+    /// An image or a file with a line to itself, which stays drawn and is selected whole
+    /// (the plan, section 3.21, and [`pictures`]).
+    Picture,
 }
 
 #[derive(Clone)]
@@ -400,6 +407,8 @@ enum Pin {
     Above {
         offset: usize,
     },
+    /// Over a picture, by its part's place in the note.
+    Picture(usize),
 }
 
 /// What the last frame drew, which the keys and the mouse are answered from. Places in
@@ -674,6 +683,14 @@ pub struct InlineEditor {
     offer: Option<Offer>,
     /// Where the view is to be scrolled to once it is next laid out.
     anchor: Rc<Cell<Option<Anchor>>>,
+    /// The bar over the picture that is selected.
+    about: Option<pictures::About>,
+    /// Where the picture begins whose markdown is shown, until the caret leaves it.
+    writing: Option<usize>,
+    /// The next change to the text puts a picture at the caret that was not typed.
+    settle: bool,
+    /// The selection was made with the mouse, on something that is in view already.
+    in_view: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -719,6 +736,10 @@ impl InlineEditor {
             hover: None,
             offer: None,
             anchor: Rc::default(),
+            about: None,
+            writing: None,
+            settle: false,
+            in_view: false,
             _subscriptions: subscriptions,
         }
     }
@@ -733,6 +754,9 @@ impl InlineEditor {
         self.offer = None;
         self.dragging = false;
         self.drag_unit = None;
+        self.about = None;
+        self.writing = None;
+        self.settle = false;
     }
 
     /// The place at the top of the view as it was last drawn: the first block whose foot
@@ -870,6 +894,12 @@ impl InlineEditor {
     /// done from what the last frame drew.
     fn vertical(&mut self, down: bool, extend: bool, rows: Option<Pixels>, cx: &mut App) -> bool {
         let head = self.editor.read(cx).cursor();
+        if let Some((to, affinity)) = self.past_picture(head, down, rows) {
+            let column = self.column;
+            self.move_to(to, affinity, extend, cx);
+            self.column = column;
+            return true;
+        }
         let target = {
             let frame = self.frame.borrow();
             let Some((ix, index, geometry, raw)) = frame.raw_at(head) else {
@@ -964,6 +994,20 @@ impl InlineEditor {
             self.select_unit(character, event.click_count >= 3, cx);
             return;
         }
+        // An image or a file is taken whole, where it is, and nothing about it moves.
+        if !event.modifiers.shift
+            && !event.modifiers.platform
+            && let Some(content) = self.picture_at(event.position)
+        {
+            self.hover = None;
+            self.offer = None;
+            self.select_picture(content.clone(), cx);
+            self.drag_unit = Some((content, false));
+            self.dragging = true;
+            self.dismissed_bar = false;
+            self.in_view = true;
+            return;
+        }
         // A link in a drawn block is a link: the click that follows it, which GPUI Kit
         // reports, does not also put the caret in the block.
         let link = self.frame.borrow().link_at(event.position);
@@ -1053,8 +1097,13 @@ impl InlineEditor {
             return;
         };
         if let Some((origin, lines)) = &self.drag_unit {
-            let (range, reversed) =
-                inline::drag_selection(&self.text(), origin, hit.character, *lines);
+            let (range, reversed) = match self.picture_at(event.position) {
+                Some(picture) => (
+                    origin.start.min(picture.start)..origin.end.max(picture.end),
+                    picture.start < origin.start,
+                ),
+                None => inline::drag_selection(&self.text(), origin, hit.character, *lines),
+            };
             if self.editor.read(cx).selected_range() != range {
                 self.editor.update(cx, |editor, cx| {
                     editor.set_selected_range_with_direction(range, reversed, cx)
@@ -1260,11 +1309,21 @@ impl InlineEditor {
         };
         let selection = self.editor.read(cx).selected_range();
         if !(selection.start..=selection.end).contains(&hit.offset) || selection.is_empty() {
-            self.move_to(hit.offset, hit.affinity, false, cx);
+            match self.picture_at(event.position) {
+                Some(content) => {
+                    self.select_picture(content, cx);
+                    self.in_view = true;
+                    self.dismissed_bar = false;
+                }
+                None => self.move_to(hit.offset, hit.affinity, false, cx),
+            }
         }
+        let on_picture = self.picture_selected(cx).is_some();
         let entries = self
             .workspace
-            .update(cx, |workspace, cx| workspace.inline_menu(hit.offset, cx))
+            .update(cx, |workspace, cx| {
+                workspace.inline_menu(hit.offset, on_picture, cx)
+            })
             .unwrap_or_default();
         menus::show(entries, event.position, window, cx);
         cx.notify();
@@ -1453,6 +1512,7 @@ fn parts(
             {
                 Kind::Code
             }
+            _ if pictures::picture(&node).is_some() => Kind::Picture,
             _ if draws_nothing(&node) => Kind::Loose,
             _ => Kind::Text,
         };
@@ -2071,7 +2131,7 @@ impl Render for InlineEditor {
         let started = std::time::Instant::now();
         let palette = Palette::global(cx).clone();
         let note_type = NoteType::global(cx);
-        let (text, selection, reversed, head, focus) = {
+        let (text, mut selection, mut reversed, mut head, focus) = {
             let editor = self.editor.read(cx);
             (
                 editor.value(),
@@ -2146,7 +2206,28 @@ impl Render for InlineEditor {
             self.leave();
         }
         let loaded = !new_note && self.parsed.is_some();
+        let grown = self
+            .parsed
+            .as_ref()
+            .is_some_and(|parsed| parsed.text.len() < text.len());
         self.parse(&text, &known.extensions, cx);
+        // An image or a file the caret has come to is selected whole, and stays drawn,
+        // unless its markdown is what is being typed.
+        if known.editing && composing.is_none() {
+            self.follow_writing(head, changed, grown);
+            if focus.is_focused(window)
+                && let Some((whole, backwards)) = self.whole_pictures(&selection, reversed)
+            {
+                self.editor.update(cx, |editor, cx| {
+                    editor.set_selected_range_with_direction(whole.clone(), backwards, cx);
+                });
+                let to = if backwards { whole.start } else { whole.end };
+                if self.placed == Some(head) {
+                    self.placed = Some(to);
+                }
+                (selection, reversed, head) = (whole, backwards, to);
+            }
+        }
         if let Some((_, animation)) = &mut self.tick
             && !animation.advance(window)
         {
@@ -2208,8 +2289,12 @@ impl Render for InlineEditor {
         } else {
             selection.start
         };
-        let reveal = (self.seen, self.seen_tail) != (Some(head), Some(tail))
+        let in_view = std::mem::take(&mut self.in_view);
+        let on_picture = self.picture_selected(cx).is_some();
+        let reveal = !in_view
+            && (self.seen, self.seen_tail) != (Some(head), Some(tail))
             && (selection.is_empty()
+                || on_picture
                 || (self.seen_tail == Some(tail) && selection != (0..text.len())));
         // The caret moves with what is typed or deleted at it, and stays where it was for
         // a change made elsewhere, as a task ticked with the mouse.
@@ -2265,6 +2350,8 @@ impl Render for InlineEditor {
         } else if self.offer.as_ref().is_some_and(|offer| offer.at != head) {
             self.offer = None;
         }
+        self.keep_about(window, cx);
+        let describing = self.describing(window, cx);
         let Some(parsed) = self.parsed.as_ref() else {
             return div().into_any_element();
         };
@@ -2276,6 +2363,9 @@ impl Render for InlineEditor {
             .iter()
             .enumerate()
             .map(|(ix, part)| {
+                if self.stays_drawn(part) {
+                    return None;
+                }
                 let holds = |offset: usize| {
                     part.source.contains(&offset) || (ix == last && offset >= part.source.end)
                 };
@@ -2289,6 +2379,12 @@ impl Render for InlineEditor {
                 let to = selection
                     .end
                     .clamp(part.content.end, part.source.end.max(part.content.end));
+                // The line break that ends the block has no row of its own: shown, it
+                // would push down all that is below for as long as it is selected.
+                let to = match text.get(part.content.end..to) {
+                    Some("\n" | "\r\n") if ix != last => part.content.end,
+                    _ => to,
+                };
                 Some(from..to)
             })
             .collect();
@@ -2671,7 +2767,16 @@ impl Render for InlineEditor {
         if let Some(offer) = self.offer.as_ref().filter(|_| focused) {
             floats.push((Pin::Caret, offered(offer, &palette, cx)));
         }
-        if focused
+        let selected = self.picture_selected(cx).filter(|_| known.editing);
+        if let Some((ix, _)) = selected {
+            if (focused || describing)
+                && !self.dragging
+                && !self.dismissed_bar
+                && let Some(bar) = self.about_bar(&palette, cx)
+            {
+                floats.push((Pin::Picture(ix), bar));
+            }
+        } else if focused
             && !selection.is_empty()
             && !self.dragging
             && !self.dismissed_bar
@@ -2694,6 +2799,25 @@ impl Render for InlineEditor {
             ));
         }
 
+        let rings = if known.editing {
+            // What Find is on may be in a picture's description, which is not drawn.
+            let found = known.current.clone().unwrap_or_default();
+            let mut rings = self.ringed(&selection);
+            rings.extend(self.ringed(&found));
+            rings.dedup();
+            rings
+        } else {
+            Vec::new()
+        };
+        let head_picture = (caret.is_none() && known.editing)
+            .then(|| self.picture_part(head).map(|(ix, _)| ix))
+            .flatten();
+        let places = self
+            .workspace
+            .read_with(cx, |workspace, _| workspace.note_folder.clone())
+            .unwrap_or_default();
+        places.forget_places();
+
         let weak = cx.weak_entity();
         let workspace = self.workspace.clone();
         div()
@@ -2711,36 +2835,101 @@ impl Render for InlineEditor {
                     cx.stop_propagation();
                 }
             }))
+            // A click anywhere on a file's card opens it in the read view. Here it selects
+            // the card, and only the card's button opens the file.
+            .capture_action(cx.listener(|_, action: &OpenFile, _, cx| {
+                if action.whole_card {
+                    cx.stop_propagation();
+                }
+            }))
+            .on_action(cx.listener(|this, _: &EditImageMarkdown, window, cx| {
+                this.edit_picture_markdown(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &DescribeImage, window, cx| {
+                this.focus_description(window, cx);
+            }))
+            // A picture is stepped over whole, by whichever key comes to it.
+            .capture_action(cx.listener(|this, _: &MoveLeft, window, cx| {
+                if this.step_off(false, false, false, window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &MoveRight, window, cx| {
+                if this.step_off(true, false, false, window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &MoveToPreviousWord, window, cx| {
+                if this.step_off(false, false, false, window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &MoveToNextWord, window, cx| {
+                if this.step_off(true, false, false, window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(
+                |this, _: &gpui_kit::base::actions::SelectLeft, window, cx| {
+                    if this.step_off(false, false, true, window, cx) {
+                        cx.stop_propagation();
+                    }
+                },
+            ))
+            .capture_action(cx.listener(
+                |this, _: &gpui_kit::base::actions::SelectRight, window, cx| {
+                    if this.step_off(true, false, true, window, cx) {
+                        cx.stop_propagation();
+                    }
+                },
+            ))
+            // What is pasted, or brought back, is not being typed: it is drawn at once.
+            .capture_action(cx.listener(|this, _: &Paste, window, cx| {
+                this.line_beside(true, window, cx);
+                this.settle();
+            }))
+            .capture_action(cx.listener(|this, _: &Undo, _, _| this.settle()))
+            .capture_action(cx.listener(|this, _: &Redo, _, _| this.settle()))
             .size_full()
             .relative()
             // The note scrolls under the same margin below the header as the read view.
             .pt(px(reader::PAGE_TOP))
             // The moves that depend on how the text is laid out here are taken before
             // the editor state, which would make them in its own layout, sees them.
-            .capture_action(cx.listener(|this, _: &MoveUp, _, cx| {
-                if this.choose(false, cx) || this.vertical(false, false, None, cx) {
+            .capture_action(cx.listener(|this, _: &MoveUp, window, cx| {
+                if this.choose(false, cx)
+                    || this.step_off(false, true, false, window, cx)
+                    || (!this.describing(window, cx) && this.vertical(false, false, None, cx))
+                {
                     cx.stop_propagation();
                 }
             }))
-            .capture_action(cx.listener(|this, _: &MoveDown, _, cx| {
-                if this.choose(true, cx) || this.vertical(true, false, None, cx) {
+            .capture_action(cx.listener(|this, _: &MoveDown, window, cx| {
+                if this.choose(true, cx)
+                    || this.step_off(true, true, false, window, cx)
+                    || (!this.describing(window, cx) && this.vertical(true, false, None, cx))
+                {
                     cx.stop_propagation();
                 }
             }))
-            .capture_action(
-                cx.listener(|this, _: &gpui_kit::base::actions::SelectUp, _, cx| {
-                    if this.vertical(false, true, None, cx) {
+            .capture_action(cx.listener(
+                |this, _: &gpui_kit::base::actions::SelectUp, window, cx| {
+                    if this.step_off(false, true, true, window, cx)
+                        || (!this.describing(window, cx) && this.vertical(false, true, None, cx))
+                    {
                         cx.stop_propagation();
                     }
-                }),
-            )
-            .capture_action(
-                cx.listener(|this, _: &gpui_kit::base::actions::SelectDown, _, cx| {
-                    if this.vertical(true, true, None, cx) {
+                },
+            ))
+            .capture_action(cx.listener(
+                |this, _: &gpui_kit::base::actions::SelectDown, window, cx| {
+                    if this.step_off(true, true, true, window, cx)
+                        || (!this.describing(window, cx) && this.vertical(true, true, None, cx))
+                    {
                         cx.stop_propagation();
                     }
-                }),
-            )
+                },
+            ))
             .capture_action(cx.listener(|this, _: &MovePageUp, _, cx| {
                 let page = this.frame.borrow().viewport.size.height * 0.9;
                 if this.vertical(false, false, Some(page), cx) {
@@ -2795,8 +2984,12 @@ impl Render for InlineEditor {
                     cx.stop_propagation();
                 }
             }))
-            .capture_action(cx.listener(|this, _: &Escape, _, cx| {
-                if this.offer.take().is_some() || this.hover.take().is_some_and(|hover| hover.shown)
+            .capture_action(cx.listener(|this, _: &Escape, window, cx| {
+                if this.describing(window, cx) {
+                    this.leave_description(window, cx);
+                    cx.stop_propagation();
+                } else if this.offer.take().is_some()
+                    || this.hover.take().is_some_and(|hover| hover.shown)
                 {
                     cx.notify();
                     cx.stop_propagation();
@@ -2808,24 +3001,31 @@ impl Render for InlineEditor {
             }))
             // In a table drawn as a grid, deleting stops at the edges of a cell, so that
             // two cells are not run together by taking the bar between them.
-            .capture_action(cx.listener(|this, _: &Backspace, _, cx| {
+            .capture_action(cx.listener(|this, _: &Backspace, window, cx| {
                 let head = this.editor.read(cx).cursor();
                 if this
                     .cell_at_caret(cx)
                     .is_some_and(|cell| head == cell.start)
+                    || this.delete_reaches_picture(false, window, cx)
                 {
                     cx.stop_propagation();
                 }
             }))
-            .capture_action(cx.listener(|this, _: &Delete, _, cx| {
+            .capture_action(cx.listener(|this, _: &Delete, window, cx| {
                 let head = this.editor.read(cx).cursor();
-                if this.cell_at_caret(cx).is_some_and(|cell| head == cell.end) {
+                if this.cell_at_caret(cx).is_some_and(|cell| head == cell.end)
+                    || this.delete_reaches_picture(true, window, cx)
+                {
                     cx.stop_propagation();
                 }
             }))
             // In a table `⇥`, `⇧⇥` and `↩` move through it, as in the source style.
             .capture_action(cx.listener(|this, _: &IndentInline, window, cx| {
-                if this.takes_table_keys(cx) {
+                if this.picture_with_keys(window, cx).is_some() {
+                    // On to the bar, as `⇥` goes on to a field anywhere else.
+                    cx.stop_propagation();
+                    window.dispatch_action(Box::new(DescribeImage), cx);
+                } else if this.takes_table_keys(cx) {
                     cx.stop_propagation();
                     window.dispatch_action(Box::new(NextTableCell), cx);
                 }
@@ -2837,7 +3037,9 @@ impl Render for InlineEditor {
                 }
             }))
             .capture_action(cx.listener(|this, action: &Enter, window, cx| {
-                if !action.secondary && !action.shift && this.takes_table_keys(cx) {
+                if this.line_beside(!action.shift, window, cx) {
+                    cx.stop_propagation();
+                } else if !action.secondary && !action.shift && this.takes_table_keys(cx) {
                     cx.stop_propagation();
                     window.dispatch_action(Box::new(NewTableRow), cx);
                 }
@@ -2914,6 +3116,7 @@ impl Render for InlineEditor {
                                             (at, animation.drawn, palette.bg)
                                         }),
                                         caret_colour: palette.accent,
+                                        type_size: px(note_type.size),
                                         wavy,
                                         wavy_colour: palette.misspelling,
                                         reveal,
@@ -2921,6 +3124,10 @@ impl Render for InlineEditor {
                                         floats,
                                         corners,
                                         anchor: self.anchor.clone(),
+                                        head_picture,
+                                        rings,
+                                        ring_colour: palette.secondary,
+                                        places,
                                     }),
                             ),
                     ),
@@ -2970,6 +3177,7 @@ struct Host {
     caret_hidden: bool,
     tick: Option<(usize, f32, Hsla)>,
     caret_colour: Hsla,
+    type_size: Pixels,
     wavy: Vec<(u64, Range<usize>)>,
     wavy_colour: Hsla,
     /// The caret has moved since the last frame: bring it into view.
@@ -2981,6 +3189,14 @@ struct Host {
     corners: Vec<(usize, u64, AnyElement)>,
     /// A place to scroll to, as the view is laid out next.
     anchor: Rc<Cell<Option<Anchor>>>,
+    /// The part the head of the selection is in, when it is a picture, which has no
+    /// caret to bring into view.
+    head_picture: Option<usize>,
+    /// The pictures that are selected: each one's part, and its place in `places`.
+    rings: Vec<(usize, usize)>,
+    ring_colour: Hsla,
+    /// Where the reader has put each picture.
+    places: reader::NoteFolder,
 }
 
 /// What the host keeps between laying out and painting.
@@ -3157,6 +3373,27 @@ impl Element for Host {
                 window.refresh();
             }
         }
+        if self.reveal
+            && !jumped
+            && let Some(picture) = self.head_picture.and_then(|ix| parts.get(ix))
+        {
+            let area = picture.bounds;
+            let top = viewport.top() + px(BAR_ROOM).min(viewport.size.height / 4.);
+            let foot = viewport.bottom() - px(REVEAL_MARGIN).min(viewport.size.height / 4.);
+            let mut offset = self.scroll.offset();
+            if area.top() < top {
+                offset.y += top - area.top();
+            } else if area.bottom() > foot {
+                // One taller than the view is shown from its top.
+                offset.y -= (area.bottom() - foot).min(area.top() - top);
+            }
+            let lowest = -self.scroll.max_offset().y;
+            offset.y = offset.y.clamp(lowest.min(px(0.)), px(0.));
+            if offset != self.scroll.offset() {
+                self.scroll.set_offset(offset);
+                window.refresh();
+            }
+        }
         *self.frame.borrow_mut() = Frame {
             rem: window.rem_size(),
             length: self.length,
@@ -3214,6 +3451,15 @@ impl Element for Host {
                     }),
                     Corner::BottomLeft,
                 ),
+                Pin::Picture(ix) => (
+                    frame.parts.get(ix).map(|part| {
+                        let highest = frame.viewport.top() + px(BAR_ROOM - 4.);
+                        let lowest = frame.viewport.bottom() - px(8.);
+                        let top = part.bounds.top() - px(8.);
+                        point(part.bounds.left(), top.clamp(highest, lowest.max(highest)))
+                    }),
+                    Corner::BottomLeft,
+                ),
             };
             let Some(at) = at else {
                 continue;
@@ -3268,6 +3514,13 @@ impl Element for Host {
         for corner in &mut laid.corners {
             corner.paint(window, cx);
         }
+        for (ix, at) in &self.rings {
+            if laid.near.get(*ix).copied().unwrap_or(false)
+                && let Some(picture) = self.places.place_of(*at)
+            {
+                pictures::paint_ring(picture, self.ring_colour, window);
+            }
+        }
         for float in &mut laid.floats {
             float.paint(window, cx);
         }
@@ -3301,7 +3554,12 @@ impl Element for Host {
         };
         // The caret is as tall as the type and sits in the middle of its row.
         let at = geometry.position_for_caret(caret);
-        let height = geometry.caret_height();
+        // In the gap between two blocks, which is shorter than a line, it would be a dot.
+        let height = if geometry.caret_height() < self.type_size * 0.6 {
+            self.type_size * 1.2
+        } else {
+            geometry.caret_height()
+        };
         let top = at.y + (geometry.line_height() - height) / 2.;
         window.paint_quad(fill(
             Bounds::new(
@@ -3368,6 +3626,9 @@ impl EntityInputHandler for InlineEditor {
         } else {
             text
         };
+        if range_utf16.is_none() && !text.is_empty() {
+            self.line_beside(true, window, cx);
+        }
         self.editor.update(cx, |editor, cx| {
             editor.replace_text_in_range(range_utf16, text, window, cx);
         });
@@ -3381,6 +3642,9 @@ impl EntityInputHandler for InlineEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if range_utf16.is_none() && !new_text.is_empty() {
+            self.line_beside(true, window, cx);
+        }
         self.editor.update(cx, |editor, cx| {
             editor.replace_and_mark_text_in_range(
                 range_utf16,
@@ -3674,5 +3938,53 @@ mod tests {
             checked += 1;
         }
         assert_eq!(checked, 2);
+    }
+
+    #[test]
+    fn an_image_with_a_line_to_itself_is_a_picture_and_the_text_round_it_is_not() {
+        let ext = Arc::new(reader::image_extensions());
+        for ending in ["\n", "\r\n"] {
+            let text = [
+                "![a](a.png)",
+                "caf\u{e9}",
+                "![b](b.pdf)",
+                "![c](c.zip)",
+                "two **words**",
+                "",
+                "In ![d](d.png) a line",
+                "",
+                "- ![e](e.png)",
+            ]
+            .join(ending);
+            let parsed = Parsed::new(text.clone().into(), &ext);
+            let at = |kind: Kind| -> Vec<&str> {
+                parsed
+                    .parts
+                    .iter()
+                    .filter(|part| part.kind == kind && !part.content.is_empty())
+                    .map(|part| &text[part.content.clone()])
+                    .collect()
+            };
+            assert_eq!(
+                at(Kind::Picture),
+                ["![a](a.png)", "![b](b.pdf)", "![c](c.zip)"]
+            );
+            assert_eq!(
+                at(Kind::Text),
+                [
+                    "caf\u{e9}",
+                    "two **words**",
+                    "In ![d](d.png) a line",
+                    "- ![e](e.png)"
+                ]
+            );
+            // The parts still cover the note, each place in one of them.
+            let mut from = 0;
+            for part in &parsed.parts {
+                assert_eq!(part.source.start, from);
+                from = part.source.end;
+            }
+            assert_eq!(from, text.len());
+        }
     }
 }

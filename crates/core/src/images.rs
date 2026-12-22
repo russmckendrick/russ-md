@@ -449,6 +449,45 @@ pub fn markdown(note: &Path, image: &Path, alt: &str) -> String {
     format!("![{}]({})", alt.trim(), address(note, image))
 }
 
+/// An image's markdown, `![old](…)`, with `alt` for its description. `None` when `written`
+/// is not an image with an address of its own: in `![chart]` the words are also the name
+/// of where the image is.
+pub fn described(written: &str, alt: &str) -> Option<String> {
+    let inner = written.strip_prefix("![")?;
+    let mut depth = 0usize;
+    let mut escaped = false;
+    let end = inner.char_indices().find_map(|(at, c)| {
+        if std::mem::take(&mut escaped) {
+            return None;
+        }
+        match c {
+            '\\' => escaped = true,
+            '[' => depth += 1,
+            ']' if depth == 0 => return Some(at),
+            ']' => depth -= 1,
+            _ => {}
+        }
+        None
+    })?;
+    let rest = &inner[end + 1..];
+    let own_address = rest.starts_with('(') || (rest.starts_with('[') && !rest.starts_with("[]"));
+    if !own_address {
+        return None;
+    }
+    let mut clean = String::new();
+    for c in alt.trim().chars() {
+        match c {
+            '\n' | '\r' => clean.push(' '),
+            '[' | ']' | '\\' => {
+                clean.push('\\');
+                clean.push(c);
+            }
+            c => clean.push(c),
+        }
+    }
+    Some(format!("![{clean}]{rest}"))
+}
+
 /// The text shown in place of an image when it cannot be seen: the file's name without
 /// its extension. A file that is not an image is called by its whole name.
 pub fn alt_for(image: &Path) -> String {
@@ -470,6 +509,24 @@ pub fn alt_for(image: &Path) -> String {
 pub(crate) mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn a_description_is_changed_and_the_address_is_not() {
+        let to = |written, alt| described(written, alt);
+        assert_eq!(
+            to("![](a.png)", "A cat").as_deref(),
+            Some("![A cat](a.png)")
+        );
+        assert_eq!(
+            to("![a [b] c\\]](x(1).png \"T\")", " new\n").as_deref(),
+            Some("![new](x(1).png \"T\")")
+        );
+        assert_eq!(to("![a](b)", "x[1]").as_deref(), Some("![x\\[1\\]](b)"));
+        assert_eq!(to("![a][ref]", "b").as_deref(), Some("![b][ref]"));
+        assert_eq!(to("![ref]", "b"), None);
+        assert_eq!(to("![ref][]", "b"), None);
+        assert_eq!(to("text", "b"), None);
+    }
 
     /// The smallest PNG there is: one transparent pixel.
     pub(crate) const PNG: &[u8] = &[

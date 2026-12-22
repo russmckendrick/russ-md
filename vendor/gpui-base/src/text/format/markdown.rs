@@ -1667,6 +1667,115 @@ fn keep_blank_lines(source: &str, root: &mut Node) {
     }
 }
 
+/// Gives an image that has a line of a paragraph to itself a paragraph of its own, so
+/// that a view which keeps line breaks draws and edits it as a block.
+fn split_image_lines(source: &str, root: &mut Node) {
+    /// The part of a text node before its last line break, or after its first, when
+    /// there is nothing but space between the break and the image beside it.
+    fn cut(source: &str, text: &mdast::Text, before_image: bool) -> Option<mdast::Text> {
+        let at = text.position.as_ref()?;
+        let written = source.get(at.start.offset..at.end.offset)?;
+        let mut kept = text.clone();
+        let position = kept.position.as_mut()?;
+        if before_image {
+            let (value, rest) = text.value.rsplit_once('\n')?;
+            let (head, _) = written.rsplit_once('\n')?;
+            if !rest.trim().is_empty() {
+                return None;
+            }
+            let head = head.strip_suffix('\r').unwrap_or(head);
+            kept.value = value.strip_suffix('\r').unwrap_or(value).to_owned();
+            position.end.offset = at.start.offset + head.len();
+            position.end.line = at.end.line.saturating_sub(1).max(at.start.line);
+        } else {
+            let (rest, value) = text.value.split_once('\n')?;
+            let (head, _) = written.split_once('\n')?;
+            if !rest.trim().is_empty() {
+                return None;
+            }
+            kept.value = value.to_owned();
+            position.start.offset = at.start.offset + head.len() + 1;
+            position.start.line = at.start.line + 1;
+            position.start.column = 1;
+        }
+        Some(kept)
+    }
+
+    fn flush(children: &mut Vec<Node>, out: &mut Vec<Node>) {
+        let children = std::mem::take(children);
+        let (Some(first), Some(last)) = (
+            children.first().and_then(Node::position),
+            children.last().and_then(Node::position),
+        ) else {
+            return;
+        };
+        let position = Some(Position {
+            start: first.start.clone(),
+            end: last.end.clone(),
+        });
+        out.push(Node::Paragraph(mdast::Paragraph { children, position }));
+    }
+
+    let Node::Root(root) = root else { return };
+    let mut out = Vec::with_capacity(root.children.len());
+    for node in std::mem::take(&mut root.children) {
+        let Node::Paragraph(paragraph) = &node else {
+            out.push(node);
+            continue;
+        };
+        let children = &paragraph.children;
+        let alone = |ix: usize| {
+            matches!(children[ix], Node::Image(_))
+                && match ix.checked_sub(1).map(|ix| &children[ix]) {
+                    None | Some(Node::Break(_)) => true,
+                    Some(Node::Text(text)) => cut(source, text, true).is_some(),
+                    _ => false,
+                }
+                && match children.get(ix + 1) {
+                    None | Some(Node::Break(_)) => true,
+                    Some(Node::Text(text)) => cut(source, text, false).is_some(),
+                    _ => false,
+                }
+        };
+        if children.len() < 2 || !(0..children.len()).any(alone) {
+            out.push(node);
+            continue;
+        }
+        let mut run: Vec<Node> = Vec::new();
+        for (ix, child) in children.iter().enumerate() {
+            if alone(ix) {
+                flush(&mut run, &mut out);
+                run.push(child.clone());
+                flush(&mut run, &mut out);
+                continue;
+            }
+            let after = ix > 0 && alone(ix - 1);
+            let before = ix + 1 < children.len() && alone(ix + 1);
+            match child {
+                Node::Break(_) if after || before => {}
+                Node::Text(text) => {
+                    let mut text = text.clone();
+                    if after && let Some(kept) = cut(source, &text, false) {
+                        text = kept;
+                    }
+                    if before && let Some(kept) = cut(source, &text, true) {
+                        text = kept;
+                    } else if before {
+                        // The one line break between two images.
+                        text.value.clear();
+                    }
+                    if !text.value.trim().is_empty() {
+                        run.push(Node::Text(text));
+                    }
+                }
+                _ => run.push(child.clone()),
+            }
+        }
+        flush(&mut run, &mut out);
+    }
+    root.children = out;
+}
+
 fn ast_to_document(source: &str, mut root: mdast::Node, cx: &mut NodeContext) -> ParsedDocument {
     let mut definitions = BTreeMap::new();
     collect_definitions(&root, &mut definitions);
@@ -1674,6 +1783,7 @@ fn ast_to_document(source: &str, mut root: mdast::Node, cx: &mut NodeContext) ->
         cx.add_ref(identifier.into(), definition);
     }
     if cx.markdown_extensions.preserve_lines {
+        split_image_lines(source, &mut root);
         keep_blank_lines(source, &mut root);
     }
     let mut footnote_definitions = Vec::new();

@@ -296,6 +296,7 @@ impl Workspace {
             .map(|one| images::markdown(note, &one.rel, &one.alt))
             .collect::<Vec<_>>()
             .join("\n\n");
+        self.inline.update(cx, |inline, _| inline.settle());
         self.editor.update(cx, |editor, cx| {
             if dropped {
                 let whole = editor.value();

@@ -18,6 +18,7 @@
 //!
 //! The workspace owns the view's state and what a click does; see `workspace/reading.rs`.
 
+use std::collections::HashMap;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -307,7 +308,12 @@ fn save_button(id: impl Into<ElementId>, group: &SharedString, palette: &Palette
 /// A note in the Trash is drawn from its entry's copy of the notes folder, with the notes
 /// folder itself behind it for the images that did not go with the note.
 #[derive(Clone, Default)]
-pub struct NoteFolder(Arc<Mutex<(PathBuf, PathBuf, Option<PathBuf>)>>);
+pub struct NoteFolder(
+    Arc<Mutex<(PathBuf, PathBuf, Option<PathBuf>)>>,
+    /// Where the view last drew each image and file, by where its block begins. The
+    /// inline style draws a ring round the ones that are selected.
+    Arc<Mutex<HashMap<usize, Bounds<Pixels>>>>,
+);
 
 impl NoteFolder {
     pub fn set(&self, root: &Path, note: &Path) {
@@ -326,6 +332,34 @@ impl NoteFolder {
                 behind.map(Path::to_path_buf),
             );
         }
+    }
+
+    /// Drops the places of the frame before, as a new one is made.
+    pub(super) fn forget_places(&self) {
+        if let Ok(mut places) = self.1.lock() {
+            places.clear();
+        }
+    }
+
+    /// Where the image or file whose block begins at `at` was put in this frame.
+    pub(super) fn place_of(&self, at: usize) -> Option<Bounds<Pixels>> {
+        self.1.lock().ok()?.get(&at).copied()
+    }
+
+    /// Something to go in the box of the image or file at `at`, which notes the box's
+    /// place and draws nothing.
+    fn noting(&self, at: usize) -> impl IntoElement + use<> {
+        let places = self.1.clone();
+        canvas(
+            move |bounds, _, _| {
+                if let Ok(mut places) = places.lock() {
+                    places.insert(at, bounds);
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .inset_0()
     }
 
     /// The file an image's address names, if it names one inside the notes folder. The
@@ -583,10 +617,10 @@ const FILE_ROW_HEIGHT: f32 = 62.;
 /// drawn with Save in its corner; any other is not fetched (decision 26) and gets the
 /// mark of a picture that is not there. Both views draw it from here, so it is the same
 /// in both. The Kit draws an image in a line of text, and one that is a link.
-struct ImageBlock {
-    at: usize,
-    address: SharedString,
-    alt: SharedString,
+pub(super) struct ImageBlock {
+    pub(super) at: usize,
+    pub(super) address: SharedString,
+    pub(super) alt: SharedString,
 }
 
 struct ImagePlugin {
@@ -625,13 +659,22 @@ impl MarkdownPlugin for ImagePlugin {
         let alt = block.alt.clone();
         let (fg, side) = (palette.fg, px(NoteType::global(cx).size));
         let Some(path) = self.folder.file(&block.address) else {
-            return div().w_full().child(missing_image(alt, fg, side));
+            return div().w_full().child(
+                div()
+                    .relative()
+                    .child(missing_image(alt, fg, side))
+                    .child(self.folder.noting(block.at)),
+            );
         };
         let kind = shown(&block.address);
         if matches!(kind, Shown::Pdf | Shown::Card) {
-            return div()
-                .w_full()
-                .child(file_card(block, kind, path, window, cx));
+            return div().w_full().child(
+                div()
+                    .relative()
+                    .max_w(px(FILE_CARD_WIDTH))
+                    .child(file_card(block, kind, path, window, cx))
+                    .child(self.folder.noting(block.at)),
+            );
         }
         let group = SharedString::from(format!("image-{}", block.at));
         let address = block.address.clone();
@@ -649,6 +692,7 @@ impl MarkdownPlugin for ImagePlugin {
                         .max_w(relative(1.))
                         .with_fallback(move || missing_image(alt.clone(), fg, side)),
                 )
+                .child(self.folder.noting(block.at))
                 .child(
                     save_button(("save-image", block.at), &group, palette)
                         .aria_label("Save image")
@@ -684,8 +728,7 @@ fn file_image(path: PathBuf) -> ImageSource {
 /// file is being read as it is afterwards, so nothing below it moves.
 ///
 /// The button works in both views. A click anywhere else on the card opens the file too
-/// in the read view; in the inline style it puts the caret in the block, as a click on an
-/// image does, and the card is gone before the click is over.
+/// in the read view; in the inline style it selects the card, as a click on an image does.
 fn file_card(
     block: &ImageBlock,
     kind: Shown,
@@ -719,8 +762,14 @@ fn file_card(
         "Show in Finder"
     };
     let (fg, hover, pressed) = (palette.fg, palette.hover, palette.pressed);
-    let open = move |window: &mut Window, cx: &mut App| {
-        window.dispatch_action(Box::new(OpenFile { path: path.clone() }), cx);
+    let open = move |whole_card: bool, window: &mut Window, cx: &mut App| {
+        window.dispatch_action(
+            Box::new(OpenFile {
+                path: path.clone(),
+                whole_card,
+            }),
+            cx,
+        );
     };
     let press = open.clone();
     let page = (kind == Shown::Pdf).then(|| {
@@ -759,7 +808,7 @@ fn file_card(
         .border_color(palette.hairline)
         .overflow_hidden()
         .cursor_pointer()
-        .on_click(move |_, window, cx| open(window, cx))
+        .on_click(move |_, window, cx| open(true, window, cx))
         .children(page)
         .child(
             div()
@@ -817,7 +866,7 @@ fn file_card(
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .on_click(move |_, window, cx| {
                             cx.stop_propagation();
-                            press(window, cx);
+                            press(false, window, cx);
                         }),
                 ),
         )
@@ -880,7 +929,8 @@ impl MarkdownPlugin for FilePlugin {
             .cursor_pointer()
             .on_click(move |_, window, cx| {
                 if let Some(path) = path.clone() {
-                    window.dispatch_action(Box::new(OpenFile { path }), cx);
+                    let whole_card = false;
+                    window.dispatch_action(Box::new(OpenFile { path, whole_card }), cx);
                 }
             });
         Some(InlineElement::new(element).with_baseline(baseline))
@@ -1384,6 +1434,16 @@ pub fn extensions(painter: &Painter, folder: &NoteFolder) -> MarkdownExtensions 
             folder: folder.clone(),
         })
         .parser_revision(painter.key())
+}
+
+/// The part of [`extensions`] that draws images and files, for tests with no window.
+#[cfg(test)]
+pub(super) fn image_extensions() -> MarkdownExtensions {
+    MarkdownExtensions::default()
+        .preserve_line_breaks()
+        .plugin(ImagePlugin {
+            folder: NoteFolder::default(),
+        })
 }
 
 /// The read view's type scale and colours (the design document, section 6.2).

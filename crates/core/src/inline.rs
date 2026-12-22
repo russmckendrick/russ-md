@@ -322,6 +322,26 @@ pub fn floor(text: &str, offset: usize) -> usize {
     offset
 }
 
+/// The place on the other side of the line break that a deletion at `offset` would take:
+/// the one after it going `forward`, or the one before it. `None` when what is there is
+/// not a line break.
+pub fn over_line_break(text: &str, offset: usize, forward: bool) -> Option<usize> {
+    if forward {
+        let rest = text.get(offset..)?;
+        let len = if rest.starts_with("\r\n") {
+            2
+        } else if rest.starts_with('\n') {
+            1
+        } else {
+            return None;
+        };
+        Some(offset + len)
+    } else {
+        let before = text.get(..offset)?.strip_suffix('\n')?;
+        Some(before.strip_suffix('\r').unwrap_or(before).len())
+    }
+}
+
 /// The word, the run of spaces or the mark at `offset` in `text`: what a double click
 /// selects.
 pub fn word_at(text: &str, offset: usize) -> Range<usize> {
@@ -597,6 +617,19 @@ fn utf8_offset(text: &str, units: usize) -> usize {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_deletion_at_the_edge_of_a_line_reaches_the_next_one() {
+        let over = super::over_line_break;
+        assert_eq!(over("a\nb", 1, true), Some(2));
+        assert_eq!(over("a\nb", 2, false), Some(1));
+        assert_eq!(over("a\r\nb", 1, true), Some(3));
+        assert_eq!(over("a\r\nb", 3, false), Some(1));
+        assert_eq!(over("a\nb", 0, true), None);
+        assert_eq!(over("a\nb", 0, false), None);
+        assert_eq!(over("a\nb", 3, true), None);
+        assert_eq!(over("é", 1, true), None);
+    }
+
     #[test]
     fn the_caret_for_a_code_block_goes_past_its_fence() {
         let text = "Before.\n\n```rust\nfn main() {}\n```\n";

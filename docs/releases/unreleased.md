@@ -19,10 +19,13 @@ What has changed on `main` since the last release. A change that a user of the a
 - The icons for Settings in the sidebar, and for General and Shortcuts in the Settings window, have been redrawn.
 - The calendar opens from an arrow on **Today** in the sidebar, over the window, and closes when you choose a day. The **Calendar** row at the foot of the sidebar has gone.
 - Exported web pages and PDFs have been redesigned. A page has the day the note was changed and how long it takes to read above the title, larger headings, tables with rounded edges, the language above each block of code, tags as chips, and pictures centred with their title under them. In a wide window the note is a sheet with a list of its sections beside it. A PDF of more than one page has the title and page number at the foot of each, and a heading is no longer left alone at the bottom of a page.
-
+- In the inline style an image or a file stays where it is when you click it, and nothing below it moves. It is selected with a ring round it, and a small bar has its description, **Show in Finder** for an image, **Markdown**, and a button to remove it. The arrow keys go on to it and past it, `⌫` removes it and `↩` starts a line below.
 - Images dropped on a note go where you drop them, not where the caret is.
 
 ## Fixed
 
 - A file dragged on to a note from Finder is added in the inline style too. It was ignored there, and in the source style when a key was the last thing pressed.
 - A markdown file that is attached to a note, and kept with the images, is not listed as a note.
+- Selecting several blocks in the inline style no longer pushes them apart.
+- The caret can be seen in the gap between two blocks in the inline style.
+- An image on a line of its own, straight after a line of text or before one, is drawn as an image of its own and not as part of the sentence.

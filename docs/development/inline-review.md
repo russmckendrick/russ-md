@@ -75,6 +75,8 @@ Inline, Read and the index used to switch views opt into the same parser setting
 
 Tests cover leading and trailing rows, LF and CRLF, blank rows after lists and tables, nested marks, escaped pipes, an image beside text, combining accents and repeated footnotes. Inline follows numbered references and returns using the reader’s targets. Definitions stay where they were written in Inline and are gathered at the end in Read. Custom content without source spans still uses alignment.
 
+An image or a file with a line to itself is the one block that never shows its markdown because the caret is in it (`workspace/inline/pictures.rs`). It has no text geometry, so moves, hits and scrolling use the bounds of its block. Selecting anything must not move what is not selected: compare a screenshot before and after Select All.
+
 ## Remaining manual checks
 
 The driver exercised AppKit composition through marked text, Chinese characters and accents. It returned the same character index at the reported caret position. Live input methods, LanguageTool and VoiceOver still need testing on the installed app. Accessibility focus belongs to the underlying editor, whose layout differs from the visible text. Check window blur on different desktops and motion at normal speed with the system setting.

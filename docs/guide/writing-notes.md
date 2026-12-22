@@ -40,6 +40,7 @@ In the inline style:
 
 - A link is a link. Click it to follow it, and rest the pointer on it for a moment to see where it goes, with an **Edit** button.
 - Double-click and drag to select whole words, or triple-click and drag to select lines. A bar above the selection offers bold, italic, strikethrough, code, link and task. Press Escape to hide the bar and keep the selection.
+- An image or a file on a line of its own stays drawn when you click it. [Changing an image or a file](#changing-an-image-or-a-file) says what you can do with it.
 
 The keys for writing work the same in both styles.
 
@@ -146,6 +147,24 @@ On a line of its own, a file is shown as a card in the inline style and the read
 - Anything else shows its name, kind and size. **Show in Finder** takes you to it.
 
 In the middle of a sentence it is a small chip with its name. In the note it is written as an image is: `![Lease.pdf](../assets/2026/12/Lease.pdf)`. Take away the `!` to have an ordinary link.
+
+### Changing an image or a file
+
+In the inline style, click an image or a file's card to select it. It gets a ring and keeps its place, with a bar above it:
+
+- **Description** is the text shown when the image cannot be, and the name on a file's card. Type it and press `↩`. `⇥` goes to it from the keyboard, and `esc` leaves it as it was.
+- **Show in Finder** takes you to an image. A file's card has its own button.
+- **Markdown** shows the line as it is written until you move away from it.
+- The bin removes it from the note. The file stays in `assets/`.
+
+| Press | With an image or a file selected |
+|-------|----------------------------------|
+| An arrow key | Goes to what is before or after it. The arrow keys also select it on the way past |
+| `⌫` | Removes it from the note |
+| `↩` | Starts a line below it, and `⇧↩` one above. Anything you type or paste goes on a line below too |
+| `⌘C`, `⌘X` | Copies or cuts its markdown |
+
+An image or a file in the middle of a sentence or in a list is part of that text, and shows its markdown with it.
 
 ## Folders
 

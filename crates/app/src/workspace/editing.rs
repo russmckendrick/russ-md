@@ -27,7 +27,9 @@ use russmd_core::theme::Status;
 
 use super::linking::Moved;
 use super::{Mode, SheetState, Workspace};
-use crate::actions::{DismissCallout, IgnoreSpelling, SetNoteMode, ToggleEditRead};
+use crate::actions::{
+    DescribeImage, DismissCallout, EditImageMarkdown, IgnoreSpelling, SetNoteMode, ToggleEditRead,
+};
 use crate::callout::{self, Callout, Offer};
 use crate::document::{self, Document, InFlight, PutAway, sentence};
 use crate::menus::Entry;
@@ -1195,9 +1197,13 @@ impl Workspace {
     /// The inline style's context menu for a click at `offset` of the note: the same
     /// entries as the source view's. The caret has been put at the click, which is where
     /// the editor looks for the word to correct when it has no menu of its own open.
-    pub(super) fn inline_menu(&self, offset: usize, cx: &App) -> Vec<Entry> {
+    pub(super) fn inline_menu(&self, offset: usize, on_picture: bool, cx: &App) -> Vec<Entry> {
         let mut entries = Vec::new();
-        if let Some(word) = self.misspelt_at(offset) {
+        if on_picture {
+            entries.push(Entry::item("Edit Description", DescribeImage));
+            entries.push(Entry::item("Edit Markdown", EditImageMarkdown));
+            entries.push(Entry::Separator);
+        } else if let Some(word) = self.misspelt_at(offset) {
             let guesses = crate::spelling::guesses(word);
             if guesses.is_empty() {
                 entries.push(Entry::disabled("No Guesses Found", IgnoreSpelling));

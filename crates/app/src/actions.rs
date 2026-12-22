@@ -83,6 +83,11 @@ actions!(
         /// Make the line the caret is on a task, tick it, or open it again: `⌘L` in the
         /// editor. The read view's own click on a box is `ToggleTask`.
         ToggleTaskAtCaret,
+        /// Edit the description of the image or file that is selected in the inline
+        /// style: `⇥`.
+        DescribeImage,
+        /// Show the markdown of the image or file that is selected in the inline style.
+        EditImageMarkdown,
         /// Make the selection bold, or take the bold away.
         ToggleBold,
         /// Make the selection italic, or take the italic away.
@@ -923,6 +928,9 @@ pub struct RevealInFinder {
 #[action(namespace = russmd, no_json)]
 pub struct OpenFile {
     pub path: PathBuf,
+    /// The click was on the file's card and not on its button. The inline style selects
+    /// the card then, and opens nothing.
+    pub whole_card: bool,
 }
 
 /// Registers the actions that change the app as a whole, and their keys. They are handled

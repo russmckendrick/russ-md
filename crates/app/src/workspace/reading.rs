@@ -552,7 +552,13 @@ impl Workspace {
             LinkTarget::File(path) => {
                 let file = self.root.join(&path);
                 if file.is_file() {
-                    window.dispatch_action(Box::new(OpenFile { path: file }), cx);
+                    window.dispatch_action(
+                        Box::new(OpenFile {
+                            path: file,
+                            whole_card: false,
+                        }),
+                        cx,
+                    );
                 } else {
                     self.call_out(
                         Status::Info,
