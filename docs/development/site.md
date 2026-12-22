@@ -55,7 +55,7 @@ To add a tool, add it to `tools.js`, which the sidebar, the list and the build t
 The Diagrams tool edits with the app's own code. `crates/web` builds `core`'s reading, drawing and editing of Mermaid as a WebAssembly module, `editor.wasm`, and `board.js` puts the selection, the bar, the field and the keys over the drawing.
 
 - `scripts/site-inputs.sh` builds the module with the `web` profile and `scripts/site.sh` stages it beside the scripts. It needs the `wasm32-unknown-unknown` target, which the script adds with `rustup` if it is missing.
-- The module is about 12 MB, and 3.3 MB as Brotli sends it. Only this page asks for it, after the first drawing. Most of it is `merman`. It has the six kinds that can be edited and no others, which halves it.
+- The module is about 12 MB, and 4 MB as russ.md sends it, compressed. Only this page asks for it, after the first drawing. Most of it is `merman`. It has the six kinds that can be edited and no others, which halves it.
 - `pele` draws until the module has loaded, and draws every other kind. If the module does not load, the page draws and edits source as it did before.
 - The page and the module exchange JSON through the module's memory. The questions are listed at the top of `crates/web/src/lib.rs`. A fault stops the module, and `engine.js` starts another.
 - The security policy lets WebAssembly run on `/tools/diagrams` and on no other page. A test holds the two policies in `_headers` to that one difference. `astro dev` sends neither, so check changes with `wrangler dev`.
