@@ -330,6 +330,11 @@ impl Workspace {
             layout.sidebar = false;
             layout.list = false;
         }
+        // The Explore page is as wide as the list and the sheet. A search still has its
+        // field and its results in the list.
+        if self.exploring() && self.search.is_none() {
+            layout.list = false;
+        }
         Frame {
             now: shape(&layout, width),
             from: self

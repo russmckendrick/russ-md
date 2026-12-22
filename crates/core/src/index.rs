@@ -283,6 +283,14 @@ impl Index {
             .map(|entry| entry.text.as_str())
     }
 
+    /// The path and the text of every note that has been read.
+    pub fn texts(&self) -> impl Iterator<Item = (&Path, &str)> {
+        self.entries
+            .iter()
+            .filter(|entry| !entry.unread)
+            .map(|entry| (entry.rel.as_path(), entry.text.as_str()))
+    }
+
     /// The title of the note at `rel`.
     pub fn title(&self, rel: &Path) -> Option<&str> {
         self.entry(rel).map(|entry| entry.title.as_str())

@@ -11,7 +11,8 @@ What has changed on `main` since the last release. A change that a user of the a
 - Drag any file into a note, or paste one copied in Finder. It is copied to `assets`, as an image is, and goes where you drop it.
 - HEIC and AVIF photos are shown.
 - Icons, colours and descriptions for folders. Right-click a folder and choose **Customise Folder…** to pick from 1,818 icons, give the icon one of the seven accent colours, and say what the folder is for. The description is shown above the folder's notes, and AI assistants are given it when they list your folders.
-- Note info. Press `⇧⌘I`, or the button beside Share, for a panel in the corner of the window with the note's contents, its figures, the notes that link to it, and its history with what AI assistants have changed. A small map of the note shows where you are; click or drag it to move. When you point elsewhere the panel shrinks to the map alone.
+- Note info. Press `⇧⌘I`, or the button beside Share, for a panel in the corner of the window with the note's contents, its figures, its links in both directions, and its history with what AI assistants have changed. A small map of the note shows where you are; click or drag it to move. When you point elsewhere the panel shrinks to the map alone.
+- Explore, a map of your notes and the links between them. Click **Explore** in the sidebar, or choose **Go → Explore**. Click a note to put it in the middle, with the notes that link to it on one side and those it links to on the other, and go from one to the next. Zoom in with the wheel, a pinch or `=` and `-`, drag to move, and click a folder at the bottom to see only its notes. The guide has [a section on it](../guide/finding-and-linking.md#explore).
 
 ## Changed
 

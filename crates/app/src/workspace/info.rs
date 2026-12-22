@@ -12,6 +12,8 @@
 //! it is the map alone, slim, in the corner. It grows into the whole when the pointer comes
 //! to it or it is opened, and goes back when it has been left alone.
 
+mod linked;
+
 use std::cell::Cell;
 use std::ops::Range;
 use std::path::PathBuf;
@@ -29,9 +31,8 @@ use gpui_kit::{
 };
 use russmd_core::activity;
 use russmd_core::dates;
-use russmd_core::index::{Backlink, Index};
+use russmd_core::index::Index;
 use russmd_core::layout::InfoTab;
-use russmd_core::note::plain_line;
 use russmd_core::overview::{COLUMNS, Ink, Overview};
 use russmd_core::settings::EditorStyle;
 
@@ -39,8 +40,8 @@ use super::finding::Jump;
 use super::{Mode, SEGMENT_PADDING, SWITCH_INSET, SheetState, Workspace, icon, inline};
 use super::{segment_label, segment_width};
 use crate::actions::{
-    CloseNoteInfo, GoToPlace, NextInfoTab, NextSection, OpenBacklink, PreviousInfoTab,
-    PreviousSection, SetInfoTab, ToggleNoteInfo,
+    CloseNoteInfo, ExploreOpenNote, GoToPlace, NextInfoTab, NextSection, OpenBacklink,
+    PreviousInfoTab, PreviousSection, SetInfoTab, ToggleNoteInfo,
 };
 use crate::assets::Icon;
 use crate::layout;
@@ -66,7 +67,6 @@ const HEADROOM: f32 = 74.;
 const PADDING: f32 = 10.;
 const TAB_PADDING: f32 = 9.;
 const SECTION_ROW: f32 = 23.;
-const LINK_ROW: f32 = 43.;
 const EVENT_ROW: f32 = 40.;
 const MAP_WIDTH: f32 = 74.;
 /// How much of a row of the map is ink.
@@ -99,7 +99,8 @@ const SAME_CHANGE: Duration = Duration::from_secs(3);
 struct Facts {
     note: PathBuf,
     overview: Overview,
-    links: Vec<Backlink>,
+    /// The notes at the other end of its links, both ways.
+    around: linked::Around,
     /// Newest first.
     events: Vec<Event>,
     /// Whether an assistant made any of them.
@@ -176,6 +177,8 @@ pub(super) struct Info {
     aim: Option<Aim>,
     glide: Option<Glide>,
     rows: ScrollHandle,
+    /// How high it is when it is grown.
+    height: f32,
     /// Where the map was last painted.
     map: Rc<Cell<Bounds<Pixels>>>,
     /// The map is being dragged: how far down the lens it is held.
@@ -206,6 +209,7 @@ impl Info {
             aim: None,
             glide: None,
             rows: ScrollHandle::new(),
+            height: HEIGHT,
             map: Rc::default(),
             held: Rc::default(),
         }
@@ -313,14 +317,6 @@ fn grouped(number: usize) -> String {
         out.push(digit);
     }
     out
-}
-
-fn counted(number: usize, one: &str, many: &str) -> String {
-    format!(
-        "{} {}",
-        grouped(number),
-        if number == 1 { one } else { many }
-    )
 }
 
 /// The rows of a list of `count` that can be seen, and one more at either end.
@@ -606,9 +602,10 @@ impl Workspace {
                         events.extend(dated(created, "Created"));
                     }
                     events.sort_by_key(|event| std::cmp::Reverse(event.at));
+                    let links = index.backlinks(&note);
                     Facts {
                         overview: Overview::of(&text),
-                        links: index.backlinks(&note),
+                        around: linked::Around::of(&note, &text, &links, &index),
                         events,
                         assisted,
                         note,
@@ -1118,8 +1115,9 @@ impl Workspace {
         }
         self.refresh_info(cx);
         self.advance_glide(window, cx);
-        let info = self.info.as_ref()?;
         let height = (f32::from(window.viewport_size().height) - MARGIN - HEADROOM).min(HEIGHT);
+        self.info.as_mut()?.height = height;
+        let info = self.info.as_ref()?;
         let (growth, growing) = info.growth();
         if growing {
             window.request_animation_frame();
@@ -1322,7 +1320,7 @@ impl Workspace {
         match tab {
             InfoTab::Contents => self.render_contents(info, &facts, coming, palette, cx),
             InfoTab::Stats => render_stats(info, &facts, coming, palette),
-            InfoTab::Links => self.render_links(info, &facts, coming, palette),
+            InfoTab::Links => self.render_linked(info, &facts, coming, palette, cx),
             InfoTab::History => self.render_history(info, &facts, coming, palette),
         }
     }
@@ -1438,77 +1436,18 @@ impl Workspace {
             .into_any_element()
     }
 
-    fn render_links(
-        &self,
-        info: &Info,
-        facts: &Facts,
-        coming: bool,
-        palette: &Palette,
-    ) -> AnyElement {
-        let page = page();
-        if facts.links.is_empty() {
-            let said = if self.indexed {
-                "No other note links to this one"
-            } else {
-                "Reading the notes…"
-            };
-            return page.child(nothing(said, palette)).into_any_element();
-        }
-        let count = facts.links.len();
-        let rows = seen(count, LINK_ROW, &info.rows).map(|index| {
-            let link = &facts.links[index];
-            let (note, line) = (link.from.clone(), link.line);
-            let hover = palette.hover;
-            let row = div()
-                .id(("info-link", index))
-                .role(Role::Button)
-                .aria_label(SharedString::from(link.title.clone()))
-                .h(px(LINK_ROW - 3.))
-                .px(px(8.))
-                .flex()
-                .flex_col()
-                .justify_center()
-                .gap(px(1.))
-                .rounded(px(8.))
-                .hover(move |style| style.bg(hover))
-                .child(
-                    div()
-                        .truncate()
-                        .text_size(px(12.5))
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(link.title.clone()),
-                )
-                .child(
-                    div()
-                        .truncate()
-                        .text_size(px(11.5))
-                        .text_color(palette.muted)
-                        .child(plain_line(&link.text)),
-                )
-                .on_click(move |_, window, cx| {
-                    let note = note.clone();
-                    window.dispatch_action(Box::new(OpenBacklink { note, line }), cx)
-                });
-            placed(index, LINK_ROW, arrive(row, index + 1, info, coming))
-        });
-        page.child(arrive(
-            heading(
-                &counted(count, "link to this note", "links to this note"),
-                palette,
-            ),
-            0,
-            info,
-            coming,
-        ))
-        .child(
-            scroller("info-links", &info.rows).mx(px(-8.)).child(
-                div()
-                    .relative()
-                    .h(px(count as f32 * LINK_ROW))
-                    .children(rows),
-            ),
-        )
-        .into_any_element()
+    /// Shows the note in the middle of the Explore page.
+    fn render_explore_button(&self, palette: &Palette) -> impl IntoElement + use<> {
+        let hover = palette.hover;
+        div()
+            .id("info-explore")
+            .role(Role::Button)
+            .px(px(7.))
+            .rounded(px(6.))
+            .text_color(palette.accent)
+            .hover(move |style| style.bg(hover))
+            .child("Explore")
+            .on_click(|_, window, cx| window.dispatch_action(Box::new(ExploreOpenNote), cx))
     }
 
     fn render_history(
@@ -1663,15 +1602,6 @@ fn placed(index: usize, height: f32, row: AnyElement) -> Div {
         .right_0()
         .top(px(index as f32 * height))
         .child(row)
-}
-
-fn heading(said: &str, palette: &Palette) -> Div {
-    div()
-        .flex_none()
-        .pb(px(6.))
-        .text_size(px(12.))
-        .text_color(palette.secondary)
-        .child(said.to_owned())
 }
 
 fn nothing(said: &'static str, palette: &Palette) -> Div {
@@ -1975,6 +1905,5 @@ mod tests {
         assert_eq!(grouped(999), "999");
         assert_eq!(grouped(1284), "1,284");
         assert_eq!(grouped(1_234_567), "1,234,567");
-        assert_eq!(counted(1, "link", "links"), "1 link");
     }
 }

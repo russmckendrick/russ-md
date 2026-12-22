@@ -71,6 +71,7 @@ Companion documents: the [design document](design.md) says how the app looks, [`
 | 40 | Images and files stay drawn in the inline style | On 22 December 2026 the user said: "Images and inline editing in inline mode is terrible - it feels a little meh as we switch to the RAW mark down - is there a better way of handling this which means that images and content doesn't jump all over the place ? this also applys to non-rendered file types". So one with a line to itself is an exception to showing the markdown of the block the caret is in: it is selected where it stands, with a small bar for its description. Section 3.21 and the design document, section 6.3. |
 | 41 | Icons and descriptions for folders | Asked for by the user on 22 December 2026: "custom icons for folders !!! find a compatible icon library and embed them then let the user add icons (and also meta data like desicrtiptions etc etc) for each folder", and, once told the choices, "Build it". The icons are Lucide's, which GPUI Kit already brings, so there is no new dependency. While it was being built the user added: "Lets have custom colors from the accents to them too". A folder can have an icon, a colour for it from the seven accents, and a description, kept in the app's own folder and never in the notes folder. Section 3.22 and the design document, section 7.20. |
 | 42 | A note info overlay | Asked for by the user on 22 December 2026, after ideas borrowed from Bear were offered: "I like the idea of an overlay showing a ToC, Stats and over data (like history)", "Overlay bottom right", and then "maybe also show AI interactions? and a mini map - it should also be easily hidden and openable". It is inside the window, in tabs, at the user's word, and history is dates and not copies of earlier versions. Section 3.23 and the design document, section 7.21. |
+| 43 | The Explore page | Asked for by the user on 22 December 2026: "One of the biggest selling points of obsidian is its deep links and views etc etc - what can we borrow ?", then "I like the idea of some sort explorer - what do you suggest?" and "we need to wow the user". Shown three mockups, they chose "Constellation only": a map of every note and the links between them, and any note in the middle with those it is linked to round it. While it was being built they asked for it to be fast with thousands of notes, for a zoom "so the user can get their bearings", for the folders at its foot to filter, for the wheel to zoom and the right button to drag, and for the Links tab of note info to be a small version of it. Section 3.24 and the design document, section 7.22. |
 
 ## 3. How it behaves
 
@@ -808,8 +809,21 @@ Added on 22 December 2026 (decision 42). How it looks and moves is in the design
 - **Contents and stats** come from one pass over the text in `core` (`overview.rs`), made off the main thread 140 ms after the last change. The words are counted as an export counts them.
 - **The map** is painted for the rows in sight only, so its cost does not grow with the note.
 - **Going to a place** works in Source, Inline and Read. It moves the view and not the caret.
-- **Links** are the index's backlinks.
+- **Links** are the notes at the other end of the note's links, both ways, drawn as the Explore page draws them (section 3.24) with their titles only. Until later on 22 December 2026 the tab was a list of the notes that link here, which was empty for a note with links only out of it. The user took that for a fault: "It should replace the links section which is clearly not working".
 - **History** is the file's own dates and the entries for the note in `activity.jsonl`, followed back through moves an assistant made. A note renamed in the app or in Finder does not bring its earlier entries with it. Russ.MD keeps no earlier versions of a note.
+
+### 3.24 Explore
+
+Added on 22 December 2026 (decision 43). How it looks and moves is in the design document, section 7.22.
+
+- **Showing it.** The **Explore** row in the sidebar, **Go → Explore**, or **Explore Notes** in the palette. **Explore Links** in a note's menu, **Explore Links of Note** in the palette and **Explore** in the Links tab of note info open it with that note in the middle. It takes the place of the note list and the sheet.
+- **The map** has a dot for every note, near the others in its folder and drawn towards those it is linked to. A link counts if it is a wiki link to a note that is there. Several between the same two notes are one.
+- **The places** depend on nothing but the notes, so the map is the same each time the app opens. It is not saved. A map made after a change starts from the places of the one before, so saving a note does not rearrange it.
+- **A note in the middle** has the notes that link to it on the left and those it links to on the right, each with the words its link is in. One that does both is on the right. Up to seven are on a side at once, fewer in a low window, and the rest are a click away. A click on one goes to it, and a click on the note itself opens it.
+- **Zooming** is on the map only: a pinch, the wheel of a mouse, `⌘` with two fingers, `=` and `-`, or the buttons at its foot. It keeps what is under the pointer where it is. Two fingers, or either button of a mouse, move it. `0` shows the whole map. `⌘+`, `⌘−` and `⌘0` do the same here, and not the text size.
+- **A folder** at the foot fades the notes that are not in it. `esc` shows every note again, and the whole map.
+- **Thousands of notes.** `Map` in `core` (`explore.rs`) is made off the main thread. A frame draws at most 1,000 of the links and 60 titles, those of the notes most linked to in view, and zooming in brings out the others. The dots are painted in one layer, because GPUI otherwise compares each with all that is under it. In an optimised build with 5,001 notes and 16,592 links, a frame took about 1 to 7 ms to prepare and paint, and making the map took 0.63 s, or 0.14 s after a change, measured before the most linked notes were spaced out.
+- **Checked** with a driver build in Paper Light and Paper Dark, with 71 notes and with 5,001, and with Reduce Motion. The driver cannot pinch or use the right button, so a pinch, a drag with that button and the menu of a dot were not checked by it.
 
 ## 4. Look and feel
 
@@ -998,6 +1012,7 @@ russ-md/
 │   │   ├── folders        the icon, its colour and the description of each folder, and what a move, a rename and the Trash do to them: `folders.json` (built)
 │   │   ├── folder_icons   the names of the icons a folder can have, and searching them (built)
 │   │   ├── overview       a note's headings, figures and the rows of its map (built)
+│   │   ├── explore        the notes and the links between them, and a place for each on the map (built)
 │   │   ├── resume         the note that was last on the sheet, for opening on it again: `last-note.json` (built)
 │   │   ├── login          what macOS's answer about opening at login means, whether a program is in an app bundle, and whether macOS runs that bundle from a temporary place (built)
 │   │   ├── error          the error type, which carries the path that failed (built)
@@ -1043,6 +1058,7 @@ russ-md/
 │       │   ├── palette    the `⌘K` palette: notes and commands (built)
 │       │   ├── search     full-text search in the note list's column (built)
 │       │   ├── finding    find in note, in both views, and going to a line or a heading of a note (built)
+│       │   ├── explore    the Explore page: its map, the note in the middle, and what note info draws its links with (built)
 │       │   ├── linking    wiki links in the window: what is offered after `[[`, following, making, rewriting on a rename (built)
 │       │   ├── alone      the workspace of a note's own window, and what the main window shows in the note's place (built)
 │       │   ├── asked      what an address or an opened file asks of the window, sharing, and copying a note's address (built)

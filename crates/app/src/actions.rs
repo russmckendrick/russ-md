@@ -250,6 +250,27 @@ actions!(
         /// Show every checkbox item in the notes on one page, the Todo view (the plan,
         /// section 3.14).
         ShowTodo,
+        /// Show the Explore page: the notes and the links between them (the plan, section
+        /// 3.24).
+        ShowExplore,
+        /// Show the open note in the middle of the Explore page.
+        ExploreOpenNote,
+        /// On the Explore page, show the map of every note, or go back from it to the
+        /// last note.
+        ExploreEveryNote,
+        /// Zoom into the map on the Explore page, out of it, and back to the whole of it.
+        ExploreZoomIn,
+        ExploreZoomOut,
+        ExploreWholeMap,
+        /// Go back to the note before on the Explore page.
+        ExploreBack,
+        /// Go to the note that is chosen there, or open the one in the middle.
+        ExploreGo,
+        /// Choose the nearest note that way.
+        ExploreLeft,
+        ExploreRight,
+        ExploreUp,
+        ExploreDown,
         /// Add what is typed in the Todo view's field to today's todos.
         AddTodo,
         /// Open the quick add box for a todo over whatever app is in front, or close it:
@@ -928,6 +949,29 @@ pub struct ShareNotes {
     pub notes: Vec<PathBuf>,
 }
 
+/// Show a note in the middle of the Explore page. The path is inside the notes folder.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ExploreNote {
+    pub note: PathBuf,
+}
+
+/// Show one folder's notes on the Explore page's map and fade the rest, or show them all
+/// again if it is the one on show.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ExploreFolder {
+    pub folder: PathBuf,
+}
+
+/// Show the next notes on a side of the Explore page that has more than fit: the ones that
+/// link here, or the ones linked to.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ExploreMore {
+    pub here: bool,
+}
+
 /// Put a note's `russmd://` address on the clipboard.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
@@ -1168,6 +1212,11 @@ pub fn register(cx: &mut App) {
             workspace.show_todo_page(window, cx);
         });
     });
+    cx.on_action(|_: &ShowExplore, cx| {
+        main_window::show_and(cx, |workspace, window, cx| {
+            workspace.show_explore_page(window, cx);
+        });
+    });
     // The menu bar icon (decision 27): its click, and the settings that go with it.
     cx.on_action(|_: &ToggleQuickEntry, cx| capture::toggle_quick_entry(cx));
     cx.on_action(|action: &SetDefaultQuickEntryDestination, cx| {
@@ -1336,6 +1385,22 @@ pub fn register(cx: &mut App) {
         KeyBinding::new("right", NextInfoTab, Some(workspace::INFO_CONTEXT)),
         KeyBinding::new("up", PreviousSection, Some(workspace::INFO_CONTEXT)),
         KeyBinding::new("down", NextSection, Some(workspace::INFO_CONTEXT)),
+        // The Explore page (the plan, section 3.24).
+        KeyBinding::new("left", ExploreLeft, Some(workspace::EXPLORE_CONTEXT)),
+        KeyBinding::new("right", ExploreRight, Some(workspace::EXPLORE_CONTEXT)),
+        KeyBinding::new("up", ExploreUp, Some(workspace::EXPLORE_CONTEXT)),
+        KeyBinding::new("down", ExploreDown, Some(workspace::EXPLORE_CONTEXT)),
+        KeyBinding::new("enter", ExploreGo, Some(workspace::EXPLORE_CONTEXT)),
+        KeyBinding::new("backspace", ExploreBack, Some(workspace::EXPLORE_CONTEXT)),
+        KeyBinding::new("escape", ExploreEveryNote, Some(workspace::EXPLORE_CONTEXT)),
+        KeyBinding::new("=", ExploreZoomIn, Some(workspace::EXPLORE_CONTEXT)),
+        KeyBinding::new("+", ExploreZoomIn, Some(workspace::EXPLORE_CONTEXT)),
+        KeyBinding::new("-", ExploreZoomOut, Some(workspace::EXPLORE_CONTEXT)),
+        KeyBinding::new("0", ExploreWholeMap, Some(workspace::EXPLORE_CONTEXT)),
+        KeyBinding::new("cmd-=", ExploreZoomIn, Some(workspace::EXPLORE_CONTEXT)),
+        KeyBinding::new("cmd-+", ExploreZoomIn, Some(workspace::EXPLORE_CONTEXT)),
+        KeyBinding::new("cmd--", ExploreZoomOut, Some(workspace::EXPLORE_CONTEXT)),
+        KeyBinding::new("cmd-0", ExploreWholeMap, Some(workspace::EXPLORE_CONTEXT)),
         // The keyboard in the columns (the plan, section 3.8).
         KeyBinding::new("cmd-alt-1", FocusSidebar, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-alt-2", FocusNoteList, Some(workspace::KEY_CONTEXT)),
@@ -1499,6 +1564,8 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Export as PDF…", Box::new(ExportPdf)),
         ("Quick Capture", Box::new(ToggleCapture)),
         ("Show Todo", Box::new(ShowTodo)),
+        ("Explore Notes", Box::new(ShowExplore)),
+        ("Explore Links of Note", Box::new(ExploreOpenNote)),
         ("Add a Todo…", Box::new(ToggleTodoCapture)),
         ("Pin or Unpin Note", Box::new(TogglePinOpenNote)),
         ("Rename Note", Box::new(RenameOpenNote)),

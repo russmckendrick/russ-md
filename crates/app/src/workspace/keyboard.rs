@@ -15,8 +15,8 @@ use super::{Mode, Selection, SheetState, TREE_ROW, Workspace, pinning};
 use crate::actions::{
     CloseRow, FocusNextColumn, FocusNote, FocusNoteList, FocusPreviousColumn, FocusSidebar,
     OpenNote, OpenRow, SelectFirstRow, SelectLastRow, SelectNextRow, SelectPreviousRow,
-    ShowAllNotes, ShowFolder, ShowInbox, ShowTag, ShowToday, ShowTodo, ShowTrash, ShowTrashed,
-    ToggleFolder, ToggleTag,
+    ShowAllNotes, ShowExplore, ShowFolder, ShowInbox, ShowTag, ShowToday, ShowTodo, ShowTrash,
+    ShowTrashed, ToggleFolder, ToggleTag,
 };
 use crate::layout;
 use crate::theme::Palette;
@@ -106,7 +106,9 @@ impl Workspace {
 
     /// Whether the sheet has the keyboard with nothing on it to type in.
     pub(super) fn sheet_takes_no_typing(&self, window: &Window, cx: &gpui_kit::App) -> bool {
-        self.focus.is_focused(window) || self.reader.read(cx).focus_handle().is_focused(window)
+        self.focus.is_focused(window)
+            || self.explorer.focus.is_focused(window)
+            || self.reader.read(cx).focus_handle().is_focused(window)
     }
 
     /// Whether the window is drawn as the one in front.
@@ -167,6 +169,7 @@ impl Workspace {
                 .todos
                 .field
                 .update(cx, |field, cx| field.focus(window, cx)),
+            SheetState::Explore => self.explorer.focus.focus(window, cx),
             _ => self.focus.focus(window, cx),
         }
         cx.notify();
@@ -390,6 +393,7 @@ impl Workspace {
             Selection::AllNotes,
             Selection::Inbox,
             Selection::Todo,
+            Selection::Explore,
         ] {
             add(selection, &mut top);
         }
@@ -449,6 +453,7 @@ impl Workspace {
             Selection::AllNotes => Box::new(ShowAllNotes),
             Selection::Inbox => Box::new(ShowInbox),
             Selection::Todo => Box::new(ShowTodo),
+            Selection::Explore => Box::new(ShowExplore),
             Selection::Trash => Box::new(ShowTrash),
             Selection::Folder(folder) => Box::new(ShowFolder { folder }),
             Selection::Tag(tag) => Box::new(ShowTag { tag: tag.into() }),

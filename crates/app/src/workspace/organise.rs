@@ -16,9 +16,9 @@ use super::filing::Job;
 use super::{Renaming, Selection, Workspace, can_move_folder, is_within};
 use crate::actions::{
     CancelName, CloseSearch, CopyNoteLink, CustomiseFolder, DuplicateNotes, DuplicateOpenNote,
-    MoveFolder, MoveNotes, NewFolder, NewFolderIn, NewNote, NewNoteIn, OpenNoteInWindow,
-    RenameFolder, RenameNote, RenameOpenNote, RevealInFinder, SetNotesPinned, ShareNotes,
-    TrashFolder, TrashNotes, TrashOpenNote,
+    ExploreNote, MoveFolder, MoveNotes, NewFolder, NewFolderIn, NewNote, NewNoteIn,
+    OpenNoteInWindow, RenameFolder, RenameNote, RenameOpenNote, RevealInFinder, SetNotesPinned,
+    ShareNotes, TrashFolder, TrashNotes, TrashOpenNote,
 };
 use crate::menus::Entry;
 use crate::pins;
@@ -67,7 +67,8 @@ impl Workspace {
             | Selection::Inbox
             | Selection::Tag(_)
             | Selection::Trash
-            | Selection::Todo => PathBuf::from(INBOX_FOLDER),
+            | Selection::Todo
+            | Selection::Explore => PathBuf::from(INBOX_FOLDER),
         };
         self.create_note(folder, window, cx);
     }
@@ -539,6 +540,7 @@ impl Workspace {
         ]);
         if let Some(note) = one {
             entries.extend([
+                Entry::item("Explore Links", ExploreNote { note: note.clone() }),
                 Entry::item("Copy Link", CopyNoteLink { note: note.clone() }),
                 Entry::item(
                     "Reveal in Finder",

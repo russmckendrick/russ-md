@@ -61,7 +61,7 @@ impl Workspace {
             Selection::Inbox => ListKey::folder(Path::new(INBOX_FOLDER)),
             Selection::Folder(folder) => ListKey::folder(folder),
             Selection::Tag(key) => ListKey::tag(key),
-            Selection::Trash | Selection::Todo => return None,
+            Selection::Trash | Selection::Todo | Selection::Explore => return None,
         })
     }
 

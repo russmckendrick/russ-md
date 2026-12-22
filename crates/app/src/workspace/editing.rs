@@ -1072,7 +1072,7 @@ impl Workspace {
     ) {
         if matches!(
             self.sheet,
-            super::SheetState::Trashed | super::SheetState::Todo
+            super::SheetState::Trashed | super::SheetState::Todo | super::SheetState::Explore
         ) {
             return;
         }

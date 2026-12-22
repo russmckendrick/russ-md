@@ -20,6 +20,7 @@ mod columns;
 mod customise;
 mod daily;
 mod editing;
+mod explore;
 mod exporting;
 mod filing;
 mod finding;
@@ -100,6 +101,7 @@ pub const KEY_CONTEXT: &str = "Workspace";
 pub const EMPTY_DAY_CONTEXT: &str = "DayWithoutNote";
 pub use calendar::CALENDAR_CONTEXT;
 pub use customise::{FOLDER_COLOURS_CONTEXT, FOLDER_ICONS_CONTEXT, FOLDER_PANEL_CONTEXT};
+pub use explore::EXPLORE_CONTEXT;
 pub use finding::FIND_FIELD_KEYS;
 pub use info::INFO_CONTEXT;
 pub use keyboard::{COLUMN_CONTEXT, SHEET_CONTEXT};
@@ -160,6 +162,8 @@ enum Selection {
     Trash,
     /// Every checkbox item in the notes (the plan, section 3.14).
     Todo,
+    /// The notes and the links between them (the plan, section 3.24).
+    Explore,
 }
 
 impl Selection {
@@ -168,9 +172,11 @@ impl Selection {
     fn scope(&self, daily: &str) -> Scope {
         match self {
             Selection::Today => Scope::Folder(PathBuf::from(daily)),
-            Selection::AllNotes | Selection::Tag(_) | Selection::Trash | Selection::Todo => {
-                Scope::All
-            }
+            Selection::AllNotes
+            | Selection::Tag(_)
+            | Selection::Trash
+            | Selection::Todo
+            | Selection::Explore => Scope::All,
             Selection::Inbox => Scope::inbox(),
             Selection::Folder(folder) => Scope::Folder(folder.clone()),
         }
@@ -265,6 +271,8 @@ enum SheetState {
     Trashed,
     /// The Todo view's page: every note's items.
     Todo,
+    /// The Explore page, which takes the note list's place as well.
+    Explore,
 }
 
 pub struct Workspace {
@@ -357,6 +365,8 @@ pub struct Workspace {
     trashed: trashed::Trashed,
     /// The Todo view: every note's items, and the field that adds to today's.
     todos: todos::Todos,
+    /// The Explore page: the map of the notes, and where each is drawn.
+    explorer: explore::Explorer,
     /// Takes Copied off a code block's button when its moment is over.
     copied: Option<gpui_kit::Task<()>>,
     /// What the read view was last given, and the note it was made from.
@@ -617,6 +627,7 @@ impl Workspace {
             note_folder,
             trashed: trashed::Trashed::new(cx),
             todos: todos::Todos::new(window, cx),
+            explorer: explore::Explorer::new(cx),
             copied: None,
             read: None,
             read_show: reading::Show::Editor,
@@ -823,7 +834,7 @@ impl Workspace {
     /// Recomputes which notes the list shows. The scroll position is kept unless the
     /// notes themselves changed.
     fn refresh_list(&mut self, previous: Option<&Library>, cx: &App) {
-        if self.selection == Selection::Trash {
+        if matches!(self.selection, Selection::Trash | Selection::Explore) {
             // The list shows what is in the Trash instead (`trashed`).
             self.visible.clear();
             self.pinned_shown = 0;
@@ -1005,6 +1016,9 @@ impl Workspace {
         if self.selection == Selection::Todo {
             return SheetState::Todo;
         }
+        if self.selection == Selection::Explore {
+            return SheetState::Explore;
+        }
         SheetState::Empty(
             match (&self.selection, self.visible.is_empty()) {
                 (Selection::AllNotes, true) => "This folder has no notes yet",
@@ -1071,7 +1085,13 @@ impl Workspace {
             self.sheet = self.empty_state();
         }
         // The Todo page belongs to the Todo view, and goes with it.
-        if self.selection != Selection::Todo && matches!(self.sheet, SheetState::Todo) {
+        if (self.selection != Selection::Todo && matches!(self.sheet, SheetState::Todo))
+            || (self.selection != Selection::Explore && self.exploring())
+        {
+            // The keyboard does not go with the page, or no key would do anything.
+            if self.explorer.focus.is_focused(window) {
+                self.focus.focus(window, cx);
+            }
             self.sheet = self.empty_state();
         }
         if self.selection == Selection::Today {
@@ -1099,6 +1119,10 @@ impl Workspace {
                 self.show_in_main(note, cx);
             }
             return;
+        }
+        // A note is on a sheet, and the Explore page has none.
+        if self.selection == Selection::Explore {
+            self.select(Selection::AllNotes, window, cx);
         }
         if let Some(day) = self.daily_date(&note) {
             self.calendar_follows(day);
@@ -1257,6 +1281,7 @@ impl Workspace {
                 .accepts_notes(PathBuf::from(INBOX_FOLDER), palette),
             )
             .child(self.render_todo_row(palette))
+            .child(self.render_explore_row(palette))
             .child(
                 section_heading(
                     "Folders",
@@ -1624,7 +1649,11 @@ impl Workspace {
             .child(self.render_search_field(palette, window, cx))
             // The Todo view's list is in the order of its page, and the Trash in its own.
             .children(
-                (!matches!(self.selection, Selection::Todo | Selection::Trash)).then(|| {
+                (!matches!(
+                    self.selection,
+                    Selection::Todo | Selection::Trash | Selection::Explore
+                ))
+                .then(|| {
                     let pressed = palette.pressed;
                     div()
                         .id("sort-notes")
@@ -2002,6 +2031,7 @@ impl Workspace {
                     self.sheet,
                     SheetState::Trashed
                         | SheetState::Todo
+                        | SheetState::Explore
                         | SheetState::Several
                         | SheetState::Elsewhere
                         | SheetState::Empty(_)
@@ -2272,7 +2302,8 @@ impl Workspace {
                         | SheetState::Trashed
                         | SheetState::Several
                         | SheetState::Elsewhere
-                        | SheetState::Todo => None,
+                        | SheetState::Todo
+                        | SheetState::Explore => None,
                     }
                     // In a box of its own, so that a long message takes a second line
                     // and is not cut off at both ends.
@@ -2437,6 +2468,21 @@ impl Workspace {
             .on_action(cx.listener(Self::toggle_folder))
             .on_action(cx.listener(Self::show_tag))
             .on_action(cx.listener(Self::show_todo))
+            .on_action(cx.listener(Self::show_explore))
+            .on_action(cx.listener(Self::explore_note))
+            .on_action(cx.listener(Self::explore_open_note))
+            .on_action(cx.listener(Self::explore_every_note))
+            .on_action(cx.listener(Self::explore_back))
+            .on_action(cx.listener(Self::explore_zoom_in))
+            .on_action(cx.listener(Self::explore_zoom_out))
+            .on_action(cx.listener(Self::explore_whole_map))
+            .on_action(cx.listener(Self::explore_folder))
+            .on_action(cx.listener(Self::explore_more))
+            .on_action(cx.listener(Self::explore_go))
+            .on_action(cx.listener(Self::explore_left))
+            .on_action(cx.listener(Self::explore_right))
+            .on_action(cx.listener(Self::explore_up))
+            .on_action(cx.listener(Self::explore_down))
             .on_action(cx.listener(Self::add_todo))
             .on_action(cx.listener(Self::set_todo))
             .on_action(cx.listener(Self::toggle_tag))
@@ -2598,8 +2644,14 @@ impl Render for Workspace {
                 let list = self.render_list(&frame, &palette, window, cx);
                 frame.list(list.into_any_element())
             }))
-            .child(frame.sheet_inset())
-            .child(self.render_sheet(&frame, &palette, window, cx))
+            .map(|root| {
+                if self.exploring() {
+                    root.child(self.render_explore(&frame, &palette, window, cx))
+                } else {
+                    root.child(frame.sheet_inset())
+                        .child(self.render_sheet(&frame, &palette, window, cx))
+                }
+            })
             .children(self.render_dividers(&frame))
             .children(self.render_calendar(&palette, cx))
             .children(self.render_info(&palette, window, cx))

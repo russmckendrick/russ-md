@@ -190,8 +190,9 @@ This list is complete. Adding to it is a design change, not a detail.
 - Find-in-note matches, as a wash of the accent, with the current match at 35% (section 8). Built in milestone 5 with the accent wash of section 5.2, 12%, in the edit view and the read view; the line a search result points at is marked the same way, at 35%.
 - The ".MD" and the underline of the word mark in the About window, where the website has its blue (section 14.2). Added on 20 December 2026, when the user asked for the website's word mark there. The window's link to the website is a link, which the list already has.
 - In the note info overlay (section 7.21): the mark beside the section in view, the frame round what is on the sheet and the heading of that section in the map, the bar for tasks done, and the ticked boxes and links the map draws, which are the note's own. Added on 22 December 2026 with the overlay, which the user asked to be shown pictures of and saw with the accent in these places.
+- On the Explore page and in the Links tab of note info (sections 7.21 and 7.22): the lines between a note and the ones it is linked to, and in the tab the dot that is the note itself. The faint lines of the whole map are neutral. Added on 22 December 2026 with the page, whose mockup the user chose with the lines in the accent.
 
-The last two were in the states table of section 8 from the start and were missing from this list, which made the two sections disagree. Asked on 19 December 2026 which held, the user said: "keep them in the accent". Selected text was already built that way in milestone 2.
+Selected text and find matches were in the states table of section 8 from the start and were missing from this list, which made the two sections disagree. Asked on 19 December 2026 which held, the user said: "keep them in the accent". Selected text was already built that way in milestone 2.
 
 Everything else is neutral: the selected row in the sidebar, the note list and Settings, hover, focus rings on rows, dates, counts, folder icons that have not been given a colour, headings, the new-note button, and tags (section 7.13). A selected tag's row in the sidebar has its icon in the accent, as every selected sidebar row does; that is the entry for the selected sidebar row above, not a new place.
 
@@ -353,7 +354,7 @@ Checked against the code in milestone 8, row by row, with sections 6.2 and 6.3: 
 ### 7.1 Sidebar
 
 - Rows are 13-point text with a 16-point icon, 8 apart, padded 6 × 8, radius 7, 2 between rows.
-- Fixed rows: Today, All notes, Inbox, and since 20 December 2026 Todo (section 7.14). Counts sit at the right edge in `muted`.
+- Fixed rows: Today, All notes, Inbox, since 20 December 2026 Todo (section 7.14), and since 22 December 2026 Explore (section 7.22), which has no count. Counts sit at the right edge in `muted`.
 - Folders and Tags are disclosure buttons with a 10-point chevron, 12 above and 4 vertical padding. Tags starts closed. Opening a section fades the rows in over 140 ms with 4 points of downward movement, or an 80 ms fade with Reduce Motion.
 - Folder rows carry a 10-point chevron, rotated 90° when open. Child folders are indented to 30.
 - Selected row: selection tint, weight 600, icon in the accent. All other icons are secondary text colour.
@@ -788,10 +789,20 @@ The tabs:
 - **Contents.** The headings, each in a 23-point row and indented by its level, beside the map. A rail runs down the left with a mark in the accent at the section in view. A click goes to the heading.
 - **The map** draws each line of the note as a row of small bars, one for each word: headings in the text colour, prose in a fainter one, code in the theme's code colours, links and ticked boxes in the accent. The frame round the part on the sheet is a wash of the accent. A press goes to that place and a drag follows the pointer. A long note's map slides as the note scrolls.
 - **Stats.** The words in large serif figures, then minutes to read, characters, sections and links in four boxes on the field tint, and a bar for the tasks done when there are any.
-- **Links.** The notes that link to this one, each with the line the link is in. A click opens the note at that line.
+- **Links.** The note is a dot of radius 8 in the accent, with the notes that link to it on the left and those it links to on the right, each a dot of radius 4 in its folder's colour with its title at 11.5 points. Lines in the accent join them, as on the Explore page. With notes on one side only, the note moves to the other edge to give the titles the room. A side has up to seven rows, and the last says how many more there are and opens the Explore page. A day is written as the note list writes it. A title that is cut short has a tooltip. A click opens the note. **Explore**, at the bottom right, opens the page with this note in the middle.
 - **History.** When the note was made and last changed, and what AI assistants did to it, newest first, on a rail. An assistant's entry has a spark in a disc and its name. There are dates only and no earlier versions.
 
 Hidden, it leaves nothing behind. The button in the header, left of Share, has the field tint while the overlay is there.
+
+### 7.22 Explore
+
+Added on 22 December 2026. The page is on the glass, in the place of the note list and the sheet. The notes on it are paper.
+
+- **The map.** A dot for each note, larger the more notes link to it, in its folder's colour: the one the user gave it, or one of the accents that is left. Daily notes and Inbox are `muted`. The links are faint lines in the text colour, bowed a little so that two between the same places part. The notes most linked to have their titles beside them in the serif at 12.5 points, as many as fit without touching. With more than 250 notes a title has the glass colour behind it.
+- **Under the pointer,** a note and those it is linked to stay lit with their titles, the lines between them are in the accent, and the rest fade.
+- **A note in the middle** is a card of up to 276 wide on the sheet colour: its folder, its title in the serif and the start of its text. The notes beside it are cards of up to 196 by 70, with a title and the words round the link, in an arc on each side. Lines in the accent join them, and the rest of the map stays behind, faded. The strip along the top has the way here, each name of which can be clicked, and **Show every note**.
+- **Zoomed in,** the dots grow more slowly than the map does and more titles appear. The map stops short of the strip and the foot, which are for words.
+- **The foot of the map** has the folders with their colours, the number of notes and links, and the zoom: −, the percentage, which shows the whole map, and +. The folder on show is on the pressed tint and the others are at 60%. The notes in other folders are at 10%.
 
 ## 8. States
 
@@ -816,7 +827,7 @@ Hidden, it leaves nothing behind. The button in the header, left of Share, has t
 
 ## 9. Motion
 
-Short and functional. Nothing moves for decoration.
+Short and functional. Nothing moves for decoration: on the Explore page the notes travel so that the eye can follow one from its place on the map to its place beside another, and once they are there nothing moves.
 
 | Change | Motion |
 |--------|--------|
@@ -828,6 +839,9 @@ Short and functional. Nothing moves for decoration.
 | Diagram overlay | 140 ms fade and scale from 96% |
 | Note info overlay | Rises and fades in over 260 ms, its rows arriving one after another and the map writing itself in; goes in 160 ms. Between its two sizes, 240 ms |
 | Note info tabs | The active segment slides as the edit/read switch does, the contents cross-fade and the figures count up over 620 ms |
+| Links in the overlay | The lines draw themselves out from the note, one after another, over 620 ms, and the titles arrive as the other rows do |
+| Explore, going to a note or back to the map | Each note springs from where it is to where it belongs, and grows into a card or shrinks to a dot. The cards set off 28 ms apart. The lines draw themselves from 160 ms, 45 ms apart, each in 480 ms |
+| Explore, zooming | Eases to where it is going. A pinch or a drag moves the map with the hand. With Reduce Motion both, and the notes, are in place at once |
 | Going to a place from the overlay | The note glides there in 340 ms |
 
 With Reduce Motion turned on in macOS, slides and scales become plain fades of 80 ms or less.
@@ -911,6 +925,7 @@ Built in milestone 6 with the read view's own look, and redesigned on 22 Decembe
 - On 22 December 2026 the user asked for the app to feel like a finished native macOS app, and agreed to a first pass that changed this document. `muted` in the Paper themes went from `#a0968a` to `#6d655a` and from `#7a7168` to `#978e83`, so that dates and counts reach 4.5:1 on the sheet and on the solid panel colour, and secondary text went from 64% to 76% of `fg` in every theme so that the two stay apart. A single blank line between blocks closed up (section 6.2). The Todo page's summary and Show completed moved into the header (sections 7.3 and 7.14). Tooltips (section 7.16), keyboard focus in the columns and the look of a window that is not in front (section 8) were added. The mockup's colours were changed to match.
 - The second pass, the same day, added the sort button and the orders, several notes selected at once, the title typed in the row, the path whose folders can be clicked and the button for the note's menu (sections 7.2 and 7.3). While it was being built the user asked for the daily notes to be kept in date order and then for month dividers in that list. The mockup shows none of these.
 - The third pass, the same day, added the Share button (section 7.3) and notes in windows of their own (section 3), which changed the fourth principle from "One window" to one main window. The user had agreed to separate windows as part of that pass.
+- The Explore page (section 7.22), the same day. The user was shown three mockups of ways to see the links between notes and chose the constellation. The zoom, the folders that filter and the small version in note info came from their using it as it was built. The mockup in this folder shows the small version and not the page.
 
 ## 14. Mark and app icon
 

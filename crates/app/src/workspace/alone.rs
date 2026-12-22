@@ -14,9 +14,10 @@ use russmd_core::note;
 use super::linking::{Moved, relink_at_exit};
 use super::{Selection, SheetState, Workspace};
 use crate::actions::{
-    DuplicateNotes, DuplicateOpenNote, EmptyTrash, MoveNotes, NewFolder, OpenNoteInWindow,
-    OpenNoteWindow, OpenPalette, RenameNote, RenameOpenNote, SearchNotes, ShowAllNotes, ShowFolder,
-    ShowInbox, ShowNoteWindow, ShowTag, TrashNotes, TrashOpenNote,
+    DuplicateNotes, DuplicateOpenNote, EmptyTrash, ExploreNote, ExploreOpenNote, MoveNotes,
+    NewFolder, OpenNoteInWindow, OpenNoteWindow, OpenPalette, RenameNote, RenameOpenNote,
+    SearchNotes, ShowAllNotes, ShowFolder, ShowInbox, ShowNoteWindow, ShowTag, TrashNotes,
+    TrashOpenNote,
 };
 use crate::document;
 use crate::note_window::{self, Seed};
@@ -240,6 +241,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let root = forward::<ShowAllNotes>(root, true, Self::show_all);
+        let root = forward::<ExploreNote>(root, true, Self::explore_note);
         let root = forward::<ShowInbox>(root, true, Self::show_inbox);
         let root = forward::<ShowFolder>(root, true, Self::show_folder);
         let root = forward::<ShowTag>(root, true, Self::show_tag);
@@ -251,7 +253,12 @@ impl Workspace {
         let root = forward::<MoveNotes>(root, false, Self::move_notes);
         let root = forward::<DuplicateNotes>(root, true, Self::duplicate_notes);
         let root = forward::<TrashNotes>(root, false, Self::trash_notes);
-        root.on_action(cx.listener(|this, _: &TrashOpenNote, window, cx| {
+        root.on_action(cx.listener(|this, _: &ExploreOpenNote, window, cx| {
+            if let Some(note) = this.open.clone() {
+                window.dispatch_action(Box::new(ExploreNote { note }), cx);
+            }
+        }))
+        .on_action(cx.listener(|this, _: &TrashOpenNote, window, cx| {
             if let Some(note) = this.open.clone() {
                 window.dispatch_action(Box::new(TrashNotes { notes: vec![note] }), cx);
             }

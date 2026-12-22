@@ -378,6 +378,7 @@ impl Workspace {
         self.linked.set_index(self.index.clone());
         self.tags = self.index.tags().to_vec();
         self.todos_from_index(cx);
+        self.explorer_is_stale(cx);
         // The notes with a tag are known from the index: a tag on show is listed again,
         // and one that no note has any longer gives way to all the notes.
         if let Selection::Tag(key) = &self.selection {

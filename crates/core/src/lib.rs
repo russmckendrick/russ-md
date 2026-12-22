@@ -56,6 +56,7 @@ pub mod diagram;
 pub mod draft;
 pub mod emoji;
 pub mod error;
+pub mod explore;
 pub mod export;
 pub mod fetch;
 pub mod folder_icons;

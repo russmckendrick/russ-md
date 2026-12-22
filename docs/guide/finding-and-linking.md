@@ -1,6 +1,6 @@
 # Finding and linking
 
-There are three ways to find things: jump to a note by its title, search the text of every note, and find a word in the note you have open. Tags gather notes by subject, and wiki links connect notes to one another.
+There are three ways to find things: jump to a note by its title, search the text of every note, and find a word in the note you have open. Tags gather notes by subject, wiki links connect notes to one another, and [Explore](#explore) shows how they are connected.
 
 ## Jump to a note or run a command
 
@@ -58,10 +58,33 @@ Press `⇧⌘I`, or click the button to the left of Share, to open a panel in th
 
 - **Contents** lists the headings. Click one to go to it. Beside them is a map of the note, with a frame round the part you can see. Click the map to go to a place, or drag to move through the note.
 - **Stats** has the number of words, characters, sections and links, how long the note takes to read, and how many of its tasks are done.
-- **Links** lists the notes that link to this one. Click one to open it at the link.
+- **Links** shows this note as a dot, with the notes that link to it on the left and the notes it links to on the right. Click one to open it. If there are more than fit, the last row says how many, and opens them in [Explore](#explore). **Explore** at the bottom does the same.
 - **History** says when the note was made and last changed, and lists what AI assistants have done to it. Russ.MD does not keep earlier versions of a note.
 
 When you point somewhere else the panel shrinks to the map. Point at the map to bring it back. After a click in the panel, `←` and `→` change the tab, `↑` and `↓` go between sections, and `esc` hides it.
+
+## Explore
+
+Explore is a map of your notes and the wiki links between them. Click **Explore** in the sidebar, or choose **Go → Explore**.
+
+Each dot is a note, in the colour of its folder, and the more notes link to it the larger it is. Notes in one folder are near one another, and linked notes are drawn together. Point at a dot to see its title and what it is linked to.
+
+Click a dot to put that note in the middle. The notes that link to it are on the left and the notes it links to are on the right, each with the words the link is in. Click one of those to go to it in turn, or click the note in the middle to open it. The way you came is along the top, and each name in it can be clicked. **Show every note** goes back to the map.
+
+To start from a particular note, right-click it in the note list and choose **Explore Links**, or use **Explore** in the Links tab of [note info](#note-info).
+
+To look closer at the map:
+
+| To do this | Use |
+|---|---|
+| Zoom in or out | The wheel of a mouse, a pinch on a trackpad, `⌘` with two fingers, `=` and `-`, or the buttons at the bottom right |
+| Move the map, once zoomed in | Drag with either mouse button, or two fingers on a trackpad |
+| See the whole map | `0`, or click the percentage |
+| See one folder's notes | Click the folder at the bottom left. Click it again to see them all |
+
+More titles appear as you zoom in. Right-click a dot for the note's menu. The keys are in [Keyboard shortcuts](keyboard-shortcuts.md#in-explore).
+
+Explore is made from your notes each time, and nothing about it is saved in your notes folder. A link to a note that does not exist is not shown, and neither are links in a note that has not yet been downloaded from a sync service.
 
 ## Tags
 
