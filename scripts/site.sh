@@ -57,7 +57,7 @@ cp target/site-inputs/apple-touch-icon.png "$assets/"
 rm -rf "$out"
 mv "$tools/dist" "$out"
 if [ "$mode" != release ]; then
-    node --test site/worker.test.mjs site/build.test.mjs
+    node --test site/worker.test.mjs site/build.test.mjs site/tools.test.mjs
 fi
 echo "site: put together in $out"
 

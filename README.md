@@ -16,7 +16,7 @@
 
 Russ.MD is a native macOS app for keeping notes through the day and reading them back. Each note is an ordinary markdown file in a folder you pick, so the same notes open in any other editor, can live in iCloud Drive or another sync service, and stay readable whatever happens to the app. It is written in Rust on [GPUI](https://gpui.rs/) with the [GPUI Kit](https://gpui-kit.com) component library.
 
-The [user guide](docs/guide/README.md) explains how to use it, page by page, and [the documentation](docs/README.md) says where everything else is. The website, [russ.md](https://russ.md), has the download and [a short page about the app](https://russ.md/about).
+The [user guide](docs/guide/README.md) explains how to use it, page by page, and [the documentation](docs/README.md) says where everything else is. The website, [russ.md](https://russ.md), has the download, [a short page about the app](https://russ.md/about) and [tools for working with markdown](https://russ.md/tools).
 
 > [!NOTE]
 > Russ.MD is new. See [Status](#status) for what has and has not been tried.

@@ -1,12 +1,12 @@
 # The website
 
-russ.md is a home page with a Mac download, a Homebrew command and links to the guide, releases and repository, and a short page about the app at `/about`. The download points to the Apple silicon disk image for the release shown on the page.
+russ.md is a home page with a Mac download, a Homebrew command and links to the guide, releases and repository, a short page about the app at `/about` and tools for working with markdown at `/tools`. The download points to the Apple silicon disk image for the release shown on the page.
 
 Astro builds the pages in `site/src/pages/` with the assets in `site/public/`. The page and the notes follow the system appearance by default. The appearance button cycles through System, Light and Dark. The choice follows the reader across pages in the same tab. The notebook starts in Graphite. The animated flowchart, waving robot and note map beside the cover open the Mermaid example, AI instructions and Explore directly. The notebook is drawn in CSS with a grain texture and SVG details. Each sheet has a note and navigation on its front and ruled paper on the back. The whole sheet turns at the spine.
 
 [The website artwork](../../assets/brand/website/) is also available as standalone SVGs. The two Graphite notebooks are static drawings of the closed cover. The wordmarks and the handwritten “Open me” are outlines, so they need no installed fonts. The illustrations use ink blue. `banner.svg` and `banner-dark.svg`, the README's title, are the tilted notebook and the wordmark side by side, copied from those two files into one drawing; if either changes, the banner is made again from them. The home page keeps its interactive drawings inline so that the parts can move independently.
 
-The About page uses the notebook image and CSS masks for the blue illustrations. About and the guide tell the header which link to highlight, so the menu looks the same in the development server and the static build. The shared header uses the original two-colour wordmark and draws its underline unless Reduce Motion is on.
+The About page uses the notebook image and CSS masks for the blue illustrations. About, the guide and the tools tell the header which link to highlight, so the menu looks the same in the development server and the static build. The shared header uses the original two-colour wordmark and draws its underline unless Reduce Motion is on.
 
 `site.js` lets the reader change the cover colour, open the notebook, turn pages with the arrows or keyboard and copy the install command. The notebook has a checklist, a small Explore map whose notes can be clicked to see their links, two changes to a note with their lines and words marked, a Mermaid flowchart with its Markdown source, the starter text from `crates/core/src/assistant.rs`, a daily note and a page of general Markdown, with a callout, and its source. The flowchart is a fixed illustration of the example. Nothing is saved. The page respects reduced motion. With scripting off, the download, command and links remain available.
 
@@ -17,6 +17,24 @@ On a visit to the home page, `site/worker.mjs` checks GitHub’s latest release 
 The [guide](https://russ.md/guide) uses the chapters in the order listed in `docs/guide/README.md`. The Releases link opens the latest published notes in the guide. Earlier versions are in its sidebar. The build checks the latest 100 GitHub releases for published versions with a complete Apple silicon disk image, takes dates and sizes from GitHub and renders the corresponding files in `docs/releases/`. It skips drafts and prereleases.
 
 `site/export.mjs` prepares links and screenshots and runs the Rust example in `crates/app/examples/guide.rs` to export the notes in Paper Light and Paper Dark. This uses the app’s Markdown, code highlighting, diagram renderer and export style sheet. `site/render.mjs` assembles the shared styles, illustrations and search index. Astro makes one static page per note. Search uses a local index of sections. With scripting off, links, chapters, downloads and full-size illustrations still work.
+
+## Tools
+
+[russ.md/tools](https://russ.md/tools) lists small tools that run in the browser. It links to the markdown tools on [russ.tools](https://russ.tools/), so a tool that is already there is not made again here. What is pasted into a tool is not sent anywhere or saved.
+
+**Copy markdown** (`/tools/copy-markdown`) turns markdown, such as an answer from ChatGPT or Claude, into something another app can take:
+
+| Choice | What goes on the clipboard |
+|---|---|
+| Word, Docs, email | HTML with headings, lists, links and tables, and plain text beside it |
+| Slack | HTML with bold headings and lined-up tables, and text with Slack's own marks beside it |
+| Plain text | Text without the markdown symbols |
+
+For Slack and plain text, a table wider than 72 characters becomes a short list for each row. An answer that is wrapped whole in a `markdown` code block is unwrapped, and YAML front matter is left out. An image becomes a link to its address. A link that only works beside the original, such as `/page` or `#section`, keeps its words and loses its address.
+
+`site/src/tools/convert.js` does the conversion and `site/src/tools/copy.js` runs the page. [marked](https://github.com/markedjs/marked) (MIT) parses the markdown, and `convert.js` writes every tag itself. HTML in the source is never passed through, and `site/tools.test.mjs` holds it to a list of allowed tags and addresses.
+
+The page copies with the browser's copy command, and uses the newer clipboard only if that is refused. Chrome checks HTML given to the newer clipboard against the site's security policy, which objects to the table borders. Safari runs the command only while something is selected, so the result is selected for a moment.
 
 ## Refreshing the screenshots before pushing
 
@@ -52,7 +70,7 @@ git add docs/images/
 scripts/site.sh
 ```
 
-builds the site in `target/site` and runs the link, rendering and Worker tests. It needs the app’s Rust toolchain, Node and pnpm. For a local preview after building, run `cd target/site-build && ./node_modules/.bin/astro dev --host 127.0.0.1`. The preview reads the staged files. Rebuild after editing the originals. The preview does not send the security policy in `site/public/_headers`, which blocks inline scripts and styles on russ.md. Keep styles in the stylesheets; a test fails on a `style` attribute.
+builds the site in `target/site` and runs the link, rendering, Worker and tool tests. It needs the app’s Rust toolchain, Node and pnpm. For a local preview after building, run `cd target/site-build && ./node_modules/.bin/astro dev --host 127.0.0.1`. The preview reads the staged files. Rebuild after editing the originals. The preview does not send the security policy in `site/public/_headers`, which blocks inline scripts and styles on russ.md. Keep styles in the stylesheets; a test fails on a `style` attribute.
 
 ```bash
 scripts/site.sh deploy

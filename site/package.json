@@ -5,6 +5,7 @@
   "license": "MIT",
   "dependencies": {
     "astro": "5.18.2",
+    "marked": "18.4.2",
     "wrangler": "4.176.0"
   }
 }

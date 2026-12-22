@@ -4,7 +4,7 @@ import artwork from './wordmark.svg?raw';
 const wordmark = artwork.replaceAll('#26221e', 'currentColor').replaceAll('#2f5aa8', 'var(--blue)');
 // File-format builds and the dev server give About different URL suffixes.
 interface Props {
-  active?: 'about' | 'guide' | 'releases';
+  active?: 'about' | 'guide' | 'releases' | 'tools';
 }
 const { active } = Astro.props;
 ---
@@ -14,6 +14,7 @@ const { active } = Astro.props;
     <a href="/about" aria-current={active === 'about' ? "page" : undefined}>About</a>
     <a href="/guide" aria-current={active === 'guide' ? "page" : undefined}>Guide</a>
     <a href={latest.href} aria-current={active === 'releases' ? "page" : undefined}>Releases</a>
+    <a href="/tools" aria-current={active === 'tools' ? "page" : undefined}>Tools</a>
     <a href="https://github.com/russmckendrick/russ-md">GitHub <svg viewBox="0 0 16 16" width="14" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg></a>
     <button class="appearance" hidden aria-label="Appearance">
       <svg viewBox="0 0 24 24" width="21" aria-hidden="true">

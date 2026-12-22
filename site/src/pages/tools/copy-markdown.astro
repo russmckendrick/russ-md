@@ -1,0 +1,56 @@
+---
+import Header from "../../Header.astro";
+---
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Copy markdown to Word, Google Docs and Slack · Russ.MD</title>
+<meta name="description" content="Paste markdown, such as an answer from ChatGPT or Claude, and copy it ready for Word, Google Docs, email or Slack. It runs in your browser.">
+<link rel="canonical" href="https://russ.md/tools/copy-markdown">
+<link rel="icon" href="/icons/icon-default.svg" type="image/svg+xml">
+<link rel="icon" href="/icons/icon-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/menu.css">
+<link rel="stylesheet" href="/tools.css">
+</head>
+<body>
+<Header active="tools" />
+<main class="tools">
+  <h1>Copy <b>markdown<span class="art underline short"></span></b></h1>
+  <p class="lead">Paste markdown, such as an answer from ChatGPT or Claude, and copy it ready for another app. It stays in this tab: nothing is uploaded or saved.</p>
+  <noscript><p>This tool needs JavaScript, as it does its work in your browser.</p></noscript>
+  <form class="bench" hidden>
+    <div class="pane">
+      <div class="bar">
+	<label for="source">Markdown</label>
+	<button type="button" id="example">Show an example</button>
+	<button type="button" id="clear" hidden>Clear</button>
+      </div>
+      <textarea id="source" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Paste markdown here"></textarea>
+    </div>
+    <div class="pane">
+      <fieldset class="bar">
+	<legend>Copy for</legend>
+	<label><input type="radio" name="kind" value="document" checked><span>Word, Docs, email</span></label>
+	<label><input type="radio" name="kind" value="slack"><span>Slack</span></label>
+	<label><input type="radio" name="kind" value="plain"><span>Plain text</span></label>
+      </fieldset>
+      <div class="result" id="result" tabindex="0" role="region" aria-label="What will be copied"></div>
+      <div class="send">
+	<button type="button" class="download" id="copy-result" disabled>Copy</button>
+	<p id="hint"></p>
+      </div>
+      <p class="status" id="status" role="status"></p>
+    </div>
+  </form>
+  <p class="more">For keeping notes in markdown in the first place, there is <a href="/">Russ.MD</a>, a free Mac app. <a href="/tools">More tools</a></p>
+</main>
+<script>
+  import '../../tools/copy.js';
+</script>
+</body>
+</html>

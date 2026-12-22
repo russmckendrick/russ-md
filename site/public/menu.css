@@ -31,4 +31,7 @@ header nav svg { display:block; fill:none; stroke:currentColor; stroke-width:1.8
   header { height:78px }
   header nav { gap:16px; font-size:14px }
 }
-@media (max-width:440px) { header nav { gap:min(5vw,21px) } }
+@media (max-width:440px) {
+  header nav { width:100%; gap:0; justify-content:space-between }
+  header nav a svg { display:none }
+}
