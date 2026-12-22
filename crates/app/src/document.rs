@@ -349,39 +349,11 @@ pub fn rename(root: &Path, disk: &SharedDisk, title: &str) -> Result<Option<Path
     Ok(renamed)
 }
 
-/// Moves the note into `folder`. Returns its new path, or `None` if it was there already.
-pub fn move_to(root: &Path, disk: &SharedDisk, folder: &Path) -> Result<Option<PathBuf>> {
-    let mut disk = disk.hold();
-    let moved = vault::move_note(root, &disk.rel, folder)?;
-    if let Some(rel) = &moved {
-        disk.rel = rel.clone();
-    }
-    Ok(moved)
-}
-
-/// Runs `job` with the note's path, after any job that is still writing it, and keeps
-/// any other job off the note until it is done: for moving it to the Trash.
-pub fn holding<T>(disk: &SharedDisk, job: impl FnOnce(&Path) -> Result<T>) -> Result<T> {
-    let disk = disk.hold();
-    job(&disk.rel)
-}
-
-/// Runs `job` on a folder that holds the note, after any job that is still writing it,
-/// and records the note's new path if the folder was renamed. `job` returns the folder's
-/// new path inside the notes folder, or `None` if it has gone or did not move.
-pub fn with_folder(
-    disk: &SharedDisk,
-    folder: &Path,
-    job: impl FnOnce() -> Result<Option<PathBuf>>,
-) -> Result<Option<PathBuf>> {
-    let mut disk = disk.hold();
-    let renamed = job()?;
-    if let Some(renamed) = &renamed
-        && let Ok(inside) = disk.rel.strip_prefix(folder)
-    {
-        disk.rel = renamed.join(inside);
-    }
-    Ok(renamed)
+/// Runs `job` with where the note is and what its file holds, after any job that is still
+/// writing it, and keeps any other job off the note until it is done. A job that moves
+/// the note, or writes it, says so in what it is given.
+pub fn holding<T>(disk: &SharedDisk, job: impl FnOnce(&mut Disk) -> T) -> T {
+    job(&mut disk.hold())
 }
 
 /// What became of a note that was put away.
@@ -687,10 +659,10 @@ mod tests {
         fs::create_dir_all(dir.path().join("Work/Clients"))?;
         fs::write(dir.path().join("Work/Clients/Sam.md"), "# Sam\n")?;
         let disk = SharedDisk::new("Work/Clients/Sam.md".into(), "# Sam\n".into());
-        let renamed = with_folder(&disk, Path::new("Work"), || {
+        holding(&disk, |disk| {
+            disk.rel = PathBuf::from("Jobs/Clients/Sam.md");
             vault::rename_folder(dir.path(), Path::new("Work"), "Jobs")
         })?;
-        assert_eq!(renamed, Some(PathBuf::from("Jobs")));
         assert_eq!(
             save(dir.path(), &disk, "# Sam\n\nCalled.\n")?,
             Saved::Written

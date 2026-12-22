@@ -6,9 +6,10 @@
 //! keys act on is the selected one, so moving through the rows selects them, as in the
 //! Finder's and Notes' own columns. A click in a column gives it the keyboard too.
 
+use std::path::Path;
 use std::time::{Duration, Instant};
 
-use gpui_kit::{Context, FocusHandle, KeyDownEvent, Styled, Window, px};
+use gpui_kit::{Context, FocusHandle, KeyDownEvent, ListOffset, Styled, Window, px};
 
 use super::{Mode, Selection, SheetState, TREE_ROW, Workspace, pinning};
 use crate::actions::{
@@ -86,6 +87,9 @@ fn titled<'a>(titles: impl Iterator<Item = &'a str>, typed: &str) -> Option<usiz
         .find(|(_, title)| title.to_lowercase().starts_with(&typed))
         .map(|(at, _)| at)
 }
+
+/// No row of the note list is higher than this.
+const TALLEST_ROW: f32 = 110.;
 
 impl Workspace {
     // ----- Which column has the keyboard -----------------------------------------------
@@ -292,7 +296,11 @@ impl Workspace {
             }
             return;
         }
-        let current = self.open_row();
+        // With several selected, on from the last one a run was taken to.
+        let current = match &self.picked.lead {
+            Some(lead) => self.row_of(lead),
+            None => self.open_row(),
+        };
         if let Some(at) = stepped(current, self.visible.len(), step)
             && current != Some(at)
         {
@@ -301,14 +309,51 @@ impl Workspace {
     }
 
     /// Where the open note is among the notes the list shows.
-    fn open_row(&self) -> Option<usize> {
-        let open = self.open.as_ref()?;
+    pub(super) fn open_row(&self) -> Option<usize> {
+        self.row_of(self.open.as_ref()?)
+    }
+
+    /// Where a note is among the notes the list shows.
+    pub(super) fn row_of(&self, rel: &Path) -> Option<usize> {
         self.visible.iter().position(|at| {
             self.library
                 .notes
                 .get(*at)
-                .is_some_and(|note| note.rel == *open)
+                .is_some_and(|note| note.rel == rel)
         })
+    }
+
+    /// Brings the list's note `at` into sight.
+    pub(super) fn reveal_row(&self, at: usize) {
+        if let Some(row) = self
+            .rows
+            .iter()
+            .position(|row| *row == pinning::Row::Note(at))
+        {
+            // A label over it is brought into sight with it.
+            let first = match row.checked_sub(1) {
+                Some(above) if matches!(self.rows.get(above), Some(pinning::Row::Label { .. })) => {
+                    above
+                }
+                _ => row,
+            };
+            // The list knows the heights only of rows it has drawn since it was last
+            // filled, and would stop short of any other. A row it has not drawn, and that
+            // cannot be among those in sight, goes to the top of the list instead.
+            let top = self.list.logical_scroll_top().item_ix;
+            let fit = (self.list.viewport_bounds().size.height / px(TALLEST_ROW)) as usize;
+            if self.list.bounds_for_item(row).is_none() && row >= top + fit {
+                self.list.scroll_to(ListOffset {
+                    item_ix: first,
+                    offset_in_item: px(0.),
+                });
+                return;
+            }
+            if first != row {
+                self.list.scroll_to_reveal_item(first);
+            }
+            self.list.scroll_to_reveal_item(row);
+        }
     }
 
     /// Opens the note in the list's row `at`, and brings the row into sight. The keyboard
@@ -322,17 +367,7 @@ impl Workspace {
             return;
         };
         let note = note.rel.clone();
-        // A label over the first row is brought into sight with it.
-        if let Some(row) = self
-            .rows
-            .iter()
-            .position(|row| *row == pinning::Row::Note(at))
-        {
-            if at == 0 {
-                self.list.scroll_to_reveal_item(0);
-            }
-            self.list.scroll_to_reveal_item(row);
-        }
+        self.reveal_row(at);
         window.dispatch_action(Box::new(OpenNote { note }), cx);
     }
 

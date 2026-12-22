@@ -163,14 +163,34 @@ impl Linked {
 
 /// What a note has moved from and to.
 pub(super) enum Moved {
-    Note { from: PathBuf, to: PathBuf },
-    Folder { from: PathBuf, to: PathBuf },
+    Note {
+        from: PathBuf,
+        to: PathBuf,
+    },
+    /// Several notes at once, each from the first path to the second.
+    Notes(Vec<(PathBuf, PathBuf)>),
+    Folder {
+        from: PathBuf,
+        to: PathBuf,
+    },
 }
 
 impl Moved {
+    /// Each path that has gone to another.
+    pub(super) fn paths(&self) -> Vec<(&Path, &Path)> {
+        match self {
+            Moved::Note { from, to } | Moved::Folder { from, to } => vec![(from, to)],
+            Moved::Notes(notes) => notes
+                .iter()
+                .map(|(from, to)| (from.as_path(), to.as_path()))
+                .collect(),
+        }
+    }
+
     fn renames(&self, names: Names) -> Renames {
         match self {
             Moved::Note { from, to } => Renames::one(names, from, to),
+            Moved::Notes(notes) => Renames::new(names, notes.clone()),
             Moved::Folder { from, to } => Renames::folder(names, from, to),
         }
     }
@@ -433,6 +453,20 @@ impl Workspace {
     pub(super) fn relink(&mut self, moved: Moved, window: &mut Window, cx: &mut Context<Self>) {
         // A pin goes with its note, whether or not any link names the note.
         self.pins_follow(&moved, cx);
+        for (from, to) in moved.paths() {
+            self.filing.follow(from, to);
+        }
+        self.picked_follow(|note| {
+            moved.paths().into_iter().find_map(|(from, to)| {
+                let inside = note.strip_prefix(from).ok()?;
+                Some(if inside.as_os_str().is_empty() {
+                    to.to_path_buf()
+                } else {
+                    to.join(inside)
+                })
+            })
+        });
+        self.disk_changed();
         let renames = moved.renames(self.names());
         if renames.is_empty() {
             return;
@@ -529,6 +563,7 @@ impl Workspace {
         if notes.is_empty() {
             return;
         }
+        self.filing.relinking();
         let root = self.root.clone();
         // Listed, so that a note opened while its links are being changed is read after.
         let writes = InFlight::begin_many(notes.iter().map(|note| root.join(note)), cx);
@@ -538,7 +573,11 @@ impl Workspace {
         });
         cx.spawn(async move |this, cx| {
             let done = job.await;
-            let _ = this.update(cx, |this, cx| this.relinked(&done, cx));
+            let _ = this.update(cx, |this, cx| {
+                this.filing.relinked();
+                this.disk_changed();
+                this.relinked(&done, cx);
+            });
         })
         .detach();
     }

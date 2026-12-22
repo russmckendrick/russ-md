@@ -13,7 +13,7 @@
 //! beside each item the key its action is bound to.
 
 use gpui_kit::{
-    App, Menu, MenuItem, OsAction, SystemMenuType,
+    App, Global, Menu, MenuItem, OsAction, SystemMenuType,
     component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo},
 };
 
@@ -21,21 +21,23 @@ use crate::actions::SetNoteMode;
 use crate::actions::{
     AddImageFromUrl, AlignTableColumnCentre, AlignTableColumnLeft, AlignTableColumnRight,
     CheckForUpdates, CloseWindow, ConvertToTable, DecreaseTextSize, DeleteTableColumn,
-    DeleteTableRow, EmptyTrash, ExportHtml, ExportPdf, FindInNote, FindNext, FindPrevious,
-    FocusNote, FocusNoteList, FocusSidebar, FollowLink, HideApp, HideOtherApps, IncreaseTextSize,
-    InsertTable, InsertTableColumnLeft, InsertTableColumnRight, InsertTableRowAbove,
-    InsertTableRowBelow, MakeLink, MinimiseWindow, MoveTableColumnLeft, MoveTableColumnRight,
-    MoveTableRowDown, MoveTableRowUp, NewFolder, NewNote, NextDay, OpenPalette, OpenSettings,
-    PreviousDay, Quit, ResetTextSize, SearchNotes, ShowAbout, ShowAllApps, ShowMainWindow,
-    ShowToday, ShowTodo, TidyTable, ToggleBold, ToggleCalendar, ToggleCapture, ToggleCode,
-    ToggleEditRead, ToggleFocusMode, ToggleFullWidth, ToggleItalic, ToggleNoteList,
-    TogglePinOpenNote, ToggleSidebar, ToggleStrikethrough, ToggleTaskAtCaret, TrashOpenNote,
-    ZoomWindow,
+    DeleteTableRow, DuplicateOpenNote, EmptyTrash, ExportHtml, ExportPdf, FindInNote, FindNext,
+    FindPrevious, FocusNote, FocusNoteList, FocusSidebar, FollowLink, HideApp, HideOtherApps,
+    IncreaseTextSize, InsertTable, InsertTableColumnLeft, InsertTableColumnRight,
+    InsertTableRowAbove, InsertTableRowBelow, MakeLink, MinimiseWindow, MoveTableColumnLeft,
+    MoveTableColumnRight, MoveTableRowDown, MoveTableRowUp, NewFolder, NewNote, NextDay,
+    OpenPalette, OpenSettings, PreviousDay, Quit, RenameOpenNote, ResetTextSize, SearchNotes,
+    SetListReversed, SetNoteSort, ShowAbout, ShowAllApps, ShowMainWindow, ShowToday, ShowTodo,
+    TidyTable, ToggleBold, ToggleCalendar, ToggleCapture, ToggleCode, ToggleEditRead,
+    ToggleFocusMode, ToggleFullWidth, ToggleItalic, ToggleNoteList, TogglePinOpenNote,
+    ToggleSidebar, ToggleStrikethrough, ToggleTaskAtCaret, TrashOpenNote, ZoomWindow,
 };
 use crate::layout;
 use crate::main_window;
 use crate::pins;
 use crate::session::Session;
+use crate::workspace::{directions, reversed};
+use russmd_core::library::{Order, SortBy};
 use russmd_core::settings::EditorStyle;
 
 /// What the items that show or hide something are named for.
@@ -51,6 +53,31 @@ pub struct Shown {
     /// none, the menu has an item of ours that opens it.
     pub window: bool,
     pub full_width: bool,
+    pub told: Told,
+}
+
+/// What the main window tells the bar: what its items are named for that only the window
+/// knows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Told {
+    /// What `⌘Z` and `⇧⌘Z` would take back, when they are about notes and folders.
+    pub undo: Option<&'static str>,
+    pub redo: Option<&'static str>,
+    /// The order of the list on show. The Todo view and the Trash have none to choose.
+    pub order: Option<Order>,
+}
+
+impl Global for Told {}
+
+pub fn told(cx: &App) -> Told {
+    cx.try_global::<Told>().copied().unwrap_or_default()
+}
+
+pub fn tell(now: Told, cx: &mut App) {
+    if told(cx) != now {
+        cx.set_global(now);
+        refresh(cx);
+    }
 }
 
 /// Sets the menu bar from the state of the app as it is now.
@@ -58,6 +85,7 @@ pub fn refresh(cx: &mut App) {
     let columns = layout::get(cx);
     let shown = Shown {
         full_width: Session::global(cx).settings.editor_full_width,
+        told: told(cx),
         calendar: Session::global(cx).settings.show_calendar,
         sidebar: columns.sidebar,
         list: columns.list,
@@ -97,6 +125,33 @@ fn table_menu() -> Menu {
     }
 }
 
+/// The Sort Notes By submenu of the View menu. The daily notes have only a direction.
+fn sort_menu(order: Option<Order>) -> Menu {
+    let enabled = order.is_some();
+    let order = order.unwrap_or_default();
+    let mut items = Vec::new();
+    if let Order::By { sort, .. } = order {
+        items.extend(
+            SortBy::ALL
+                .map(|by| MenuItem::action(by.label(), SetNoteSort { by }).checked(by == sort)),
+        );
+        items.push(MenuItem::separator());
+    }
+    items.extend(
+        directions(order)
+            .into_iter()
+            .zip([false, true])
+            .map(|(label, on)| {
+                MenuItem::action(label, SetListReversed { on }).checked(reversed(order) == on)
+            }),
+    );
+    Menu {
+        name: "Sort Notes By".into(),
+        items,
+        disabled: !enabled,
+    }
+}
+
 /// The name of the submenu macOS fills with what other apps offer.
 const SERVICES: &str = "Services";
 
@@ -106,6 +161,14 @@ fn show_or_hide(shown: bool, what: &str) -> String {
         format!("Hide {what}")
     } else {
         format!("Show {what}")
+    }
+}
+
+/// "Undo", or "Undo Move" when it is known what would be taken back.
+fn named(verb: &str, what: Option<&str>) -> String {
+    match what {
+        Some(what) => format!("{verb} {what}"),
+        None => verb.to_owned(),
     }
 }
 
@@ -151,6 +214,8 @@ fn menus(shown: Shown) -> Vec<Menu> {
                     },
                     TogglePinOpenNote,
                 ),
+                MenuItem::action("Rename Note", RenameOpenNote),
+                MenuItem::action("Duplicate Note", DuplicateOpenNote),
                 MenuItem::action("Move to Trash", TrashOpenNote),
                 MenuItem::action("Empty Trash", EmptyTrash),
             ],
@@ -159,8 +224,8 @@ fn menus(shown: Shown) -> Vec<Menu> {
         Menu {
             name: "Edit".into(),
             items: vec![
-                MenuItem::os_action("Undo", Undo, OsAction::Undo),
-                MenuItem::os_action("Redo", Redo, OsAction::Redo),
+                MenuItem::os_action(named("Undo", shown.told.undo), Undo, OsAction::Undo),
+                MenuItem::os_action(named("Redo", shown.told.redo), Redo, OsAction::Redo),
                 MenuItem::separator(),
                 MenuItem::os_action("Cut", Cut, OsAction::Cut),
                 MenuItem::os_action("Copy", Copy, OsAction::Copy),
@@ -235,6 +300,7 @@ fn menus(shown: Shown) -> Vec<Menu> {
                     },
                     ToggleFocusMode,
                 ),
+                MenuItem::submenu(sort_menu(shown.told.order)),
                 MenuItem::separator(),
                 MenuItem::action(show_or_hide(shown.calendar, "Calendar"), ToggleCalendar),
                 // AppKit appends its own Full Screen command when View opens.
@@ -604,6 +670,7 @@ mod tests {
                 "Hide Sidebar",
                 "Hide Note List",
                 "Enter Focus Mode",
+                "Sort Notes By ▸",
                 "-",
                 "Show Calendar",
             ]
@@ -632,6 +699,7 @@ mod tests {
                 "Show Sidebar",
                 "Show Note List",
                 "Exit Focus Mode",
+                "Sort Notes By ▸",
                 "-",
                 "Hide Calendar",
             ]
@@ -641,5 +709,52 @@ mod tests {
             ..Shown::default()
         };
         assert!(names(&menus(list_only), "View").contains(&"Enter Focus Mode".to_owned()));
+    }
+
+    #[test]
+    fn undo_says_what_it_takes_back_and_the_days_have_only_a_direction() {
+        let shown = Shown {
+            told: Told {
+                undo: Some("Move"),
+                redo: None,
+                order: None,
+            },
+            ..Shown::default()
+        };
+        let edit = names(&menus(shown), "Edit");
+        assert_eq!(edit[..2], ["Undo Move", "Redo"]);
+
+        let items = |order| -> Vec<(String, bool)> {
+            sort_menu(Some(order))
+                .items
+                .into_iter()
+                .filter_map(|item| match item {
+                    MenuItem::Action { name, checked, .. } => Some((name.to_string(), checked)),
+                    _ => None,
+                })
+                .collect()
+        };
+        let days = Order::Days { oldest_first: true };
+        assert_eq!(
+            items(days),
+            [
+                ("Newest First".to_owned(), false),
+                ("Oldest First".to_owned(), true)
+            ]
+        );
+        let by_title = Order::By {
+            sort: SortBy::Title,
+            reversed: false,
+        };
+        assert_eq!(
+            items(by_title),
+            [
+                ("Date Edited".to_owned(), false),
+                ("Date Created".to_owned(), false),
+                ("Name".to_owned(), true),
+                ("A to Z".to_owned(), true),
+                ("Z to A".to_owned(), false)
+            ]
+        );
     }
 }

@@ -18,9 +18,7 @@ use gpui_kit::{
 use russmd_core::layout::{Columns, LIST_DEFAULT, Layout, SIDEBAR_DEFAULT};
 
 use super::Workspace;
-use crate::actions::{
-    CancelFolderName, CloseSearch, ToggleFocusMode, ToggleNoteList, ToggleSidebar,
-};
+use crate::actions::{CancelName, CloseSearch, ToggleFocusMode, ToggleNoteList, ToggleSidebar};
 use crate::layout;
 use crate::motion;
 
@@ -275,7 +273,7 @@ impl Workspace {
             self.close_search(&CloseSearch, window, cx);
         }
         if !now.sidebar && self.renaming.is_some() {
-            self.cancel_folder_name(&CancelFolderName, window, cx);
+            self.cancel_name(&CancelName, window, cx);
         }
         self.keyboard_leaves_hidden_columns(window, cx);
         if motion::still() {

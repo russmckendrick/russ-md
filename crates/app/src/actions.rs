@@ -3,10 +3,12 @@
 
 use std::path::PathBuf;
 
+use gpui_kit::component::input::{Redo, SelectAll, Undo};
 use gpui_kit::{
     Action, App, AppContext, KeyBinding, PathPromptOptions, SharedString, Window, actions,
 };
 use russmd_core::access::AccessLevel;
+use russmd_core::library::SortBy;
 use russmd_core::settings::{
     EditorStyle, GLASS_DEFAULT, Hotkey, LINE_WIDTH_DEFAULT, NoteFont, TEXT_SIZE_DEFAULT, ThemeSlot,
 };
@@ -192,8 +194,22 @@ actions!(
         NewNote,
         /// Make a new folder at the top of the notes folder.
         NewFolder,
-        /// Move the open note to the Trash.
+        /// Move the open note, or the selected ones, to the Trash.
         TrashOpenNote,
+        /// Type a new title for the open note, in the note list.
+        RenameOpenNote,
+        /// Make a copy of the open note, or of the selected ones, beside it.
+        DuplicateOpenNote,
+        /// Open the menu of the open note, from the button above it.
+        ShowNoteMenu,
+        /// Open the menu that says what the note list is in order of.
+        ShowSortMenu,
+        /// Select the note below as well: `⇧↓` in the note list.
+        ExtendSelectionDown,
+        /// Select the note above as well: `⇧↑`.
+        ExtendSelectionUp,
+        /// Go back to one selected note.
+        SelectOneNote,
         /// List what is in the Trash.
         ShowTrash,
         /// Show every checkbox item in the notes on one page, the Todo view (the plan,
@@ -216,8 +232,8 @@ actions!(
         /// Leave the misspelt word the context menu was opened on alone, in this note,
         /// until the app quits.
         IgnoreSpelling,
-        /// Give up naming a folder.
-        CancelFolderName,
+        /// Give up naming a note or a folder.
+        CancelName,
         /// Put away the enlarged diagram.
         CloseDiagram,
         /// Open the quick entry box under the menu bar icon, or close it: what a click on
@@ -395,11 +411,53 @@ pub struct NewFolderIn {
     pub parent: PathBuf,
 }
 
-/// Move a note to the Trash.
+/// Move notes to the Trash.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
-pub struct TrashNote {
+pub struct TrashNotes {
+    pub notes: Vec<PathBuf>,
+}
+
+/// Make a copy of each of these notes, beside it.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct DuplicateNotes {
+    pub notes: Vec<PathBuf>,
+}
+
+/// Start typing a new title for a note, in the note list.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct RenameNote {
     pub note: PathBuf,
+}
+
+/// Select a note as well as the others, or leave it out: a `⌘`-click in the note list.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ToggleNoteSelected {
+    pub note: PathBuf,
+}
+
+/// Select every note from where the selection began to this one: a `⇧`-click.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ExtendSelection {
+    pub note: PathBuf,
+}
+
+/// Choose what the note list is in order of. Each list keeps its own.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetNoteSort {
+    pub by: SortBy,
+}
+
+/// Turn the order of the note list round, or put it back.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetListReversed {
+    pub on: bool,
 }
 
 /// Show something in the Trash on the sheet. `id` names its entry.
@@ -423,12 +481,12 @@ pub struct DeleteNow {
     pub id: String,
 }
 
-/// Move a note into a folder. Both paths are inside the notes folder; the folder is
-/// empty for the top of it.
+/// Move notes into a folder. The paths are inside the notes folder; the folder is empty
+/// for the top of it.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
-pub struct MoveNote {
-    pub note: PathBuf,
+pub struct MoveNotes {
+    pub notes: Vec<PathBuf>,
     pub folder: PathBuf,
 }
 
@@ -492,11 +550,11 @@ pub struct ToggleTask {
     pub end: usize,
 }
 
-/// Pin a note to the top of the note list, or unpin it: its menu in the list.
+/// Pin notes to the top of the note list, or unpin them: the menu in the list.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
-pub struct SetNotePinned {
-    pub note: PathBuf,
+pub struct SetNotesPinned {
+    pub notes: Vec<PathBuf>,
     pub pinned: bool,
 }
 
@@ -1073,6 +1131,22 @@ pub fn register(cx: &mut App) {
         ),
         KeyBinding::new("down", SelectNextRow, Some(workspace::COLUMN_CONTEXT)),
         KeyBinding::new("up", SelectPreviousRow, Some(workspace::COLUMN_CONTEXT)),
+        // Several notes at once, in the list.
+        KeyBinding::new(
+            "shift-down",
+            ExtendSelectionDown,
+            Some(workspace::COLUMN_CONTEXT),
+        ),
+        KeyBinding::new(
+            "shift-up",
+            ExtendSelectionUp,
+            Some(workspace::COLUMN_CONTEXT),
+        ),
+        KeyBinding::new("cmd-a", SelectAll, Some(workspace::COLUMN_CONTEXT)),
+        KeyBinding::new("escape", SelectOneNote, Some(workspace::COLUMN_CONTEXT)),
+        // In a text field or the editor these are its own, and about its text.
+        KeyBinding::new("cmd-z", Undo, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new("cmd-shift-z", Redo, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("home", SelectFirstRow, Some(workspace::COLUMN_CONTEXT)),
         KeyBinding::new("end", SelectLastRow, Some(workspace::COLUMN_CONTEXT)),
         KeyBinding::new("alt-up", SelectFirstRow, Some(workspace::COLUMN_CONTEXT)),
@@ -1188,6 +1262,22 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Show Todo", Box::new(ShowTodo)),
         ("Add a Todo…", Box::new(ToggleTodoCapture)),
         ("Pin or Unpin Note", Box::new(TogglePinOpenNote)),
+        ("Rename Note", Box::new(RenameOpenNote)),
+        ("Duplicate Note", Box::new(DuplicateOpenNote)),
+        (
+            "Sort Notes by Date Edited",
+            Box::new(SetNoteSort { by: SortBy::Edited }),
+        ),
+        (
+            "Sort Notes by Date Created",
+            Box::new(SetNoteSort {
+                by: SortBy::Created,
+            }),
+        ),
+        (
+            "Sort Notes by Name",
+            Box::new(SetNoteSort { by: SortBy::Title }),
+        ),
         ("Move Note to Trash", Box::new(TrashOpenNote)),
         ("Show Trash", Box::new(ShowTrash)),
         ("Empty Trash", Box::new(EmptyTrash)),
@@ -1295,6 +1385,7 @@ pub fn register_for_driver(cx: &mut App) {
                     label: label.into(),
                     action,
                     disabled: false,
+                    ticked: false,
                 },
                 None => crate::menus::Entry::Separator,
             })

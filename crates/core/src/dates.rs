@@ -214,24 +214,26 @@ fn month_name(date: Date) -> &'static str {
 /// The date shown under a note in the list: "Today, 14:32", "Yesterday", "Tuesday",
 /// "12 December", or "12 December 2025" for another year.
 pub fn relative_label(when: LocalTime, today: Date) -> String {
-    let days_ago = when
-        .date
+    let day = relative_day(when.date, today);
+    if when.date == today {
+        format!("{day}, {:02}:{:02}", when.hour, when.minute)
+    } else {
+        day
+    }
+}
+
+/// The same for a day with no time, which is what a daily note is for.
+pub fn relative_day(date: Date, today: Date) -> String {
+    let days_ago = date
         .until(today)
         .map(|span| span.get_days())
         .unwrap_or(i32::MAX);
     match days_ago {
-        0 => format!("Today, {:02}:{:02}", when.hour, when.minute),
+        0 => "Today".to_string(),
         1 => "Yesterday".to_string(),
-        2..=6 => day_name(when.date).to_string(),
-        _ if when.date.year() == today.year() => {
-            format!("{} {}", when.date.day(), month_name(when.date))
-        }
-        _ => format!(
-            "{} {} {}",
-            when.date.day(),
-            month_name(when.date),
-            when.date.year()
-        ),
+        2..=6 => day_name(date).to_string(),
+        _ if date.year() == today.year() => format!("{} {}", date.day(), month_name(date)),
+        _ => format!("{} {} {}", date.day(), month_name(date), date.year()),
     }
 }
 

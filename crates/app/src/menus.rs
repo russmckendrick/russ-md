@@ -17,6 +17,7 @@ pub enum Entry {
         label: SharedString,
         action: Box<dyn Action>,
         disabled: bool,
+        ticked: bool,
     },
     Separator,
     Submenu {
@@ -31,6 +32,17 @@ impl Entry {
             label: label.into(),
             action: Box::new(action),
             disabled: false,
+            ticked: false,
+        }
+    }
+
+    /// One of a choice, with a tick if it is the one in force.
+    pub fn ticked(label: impl Into<SharedString>, ticked: bool, action: impl Action) -> Entry {
+        Entry::Item {
+            label: label.into(),
+            action: Box::new(action),
+            disabled: false,
+            ticked,
         }
     }
 
@@ -39,6 +51,7 @@ impl Entry {
             label: label.into(),
             action: Box::new(action),
             disabled: true,
+            ticked: false,
         }
     }
 
@@ -63,11 +76,16 @@ pub fn fill(mut menu: NativeMenu, entries: Vec<Entry>) -> NativeMenu {
                 label,
                 action,
                 disabled,
+                ticked,
             } => {
                 if std::mem::take(&mut pending_separator) {
                     menu = menu.separator();
                 }
-                menu = menu.menu_with_disabled(label, disabled, action);
+                menu = if ticked {
+                    menu.menu_with_check(label, true, action)
+                } else {
+                    menu.menu_with_disabled(label, disabled, action)
+                };
                 any = true;
             }
             Entry::Submenu { label, entries } => {
@@ -128,9 +146,11 @@ mod driver {
                     label,
                     action,
                     disabled,
+                    ticked,
                 } => {
                     if !disabled {
-                        into.push((format!("{prefix}{label}"), action));
+                        let tick = if ticked { "✓ " } else { "" };
+                        into.push((format!("{prefix}{tick}{label}"), action));
                     }
                 }
                 Entry::Submenu { label, entries } => {

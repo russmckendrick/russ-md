@@ -19,7 +19,7 @@ Daily notes keep their date as their file name whatever you change the heading t
 
 ### Moving between days
 
-- Press `⌘T`, click **Today** in the sidebar, or choose **Go → Today**, to show today's note.
+- Press `⌘T`, click **Today** in the sidebar, or choose **Go → Today**, to show today's note. The note list shows every daily note by its date, newest first, with a divider for each month. See [The order of the list](writing-notes.md#the-order-of-the-list).
 - Press `⌥⌘←` for the day before and `⌥⌘→` for the day after. These step one calendar day at a time from the day on the page, whether or not that day has a note. **Go → Previous Day** and **Go → Next Day** do the same.
 - Click the arrows beside the date on a daily note to move one day at a time. Click the date itself to show its month in the sidebar.
 - Click **Calendar** at the foot of the sidebar to open a month calendar. It starts with Monday. A day with a note has a dot under it, and today is filled with colour. Click a day to open its note. The arrows move a month at a time, and a click on the month's name comes back to this month.

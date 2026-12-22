@@ -131,10 +131,10 @@ Drag the right-hand edge of the sidebar or the note list to make it wider or nar
 | Menu | What is in it |
 |------|---------------|
 | **Russ.MD** | **About Russ.MD**, **Settings…**, **Services**, **Hide Russ.MD**, **Hide Others**, **Show All**, **Quit Russ.MD** |
-| **File** | **New Note**, **New Folder**, **Quick Capture**, **Close Window**, **Export as Web Page…**, **Export as PDF…**, **Pin Note** or **Unpin Note**, **Move to Trash**, **Empty Trash** |
+| **File** | **New Note**, **New Folder**, **Quick Capture**, **Close Window**, **Export as Web Page…**, **Export as PDF…**, **Pin Note** or **Unpin Note**, **Rename Note**, **Duplicate Note**, **Move to Trash**, **Empty Trash** |
 | **Edit** | **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Select All**, **Add Image from Address…**, **Find in Note…**, **Find Next**, **Find Previous**, **Search All Notes…** |
 | **Format** | **Bold**, **Italic**, **Strikethrough**, **Code**, **Link**, **Toggle Task** |
-| **View** | **Switch Between Edit and Read**, **Edit as Source**, **Edit Inline**, **Read Note**, **Make Text Bigger**, **Make Text Smaller**, **Actual Size**, the sidebar, note list, focus mode, calendar and full screen items |
+| **View** | **Switch Between Edit and Read**, **Edit as Source**, **Edit Inline**, **Read Note**, **Make Text Bigger**, **Make Text Smaller**, **Actual Size**, the sidebar, note list and focus mode items, **Sort Notes By**, and the calendar and full screen items |
 | **Go** | **Go to Note or Command…**, **Follow Link**, **Today**, **Previous Day**, **Next Day** |
 | **Window** | **Minimise**, **Zoom**, and **Russ.MD** to open the window again after it has been closed |
 

@@ -262,6 +262,122 @@ pub fn move_note(root: &Path, rel: &Path, folder: &Path) -> Result<Option<PathBu
     Ok(Some(rel_of(root, &target)))
 }
 
+/// Moves the note at `rel` to `to`, both paths inside the notes folder, and returns where
+/// it is: for taking back a move or a rename. The folder is made if it has gone since,
+/// and a clash adds ` 2`, ` 3` and so on.
+pub fn place_note(root: &Path, rel: &Path, to: &Path) -> Result<PathBuf> {
+    let path = resolve(root, rel)?;
+    let wanted = resolve(root, to)?;
+    let dir = wanted.parent().unwrap_or(root);
+    let stem = wanted
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .ok_or_else(|| refuse("move", &path, "the new place has no name"))?;
+    fs::create_dir_all(dir).map_err(|error| Error::io("create", dir, error))?;
+    let target = free_name(dir, &stem, extension_of(&wanted), Some(&path));
+    fs::rename(&path, &target).map_err(|error| Error::io("move", &path, error))?;
+    Ok(rel_of(root, &target))
+}
+
+/// A note given a new title: where it is now, and the line that holds its title before
+/// and after, for taking it back.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Retitled {
+    pub rel: PathBuf,
+    /// `None` when the note had no text.
+    pub was: Option<String>,
+    pub line: String,
+}
+
+/// Gives the note at `rel` a new title: the line that holds it, and the file name after
+/// it (decision 6 in the plan). The caller leaves daily notes alone.
+pub fn retitle_note(root: &Path, rel: &Path, title: &str) -> Result<Retitled> {
+    let path = resolve(root, rel)?;
+    let whole = crate::library::read_note(&path)?;
+    let now = note::retitled(&whole, title);
+    write_over(&path, &whole, &now)?;
+    let line = |text: &str| note::title_line(text).map(|line| text[line].to_owned());
+    Ok(Retitled {
+        rel: rename_for_title(root, rel, title)?.unwrap_or_else(|| rel.to_path_buf()),
+        was: line(&whole),
+        line: line(&now).unwrap_or_default(),
+    })
+}
+
+/// Puts the line that holds the title of the note at `rel` to `line`, if it is still
+/// `expected`, and the note at `to`. Returns where the note is.
+pub fn put_title_back(
+    root: &Path,
+    rel: &Path,
+    expected: Option<&str>,
+    line: Option<&str>,
+    to: &Path,
+) -> Result<PathBuf> {
+    let path = resolve(root, rel)?;
+    let whole = crate::library::read_note(&path)?;
+    let now = note::with_title_line(&whole, expected, line).ok_or_else(|| title_changed(&path))?;
+    write_over(&path, &whole, &now)?;
+    place_note(root, rel, to)
+}
+
+/// Why a rename cannot be taken back: the title is no longer the one it was given.
+pub fn title_changed(path: &Path) -> Error {
+    refuse("rename", path, "its title has been changed since")
+}
+
+/// Writes `now` over a note that was just read as `whole`.
+fn write_over(path: &Path, whole: &str, now: &str) -> Result<()> {
+    match save_note(path, now, Some(whole))? {
+        Saved::Written => Ok(()),
+        Saved::Changed { .. } => Err(changed_meanwhile(path)),
+    }
+}
+
+/// Why a note was not written: it is not as it was when it was read.
+pub fn changed_meanwhile(path: &Path) -> Error {
+    refuse("save", path, "something else changed it at the same time")
+}
+
+/// Makes a copy of the note at `rel` beside it and returns the copy's path. The copy is
+/// called "Title copy", then "Title copy 2", in its heading and in its file name.
+pub fn duplicate_note(root: &Path, rel: &Path) -> Result<PathBuf> {
+    let path = resolve(root, rel)?;
+    let whole = crate::library::read_note(&path)?;
+    let title = note::title(&whole);
+    let dir = path.parent().unwrap_or(root);
+    let extension = extension_of(&path).unwrap_or(EXTENSION);
+    let name = title.clone().unwrap_or_else(|| {
+        path.file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_else(|| UNTITLED.to_owned())
+    });
+    let mut number = 1u32;
+    loop {
+        let ending = match number {
+            1 => " copy".to_owned(),
+            number => format!(" copy {number}"),
+        };
+        let copy = format!("{name}{ending}");
+        // A long title's file name is cut short, and the ending with it: it is put back.
+        let stem = note::file_stem(&copy)
+            .filter(|stem| stem.ends_with(&ending))
+            .unwrap_or_else(|| {
+                let stem = note::file_stem(&name).unwrap_or_else(|| UNTITLED.to_owned());
+                format!("{stem}{ending}")
+            });
+        let target = dir.join(format!("{stem}.{extension}"));
+        let text = match title {
+            Some(_) => note::retitled(&whole, &copy),
+            None => whole.clone(),
+        };
+        // It fails if the name is taken, so nothing is ever written over.
+        if crate::fs::create_atomic(&target, text.as_bytes())? {
+            return Ok(rel_of(root, &target));
+        }
+        number += 1;
+    }
+}
+
 // ----- Folders ---------------------------------------------------------------------------
 
 /// The characters a wiki link reads as its own marks: `#` starts a heading, `|` the
@@ -397,6 +513,39 @@ pub fn move_folder(root: &Path, rel: &Path, into: &Path) -> Result<Option<PathBu
     }
     fs::rename(&path, &target).map_err(|error| Error::io("move", &path, error))?;
     Ok(Some(rel_of(root, &target)))
+}
+
+/// Moves the folder at `rel` to `to`, both paths inside the notes folder: for taking back
+/// a move or a rename. The folder it goes into is made if it has gone since. As with a
+/// rename, a clash is an error.
+pub fn place_folder(root: &Path, rel: &Path, to: &Path) -> Result<PathBuf> {
+    let path = resolve(root, rel)?;
+    let target = resolve(root, to)?;
+    if rel.as_os_str().is_empty() || to.as_os_str().is_empty() || !path.is_dir() {
+        return Err(refuse("move", &path, "it is not a folder"));
+    }
+    if to != rel && to.starts_with(rel) {
+        return Err(refuse(
+            "move",
+            &path,
+            "a folder cannot be moved into itself",
+        ));
+    }
+    if fs::symlink_metadata(&target).is_ok() && !same_file(&target, &path) {
+        return Err(Error::io(
+            "move",
+            &path,
+            io::Error::new(
+                ErrorKind::AlreadyExists,
+                "there is something else in its old place",
+            ),
+        ));
+    }
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent).map_err(|error| Error::io("create", parent, error))?;
+    }
+    fs::rename(&path, &target).map_err(|error| Error::io("move", &path, error))?;
+    Ok(rel_of(root, &target))
 }
 
 #[cfg(test)]
@@ -885,5 +1034,112 @@ mod tests {
             assert!(folder_name(refused).is_err(), "{refused:?}");
             assert!(plain_folder_name(refused).is_err(), "{refused:?}");
         }
+    }
+
+    #[test]
+    fn a_note_goes_back_to_where_it_was() -> Result<()> {
+        let dir = temporary()?;
+        let root = dir.path();
+        write(root, "Inbox/Plan 2.md", "one")?;
+        // Its folder has gone since, and is made again.
+        let at = place_note(
+            root,
+            Path::new("Inbox/Plan 2.md"),
+            Path::new("Work/Plan.md"),
+        )?;
+        assert_eq!(at, Path::new("Work/Plan.md"));
+        // Its name has been taken since: neither note is lost.
+        write(root, "Inbox/Plan.md", "two")?;
+        let at = place_note(root, Path::new("Inbox/Plan.md"), Path::new("Work/Plan.md"))?;
+        assert_eq!(at, Path::new("Work/Plan 2.md"));
+        assert_eq!(read(root, "Work/Plan.md").as_deref(), Some("one"));
+        assert_eq!(read(root, "Work/Plan 2.md").as_deref(), Some("two"));
+        assert!(place_note(root, Path::new("Work/Plan.md"), Path::new("../Plan.md")).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_folder_goes_back_unless_something_is_there() -> Result<()> {
+        let dir = temporary()?;
+        let root = dir.path();
+        write(root, "Old/Work/Plan.md", "one")?;
+        let at = place_folder(root, Path::new("Old/Work"), Path::new("New/Job"))?;
+        assert_eq!(at, Path::new("New/Job"));
+        assert_eq!(read(root, "New/Job/Plan.md").as_deref(), Some("one"));
+        write(root, "Work/Other.md", "two")?;
+        assert!(place_folder(root, Path::new("New/Job"), Path::new("Work")).is_err());
+        assert!(place_folder(root, Path::new("New"), Path::new("New/Job/New")).is_err());
+        assert_eq!(read(root, "New/Job/Plan.md").as_deref(), Some("one"));
+        Ok(())
+    }
+
+    #[test]
+    fn a_rename_changes_the_title_and_the_file_and_can_be_taken_back() -> Result<()> {
+        let dir = temporary()?;
+        let root = dir.path();
+        // The file is not named by the title to begin with, and it ends its lines as
+        // Windows does.
+        let first = "---\ntags: [a]\n---\r\n# **Plan**\r\nText\r\n";
+        write(root, "Work/meeting-notes.md", first)?;
+        let done = retitle_note(root, Path::new("Work/meeting-notes.md"), "Kickoff")?;
+        assert_eq!(done.rel, Path::new("Work/Kickoff.md"));
+        assert_eq!(
+            read(root, "Work/Kickoff.md").as_deref(),
+            Some("---\ntags: [a]\n---\r\n# Kickoff\r\nText\r\n")
+        );
+        let to = Path::new("Work/meeting-notes.md");
+        let at = put_title_back(root, &done.rel, Some(&done.line), done.was.as_deref(), to)?;
+        assert_eq!(at, to);
+        assert_eq!(read(root, "Work/meeting-notes.md").as_deref(), Some(first));
+
+        // A title that was changed in between is left as it is, and so is the file.
+        let done = retitle_note(root, to, "Kickoff")?;
+        write(root, "Work/Kickoff.md", "# Something else\n")?;
+        assert!(
+            put_title_back(root, &done.rel, Some(&done.line), done.was.as_deref(), to).is_err()
+        );
+        assert_eq!(
+            read(root, "Work/Kickoff.md").as_deref(),
+            Some("# Something else\n")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_copy_has_a_title_and_a_file_name_of_its_own() -> Result<()> {
+        let dir = temporary()?;
+        let root = dir.path();
+        write(root, "Work/Plan.md", "# Plan\n\nText\n")?;
+        let plan = Path::new("Work/Plan.md");
+        assert_eq!(duplicate_note(root, plan)?, Path::new("Work/Plan copy.md"));
+        assert_eq!(
+            duplicate_note(root, plan)?,
+            Path::new("Work/Plan copy 2.md")
+        );
+        assert_eq!(
+            read(root, "Work/Plan copy 2.md").as_deref(),
+            Some("# Plan copy 2\n\nText\n")
+        );
+        assert_eq!(
+            read(root, "Work/Plan.md").as_deref(),
+            Some("# Plan\n\nText\n")
+        );
+
+        // No text to give a title to: the file name alone.
+        write(root, "Empty.md", "")?;
+        assert_eq!(
+            duplicate_note(root, Path::new("Empty.md"))?,
+            Path::new("Empty copy.md")
+        );
+        assert_eq!(read(root, "Empty copy.md").as_deref(), Some(""));
+
+        // A title too long for a file name.
+        let long = "word ".repeat(30);
+        write(root, "Long.md", &format!("# {long}\n"))?;
+        let one = duplicate_note(root, Path::new("Long.md"))?;
+        let two = duplicate_note(root, Path::new("Long.md"))?;
+        assert!(one.to_string_lossy().ends_with(" copy.md"));
+        assert!(two.to_string_lossy().ends_with(" copy 2.md"));
+        Ok(())
     }
 }

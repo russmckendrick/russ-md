@@ -18,17 +18,21 @@ mod columns;
 mod daily;
 mod editing;
 mod exporting;
+mod filing;
 mod finding;
 mod formatting;
+mod header;
 pub(crate) mod images;
 mod inline;
 mod keyboard;
 mod linking;
 mod organise;
 mod palette;
+mod picking;
 mod pinning;
 mod reading;
 mod search;
+mod sorting;
 mod todos;
 mod trashed;
 mod updating;
@@ -38,7 +42,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use gpui_kit::{
     Action, Animation, AnimationExt, AnyElement, AnyWindowHandle, App, AppContext, Context, Entity,
@@ -56,7 +60,7 @@ use gpui_kit::{
 use russmd_core::dates::{self, Date};
 use russmd_core::index::Index;
 use russmd_core::index::TagCount;
-use russmd_core::library::{self, Folder, INBOX_FOLDER, Library, Scope};
+use russmd_core::library::{self, Folder, INBOX_FOLDER, Library, Order, Scope, SortBy};
 use russmd_core::links::Renames;
 use russmd_core::markdown::Scan;
 use russmd_core::resume::LastNote;
@@ -65,9 +69,10 @@ use russmd_core::watch::{self, FolderWatcher};
 
 use self::keyboard::Focused;
 use crate::actions::{
-    CancelFolderName, FindInNote, MoveFolder, MoveNote, NewNote, NewTableRow, NextTableCell,
-    OpenNote, PreviousTableCell, SearchNotes, SetNoteMode, ShowAllNotes, ShowFolder, ShowInbox,
-    ShowTag, ShowToday, ToggleFolder, ToggleFoldersSection, ToggleTag, ToggleTagsSection,
+    CancelName, ExtendSelection, FindInNote, MoveFolder, MoveNotes, NewNote, NewTableRow,
+    NextTableCell, OpenNote, PreviousTableCell, SearchNotes, SetNoteMode, ShowAllNotes, ShowFolder,
+    ShowInbox, ShowSortMenu, ShowTag, ShowToday, ToggleFolder, ToggleFoldersSection,
+    ToggleNoteSelected, ToggleTag, ToggleTagsSection,
 };
 use crate::assets::Icon;
 use crate::callout::{Callout, Offer};
@@ -90,6 +95,7 @@ pub use finding::FIND_FIELD_KEYS;
 pub use keyboard::{COLUMN_CONTEXT, SHEET_CONTEXT};
 pub use reading::DIAGRAM_CONTEXT;
 pub use search::SEARCH_FIELD_KEYS;
+pub use sorting::{directions, reversed};
 
 /// The workspace of the main window, for what reaches it from outside the window: the
 /// system-wide shortcuts and the capture panel.
@@ -169,17 +175,20 @@ enum Mode {
     Read,
 }
 
-/// A folder being named in the sidebar.
+/// A folder being named in the sidebar, or a note in the list.
 struct Renaming {
-    folder: PathBuf,
+    path: PathBuf,
+    folder: bool,
+    /// The name it has.
+    was: String,
     input: Entity<InputState>,
     _subscriptions: Vec<Subscription>,
 }
 
-/// A note being dragged from the list to a folder.
+/// Notes being dragged from the list to a folder: one, or every one that is selected.
 #[derive(Clone)]
-struct DraggedNote {
-    rel: PathBuf,
+struct DraggedNotes {
+    notes: Vec<PathBuf>,
     title: SharedString,
 }
 
@@ -230,6 +239,8 @@ enum SheetState {
     /// A day that has no daily note, with the offer to start one.
     EmptyDay(Date),
     Note,
+    /// Several notes are selected, and none is open.
+    Several,
     Problem(SharedString),
     /// Something in the Trash: the one `trashed` says is shown.
     Trashed,
@@ -256,6 +267,12 @@ pub struct Workspace {
     columns: keyboard::Columns,
     /// The notes in the list, as indices into `library.notes`.
     visible: Vec<usize>,
+    /// The order they are in, once they have been listed.
+    listed_in: Option<Order>,
+    /// Several notes selected at once.
+    picked: picking::Picked,
+    /// What is being done to notes and folders, and what can be taken back.
+    filing: filing::Filing,
     /// How many of them, at the front, are pinned.
     pinned_shown: usize,
     /// The list's rows: the notes, and the two labels when some are pinned.
@@ -467,6 +484,8 @@ impl Workspace {
                     this.refresh_list(Some(&library), cx);
                 }
             }),
+            // Another order was chosen for the list.
+            cx.observe_global::<Session>(Self::order_may_have_changed),
             // The daily folder was named otherwise in Settings.
             cx.observe_global::<Session>(Self::daily_folder_renamed),
             // A system-wide shortcut was taken, or could not be.
@@ -507,6 +526,9 @@ impl Workspace {
             tree_scroll: gpui_kit::ScrollHandle::new(),
             columns: keyboard::Columns::new(cx),
             visible: Vec::new(),
+            listed_in: None,
+            picked: picking::Picked::default(),
+            filing: filing::Filing::default(),
             pinned_shown: 0,
             rows: Vec::new(),
             menu_pinned: false,
@@ -618,7 +640,9 @@ impl Workspace {
             loop {
                 let scan_root = root.clone();
                 // The name the days' folder has now: it can be changed between reads.
-                let Ok(daily) = this.read_with(cx, |this, _| this.daily_folder.clone()) else {
+                let Ok((daily, reading)) = this.read_with(cx, |this, _| {
+                    (this.daily_folder.clone(), this.filing.reading())
+                }) else {
                     return;
                 };
                 let scanned = cx
@@ -648,6 +672,7 @@ impl Workspace {
                         .await;
                     let kept = this.update_in(cx, |this, window, cx| {
                         this.set_index(index, window, cx);
+                        this.filing.has_read(reading);
                     });
                     if kept.is_err() {
                         return;
@@ -699,6 +724,16 @@ impl Workspace {
         let library = self.library.clone();
         self.expanded.retain(|folder| library.has_folder(folder));
         self.refresh_list(Some(&previous), cx);
+        self.tidy_picked(window, cx);
+        if let Some(at) = self
+            .filing
+            .reveal
+            .as_ref()
+            .and_then(|note| self.row_of(note))
+        {
+            self.reveal_row(at);
+            self.filing.reveal = None;
+        }
 
         match self.open.clone() {
             Some(open) => match (previous.note_at(&open), self.library.note_at(&open)) {
@@ -748,7 +783,7 @@ impl Workspace {
                 });
             self.visible = visible;
             self.pinned_shown = 0;
-            self.rows = pinning::rows(self.visible.len(), 0);
+            self.rows = pinning::rows(self.visible.len(), 0, |_| None);
             if !unchanged {
                 let top = self.list.logical_scroll_top();
                 self.list.reset(self.rows.len());
@@ -764,7 +799,7 @@ impl Workspace {
             _ => None,
         };
         let library = self.library.clone();
-        let listed = library
+        let mut listed: Vec<_> = library
             .notes
             .iter()
             .enumerate()
@@ -776,7 +811,11 @@ impl Workspace {
                 tagged
                     .as_ref()
                     .is_none_or(|tagged| tagged.contains(&note.rel))
-            });
+            })
+            .collect();
+        let order = self.order(cx);
+        order.arrange(&mut listed, |(_, note)| note);
+        self.listed_in = Some(order);
         // The pinned ones first, each group in the list's own order.
         let (listed, pinned) = pins::with(cx, |pins| {
             pins.pinned_first(&self.root, listed, |(_, note)| note.rel.as_path())
@@ -792,7 +831,13 @@ impl Workspace {
             });
         self.visible = visible;
         self.pinned_shown = pinned;
-        self.rows = pinning::rows(self.visible.len(), pinned);
+        // The daily notes are parted by month, whichever way round they are.
+        let by_month = matches!(order, Order::Days { .. });
+        self.rows = pinning::rows(self.visible.len(), pinned, |at| {
+            let note = self.visible.get(at).and_then(|at| library.notes.get(*at));
+            note.filter(|_| by_month)
+                .map(|note| pinning::month_group(note.daily))
+        });
         if !unchanged {
             let top = self.list.logical_scroll_top();
             self.list.reset(self.rows.len());
@@ -889,6 +934,9 @@ impl Workspace {
         if let Some(day) = self.day {
             return SheetState::EmptyDay(day);
         }
+        if !self.picked.notes.is_empty() {
+            return SheetState::Several;
+        }
         // With no note on it, the Todo view's sheet is its page.
         if self.selection == Selection::Todo {
             return SheetState::Todo;
@@ -949,6 +997,11 @@ impl Workspace {
         }
         self.selection = selection;
         self.refresh_list(None, cx);
+        // What was selected in the list before is not selected in this one.
+        if !self.picked.notes.is_empty() {
+            self.forget_picked();
+            self.sheet = self.empty_state();
+        }
         // The Todo page belongs to the Todo view, and goes with it.
         if self.selection != Selection::Todo && matches!(self.sheet, SheetState::Todo) {
             self.sheet = self.empty_state();
@@ -978,6 +1031,7 @@ impl Workspace {
         }
         self.going_to = None;
         self.trashed.shown = None;
+        self.forget_picked();
         if self.open.as_ref() == Some(&note) && matches!(self.sheet, SheetState::Note) {
             return;
         }
@@ -1021,6 +1075,12 @@ impl Workspace {
     }
 
     fn show_folder(&mut self, action: &ShowFolder, window: &mut Window, cx: &mut Context<Self>) {
+        // Its row in the tree is there to be seen.
+        for above in action.folder.ancestors().skip(1) {
+            if !above.as_os_str().is_empty() {
+                self.expanded.insert(above.to_path_buf());
+            }
+        }
         self.select(Selection::Folder(action.folder.clone()), window, cx);
     }
 
@@ -1271,7 +1331,7 @@ impl Workspace {
                 ))
                 .child(match self.renaming.as_ref() {
                     // The name is being typed: a field in place of the label.
-                    Some(renaming) if renaming.folder == folder.rel => div()
+                    Some(renaming) if renaming.folder && renaming.path == folder.rel => div()
                         .flex_1()
                         .min_w_0()
                         // A field's fill, drawn out past the text so the text stays put.
@@ -1280,7 +1340,7 @@ impl Workspace {
                         .rounded(px(5.))
                         .bg(palette.field)
                         .on_action(|_: &Escape, window, cx| {
-                            window.dispatch_action(CancelFolderName.boxed_clone(), cx);
+                            window.dispatch_action(CancelName.boxed_clone(), cx);
                         })
                         .child(
                             // No padding and one line high, so the row does not move
@@ -1459,6 +1519,29 @@ impl Workspace {
             .px(px(4.))
             .pb(px(10.))
             .child(self.render_search_field(palette, window, cx))
+            // The Todo view's list is in the order of its page, and the Trash in its own.
+            .children(
+                (!matches!(self.selection, Selection::Todo | Selection::Trash)).then(|| {
+                    let pressed = palette.pressed;
+                    div()
+                        .id("sort-notes")
+                        .role(Role::Button)
+                        .aria_label("Sort notes")
+                        .size(px(28.))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(8.))
+                        .bg(palette.field)
+                        .hover(move |style| style.bg(pressed))
+                        .child(icon(Icon::Sort, 16., palette.secondary))
+                        .tooltip(tip::plain("Sort notes"))
+                        .on_click(|_, window, cx| {
+                            window.dispatch_action(Box::new(ShowSortMenu), cx)
+                        })
+                }),
+            )
             .child({
                 let pressed = palette.pressed;
                 div()
@@ -1508,8 +1591,14 @@ impl Workspace {
             .into_any_element()
         };
 
-        column(&self.columns.list, "Notes", window)
-            .on_key_down(cx.listener(Self::type_to_select))
+        let list = column(&self.columns.list, "Notes", window);
+        // In a field in the list these are the field's.
+        let list = if self.can_pick(window) {
+            list.on_action(cx.listener(Self::select_all_notes))
+        } else {
+            list
+        };
+        list.on_key_down(cx.listener(Self::type_to_select))
             .w(px(frame.list_width()))
             .flex_none()
             .h_full()
@@ -1532,7 +1621,7 @@ impl Workspace {
         let index = match self.rows.get(row) {
             Some(pinning::Row::Note(index)) => *index,
             Some(pinning::Row::Label { text, second }) => {
-                return pinning::render_label(text, *second, palette);
+                return pinning::render_label(text.clone(), *second, palette);
             }
             None => return div().into_any_element(),
         };
@@ -1547,18 +1636,54 @@ impl Workspace {
             self.visible
                 .get(at)
                 .and_then(|at| self.library.notes.get(*at))
-                .is_some_and(|note| self.open.as_ref() == Some(&note.rel))
+                .is_some_and(|note| {
+                    self.open.as_ref() == Some(&note.rel) || self.picked.notes.contains(&note.rel)
+                })
         };
         let selected = is_open(index);
+        let joins = |row: Option<usize>| {
+            selected
+                && row.is_some_and(
+                    |row| matches!(self.rows.get(row), Some(pinning::Row::Note(at)) if is_open(*at)),
+                )
+        };
+        // With several selected, the keyboard's ring is on the one it is at.
+        let mut row_palette = palette.clone();
+        row_palette.ringed &= self
+            .picked
+            .lead
+            .as_ref()
+            .is_none_or(|lead| *lead == note.rel);
         // The hairline is dropped directly above and below the selected row.
-        // So is the one under the last pinned row, where the "Notes" label separates.
-        let before_label = index + 1 == self.pinned_shown && index + 1 < self.visible.len();
-        let rule = !selected && !is_open(index + 1) && !before_label;
-        let date = dates::local(note.modified)
-            .map(|when| dates::relative_label(when, self.today))
-            .unwrap_or_default();
-        let open = OpenNote {
-            note: note.rel.clone(),
+        // So is the one under the last row of a group, where the next label separates.
+        let before_label = matches!(self.rows.get(row + 1), Some(pinning::Row::Label { .. }));
+        let rule = joins(row.checked_add(1)) || (!selected && !is_open(index + 1) && !before_label);
+        // The date is the one the list is in order of, where that is a date.
+        let edited_or = |other: Option<SystemTime>| {
+            dates::local(other.unwrap_or(note.modified))
+                .map(|when| dates::relative_label(when, self.today))
+                .unwrap_or_default()
+        };
+        let date = match (self.order(cx), note.daily) {
+            (Order::Days { .. }, Some(day)) => dates::relative_day(day, self.today),
+            (
+                Order::By {
+                    sort: SortBy::Created,
+                    ..
+                },
+                _,
+            ) => edited_or(note.created),
+            _ => edited_or(None),
+        };
+        let rel = note.rel.clone();
+        let naming = self
+            .renaming
+            .as_ref()
+            .filter(|renaming| !renaming.folder && renaming.path == note.rel);
+        let dragged = self.selected_with(&note.rel);
+        let title: SharedString = match dragged.len() {
+            0 | 1 => note.title.clone().into(),
+            several => format!("{several} notes").into(),
         };
         // Not downloaded yet: the title steps back, and a cloud sits beside the date.
         let in_cloud = note.cloud;
@@ -1580,10 +1705,37 @@ impl Workspace {
             .pt(px(10.))
             .px(px(12.))
             .pb(px(11.))
-            .rounded(px(10.))
-            .when_selected_note(selected, palette)
-            .child(
-                div()
+            // Selected rows that touch are one shape.
+            .rounded_t(px(if joins(row.checked_sub(1)) { 0. } else { 10. }))
+            .rounded_b(px(if joins(row.checked_add(1)) { 0. } else { 10. }))
+            .when_selected_note(selected, &row_palette)
+            .child(match naming {
+                // The title is being typed: a field in place of it, drawn out past the
+                // text so that the text stays put.
+                Some(renaming) => div()
+                    .mx(px(-5.))
+                    // The field is taller than the line of text it stands in for.
+                    .my(px(-6.5))
+                    .px(px(5.))
+                    .rounded(px(5.))
+                    .bg(palette.bg)
+                    .shadow(palette.drop_ring_shadow())
+                    .on_action(|_: &Escape, window, cx| {
+                        window.dispatch_action(CancelName.boxed_clone(), cx);
+                    })
+                    .child(
+                        Input::new(&renaming.input)
+                            .aria_label("Note title")
+                            .appearance(false)
+                            .bordered(false)
+                            .px_0()
+                            .py_0()
+                            .h(px(19.))
+                            .font_family(SERIF)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(px(14.5)),
+                    ),
+                None => div()
                     .font_family(SERIF)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_size(px(14.5))
@@ -1595,7 +1747,7 @@ impl Workspace {
                     })
                     .truncate()
                     .child(note.title.clone()),
-            )
+            })
             .children((!note.snippet.is_empty()).then(|| {
                 div()
                     .mt(px(3.))
@@ -1627,9 +1779,9 @@ impl Workspace {
                     .bg(palette.hairline)
             }))
             .on_drag(
-                DraggedNote {
-                    rel: note.rel.clone(),
-                    title: note.title.clone().into(),
+                DraggedNotes {
+                    notes: dragged,
+                    title,
                 },
                 |dragged, picked_up, _, cx| {
                     cx.new(|_| DragPreview {
@@ -1641,10 +1793,22 @@ impl Workspace {
             .on_mouse_down(MouseButton::Right, {
                 let note = note.rel.clone();
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                    menus::show(this.note_menu(&note, cx), event.position, window, cx);
+                    let notes = this.selected_with(&note);
+                    menus::show(this.note_menu(&notes, cx), event.position, window, cx);
                 })
             })
-            .on_click(move |_, window, cx| window.dispatch_action(open.boxed_clone(), cx))
+            .on_click(move |event, window, cx| {
+                let held = event.modifiers();
+                let note = rel.clone();
+                let action: Box<dyn Action> = if held.platform {
+                    Box::new(ToggleNoteSelected { note })
+                } else if held.shift {
+                    Box::new(ExtendSelection { note })
+                } else {
+                    Box::new(OpenNote { note })
+                };
+                window.dispatch_action(action, cx);
+            })
             .into_any_element()
     }
 
@@ -1683,13 +1847,20 @@ impl Workspace {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .px(px(8.))
+                    .px(px(3.))
                     .truncate()
                     .text_size(px(12.))
                     .text_color(palette.secondary)
                     .children(match self.sheet {
-                        SheetState::Todo => Some(self.todo_summary()),
-                        _ => open_note.filter(|_| day.is_none()).map(|note| note.crumb()),
+                        SheetState::Todo => Some(
+                            div()
+                                .px(px(5.))
+                                .child(self.todo_summary())
+                                .into_any_element(),
+                        ),
+                        _ => open_note
+                            .filter(|_| day.is_none())
+                            .map(|note| self.render_crumbs(note, palette).into_any_element()),
                     }),
             )
             .children(
@@ -1700,9 +1871,16 @@ impl Workspace {
             .children(
                 (!matches!(
                     self.sheet,
-                    SheetState::Trashed | SheetState::Todo | SheetState::Empty(_)
+                    SheetState::Trashed
+                        | SheetState::Todo
+                        | SheetState::Several
+                        | SheetState::Empty(_)
                 ))
                 .then(|| self.render_mode_switch(palette, window, cx, compact)),
+            )
+            .children(
+                self.has_note_menu()
+                    .then(|| self.render_more_button(palette)),
             )
     }
 
@@ -1937,6 +2115,7 @@ impl Workspace {
                 .into_any_element(),
             SheetState::Trashed => self.render_trashed_page(palette, cx),
             SheetState::Todo => self.render_todo_page(palette, cx),
+            SheetState::Several => self.render_several(palette).into_any_element(),
             state => div()
                 .flex_1()
                 .flex()
@@ -1955,6 +2134,7 @@ impl Workspace {
                         | SheetState::Note
                         | SheetState::EmptyDay(_)
                         | SheetState::Trashed
+                        | SheetState::Several
                         | SheetState::Todo => None,
                     }
                     // In a box of its own, so that a long message takes a second line
@@ -2011,6 +2191,7 @@ impl Render for Workspace {
         let frame = self.frame(window, cx);
         let in_front = Self::in_front(window);
         self.tell_menu_bar_of_pin(cx);
+        self.tell_menu_bar(window, cx);
         self.settle_read_scroll(window, cx);
         self.advance_tick(window, cx);
         self.todos
@@ -2027,6 +2208,21 @@ impl Render for Workspace {
             .id("workspace")
             .key_context(context)
             .track_focus(&self.focus);
+        // Only while there is something to take back, so that the items are dimmed
+        // otherwise. In a text field and in the editor the keys are its own.
+        let (undo, redo) = if self.undo_is_filing(window) {
+            self.filing.names()
+        } else {
+            (None, None)
+        };
+        let root = match undo {
+            Some(_) => root.on_action(cx.listener(Self::undo_filing)),
+            None => root,
+        };
+        let root = match redo {
+            Some(_) => root.on_action(cx.listener(Self::redo_filing)),
+            None => root,
+        };
         #[cfg(feature = "driver")]
         let root = root
             .on_action(menus::pick)
@@ -2057,11 +2253,24 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::new_folder))
             .on_action(cx.listener(Self::new_folder_in))
             .on_action(cx.listener(Self::trash_open_note))
-            .on_action(cx.listener(Self::trash_note))
-            .on_action(cx.listener(Self::move_note))
+            .on_action(cx.listener(Self::trash_notes))
+            .on_action(cx.listener(Self::move_notes))
+            .on_action(cx.listener(Self::duplicate_open_note))
+            .on_action(cx.listener(Self::duplicate_notes))
+            .on_action(cx.listener(Self::rename_open_note))
+            .on_action(cx.listener(Self::rename_note))
+            .on_action(cx.listener(Self::show_note_menu))
+            .on_action(cx.listener(Self::show_sort_menu))
+            .on_action(cx.listener(Self::set_note_sort))
+            .on_action(cx.listener(Self::set_list_reversed))
+            .on_action(cx.listener(Self::toggle_note_selected))
+            .on_action(cx.listener(Self::extend_selection))
+            .on_action(cx.listener(Self::extend_selection_down))
+            .on_action(cx.listener(Self::extend_selection_up))
+            .on_action(cx.listener(Self::select_one_note))
             .on_action(cx.listener(Self::rename_folder))
             .on_action(cx.listener(Self::move_folder))
-            .on_action(cx.listener(Self::cancel_folder_name))
+            .on_action(cx.listener(Self::cancel_name))
             .on_action(cx.listener(Self::trash_folder))
             .on_action(cx.listener(Self::show_trash))
             .on_action(cx.listener(Self::show_trashed))
@@ -2114,7 +2323,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::align_table_column_right))
             .on_action(cx.listener(Self::tidy_table))
             .on_action(cx.listener(Self::toggle_pin_open_note))
-            .on_action(cx.listener(Self::set_note_pinned))
+            .on_action(cx.listener(Self::set_notes_pinned))
             .on_action(cx.listener(Self::toggle_sidebar))
             .on_action(cx.listener(Self::focus_sidebar))
             .on_action(cx.listener(Self::focus_note_list))
@@ -2432,10 +2641,10 @@ trait DropTarget: InteractiveElement + Sized {
     fn accepts_notes(self, folder: PathBuf, palette: &Palette) -> Self {
         let tint = palette.selection;
         let ring = palette.drop_ring_shadow();
-        self.drag_over::<DraggedNote>(move |style, _, _, _| style.bg(tint).shadow(ring.clone()))
-            .on_drop(move |dragged: &DraggedNote, window, cx| {
-                let action = MoveNote {
-                    note: dragged.rel.clone(),
+        self.drag_over::<DraggedNotes>(move |style, _, _, _| style.bg(tint).shadow(ring.clone()))
+            .on_drop(move |dragged: &DraggedNotes, window, cx| {
+                let action = MoveNotes {
+                    notes: dragged.notes.clone(),
                     folder: folder.clone(),
                 };
                 window.dispatch_action(action.boxed_clone(), cx);

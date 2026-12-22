@@ -1037,6 +1037,7 @@ impl CaptureView {
                 label: label.into(),
                 action,
                 disabled: !enabled,
+                ticked: false,
             };
         entries.push(item("Cut", selected, Box::new(Cut)));
         entries.push(item("Copy", selected, Box::new(Copy)));

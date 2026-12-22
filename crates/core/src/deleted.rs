@@ -108,6 +108,9 @@ impl Entry {
 /// What became of a deletion.
 #[derive(Debug, Default)]
 pub struct Discarded {
+    /// The entry it is in now, by its id, for putting it back. `None` when it went to the
+    /// macOS Trash, which the app cannot put it back from.
+    pub id: Option<String>,
     /// The notes folder is on another disk, so what was deleted went to the macOS Trash.
     pub to_finder: bool,
     /// What could not be moved of the images. The note or folder itself went.
@@ -210,6 +213,7 @@ impl Trash {
                     }
                 }
                 return Ok(Discarded {
+                    id: None,
                     to_finder: true,
                     problems,
                 });
@@ -238,6 +242,9 @@ impl Trash {
             problems.push(error);
         }
         Ok(Discarded {
+            id: entry
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned()),
             to_finder: false,
             problems,
         })

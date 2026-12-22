@@ -3,6 +3,7 @@
 //! It lives in `~/Library/Application Support/Russ.MD/settings.json`, never in the notes
 //! folder, so nothing of ours is synced or can conflict (the plan, section 3.4).
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -10,6 +11,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::access::AccessLevel;
+use crate::library::{Order, SortBy};
 use crate::shortcut::Shortcut;
 use crate::theme::{self, Accent, Appearance, ThemeInfo, Themes};
 use crate::{Error, Result};
@@ -214,9 +216,45 @@ impl Hotkey {
     }
 }
 
+/// How the list of a folder begins in [`ListKey`].
+const FOLDER_LIST: &str = "folder/";
+
+/// The name a list of notes is known by in the settings.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListKey(String);
+
+impl ListKey {
+    /// All notes.
+    pub fn all() -> ListKey {
+        ListKey("all".to_owned())
+    }
+
+    /// The notes of one folder. The Inbox and Today are the lists of their folders.
+    pub fn folder(rel: &Path) -> ListKey {
+        // Joined again from its parts, so that a slash at the end makes no other name.
+        let rel: PathBuf = rel.components().collect();
+        ListKey(format!("{FOLDER_LIST}{}", rel.display()))
+    }
+
+    /// The notes with a tag, by the tag's key.
+    pub fn tag(key: &str) -> ListKey {
+        ListKey(format!("tag/{key}"))
+    }
+}
+
+/// The order chosen for one list. Read it with [`Settings::note_order`].
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ListOrder {
+    /// `edited`, `created` or `title`.
+    sort: String,
+    /// Whether that order is turned round.
+    reversed: bool,
+}
+
 /// Everything the app remembers between launches.
 ///
-/// The file is plain JSON with one flat object, so that the MCP server can read the notes
+/// The file is plain JSON with one object, so that the MCP server can read the notes
 /// folder from it without any of the app's code (the plan, section 5.7). Keys this version
 /// does not know are ignored, and missing keys take their defaults.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -295,6 +333,9 @@ pub struct Settings {
     /// Whether the Todo view shows the items that are done as well as the open ones
     /// (the plan, section 3.14).
     pub show_done_todos: bool,
+    /// The order chosen for each list of notes, by [`ListKey`]. A list that is not here is
+    /// in the usual order (the plan, section 3.1).
+    pub list_orders: BTreeMap<String, ListOrder>,
     /// Whether the app looks for a new release by itself: when it opens and once a day
     /// after that (the plan, section 10). Choosing Check for Updates does it whatever this
     /// is.
@@ -332,6 +373,7 @@ impl Default for Settings {
             reopen_last_note: false,
             editor_style: EditorStyle::default().id().to_owned(),
             show_done_todos: false,
+            list_orders: BTreeMap::new(),
             check_for_updates: true,
         }
     }
@@ -501,6 +543,48 @@ impl Settings {
         self.quick_entry_destination = to.id().to_owned();
     }
 
+    /// The order of a list of notes. With `days` it is the list of daily notes, which is
+    /// in order of the days whatever is chosen, and has only a direction to choose.
+    pub fn note_order(&self, list: &ListKey, days: bool) -> Order {
+        let chosen = self.list_orders.get(&list.0);
+        let reversed = chosen.is_some_and(|chosen| chosen.reversed);
+        if days {
+            return Order::Days {
+                oldest_first: reversed,
+            };
+        }
+        Order::By {
+            sort: chosen
+                .and_then(|chosen| SortBy::from_id(&chosen.sort))
+                .unwrap_or_default(),
+            reversed,
+        }
+    }
+
+    /// Chooses what a list is in order of, in that order's usual direction.
+    pub fn set_note_sort(&mut self, list: &ListKey, by: SortBy) {
+        let order = self.list_orders.entry(list.0.clone()).or_default();
+        if SortBy::from_id(&order.sort).unwrap_or_default() != by {
+            order.reversed = false;
+        }
+        order.sort = by.id().to_owned();
+        self.forget_usual_orders();
+    }
+
+    /// Turns the order of a list round, or puts it back.
+    pub fn set_note_order_reversed(&mut self, list: &ListKey, reversed: bool) {
+        let order = self.list_orders.entry(list.0.clone()).or_default();
+        order.reversed = reversed;
+        self.forget_usual_orders();
+    }
+
+    /// A list in the usual order needs no entry.
+    fn forget_usual_orders(&mut self) {
+        self.list_orders.retain(|_, order| {
+            order.reversed || SortBy::from_id(&order.sort).unwrap_or_default() != SortBy::default()
+        });
+    }
+
     pub fn editor_style(&self) -> EditorStyle {
         EditorStyle::from_id(&self.editor_style).unwrap_or_default()
     }
@@ -599,7 +683,7 @@ impl Settings {
 
     /// A folder was renamed or moved, from one path relative to the notes folder to
     /// another: a private folder that is it, or inside it, stays private at its new
-    /// path. Returns whether the list changed.
+    /// path. Returns whether anything changed.
     ///
     /// A folder moved into a private folder needs nothing here: it is private by being
     /// inside one.
@@ -607,6 +691,18 @@ impl Settings {
         if from == to || from.as_os_str().is_empty() {
             return false;
         }
+        // The order chosen for the folder, and for those in it, goes with it.
+        let mut orders = BTreeMap::new();
+        let mut reordered = false;
+        for (list, order) in std::mem::take(&mut self.list_orders) {
+            let moved = list
+                .strip_prefix(FOLDER_LIST)
+                .and_then(|folder| Path::new(folder).strip_prefix(from).ok())
+                .map(|inside| ListKey::folder(&to.join(inside)).0);
+            reordered |= moved.is_some();
+            orders.insert(moved.unwrap_or(list), order);
+        }
+        self.list_orders = orders;
         let mut changed = false;
         for listed in &mut self.ai_private_folders {
             if let Ok(inside) = listed.strip_prefix(from) {
@@ -624,7 +720,7 @@ impl Settings {
             self.ai_private_folders.sort();
             self.ai_private_folders.dedup();
         }
-        changed
+        changed || reordered
     }
 
     /// Reads the settings from `dir`. A missing file is not an error: it means a first
@@ -751,6 +847,64 @@ mod tests {
             Settings::load(dir.path())?.quick_entry_destination(),
             QuickEntryDestination::Today
         );
+        Ok(())
+    }
+
+    #[test]
+    fn each_list_has_an_order_of_its_own_that_is_kept() -> Result<()> {
+        let mut settings = Settings::default();
+        let by = |sort, reversed| Order::By { sort, reversed };
+        let work = ListKey::folder(Path::new("Work"));
+        let clients = ListKey::folder(Path::new("Work/Clients"));
+        let daily = ListKey::folder(Path::new("Daily"));
+        settings.set_note_sort(&work, SortBy::Title);
+        settings.set_note_order_reversed(&work, true);
+        settings.set_note_sort(&clients, SortBy::Created);
+        settings.set_note_order_reversed(&daily, true);
+
+        let dir = temporary()?;
+        settings.save(dir.path())?;
+        let mut settings = Settings::load(dir.path())?;
+        assert_eq!(settings.note_order(&work, false), by(SortBy::Title, true));
+        assert_eq!(
+            settings.note_order(&clients, false),
+            by(SortBy::Created, false)
+        );
+        for other in [ListKey::all(), ListKey::tag("work")] {
+            assert_eq!(
+                settings.note_order(&other, false),
+                by(SortBy::Edited, false)
+            );
+        }
+        // The daily notes have a direction and nothing else.
+        assert_eq!(
+            settings.note_order(&daily, true),
+            Order::Days { oldest_first: true }
+        );
+        assert_eq!(
+            settings.note_order(&work, true),
+            Order::Days { oldest_first: true }
+        );
+
+        // The same order again leaves the direction, and another starts the usual way.
+        settings.set_note_sort(&work, SortBy::Title);
+        assert_eq!(settings.note_order(&work, false), by(SortBy::Title, true));
+
+        // A folder that moves takes its order, and those of the folders in it.
+        assert!(settings.folder_moved(Path::new("Work"), Path::new("Old/Work")));
+        let moved = ListKey::folder(Path::new("Old/Work"));
+        let inside = ListKey::folder(Path::new("Old/Work/Clients"));
+        assert_eq!(settings.note_order(&moved, false), by(SortBy::Title, true));
+        assert_eq!(
+            settings.note_order(&inside, false),
+            by(SortBy::Created, false)
+        );
+        assert_eq!(settings.note_order(&work, false), by(SortBy::Edited, false));
+
+        settings.set_note_sort(&moved, SortBy::Edited);
+        settings.set_note_sort(&inside, SortBy::Edited);
+        settings.set_note_order_reversed(&daily, false);
+        assert_eq!(settings.list_orders, BTreeMap::new());
         Ok(())
     }
 

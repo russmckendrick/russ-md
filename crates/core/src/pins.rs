@@ -75,6 +75,17 @@ impl Pins {
             .is_some_and(|pins| pins.contains(note))
     }
 
+    /// The pinned notes at `path` in `root`: the note itself, or those inside a folder.
+    pub fn at(&self, root: &Path, path: &Path) -> Vec<PathBuf> {
+        self.folders
+            .get(root)
+            .into_iter()
+            .flatten()
+            .filter(|note| note.starts_with(path))
+            .cloned()
+            .collect()
+    }
+
     /// Whether any note of `root` is pinned.
     pub fn any(&self, root: &Path) -> bool {
         self.folders.get(root).is_some_and(|pins| !pins.is_empty())

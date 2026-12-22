@@ -124,11 +124,43 @@ A folder's name cannot be empty or start with a full stop, and cannot hold `/`, 
 
 ## Moving notes and folders
 
-Drag a note onto a folder in the sidebar. Or right-click it in the note list and choose **Move To**, then the folder. **Notes Folder** puts it back at the top.
+Drag a note onto a folder in the sidebar. Or right-click it in the note list and choose **Move To**, then the folder. **Notes Folder** puts it back at the top. The button with three dots above the open note has the same menu, with the two exports added.
 
 Drag a folder onto another folder to put it inside. Drop it on the **FOLDERS** label to put it at the top. **Move To** on a folder's menu does the same. Everything in the folder goes with it. A folder cannot go into itself or a folder inside it.
 
 Links are kept working when you move things in the app: wiki links, ordinary markdown links and images are all rewritten. Moving a note in the Finder or another program cannot be followed, so links to it are left as they were.
+
+## Renaming and duplicating
+
+Right-click a note in the list and choose **Rename** to type a new title in its row. Press `↩` to keep it or `esc` to leave the old one. This changes the title line in the note and the name of its file, and links to the note follow. A daily note cannot be renamed, because its name is its date.
+
+**Duplicate** makes a copy beside the note, called **Title copy**. Both are also in the **File** menu, for the open note.
+
+## Several notes at once
+
+In the note list, `⌘`-click notes to add them to the selection or take them out. `⇧`-click selects everything from where you began. From the keyboard, `⇧↓` and `⇧↑` add the next note, and `⌘A` selects every note in the list.
+
+The sheet then says how many are selected. Dragging any of them, right-clicking any of them, `⌘⌫` and **File → Pin Note** act on all of them. `esc` goes back to one note. Search results and the Trash are gone through one at a time.
+
+## Undoing a change to notes
+
+`⌘Z` takes back the last move, rename, duplicate or move to the Trash, of a note, several notes or a folder. `⇧⌘Z` does it again. The **Edit** menu says what it would take back, such as **Undo Move**.
+
+- The sidebar or the note list must have the keyboard. Click in one of them first if you have been typing. Inside a note, `⌘Z` undoes your typing.
+- Links that were rewritten are rewritten back. Now and then one comes back written another way, such as `../Reading/Plan.md` for `Plan.md`. It still goes to the same note.
+- What you typed in a note after moving it is kept.
+- **Delete Now**, **Empty Trash** and changes to pins cannot be undone this way. Nor can a deletion from a notes folder on another disk, which goes to the Finder's Trash.
+- The app keeps the last 50 changes and forgets them when it quits.
+
+## The order of the list
+
+Click the button beside **+** above the note list, or choose **View → Sort Notes By**. The list can go by **Date Edited**, **Date Created** or **Name**, either way round. Each folder remembers its own order, and so do **All notes** and each tag. A folder you have not sorted goes by the last edit, newest first. A folder you rename or move keeps its order. The date in each row is the date created when that is the order, and otherwise the date of the last edit.
+
+- **Daily notes** go by their own dates, newest first, however recently each was edited, with a divider for each month. This is the list under **Today** and under the daily folder. The same button offers only **Newest First** and **Oldest First** here. Anything in that folder that is not a daily note comes at the end.
+- The list beside the **Todo** page and the **Trash** keep orders of their own.
+- Pinned notes come first in every order.
+
+A note saved by version 0.0.5 or earlier may show the date it was last saved then as its date created, because those versions did not keep the original.
 
 ## Pinning
 

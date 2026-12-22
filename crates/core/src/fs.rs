@@ -29,6 +29,9 @@ pub(crate) fn temporary_name(name: &OsStr, ending: &str) -> OsString {
 /// Writes `contents` to `path` by writing a temporary file beside it and renaming that
 /// over the original, so a crash or a sync client can never see a half-written file.
 ///
+/// The new file takes the original's creation date, as a file saved in place would keep
+/// it, so that a note can be listed by when it was made.
+///
 /// The parent folder must already exist.
 pub fn write_atomic(path: &Path, contents: &[u8]) -> Result<()> {
     let parent = path.parent().ok_or_else(|| {
@@ -50,6 +53,7 @@ pub fn write_atomic(path: &Path, contents: &[u8]) -> Result<()> {
     let written = (|| {
         let mut file = File::create(&temporary)?;
         file.write_all(contents)?;
+        keep_creation_date(path, &file);
         file.sync_all()
     })();
     if let Err(source) = written {
@@ -63,6 +67,19 @@ pub fn write_atomic(path: &Path, contents: &[u8]) -> Result<()> {
         Error::io("replace", path, source)
     })
 }
+
+/// Gives `file`, which is about to replace the one at `path`, that file's creation date.
+/// A file system that keeps none, or will not have it set, is no reason to fail a save.
+#[cfg(target_os = "macos")]
+fn keep_creation_date(path: &Path, file: &File) {
+    use std::os::macos::fs::FileTimesExt as _;
+    if let Ok(created) = fs::metadata(path).and_then(|metadata| metadata.created()) {
+        let _ = file.set_times(fs::FileTimes::new().set_created(created));
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn keep_creation_date(_: &Path, _: &File) {}
 
 /// Writes a copy of the file at `from` to `to`, atomically, replacing what is there.
 /// The copy is read whole, so this is for files the size of an image.
@@ -233,5 +250,27 @@ mod tests {
         let missing = Path::new("/nonexistent-russmd-test/settings.json");
         let error = write_atomic(missing, b"x").err().map(|e| e.to_string());
         assert!(error.is_some_and(|message| message.contains("nonexistent-russmd-test")));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_file_written_again_keeps_the_date_it_was_made() -> Result<()> {
+        use std::os::macos::fs::FileTimesExt as _;
+        let dir = tempfile::tempdir()
+            .map_err(|e| Error::io("create", Path::new("a temporary folder"), e))?;
+        let path = dir.path().join("Note.md");
+        let io = |e| Error::io("look at", &path, e);
+        write_atomic(&path, b"one")?;
+        let made = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_500_000_000);
+        File::options()
+            .write(true)
+            .open(&path)
+            .and_then(|file| file.set_times(fs::FileTimes::new().set_created(made)))
+            .map_err(io)?;
+        write_atomic(&path, b"two")?;
+        let metadata = fs::metadata(&path).map_err(io)?;
+        assert_eq!(metadata.created().map_err(io)?, made);
+        assert!(metadata.modified().map_err(io)? > made);
+        Ok(())
     }
 }

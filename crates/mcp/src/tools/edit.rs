@@ -314,7 +314,7 @@ pub fn move_note(vault: &mut Vault, given: Value, who: &str) -> Outcome {
     // The title first: the heading at the top of the note, then the file's name after
     // it, as the app does when a title is edited.
     if let (Some(title), Some(_)) = (&title, &stem) {
-        change_note(&reached.path, |whole| Ok(retitled(whole, title)))?;
+        change_note(&reached.path, |whole| Ok(note::retitled(whole, title)))?;
         if let Some(renamed) =
             notes::rename_for_title(&root, &now, title).map_err(|problem| problem.to_string())?
         {
@@ -380,25 +380,6 @@ pub fn move_note(vault: &mut Vault, given: Value, who: &str) -> Outcome {
         reply["warning"] = json!(warning);
     }
     Ok(Reply::json(reply))
-}
-
-/// The note with a new title: the line that holds its title is replaced, keeping the
-/// marks of a heading if it has them. A note with no text is given the title as its
-/// heading. Front matter is before the title line and is not touched.
-fn retitled(whole: &str, title: &str) -> String {
-    match note::title_line(whole) {
-        Some(line) => {
-            let was = &whole[line.clone()];
-            let marks: String = was.chars().take_while(|mark| *mark == '#').collect();
-            let heading = if marks.is_empty() {
-                title.to_owned()
-            } else {
-                format!("{marks} {title}")
-            };
-            format!("{}{heading}{}", &whole[..line.start], &whole[line.end..])
-        }
-        None => format!("{whole}# {title}\n"),
-    }
 }
 
 /// Brings links up to date after a note moved, as the app does: wiki links and ordinary
@@ -634,17 +615,6 @@ mod tests {
         assert_eq!(moved["path"], "Inbox/Kickoff meeting 2.md");
         assert_eq!(sample.read("Inbox/Kickoff meeting.md")?, "# Mine\n");
         Ok(())
-    }
-
-    #[test]
-    fn a_title_keeps_the_form_of_the_line_it_replaces() {
-        assert_eq!(retitled("# Old\n\nText\n", "New"), "# New\n\nText\n");
-        assert_eq!(
-            retitled("---\ntags: [a]\n---\n# Old\nText\n", "New"),
-            "---\ntags: [a]\n---\n# New\nText\n"
-        );
-        assert_eq!(retitled("Old first line\nMore\n", "New"), "New\nMore\n");
-        assert_eq!(retitled("", "New"), "# New\n");
     }
 
     #[test]

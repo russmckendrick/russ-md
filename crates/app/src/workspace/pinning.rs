@@ -3,52 +3,76 @@
 //! `crate::pins`; this is the list's rows, the two commands, and the hooks that carry a
 //! pin with its note.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use gpui_kit::{
-    AnyElement, Context, FontWeight, IntoElement, ParentElement, Styled, Window, div, px,
+    AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, div,
+    px,
 };
+
+use russmd_core::dates::{self, Date};
 
 use super::Workspace;
 use super::linking::Moved;
-use crate::actions::{SetNotePinned, TogglePinOpenNote};
+use crate::actions::{SetNotesPinned, TogglePinOpenNote};
 use crate::pins;
 use crate::theme::Palette;
 
 /// One row of the note list.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Row {
-    /// A group's label. `second` is the one that follows the pinned notes.
-    Label { text: &'static str, second: bool },
+    /// A group's label. `second` is any but the first, which stands off what is above it.
+    Label { text: SharedString, second: bool },
     /// A note, by its place among the notes the list shows.
     Note(usize),
 }
 
-/// The rows for `notes` notes of which the first `pinned` are pinned: with none pinned
-/// the notes alone, and otherwise a label over each group that has anything in it.
-pub(super) fn rows(notes: usize, pinned: usize) -> Vec<Row> {
+/// The rows for `notes` notes of which the first `pinned` are pinned. The pinned ones
+/// have a label over them. `group` names the group each of the others is in, and a label
+/// goes in wherever that changes; without groups they have a label only to part them from
+/// the pinned ones.
+pub(super) fn rows(
+    notes: usize,
+    pinned: usize,
+    group: impl Fn(usize) -> Option<SharedString>,
+) -> Vec<Row> {
     let pinned = pinned.min(notes);
-    if pinned == 0 {
-        return (0..notes).map(Row::Note).collect();
-    }
     let mut rows = Vec::with_capacity(notes + 2);
-    rows.push(Row::Label {
-        text: "PINNED",
-        second: false,
-    });
-    rows.extend((0..pinned).map(Row::Note));
-    if pinned < notes {
+    if pinned > 0 {
         rows.push(Row::Label {
-            text: "NOTES",
-            second: true,
+            text: "PINNED".into(),
+            second: false,
         });
-        rows.extend((pinned..notes).map(Row::Note));
+        rows.extend((0..pinned).map(Row::Note));
+    }
+    let mut last = None;
+    for at in pinned..notes {
+        let group = group(at).or_else(|| (pinned > 0).then(|| "NOTES".into()));
+        if group != last {
+            if let Some(text) = &group {
+                rows.push(Row::Label {
+                    text: text.clone(),
+                    second: !rows.is_empty(),
+                });
+            }
+            last = group;
+        }
+        rows.push(Row::Note(at));
     }
     rows
 }
 
+/// The group a note is in when the list is of the days: the month of its day, and one at
+/// the end for what is in the folder and is for no day.
+pub(super) fn month_group(daily: Option<Date>) -> SharedString {
+    match daily {
+        Some(day) => dates::month_label(day).to_uppercase().into(),
+        None => "OTHER NOTES".into(),
+    }
+}
+
 /// A group's label: the sidebar's section label, in line with the titles under it.
-pub(super) fn render_label(text: &'static str, second: bool, palette: &Palette) -> AnyElement {
+pub(super) fn render_label(text: SharedString, second: bool, palette: &Palette) -> AnyElement {
     div()
         .w_full()
         .px(px(12.))
@@ -68,25 +92,37 @@ impl Workspace {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(note) = self.open.clone() else {
-            return;
-        };
-        let pinned = pins::is_pinned(&self.root, &note, cx);
-        self.pin(&note, !pinned, cx);
+        let notes = self.selected_notes();
+        let pinned = notes
+            .iter()
+            .all(|note| pins::is_pinned(&self.root, note, cx));
+        self.pin(&notes, !pinned, cx);
     }
 
-    pub(super) fn set_note_pinned(
+    pub(super) fn set_notes_pinned(
         &mut self,
-        action: &SetNotePinned,
+        action: &SetNotesPinned,
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.pin(&action.note, action.pinned, cx);
+        self.pin(&action.notes, action.pinned, cx);
     }
 
-    fn pin(&mut self, note: &Path, pinned: bool, cx: &mut Context<Self>) {
+    /// Notes put back from the Trash are pinned again if they were.
+    pub(super) fn pin_again(&mut self, notes: &[PathBuf], cx: &mut Context<Self>) {
+        self.pin(notes, true, cx);
+    }
+
+    fn pin(&mut self, notes: &[PathBuf], pinned: bool, cx: &mut Context<Self>) {
         let root = self.root.clone();
-        if pins::change(cx, |pins| pins.set(&root, note, pinned)) {
+        let changed = pins::change(cx, |pins| {
+            let mut changed = false;
+            for note in notes {
+                changed |= pins.set(&root, note, pinned);
+            }
+            changed
+        });
+        if changed {
             self.pins_changed(cx);
         }
     }
@@ -104,6 +140,9 @@ impl Workspace {
         let root = self.root.clone();
         let changed = pins::change(cx, |pins| match moved {
             Moved::Note { from, to } => pins.note_moved(&root, from, to),
+            Moved::Notes(notes) => notes.iter().fold(false, |changed, (from, to)| {
+                pins.note_moved(&root, from, to) || changed
+            }),
             Moved::Folder { from, to } => pins.folder_moved(&root, from, to),
         });
         if changed {
@@ -150,7 +189,11 @@ mod tests {
     #[test]
     fn labels_appear_only_when_something_is_pinned() {
         let note = Row::Note;
-        let label = |text, second| Row::Label { text, second };
+        let label = |text: &'static str, second| Row::Label {
+            text: text.into(),
+            second,
+        };
+        let rows = |notes, pinned| rows(notes, pinned, |_| None);
         assert_eq!(rows(0, 0), []);
         assert_eq!(rows(2, 0), [note(0), note(1)]);
         assert_eq!(
@@ -167,5 +210,47 @@ mod tests {
         assert_eq!(rows(2, 2), [label("PINNED", false), note(0), note(1)]);
         // A count that is too high is brought in.
         assert_eq!(rows(1, 5), [label("PINNED", false), note(0)]);
+    }
+
+    #[test]
+    fn a_label_goes_in_wherever_the_month_changes() {
+        let note = Row::Note;
+        let label = |text: &'static str, second| Row::Label {
+            text: text.into(),
+            second,
+        };
+        let days = [
+            dates::parse_daily_stem("2027-01-01"),
+            dates::parse_daily_stem("2026-12-22"),
+            dates::parse_daily_stem("2026-12-01"),
+            dates::parse_daily_stem("2025-12-31"),
+            None,
+        ];
+        let group = |at: usize| Some(month_group(days[at]));
+        assert_eq!(
+            rows(5, 0, group),
+            [
+                label("JANUARY 2027", false),
+                note(0),
+                label("DECEMBER 2026", true),
+                note(1),
+                note(2),
+                label("DECEMBER 2025", true),
+                note(3),
+                label("OTHER NOTES", true),
+                note(4),
+            ]
+        );
+        // The pinned ones are out of the months, whatever day they are for.
+        assert_eq!(
+            rows(3, 1, group),
+            [
+                label("PINNED", false),
+                note(0),
+                label("DECEMBER 2026", true),
+                note(1),
+                note(2),
+            ]
+        );
     }
 }

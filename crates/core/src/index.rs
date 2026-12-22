@@ -260,16 +260,16 @@ impl Index {
         &self.names
     }
 
-    /// The text of every note but `except`, or `None` when the index does not hold every
+    /// The text of every note but those `except` picks out, or `None` when the index does not hold every
     /// note's text: one has not been downloaded, or could not be read.
-    pub fn texts_but<'a>(&'a self, except: &'a Path) -> Option<Vec<&'a str>> {
+    pub fn texts_but(&self, except: impl Fn(&Path) -> bool) -> Option<Vec<&str>> {
         if !self.problems.is_empty() || self.entries.iter().any(|entry| entry.unread) {
             return None;
         }
         Some(
             self.entries
                 .iter()
-                .filter(|entry| entry.rel != except)
+                .filter(|entry| !except(&entry.rel))
                 .map(|entry| entry.text.as_str())
                 .collect(),
         )
@@ -760,9 +760,14 @@ mod tests {
     #[test]
     fn the_texts_of_every_other_note() {
         let index = Index::of_texts([("A.md", "# A\n"), ("Work/B.md", "# B\n")]);
-        assert_eq!(index.texts_but(Path::new("A.md")), Some(vec!["# B\n"]));
         assert_eq!(
-            index.texts_but(Path::new("C.md")).map(|all| all.len()),
+            index.texts_but(|rel| rel == Path::new("A.md")),
+            Some(vec!["# B\n"])
+        );
+        assert_eq!(
+            index
+                .texts_but(|rel| rel == Path::new("C.md"))
+                .map(|all| all.len()),
             Some(2)
         );
     }

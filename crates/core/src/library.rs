@@ -5,6 +5,7 @@
 //! The `assets` folder at the top, where the app keeps the images notes show, is left out
 //! of the tree: it holds pictures, not notes. A note someone put in it is still listed.
 
+use std::cmp::{Ordering, Reverse};
 use std::fs::{self, File, Metadata};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -31,6 +32,8 @@ pub struct Note {
     pub title: String,
     pub snippet: String,
     pub modified: SystemTime,
+    /// When the file was made, if the disk keeps that.
+    pub created: Option<SystemTime>,
     /// A sync client has not downloaded the file yet. It was not read: the title is its
     /// file name and it has no snippet.
     pub cloud: bool,
@@ -71,6 +74,125 @@ pub struct Folder {
     /// The path inside the notes folder: `Work/Projects`.
     pub rel: PathBuf,
     pub children: Vec<Folder>,
+}
+
+/// What the note list is put in order by (the plan, section 3.1).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SortBy {
+    /// When the note was last edited, newest first.
+    #[default]
+    Edited,
+    /// When the file was made, newest first.
+    Created,
+    /// The title, from A to Z.
+    Title,
+}
+
+impl SortBy {
+    pub const ALL: [SortBy; 3] = [SortBy::Edited, SortBy::Created, SortBy::Title];
+
+    /// How it is written in the settings file.
+    pub fn id(self) -> &'static str {
+        match self {
+            SortBy::Edited => "edited",
+            SortBy::Created => "created",
+            SortBy::Title => "title",
+        }
+    }
+
+    /// What the menus call it.
+    pub fn label(self) -> &'static str {
+        match self {
+            SortBy::Edited => "Date Edited",
+            SortBy::Created => "Date Created",
+            SortBy::Title => "Name",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<SortBy> {
+        SortBy::ALL.into_iter().find(|by| by.id() == id.trim())
+    }
+}
+
+/// The order of the note list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Order {
+    /// By something every note has. `reversed` turns the usual direction round.
+    By { sort: SortBy, reversed: bool },
+    /// The daily notes, by the day each is for and never by when it was edited. Anything
+    /// else in their folder comes after them.
+    Days { oldest_first: bool },
+}
+
+impl Default for Order {
+    fn default() -> Order {
+        Order::By {
+            sort: SortBy::default(),
+            reversed: false,
+        }
+    }
+}
+
+impl Order {
+    /// Puts `notes`, which come newest edit first, in this order. Notes that are equal in
+    /// it stay as they came.
+    pub fn arrange<T>(self, notes: &mut [T], note: impl Fn(&T) -> &Note) {
+        match self {
+            Order::By { sort, reversed } => {
+                match sort {
+                    SortBy::Edited => {}
+                    // A disk that keeps no such date: the date of the last edit.
+                    SortBy::Created => notes.sort_by_key(|item| {
+                        let note = note(item);
+                        Reverse(note.created.unwrap_or(note.modified))
+                    }),
+                    SortBy::Title => notes.sort_by_cached_key(|item| title_key(&note(item).title)),
+                }
+                if reversed {
+                    notes.reverse();
+                }
+            }
+            Order::Days { oldest_first } => {
+                notes.sort_by(|a, b| match (note(a).daily, note(b).daily) {
+                    (Some(a), Some(b)) if oldest_first => a.cmp(&b),
+                    (Some(a), Some(b)) => b.cmp(&a),
+                    (Some(_), None) => Ordering::Less,
+                    (None, Some(_)) => Ordering::Greater,
+                    (None, None) => Ordering::Equal,
+                })
+            }
+        }
+    }
+}
+
+/// A piece of a title: a run of digits is compared as the number it is, so that "Week 9"
+/// comes before "Week 10", as in the Finder.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Piece {
+    /// How many digits, without the zeros in front, and then the digits.
+    Number(usize, String),
+    Text(String),
+}
+
+fn title_key(title: &str) -> Vec<Piece> {
+    let mut pieces = Vec::new();
+    let title = title.to_lowercase();
+    let mut rest = title.as_str();
+    while let Some(first) = rest.chars().next() {
+        let digits = first.is_ascii_digit();
+        let end = rest
+            .find(|character: char| character.is_ascii_digit() != digits)
+            .unwrap_or(rest.len());
+        let (piece, after) = rest.split_at(end);
+        pieces.push(if digits {
+            let number = piece.trim_start_matches('0');
+            Piece::Number(number.len(), number.to_owned())
+        } else {
+            Piece::Text(piece.to_owned())
+        });
+        rest = after;
+    }
+    pieces
 }
 
 /// Which notes the list is showing.
@@ -265,6 +387,7 @@ fn scan_folder(
                         daily: daily_date(daily, &child_rel),
                         rel: child_rel,
                         modified,
+                        created: metadata.created().ok(),
                         cloud: true,
                     }),
                     Err(error) => {
@@ -275,13 +398,14 @@ fn scan_folder(
             }
             let day = daily_date(daily, &child_rel);
             match read_summary(&path, name, day.is_some()) {
-                Ok((summary, modified)) => notes.push(Note {
+                Ok((summary, modified, created)) => notes.push(Note {
                     path,
                     daily: day,
                     rel: child_rel,
                     title: summary.title,
                     snippet: summary.snippet,
                     modified,
+                    created,
                     cloud: false,
                 }),
                 Err(error) => problems.push(error.to_string()),
@@ -332,12 +456,16 @@ pub fn summary_of(path: &Path) -> Result<note::Summary> {
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
-    read_summary(path, &name, false).map(|(summary, _)| summary)
+    read_summary(path, &name, false).map(|(summary, _, _)| summary)
 }
 
 /// Reads a note's title and snippet. A daily note's snippet is its latest entry, as the
 /// note list shows it, when it has one; a long one's is looked for at the end of the file.
-fn read_summary(path: &Path, name: &str, daily: bool) -> Result<(note::Summary, SystemTime)> {
+fn read_summary(
+    path: &Path,
+    name: &str,
+    daily: bool,
+) -> Result<(note::Summary, SystemTime, Option<SystemTime>)> {
     let mut file = File::open(path).map_err(|error| Error::io("open", path, error))?;
     let metadata = file
         .metadata()
@@ -369,7 +497,7 @@ fn read_summary(path: &Path, name: &str, daily: bool) -> Result<(note::Summary, 
             summary.snippet = latest;
         }
     }
-    Ok((summary, modified))
+    Ok((summary, modified, metadata.created().ok()))
 }
 
 #[cfg(test)]
@@ -822,6 +950,68 @@ mod tests {
         assert_eq!(daily_date("Journal", Path::new("2026-12-18.md")), None);
         // No name means no daily folder, not the top of the notes folder.
         assert_eq!(daily_date("", Path::new("2026-12-18.md")), None);
+        Ok(())
+    }
+
+    #[test]
+    fn the_list_can_be_put_in_order() -> Result<()> {
+        let sample = Sample::new()?;
+        sample.note("Week 10.md", "# Week 10", 1)?;
+        sample.note("apple.md", "# apple", 2)?;
+        sample.note("Week 9.md", "# Week 9", 3)?;
+        sample.note("Banana.md", "# Banana", 4)?;
+        let mut library = scan(sample.root(), "Daily")?;
+        // Made in the opposite order to their edits.
+        let count = library.notes.len() as u64;
+        for (at, note) in library.notes.iter_mut().enumerate() {
+            let age = Duration::from_secs(count - at as u64);
+            note.created = Some(SystemTime::UNIX_EPOCH + Duration::from_secs(100) - age);
+        }
+        let order = |sort, reversed| {
+            let mut notes: Vec<&Note> = library.notes.iter().collect();
+            Order::By { sort, reversed }.arrange(&mut notes, |note| note);
+            titles(notes.into_iter()).join(", ")
+        };
+        assert_eq!(
+            order(SortBy::Edited, false),
+            "Week 10, apple, Week 9, Banana"
+        );
+        assert_eq!(
+            order(SortBy::Edited, true),
+            "Banana, Week 9, apple, Week 10"
+        );
+        assert_eq!(
+            order(SortBy::Created, false),
+            "Banana, Week 9, apple, Week 10"
+        );
+        assert_eq!(
+            order(SortBy::Title, false),
+            "apple, Banana, Week 9, Week 10"
+        );
+        assert_eq!(order(SortBy::Title, true), "Week 10, Week 9, Banana, apple");
+        Ok(())
+    }
+
+    #[test]
+    fn daily_notes_go_by_their_day_and_not_by_their_edits() -> Result<()> {
+        let sample = Sample::new()?;
+        // The oldest day was edited last.
+        sample.note("Daily/2025-12-31.md", "", 1)?;
+        sample.note("Daily/About.md", "# About", 2)?;
+        sample.note("Daily/2026-12-20.md", "", 3)?;
+        sample.note("Daily/2026-12-21.md", "", 4)?;
+        let library = scan(sample.root(), "Daily")?;
+        let order = |oldest_first| {
+            let mut notes: Vec<&Note> = library.notes.iter().collect();
+            Order::Days { oldest_first }.arrange(&mut notes, |note| note);
+            notes
+                .iter()
+                .filter_map(|note| note.rel.file_stem()?.to_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        assert_eq!(order(false), "2026-12-21, 2026-12-20, 2025-12-31, About");
+        assert_eq!(order(true), "2025-12-31, 2026-12-20, 2026-12-21, About");
         Ok(())
     }
 }

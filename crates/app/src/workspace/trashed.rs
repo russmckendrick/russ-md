@@ -17,14 +17,14 @@ use gpui_kit::{
     base::text::{MarkdownExtensions, TextView, TextViewState},
     div, px, relative,
 };
-use russmd_core::deleted::{Discarded, Entry, Trash};
+use russmd_core::deleted::{Entry, Trash};
 use russmd_core::{dates, library, reading};
 
 use super::{
-    DraggedFolder, DraggedNote, RowStyle, Selection, SheetState, Workspace, columns, icon, nav_row,
+    DraggedFolder, DraggedNotes, RowStyle, Selection, SheetState, Workspace, columns, icon, nav_row,
 };
 use crate::actions::{
-    DeleteNow, EmptyTrash, OpenNote, PutBack, ShowTrash, ShowTrashed, TrashFolder, TrashNote,
+    DeleteNow, EmptyTrash, OpenNote, PutBack, ShowTrash, ShowTrashed, TrashFolder, TrashNotes,
 };
 use crate::assets::Icon;
 use crate::menus::{self, Entry as MenuEntry};
@@ -177,6 +177,9 @@ impl Workspace {
                     eprintln!("russmd: {problem}");
                 }
                 this.trashed.entries = Arc::new(entries);
+                let entries = this.trashed.entries.clone();
+                this.filing
+                    .only_in_trash(|id| entries.iter().any(|entry| entry.id == id));
                 // What was on the sheet may have gone.
                 if this.trashed.shown.is_some() && this.trashed.shown_entry().is_none() {
                     this.leave_trash();
@@ -192,25 +195,6 @@ impl Workspace {
         if self.trashed.shown.take().is_some() && matches!(self.sheet, SheetState::Trashed) {
             self.sheet = SheetState::Empty(NOTHING_SHOWN.into());
         }
-    }
-
-    /// What became of moving a note or a folder, called `name`, to the Trash.
-    pub(super) fn discarded(&mut self, name: &str, done: Discarded, cx: &mut Context<Self>) {
-        if done.to_finder {
-            notices::alert(
-                Level::Info,
-                format!("“{name}” is in the Finder’s Trash"),
-                "The notes folder is on another disk, so it could not be kept in the \
-                 app’s Trash. You can put it back from the Finder.",
-                &[],
-                cx,
-                |_, _| {},
-            );
-        }
-        for problem in &done.problems {
-            self.report(problem, cx);
-        }
-        self.load_trash(cx);
     }
 
     // ----- Actions ---------------------------------------------------------------------
@@ -273,36 +257,46 @@ impl Workspace {
                 // Put back under another name, it is said, since it would not be found
                 // where it is looked for.
                 if back.rel.file_name() != entry.rel.file_name() {
-                    let place = place_in_a_sentence(&back.rel);
-                    let name = back
-                        .rel
-                        .file_stem()
-                        .map(|stem| stem.to_string_lossy().into_owned())
-                        .unwrap_or_default();
-                    let note = (!entry.folder).then(|| back.rel.clone());
-                    let answers: &[Answer] = if note.is_some() {
-                        &[Answer::Default("OK"), Answer::Other("Open")]
-                    } else {
-                        &[]
-                    };
-                    notices::alert(
-                        Level::Info,
-                        format!("“{}” was put back as “{name}”", entry.title),
-                        format!("Its name had been taken, so it is in {place} as “{name}”."),
-                        answers,
-                        cx,
-                        move |chosen, cx| {
-                            if let (1, Some(note)) = (chosen, note) {
-                                cx.dispatch_action(&OpenNote { note });
-                            }
-                        },
-                    );
+                    this.say_put_back_as(&entry.title, &back.rel, entry.folder, cx);
                 }
                 for problem in &back.problems {
                     this.report(problem, cx);
                 }
-                this.read_folder_again();
+                this.disk_changed();
                 this.gone_from_trash(&entry.id, next, window, cx);
+            },
+        );
+    }
+
+    /// Says that what was called `title` is now at `rel`, its own name having been taken.
+    pub(super) fn say_put_back_as(
+        &self,
+        title: &str,
+        rel: &Path,
+        folder: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let place = place_in_a_sentence(rel);
+        let name = rel
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let note = (!folder).then(|| rel.to_path_buf());
+        let answers: &[Answer] = if note.is_some() {
+            &[Answer::Default("OK"), Answer::Other("Open")]
+        } else {
+            &[]
+        };
+        notices::alert(
+            Level::Info,
+            format!("“{title}” was put back as “{name}”"),
+            format!("Its name had been taken, so it is in {place} as “{name}”."),
+            answers,
+            cx,
+            move |chosen, cx| {
+                if let (1, Some(note)) = (chosen, note) {
+                    cx.dispatch_action(&OpenNote { note });
+                }
             },
         );
     }
@@ -527,13 +521,13 @@ impl Workspace {
             Box::new(ShowTrash),
             palette,
         )
-        .drag_over::<DraggedNote>(move |style, _, _, _| style.bg(tint).shadow(ring.clone()))
+        .drag_over::<DraggedNotes>(move |style, _, _, _| style.bg(tint).shadow(ring.clone()))
         .drag_over::<DraggedFolder>(move |style, _, _, _| {
             style.bg(tint).shadow(folder_ring.clone())
         })
-        .on_drop(|dragged: &DraggedNote, window, cx| {
-            let action = TrashNote {
-                note: dragged.rel.clone(),
+        .on_drop(|dragged: &DraggedNotes, window, cx| {
+            let action = TrashNotes {
+                notes: dragged.notes.clone(),
             };
             window.dispatch_action(action.boxed_clone(), cx);
         })

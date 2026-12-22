@@ -61,6 +61,12 @@ Click a row, or use `⌥⌘1` or `⌥⌘2`, to give the column the keyboard. A r
 | `⇥` and `⇧⇥` | Go to the next or previous column |
 | `↩` | Open the row. On a note, start writing in it |
 | Letters | Go to the row whose name begins with what you type |
+| `⇧↓` and `⇧↑` | In the note list, select the next or previous note as well |
+| `⌘A` | In the note list, select every note |
+| `esc` | Go back to one selected note |
+| `⌘⌫` | Move the open or selected notes to the Trash |
+| `⌘Z` | Undo the last move, rename, duplicate or move to the Trash |
+| `⇧⌘Z` | Redo it |
 
 ### Looking
 
@@ -76,7 +82,7 @@ Click a row, or use `⌥⌘1` or `⌥⌘2`, to give the column the keyboard. A r
 
 ### Commands with no keys
 
-These are in the menus and the palette only: **Strikethrough**, **Code**, **Link**, **Insert Table**, **Convert to Table** and the **Table** submenu in **Format**; **Add Image from Address…** in **Edit**; **Export as Web Page…**, **Export as PDF…**, **Pin Note** and **Empty Trash** in **File**; and showing or hiding the note list and the calendar in **View**. Listing the notes that have a tag has no key either. Click the tag in the sidebar or in a note, or choose it in the palette.
+These are in the menus and the palette only: **Strikethrough**, **Code**, **Link**, **Insert Table**, **Convert to Table** and the **Table** submenu in **Format**; **Add Image from Address…** in **Edit**; **Export as Web Page…**, **Export as PDF…**, **Pin Note**, **Rename Note**, **Duplicate Note** and **Empty Trash** in **File**; and **Sort Notes By** and showing or hiding the note list and the calendar in **View**. Listing the notes that have a tag has no key either. Click the tag in the sidebar or in a note, or choose it in the palette.
 
 ## Writing
 

@@ -638,6 +638,7 @@ mod tests {
             title: title.to_owned(),
             snippet: String::new(),
             modified: SystemTime::UNIX_EPOCH,
+            created: None,
             cloud: false,
             daily,
         }

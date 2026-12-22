@@ -182,6 +182,56 @@ pub fn title(text: &str) -> Option<String> {
     (!title.is_empty()).then_some(title)
 }
 
+/// The note with a new title: the line that holds its title is replaced, keeping the
+/// marks of a heading if it has them. A note with no text is given the title as its
+/// heading. Front matter is before the title line and is not touched.
+pub fn retitled(whole: &str, title: &str) -> String {
+    match title_line(whole) {
+        Some(line) => {
+            let marks: String = whole[line.clone()]
+                .chars()
+                .take_while(|mark| *mark == '#')
+                .collect();
+            let heading = if marks.is_empty() {
+                title.to_owned()
+            } else {
+                format!("{marks} {title}")
+            };
+            format!("{}{heading}{}", &whole[..line.start], &whole[line.end..])
+        }
+        None => format!("{whole}# {title}\n"),
+    }
+}
+
+/// The note with the line that holds its title put to `line`, as it is written, or
+/// without that line when there was none. `None` when the title line is not `expected`:
+/// it has been changed since, and is not to be written over.
+pub fn with_title_line(whole: &str, expected: Option<&str>, line: Option<&str>) -> Option<String> {
+    let at = title_line(whole);
+    if at.clone().map(|at| &whole[at]) != expected {
+        return None;
+    }
+    let Some(at) = at else {
+        return Some(match line {
+            Some(line) => format!("{whole}{line}\n"),
+            None => whole.to_owned(),
+        });
+    };
+    let (line, end) = match line {
+        Some(line) => (line, at.end),
+        // The line goes with its end.
+        None => {
+            let rest = &whole[at.end..];
+            let ending = ["\r\n", "\n"]
+                .into_iter()
+                .find(|ending| rest.starts_with(ending))
+                .map_or(0, str::len);
+            ("", at.end + ending)
+        }
+    };
+    Some(format!("{}{line}{}", &whole[..at.start], &whole[end..]))
+}
+
 /// The longest file name a title gives, in characters, without the extension. Long
 /// enough for a sentence, and well inside the 255 bytes a file name may have even when
 /// every character takes four.
@@ -560,5 +610,31 @@ mod tests {
         assert!(!is_time("Claude · 14:32"));
         assert!(!is_time("14:32 Claude"));
         assert!(!is_time("25:00 · Claude"));
+    }
+
+    #[test]
+    fn a_new_title_replaces_the_line_that_holds_it() {
+        assert_eq!(retitled("# Old\n\nText\n", "New"), "# New\n\nText\n");
+        assert_eq!(
+            retitled("---\ntags: [a]\n---\n# Old\r\nText\n", "New"),
+            "---\ntags: [a]\n---\n# New\r\nText\n"
+        );
+        assert_eq!(retitled("Old first line\nMore\n", "New"), "New\nMore\n");
+        assert_eq!(retitled("", "New"), "# New\n");
+    }
+
+    #[test]
+    fn a_title_line_is_put_back_only_while_it_is_the_one_expected() {
+        let back = |whole, expected, line| with_title_line(whole, expected, line);
+        assert_eq!(
+            back("# New\r\nText", Some("# New"), Some("# **Old**")).as_deref(),
+            Some("# **Old**\r\nText")
+        );
+        // A note that had no text has none again.
+        assert_eq!(back("# New\n", Some("# New"), None).as_deref(), Some(""));
+        // Changed since.
+        assert_eq!(back("# Newer\n", Some("# New"), Some("# Old")), None);
+        assert_eq!(back("", Some("# New"), Some("# Old")), None);
+        assert_eq!(back("", None, Some("# New")).as_deref(), Some("# New\n"));
     }
 }

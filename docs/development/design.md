@@ -361,16 +361,24 @@ Checked against the code in milestone 8, row by row, with sections 6.2 and 6.3: 
 
 ### 7.2 Note list
 
-- Header: a search field (28 high, radius 8, field tint, placeholder "Search", `⌘K` hint at the right) and a new-note button (28 square, radius 8, field tint, plus icon in secondary text colour).
+- Header: a search field (28 high, radius 8, field tint, placeholder "Search", `⌘K` hint at the right), a sort button and a new-note button (each 28 square, radius 8, field tint, with a line icon in secondary text colour). The sort button, three lines that grow shorter, was added on 22 December 2026. It opens a native menu with a tick by the order in force, and is not there beside the Todo page or the Trash.
 - Rows are padded 10 top, 12 sides, 11 bottom, radius 10: title, snippet 3 below, date 6 below that.
 - Rows are separated by a straight hairline inset 12 from each side. The hairline is dropped directly above and below the selected row.
 - Selected row: the selected-note tint from section 4. No shadow and no accent.
+
+**The order.** Date edited, date created or name, each either way round, kept for each folder, each tag and All notes. The date in a row is the date created when that is the order. The daily notes, under Today or their own folder, are always in order of the day each is for, newest first unless turned round, and their rows show that day ("Today", "Yesterday", "Sunday", "30 November").
+
+**Month dividers.** Asked for by the user on 22 December 2026. The list of daily notes has a label wherever the month changes, "December 2026", drawn as the pinned group's labels are, with 14 above every one but the first. Notes in the folder that are for no day come last under "Other notes". Pinned notes stay above the months. No other list has dividers.
+
+**Several notes selected.** Each has the selected-note tint. Rows that touch are one shape: the corners between them are square and the hairline stays. The keyboard's ring is on one row only, the last the selection was taken to. The sheet says "3 notes selected" at 20 points in the serif, in the secondary colour, over a line in `muted`, and the header above it is empty. The chip under a drag says "3 notes".
+
+**Renaming.** A field takes the place of the title in the row: the title's own type, the sheet colour behind it, radius 5, the ring of section 8, drawn 5 past the text on each side so that the text does not move.
 
 **The pinned group.** Drawn for milestone 8 of the plan, which asked for it to be drawn before it was built. The drawing was made by the session that built it and had not been shown to the user when it was built; it is a proposal until they have seen it.
 
 - When any of the notes the list is showing are pinned, they come first, under a label, "Pinned", and the rest follow under a second label, "Notes". When none is pinned there are no labels and the list is as it was. When every note shown is pinned there is no "Notes" label.
 - A label is the sidebar's section label (section 7.1): 11 points, weight 600, upper case, tracked 0.05 em, in `muted`. It is inset 12 from each side, in line with the titles, with 4 above and 2 below; the second label has 14 above it, and the row before it has no hairline, since the label does the separating.
-- A pinned row is an ordinary row: the same title, snippet, date, selection tint and hairlines. Nothing on the row itself marks it; its place under the label does. Within each group the order is the list's own, newest edit first.
+- A pinned row is an ordinary row: the same title, snippet, date, selection tint and hairlines. Nothing on the row itself marks it; its place under the label does. Within each group the order is the list's own.
 - A pin belongs to the note, not to the folder it was pinned in: the note is in the pinned group of every list that shows it (All notes, its folder and the folders above it, and the daily notes if it is one).
 - A note is pinned and unpinned from its menu ("Pin Note", "Unpin Note"), and the open note from File → Pin Note and the palette.
 - Search results (section 7.9) have no pinned group.
@@ -386,7 +394,7 @@ As built in milestone 5, the search field has two states.
 
 The header is 50 points high. On a daily note, a semibold date sits between two muted 13-point chevrons with 24-point hit areas. They move one day at a time. A click on the date reveals that month in the sidebar. The date drops its weekday when the sheet is narrow. The accessible name always includes the full date.
 
-Other notes show their path in the secondary colour, truncated as needed. The switch stays on the right. This replaces the week at the user’s request on 21 December 2026.
+Other notes show their path in the secondary colour, truncated as needed. Each folder in it is a button that shows the folder, with radius 5 and the hover tint, and the slashes are in `muted`. At the far right, after the switch, is a 28-point button with three dots in a ring, which opens the note's menu with the exports added. Both were added on 22 December 2026. The button for sharing waits for the work on sharing. The switch stays on the right. This replaces the week at the user’s request on 21 December 2026.
 
 On the Todo page the header holds the summary at the left, where a note's path would be, and Show completed at the right in place of the switch. With no note selected, or something in the Trash on the sheet, there is no switch, since there is nothing to switch.
 
@@ -827,6 +835,7 @@ As built in milestone 6:
 - The mark and the app icon were chosen on 19 December 2026 (section 14). Four directions were drawn first: Sheet, the window as a pane of glass with the sheet on it; Full stop, a serif R and the stop from the name; Today, the week strip; and Extension, `.md` on an ink blue tile. The choice was Sheet, and a second round brought two things across from Extension: its blue tile and its letters. The drafts are kept in `assets/brand/concepts/`, with their sheets in `mockups/logo-concepts.html` and `mockups/logo-concepts-round-2.html`.
 - On 20 December 2026, with 0.0.1 installed, the user saw the icon in the Dock and found that it did not work: it was too busy at small sizes, its ink blue tile disappeared into a blue desktop and Dock, and it was a picture of the window rather than an idea. They asked for a rethink rather than a revisit of the first round: its choice, in their words, had been "the best of a bad bunch". Four new directions were drawn from scratch and are kept in `mockups/icon-rethink.html`: a red pilcrow on paper, a white hash on ochre, a cloth notebook with a ribbon on paper, and a brass pen nib on black. The choice was the notebook (section 14). The user then asked for it in each of the seven accents and for the icon to follow the accent setting; the running app's Dock icon does. The bundle's icon was first forest; asked whether it should be ink blue, the default accent, the user chose graphite (section 14.3). The window, the sheet, the week strip and the `.md` letters left the mark and the icon. The mark was first the notebook solid, scaled down to the menu bar, where it was a narrow slab with a hairline for the band; seen there, the user said it needed "ALOT of work". Four versions drawn for 18 points were put to them, in `mockups/menu-bar-mark.html`, and the choice was the outline with the band and the ribbon (section 14.2).
 - On 22 December 2026 the user asked for the app to feel like a finished native macOS app, and agreed to a first pass that changed this document. `muted` in the Paper themes went from `#a0968a` to `#6d655a` and from `#7a7168` to `#978e83`, so that dates and counts reach 4.5:1 on the sheet and on the solid panel colour, and secondary text went from 64% to 76% of `fg` in every theme so that the two stay apart. A single blank line between blocks closed up (section 6.2). The Todo page's summary and Show completed moved into the header (sections 7.3 and 7.14). Tooltips (section 7.16), keyboard focus in the columns and the look of a window that is not in front (section 8) were added. The mockup's colours were changed to match.
+- The second pass, the same day, added the sort button and the orders, several notes selected at once, the title typed in the row, the path whose folders can be clicked and the button for the note's menu (sections 7.2 and 7.3). While it was being built the user asked for the daily notes to be kept in date order and then for month dividers in that list. The mockup shows none of these.
 
 ## 14. Mark and app icon
 

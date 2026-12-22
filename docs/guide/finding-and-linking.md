@@ -197,4 +197,4 @@ A few limits:
 - A link that pointed at nothing is left alone.
 - A link inside a note that has not yet been downloaded from a sync service is not rewritten until you have opened that note.
 - A note that cannot be written is named in a message above the note and left as it was. The rest are still done.
-- `⌘Z` in the open note does not undo the rewrites in other notes. Renaming or moving the note back rewrites them back.
+- `⌘Z` inside a note does not undo the rewrites in other notes. With the sidebar or the note list in use, `⌘Z` takes back the rename or move and rewrites the links back. See [Undoing a change to notes](writing-notes.md#undoing-a-change-to-notes).
