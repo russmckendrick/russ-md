@@ -45,6 +45,22 @@ These are the keys you start with. You can change either in **Settings → Short
 | `⌥⌘←` | Go to the day before | **Go → Previous Day** |
 | `⌥⌘→` | Go to the day after | **Go → Next Day** |
 | `↩` | When a day has no note, start it | |
+| `⌥⌘1` | Go to the sidebar | **Go → Sidebar** |
+| `⌥⌘2` | Go to the note list | **Go → Note List** |
+| `⌥⌘3` | Go to the note | **Go → Note** |
+
+### In the sidebar and the note list
+
+Click a row, or use `⌥⌘1` or `⌥⌘2`, to give the column the keyboard. A ring on the selected row shows that the keys go there.
+
+| Keys | What it does |
+|------|--------------|
+| `↑` and `↓` | Select the row above or below |
+| `⌥↑` and `⌥↓`, or `Home` and `End` | Select the first or last row |
+| `←` and `→` | In the sidebar, close or open a folder or tag. Otherwise move between the sidebar, the list and the note |
+| `⇥` and `⇧⇥` | Go to the next or previous column |
+| `↩` | Open the row. On a note, start writing in it |
+| Letters | Go to the row whose name begins with what you type |
 
 ### Looking
 

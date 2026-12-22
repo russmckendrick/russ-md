@@ -11,7 +11,7 @@ They are patched so that writing tools such as LanguageTool for Desktop can read
 
 The inline editor also uses `patches/gpui-base/0004-inline-text-positions.patch`. It exposes the parser’s existing source ranges through `InlineNode::markdown_segments` and lets the reader’s heading plugin report its laid-out text through `editor_host::report_custom_leaf`. Check both uses before retiring the patch, even if the writing tool fixes have shipped upstream.
 
-Patch 0005 exposes the reader’s footnote destinations to Inline. Patch 0006 adds the opt-in `preserve_line_breaks` parser setting shared by Inline, Read and the read scroll index. Check soft breaks, empty rows and footnotes in both views when updating GPUI Kit.
+Patch 0005 exposes the reader’s footnote destinations to Inline. Patch 0006 adds the opt-in `preserve_line_breaks` parser setting shared by Inline, Read and the read scroll index. Patch 0007 marks the first blank row after a block as a separator and draws it at the height given to `TextViewStyle::with_separator_line`, so that one blank line is a gap and not an empty line. Check soft breaks, empty rows and footnotes in both views when updating GPUI Kit.
 
 Each copy is the crate as published on crates.io, with the patches in `patches/<crate>/` applied in the order of their names. Each file a patch changes has a first line saying so, as the Apache licence asks of a changed file. `gpui-base`'s `tests/` and `benches/` folders and its own `Cargo.lock` are left out: Cargo does not need them to build it as a dependency.
 

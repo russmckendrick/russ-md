@@ -27,6 +27,7 @@ use super::{Mode, SheetState, Workspace, icon};
 use crate::actions::{CloseFind, FindInNote, FindNext, FindPrevious};
 use crate::assets::Icon;
 use crate::theme::Palette;
+use crate::tip;
 
 /// The key context of the find bar, and of the field in it, where `⇧↩` goes back.
 pub const FIND_CONTEXT: &str = "FindBar";
@@ -504,16 +505,20 @@ impl Workspace {
                         .child(count),
                 )
                 .child(
-                    button("find-previous", "Previous match", Icon::ChevronLeft).on_click(
-                        |_, window, cx| window.dispatch_action(Box::new(FindPrevious), cx),
-                    ),
+                    button("find-previous", "Previous match", Icon::ChevronLeft)
+                        .tooltip(tip::keyed("Previous match", FindPrevious))
+                        .on_click(|_, window, cx| {
+                            window.dispatch_action(Box::new(FindPrevious), cx)
+                        }),
                 )
                 .child(
                     button("find-next", "Next match", Icon::ChevronRight)
+                        .tooltip(tip::keyed("Next match", FindNext))
                         .on_click(|_, window, cx| window.dispatch_action(Box::new(FindNext), cx)),
                 )
                 .child(
                     button("find-close", "Close", Icon::Close)
+                        .tooltip(tip::plain("Close (esc)"))
                         .on_click(|_, window, cx| window.dispatch_action(Box::new(CloseFind), cx)),
                 ),
         )

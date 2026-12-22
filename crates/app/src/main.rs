@@ -41,6 +41,7 @@ mod spelling;
 mod status_item;
 mod system;
 mod theme;
+mod tip;
 mod update_notices;
 mod updates;
 mod workspace;

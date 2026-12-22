@@ -7,14 +7,14 @@
 <style>
 /* A theme sets nine colours; everything else is derived from them. */
 :root{
-  --bg:#fcfbf8; --panel:#ece4d8; --fg:#26221e; --muted:#a0968a; --accent:#2f5aa8;
+  --bg:#fcfbf8; --panel:#ece4d8; --fg:#26221e; --muted:#6d655a; --accent:#2f5aa8;
   --k:#8f3f8c; --f:#2f5aa8; --t:#9a5f14; --s:#3c7a45;
 
   --win:var(--bg);
   --glass:color-mix(in srgb,var(--panel) 70%,transparent);
   --line:color-mix(in srgb,var(--fg) 10%,transparent);
   --ink:var(--fg);
-  --ink2:color-mix(in srgb,var(--fg) 64%,var(--bg));
+  --ink2:color-mix(in srgb,var(--fg) 76%,var(--bg));
   --ink3:var(--muted);
   --accent-soft:color-mix(in srgb,var(--accent) 12%,transparent);
   --sel:color-mix(in srgb,var(--fg) 8%,transparent);       /* selection is neutral, not accent */
@@ -338,8 +338,8 @@ html[data-capture=on] .cap{display:flex}
 // name, dark?, bg, panel, fg, muted, accent, keyword, function, type, string
 const DEF='own-light';
 const T={
-'own-light':['Paper Light',0,'#fcfbf8','#ece4d8','#26221e','#a0968a','#2f5aa8','#8f3f8c','#2f5aa8','#9a5f14','#3c7a45'],
-'own-dark':['Paper Dark',1,'#211f1d','#161412','#ebe5dd','#7a7168','#8fb0f0','#dd98d4','#8fb4ee','#dfb074','#93cc98'],
+'own-light':['Paper Light',0,'#fcfbf8','#ece4d8','#26221e','#6d655a','#2f5aa8','#8f3f8c','#2f5aa8','#9a5f14','#3c7a45'],
+'own-dark':['Paper Dark',1,'#211f1d','#161412','#ebe5dd','#978e83','#8fb0f0','#dd98d4','#8fb4ee','#dfb074','#93cc98'],
 'dracula':['Dracula',1,'#282a36','#21222c','#f8f8f2','#6272a4','#bd93f9','#ff79c6','#50fa7b','#8be9fd','#f1fa8c'],
 'nord':['Nord',1,'#2e3440','#272c36','#d8dee9','#616e88','#88c0d0','#81a1c1','#88c0d0','#8fbcbb','#a3be8c'],
 'tokyo-night':['Tokyo Night',1,'#1a1b26','#16161e','#c0caf5','#565f89','#7aa2f7','#bb9af7','#7aa2f7','#2ac3de','#9ece6a'],

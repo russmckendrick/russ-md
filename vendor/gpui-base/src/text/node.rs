@@ -1752,6 +1752,8 @@ pub struct Paragraph {
     ///
     /// The key is the identifier, the value is the url.
     pub(super) link_refs: HashMap<SharedString, SharedString>,
+    /// The paragraph stands for the blank line that separates two blocks.
+    pub(super) separator: bool,
 
     pub(crate) state: Arc<Mutex<InlineState>>,
     /// What the render paths derive from `children`, kept between frames;
@@ -1900,6 +1902,7 @@ impl PartialEq for Paragraph {
         self.span == other.span
             && self.children == other.children
             && self.link_refs == other.link_refs
+            && self.separator == other.separator
     }
 }
 
@@ -1909,6 +1912,7 @@ impl Paragraph {
             span: None,
             children: vec![InlineNode::new(&text)],
             link_refs: HashMap::new(),
+            separator: false,
             state: Arc::new(Mutex::new(InlineState::default())),
             render_cache: ParagraphRenderCache::default(),
         }
@@ -2576,6 +2580,7 @@ impl Paragraph {
                 span: None,
                 children: vec![],
                 link_refs: Default::default(),
+                separator: false,
                 state: Arc::new(Mutex::new(InlineState::default())),
                 render_cache: ParagraphRenderCache::default(),
             },
@@ -2614,6 +2619,13 @@ impl Paragraph {
     /// decorations given for `key`. Rekeying detaches runtime state from clones.
     pub fn with_leaf_key(mut self, key: u64) -> Self {
         set_leaf_key(&mut self.state, key);
+        self
+    }
+
+    /// Draws the paragraph as the blank line that separates two blocks, as tall as
+    /// [`TextViewStyle::with_separator_line`] says.
+    pub fn with_separator(mut self, separator: bool) -> Self {
+        self.separator = separator;
         self
     }
 
@@ -4783,15 +4795,22 @@ impl BlockNode {
                     )
                 }))
                 .into_any_element(),
-            BlockNode::Paragraph(paragraph) => gapped(
-                paragraph.render(
+            BlockNode::Paragraph(paragraph) => {
+                let drawn = paragraph.render(
                     paragraph.span.map(|span| TextLeafKey::block(span.start)),
                     node_cx,
                     window,
                     cx,
-                ),
-                mb,
-            ),
+                );
+                match node_cx
+                    .style
+                    .separator_line()
+                    .filter(|_| paragraph.separator)
+                {
+                    Some(height) => gapped(div().line_height(height).child(drawn).into_any_element(), mb),
+                    None => gapped(drawn, mb),
+                }
+            }
             BlockNode::Heading {
                 level,
                 children,

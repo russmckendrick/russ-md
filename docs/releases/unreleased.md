@@ -5,11 +5,21 @@ What has changed on `main` since the last release. A change that a user of the a
 ## New
 
 - The website has a searchable user guide and release notes in Paper Light and Paper Dark.
+- The sidebar and the note list work from the keyboard. Use `↑` and `↓` to move, `←` and `→` to open and close folders, `↩` to open a row, or type the start of a name to go to it. `⌥⌘1`, `⌥⌘2` and `⌥⌘3` go to the sidebar, the note list and the note, and are in the Go menu.
+- Buttons without words now have tooltips, with the key that does the same.
 
 ## Changed
 
 - The menu bar's quick entry box lists its places as Today’s note, Todo and Inbox, and opens on Today’s note. Settings has a new Quick add pane where you choose which place it opens on, and whether "Open in Russ.MD after saving" starts ticked (off by default). Ticking it in the box now applies to that entry only.
+- One blank line between paragraphs is now a small gap in Inline and Read, not an empty line. Extra blank lines still show in full.
+- Dates, counts, snippets and other quiet text are easier to read, most of all in Paper Light and Paper Dark.
+- The sidebar and note list dim while another window is in front.
+- After you click a note in the list, the keyboard stays with the list. Press `↩` or click in the note to write.
+- On the Todo page, the count and Show completed are in the bar at the top.
 
 ## Fixed
 
+- Opening the Trash, All notes or the Inbox from the Todo page no longer leaves the todos on the page.
+- Text no longer shifts sideways when you switch between Source, Inline and Read.
+- The Source, Inline and Read switch is hidden when no note is selected.
 - The About page on russ.md now shows the animated wordmark and highlights About in the menu.

@@ -51,6 +51,27 @@ actions!(
         /// Hide the sidebar and the note list, leaving the sheet alone, or bring back
         /// the ones that were on show.
         ToggleFocusMode,
+        /// Give the sidebar the keyboard, showing it if it is hidden.
+        FocusSidebar,
+        /// Give the note list the keyboard, showing it if it is hidden.
+        FocusNoteList,
+        /// Give the note on the sheet the keyboard.
+        FocusNote,
+        /// Give the keyboard to the column to the right, and from the note to the first:
+        /// `⇥` in a column.
+        FocusNextColumn,
+        /// Give the keyboard to the column to the left: `⇧⇥`.
+        FocusPreviousColumn,
+        /// Select the row below in the sidebar or the note list.
+        SelectNextRow,
+        /// Select the row above in the sidebar or the note list.
+        SelectPreviousRow,
+        /// Select the first row of the sidebar or the note list.
+        SelectFirstRow,
+        /// Select the last row of the sidebar or the note list.
+        SelectLastRow,
+        /// Close the selected folder or tag, or go to the one it is in: `←`.
+        CloseRow,
         /// Pin the note on the sheet to the top of the note list, or unpin it.
         TogglePinOpenNote,
         /// Make the line the caret is on a task, tick it, or open it again: `⌘L` in the
@@ -622,6 +643,14 @@ pub struct ToggleFolder {
     pub folder: PathBuf,
 }
 
+/// Go on from the selected row of the sidebar or the note list, to the column to its right.
+/// With `unfold`, a closed folder or tag that has others inside it is opened first.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct OpenRow {
+    pub unfold: bool,
+}
+
 /// List the notes with a tag, or with a tag nested under it (decision 31). The tag is
 /// its name, with or without the `#`, in any case.
 #[derive(Clone, Debug, PartialEq, Action)]
@@ -1026,6 +1055,39 @@ pub fn register(cx: &mut App) {
             ToggleFocusMode,
             Some(workspace::KEY_CONTEXT),
         ),
+        // The keyboard in the columns (the plan, section 3.8).
+        KeyBinding::new("cmd-alt-1", FocusSidebar, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new("cmd-alt-2", FocusNoteList, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new("cmd-alt-3", FocusNote, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new("tab", FocusNextColumn, Some(workspace::COLUMN_CONTEXT)),
+        KeyBinding::new(
+            "shift-tab",
+            FocusPreviousColumn,
+            Some(workspace::COLUMN_CONTEXT),
+        ),
+        KeyBinding::new("tab", FocusNextColumn, Some(workspace::SHEET_CONTEXT)),
+        KeyBinding::new(
+            "shift-tab",
+            FocusPreviousColumn,
+            Some(workspace::SHEET_CONTEXT),
+        ),
+        KeyBinding::new("down", SelectNextRow, Some(workspace::COLUMN_CONTEXT)),
+        KeyBinding::new("up", SelectPreviousRow, Some(workspace::COLUMN_CONTEXT)),
+        KeyBinding::new("home", SelectFirstRow, Some(workspace::COLUMN_CONTEXT)),
+        KeyBinding::new("end", SelectLastRow, Some(workspace::COLUMN_CONTEXT)),
+        KeyBinding::new("alt-up", SelectFirstRow, Some(workspace::COLUMN_CONTEXT)),
+        KeyBinding::new("alt-down", SelectLastRow, Some(workspace::COLUMN_CONTEXT)),
+        KeyBinding::new("left", CloseRow, Some(workspace::COLUMN_CONTEXT)),
+        KeyBinding::new(
+            "right",
+            OpenRow { unfold: true },
+            Some(workspace::COLUMN_CONTEXT),
+        ),
+        KeyBinding::new(
+            "enter",
+            OpenRow { unfold: false },
+            Some(workspace::COLUMN_CONTEXT),
+        ),
         KeyBinding::new("cmd-shift-f", SearchNotes, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-f", FindInNote, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-g", FindNext, Some(workspace::KEY_CONTEXT)),
@@ -1067,6 +1129,9 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Show or Hide Note List", Box::new(ToggleNoteList)),
         ("Enter or Exit Focus Mode", Box::new(ToggleFocusMode)),
         ("Show or Hide Calendar", Box::new(ToggleCalendar)),
+        ("Go to Sidebar", Box::new(FocusSidebar)),
+        ("Go to Note List", Box::new(FocusNoteList)),
+        ("Go to Note", Box::new(FocusNote)),
         ("Show All Notes", Box::new(ShowAllNotes)),
         ("Show Inbox", Box::new(ShowInbox)),
         ("Search All Notes…", Box::new(SearchNotes)),

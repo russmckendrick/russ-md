@@ -593,7 +593,7 @@ impl ThemeTokens {
             bg: Rgb::hex(0xfcfbf8),
             panel: Rgb::hex(0xece4d8),
             fg: Rgb::hex(0x26221e),
-            muted: Rgb::hex(0xa0968a),
+            muted: Rgb::hex(0x6d655a),
             accent: accent.colour(Appearance::Light),
             keyword: Rgb::hex(0x8f3f8c),
             function: Rgb::hex(0x2f5aa8),
@@ -610,7 +610,7 @@ impl ThemeTokens {
             bg: Rgb::hex(0x211f1d),
             panel: Rgb::hex(0x161412),
             fg: Rgb::hex(0xebe5dd),
-            muted: Rgb::hex(0x7a7168),
+            muted: Rgb::hex(0x978e83),
             accent: accent.colour(Appearance::Dark),
             keyword: Rgb::hex(0xdd98d4),
             function: Rgb::hex(0x8fb4ee),
@@ -635,7 +635,7 @@ impl ThemeTokens {
         Derived {
             glass: self.panel.alpha(DEFAULT_GLASS_OPACITY),
             secondary: match contrast {
-                Contrast::Standard => self.fg.mix(self.bg, 0.64),
+                Contrast::Standard => self.fg.mix(self.bg, 0.76),
                 Contrast::Increased => self.fg,
             },
             hairline,
@@ -671,7 +671,7 @@ impl ThemeTokens {
 pub struct Derived {
     /// The window background: `panel` at 64% over the blurred desktop.
     pub glass: Rgba,
-    /// Secondary text: 64% `fg` mixed with 36% `bg`.
+    /// Secondary text: 76% `fg` mixed with 24% `bg`.
     pub secondary: Rgb,
     /// Dividers and the edge of the sheet: `fg` at 10%.
     pub hairline: Rgba,
@@ -724,15 +724,49 @@ mod tests {
         assert_eq!(light.bg.to_string(), "#fcfbf8");
         assert_eq!(light.panel.to_string(), "#ece4d8");
         assert_eq!(light.fg.to_string(), "#26221e");
-        assert_eq!(light.muted.to_string(), "#a0968a");
+        assert_eq!(light.muted.to_string(), "#6d655a");
         assert_eq!(light.accent.to_string(), "#2f5aa8");
 
         let dark = ThemeTokens::paper_dark(Accent::default());
         assert_eq!(dark.bg.to_string(), "#211f1d");
         assert_eq!(dark.panel.to_string(), "#161412");
         assert_eq!(dark.fg.to_string(), "#ebe5dd");
-        assert_eq!(dark.muted.to_string(), "#7a7168");
+        assert_eq!(dark.muted.to_string(), "#978e83");
         assert_eq!(dark.accent.to_string(), "#8fb0f0");
+    }
+
+    #[test]
+    fn quiet_text_in_the_paper_themes_can_be_read_on_the_sheet_and_the_glass() {
+        // Relative luminance and contrast, as WCAG 2 defines them.
+        fn luminance(colour: Rgb) -> f64 {
+            let hex = colour.to_string();
+            let part = |at: usize| {
+                let value = u8::from_str_radix(&hex[at..at + 2], 16).unwrap_or_default();
+                let value = f64::from(value) / 255.;
+                if value <= 0.03928 {
+                    value / 12.92
+                } else {
+                    ((value + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * part(1) + 0.7152 * part(3) + 0.0722 * part(5)
+        }
+        let contrast = |a: Rgb, b: Rgb| {
+            let (a, b) = (luminance(a), luminance(b));
+            (a.max(b) + 0.05) / (a.min(b) + 0.05)
+        };
+        for theme in [
+            ThemeTokens::paper_light(Accent::default()),
+            ThemeTokens::paper_dark(Accent::default()),
+        ] {
+            let secondary = theme.derived().secondary;
+            for behind in [theme.bg, theme.panel] {
+                let muted = contrast(theme.muted, behind);
+                assert!(muted >= 4.5, "{}: {muted:.2}", theme.name);
+                // The two stay apart.
+                assert!(contrast(secondary, behind) > muted + 1., "{}", theme.name);
+            }
+        }
     }
 
     #[test]
@@ -779,8 +813,8 @@ mod tests {
         assert_eq!(derived.field, theme.fg.alpha(0.07));
         assert_eq!(derived.accent_wash, theme.accent.alpha(0.12));
         assert_eq!(derived.capture_panel, theme.bg.alpha(0.82));
-        // 64% #26221e over 36% #fcfbf8.
-        assert_eq!(derived.secondary.to_string(), "#73706c");
+        // 76% #26221e over 24% #fcfbf8.
+        assert_eq!(derived.secondary.to_string(), "#595652");
         assert_eq!(derived.code_background.to_string(), "#f4f0e8");
     }
 

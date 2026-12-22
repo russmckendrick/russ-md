@@ -117,7 +117,7 @@ pub(super) struct Todos {
     /// Every note's items, as the last index read them, with any tick made here since.
     pub(super) groups: Arc<Vec<Group>>,
     /// The field at the top of the page that adds to today's todos.
-    field: Entity<InputState>,
+    pub(super) field: Entity<InputState>,
     completing: Vec<Completion>,
     _subscriptions: Vec<Subscription>,
 }
@@ -388,8 +388,41 @@ impl Workspace {
         )
     }
 
-    /// The sheet while the Todo view is on: the title, the choice of showing what is
-    /// done, the field that adds to today's, and the items, a group to a note.
+    /// How much there is to do, for the header.
+    pub(super) fn todo_summary(&self) -> String {
+        let notes = self
+            .todos
+            .groups
+            .iter()
+            .filter(|group| group.open() > 0)
+            .count();
+        match (self.todos.open(), notes) {
+            (0, _) => "Nothing to do".to_owned(),
+            (1, _) => "1 to do".to_owned(),
+            (open, 1) => format!("{open} to do, in 1 note"),
+            (open, notes) => format!("{open} to do, in {notes} notes"),
+        }
+    }
+
+    /// The choice of showing what is done, in the header where a note has its switch.
+    pub(super) fn render_show_done(palette: &Palette, cx: &App) -> impl IntoElement + use<> {
+        let with_done = Self::with_done(cx);
+        Checkbox::new("show-done-todos")
+            .accessibility_label("Show completed")
+            .checked(with_done)
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(palette.secondary)
+                    .child("Show completed"),
+            )
+            .on_click(|on, window, cx| {
+                window.dispatch_action(Box::new(SetShowDoneTodos { on: *on }), cx);
+            })
+    }
+
+    /// The sheet while the Todo view is on: the title, the field that adds to today's, and
+    /// the items, a group to a note.
     pub(super) fn render_todo_page(&self, palette: &Palette, cx: &mut Context<Self>) -> AnyElement {
         let with_done = Self::with_done(cx);
         let width = NoteType::global(cx).width;
@@ -405,52 +438,13 @@ impl Workspace {
                         .any(|item| !item.done || self.todos.completion(group, item).is_some())
             })
             .collect();
-        let open = self.todos.open();
-        let notes_with_open = self
-            .todos
-            .groups
-            .iter()
-            .filter(|group| group.open() > 0)
-            .count();
-
-        let show_done = Checkbox::new("show-done-todos")
-            .accessibility_label("Show completed")
-            .checked(with_done)
-            .child(
-                div()
-                    .text_size(px(12.))
-                    .text_color(palette.secondary)
-                    .child("Show completed"),
-            )
-            .on_click(|on, window, cx| {
-                window.dispatch_action(Box::new(SetShowDoneTodos { on: *on }), cx);
-            });
-        let header = div()
-            .flex()
-            .items_end()
-            .gap(px(12.))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .font_family(SERIF)
-                    .font_weight(FontWeight::BOLD)
-                    .text_size(px(32.))
-                    .line_height(relative(1.18))
-                    .text_color(palette.fg)
-                    .child("Todo"),
-            )
-            .child(div().flex_none().pb(px(6.)).child(show_done));
-        let summary = div()
-            .mt(px(4.))
-            .text_size(px(12.5))
-            .text_color(palette.muted)
-            .child(match (open, notes_with_open) {
-                (0, _) => "Nothing to do".to_owned(),
-                (1, _) => "1 to do".to_owned(),
-                (open, 1) => format!("{open} to do, in 1 note"),
-                (open, notes) => format!("{open} to do, in {notes} notes"),
-            });
+        let title = div()
+            .font_family(SERIF)
+            .font_weight(FontWeight::BOLD)
+            .text_size(px(32.))
+            .line_height(relative(1.18))
+            .text_color(palette.fg)
+            .child("Todo");
         let field = div()
             .mt(px(18.))
             .h(px(34.))
@@ -510,7 +504,7 @@ impl Workspace {
                     .pt(px(30.))
                     .px(px(48.))
                     .pb(px(12.))
-                    .child(column().child(header).child(summary).child(field)),
+                    .child(column().child(title).child(field)),
             )
             .child(
                 div()

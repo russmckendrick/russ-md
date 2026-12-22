@@ -34,7 +34,7 @@ Choose **Source** or **Inline** at the top of the note, in the View menu or thro
 
 Choose **View → Use Full Width** to use the space between the page margins in all three views. **Use Saved Line Width** restores your previous width. You can also change this in **Settings → Editor**.
 
-Inline and Read keep single line breaks in prose and blank lines between blocks. Click a blank line in Inline to type there. Footnote numbers take you to the definition and the return arrows take you back.
+Inline and Read keep single line breaks in prose. One blank line between blocks shows as a small gap, and any more show as empty lines. Click a blank line in Inline to type there. Footnote numbers take you to the definition and the return arrows take you back.
 
 In the inline style:
 

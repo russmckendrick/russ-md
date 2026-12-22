@@ -65,6 +65,7 @@ use crate::actions::{
     ToggleCode, ToggleItalic, ToggleStrikethrough, ToggleTaskAtCaret,
 };
 use crate::theme::{MONO, NoteType, Palette, SANS, SERIF};
+use crate::tip;
 use crate::{menus, motion, reader};
 
 const CARET_WIDTH: f32 = 1.5;
@@ -1727,6 +1728,10 @@ fn formatting_bar(palette: &Palette, cx: &mut Context<InlineEditor>) -> AnyEleme
             .id(id)
             .role(Role::Button)
             .aria_label(name)
+            .tooltip({
+                let action = action.boxed_clone();
+                move |window, cx| tip::boxed(name, action.as_ref(), window, cx)
+            })
             .flex()
             .items_center()
             .justify_center()
@@ -1913,6 +1918,7 @@ fn raw_node(
     key: u64,
     composing: Option<Range<usize>>,
     styled: &[(Range<usize>, markdown::Style)],
+    separator: bool,
 ) -> BlockNode {
     if matches!(kind, Kind::Code | Kind::FrontMatter) {
         let code = CodeBlock::from_code(shown.to_owned(), None::<SharedString>);
@@ -1925,8 +1931,20 @@ fn raw_node(
             children: paragraph,
             span: None,
         },
-        _ => BlockNode::Paragraph(paragraph),
+        _ => BlockNode::Paragraph(paragraph.with_separator(separator)),
     }
+}
+
+/// Whether the row at `range` is the blank line that separates two blocks, which both
+/// views draw shorter than a line of text: the first of the blank lines after a block. The
+/// parser says the same of a row it draws (`patches/gpui-base/0007-separator-lines.patch`).
+fn separates(text: &str, range: &Range<usize>) -> bool {
+    !text.is_empty()
+        && text[range.clone()].trim().is_empty()
+        && text[..range.start]
+            .lines()
+            .next_back()
+            .is_none_or(|line| !line.trim().is_empty())
 }
 
 /// Markdown as it is written, as one keyed leaf: the text between two marks drawn as the
@@ -2539,6 +2557,7 @@ impl Render for InlineEditor {
                     part.raw_key,
                     composing,
                     &styled,
+                    separates(&text, range),
                 )
             }));
             if let Some(range) = shown
@@ -3453,6 +3472,19 @@ mod tests {
                 .filter(|at| text[*at..].lines().next().unwrap_or_default().is_empty())
                 .collect();
             assert_eq!(blanks, wanted, "{text:?}");
+            // The row that shows its markdown is as tall as the one the parser drew.
+            for part in parsed.parts.iter().filter(|p| p.content.is_empty()) {
+                let BlockNode::Paragraph(drawn) = &part.node else {
+                    panic!()
+                };
+                let short = separates(text, &part.content);
+                assert_eq!(*drawn, drawn.clone().with_separator(short), "{text:?}");
+                let before = &text[..part.content.start];
+                assert_eq!(
+                    short,
+                    !(before.ends_with("\n\n") || before.ends_with("\n\r\n"))
+                );
+            }
             assert_eq!(blocks.len(), parsed.parts.len() + 1);
         }
         Ok(())

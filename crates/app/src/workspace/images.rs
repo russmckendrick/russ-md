@@ -28,6 +28,7 @@ use crate::actions::{AddImageFromUrl, CloseImageBar};
 use crate::assets::Icon;
 use crate::session::Session;
 use crate::theme::Palette;
+use crate::tip;
 
 /// The key context of the bar that asks for an image's address.
 const IMAGE_BAR_CONTEXT: &str = "ImageBar";
@@ -484,6 +485,7 @@ impl Workspace {
                         .rounded(px(6.))
                         .hover(move |style| style.bg(hover))
                         .child(icon(Icon::Close, 11., palette.secondary))
+                        .tooltip(tip::plain("Close (esc)"))
                         .on_click(|_, window, cx| {
                             window.dispatch_action(Box::new(CloseImageBar), cx);
                         }),

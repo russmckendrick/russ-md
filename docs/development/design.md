@@ -89,7 +89,7 @@ The app computes the rest. A theme cannot override them.
 | Derived | Formula |
 |---------|---------|
 | Glass | `panel` at 70% opacity by default |
-| Secondary text | 64% `fg` mixed with 36% `bg` |
+| Secondary text | 76% `fg` mixed with 24% `bg`. It was 64% until 22 December 2026 (section 13) |
 | Hairline | `fg` at 10% |
 | Selection | `fg` at 8% |
 | Field | `fg` at 7% |
@@ -150,7 +150,7 @@ These are the app's own themes and its defaults.
 | `bg` | `#fcfbf8` | `#211f1d` |
 | `panel` | `#ece4d8` | `#161412` |
 | `fg` | `#26221e` | `#ebe5dd` |
-| `muted` | `#a0968a` | `#7a7168` |
+| `muted` | `#6d655a` | `#978e83` |
 | `accent` | from the accent setting | from the accent setting |
 | `keyword` | `#8f3f8c` | `#dd98d4` |
 | `function` | `#2f5aa8` | `#8fb4ee` |
@@ -262,6 +262,7 @@ Headings are in the text colour, never the accent.
 As built in milestone 3, the read view is GPUI Kit's text view with these values given to it, and a few things come out differently because of what it and GPUI allow:
 
 - The first-level heading has no letter spacing: GPUI 0.3.0 does not have it. The space below it is the 6 that separates any two blocks, not 4.
+- The one blank line that Markdown needs between two blocks is drawn 4 high, not as a line of text, so that with the 6 above and below it two blocks are 16 apart. Each further blank line is a full line, so extra space someone has typed is kept. The inline style does the same, and the short row still takes the caret.
 - A link's underline is 40% of the accent and sits where GPUI puts an underline; the offset of 3 cannot be set.
 - Lists, block quotes, tables and rules are drawn as the Kit draws them, in the theme's colours: a quotation is in `muted` with a bar in the hairline colour at its left, and a table has hairline borders and a header row on a light tint.
 - A code block has a title bar: the name of its language, where its fence gives one, on the left, and Copy and Edit on the right (section 7.6).
@@ -386,6 +387,8 @@ As built in milestone 5, the search field has two states.
 The header is 50 points high. On a daily note, a semibold date sits between two muted 13-point chevrons with 24-point hit areas. They move one day at a time. A click on the date reveals that month in the sidebar. The date drops its weekday when the sheet is narrow. The accessible name always includes the full date.
 
 Other notes show their path in the secondary colour, truncated as needed. The switch stays on the right. This replaces the week at the user’s request on 21 December 2026.
+
+On the Todo page the header holds the summary at the left, where a note's path would be, and Show completed at the right in place of the switch. With no note selected, or something in the Trash on the sheet, there is no switch, since there is nothing to switch.
 
 ### 7.4 Note switch
 
@@ -680,10 +683,10 @@ Added on 20 December 2026 (decision 33 of the plan, section 3.14). Neither the r
 
 - **The row.** In the sidebar under Inbox, built as the fixed rows are: a checklist icon (two small boxes, the upper one ticked, each with a line beside it, the same line icon), "Todo", and the count of open todos at the right in `muted`. Selected while its page is shown, with the icon in the accent as for any selected row.
 - **The page** is on the sheet, under the header, padded 30 above and 48 either side, in the note's column width.
-  - The title "Todo" in the serif, 32, bold, `fg`. At the right of the title's line, on its baseline, a GPUI Kit checkbox with "Show completed" in 12-point `secondary`.
-  - Under the title, 4 below, the summary in 12.5-point `muted`: "33 to do, in 7 notes", "1 to do" or "Nothing to do".
-  - 18 below, the field: 34 high, radius 8, on the field tint, 14-point `fg` text, the placeholder "Add a todo for today".
-  - The title, summary, Show completed and entry field stay fixed. The task groups scroll in the space below, with 12 points clear beneath the field.
+  - The title "Todo" in the serif, 32, bold, `fg`. Show completed was at the right of its line until 22 December 2026; it is a GPUI Kit checkbox with 12-point `secondary` text, in the header (section 7.3).
+  - The summary is in the header, as a note's path is: "33 to do, in 7 notes", "1 to do" or "Nothing to do".
+  - 18 below the title, the field: 34 high, radius 8, on the field tint, 14-point `fg` text, the placeholder "Add a todo for today".
+  - The title and entry field stay fixed, as the header does. The task groups scroll in the space below, with 12 points clear beneath the field.
   - Each note is a group, 26 above it. Its head: the note's title in the serif, 17, semibold, `fg`, underlined on hover, and beside it, 8 away, "Today" or the folder's path in 12-point `muted`; a hairline 6 under it and 6 above the first item.
   - Each item: a GPUI Kit checkbox, as in section 7.5, then the text 10 away in 15-point `fg`, 3 above and below. A done item's text is `muted` and struck through; its checkbox is ticked in the accent, which section 5.5 already allows for a ticked checkbox.
   - With nothing to list, 40 below the field, 13-point `muted`, centred: "No todos yet. Add one above, or write - [ ] in any note", or "Everything is done".
@@ -714,13 +717,18 @@ Asked for by the user on 20 December 2026 (decision 34 of the plan): what is not
 
 For assistive tools the row is a button labelled with its words and what is at the right, "Update available, 0.0.5", and while nothing can be done it has the status role instead.
 
+### 7.16 Tooltips
+
+Added on 22 December 2026. A control that shows no words, and the note switch, says what it does in a tooltip when the pointer rests on it: the new-note button, the arrows and the date in the header, the calendar's arrows, the buttons of the find and image bars, the close button of search and the formatting bar. Where a key does the same, the key follows in `muted`. The tooltip is GPUI Kit's own, in the theme's colours: the sheet colour with a hairline edge and a small shadow. It repeats the control's accessible name and never holds something that is nowhere else.
+
 ## 8. States
 
 | State | Treatment |
 |-------|-----------|
 | Hover on a row | Selection tint at half strength |
 | Selected row | Selection tint (sidebar) or selected-note tint (list) |
-| Keyboard focus on a row | The selected treatment plus a 1.5 ring in `fg` at 30% |
+| Keyboard focus on a row | The selected treatment plus a 1.5 ring in `fg` at 30%. The sidebar and the note list each take the keyboard as a whole and the ring is on the selected row. It is there only while the keyboard is being used, and goes when the mouse is |
+| Another window in front | The sidebar and the note list step back: text and the selected icon go to the secondary colour, the sidebar's selected row to the hover tint and the selected note's tint to half strength. The sheet does not change |
 | Focus in the search field | A 1.5 ring in `fg` at 30%; the caret is the accent. Built in milestone 5 |
 | Pressed control | Field tint at double strength |
 | Disabled | 40% opacity |
@@ -818,6 +826,7 @@ As built in milestone 6:
 - Before the first release, the same day, the user asked for tags in front matter to be drawn as chips, as they had first chosen ("Fix it first"). Front matter stopped being drawn as a code block in the read view and the inline style (sections 6.2, 6.3 and 7.13); a row of its tags stands in its place. A click on a chip in the inline style, which had put the caret in it, was made to list the tag's notes as section 7.13 says.
 - The mark and the app icon were chosen on 19 December 2026 (section 14). Four directions were drawn first: Sheet, the window as a pane of glass with the sheet on it; Full stop, a serif R and the stop from the name; Today, the week strip; and Extension, `.md` on an ink blue tile. The choice was Sheet, and a second round brought two things across from Extension: its blue tile and its letters. The drafts are kept in `assets/brand/concepts/`, with their sheets in `mockups/logo-concepts.html` and `mockups/logo-concepts-round-2.html`.
 - On 20 December 2026, with 0.0.1 installed, the user saw the icon in the Dock and found that it did not work: it was too busy at small sizes, its ink blue tile disappeared into a blue desktop and Dock, and it was a picture of the window rather than an idea. They asked for a rethink rather than a revisit of the first round: its choice, in their words, had been "the best of a bad bunch". Four new directions were drawn from scratch and are kept in `mockups/icon-rethink.html`: a red pilcrow on paper, a white hash on ochre, a cloth notebook with a ribbon on paper, and a brass pen nib on black. The choice was the notebook (section 14). The user then asked for it in each of the seven accents and for the icon to follow the accent setting; the running app's Dock icon does. The bundle's icon was first forest; asked whether it should be ink blue, the default accent, the user chose graphite (section 14.3). The window, the sheet, the week strip and the `.md` letters left the mark and the icon. The mark was first the notebook solid, scaled down to the menu bar, where it was a narrow slab with a hairline for the band; seen there, the user said it needed "ALOT of work". Four versions drawn for 18 points were put to them, in `mockups/menu-bar-mark.html`, and the choice was the outline with the band and the ribbon (section 14.2).
+- On 22 December 2026 the user asked for the app to feel like a finished native macOS app, and agreed to a first pass that changed this document. `muted` in the Paper themes went from `#a0968a` to `#6d655a` and from `#7a7168` to `#978e83`, so that dates and counts reach 4.5:1 on the sheet and on the solid panel colour, and secondary text went from 64% to 76% of `fg` in every theme so that the two stay apart. A single blank line between blocks closed up (section 6.2). The Todo page's summary and Show completed moved into the header (sections 7.3 and 7.14). Tooltips (section 7.16), keyboard focus in the columns and the look of a window that is not in front (section 8) were added. The mockup's colours were changed to match.
 
 ## 14. Mark and app icon
 

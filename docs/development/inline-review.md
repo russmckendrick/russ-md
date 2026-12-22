@@ -71,7 +71,7 @@ For a separate visual check, toggle a box away from the caret, switch between So
 
 ## Positions and line breaks
 
-Inline, Read and the index used to switch views opt into the same parser setting. It keeps single line breaks in prose and adds a row for each blank line between top-level blocks. Parsing the gaps leaves fenced code and the internals of lists and tables alone. A blank row has a caret stop even when it has no text. The end marker only adds the newline it needs. These transformations affect the display only.
+Inline, Read and the index used to switch views opt into the same parser setting. It keeps single line breaks in prose and adds a row for each blank line between top-level blocks. Parsing the gaps leaves fenced code and the internals of lists and tables alone. A blank row has a caret stop even when it has no text. The end marker only adds the newline it needs. The first blank row after a block is drawn short (`SEPARATOR` in `reader.rs`), in both views and while the caret is on it; `inline::separates` must agree with the parser on which rows those are, and a test compares the two. These transformations affect the display only.
 
 Tests cover leading and trailing rows, LF and CRLF, blank rows after lists and tables, nested marks, escaped pipes, an image beside text, combining accents and repeated footnotes. Inline follows numbered references and returns using the reader’s targets. Definitions stay where they were written in Inline and are gathered at the end in Read. Custom content without source spans still uses alignment.
 

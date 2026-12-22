@@ -22,6 +22,7 @@ mod finding;
 mod formatting;
 pub(crate) mod images;
 mod inline;
+mod keyboard;
 mod linking;
 mod organise;
 mod palette;
@@ -62,6 +63,7 @@ use russmd_core::resume::LastNote;
 use russmd_core::settings::EditorStyle;
 use russmd_core::watch::{self, FolderWatcher};
 
+use self::keyboard::Focused;
 use crate::actions::{
     CancelFolderName, FindInNote, MoveFolder, MoveNote, NewNote, NewTableRow, NextTableCell,
     OpenNote, PreviousTableCell, SearchNotes, SetNoteMode, ShowAllNotes, ShowFolder, ShowInbox,
@@ -77,6 +79,7 @@ use crate::reader::{self, Diagrams};
 use crate::session::Session;
 use crate::spelling::Spelling;
 use crate::theme::{NoteType, Palette, SANS, SERIF};
+use crate::tip;
 
 /// The key context of the main window, for the keys that belong to it.
 pub const KEY_CONTEXT: &str = "Workspace";
@@ -84,6 +87,7 @@ pub const KEY_CONTEXT: &str = "Workspace";
 /// `↩` starts one.
 pub const EMPTY_DAY_CONTEXT: &str = "DayWithoutNote";
 pub use finding::FIND_FIELD_KEYS;
+pub use keyboard::{COLUMN_CONTEXT, SHEET_CONTEXT};
 pub use reading::DIAGRAM_CONTEXT;
 pub use search::SEARCH_FIELD_KEYS;
 
@@ -248,6 +252,8 @@ pub struct Workspace {
     /// Tags open in the sidebar's tree of tags, by key.
     expanded_tags: HashSet<String>,
     tree_scroll: gpui_kit::ScrollHandle,
+    /// The keyboard in the sidebar and the note list.
+    columns: keyboard::Columns,
     /// The notes in the list, as indices into `library.notes`.
     visible: Vec<usize>,
     /// How many of them, at the front, are pinned.
@@ -445,6 +451,8 @@ impl Workspace {
             // The Mac may have slept through midnight with the window in the background.
             cx.observe_window_activation(window, |this, _, cx| {
                 this.date_now(cx);
+                // The columns step back while another window is in front.
+                cx.notify();
             }),
             // The decorations hold colours, so they are made again when the theme changes.
             cx.observe_global_in::<Palette>(window, |this, _, cx| this.restyle(cx)),
@@ -497,6 +505,7 @@ impl Workspace {
             tags: Vec::new(),
             expanded_tags: HashSet::new(),
             tree_scroll: gpui_kit::ScrollHandle::new(),
+            columns: keyboard::Columns::new(cx),
             visible: Vec::new(),
             pinned_shown: 0,
             rows: Vec::new(),
@@ -940,6 +949,10 @@ impl Workspace {
         }
         self.selection = selection;
         self.refresh_list(None, cx);
+        // The Todo page belongs to the Todo view, and goes with it.
+        if self.selection != Selection::Todo && matches!(self.sheet, SheetState::Todo) {
+            self.sheet = self.empty_state();
+        }
         if self.selection == Selection::Today {
             // Today's note, made now if this is the first time it is needed today.
             let today = self.date_now(cx);
@@ -1054,6 +1067,7 @@ impl Workspace {
         &self,
         width: f32,
         palette: &Palette,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let weak = cx.weak_entity();
@@ -1142,7 +1156,7 @@ impl Workspace {
             }),
         );
 
-        div()
+        column(&self.columns.sidebar, "Sidebar", window)
             .w(px(width))
             .flex_none()
             .h_full()
@@ -1317,11 +1331,10 @@ impl Workspace {
         parent
     }
 
-    /// The sidebar's tree of tags: each tag at the top, and under an open one the tags
-    /// nested in it, laid out as the folders are.
-    fn tag_rows(&self, folders: usize, palette: &Palette) -> gpui_kit::Div {
-        let visible: Vec<_> = self
-            .tags
+    /// The tags the tree shows, each with its place among all the tags: those with every tag
+    /// they are nested in open.
+    fn visible_tags(&self) -> Vec<(usize, &TagCount)> {
+        self.tags
             .iter()
             .enumerate()
             .filter(|(_, tag)| {
@@ -1329,7 +1342,13 @@ impl Workspace {
                     .filter(|above| *above != tag.key)
                     .all(|above| self.expanded_tags.contains(above))
             })
-            .collect();
+            .collect()
+    }
+
+    /// The sidebar's tree of tags: each tag at the top, and under an open one the tags
+    /// nested in it, laid out as the folders are.
+    fn tag_rows(&self, folders: usize, palette: &Palette) -> gpui_kit::Div {
+        let visible = self.visible_tags();
         let (mut parent, range) = section_rows(&self.tree_scroll, folders, visible.len());
         for &(id, tag) in &visible[range] {
             let depth = tag.depth();
@@ -1455,12 +1474,13 @@ impl Workspace {
                     .bg(palette.field)
                     .hover(move |style| style.bg(pressed))
                     .child(icon(Icon::Plus, 16., palette.secondary))
+                    .tooltip(tip::keyed("New note", NewNote))
                     .on_click(|_, window, cx| window.dispatch_action(NewNote.boxed_clone(), cx))
             });
 
         if self.selection == Selection::Trash {
             return self
-                .render_trash_list(frame, palette, cx)
+                .render_trash_list(frame, palette, window, cx)
                 .into_any_element();
         }
         let body = if let Some(found) = self.render_search_results(palette, cx) {
@@ -1478,14 +1498,18 @@ impl Workspace {
         } else {
             list(
                 self.list.clone(),
-                cx.processor(|this, index: usize, _, cx| this.render_list_row(index, cx)),
+                cx.processor({
+                    let palette = palette.clone();
+                    move |this, index: usize, _, cx| this.render_list_row(index, &palette, cx)
+                }),
             )
             .flex_1()
             .min_h_0()
             .into_any_element()
         };
 
-        div()
+        column(&self.columns.list, "Notes", window)
+            .on_key_down(cx.listener(Self::type_to_select))
             .w(px(frame.list_width()))
             .flex_none()
             .h_full()
@@ -1504,12 +1528,11 @@ impl Workspace {
             .into_any_element()
     }
 
-    fn render_list_row(&self, row: usize, cx: &mut Context<Self>) -> AnyElement {
-        let palette = Palette::global(cx).clone();
+    fn render_list_row(&self, row: usize, palette: &Palette, cx: &mut Context<Self>) -> AnyElement {
         let index = match self.rows.get(row) {
             Some(pinning::Row::Note(index)) => *index,
             Some(pinning::Row::Label { text, second }) => {
-                return pinning::render_label(text, *second, &palette);
+                return pinning::render_label(text, *second, palette);
             }
             None => return div().into_any_element(),
         };
@@ -1558,7 +1581,7 @@ impl Workspace {
             .px(px(12.))
             .pb(px(11.))
             .rounded(px(10.))
-            .when_selected_note(selected, &palette)
+            .when_selected_note(selected, palette)
             .child(
                 div()
                     .font_family(SERIF)
@@ -1664,13 +1687,22 @@ impl Workspace {
                     .truncate()
                     .text_size(px(12.))
                     .text_color(palette.secondary)
-                    .children(open_note.filter(|_| day.is_none()).map(|note| note.crumb())),
+                    .children(match self.sheet {
+                        SheetState::Todo => Some(self.todo_summary()),
+                        _ => open_note.filter(|_| day.is_none()).map(|note| note.crumb()),
+                    }),
             )
-            // Something in the Trash can only be read, and the Todo page is not a note,
-            // so there is nothing to switch.
             .children(
-                (!matches!(self.sheet, SheetState::Trashed | SheetState::Todo))
-                    .then(|| self.render_mode_switch(palette, window, cx, compact)),
+                matches!(self.sheet, SheetState::Todo).then(|| Self::render_show_done(palette, cx)),
+            )
+            // Something in the Trash can only be read, the Todo page is not a note, and
+            // with no note selected there is nothing to switch.
+            .children(
+                (!matches!(
+                    self.sheet,
+                    SheetState::Trashed | SheetState::Todo | SheetState::Empty(_)
+                ))
+                .then(|| self.render_mode_switch(palette, window, cx, compact)),
             )
     }
 
@@ -1742,6 +1774,11 @@ impl Workspace {
             .children(segments.map(|(editor, label, _)| {
                 segment_label(label, editor == active, palette)
                     .px(px(padding))
+                    .tooltip(tip::plain(match editor {
+                        Some(EditorStyle::Source) => "Edit the note’s markdown",
+                        Some(EditorStyle::Inline) => "Edit the note as it reads",
+                        None => "Read the note (⌘E switches)",
+                    }))
                     .on_click(move |_, window, cx| {
                         window.dispatch_action(Box::new(SetNoteMode { editor }), cx)
                     })
@@ -1819,36 +1856,40 @@ impl Workspace {
                 }
             }))
             .child(
+                // GPUI Kit insets an editor's text from its edges. The box is that much
+                // wider than the column, so the text begins where Inline and Read have it.
                 note_type.column().h_full().child(
-                    // Never made read-only: GPUI Kit clears an editor's undo history
-                    // when it is, and a tick made in the read view is an edit that
-                    // `⌘Z` should take back. See the cover below.
-                    Editor::new(&self.editor)
-                        .aria_label("Note")
-                        .context_menu({
-                            let weak = weak.clone();
-                            move |menu, _, cx| {
-                                let entries = weak
-                                    .read_with(cx, |this, cx| this.editor_menu(cx))
-                                    .unwrap_or_default();
-                                menus::for_editor(menu, entries, cx)
-                            }
-                        })
-                        // An image on the clipboard, or image files copied in
-                        // Finder, go into `assets/`. Anything else is pasted as text.
-                        .on_paste({
-                            let weak = weak.clone();
-                            move |item, window, cx| {
-                                weak.update(cx, |this, cx| this.pasted(item, window, cx))
-                                    .unwrap_or(false)
-                            }
-                        })
-                        .appearance(false)
-                        .bordered(false)
-                        .font_family(note_type.family)
-                        .text_size(note_type.edit_size())
-                        .line_height(relative(1.75))
-                        .h_full(),
+                    div().h_full().mx(px(-EDITOR_INSET)).child(
+                        // Never made read-only: GPUI Kit clears an editor's undo history
+                        // when it is, and a tick made in the read view is an edit that
+                        // `⌘Z` should take back. See the cover below.
+                        Editor::new(&self.editor)
+                            .aria_label("Note")
+                            .context_menu({
+                                let weak = weak.clone();
+                                move |menu, _, cx| {
+                                    let entries = weak
+                                        .read_with(cx, |this, cx| this.editor_menu(cx))
+                                        .unwrap_or_default();
+                                    menus::for_editor(menu, entries, cx)
+                                }
+                            })
+                            // An image on the clipboard, or image files copied in
+                            // Finder, go into `assets/`. Anything else is pasted as text.
+                            .on_paste({
+                                let weak = weak.clone();
+                                move |item, window, cx| {
+                                    weak.update(cx, |this, cx| this.pasted(item, window, cx))
+                                        .unwrap_or(false)
+                                }
+                            })
+                            .appearance(false)
+                            .bordered(false)
+                            .font_family(note_type.family)
+                            .text_size(note_type.edit_size())
+                            .line_height(relative(1.75))
+                            .h_full(),
+                    ),
                 ),
             )
             // In read mode the editor is on show only for the moment the rendered
@@ -1968,6 +2009,7 @@ impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Palette::global(cx).clone();
         let frame = self.frame(window, cx);
+        let in_front = Self::in_front(window);
         self.tell_menu_bar_of_pin(cx);
         self.settle_read_scroll(window, cx);
         self.advance_tick(window, cx);
@@ -1977,6 +2019,9 @@ impl Render for Workspace {
         context.add(KEY_CONTEXT);
         if matches!(self.sheet, SheetState::EmptyDay(_)) {
             context.add(EMPTY_DAY_CONTEXT);
+        }
+        if self.sheet_takes_no_typing(window, cx) {
+            context.add(SHEET_CONTEXT);
         }
         let root = div()
             .id("workspace")
@@ -2071,6 +2116,17 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::toggle_pin_open_note))
             .on_action(cx.listener(Self::set_note_pinned))
             .on_action(cx.listener(Self::toggle_sidebar))
+            .on_action(cx.listener(Self::focus_sidebar))
+            .on_action(cx.listener(Self::focus_note_list))
+            .on_action(cx.listener(Self::focus_note))
+            .on_action(cx.listener(Self::focus_next_column))
+            .on_action(cx.listener(Self::focus_previous_column))
+            .on_action(cx.listener(Self::select_next_row))
+            .on_action(cx.listener(Self::select_previous_row))
+            .on_action(cx.listener(Self::select_first_row))
+            .on_action(cx.listener(Self::select_last_row))
+            .on_action(cx.listener(Self::open_row_action))
+            .on_action(cx.listener(Self::close_row))
             .on_action(cx.listener(Self::toggle_note_list))
             .on_action(cx.listener(Self::toggle_focus_mode))
             .on_drag_move(cx.listener(Self::drag_sidebar_edge))
@@ -2110,10 +2166,13 @@ impl Render for Workspace {
             .line_height(relative(1.4))
             .text_color(palette.fg)
             .children(frame.draws_sidebar().then(|| {
-                let sidebar = self.render_sidebar(frame.sidebar_width(), &palette, cx);
+                let palette =
+                    palette.for_column(in_front, Self::rings(&self.columns.sidebar, window));
+                let sidebar = self.render_sidebar(frame.sidebar_width(), &palette, window, cx);
                 frame.sidebar(sidebar.into_any_element())
             }))
             .children(frame.draws_list().then(|| {
+                let palette = palette.for_column(in_front, Self::rings(&self.columns.list, window));
                 let list = self.render_list(&frame, &palette, window, cx);
                 frame.list(list.into_any_element())
             }))
@@ -2126,6 +2185,26 @@ impl Render for Workspace {
 }
 
 // ----- Small pieces ----------------------------------------------------------------------
+
+/// The box of a column that can have the keyboard. A click in it, on anything that does not
+/// take the keyboard itself, gives it to the column.
+fn column(
+    focus: &FocusHandle,
+    label: &'static str,
+    window: &Window,
+) -> gpui_kit::Stateful<gpui_kit::Div> {
+    let column = div()
+        .id(label)
+        .role(Role::Group)
+        .aria_label(label)
+        .track_focus(focus);
+    // Not while a field in the column has it: the field's keys are its own.
+    if focus.is_focused(window) {
+        column.key_context(COLUMN_CONTEXT)
+    } else {
+        column
+    }
+}
 
 /// A line icon in a theme colour.
 fn icon(icon: Icon, size: f32, colour: Hsla) -> impl IntoElement {
@@ -2175,6 +2254,8 @@ fn section_heading(
 }
 
 const TREE_ROW: f32 = 30.;
+/// The room GPUI Kit leaves either side of the text in an editor of its usual size.
+const EDITOR_INSET: f32 = 12.;
 /// Keep the full height of both trees but only build controls near the
 /// viewport. The margin includes the four navigation rows and both headings.
 fn section_rows(
@@ -2320,7 +2401,9 @@ trait RowStyle: Styled + StatefulInteractiveElement + Sized {
     /// hover otherwise (the design document, sections 7.1 and 8).
     fn map_selected(self, selected: bool, palette: &Palette) -> Self {
         if selected {
-            self.bg(palette.selection).font_weight(FontWeight::SEMIBOLD)
+            self.bg(palette.selection)
+                .font_weight(FontWeight::SEMIBOLD)
+                .when_focused(palette.ringed, palette)
         } else {
             let hover = palette.hover;
             self.hover(move |style| style.bg(hover))
@@ -2332,6 +2415,7 @@ trait RowStyle: Styled + StatefulInteractiveElement + Sized {
         if selected {
             self.bg(palette.selected_note)
                 .shadow(palette.selected_note_shadow())
+                .when_focused(palette.ringed, palette)
         } else {
             let hover = palette.hover;
             self.hover(move |style| style.bg(hover))

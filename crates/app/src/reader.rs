@@ -47,6 +47,9 @@ use crate::theme::{MONO, NoteType, Palette, SANS, SERIF};
 const SPACE_BELOW: f32 = 54.;
 /// The gap between blocks, which the design gives as 6 above and below a paragraph.
 const BLOCK_GAP: f32 = 6.;
+/// The height of the first blank line after a block, which is what separates it from the
+/// next. Any more blank lines are each as tall as a line of text.
+const SEPARATOR: f32 = 4.;
 
 /// The two views share column insets, type and rhythm, including the style
 /// in force when the Kit measures list markers and table cells.
@@ -1099,6 +1102,7 @@ pub fn style(palette: &Palette, cx: &App) -> TextViewStyle {
         .with_code_background(palette.code_background)
         .with_border(palette.hairline)
         .with_paragraph_gap(rems(BLOCK_GAP / 16.))
+        .with_separator_line(px(SEPARATOR))
         .with_heading(move |level| {
             let heading = StyleRefinement::default();
             match level {

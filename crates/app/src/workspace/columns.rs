@@ -277,6 +277,7 @@ impl Workspace {
         if !now.sidebar && self.renaming.is_some() {
             self.cancel_folder_name(&CancelFolderName, window, cx);
         }
+        self.keyboard_leaves_hidden_columns(window, cx);
         if motion::still() {
             self.slide = None;
         } else {

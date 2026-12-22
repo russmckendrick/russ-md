@@ -121,6 +121,8 @@ pub struct Palette {
     pub misspelling: Hsla,
     /// The ring round a folder that a dragged note is over: `fg` at 30%.
     pub drop_ring: Hsla,
+    /// The selected row has the keyboard, and shows its ring.
+    pub ringed: bool,
     /// What dims the window behind an enlarged diagram: black at 16%.
     pub scrim: Hsla,
     /// The capture panel's tint over its blur: `bg` at 82%, or solid `bg` when macOS
@@ -192,6 +194,7 @@ impl Palette {
             code_background: solid(derived.code_background),
             misspelling: solid(Accent::Red.colour(theme.appearance)),
             drop_ring: translucent(theme.fg.alpha(0.3)),
+            ringed: false,
             scrim: translucent(derived.scrim),
             capture_panel: translucent(derived.capture_panel),
             status: Status::ALL.map(|status| {
@@ -211,6 +214,21 @@ impl Palette {
 
     pub fn global(cx: &App) -> &Palette {
         cx.global::<Palette>()
+    }
+
+    /// The colours of the sidebar or the note list. While another window is in front the
+    /// column steps back: its text takes the secondary colour, the selection half its
+    /// strength, and the accent goes (the design document, section 8).
+    pub fn for_column(&self, active: bool, ringed: bool) -> Palette {
+        let mut palette = self.clone();
+        palette.ringed = active && ringed;
+        if !active {
+            palette.fg = self.secondary;
+            palette.accent = self.secondary;
+            palette.selection = self.hover;
+            palette.selected_note = self.selected_note.opacity(0.5);
+        }
+        palette
     }
 
     /// The colours of a callout with this status.

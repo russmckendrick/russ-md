@@ -20,6 +20,7 @@ use crate::assets::Icon;
 use crate::menu_bar;
 use crate::session::Session;
 use crate::theme::{Palette, SERIF};
+use crate::tip;
 
 impl Workspace {
     /// A click on the Calendar row, and View → Show Calendar: expands the calendar, or
@@ -311,6 +312,11 @@ fn month_arrow(forward: bool, palette: &Palette) -> impl IntoElement + use<> {
             11.,
             palette.muted,
         ))
+        .tooltip(tip::plain(if forward {
+            "Next month"
+        } else {
+            "Previous month"
+        }))
         .on_click(move |_, window, cx| {
             if forward {
                 window.dispatch_action(Box::new(NextMonth), cx);

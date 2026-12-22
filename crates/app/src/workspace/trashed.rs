@@ -42,7 +42,7 @@ const FOR_GOOD: &str = "This can’t be undone.";
 pub(super) struct Trashed {
     bin: Trash,
     /// What is in the Trash from this notes folder, the latest first, as last read.
-    entries: Arc<Vec<Entry>>,
+    pub(super) entries: Arc<Vec<Entry>>,
     /// The entry on the sheet, by its id.
     pub(super) shown: Option<String>,
     /// The note on the sheet, rendered.
@@ -562,6 +562,7 @@ impl Workspace {
         &self,
         frame: &columns::Frame,
         palette: &Palette,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let entries = Arc::clone(&self.trashed.entries);
@@ -641,7 +642,7 @@ impl Workspace {
                 .into_any_element()
         };
 
-        div()
+        super::column(&self.columns.list, "Trash", window)
             .w(px(frame.list_width()))
             .flex_none()
             .h_full()

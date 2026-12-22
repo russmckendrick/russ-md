@@ -1,6 +1,7 @@
+// Changed by Russ.MD: see patches/gpui-base/ and vendor/README.md in its source.
 use std::sync::Arc;
 
-use gpui::{HighlightStyle, Hsla, Rems, StyleRefinement, rems};
+use gpui::{HighlightStyle, Hsla, Pixels, Rems, StyleRefinement, rems};
 
 use crate::ColorTokens;
 
@@ -21,6 +22,9 @@ pub struct TextViewStyle {
     code_background: Hsla,
     border: Hsla,
     paragraph_gap: Rems,
+    /// The height of the row that stands for the blank line between two blocks, or a
+    /// whole line of text when `None`.
+    separator_line: Option<Pixels>,
     heading: Arc<dyn Fn(u8) -> StyleRefinement + Send + Sync + 'static>,
     code_block: StyleRefinement,
     table: StyleRefinement,
@@ -46,6 +50,7 @@ pub struct TextViewStyle {
 impl PartialEq for TextViewStyle {
     fn eq(&self, other: &Self) -> bool {
         self.paragraph_gap == other.paragraph_gap
+            && self.separator_line == other.separator_line
             && self.foreground == other.foreground
             && self.muted_foreground == other.muted_foreground
             && self.link == other.link
@@ -99,6 +104,7 @@ impl TextViewStyle {
             code_background: colors.accent,
             border: colors.border,
             paragraph_gap: rems(0.75),
+            separator_line: None,
             heading: Arc::new(|_| StyleRefinement::default()),
             code_block: StyleRefinement::default(),
             table: StyleRefinement::default(),
@@ -166,6 +172,16 @@ impl TextViewStyle {
     /// Sets the gap between paragraphs. Defaults to 0.75 rem.
     pub fn with_paragraph_gap(mut self, gap: Rems) -> Self {
         self.paragraph_gap = gap;
+        self
+    }
+
+    /// Sets the height of the row that [`MarkdownExtensions::preserve_line_breaks`]
+    /// adds for the first blank line after a block. Further blank lines keep the height
+    /// of a line of text. Defaults to a line of text.
+    ///
+    /// [`MarkdownExtensions::preserve_line_breaks`]: super::MarkdownExtensions::preserve_line_breaks
+    pub fn with_separator_line(mut self, height: Pixels) -> Self {
+        self.separator_line = Some(height);
         self
     }
 
@@ -329,6 +345,11 @@ impl TextViewStyle {
     /// The gap between paragraphs.
     pub fn paragraph_gap(&self) -> Rems {
         self.paragraph_gap
+    }
+
+    /// The height of the row for the first blank line after a block.
+    pub(crate) fn separator_line(&self) -> Option<Pixels> {
+        self.separator_line
     }
 
     /// The style refinement for a heading at `level` (1-6).

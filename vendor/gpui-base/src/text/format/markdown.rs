@@ -1884,6 +1884,13 @@ fn ast_to_node(source: &str, value: mdast::Node, cx: &mut NodeContext) -> BlockN
             if val.children.is_empty() && cx.markdown_extensions.preserve_lines {
                 // Give the empty paragraph a line box in non-editable views too.
                 paragraph.push(InlineNode::new(" "));
+                // The first of a run of blank lines is what separates two blocks.
+                let start = val.position.as_ref().map_or(0, |at| at.start.offset);
+                let before = source.get(..start).unwrap_or_default();
+                paragraph.separator = before
+                    .lines()
+                    .next_back()
+                    .is_none_or(|line| !line.trim().is_empty());
             } else {
                 parse_inline_children(source, &mut paragraph, &val.children, cx);
             }

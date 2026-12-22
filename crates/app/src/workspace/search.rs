@@ -18,12 +18,14 @@ use gpui_kit::{
 use russmd_core::index::{Found, Limits, Results};
 
 use super::finding::Jump;
+use super::keyboard::Focused;
 use super::{Mode, RowStyle, Workspace, icon};
 use crate::actions::{
     CloseSearch, NextSearchResult, OpenPalette, OpenSearchResult, PreviousSearchResult, SearchNotes,
 };
 use crate::assets::Icon;
 use crate::theme::{Palette, SERIF};
+use crate::tip;
 
 /// The key context of the search field's row, and of the field in it, where the arrows
 /// move through the results.
@@ -243,7 +245,12 @@ impl Workspace {
 
     /// Moves to the result after or before, and shows it on the sheet. The keyboard
     /// stays in the search field.
-    fn step_search_result(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn step_search_result(
+        &mut self,
+        forward: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(search) = self.search.as_mut() else {
             return;
         };
@@ -263,7 +270,7 @@ impl Workspace {
 
     /// Shows the selected result on the sheet. With `take_keyboard`, the keyboard goes
     /// to the note as well.
-    fn open_selected_result(
+    pub(super) fn open_selected_result(
         &mut self,
         take_keyboard: bool,
         window: &mut Window,
@@ -391,6 +398,7 @@ impl Workspace {
                     .rounded(px(5.))
                     .hover(move |style| style.bg(hover))
                     .child(icon(Icon::Close, 11., palette.muted))
+                    .tooltip(tip::plain("Close search (esc)"))
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(CloseSearch), cx)),
             )
             .into_any_element()
@@ -603,16 +611,3 @@ fn crumb(folder: &Path) -> SharedString {
         .join(" / ")
         .into()
 }
-
-/// The search field's focus ring.
-trait Focused: Styled + Sized {
-    fn when_focused(self, focused: bool, palette: &Palette) -> Self {
-        if focused {
-            self.shadow(palette.drop_ring_shadow())
-        } else {
-            self
-        }
-    }
-}
-
-impl<E: Styled + Sized> Focused for E {}

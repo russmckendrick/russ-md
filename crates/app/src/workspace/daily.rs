@@ -29,6 +29,7 @@ use crate::document::{self, Outcome};
 use crate::hotkeys::Hotkeys;
 use crate::session::Session;
 use crate::theme::Palette;
+use crate::tip;
 
 /// How often the date is looked at, so that the calendar and the dates in the note list
 /// are right soon after midnight.
@@ -357,6 +358,7 @@ impl Workspace {
                     .text_color(palette.fg)
                     .hover(move |style| style.bg(hover))
                     .child(label.to_owned())
+                    .tooltip(tip::plain("Show in calendar"))
                     .on_click(|_, window, cx| {
                         window.dispatch_action(Box::new(ShowDayInCalendar), cx)
                     }),
@@ -509,7 +511,7 @@ impl Workspace {
 
 fn day_arrow(forward: bool, palette: &Palette) -> impl IntoElement + use<> {
     let hover = palette.hover;
-    div()
+    let arrow = div()
         .id(if forward { "next-day" } else { "previous-day" })
         .role(Role::Button)
         .aria_label(if forward { "Next day" } else { "Previous day" })
@@ -535,5 +537,10 @@ fn day_arrow(forward: bool, palette: &Palette) -> impl IntoElement + use<> {
             } else {
                 window.dispatch_action(Box::new(PreviousDay), cx);
             }
-        })
+        });
+    if forward {
+        arrow.tooltip(tip::keyed("Next day", NextDay))
+    } else {
+        arrow.tooltip(tip::keyed("Previous day", PreviousDay))
+    }
 }
