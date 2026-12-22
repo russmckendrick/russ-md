@@ -6887,6 +6887,7 @@ version = "0.0.7"
 dependencies = [
  "block2 0.6.2",
  "emojis",
+ "flate2",
  "jiff 1.1.1",
  "markdown",
  "merman",
@@ -6897,6 +6898,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "similar",
  "tempfile",
  "unicode-normalization",
  "unicode-segmentation",

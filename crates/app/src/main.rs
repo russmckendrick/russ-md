@@ -50,6 +50,7 @@ mod theme;
 mod tip;
 mod update_notices;
 mod updates;
+mod versions;
 mod workspace;
 
 use std::path::PathBuf;
@@ -265,6 +266,7 @@ fn main() -> ExitCode {
         cx.set_global(session);
         // What a save that was cut short left in the notes folder goes to the Trash.
         Session::clear_strays(cx);
+        versions::init(cx);
         layout::init(window_layout, cx);
         pins::init(pinned, cx);
         folders::init(folder_details, cx);

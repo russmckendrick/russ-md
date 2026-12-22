@@ -22,6 +22,7 @@ use gpui_kit::{
     component::input::{Redo, Undo},
 };
 use russmd_core::deleted::Trash;
+use russmd_core::history::{self, By};
 use russmd_core::index::Index;
 use russmd_core::vault::Saved;
 use russmd_core::{Error, Result, images, library, note, text, vault};
@@ -32,6 +33,7 @@ use crate::document::{self, Disk, InFlight};
 use crate::note_window;
 use crate::notices::{self, Level};
 use crate::pins;
+use crate::versions;
 
 /// How many steps can be taken back.
 const STEPS: usize = 50;
@@ -808,11 +810,12 @@ impl Workspace {
             open_text: self.doc.is_some().then(|| text.to_string()),
             now: trashed::moment(cx),
         };
+        let history = versions::of(&self.root, cx);
         let work = cx.background_spawn(async move {
-            match &disk {
+            history::writing(&history, By::You, || match &disk {
                 Some(disk) => document::holding(disk, |disk| tools.run(acts, Some(disk), unsaved)),
                 None => tools.run(acts, None, None),
-            }
+            })
         });
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {

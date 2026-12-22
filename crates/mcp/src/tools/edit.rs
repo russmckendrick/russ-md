@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use russmd_core::access::Kind;
 use russmd_core::activity::Change;
+use russmd_core::history::{self, By};
 use russmd_core::links::{self, Names, Renames};
 use russmd_core::vault::{self as notes, Saved};
 use russmd_core::{library, note, passage, text};
@@ -389,7 +390,9 @@ pub fn move_note(vault: &mut Vault, given: Value, who: &str) -> Outcome {
 fn fix_links(open: &Open, root: &Path, from: &Path, to: &Path) -> links::Rewritten {
     let renames = Renames::one(Names::of(&open.library), from, to);
     let holding: Vec<PathBuf> = open.index.linking(&renames);
-    links::rewrite_on_disk(root, &holding, &renames, None)
+    history::writing(&open.history, By::Links, || {
+        links::rewrite_on_disk(root, &holding, &renames, None)
+    })
 }
 
 #[cfg(test)]

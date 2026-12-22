@@ -13,12 +13,14 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use gpui_kit::{App, AppContext, Global, SharedString};
 use russmd_core::dates::LocalTime;
+use russmd_core::history::{self, By, History};
 use russmd_core::text::Format;
 use russmd_core::vault::{self, Saved};
 use russmd_core::{Result, note};
 use russmd_core::{daily, todo};
 
 use crate::session::Session;
+use crate::versions;
 
 /// Writes to notes that no window has open: a note being put away as the window moves on
 /// from it, and a capture added to today's note while another note is on show.
@@ -141,16 +143,19 @@ pub fn capture_to_file(
     let (told, outcome) = async_channel::bounded(1);
     let folder = Session::global(cx).settings.daily_folder().to_owned();
     let path = root.join(daily::rel(&folder, when.date));
+    let history = versions::of(&root, cx);
     let before = InFlight::settled(&path, cx);
     let write = InFlight::begin(path, cx);
     cx.background_spawn(async move {
         before.await;
-        let done = daily::capture(&root, &folder, when, &typed)
-            .map(|_| ())
-            .map_err(|error| {
-                eprintln!("russmd: {error}");
-                brief(&error)
-            });
+        let done = history::writing(&history, By::You, || {
+            daily::capture(&root, &folder, when, &typed)
+        })
+        .map(|_| ())
+        .map_err(|error| {
+            eprintln!("russmd: {error}");
+            brief(&error)
+        });
         drop(write);
         let _ = told.try_send(done);
     })
@@ -169,16 +174,19 @@ pub fn todo_to_file(
     let (told, outcome) = async_channel::bounded(1);
     let folder = Session::global(cx).settings.daily_folder().to_owned();
     let path = root.join(daily::rel(&folder, date));
+    let history = versions::of(&root, cx);
     let before = InFlight::settled(&path, cx);
     let write = InFlight::begin(path, cx);
     cx.background_spawn(async move {
         before.await;
-        let done = todo::add(&root, &folder, date, &typed)
-            .map(|_| ())
-            .map_err(|error| {
-                eprintln!("russmd: {error}");
-                brief(&error)
-            });
+        let done = history::writing(&history, By::You, || {
+            todo::add(&root, &folder, date, &typed)
+        })
+        .map(|_| ())
+        .map_err(|error| {
+            eprintln!("russmd: {error}");
+            brief(&error)
+        });
         drop(write);
         let _ = told.try_send(done);
     })
@@ -204,11 +212,12 @@ pub fn set_todo_in_file(
             return outcome;
         }
     };
+    let history = versions::of(&root, cx);
     let before = InFlight::settled(&path, cx);
     let write = InFlight::begin(path.clone(), cx);
     cx.background_spawn(async move {
         before.await;
-        let done = todo::set(&path, &text, line, done)
+        let done = history::writing(&history, By::You, || todo::set(&path, &text, line, done))
             .map(|_| ())
             .map_err(|error| {
                 eprintln!("russmd: {error}");
@@ -299,6 +308,20 @@ pub struct Document {
     pub title: Option<String>,
     /// The title has been edited in the app since, so the file name is to follow it.
     pub retitled: bool,
+    /// The note has been written since it was opened, so what it holds when it is left
+    /// is kept as a version.
+    pub written: bool,
+    /// The edit waiting to be saved is one to be told apart in the note's history.
+    pub apart: Option<Apart>,
+}
+
+/// An edit that is a step of its own in a note's history, such as putting an earlier
+/// version back.
+#[derive(Clone, Debug)]
+pub struct Apart {
+    pub by: By,
+    /// What the file would have held before it.
+    pub before: String,
 }
 
 impl Document {
@@ -314,6 +337,8 @@ impl Document {
             check_disk: false,
             title: note::title(text),
             retitled: false,
+            written: false,
+            apart: None,
         }
     }
 
@@ -336,6 +361,25 @@ pub fn save(root: &Path, disk: &SharedDisk, contents: &str) -> Result<Saved> {
         disk.contents = contents.to_owned();
     }
     Ok(saved)
+}
+
+/// As [`save`], with what the note held kept in its history. An edit that is a step of its
+/// own is saved after what was typed before it, so that both are there.
+pub fn save_keeping(
+    root: &Path,
+    disk: &SharedDisk,
+    contents: &str,
+    apart: Option<Apart>,
+    history: &History,
+) -> Result<Saved> {
+    let Some(apart) = apart else {
+        return history::writing(history, By::You, || save(root, disk, contents));
+    };
+    let saved = history::writing(history, By::You, || save(root, disk, &apart.before))?;
+    if saved != Saved::Written {
+        return Ok(saved);
+    }
+    history::writing(history, apart.by, || save(root, disk, contents))
 }
 
 /// Renames the note to follow its title. Returns its new path inside the notes folder,
@@ -440,6 +484,37 @@ mod tests {
         let entry = daily::entry(editor, when()?, typed).ok_or("nothing was typed")?;
         editor.push_str(&entry);
         Ok(save(root, disk, &text::encode(editor, format))?)
+    }
+
+    #[test]
+    fn a_version_put_back_is_a_step_of_its_own_after_what_was_typed() -> Test {
+        let dir = tempfile::tempdir()?;
+        let (root, data) = (dir.path().join("notes"), dir.path().join("data"));
+        fs::create_dir_all(&root)?;
+        fs::write(root.join("Plan.md"), "one")?;
+        let rel = PathBuf::from("Plan.md");
+        let history = History::new(&data, &root);
+        let disk = SharedDisk::new(rel.clone(), "one".to_owned());
+        assert_eq!(
+            save_keeping(&root, &disk, "two", None, &history)?,
+            Saved::Written
+        );
+        // "three" was typed and not saved when "one" was put back.
+        let apart = Apart {
+            by: By::Restore,
+            before: "three".to_owned(),
+        };
+        save_keeping(&root, &disk, "one", Some(apart), &history)?;
+        assert_eq!(fs::read_to_string(root.join("Plan.md"))?, "one");
+        let versions = history.versions(&rel)?;
+        let kept: Vec<String> = versions
+            .iter()
+            .map(|version| history.read(&rel, &version.id))
+            .collect::<Result<_>>()?;
+        assert_eq!(kept, ["three", "one"]);
+        assert_eq!(versions[0].by, Some(By::Restore));
+        assert_eq!(versions[1].by, Some(By::You));
+        Ok(())
     }
 
     #[test]

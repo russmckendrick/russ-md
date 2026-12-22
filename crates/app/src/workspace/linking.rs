@@ -21,6 +21,7 @@ use lsp_types::{
     LocationLink, ShowDocumentParams, TextEdit, Uri,
 };
 use russmd_core::callout::{self, Callout};
+use russmd_core::history::{self, By};
 use russmd_core::index::Index;
 use russmd_core::library::Library;
 use russmd_core::links::{self, Names, Renames, Rewritten};
@@ -32,6 +33,7 @@ use super::finding::Jump;
 use super::{Mode, Selection, SheetState, Workspace};
 use crate::actions::{FollowLink, OpenWikiLink};
 use crate::document::{InFlight, sentence};
+use crate::versions;
 
 /// How many notes are offered after `[[`.
 const OFFERED: usize = 12;
@@ -642,9 +644,12 @@ impl Workspace {
         let root = self.root.clone();
         // Listed, so that a note opened while its links are being changed is read after.
         let writes = InFlight::begin_many(notes.iter().map(|note| root.join(note)), cx);
+        let history = versions::of(&root, cx);
         let job = cx.background_spawn(async move {
             let _writes = writes;
-            links::rewrite_on_disk(&root, &notes, &renames, None)
+            history::writing(&history, By::Links, || {
+                links::rewrite_on_disk(&root, &notes, &renames, None)
+            })
         });
         cx.spawn(async move |this, cx| {
             let done = job.await;

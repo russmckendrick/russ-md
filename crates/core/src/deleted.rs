@@ -201,7 +201,7 @@ impl Trash {
         }
         let files = entry.join(FILES);
         match shift(&path, &files.join(rel)) {
-            Ok(()) => {}
+            Ok(()) => crate::history::trashed(&path, &files.join(rel), &entry),
             Err(error) if error.kind() == ErrorKind::CrossesDevices => {
                 // The notes folder is on another disk.
                 let _ = fs::remove_dir_all(&entry);
@@ -333,6 +333,7 @@ impl Trash {
         let from = files.join(&record.item);
         let to = free_place(root, &record.item, record.folder)?;
         shift(&from, &to).map_err(|error| Error::io("put back", &from, error))?;
+        crate::history::untrashed(&dir, &record.item, &to);
         let rel = to.strip_prefix(root).unwrap_or(&to).to_path_buf();
 
         let mut problems = Vec::new();

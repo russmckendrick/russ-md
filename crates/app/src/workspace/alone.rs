@@ -9,6 +9,7 @@ use gpui_kit::{
     ParentElement, Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div,
     px,
 };
+use russmd_core::history::{self, By};
 use russmd_core::note;
 
 use super::linking::{Moved, relink_at_exit};
@@ -23,6 +24,7 @@ use crate::document;
 use crate::note_window::{self, Seed};
 use crate::pins;
 use crate::theme::Palette;
+use crate::versions;
 
 /// Has the main window answer an action.
 fn forward<A: Action + Clone>(
@@ -330,8 +332,11 @@ impl Workspace {
                     });
                 } else if let Some(renamed) = done.renamed {
                     pins::change(cx, |pins| pins.note_moved(&root, &note, &renamed));
+                    let history = versions::of(&root, cx);
                     cx.background_spawn(async move {
-                        relink_at_exit(&library, index.as_deref(), &note, &renamed);
+                        history::writing(&history, By::Links, || {
+                            relink_at_exit(&library, index.as_deref(), &note, &renamed);
+                        });
                     })
                     .detach();
                 }

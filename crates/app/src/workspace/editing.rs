@@ -19,6 +19,7 @@ use gpui_kit::{
     px,
 };
 use russmd_core::dates::{self, LocalTime};
+use russmd_core::history::{self, By, History};
 use russmd_core::settings::EditorStyle;
 use russmd_core::vault::{self, Saved};
 use russmd_core::{Error, library, markdown, note, passage, spelling, text};
@@ -36,6 +37,7 @@ use crate::menus::Entry;
 use crate::session::Session;
 use crate::spelling::{Spelling, SystemChecker};
 use crate::theme::Palette;
+use crate::versions;
 
 /// How long after the last key press the note is saved.
 const AUTOSAVE: Duration = Duration::from_millis(700);
@@ -537,7 +539,14 @@ impl Workspace {
         let disk = doc.disk.clone();
         let root = self.root.clone();
         let written = contents.clone();
-        let job = cx.background_spawn(async move { document::save(&root, &disk, &written) });
+        let history = versions::of(&root, cx);
+        let kept = history.clone();
+        // Put back if the save fails, so that the next one is told apart as well.
+        let apart = doc.apart.take();
+        let again = apart.clone();
+        let job = cx.background_spawn(async move {
+            document::save_keeping(&root, &disk, &written, apart, &history)
+        });
         cx.spawn_in(window, async move |this, cx| {
             let saved = job.await;
             let _ = this.update_in(cx, |this, window, cx| {
@@ -549,6 +558,7 @@ impl Workspace {
                 match saved {
                     Ok(Saved::Written) => {
                         doc.on_disk = contents;
+                        doc.written = true;
                         if doc.revision == revision {
                             doc.dirty = false;
                         }
@@ -558,12 +568,16 @@ impl Workspace {
                         if this.callouts.len() != before {
                             cx.notify();
                         }
+                        this.say_history_failed(&kept, cx);
                         this.after_job(window, cx);
                     }
                     Ok(Saved::Changed { on_disk }) => this.conflict(on_disk, window, cx),
                     Err(error) => {
                         // The text is still in the editor and still marked unsaved; the
                         // next edit tries again.
+                        if doc.apart.is_none() {
+                            doc.apart = again;
+                        }
                         this.report(&error, cx);
                         if let Some(callout) = this.callouts.last_mut() {
                             callout.until_saved = true;
@@ -635,7 +649,12 @@ impl Workspace {
         let disk = doc.disk.clone();
         let root = self.root.clone();
         let wanted = title.clone();
-        let job = cx.background_spawn(async move { document::rename(&root, &disk, &wanted) });
+        let history = versions::of(&root, cx);
+        let job = cx.background_spawn(async move {
+            history::writing(&history, By::You, || {
+                document::rename(&root, &disk, &wanted)
+            })
+        });
         cx.spawn_in(window, async move |this, cx| {
             let renamed = job.await;
             let _ = this.update_in(cx, |this, window, cx| {
@@ -751,6 +770,12 @@ impl Workspace {
             // The app's own save, seen by the watcher.
             return;
         }
+        let history = versions::of(&self.root, cx);
+        let (rel, was, now) = (doc.rel.clone(), doc.on_disk.clone(), contents.clone());
+        cx.background_spawn(async move {
+            history.found_changed(&rel, &was, &now, SystemTime::now(), true);
+        })
+        .detach();
         if !doc.dirty {
             // Unchanged in the app: take the new version in place.
             let (text, format) = text::decode(&contents);
@@ -847,22 +872,45 @@ impl Workspace {
         let text = self.editor.read(cx).value();
         let contents = doc.dirty.then(|| text::encode(&text, doc.format));
         let title = doc.title_to_follow(&self.daily_folder, &text);
-        if contents.is_none() && title.is_none() {
+        if contents.is_none() && title.is_none() && !doc.written {
             return None;
         }
         let root = self.root.clone();
+        let history = versions::of(&root, cx);
         // Listed, so that a capture for this note, or the note being opened again, waits
         // for this to finish and is not met as a change from outside.
         let write = InFlight::begin(root.join(&doc.rel), cx);
         Some(cx.background_spawn(async move {
             let _write = write;
-            let done = document::put_away(
-                &root,
-                &doc.disk,
-                contents.as_deref(),
-                title.as_deref(),
-                now(),
-            );
+            let done = history::writing(&history, By::You, || {
+                if let Some(apart) = &doc.apart
+                    && contents.is_some()
+                {
+                    // What was there before it, so that the two are told apart. If this
+                    // meets a change from outside, so does what follows, which keeps both.
+                    document::save(&root, &doc.disk, &apart.before)?;
+                }
+                let by = doc.apart.as_ref().map_or(By::You, |apart| apart.by.clone());
+                history::writing(&history, by, || {
+                    document::put_away(
+                        &root,
+                        &doc.disk,
+                        contents.as_deref(),
+                        title.as_deref(),
+                        now(),
+                    )
+                })
+            });
+            if done.as_ref().is_ok_and(|done| done.conflict_copy.is_none()) {
+                // The user is leaving it: what it holds now is there to go back to, even
+                // if something else changes the file while the app is closed.
+                let kept = document::holding(&doc.disk, |disk| {
+                    history.keep(&disk.rel, &disk.contents, None)
+                });
+                if let Err(error) = kept {
+                    eprintln!("russmd: {error}");
+                }
+            }
             match done {
                 Ok(done) => Some((doc.rel, done)),
                 Err(error) => {
@@ -881,13 +929,16 @@ impl Workspace {
         let alone = self.alone;
         let index = self.indexed.then(|| self.index.clone());
         let data_dir = Session::global(cx).data_dir.clone();
+        let history = versions::of(&library.root, cx);
         Some(cx.background_spawn(async move {
             // If the note was renamed on its way out, the links to it are changed
             // here: there is no window left to do it from.
             if let Some((rel, done)) = job.await
                 && let Some(renamed) = done.renamed
             {
-                super::linking::relink_at_exit(&library, index.as_deref(), &rel, &renamed);
+                history::writing(&history, By::Links, || {
+                    super::linking::relink_at_exit(&library, index.as_deref(), &rel, &renamed);
+                });
                 crate::pins::note_moved_at_exit(&data_dir, &library.root, &rel, &renamed);
                 // The note the next launch may open on has its new name.
                 let last = russmd_core::resume::LastNote {
@@ -940,6 +991,24 @@ impl Workspace {
             format!("“{name}” was changed outside Russ.MD while you were editing it"),
             format!("That version is in the note. Yours is kept beside it as “{kept}”."),
             Some(Offer::open("Show My Version", copy.to_path_buf())),
+            cx,
+        );
+    }
+
+    /// Says, once in a run, that earlier versions are not being kept. The notes themselves
+    /// were saved.
+    pub(super) fn say_history_failed(&mut self, history: &History, cx: &mut Context<Self>) {
+        let Some(error) = history.trouble() else {
+            return;
+        };
+        if std::mem::replace(&mut self.history_failed, true) {
+            return;
+        }
+        self.call_out(
+            Status::Warning,
+            "Earlier versions could not be kept",
+            format!("The note itself was saved. {}.", document::sentence(&error)),
+            None,
             cx,
         );
     }

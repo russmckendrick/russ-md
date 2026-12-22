@@ -217,6 +217,30 @@ impl Index {
         }
     }
 
+    /// The notes whose text is not what it was in `before`, which held them too: each with
+    /// the text it had, the text it has, and when its file was changed.
+    pub fn changed_since<'a>(
+        &'a self,
+        before: &'a Index,
+    ) -> impl Iterator<Item = (&'a Path, &'a str, &'a str, SystemTime)> {
+        let known: HashMap<&Path, &Arc<Entry>> = before
+            .entries
+            .iter()
+            .filter(|entry| !entry.unread)
+            .map(|entry| (entry.rel.as_path(), entry))
+            .collect();
+        self.entries.iter().filter_map(move |entry| {
+            let was = known.get(entry.rel.as_path())?;
+            let differs = !entry.unread && !Arc::ptr_eq(was, entry) && was.text != entry.text;
+            differs.then_some((
+                entry.rel.as_path(),
+                was.text.as_str(),
+                entry.text.as_str(),
+                entry.modified,
+            ))
+        })
+    }
+
     /// An index of notes given as text, for tests and for callers that hold the text
     /// already. Each is a path inside the notes folder and what the note holds.
     pub fn of_texts<'a>(notes: impl IntoIterator<Item = (&'a str, &'a str)>) -> Self {

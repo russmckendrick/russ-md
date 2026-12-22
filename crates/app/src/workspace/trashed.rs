@@ -18,6 +18,7 @@ use gpui_kit::{
     div, px, relative,
 };
 use russmd_core::deleted::{Entry, Trash};
+use russmd_core::history::{self, By};
 use russmd_core::{dates, library, reading};
 
 use super::{
@@ -33,6 +34,7 @@ use crate::notices::{self, Answer, Level};
 use crate::reader::{self, Diagrams, NoteFolder};
 use crate::session::Session;
 use crate::theme::{NoteType, Palette, SERIF};
+use crate::versions;
 
 /// What the sheet says when nothing in the Trash is on it.
 const NOTHING_SHOWN: &str = "No note selected";
@@ -246,13 +248,14 @@ impl Workspace {
         };
         let bin = self.trashed.bin();
         let root = self.root.clone();
+        let history = versions::of(&root, cx);
         let next = self.trashed.after(&entry.id);
         let id = entry.id.clone();
         self.run(
             window,
             cx,
             false,
-            move || bin.put_back(&root, &id),
+            move || history::writing(&history, By::You, || bin.put_back(&root, &id)),
             move |this, back, window, cx| {
                 // Put back where it was, it goes without saying, as it does in the Finder.
                 // Put back under another name, it is said, since it would not be found

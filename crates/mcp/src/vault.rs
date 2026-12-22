@@ -13,6 +13,7 @@ use std::time::SystemTime;
 use russmd_core::access::{AccessLevel, Guard};
 use russmd_core::assistant;
 use russmd_core::dates::Clock;
+use russmd_core::history::History;
 use russmd_core::index::Index;
 use russmd_core::library::{self, Folder, Library};
 use russmd_core::settings::{self, Settings};
@@ -57,6 +58,8 @@ pub enum State {
 pub struct Open {
     pub level: AccessLevel,
     pub guard: Guard,
+    /// Where a note is kept as it was before an assistant changed it.
+    pub history: History,
     /// The notes folder as the app names it, which is how the app's own files know it. The
     /// guard's has its links followed.
     pub named: PathBuf,
@@ -131,6 +134,7 @@ impl Vault {
             && open.guard.private() == wanted.guard.private()
         {
             open.level = wanted.level;
+            open.history = wanted.history;
             open.named = wanted.named;
             // Either name changes what a scan finds: the instructions note, and which
             // notes are the days.
@@ -187,6 +191,10 @@ impl Vault {
                 .to_owned()
         })?;
         Ok(Open {
+            history: History::new(&self.options.data_dir, root)
+                .reached_at(guard.root())
+                .keeping(settings.keep_history)
+                .with_clock(self.options.clock),
             level: settings.ai_access_level,
             guard,
             named: root.to_path_buf(),

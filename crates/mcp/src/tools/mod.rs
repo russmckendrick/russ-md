@@ -15,6 +15,7 @@ use std::path::Path;
 use russmd_core::access::{AccessLevel, Refused};
 use russmd_core::activity::{self, Change, Entry};
 use russmd_core::dates::{self, LocalTime};
+use russmd_core::history::{self, By};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
@@ -257,10 +258,41 @@ pub fn call(vault: &mut Vault, name: &str, arguments: Value, who: &str) -> Optio
             spec.level.label(),
             open.level.label()
         )),
-        State::On(_) => (spec.run)(vault, arguments, who),
+        State::On(open) => {
+            // Whatever the tool writes, what was there before is kept (the plan, section
+            // 3.25). No tool reads what is kept.
+            let history = open.history.clone();
+            let by = By::Assistant {
+                name: who.to_owned(),
+                change: change_by(name),
+            };
+            let mut outcome = history::writing(&history, by, || (spec.run)(vault, arguments, who));
+            if history.trouble().is_some()
+                && let Ok(reply) = &mut outcome
+            {
+                reply.blocks.push(
+                    "The change was made, but the note as it was before could not be kept in \
+                     its history. Tell the user what you changed."
+                        .to_owned(),
+                );
+            }
+            outcome
+        }
     };
     vault.answered();
     Some(outcome)
+}
+
+/// What the tool called `name` does to a note.
+fn change_by(name: &str) -> Change {
+    match name {
+        "append_to_daily" => Change::DailyEntry,
+        "append_to_note" => Change::Appended,
+        "create_note" => Change::Created,
+        "move_note" => Change::Moved,
+        "set_task" => Change::TaskSet,
+        _ => Change::Replaced,
+    }
 }
 
 // ----- What the tools share ------------------------------------------------------------------
@@ -509,9 +541,10 @@ pub(crate) mod testing {
 
 #[cfg(test)]
 mod tests {
+    use russmd_core::history::History;
     use serde_json::json;
 
-    use super::testing::{Sample, Test};
+    use super::testing::{KICKOFF, Sample, Test};
     use super::*;
 
     #[test]
@@ -668,6 +701,83 @@ mod tests {
             sample
                 .call("read_note", json!({"path": "Work/Budget 2027.md"}))
                 .is_err_and(|why| why.contains("private"))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn what_an_assistant_changes_is_kept_as_it_was() -> Test {
+        let mut sample = Sample::new(AccessLevel::Full)?;
+        let history = History::new(&sample.data, &sample.root);
+        let kickoff = Path::new("Work/Project kickoff.md");
+        sample.ask(
+            "set_task",
+            json!({"path": "Work/Project kickoff.md", "task": "Book the room", "done": true}),
+        )?;
+        sample.ask(
+            "append_to_note",
+            json!({"path": "Work/Project kickoff.md", "text": "More."}),
+        )?;
+        sample.ask("append_to_daily", json!({"text": "One."}))?;
+        sample.ask("append_to_daily", json!({"text": "Two."}))?;
+        let versions = history.versions(kickoff)?;
+        assert_eq!(versions.len(), 2);
+        assert_eq!(history.read(kickoff, &versions[1].id)?, KICKOFF);
+        assert_eq!(
+            versions[0].by,
+            Some(By::Assistant {
+                name: "Claude".to_owned(),
+                change: Change::Appended
+            })
+        );
+        // The day's note was made, then added to twice.
+        assert_eq!(history.versions(Path::new("Daily/2026-12-19.md"))?.len(), 2);
+
+        // A move takes the history along, and a note whose link was changed has its own.
+        sample.ask(
+            "move_note",
+            json!({"path": "Work/Project kickoff.md", "to_folder": "Inbox", "new_title": "Kickoff"}),
+        )?;
+        assert!(history.versions(kickoff)?.is_empty());
+        assert_eq!(history.versions(Path::new("Inbox/Kickoff.md"))?.len(), 3);
+        let linking = history.versions(Path::new("Work/Budget 2027.md"))?;
+        assert_eq!(linking.len(), 1);
+        assert_eq!(linking[0].by, Some(By::Links));
+        Ok(())
+    }
+
+    #[test]
+    fn no_version_is_kept_when_that_is_off_and_no_tool_reaches_them() -> Test {
+        let mut sample = Sample::new(AccessLevel::Full)?;
+        sample.set(|settings| settings.keep_history = false)?;
+        sample.ask(
+            "append_to_note",
+            json!({"path": "Inbox/Shopping.md", "text": "Tea"}),
+        )?;
+        let history = History::new(&sample.data, &sample.root);
+        assert!(history.versions(Path::new("Inbox/Shopping.md"))?.is_empty());
+        assert!(
+            all()
+                .iter()
+                .all(|spec| !spec.name.contains("version") && !spec.name.contains("history"))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn an_assistant_is_told_when_a_version_could_not_be_kept() -> Test {
+        let mut sample = Sample::new(AccessLevel::Full)?;
+        std::fs::write(sample.data.join("History"), "in the way")?;
+        let reply = sample.call(
+            "append_to_note",
+            json!({"path": "Inbox/Shopping.md", "text": "Tea"}),
+        )?;
+        assert!(sample.read("Inbox/Shopping.md")?.contains("Tea"));
+        assert!(
+            reply
+                .blocks
+                .last()
+                .is_some_and(|said| said.contains("could not be kept"))
         );
         Ok(())
     }

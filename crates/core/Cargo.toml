@@ -20,6 +20,8 @@ merman.workspace = true
 emojis.workspace = true
 unicode-segmentation.workspace = true
 sha2.workspace = true
+flate2.workspace = true
+similar.workspace = true
 zip.workspace = true
 unicode-normalization.workspace = true
 # A zip inside a zip is read from a file with no name, in the system's temporary folder.

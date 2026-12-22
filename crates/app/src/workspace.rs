@@ -93,6 +93,7 @@ use crate::session::Session;
 use crate::spelling::Spelling;
 use crate::theme::{NoteType, Palette, SANS, SERIF};
 use crate::tip;
+use crate::versions;
 
 /// The key context of the main window, for the keys that belong to it.
 pub const KEY_CONTEXT: &str = "Workspace";
@@ -279,6 +280,8 @@ pub struct Workspace {
     root: PathBuf,
     /// This is the sheet of a window with one note in it (`alone`).
     alone: bool,
+    /// It has been said that earlier versions could not be kept.
+    history_failed: bool,
     /// What that window is called.
     named: SharedString,
     /// The folder the daily notes are in, as Settings names it. The notes folder was
@@ -641,6 +644,7 @@ impl Workspace {
             read_scroll: None,
             zoom: None,
             zoom_showing: 0,
+            history_failed: false,
             callouts: Vec::new(),
             last_callout: 0,
             hotkeys_told: Vec::new(),
@@ -735,8 +739,18 @@ impl Workspace {
                 // The text of the notes is read after the list is on show, and only
                 // for the notes that have changed, so a launch is not kept waiting.
                 if let Some((library, index)) = read {
+                    let history = cx.update(|_, cx| versions::of(&library.root, cx));
+                    let Ok(history) = history else {
+                        return;
+                    };
                     let index = cx
-                        .background_spawn(async move { index.updated(&library) })
+                        .background_spawn(async move {
+                            let read = index.updated(&library);
+                            for (rel, was, now, when) in read.changed_since(&index) {
+                                history.found_changed(rel, was, now, when, false);
+                            }
+                            read
+                        })
                         .await;
                     let kept = this.update_in(cx, |this, window, cx| {
                         this.set_index(index, window, cx);

@@ -127,6 +127,12 @@ global-hotkey = "=0.11.0"
 # at this version through merman.
 sha2 = "=0.11.3"
 
+# Earlier versions of notes (plan, section 3.25): each is kept gzipped, and the lines that
+# differ between two are worked out by `similar`. MIT or Apache-2.0, and Apache-2.0. Both
+# already locked at these versions.
+flate2 = "=1.1.11"
+similar = "=2.7.0"
+
 # Reads the backup Bear makes, which is a zip file of its notes (plan, section 3.20 and
 # decision 38). MIT. Only plain and deflated entries are read, with the pure Rust zlib that
 # is already locked; the other methods and encryption are off.

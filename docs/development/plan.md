@@ -864,13 +864,13 @@ None of the three waited for the disk at each save. The listing in git walked ev
 
 What git would have given is a history that other git tools can read. Someone who wants that can still keep the notes folder in git themselves.
 
-**When a version is kept.** The app saves 0.7 seconds after the typing stops, so a version for every save would be far too many. A version is what the file held before it is written over:
+**When a version is kept.** The app saves 0.7 seconds after the typing stops, so a version for every save would be far too many. A version is what the file held before it is written over. A change by an assistant is never run together with the user's, in either order, or one would be shown as the other's:
 
 ```mermaid
 flowchart TD
     write["A note is about to be written"] --> who{"Who is writing?"}
     who -- "An assistant, a restore, a tag renamed,<br/>or links rewritten after a rename" --> same
-    who -- "The user: typing, a todo, a capture" --> recent{"Was a version of it kept<br/>in the last five minutes?"}
+    who -- "The user: typing, a todo, a capture" --> recent{"Is the newest version from the user's<br/>own changes, in the last five minutes?"}
     recent -- Yes --> save["Write the note"]
     recent -- No --> same{"Is this text the same as<br/>the newest version kept?"}
     same -- Yes --> save
@@ -882,20 +882,22 @@ flowchart TD
 - **A note a sync client has not downloaded** is never fetched for this.
 - **A version that cannot be kept** does not stop a save, since losing what was just typed would be worse. The app says so once in a callout. For an assistant's change it goes as the activity list does (section 3.10): the change is made, and the assistant is told to tell the user.
 
-**Where they are kept.** In `History` beside the settings, one folder for each note:
+**Where they are kept.** In `History` beside the settings, a folder for each notes folder, and in it one for each note:
 
 ```
 ~/Library/Application Support/Russ.MD/History/
-└── 9b1f…/                          named by a hash of the notes folder and the note's path
-    ├── note.json                   the notes folder and the path, in words
-    ├── versions.jsonl              a line for each version: when, who was about to change it, how many words
-    ├── 1766413927-3f9a1c20.md.gz   the note as it was: seconds since 1970, and the start of its SHA-256
-    └── 1766414311-c07be2d4.md.gz
+└── 41d0…/                              named by a hash of the notes folder's path
+    └── 9b1f…/                          named by a hash of the note's path inside it
+        ├── note.json                   the notes folder and the path, in words
+        ├── versions.jsonl              a line for each version: when it was changed, and who by
+        ├── 1766413927104-3f9a1c20….md.gz   the note as it was: milliseconds since 1970, and the start of its SHA-256
+        └── 1766414311870-c07be2d4….md.gz
 ```
 
 - Each version is a whole copy, gzipped, byte for byte what the file held. It can be opened without the app: double-click it in Finder.
-- The app and `russmd-mcp` can both keep versions at the same time. Each version is a new file with a name of its own, and a line in `versions.jsonl` is added with a single write, as in `activity.jsonl`. A version with no line is still listed, by its file's name.
+- The app and `russmd-mcp` can both keep versions at the same time. Each version is a new file with a name of its own, and a line in `versions.jsonl` is added with a single write, as in `activity.jsonl`. A version with no line is still listed, by its file's name. A second line for the same file takes the place of the first: a version kept as the user left a note has nobody against it until something changes the note.
 - The folder's name comes from the note's path, so either program finds it without a list of notes that both would have to write.
+- `core` learns who is writing from one place. A job is run inside `history::writing`, and everything in `core` that saves, moves or deletes a note tells the history from there. So a new way of changing a note, or a new tool, has its versions kept without code of its own.
 
 **What it follows.** A move or a rename made in the app or by an assistant, of the note or a folder it is in, and undo of either, as pins do. That includes a file renamed after its title. If the new path already has a history, the two are put together by date.
 

@@ -135,6 +135,9 @@ pub fn save_note(path: &Path, contents: &str, expected: Option<&str>) -> Result<
             }
             Err(error) => return Err(Error::io("read", path, error)),
         }
+        if path.exists() {
+            crate::history::before_write(path, expected, contents);
+        }
     }
     crate::fs::write_atomic(path, contents.as_bytes())?;
     Ok(Saved::Written)
@@ -239,6 +242,7 @@ pub fn rename_for_title(root: &Path, rel: &Path, title: &str) -> Result<Option<P
         return Ok(None);
     }
     fs::rename(&path, &target).map_err(|error| Error::io("rename", &path, error))?;
+    crate::history::moved(&path, &target);
     Ok(Some(rel_of(root, &target)))
 }
 
@@ -259,6 +263,7 @@ pub fn move_note(root: &Path, rel: &Path, folder: &Path) -> Result<Option<PathBu
         .ok_or_else(|| refuse("move", &path, "it has no name"))?;
     let target = free_name(&dir, &stem, extension_of(&path), None);
     fs::rename(&path, &target).map_err(|error| Error::io("move", &path, error))?;
+    crate::history::moved(&path, &target);
     Ok(Some(rel_of(root, &target)))
 }
 
@@ -276,6 +281,7 @@ pub fn place_note(root: &Path, rel: &Path, to: &Path) -> Result<PathBuf> {
     fs::create_dir_all(dir).map_err(|error| Error::io("create", dir, error))?;
     let target = free_name(dir, &stem, extension_of(&wanted), Some(&path));
     fs::rename(&path, &target).map_err(|error| Error::io("move", &path, error))?;
+    crate::history::moved(&path, &target);
     Ok(rel_of(root, &target))
 }
 
@@ -497,6 +503,7 @@ pub fn rename_folder(root: &Path, rel: &Path, name: &str) -> Result<Option<PathB
         ));
     }
     fs::rename(&path, &target).map_err(|error| Error::io("rename", &path, error))?;
+    crate::history::moved(&path, &target);
     Ok(Some(rel_of(root, &target)))
 }
 
@@ -549,6 +556,7 @@ pub fn move_folder(root: &Path, rel: &Path, into: &Path) -> Result<Option<PathBu
         ));
     }
     fs::rename(&path, &target).map_err(|error| Error::io("move", &path, error))?;
+    crate::history::moved(&path, &target);
     Ok(Some(rel_of(root, &target)))
 }
 
@@ -582,6 +590,7 @@ pub fn place_folder(root: &Path, rel: &Path, to: &Path) -> Result<PathBuf> {
         fs::create_dir_all(parent).map_err(|error| Error::io("create", parent, error))?;
     }
     fs::rename(&path, &target).map_err(|error| Error::io("move", &path, error))?;
+    crate::history::moved(&path, &target);
     Ok(rel_of(root, &target))
 }
 

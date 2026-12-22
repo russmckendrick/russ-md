@@ -126,6 +126,60 @@ impl EditorStyle {
     }
 }
 
+/// How long earlier versions of notes are kept (the plan, section 3.25).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum KeptFor {
+    Month,
+    HalfYear,
+    #[default]
+    Year,
+    Forever,
+}
+
+impl KeptFor {
+    pub const ALL: [KeptFor; 4] = [
+        KeptFor::Month,
+        KeptFor::HalfYear,
+        KeptFor::Year,
+        KeptFor::Forever,
+    ];
+
+    /// How it is written in the settings file.
+    pub fn id(self) -> &'static str {
+        match self {
+            KeptFor::Month => "month",
+            KeptFor::HalfYear => "half_year",
+            KeptFor::Year => "year",
+            KeptFor::Forever => "forever",
+        }
+    }
+
+    /// What Settings calls it.
+    pub fn label(self) -> &'static str {
+        match self {
+            KeptFor::Month => "One month",
+            KeptFor::HalfYear => "Six months",
+            KeptFor::Year => "One year",
+            KeptFor::Forever => "Forever",
+        }
+    }
+
+    /// In days. `None` for ever.
+    pub fn days(self) -> Option<u32> {
+        match self {
+            KeptFor::Month => Some(31),
+            KeptFor::HalfYear => Some(183),
+            KeptFor::Year => Some(366),
+            KeptFor::Forever => None,
+        }
+    }
+
+    /// The choice with this id, if there is one.
+    pub fn from_id(id: &str) -> Option<KeptFor> {
+        KeptFor::ALL.into_iter().find(|kept| kept.id() == id.trim())
+    }
+}
+
 /// Where the menu bar's quick entry box saves to when it opens, until another place is
 /// chosen in it (the plan, decision 27). The order is the order the box and Settings show.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -343,6 +397,11 @@ pub struct Settings {
     /// after that (the plan, section 10). Choosing Check for Updates does it whatever this
     /// is.
     pub check_for_updates: bool,
+    /// Whether earlier versions of notes are kept (the plan, section 3.25).
+    pub keep_history: bool,
+    /// How long they are kept: `month`, `half_year`, `year` or `forever`. Read it with
+    /// [`Settings::history_kept_for`].
+    pub history_for: String,
 }
 
 impl Default for Settings {
@@ -378,6 +437,8 @@ impl Default for Settings {
             show_done_todos: false,
             list_orders: BTreeMap::new(),
             check_for_updates: true,
+            keep_history: true,
+            history_for: KeptFor::default().id().to_owned(),
         }
     }
 }
@@ -427,6 +488,12 @@ pub fn dev_cache_dir(home: &Path) -> PathBuf {
 }
 
 impl Settings {
+    /// How long earlier versions are kept. A value this version does not know keeps them
+    /// for ever, since what is deleted cannot be had back.
+    pub fn history_kept_for(&self) -> KeptFor {
+        KeptFor::from_id(&self.history_for).unwrap_or(KeptFor::Forever)
+    }
+
     /// The theme to show, of the themes the app has, given how macOS is set. A setting
     /// that names a theme the app does not have (a newer version's, a mistyped one, or
     /// one whose file has been taken out of the themes folder) gives the first theme of
@@ -772,6 +839,18 @@ mod tests {
 
     fn temporary() -> Result<tempfile::TempDir> {
         tempfile::tempdir().map_err(|e| Error::io("create", Path::new("a temporary folder"), e))
+    }
+
+    #[test]
+    fn how_long_versions_are_kept_is_never_guessed_short() {
+        let mut settings = Settings::default();
+        assert_eq!(settings.history_kept_for(), KeptFor::Year);
+        for kept in KeptFor::ALL {
+            settings.history_for = kept.id().to_owned();
+            assert_eq!(settings.history_kept_for(), kept);
+        }
+        settings.history_for = "a decade".to_owned();
+        assert_eq!(settings.history_kept_for().days(), None);
     }
 
     #[test]
