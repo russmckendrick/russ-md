@@ -2,7 +2,7 @@ const copy = document.querySelector('#copy');
 const message = document.querySelector('output');
 let clear;
 copy.onclick = async () => {
-  const command = document.querySelector('code');
+  const command = document.querySelector('.command code');
   try {
     await navigator.clipboard.writeText(command.textContent);
     message.textContent = 'Copied';
@@ -109,14 +109,16 @@ page.onkeydown = event => {
   }
 };
 
-const source = page.querySelector('#source');
-const markdown = page.querySelector('#markdown');
-source.onclick = () => {
-  markdown.hidden = !markdown.hidden;
-  page.querySelector('.chart').hidden = !markdown.hidden;
-  source.setAttribute('aria-expanded', !markdown.hidden);
-  source.textContent = markdown.hidden ? 'Show source' : 'Show diagram';
-};
+// The Mermaid and Markdown pages each show what they are written as.
+for (const source of page.querySelectorAll('.source')) {
+  const text = page.querySelector('#' + source.getAttribute('aria-controls'));
+  source.onclick = () => {
+    text.hidden = !text.hidden;
+    source.nextElementSibling.hidden = !text.hidden;
+    source.setAttribute('aria-expanded', !text.hidden);
+    source.textContent = text.hidden ? 'Show source' : 'Show ' + source.dataset.shown;
+  };
+}
 
 // Explore: choosing a note picks out its links and says what they are.
 const dots = Array.from(page.querySelectorAll('.map button'));
@@ -139,15 +141,3 @@ function explore(dot) {
 }
 for (const dot of dots) dot.onclick = () => explore(dot);
 explore(dots.find(dot => dot.getAttribute('aria-pressed') === 'true'));
-
-const callout = page.querySelector('.callout');
-const kinds = page.querySelectorAll('.kinds button');
-for (const kind of kinds) {
-  kind.onclick = () => {
-    for (const other of kinds) other.setAttribute('aria-pressed', other === kind);
-    callout.className = 'callout ' + kind.className;
-    callout.querySelector('b').textContent = kind.ariaLabel;
-    callout.querySelector('p').textContent = kind.dataset.text;
-    page.querySelector('#quoted').textContent = `> [!${kind.ariaLabel.toUpperCase()}]\n> ${kind.dataset.text}`;
-  };
-}

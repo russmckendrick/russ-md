@@ -104,29 +104,13 @@ const {version} = latest;
 	      </div>
 	      <p id="links" aria-live="polite">Links to Tide times, Seabirds and Seals. Saturday links here.</p>
 	    </article>
-	    <article id="callouts" hidden tabindex="-1">
-	      <strong>Callouts</strong>
-	      <div class="callout tip" aria-live="polite">
-		<b>Tip</b>
-		<p>Go at low tide and walk back along the sand.</p>
-	      </div>
-	      <div class="kinds" role="group" aria-label="Kind of callout">
-		<button class="note" aria-label="Note" aria-pressed="false" data-text="The gate at the top is stiff. Lift, then push."></button>
-		<button class="tip" aria-label="Tip" aria-pressed="true" data-text="Go at low tide and walk back along the sand."></button>
-		<button class="important" aria-label="Important" aria-pressed="false" data-text="Tell someone which way you are going."></button>
-		<button class="warning" aria-label="Warning" aria-pressed="false" data-text="The lower steps are slippery after rain."></button>
-		<button class="caution" aria-label="Caution" aria-pressed="false" data-text="The cove is cut off two hours after low tide."></button>
-	      </div>
-	      <pre id="quoted">&gt; [!TIP]
-&gt; Go at low tide and walk back along the sand.</pre>
-	    </article>
 	    <article id="mermaid" hidden tabindex="-1">
 	      <strong>Mermaid</strong>
-	      <button id="source" aria-expanded="false" aria-controls="markdown">Show source</button>
+	      <button class="source" aria-expanded="false" aria-controls="flow-source" data-shown="diagram">Show source</button>
 	      <div class="chart" role="img" aria-label="Write a note, then read it, then export it">
 		<span>Write a note</span><span>Read it</span><span>Export it</span>
 	      </div>
-	      <pre id="markdown" hidden>```mermaid
+	      <pre id="flow-source" hidden>```mermaid
 flowchart TD
   A[Write a note]
   B[Read it]
@@ -159,6 +143,25 @@ flowchart TD
 	      <strong>Daily note</strong>
 	      <p><b>08:15</b><br>Low tide at eleven. Take the cliff path.</p>
 	      <p><b>11:40</b><br>Seal asleep on the rocks. <em>#wildlife</em></p>
+	    </article>
+	    <article id="markdown" hidden tabindex="-1">
+	      <strong>Markdown</strong>
+	      <button class="source" aria-expanded="false" aria-controls="markdown-source" data-shown="note">Show source</button>
+	      <div class="sample-note">
+		<p>Pack <b>light</b>, walk <i>slowly</i>. 🌊</p>
+		<ul><li>Flask and <a href="/guide/writing-notes#formatting">map</a></li><li><s>Umbrella</s></li></ul>
+		<div class="callout"><b>Tip</b><p>Go at low tide.</p></div>
+		<p><code>tide --today</code></p>
+	      </div>
+	      <pre id="markdown-source" hidden>Pack **light**, walk *slowly*. :ocean:
+
+- Flask and [map](map.md)
+- ~~Umbrella~~
+
+&gt; [!TIP]
+&gt; Go at low tide.
+
+`tide --today`</pre>
 	    </article>
 	  </div>
 	  <template id="navigation">
