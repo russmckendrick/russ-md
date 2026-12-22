@@ -119,13 +119,13 @@ impl Comparison {
         };
         let mut pieces = Vec::new();
         let mut left_out = 0;
-        for at in 0..worth.len() {
+        for (at, &line) in worth.iter().enumerate() {
             if differs(at) || differs(at + 1) || (at > 0 && differs(at - 1)) {
                 if left_out > 0 {
                     pieces.push(Piece::Gap(left_out));
                     left_out = 0;
                 }
-                pieces.push(Piece::Line(worth[at]));
+                pieces.push(Piece::Line(line));
             } else {
                 left_out += 1;
             }

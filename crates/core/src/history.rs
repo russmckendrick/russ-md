@@ -526,10 +526,11 @@ fn notes_at(path: &Path) -> Vec<PathBuf> {
             let rel = inside.join(item.file_name());
             match item.file_type() {
                 Ok(kind) if kind.is_dir() => walk(&item.path(), &rel, notes),
-                Ok(kind) if kind.is_file() => {
-                    if library::is_note_name(&item.file_name().to_string_lossy()) {
-                        notes.push(rel);
-                    }
+                Ok(kind)
+                    if kind.is_file()
+                        && library::is_note_name(&item.file_name().to_string_lossy()) =>
+                {
+                    notes.push(rel);
                 }
                 _ => {}
             }
