@@ -12,7 +12,7 @@ use std::ops::Range;
 use gpui_kit::{
     Action, AnyElement, App, AppContext, BorderStyle, Bounds, Context, Entity, EntityInputHandler,
     Focusable, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Role,
-    SharedString, StatefulInteractiveElement, Styled, Subscription, Window,
+    SharedString, Size, StatefulInteractiveElement, Styled, Subscription, Window,
     base::text::editor_host::{BlockNode, CaretAffinity},
     component::input::{Backspace, Input, InputEvent, InputState},
     div, outline, point,
@@ -38,6 +38,50 @@ pub(super) struct About {
     address: SharedString,
     input: Entity<InputState>,
     _subscription: Subscription,
+}
+
+/// The space a picture took when its markdown was asked for, which the markdown is shown
+/// in, so that nothing below it moves.
+#[derive(Clone, Copy)]
+pub(super) struct Mount {
+    /// Where the picture's block begins in the note.
+    at: usize,
+    /// The height of the block, and the size of the picture in it.
+    height: Pixels,
+    picture: Size<Pixels>,
+    /// How far down the picture the markdown is, which is where it can be seen.
+    inset: Pixels,
+}
+
+impl Mount {
+    /// Whether `part` is the block whose space this is.
+    pub(super) fn is_for(&self, part: &Part) -> bool {
+        part.content.start == self.at && !part.content.is_empty()
+    }
+
+    /// `markdown`, drawn in the space.
+    pub(super) fn hold(&self, markdown: AnyElement, palette: &Palette) -> AnyElement {
+        // A picture that is not there is a line of text, with no room for an edge.
+        let roomy = self.picture.height >= px(MOUNT_LEAST);
+        div()
+            .w_full()
+            .min_h(self.height)
+            .child(
+                div()
+                    .min_h(self.picture.height)
+                    .w(self.picture.width.max(px(MOUNT_WIDTH)))
+                    .max_w_full()
+                    .when(roomy, |mount| {
+                        mount
+                            .pt(self.inset)
+                            .px(px(MOUNT_PADDING))
+                            .rounded(px(10.))
+                            .bg(palette.code_background)
+                    })
+                    .child(markdown),
+            )
+            .into_any_element()
+    }
 }
 
 /// The image or file a part is, if it is one.
@@ -104,6 +148,10 @@ impl InlineEditor {
         };
         let inside =
             part.kind == Kind::Picture && (part.content.start..=part.content.end).contains(&head);
+        // The space is kept while its markdown is only half written, and is no picture's.
+        self.mount = self
+            .mount
+            .filter(|mount| mount.at == part.content.start && head >= mount.at);
         if !inside {
             self.writing = None;
             self.settle &= part.pending;
@@ -410,6 +458,7 @@ impl InlineEditor {
             };
             let units = inline::to_utf16(&text, at.start)..inline::to_utf16(&text, at.end);
             self.settle();
+            self.in_view = true;
             self.editor.update(cx, |editor, cx| {
                 editor.replace_text_in_range(Some(units), &new, window, cx);
                 editor.set_selected_range_with_direction(after, reversed, cx);
@@ -466,11 +515,52 @@ impl InlineEditor {
             return;
         };
         self.settle = false;
+        self.mount = self.mount_for(content.start);
         self.writing = Some(content.start);
         self.editor
             .update(cx, |editor, cx| editor.focus(window, cx));
         self.move_to(content.end, CaretAffinity::Downstream, false, cx);
         cx.notify();
+    }
+
+    /// The space the picture that begins at `at` has now.
+    fn mount_for(&self, at: usize) -> Option<Mount> {
+        let (ix, part) = self.picture_part(at)?;
+        let block = picture(&part.node)?.at;
+        let drawn = self.places.place_of(block)?;
+        let frame = self.frame.borrow();
+        let bounds = frame.parts.get(ix)?.bounds;
+        // In a picture whose top is out of sight the markdown is put further down, or
+        // the view would have to scroll to it.
+        let seen = frame.viewport.top() + px(super::BAR_ROOM) - drawn.top();
+        let lowest = drawn.size.height - px(MOUNT_LEAST);
+        Some(Mount {
+            at,
+            height: bounds.size.height,
+            picture: drawn.size,
+            inset: seen.min(lowest).max(px(MOUNT_PADDING)),
+        })
+    }
+
+    /// Back from the markdown to the picture, which is then selected. Says whether it was
+    /// a picture's markdown that was shown in its space.
+    pub(super) fn leave_markdown(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(at) = self.mount.map(|mount| mount.at).filter(|_| self.fresh(cx)) else {
+            return false;
+        };
+        let Some(content) = self.parsed.as_ref().and_then(|parsed| {
+            let part = parsed.parts.iter().find(|part| part.content.start == at)?;
+            (part.kind == Kind::Picture && !part.pending).then(|| part.content.clone())
+        }) else {
+            return false;
+        };
+        self.mount = None;
+        self.writing = None;
+        // The caret has not moved, which would look as if the markdown were still wanted.
+        self.settle();
+        self.in_view = true;
+        self.select_picture(content, cx);
+        true
     }
 
     /// The bar itself: the description, and what can be done with the picture.
@@ -620,6 +710,12 @@ impl InlineEditor {
         part.kind == Kind::Picture && !part.pending && self.writing != Some(part.content.start)
     }
 }
+
+/// How far in the markdown is from the edges of the box it is shown in.
+const MOUNT_PADDING: f32 = 14.;
+/// The least height that has room for the box, and the least width of the box.
+const MOUNT_LEAST: f32 = 54.;
+const MOUNT_WIDTH: f32 = 320.;
 
 /// How far outside a picture its ring is, how thick it is, and how round.
 const RING_GAP: f32 = 3.;

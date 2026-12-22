@@ -154,7 +154,7 @@ In the inline style, click an image or a file's card to select it. It gets a rin
 
 - **Description** is the text shown when the image cannot be, and the name on a file's card. Type it and press `↩`. `⇥` goes to it from the keyboard, and `esc` leaves it as it was.
 - **Show in Finder** takes you to an image. A file's card has its own button.
-- **Markdown** shows the line as it is written until you move away from it.
+- **Markdown** shows the line as it is written, in the space the image had. `↩`, `esc` or a click somewhere else brings the image back.
 - The bin removes it from the note. The file stays in `assets/`.
 
 | Press | With an image or a file selected |

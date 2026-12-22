@@ -687,6 +687,10 @@ pub struct InlineEditor {
     about: Option<pictures::About>,
     /// Where the picture begins whose markdown is shown, until the caret leaves it.
     writing: Option<usize>,
+    /// The space that picture had, which its markdown is shown in.
+    mount: Option<pictures::Mount>,
+    /// Where the reader put each picture in the last frame.
+    places: reader::NoteFolder,
     /// The next change to the text puts a picture at the caret that was not typed.
     settle: bool,
     /// The selection was made with the mouse, on something that is in view already.
@@ -738,6 +742,8 @@ impl InlineEditor {
             anchor: Rc::default(),
             about: None,
             writing: None,
+            mount: None,
+            places: reader::NoteFolder::default(),
             settle: false,
             in_view: false,
             _subscriptions: subscriptions,
@@ -756,6 +762,7 @@ impl InlineEditor {
         self.drag_unit = None;
         self.about = None;
         self.writing = None;
+        self.mount = None;
         self.settle = false;
     }
 
@@ -2164,6 +2171,7 @@ impl Render for InlineEditor {
             .read_with(cx, |workspace, _| {
                 let current = text == workspace.text;
                 let (found, at) = workspace.found();
+                self.places = workspace.note_folder.clone();
                 if let Some(doc) = workspace.doc.as_ref() {
                     workspace.note_folder.set(&workspace.root, &doc.rel);
                 }
@@ -2702,6 +2710,15 @@ impl Render for InlineEditor {
         };
         let plain = context.clone().with_style(reader::raw_style(&palette, cx));
         let mut sections = [None, None];
+        let mounted = self.mount.and_then(|mount| {
+            let ix = self
+                .parsed
+                .as_ref()?
+                .parts
+                .iter()
+                .position(|part| mount.is_for(part))?;
+            raws[ix].is_some().then_some((ix, mount))
+        });
         let bare: Vec<bool> = parsed
             .parts
             .iter()
@@ -2726,9 +2743,8 @@ impl Render for InlineEditor {
                         }
                         return Some((ix..next, div().flex_none().h(height).into_any_element()));
                     }
-                    Some((
-                        ix..ix + 1,
-                        node.render_with_id(
+                    Some((ix..ix + 1, {
+                        let block = node.render_with_id(
                             ("inline-block", ix),
                             FlowPosition::at(&nodes, ix, ix + 1 == nodes.len()),
                             // Code that shows its markdown has no title bar.
@@ -2746,8 +2762,12 @@ impl Render for InlineEditor {
                             },
                             window,
                             cx,
-                        ),
-                    ))
+                        );
+                        match mounted.filter(|(mounted, _)| *mounted == ix) {
+                            Some((_, mount)) => mount.hold(block, &palette),
+                            None => block,
+                        }
+                    }))
                 })
                 .collect()
         });
@@ -2812,10 +2832,7 @@ impl Render for InlineEditor {
         let head_picture = (caret.is_none() && known.editing)
             .then(|| self.picture_part(head).map(|(ix, _)| ix))
             .flatten();
-        let places = self
-            .workspace
-            .read_with(cx, |workspace, _| workspace.note_folder.clone())
-            .unwrap_or_default();
+        let places = self.places.clone();
         places.forget_places();
 
         let weak = cx.weak_entity();
@@ -2988,6 +3005,8 @@ impl Render for InlineEditor {
                 if this.describing(window, cx) {
                     this.leave_description(window, cx);
                     cx.stop_propagation();
+                } else if this.offer.is_none() && this.leave_markdown(cx) {
+                    cx.stop_propagation();
                 } else if this.offer.take().is_some()
                     || this.hover.take().is_some_and(|hover| hover.shown)
                 {
@@ -3037,7 +3056,7 @@ impl Render for InlineEditor {
                 }
             }))
             .capture_action(cx.listener(|this, action: &Enter, window, cx| {
-                if this.line_beside(!action.shift, window, cx) {
+                if this.leave_markdown(cx) || this.line_beside(!action.shift, window, cx) {
                     cx.stop_propagation();
                 } else if !action.secondary && !action.shift && this.takes_table_keys(cx) {
                     cx.stop_propagation();
@@ -3381,7 +3400,11 @@ impl Element for Host {
             let top = viewport.top() + px(BAR_ROOM).min(viewport.size.height / 4.);
             let foot = viewport.bottom() - px(REVEAL_MARGIN).min(viewport.size.height / 4.);
             let mut offset = self.scroll.offset();
-            if area.top() < top {
+            // One that is taller than the view and fills most of it already is not
+            // moved: its top may be a long way up.
+            let seen = area.bottom().min(foot) - area.top().max(top);
+            if area.size.height > foot - top && seen > (foot - top) / 2. {
+            } else if area.top() < top {
                 offset.y += top - area.top();
             } else if area.bottom() > foot {
                 // One taller than the view is shown from its top.
