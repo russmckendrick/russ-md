@@ -28,8 +28,8 @@ use crate::actions::{
     MoveTableColumnLeft, MoveTableColumnRight, MoveTableRowDown, MoveTableRowUp, NewFolder,
     NewNote, NextDay, OpenNoteWindow, OpenPalette, OpenSettings, PreviousDay, PrintNote, Quit,
     RenameOpenNote, ResetTextSize, SearchNotes, SetListReversed, SetNoteSort, ShareOpenNote,
-    ShowAbout, ShowAllApps, ShowMainWindow, ShowToday, ShowTodo, TidyTable, ToggleBold,
-    ToggleCalendar, ToggleCapture, ToggleCode, ToggleEditRead, ToggleFocusMode, ToggleFullWidth,
+    ShowAbout, ShowAllApps, ShowDayInCalendar, ShowMainWindow, ShowToday, ShowTodo, TidyTable,
+    ToggleBold, ToggleCapture, ToggleCode, ToggleEditRead, ToggleFocusMode, ToggleFullWidth,
     ToggleItalic, ToggleNoteList, TogglePinOpenNote, ToggleSidebar, ToggleStrikethrough,
     ToggleTaskAtCaret, ToggleTodoCapture, TrashOpenNote, ZoomWindow,
 };
@@ -45,8 +45,6 @@ use russmd_core::settings::EditorStyle;
 /// What the items that show or hide something are named for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Shown {
-    /// The month calendar at the foot of the sidebar is expanded.
-    pub calendar: bool,
     pub sidebar: bool,
     pub list: bool,
     /// The note on the sheet is pinned.
@@ -88,7 +86,6 @@ pub fn refresh(cx: &mut App) {
     let shown = Shown {
         full_width: Session::global(cx).settings.editor_full_width,
         told: told(cx),
-        calendar: Session::global(cx).settings.show_calendar,
         sidebar: columns.sidebar,
         list: columns.list,
         pinned: pins::open_pinned(cx),
@@ -333,7 +330,7 @@ fn menus(shown: Shown) -> Vec<Menu> {
                 ),
                 MenuItem::submenu(sort_menu(shown.told.order)),
                 MenuItem::separator(),
-                MenuItem::action(show_or_hide(shown.calendar, "Calendar"), ToggleCalendar),
+                MenuItem::action("Show Calendar", ShowDayInCalendar),
                 // AppKit appends its own Full Screen command when View opens.
                 // The GPUI shortcut and palette action still work independently.
             ],
@@ -709,7 +706,6 @@ mod tests {
             ]
         );
         let sheet_alone = Shown {
-            calendar: true,
             pinned: true,
             window: true,
             full_width: true,
@@ -734,7 +730,7 @@ mod tests {
                 "Exit Focus Mode",
                 "Sort Notes By ▸",
                 "-",
-                "Hide Calendar",
+                "Show Calendar",
             ]
         );
         let list_only = Shown {

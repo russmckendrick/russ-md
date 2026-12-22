@@ -272,6 +272,9 @@ impl Workspace {
         if !now.list && self.search.is_some() {
             self.close_search(&CloseSearch, window, cx);
         }
+        if !now.sidebar {
+            self.put_away_calendar(window, cx);
+        }
         if !now.sidebar && self.renaming.is_some() {
             self.cancel_name(&CancelName, window, cx);
         }

@@ -88,13 +88,13 @@ The window has three columns.
 
 The sidebar is on the left.
 
-- **Today** shows today's note, with the daily notes in the list.
+- **Today** shows today's note, with the daily notes in the list. The arrow at the end of the row opens a month calendar. See [Daily notes and capture](daily-notes-and-capture.md).
 - **All notes** lists every note. It shows how many there are.
 - **Inbox** lists the notes in the `Inbox` folder, and shows how many when there are any.
 - **Folders** is the tree of folders in your notes folder, as they are on disk, apart from `assets`, where images are kept. Click a folder to list its notes. Folders that hold other folders have an arrow to open them.
 - **Tags** starts closed. The app remembers whether you left Folders and Tags open. Tags lists the tags your notes use. It is under the folders, and it is there only when at least one note has a tag. Click a tag to list its notes. See [Tags](finding-and-linking.md#tags).
 
-At the foot of the sidebar are three more rows. **Calendar** opens a month calendar under it, and a second click closes it again. **Trash** lists the notes and folders you have deleted, so you can put them back or delete them for good. See [The Trash](writing-notes.md#the-trash). **Settings** opens the Settings window.
+At the foot of the sidebar are two more rows. **Trash** lists the notes and folders you have deleted, so you can put them back or delete them for good. See [The Trash](writing-notes.md#the-trash). **Settings** opens the Settings window.
 
 ### The note list
 

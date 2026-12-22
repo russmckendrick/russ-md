@@ -20,7 +20,7 @@ const FILE_NAME: &str = "window.json";
 
 /// The sidebar's width until it is dragged (the design document, section 3).
 pub const SIDEBAR_DEFAULT: f32 = 198.;
-/// The narrowest the sidebar may be dragged: the calendar's seven columns still fit.
+/// The narrowest the sidebar may be dragged: the rows still read.
 pub const SIDEBAR_MIN: f32 = 180.;
 pub const SIDEBAR_MAX: f32 = 340.;
 /// The note list's width until it is dragged.

@@ -2,7 +2,7 @@
 //! document, section 7.15).
 //!
 //! It is there from the moment a release is found until the update is done, above the
-//! Calendar row, and says where the update is: available, downloading, installing,
+//! Trash row, and says where the update is: available, downloading, installing,
 //! ready, or failed. A click does the next thing: says what the release is, with Install
 //! Update or Copy Command; restarts into it once it is installed; or says why it could
 //! not be installed. While it downloads and installs, the row only shows how far it has

@@ -501,7 +501,7 @@ impl Workspace {
 
     // ----- Drawing ---------------------------------------------------------------------
 
-    /// The Trash row at the foot of the sidebar, between Calendar and Settings. A note
+    /// The Trash row at the foot of the sidebar, above Settings. A note
     /// or a folder dragged onto it goes to the Trash.
     pub(super) fn render_trash_row(
         &self,

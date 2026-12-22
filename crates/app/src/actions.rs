@@ -42,11 +42,13 @@ actions!(
         PreviousDay,
         /// Show the daily note of the day after the one on the sheet.
         NextDay,
-        /// Reveal the sidebar calendar on the month of the daily note.
+        /// Open the calendar on the month of the daily note on the sheet, or on this
+        /// month: View → Show Calendar, and a click on the date above a daily note.
         ShowDayInCalendar,
-        /// Expand the month calendar at the foot of the sidebar, or minimise it: a click
-        /// on the Calendar row, and View → Show Calendar.
+        /// Open the calendar, or close it: a click on the chevron of the Today row.
         ToggleCalendar,
+        /// Close the calendar: `esc` in it.
+        CloseCalendar,
         /// Hide the sidebar, or show it.
         ToggleSidebar,
         /// Hide the note list, or show it.
@@ -130,11 +132,11 @@ actions!(
         AlignTableColumnRight,
         /// Pad every column of the table to its widest cell.
         TidyTable,
-        /// Show the month before the one the sidebar calendar shows.
+        /// Show the month before the one the calendar shows.
         PreviousMonth,
-        /// Show the month after the one the sidebar calendar shows.
+        /// Show the month after the one the calendar shows.
         NextMonth,
-        /// Put the sidebar calendar back on the month that has today in it: a click on
+        /// Put the calendar back on the month that has today in it: a click on
         /// the month's name.
         ShowThisMonth,
         /// Make the daily note for the day on the sheet, which has none, and start writing.
@@ -1146,6 +1148,7 @@ pub fn register(cx: &mut App) {
         KeyBinding::new("cmd-shift-n", NewFolder, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-e", ToggleEditRead, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-backspace", TrashOpenNote, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new("escape", CloseCalendar, Some(workspace::CALENDAR_CONTEXT)),
         KeyBinding::new("escape", CloseDiagram, Some(workspace::DIAGRAM_CONTEXT)),
         // Milestone 5: finding. In the editor ⌘F and ⇧⌘F are GPUI Kit's own keys for its
         // search panel; the editor is not given one, so it passes them up and the window
@@ -1251,11 +1254,10 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Go to Today", Box::new(ShowToday)),
         ("Previous Day", Box::new(PreviousDay)),
         ("Next Day", Box::new(NextDay)),
-        ("Show Day in Calendar", Box::new(ShowDayInCalendar)),
+        ("Show Calendar", Box::new(ShowDayInCalendar)),
         ("Show or Hide Sidebar", Box::new(ToggleSidebar)),
         ("Show or Hide Note List", Box::new(ToggleNoteList)),
         ("Enter or Exit Focus Mode", Box::new(ToggleFocusMode)),
-        ("Show or Hide Calendar", Box::new(ToggleCalendar)),
         ("Go to Sidebar", Box::new(FocusSidebar)),
         ("Go to Note List", Box::new(FocusNoteList)),
         ("Go to Note", Box::new(FocusNote)),

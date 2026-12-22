@@ -34,7 +34,6 @@ const ICONS: &[(&str, &[u8])] = icons![
     "error",
     "close",
     "image",
-    "month",
     "settings",
     "cloud",
     "tag",
@@ -77,8 +76,6 @@ pub enum Icon {
     Error,
     Close,
     Image,
-    /// A month: the Calendar row at the foot of the sidebar.
-    Month,
     /// Two sliders: the Settings row under it, and the General pane.
     Settings,
     /// A cloud: beside the date of a note that has not been downloaded.
@@ -119,7 +116,6 @@ impl Icon {
             Icon::Error => "icons/error.svg",
             Icon::Close => "icons/close.svg",
             Icon::Image => "icons/image.svg",
-            Icon::Month => "icons/month.svg",
             Icon::Cloud => "icons/cloud.svg",
             Icon::Tag => "icons/tag.svg",
             Icon::Settings => "icons/settings.svg",
@@ -194,7 +190,6 @@ mod tests {
             Icon::Error,
             Icon::Close,
             Icon::Image,
-            Icon::Month,
             Icon::Settings,
             Icon::Cloud,
             Icon::Keyboard,

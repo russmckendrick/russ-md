@@ -1,41 +1,97 @@
-//! The foot of the sidebar: the Calendar row, the month calendar it expands and minimises,
-//! and the Settings row (the plan, section 3.2 and decisions 28 and 30; the design
-//! document, sections 7.1 and 7.12).
+//! The month calendar, in a popover under the sidebar's Today row, and the foot of the
+//! sidebar (the plan, section 3.2 and decisions 28, 30 and 37; the design document,
+//! sections 7.1 and 7.12).
 //!
 //! The calendar shows which days have a daily note from the list of files the window
 //! already keeps. It reads nothing from the disk and writes nothing. A click opens the day
 //! without creating a past or future note.
 
 use gpui_kit::{
-    Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Role,
-    StatefulInteractiveElement, Styled, Window, div, px, relative,
+    Animation, AnimationExt, Context, FocusHandle, FontWeight, InteractiveElement, IntoElement,
+    MouseButton, ParentElement, Role, StatefulInteractiveElement, Styled, Window, div,
+    ease_out_quint, point, px, relative,
 };
 use russmd_core::dates::{self, Date};
 
 use super::{RowStyle, Workspace, icon};
 use crate::actions::{
-    NextMonth, OpenSettings, PreviousMonth, ShowDay, ShowThisMonth, ToggleCalendar,
+    CloseCalendar, NextMonth, OpenSettings, PreviousMonth, ShowDay, ShowThisMonth, ToggleCalendar,
 };
 use crate::assets::Icon;
-use crate::menu_bar;
-use crate::session::Session;
+use crate::motion;
 use crate::theme::{Palette, SERIF};
 use crate::tip;
 
+/// The key context of the popover, where `esc` closes it.
+pub const CALENDAR_CONTEXT: &str = "Calendar";
+
+/// The popover's place: in line with the sidebar's rows, 2 under the Today row, which is
+/// the first of them.
+const LEFT: f32 = 12.;
+const TOP: f32 = 84.;
+const WIDTH: f32 = 228.;
+
+/// The popover while it is open.
+pub(super) struct Calendar {
+    focus: FocusHandle,
+    /// Where the keyboard was, and goes back to.
+    back_to: Option<FocusHandle>,
+}
+
 impl Workspace {
-    /// A click on the Calendar row, and View → Show Calendar: expands the calendar, or
-    /// minimises it. The state is kept in the settings.
+    /// The chevron on the Today row: opens the calendar, or closes it.
     pub(super) fn toggle_calendar(
         &mut self,
         _: &ToggleCalendar,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        Session::change(cx, |session| {
-            session.settings.show_calendar = !session.settings.show_calendar;
-        });
-        // The menu item names what it would do next.
-        menu_bar::refresh(cx);
+        if self.calendar.is_some() {
+            self.put_away_calendar(window, cx);
+        } else {
+            self.open_calendar(window, cx);
+        }
+    }
+
+    /// Opens the calendar on the month of the day on the sheet, or on this month.
+    pub(super) fn open_calendar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let today = self.date_now(cx);
+        self.calendar_follows(self.day_on_show().unwrap_or(today));
+        self.reveal_sidebar(window, cx);
+        // The Today row, which it hangs from, may have been scrolled away.
+        self.tree_scroll.set_offset(point(px(0.), px(0.)));
+        if self.calendar.is_none() {
+            let calendar = Calendar {
+                focus: cx.focus_handle(),
+                back_to: window.focused(cx),
+            };
+            calendar.focus.focus(window, cx);
+            self.calendar = Some(calendar);
+        }
+        cx.notify();
+    }
+
+    pub(super) fn close_calendar(
+        &mut self,
+        _: &CloseCalendar,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.put_away_calendar(window, cx);
+    }
+
+    /// Closes the calendar. The keyboard goes back to where it was, unless it has gone
+    /// somewhere else since.
+    pub(super) fn put_away_calendar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(calendar) = self.calendar.take() else {
+            return;
+        };
+        if calendar.focus.is_focused(window) {
+            calendar
+                .back_to
+                .unwrap_or_else(|| self.focus.clone())
+                .focus(window, cx);
+        }
         cx.notify();
     }
 
@@ -86,35 +142,6 @@ impl Workspace {
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let expanded = Session::global(cx).settings.show_calendar;
-        let calendar_row = div()
-            .id("calendar-row")
-            .role(Role::Button)
-            .aria_label("Calendar")
-            .aria_expanded(expanded)
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(px(8.))
-            .px(px(8.))
-            .py(px(6.))
-            .rounded(px(7.))
-            .text_size(px(13.))
-            .text_color(palette.fg)
-            // A toggle, not a place to go: it is never the selected row.
-            .map_selected(false, palette)
-            .child(icon(Icon::Month, 16., palette.secondary))
-            .child("Calendar")
-            .child(div().ml_auto().child(icon(
-                if expanded {
-                    Icon::ChevronDown
-                } else {
-                    Icon::ChevronRight
-                },
-                10.,
-                palette.muted,
-            )))
-            .on_click(|_, window, cx| window.dispatch_action(Box::new(ToggleCalendar), cx));
         let settings_row = div()
             .id("settings-row")
             .role(Role::Button)
@@ -141,27 +168,102 @@ impl Workspace {
             // At least 8 clear of the folder tree above.
             .pt(px(8.))
             .children(super::updating::render_update_row(palette, cx))
-            .child(calendar_row)
-            .children(expanded.then(|| self.render_calendar(palette)))
             .child(self.render_trash_row(palette, cx))
             .child(settings_row)
     }
 
+    /// The chevron at the end of the Today row, a button of its own.
+    pub(super) fn calendar_chevron(&self, palette: &Palette) -> impl IntoElement + use<> {
+        let open = self.calendar.is_some();
+        let hover = palette.hover;
+        let chevron = div()
+            .id("calendar-chevron")
+            .role(Role::Button)
+            .aria_label("Calendar")
+            .aria_expanded(open)
+            .ml_auto()
+            // Its 20 points take no more of the row than the 10 of the chevron.
+            .mr(px(-5.))
+            .my(px(-2.))
+            .size(px(20.))
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(5.))
+            .hover(move |style| style.bg(hover))
+            .child(icon(Icon::ChevronDown, 10., palette.muted))
+            .on_click(|_, window, cx| {
+                cx.stop_propagation();
+                window.dispatch_action(Box::new(ToggleCalendar), cx);
+            });
+        // Over the open calendar it would cover the arrows.
+        if open {
+            chevron
+        } else {
+            chevron.tooltip(tip::plain("Show calendar"))
+        }
+    }
+
+    /// The popover. A click anywhere outside it closes it and does nothing else, as with
+    /// a menu.
+    pub(super) fn render_calendar(
+        &self,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        let calendar = self.calendar.as_ref()?;
+        let close = cx.listener(|this, _, window, cx| {
+            this.put_away_calendar(window, cx);
+            cx.stop_propagation();
+        });
+        let panel = div()
+            .id("calendar")
+            .role(Role::Group)
+            .aria_label("Calendar")
+            .key_context(CALENDAR_CONTEXT)
+            .track_focus(&calendar.focus)
+            .absolute()
+            .left(px(LEFT))
+            .top(px(TOP))
+            .w(px(WIDTH))
+            .p(px(10.))
+            .rounded(px(12.))
+            .bg(palette.bg)
+            .shadow(palette.sheet_shadow())
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(self.render_month(palette));
+        Some(
+            div()
+                .id("calendar-outside")
+                .absolute()
+                .inset_0()
+                .occlude()
+                .on_mouse_down(MouseButton::Left, close)
+                .child(panel)
+                .with_animation(
+                    "calendar-fade",
+                    Animation::new(motion::moving(140)).with_easing(ease_out_quint()),
+                    |overlay, delta| overlay.opacity(delta),
+                ),
+        )
+    }
+
     /// The month: its name and arrows, the weekday letters, and four to six weeks of days.
-    fn render_calendar(&self, palette: &Palette) -> impl IntoElement + use<> {
+    fn render_month(&self, palette: &Palette) -> impl IntoElement + use<> {
         let on_sheet = self
             .day
             .or_else(|| self.open.as_deref().and_then(|open| self.daily_date(open)));
         let hover = palette.hover;
 
         let header = div()
-            .h(px(24.))
+            .h(px(28.))
             .flex_none()
             .flex()
             .items_center()
             .pl(px(6.))
             .pr(px(1.))
-            .pb(px(5.))
+            .pb(px(6.))
             .child(
                 div()
                     .id("calendar-month")
@@ -171,7 +273,7 @@ impl Workspace {
                     .flex_1()
                     .min_w_0()
                     .font_family(SERIF)
-                    .text_size(px(13.5))
+                    .text_size(px(14.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(palette.fg)
                     .child(dates::month_label(self.month))
@@ -188,7 +290,7 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .text_size(px(9.5))
+                    .text_size(px(10.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(palette.muted)
                     .child(letter),
@@ -236,14 +338,14 @@ impl Workspace {
                     .id(("calendar-day", row * 7 + column))
                     .role(Role::Button)
                     .aria_label(label)
-                    .size(px(23.))
+                    .size(px(26.))
                     .flex_none()
                     .relative()
                     .rounded_full()
                     .flex()
                     .items_center()
                     .justify_center()
-                    .text_size(px(11.5))
+                    .text_size(px(12.))
                     .line_height(relative(1.))
                     .font_weight(weight)
                     .text_color(number)
@@ -251,7 +353,7 @@ impl Workspace {
                     .children(dot.then(|| {
                         div()
                             .absolute()
-                            .bottom(px(1.5))
+                            .bottom(px(2.))
                             .size(px(3.))
                             .rounded_full()
                             .bg(palette.muted)
@@ -272,9 +374,6 @@ impl Workspace {
             .flex_none()
             .flex()
             .flex_col()
-            .pt(px(4.))
-            .px(px(3.))
-            .pb(px(10.))
             .child(header)
             .child(letters)
             .child(weeks)

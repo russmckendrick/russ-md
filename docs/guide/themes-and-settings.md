@@ -90,7 +90,7 @@ The first swatch in the accent row is **Theme default**, the accent the theme in
 
 Choose one of the seven and it is used in every theme, in a lighter or darker shade to suit. Choose **Theme default** to go back to each theme's own. The Paper themes bring ink blue.
 
-The accent is used sparingly: for the caret, links, ticked boxes, today in the sidebar calendar, the selected sidebar icon, and as a wash behind selected text and matches when you find in a note.
+The accent is used sparingly: for the caret, links, ticked boxes, today in the calendar, the selected sidebar icon, and as a wash behind selected text and matches when you find in a note.
 
 The app's icon follows it too. While Russ.MD is running, the notebook in the Dock is the colour chosen here, or ink blue under **Theme default**, light or dark as macOS is set, whichever theme is in use. When the app is not running, the Dock, the Finder and Launchpad show the graphite notebook, because macOS reads that icon from the app itself.
 

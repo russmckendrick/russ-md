@@ -198,7 +198,7 @@ Russ.MD has a Trash of its own. What you delete goes there, not to the macOS Tra
 
 Images go with the note. An image in `assets/` that the note shows goes to the Trash with it, unless another note mentions it, in which case it stays. If some note has not been downloaded yet, every image stays, because the app cannot tell whether that note shows it.
 
-Click **Trash**, between **Calendar** and **Settings**, to see what is in it, the latest first. Its count is beside it. Click an item to read it, with its images. It cannot be changed while it is in the Trash. Above it are two buttons:
+Click **Trash**, above **Settings** at the foot of the sidebar, to see what is in it, the latest first. Its count is beside it. Click an item to read it, with its images. It cannot be changed while it is in the Trash. Above it are two buttons:
 
 - **Put Back** moves it back to the folder it came from, with its images. If a note of that name is there now, it comes back with a number after its name, and the app tells you.
 - **Delete Now** deletes it. The app asks first, because this cannot be undone.

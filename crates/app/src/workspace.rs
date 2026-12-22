@@ -95,6 +95,7 @@ pub const KEY_CONTEXT: &str = "Workspace";
 /// Added to the window's key context while the sheet shows a day that has no note, where
 /// `↩` starts one.
 pub const EMPTY_DAY_CONTEXT: &str = "DayWithoutNote";
+pub use calendar::CALENDAR_CONTEXT;
 pub use finding::FIND_FIELD_KEYS;
 pub use keyboard::{COLUMN_CONTEXT, SHEET_CONTEXT};
 pub use reading::DIAGRAM_CONTEXT;
@@ -309,8 +310,10 @@ pub struct Workspace {
     /// The day being gone to, while the disk is asked whether it has a note, and whether
     /// the caret is to go to the end of the note.
     going_to: Option<(Date, bool)>,
-    /// The first day of the month the sidebar calendar shows.
+    /// The first day of the month the calendar shows.
     month: Date,
+    /// The calendar, while it is open.
+    calendar: Option<calendar::Calendar>,
     /// A column that was hidden or shown and has not finished sliding.
     slide: Option<columns::Slide>,
     /// Captures for the open note, which is still being read.
@@ -582,6 +585,7 @@ impl Workspace {
             today: Session::global(cx).clock.today(),
             day: None,
             going_to: None,
+            calendar: None,
             month: dates::month_of(Session::global(cx).clock.today()),
             slide: None,
             waiting: Vec::new(),
@@ -1202,15 +1206,18 @@ impl Workspace {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
-            .child(nav_row(
-                "today",
-                Icon::Calendar,
-                "Today",
-                None,
-                self.selection == Selection::Today,
-                Box::new(ShowToday),
-                palette,
-            ))
+            .child(
+                nav_row(
+                    "today",
+                    Icon::Calendar,
+                    "Today",
+                    None,
+                    self.selection == Selection::Today,
+                    Box::new(ShowToday),
+                    palette,
+                )
+                .child(self.calendar_chevron(palette)),
+            )
             .child(nav_row(
                 "all",
                 Icon::Notes,
@@ -2425,6 +2432,7 @@ impl Workspace {
             .on_action(cx.listener(Self::start_day_note))
             .on_action(cx.listener(Self::show_day_in_calendar))
             .on_action(cx.listener(Self::toggle_calendar))
+            .on_action(cx.listener(Self::close_calendar))
             .on_action(cx.listener(Self::previous_month))
             .on_action(cx.listener(Self::next_month))
             .on_action(cx.listener(Self::show_this_month))
@@ -2531,6 +2539,7 @@ impl Render for Workspace {
             .child(frame.sheet_inset())
             .child(self.render_sheet(&frame, &palette, window, cx))
             .children(self.render_dividers(&frame))
+            .children(self.render_calendar(&palette, cx))
             .children(self.render_zoom(&palette, cx))
             .children(self.render_palette(&palette, cx))
     }

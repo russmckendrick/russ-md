@@ -215,6 +215,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.date_now(cx);
+        self.put_away_calendar(window, cx);
         self.show_day(action.date, false, false, window, cx);
     }
 
@@ -318,12 +319,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.calendar_follows(self.day_on_show().unwrap_or(self.today));
-        self.reveal_sidebar(window, cx);
-        if !Session::global(cx).settings.show_calendar {
-            self.toggle_calendar(&crate::actions::ToggleCalendar, window, cx);
-        }
-        cx.notify();
+        self.open_calendar(window, cx);
     }
 
     /// The day of a note in its own window, which has no way to the days either side.

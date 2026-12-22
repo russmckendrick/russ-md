@@ -313,9 +313,6 @@ pub struct Settings {
     /// The folder an assistant makes its notes in when it is not told where, and where
     /// its instructions note lives. Read it with [`Settings::ai_folder`].
     pub ai_folder: String,
-    /// Whether the month calendar at the foot of the sidebar is expanded (the plan,
-    /// decision 28). Minimised until the Calendar row is first clicked.
-    pub show_calendar: bool,
     /// The family a note's body is set in: `system`, `serif` or `mono`. Read it with
     /// [`Settings::note_font`].
     pub editor_font: String,
@@ -371,7 +368,6 @@ impl Default for Settings {
             ai_access_level: AccessLevel::default(),
             ai_private_folders: Vec::new(),
             ai_folder: AI_FOLDER_DEFAULT.to_owned(),
-            show_calendar: false,
             editor_font: NoteFont::default().id().to_owned(),
             editor_text_size: TEXT_SIZE_DEFAULT,
             editor_line_width: LINE_WIDTH_DEFAULT,
@@ -789,7 +785,6 @@ mod tests {
         assert_eq!(settings.dark_theme, "paper-dark");
         assert_eq!(settings.accent, None);
         assert_eq!(settings.glass_opacity, 70);
-        assert!(!settings.show_calendar);
         Ok(())
     }
 
@@ -807,7 +802,6 @@ mod tests {
             menu_bar_icon: false,
             quick_entry_destination: "inbox".into(),
             open_after_quick_entry: true,
-            show_calendar: true,
             ..Settings::default()
         };
         settings.save(&state)?;
@@ -843,7 +837,7 @@ mod tests {
         let dir = temporary()?;
         fs::write(
             dir.path().join(FILE_NAME),
-            r#"{"theme": "paper-dark", "something_newer": true}"#,
+            r#"{"theme": "paper-dark", "something_newer": true, "show_calendar": true}"#,
         )
         .map_err(|e| Error::io("write", dir.path(), e))?;
         let settings = Settings::load(dir.path())?;
