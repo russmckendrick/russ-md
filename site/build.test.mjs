@@ -42,3 +42,9 @@ test('static pages have working internal links, section anchors and assets', () 
   assert.match(read('/guide/daily-notes-and-capture'), /class="diagram"/);
   assert.match(read('/guide/getting-started'), /class="f">brew/);
 });
+
+test('the closed cover lies above every sheet of the notebook', () => {
+  const sheets = readFileSync('site/public/site.js', 'utf8').match(/\/ notes\.length \* ([\d.]+) \+ 'px'/);
+  const cover = readFileSync('site/public/style.css', 'utf8').match(/\n\.cover \{[^}]*translateZ\(([\d.]+)px\)/);
+  assert.ok(Number(sheets[1]) < Number(cover[1]), `${sheets[1]}px of sheets under a cover at ${cover[1]}px`);
+});

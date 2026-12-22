@@ -65,7 +65,8 @@ const navigation = page.querySelector('#navigation');
 const sheets = notes.map((note, index) => {
   const sheet = document.createElement('div');
   sheet.className = 'sheet';
-  sheet.style.setProperty('--depth', (notes.length - index) * 0.6 + 'px');
+  // The sheets share 3.6px however many there are. The cover is at 4px, in style.css.
+  sheet.style.setProperty('--depth', (notes.length - index) / notes.length * 3.6 + 'px');
   const face = document.createElement('div');
   face.className = 'face';
   note.replaceWith(sheet);
