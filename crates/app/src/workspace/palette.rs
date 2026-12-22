@@ -17,6 +17,7 @@ use gpui_kit::{
     component::command::{Command, CommandGroup, CommandItem, CommandState},
     div, ease_out_quint, px,
 };
+use russmd_core::emoji;
 use russmd_core::rank;
 use russmd_core::settings::Hotkey;
 use russmd_core::shortcut;
@@ -178,7 +179,7 @@ impl Workspace {
         let typed = typed.trim();
         let library = self.library.clone();
         let note_row = |note: &russmd_core::library::Note| Row {
-            label: note.title.clone().into(),
+            label: emoji::shown(&note.title).into_owned().into(),
             hint: note
                 .rel
                 .parent()

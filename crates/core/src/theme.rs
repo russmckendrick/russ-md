@@ -78,6 +78,18 @@ impl Accent {
             Appearance::Dark => dark,
         })
     }
+
+    /// The colours of a callout that borrows this accent. With Increase Contrast the
+    /// fill and the edge are twice as strong; the mark is the same.
+    pub fn tint_at(self, appearance: Appearance, contrast: Contrast) -> StatusTint {
+        let mark = self.colour(appearance);
+        let tints = contrast.tints();
+        StatusTint {
+            mark,
+            wash: mark.alpha(0.09 * tints),
+            edge: mark.alpha(0.28 * tints),
+        }
+    }
 }
 
 /// What a callout is telling the user (the design document, section 7.11).
@@ -119,16 +131,9 @@ impl Status {
         self.tint_at(appearance, Contrast::Standard)
     }
 
-    /// The same, at the contrast macOS asks for. With Increase Contrast the fill and
-    /// the edge are twice as strong; the mark is the same.
+    /// The same, at the contrast macOS asks for.
     pub fn tint_at(self, appearance: Appearance, contrast: Contrast) -> StatusTint {
-        let mark = self.accent().colour(appearance);
-        let tints = contrast.tints();
-        StatusTint {
-            mark,
-            wash: mark.alpha(0.09 * tints),
-            edge: mark.alpha(0.28 * tints),
-        }
+        self.accent().tint_at(appearance, contrast)
     }
 }
 

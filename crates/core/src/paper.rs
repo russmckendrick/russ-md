@@ -41,11 +41,14 @@ fn failed(action: &'static str, path: &Path, detail: String) -> Error {
 
 /// Writes `to` as the PDF at `printed` with every page painted `paper` first, and says
 /// how many pages it has. `title` is the document's title, as a PDF reader shows it.
+/// When there is more than one page, each has the title and its number at its foot, in
+/// `ink`.
 ///
 /// `to` is written a page at a time, so it should be a file nobody is looking at yet;
 /// the caller moves it into place when it is whole.
-pub fn paint(printed: &Path, to: &Path, paper: Rgb, title: &str) -> Result<usize> {
-    system::paint(printed, to, paper, title).map_err(|detail| failed("make the PDF", to, detail))
+pub fn paint(printed: &Path, to: &Path, paper: Rgb, ink: Rgb, title: &str) -> Result<usize> {
+    system::paint(printed, to, paper, ink, title)
+        .map_err(|detail| failed("make the PDF", to, detail))
 }
 
 /// How many pages the PDF at `path` has, and the links on each.
@@ -57,7 +60,13 @@ pub fn inspect(path: &Path) -> Result<Summary> {
 mod system {
     use super::*;
 
-    pub(super) fn paint(_: &Path, _: &Path, _: Rgb, _: &str) -> std::result::Result<usize, String> {
+    pub(super) fn paint(
+        _: &Path,
+        _: &Path,
+        _: Rgb,
+        _: Rgb,
+        _: &str,
+    ) -> std::result::Result<usize, String> {
         Err("PDFs are only made on macOS".to_owned())
     }
 
@@ -189,6 +198,28 @@ mod system {
         fn CGContextDrawPDFPage(context: Ref, page: Ref);
     }
 
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        fn CFAttributedStringCreate(allocator: Ref, text: Ref, attributes: Ref) -> Ref;
+    }
+
+    #[link(name = "CoreText", kind = "framework")]
+    unsafe extern "C" {
+        static kCTFontAttributeName: Ref;
+        static kCTForegroundColorAttributeName: Ref;
+        fn CTFontCreateUIFontForLanguage(which: u32, size: f64, language: Ref) -> Ref;
+        fn CTLineCreateWithAttributedString(text: Ref) -> Ref;
+        fn CTLineCreateTruncatedLine(line: Ref, width: f64, cut: u32, mark: Ref) -> Ref;
+        fn CTLineGetTypographicBounds(
+            line: Ref,
+            ascent: *mut f64,
+            descent: *mut f64,
+            leading: *mut f64,
+        ) -> f64;
+        fn CTLineDraw(line: Ref, context: Ref);
+        fn CGContextSetTextPosition(context: Ref, x: f64, y: f64);
+    }
+
     /// Something made here, released when it goes.
     struct Owned(Ref);
 
@@ -225,6 +256,56 @@ mod system {
         // SAFETY: the buffer is `length` bytes of UTF-8 and is only read during the call.
         let made = unsafe { CFStringCreateWithBytes(ptr::null(), text.as_ptr(), length, UTF8, 0) };
         Owned::new(made, "a string")
+    }
+
+    fn colour(colour: Rgb) -> Result<Owned, String> {
+        // SAFETY: four numbers in; the colour is released when it goes.
+        let made = unsafe {
+            CGColorCreateSRGB(
+                f64::from(colour.r) / 255.,
+                f64::from(colour.g) / 255.,
+                f64::from(colour.b) / 255.,
+                1.,
+            )
+        };
+        Owned::new(made, "a colour")
+    }
+
+    /// The text at the foot of a page: its size, how far it is from the sides, which is
+    /// the margin the page is printed with, and how far up its baseline is.
+    const FOOT_SIZE: f64 = 8.5;
+    const FOOT_SIDE: f64 = 48.;
+    const FOOT_UP: f64 = 25.;
+    /// `kCTFontUIFontSystem` and `kCTLineTruncationEnd`.
+    const SYSTEM_FONT: u32 = 2;
+    const CUT_AT_END: u32 = 1;
+
+    /// One line of text in a font and a colour.
+    fn line(text: &str, font: &Owned, ink: &Owned) -> Result<Owned, String> {
+        let text = string(text)?;
+        // SAFETY: two keys and two values that live through the call, with the callbacks
+        // CoreFoundation provides for its own types; the string made from them holds on
+        // to what it needs, as the line does to the string.
+        unsafe {
+            let keys = [kCTFontAttributeName, kCTForegroundColorAttributeName];
+            let values = [font.0, ink.0];
+            let look = Owned::new(
+                CFDictionaryCreate(
+                    ptr::null(),
+                    keys.as_ptr(),
+                    values.as_ptr(),
+                    2,
+                    &raw const kCFTypeDictionaryKeyCallBacks,
+                    &raw const kCFTypeDictionaryValueCallBacks,
+                ),
+                "the look of a line",
+            )?;
+            let text = Owned::new(
+                CFAttributedStringCreate(ptr::null(), text.0, look.0),
+                "a line's text",
+            )?;
+            Owned::new(CTLineCreateWithAttributedString(text.0), "a line")
+        }
     }
 
     /// Where a link leads, as the printed file has it.
@@ -420,6 +501,7 @@ mod system {
         printed: &Path,
         to: &Path,
         paper: Rgb,
+        ink: Rgb,
         title: &str,
     ) -> Result<usize, String> {
         let source = Document::open(printed)?;
@@ -449,6 +531,7 @@ mod system {
         }
 
         let address = file_url(to)?;
+        let words = title;
         let (title, creator) = (string(title)?, string(crate::APP_NAME)?);
         // SAFETY: two keys and two values, all strings that live through the call, with
         // the callbacks CoreFoundation provides for its own types.
@@ -478,16 +561,12 @@ mod system {
         // In sRGB, as the page's own colours are, so that the paper around the printed
         // page is the same colour as the paper under it.
         // SAFETY: four numbers in; the colour is released when it goes.
-        let colour = Owned::new(
-            unsafe {
-                CGColorCreateSRGB(
-                    f64::from(paper.r) / 255.,
-                    f64::from(paper.g) / 255.,
-                    f64::from(paper.b) / 255.,
-                    1.,
-                )
-            },
-            "the paper colour",
+        let colour = colour(paper)?;
+        let ink = self::colour(ink)?;
+        // SAFETY: no name is given, so the system's own font is made at this size.
+        let font = Owned::new(
+            unsafe { CTFontCreateUIFontForLanguage(SYSTEM_FONT, FOOT_SIZE, ptr::null()) },
+            "the font",
         )?;
         for index in 0..count {
             let media = source.pages[index].1;
@@ -522,6 +601,31 @@ mod system {
                             CGPDFContextSetDestinationForRect(context.0, *name, link.rect);
                         }
                         (Target::Place(..), None) => {}
+                    }
+                }
+                if count > 1 {
+                    let number = line(&format!("{} of {count}", index + 1), &font, &ink)?;
+                    let taken = CTLineGetTypographicBounds(
+                        number.0,
+                        ptr::null_mut(),
+                        ptr::null_mut(),
+                        ptr::null_mut(),
+                    );
+                    let right = media.origin.x + media.size.width - FOOT_SIDE;
+                    let left = media.origin.x + FOOT_SIDE;
+                    let up = media.origin.y + FOOT_UP;
+                    CGContextSetTextPosition(context.0, right - taken, up);
+                    CTLineDraw(number.0, context.0);
+                    // A long title is cut, with an ellipsis, short of the number.
+                    let name = line(words, &font, &ink)?;
+                    let mark = line("\u{2026}", &font, &ink)?;
+                    let room = right - taken - 24. - left;
+                    if let Ok(name) = Owned::new(
+                        CTLineCreateTruncatedLine(name.0, room, CUT_AT_END, mark.0),
+                        "the title",
+                    ) {
+                        CGContextSetTextPosition(context.0, left, up);
+                        CTLineDraw(name.0, context.0);
                     }
                 }
                 CGContextEndPage(context.0);
@@ -634,7 +738,13 @@ mod tests {
             ]
         );
 
-        let pages = paint(&printed, &painted, Rgb::hex(0x1c1b1a), "Kitchen sink")?;
+        let pages = paint(
+            &printed,
+            &painted,
+            Rgb::hex(0x1c1b1a),
+            Rgb::hex(0x9a9288),
+            "Kitchen sink",
+        )?;
         assert_eq!(pages, 2);
         // The same links, on the same pages, in the painted file.
         assert_eq!(inspect(&painted)?, before);
@@ -652,7 +762,14 @@ mod tests {
         std::fs::write(&not_one, b"# A note")
             .map_err(|error| Error::io("write", &not_one, error))?;
         let painted = dir.path().join("painted.pdf");
-        let error = paint(&not_one, &painted, Rgb::hex(0xfcfbf8), "Note").err();
+        let error = paint(
+            &not_one,
+            &painted,
+            Rgb::hex(0xfcfbf8),
+            Rgb::hex(0x6d655a),
+            "Note",
+        )
+        .err();
         assert!(error.is_some_and(|error| error.to_string().contains("painted.pdf")));
         assert!(inspect(&dir.path().join("missing.pdf")).is_err());
         Ok(())

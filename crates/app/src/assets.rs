@@ -7,6 +7,7 @@
 use std::borrow::Cow;
 
 use gpui_kit::{AssetSource, Result, SharedString};
+use russmd_core::callout::Callout;
 
 macro_rules! icons {
     ($($name:literal),+ $(,)?) => {
@@ -45,6 +46,18 @@ const ICONS: &[(&str, &[u8])] = icons![
     "share",
     "keyboard",
 ];
+
+/// The asset path of the icon of a callout in a note. The drawings are in `core`, which
+/// writes them into an exported page as well.
+pub fn callout_icon(callout: Callout) -> &'static str {
+    match callout {
+        Callout::Note => "icons/callout-note.svg",
+        Callout::Tip => "icons/callout-tip.svg",
+        Callout::Important => "icons/callout-important.svg",
+        Callout::Warning => "icons/callout-warning.svg",
+        Callout::Caution => "icons/callout-caution.svg",
+    }
+}
 
 /// An icon's asset path.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -129,6 +142,12 @@ impl AssetSource for Assets {
         if let Some((_, bytes)) = ICONS.iter().find(|(name, _)| *name == path) {
             return Ok(Some(Cow::Borrowed(bytes)));
         }
+        if let Some(callout) = Callout::ALL
+            .into_iter()
+            .find(|callout| callout_icon(*callout) == path)
+        {
+            return Ok(Some(Cow::Borrowed(callout.svg().as_bytes())));
+        }
         gpui_kit::assets::Assets.load(path)
     }
 
@@ -147,6 +166,15 @@ impl AssetSource for Assets {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_callout_has_its_icon() {
+        for callout in Callout::ALL {
+            let path = callout_icon(callout);
+            assert!(path.contains(callout.name()), "{path}");
+            assert!(matches!(Assets.load(path), Ok(Some(_))), "{path}");
+        }
+    }
 
     #[test]
     fn every_icon_is_bundled() {

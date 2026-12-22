@@ -401,6 +401,32 @@ Text under the smallest heading, to show the spacing above and below it.
 >
 > A second paragraph in the same quote, with `code` and a [link](https://example.com).
 
+## Callouts
+
+> [!NOTE]
+> Useful to know, even when only skimming. It can hold **strong text**, `code` and a
+> [link](https://example.com).
+
+> [!TIP]
+> A better way to do something:
+>
+> - Press `⌘K` for any command
+> - Press `⌘J` for today :sparkles:
+
+> [!IMPORTANT]
+> What has to be known to get this done.
+
+> [!WARNING]
+> What needs attention now to avoid a problem.
+
+> [!CAUTION]
+> What could go wrong if this is done.
+
+## Emoji
+
+Shipped :tada: and on its way :rocket:, with a :+1: from everyone. A time such as 10:30:45
+and code such as `:tada:` stay as they are.
+
 ## A table
 
 | Item | Kind | Size | Kept |

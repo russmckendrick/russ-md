@@ -8,6 +8,7 @@ use gpui_kit::{
     Action, App, AppContext, KeyBinding, PathPromptOptions, SharedString, Window, actions,
 };
 use russmd_core::access::AccessLevel;
+use russmd_core::callout::Callout;
 use russmd_core::library::SortBy;
 use russmd_core::settings::{
     EditorStyle, GLASS_DEFAULT, Hotkey, LINE_WIDTH_DEFAULT, NoteFont, TEXT_SIZE_DEFAULT, ThemeSlot,
@@ -864,6 +865,13 @@ pub struct SetTheme {
     pub theme: SharedString,
 }
 
+/// Make the selected lines a callout, or start an empty one at the caret.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct InsertCallout {
+    pub callout: Callout,
+}
+
 /// Choose the accent colour for every theme, or `None` for each theme's own.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
@@ -1230,6 +1238,10 @@ pub fn register(cx: &mut App) {
     ]);
 }
 
+fn insert_callout(callout: Callout) -> Box<dyn Action> {
+    Box::new(InsertCallout { callout })
+}
+
 /// The commands the palette lists, in the order it shows them when nothing is typed.
 /// Each is the same action a menu item or a key sends.
 pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
@@ -1279,6 +1291,14 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Toggle Task", Box::new(ToggleTaskAtCaret)),
         ("Insert Table", Box::new(InsertTable)),
         ("Convert to Table", Box::new(ConvertToTable)),
+        ("Insert Note Callout", insert_callout(Callout::Note)),
+        ("Insert Tip Callout", insert_callout(Callout::Tip)),
+        (
+            "Insert Important Callout",
+            insert_callout(Callout::Important),
+        ),
+        ("Insert Warning Callout", insert_callout(Callout::Warning)),
+        ("Insert Caution Callout", insert_callout(Callout::Caution)),
         ("Insert Table Row Above", Box::new(InsertTableRowAbove)),
         ("Insert Table Row Below", Box::new(InsertTableRowBelow)),
         ("Insert Table Column Left", Box::new(InsertTableColumnLeft)),

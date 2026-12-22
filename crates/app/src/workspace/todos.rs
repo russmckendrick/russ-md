@@ -21,6 +21,7 @@ use gpui_kit::{
     component::input::{Input, InputEvent, InputState},
     div, px, relative,
 };
+use russmd_core::emoji;
 use russmd_core::theme::Status;
 use russmd_core::todo::{self, Group};
 
@@ -556,7 +557,7 @@ impl Workspace {
                     .text_color(palette.fg)
                     .truncate()
                     .hover(move |style| style.text_color(fg).underline())
-                    .child(group.title.clone()),
+                    .child(emoji::shown(&group.title).into_owned()),
             )
             .children(label.map(|label| {
                 div()

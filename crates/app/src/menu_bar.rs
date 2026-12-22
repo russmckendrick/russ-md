@@ -23,7 +23,7 @@ use crate::actions::{
     BringUpToday, CheckForUpdates, CloseWindow, ConvertToTable, DecreaseTextSize,
     DeleteTableColumn, DeleteTableRow, DuplicateOpenNote, EmptyTrash, ExportHtml, ExportPdf,
     FindInNote, FindNext, FindPrevious, FocusNote, FocusNoteList, FocusSidebar, FollowLink,
-    HideApp, HideOtherApps, IncreaseTextSize, InsertTable, InsertTableColumnLeft,
+    HideApp, HideOtherApps, IncreaseTextSize, InsertCallout, InsertTable, InsertTableColumnLeft,
     InsertTableColumnRight, InsertTableRowAbove, InsertTableRowBelow, MakeLink, MinimiseWindow,
     MoveTableColumnLeft, MoveTableColumnRight, MoveTableRowDown, MoveTableRowUp, NewFolder,
     NewNote, NextDay, OpenNoteWindow, OpenPalette, OpenSettings, PreviousDay, PrintNote, Quit,
@@ -38,6 +38,7 @@ use crate::main_window;
 use crate::pins;
 use crate::session::Session;
 use crate::workspace::{directions, reversed};
+use russmd_core::callout::Callout;
 use russmd_core::library::{Order, SortBy};
 use russmd_core::settings::EditorStyle;
 
@@ -107,6 +108,18 @@ pub fn set_dock_menu(cx: &App) {
         MenuItem::action("Quick Capture", ToggleCapture),
         MenuItem::action("Add a Todo…", ToggleTodoCapture),
     ]);
+}
+
+/// The Insert Callout submenu of the Format menu (the plan, section 3.18).
+fn callout_menu() -> Menu {
+    Menu {
+        name: "Insert Callout".into(),
+        items: Callout::ALL
+            .into_iter()
+            .map(|callout| MenuItem::action(callout.label(), InsertCallout { callout }))
+            .collect(),
+        disabled: false,
+    }
 }
 
 /// The Table submenu of the Format menu (the plan, section 3.16). Its items work on the
@@ -272,6 +285,8 @@ fn menus(shown: Shown) -> Vec<Menu> {
                 MenuItem::action("Insert Table", InsertTable),
                 MenuItem::submenu(table_menu()),
                 MenuItem::action("Convert to Table", ConvertToTable),
+                MenuItem::separator(),
+                MenuItem::submenu(callout_menu()),
             ],
             disabled: false,
         },

@@ -20,12 +20,13 @@ use lsp_types::{
     CompletionContext, CompletionItem, CompletionItemKind, CompletionResponse, CompletionTextEdit,
     LocationLink, ShowDocumentParams, TextEdit, Uri,
 };
+use russmd_core::callout::{self, Callout};
 use russmd_core::index::Index;
 use russmd_core::library::Library;
 use russmd_core::links::{self, Names, Renames, Rewritten};
 use russmd_core::markdown::Scan;
 use russmd_core::theme::Status;
-use russmd_core::{rank, reading};
+use russmd_core::{emoji, rank, reading};
 
 use super::finding::Jump;
 use super::{Mode, Selection, SheetState, Workspace};
@@ -34,6 +35,8 @@ use crate::document::{InFlight, sentence};
 
 /// How many notes are offered after `[[`.
 const OFFERED: usize = 12;
+/// How many emoji are offered after `:`.
+const EMOJI_OFFERED: usize = 8;
 
 /// What the callout about links that could not be brought up to date is called.
 const NOT_UPDATED: &str = "Some links could not be updated";
@@ -87,7 +90,7 @@ impl Linked {
         let line_start = text.line_start_offset(row);
         let before = text.slice(line_start..offset).to_string();
         let Some(at) = links::typing(&before) else {
-            return Vec::new();
+            return others(text, line_start, offset, &before);
         };
         let typed = &before[at..];
         let closed = text
@@ -159,6 +162,67 @@ impl Linked {
             })
             .collect()
     }
+}
+
+/// What else is offered while it is typed: the five callouts after `> [!`, and emoji
+/// after `:` and two letters.
+fn others(text: &Rope, line_start: usize, offset: usize, before: &str) -> Vec<CompletionItem> {
+    let item = |label: String, detail: Option<String>, from: usize, new_text: String| {
+        let range = lsp_types::Range {
+            start: text.offset_to_position(line_start + from),
+            end: text.offset_to_position(offset),
+        };
+        CompletionItem {
+            label,
+            detail,
+            kind: Some(CompletionItemKind::TEXT),
+            text_edit: Some(CompletionTextEdit::Edit(TextEdit { range, new_text })),
+            ..Default::default()
+        }
+    };
+    if let Some(at) = callout::typing(before) {
+        let typed = before[at..].to_ascii_lowercase();
+        // The rest of the line, which may already have the bracket that closes it.
+        let row = text.offset_to_point(offset).row;
+        let line = text.slice_line(row).to_string();
+        let after = line.get(before.len()..).unwrap_or_default().trim_end();
+        // The note keeps the line endings it has.
+        let ending = if text.to_string().contains("\r\n") {
+            "\r\n"
+        } else {
+            "\n"
+        };
+        if !matches!(after, "" | "]") {
+            return Vec::new();
+        }
+        let end = if after.is_empty() {
+            format!("]{ending}> ")
+        } else {
+            String::new()
+        };
+        return Callout::ALL
+            .into_iter()
+            .filter(|callout| callout.name().starts_with(&typed))
+            .map(|callout| {
+                let name = callout.name().to_ascii_uppercase();
+                item(callout.label().to_owned(), None, at, format!("{name}{end}"))
+            })
+            .collect();
+    }
+    let Some(at) = emoji::typing(before) else {
+        return Vec::new();
+    };
+    emoji::offer(&before[at..], EMOJI_OFFERED)
+        .into_iter()
+        .map(|offered| {
+            item(
+                format!("{}  {}", offered.emoji, offered.shortcode),
+                None,
+                at,
+                format!("{}:", offered.shortcode),
+            )
+        })
+        .collect()
 }
 
 /// What a note has moved from and to.

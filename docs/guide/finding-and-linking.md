@@ -130,7 +130,7 @@ In the read view and the inline style, a note's front matter is drawn as one row
 - In the inline style. The same chips, in every block except the one you are typing in. That block shows the tag as you wrote it.
 - Above the title. In the read view and the inline style, the tags in a note's front matter are a row of chips at the top of the note. A click on one lists its notes.
 - In the source style. A tag is written as it is, in the muted text colour. It is not a link. Use the sidebar, the palette or search to list its notes.
-- In exports. A web page or a PDF shows a tag as it is written, not as a chip.
+- In exports. A web page or a PDF shows the same chips. They lead nowhere, since the other notes are not in the file.
 
 Tags are read from your notes whenever they are indexed, and held in memory with the search index. They are written nowhere. Renaming a tag, or taking a tag out of every note at once, is not built.
 

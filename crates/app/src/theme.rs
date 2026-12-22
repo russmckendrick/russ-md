@@ -10,6 +10,7 @@ use gpui_kit::{
     App, BoxShadow, Div, Global, Hsla, Pixels, Rgba, Styled, Window, base::Root, component::Theme,
     component::ThemeMode, div, point, px,
 };
+use russmd_core::callout::Callout;
 use russmd_core::colour;
 use russmd_core::settings::NoteFont;
 use russmd_core::theme::{Accent, Appearance, Contrast, Status, ThemeTokens};
@@ -130,6 +131,8 @@ pub struct Palette {
     pub capture_panel: Hsla,
     /// The colours of the four kinds of callout, in the order of `Status::ALL`.
     status: [Tint; 4],
+    /// The colours of the five callouts a note can have, in the order of `Callout::ALL`.
+    callouts: [Tint; 5],
     sheet_shadow_near: Hsla,
     sheet_shadow_far: Hsla,
     control_shadow: Hsla,
@@ -169,6 +172,14 @@ impl Palette {
     /// The theme at the contrast macOS asks for.
     pub fn at(theme: &ThemeTokens, contrast: Contrast) -> Self {
         let derived = theme.derived_at(contrast);
+        let tint = |accent: Accent| {
+            let tint = accent.tint_at(theme.appearance, contrast);
+            Tint {
+                mark: solid(tint.mark),
+                wash: translucent(tint.wash),
+                edge: translucent(tint.edge),
+            }
+        };
         Palette {
             dark: theme.appearance == Appearance::Dark,
             bg: solid(theme.bg),
@@ -197,14 +208,8 @@ impl Palette {
             ringed: false,
             scrim: translucent(derived.scrim),
             capture_panel: translucent(derived.capture_panel),
-            status: Status::ALL.map(|status| {
-                let tint = status.tint_at(theme.appearance, contrast);
-                Tint {
-                    mark: solid(tint.mark),
-                    wash: translucent(tint.wash),
-                    edge: translucent(tint.edge),
-                }
-            }),
+            status: Status::ALL.map(|status| tint(status.accent())),
+            callouts: Callout::ALL.map(|callout| tint(callout.accent())),
             sheet_shadow_near: translucent(derived.sheet_shadow_near),
             sheet_shadow_far: translucent(derived.sheet_shadow_far),
             control_shadow: translucent(derived.control_shadow),
@@ -229,6 +234,15 @@ impl Palette {
             palette.selected_note = self.selected_note.opacity(0.5);
         }
         palette
+    }
+
+    /// The colours of a callout in a note.
+    pub fn callout(&self, callout: Callout) -> Tint {
+        let index = Callout::ALL
+            .iter()
+            .position(|other| *other == callout)
+            .unwrap_or_default();
+        self.callouts[index]
     }
 
     /// The colours of a callout with this status.

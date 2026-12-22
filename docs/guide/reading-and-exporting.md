@@ -70,6 +70,8 @@ When it is done, a macOS notification says where the file is, with a **Show in F
 
 The web page is one file that needs nothing else. Its styling is inside it, images from your notes folder are inside it, diagrams are drawings, and there is no script in it. It opens in any browser, and you can send it to someone as it is.
 
+Above the title is the day the note was last changed and, for a longer note, how many minutes it takes to read. In a wide window the note is a sheet on a coloured ground, and a note with three or more second-level headings has a list of them at the side.
+
 Because the page stands alone:
 
 - Front matter is not shown.
@@ -78,11 +80,11 @@ Because the page stands alone:
 - An image on the web is not fetched. It becomes a link showing its description.
 - Raw HTML in a note is shown as text, apart from simple marking tags such as `<kbd>` and `<sub>`.
 
-A tag is shown as it is written, not as a chip.
+A tag is shown as a chip, and leads nowhere. An image with a title, on a line of its own, has the title under it.
 
 ### A PDF
 
-The PDF is the same page, printed to a file on the paper size macOS has as its default, with margins round it. Text can be selected, links to the web work, and a heading is kept with the code, table, diagram or image that follows it. A code block, table, image, diagram, quote or list item is not split across pages unless it is taller than a page.
+The PDF is the same page, printed to a file on the paper size macOS has as its default, with margins round it. When there is more than one page, the title and the page number are at the foot of each. Text can be selected, links to the web work, and a heading is kept with the code, table, diagram or image that follows it. A code block, table, image, diagram, quote or list item is not split across pages unless it is taller than a page.
 
 Only one PDF is made at a time. If you ask for a second, the app says **A PDF is already being made**. Export again when it is finished.
 

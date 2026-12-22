@@ -26,7 +26,7 @@ use markdown::ParseOptions;
 use markdown::mdast::Node;
 
 use crate::links::{self, Parts};
-use crate::{passage, tags};
+use crate::{emoji, passage, tags};
 
 /// The language of the fenced block [`prepare`] puts after the note. The read view draws
 /// it as empty space; it is never written to a file.
@@ -218,6 +218,16 @@ pub fn prepare(note: &str) -> ReadSource {
             pieces.push((tag.range, tag_link(&tag.name)));
         }
     }
+    // An emoji written as its shortcode is shown as the emoji.
+    for text in &found.texts {
+        let written = note.get(text.clone()).unwrap_or_default();
+        for (range, emoji) in emoji::find(written) {
+            pieces.push((
+                text.start + range.start..text.start + range.end,
+                emoji.to_owned(),
+            ));
+        }
+    }
     pieces.sort_by_key(|(range, _)| (range.start, range.end));
 
     let mut text = String::with_capacity(candidate.len() + pieces.len() * 16);
@@ -372,6 +382,9 @@ struct Found {
     /// What is not running text, as ranges in the note: code, links, images, HTML, maths
     /// and the front matter.
     opaque: Vec<Range<usize>>,
+    /// Text that is shown as it is written, as ranges in the note, a link's label
+    /// included. The text of a bare address is not: it is the address.
+    texts: Vec<Range<usize>>,
 }
 
 fn collect(node: &Node, note: &str, found: &mut Found) {
@@ -410,7 +423,18 @@ fn collect(node: &Node, note: &str, found: &mut Found) {
             .opaque
             .push(position.start.offset..position.end.offset);
     }
-    if let Some(children) = node.children() {
+    if let Node::Text(text) = node
+        && let Some(position) = &text.position
+    {
+        found.texts.push(position.start.offset..position.end.offset);
+    }
+    let bare_address = matches!(node, Node::Link(_))
+        && node
+            .position()
+            .is_some_and(|position| !note[position.start.offset..].starts_with('['));
+    if let Some(children) = node.children()
+        && !bare_address
+    {
         for child in children {
             collect(child, note, found);
         }
@@ -1052,6 +1076,24 @@ mod tests {
         let after = text.find(" first.").map(|at| source.to_note(at));
         assert!(after.is_some());
         assert_eq!(after, note.find(" first."));
+    }
+
+    #[test]
+    fn an_emoji_s_shortcode_is_given_to_the_view_as_the_emoji() {
+        let note = "Out :tada: now [:rocket: go](a.md) `:tada:` https://a.b/:tada: end\n";
+        let read = prepare(note);
+        assert!(
+            read.text()
+                .starts_with("Out 🎉 now [🚀 go](a.md) `:tada:` https://a.b/:tada: end\n"),
+            "{}",
+            read.text()
+        );
+        // What follows it still maps back to its own place, and the emoji to its start.
+        let word = read.text().find("now").unwrap_or_default();
+        assert_eq!(Some(read.to_note(word)), note.find("now"));
+        assert_eq!(read.to_note(5), 4);
+        let done = prepare("- [x] :tada:\n");
+        assert!(done.text().contains("~~🎉~~"), "{}", done.text());
     }
 
     #[test]

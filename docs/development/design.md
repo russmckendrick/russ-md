@@ -734,6 +734,20 @@ For assistive tools the row is a button labelled with its words and what is at t
 
 Added on 22 December 2026. A control that shows no words, and the note switch, says what it does in a tooltip when the pointer rests on it: the new-note button, the arrows and the date in the header, the calendar's arrows, the buttons of the find and image bars, the close button of search and the formatting bar. Where a key does the same, the key follows in `muted`. The tooltip is GPUI Kit's own, in the theme's colours: the sheet colour with a hairline edge and a small shadow. It repeats the control's accessible name and never holds something that is nowhere else.
 
+### 7.17 Callouts in a note
+
+Added on 22 December 2026. A quotation that starts with one of GitHub's five markers is a card in the form of the app's own callouts (section 7.11): radius 10, a 1-point edge, a wash behind it, and a 16-point line icon and the kind's name in 13-point semibold above the text. The text is the note's own, in its usual colours.
+
+| Marker | Accent | Icon |
+|--------|--------|------|
+| `[!NOTE]` | Ink blue | An i in a circle |
+| `[!TIP]` | Forest | A light bulb |
+| `[!IMPORTANT]` | Plum | A speech bubble with an exclamation mark |
+| `[!WARNING]` | Ochre | A triangle |
+| `[!CAUTION]` | Red | An octagon |
+
+The colours are fixed, like those of section 7.11, and do not follow the accent chosen. The wash is the colour at 9% and the edge at 28%, and both double with Increase Contrast. In the source style the marker is `muted`.
+
 ## 8. States
 
 | State | Treatment |
@@ -795,14 +809,20 @@ As built in milestone 8:
 
 ## 11. Exported documents
 
-HTML and PDF exports use the sheet alone: the theme's `bg`, `fg`, accent and syntax colours, the same type scale, and the same 640-point measure. There is no glass in an export. The default export theme is Paper Light regardless of the theme in use, with a setting to export in the current theme.
+An export is a finished document and not a picture of the app. It uses the theme's colours, the serif and sans-serif of the read view (section 6) and the 640-point measure, with a larger scale for headings. The default export theme is Paper Light regardless of the theme in use, with a setting to export in the current theme.
 
-As built in milestone 6:
+Built in milestone 6 with the read view's own look, and redesigned on 22 December 2026, when the user said of the first version "they are functional but don't wow me":
 
 - **The setting** is "Export in the current theme" in Settings → Appearance → Exports (section 7.10). On, an export takes the theme in use and its accent.
-- **The web page.** The note is a column 640 wide, centred, with 56 above it, 60 below and 32 at each side, and 32, 40 and 20 on a screen narrower than 720. The page behind it is the theme's `bg` from edge to edge: there is no sheet edge, shadow or panel colour, because there is nothing for the sheet to lie on. Type, spacing and colours are the read view's (section 6.2), written as a style sheet inside the page: the serif for the first three heading levels, the hairline after a second-level heading, the code background and the four syntax colours, the accent for links and ticked boxes. The fonts are asked for by their public names (`ui-serif`, `-apple-system`, `ui-monospace`), so the page is in New York and San Francisco on a Mac and in the nearest serif, sans-serif and monospace elsewhere.
-- **What differs from the read view.** A code block wider than the column scrolls sideways on screen and wraps in print. A table wider than the column scrolls sideways. An image that is not in the page shows its description in `muted` inside a dashed hairline, where the read view shows a broken-image mark. Footnotes are gathered at the end under a hairline, in 14-point secondary text. A link to another note is plain text.
-- **The PDF** is the same page on paper: the default paper size, 48-point margins, the page at 78% so that the 640-point measure fills A4 between the margins. Every page is the theme's `bg` to its edges. There is no header, footer or page number. A heading stays with what it introduces, and a code block, table, image, diagram, quote or list item is not cut by a page end unless it is taller than a page.
+- **The ground.** In a window wider than 860 the note is a sheet, 784 wide with 64 above, 72 at each side and 72 below, a radius of 14 and the sheet's hairline and shadow (section 4), on the theme's `panel`. Narrower, the page is `bg` from edge to edge with 32 at each side, and 20 below 720.
+- **Above the title** is one line in 12.5-point `muted`: the day the note was changed, and the minutes it takes to read when that is more than one. A daily note, whose title is its date, does not repeat it.
+- **Contents.** From 1240 wide, a note with three or more second-level headings has them listed at the left of the sheet, fixed, in 13-point secondary text. They are links; the page has no script, so none is marked as current.
+- **Type.** Title 38, second-level heading 23 with its hairline, third-level 18, all in the serif. Text is 16 on 1.72. A quotation is 17 in the serif, in `secondary`, beside a 3-point rule. A rule across the page is three centred dots.
+- **Blocks.** Code has a hairline, a radius of 10 and, where its language is given, a bar above it with the language's name. A table fills the column inside a rounded hairline, with a tinted header and lines between its rows only. Callouts are those of section 7.17, tags are chips, `<kbd>` is a key. A picture on a line of its own is centred, with its title under it in 13-point `muted`.
+- **What differs from the read view.** Code or a table wider than the column scrolls sideways on screen, and code wraps in print. An image that is not in the page shows its description in `muted` inside a dashed hairline. Footnotes are gathered at the end under a hairline. A link to another note is plain text.
+- **The fonts** are asked for by their public names (`ui-serif`, `-apple-system`, `ui-monospace`), so the page is in New York and San Francisco on a Mac and in the nearest equivalents elsewhere.
+- **The PDF** is the same page on paper: the default paper size, 48-point margins, the page at 78% so that the 640-point measure fills A4 between the margins, and `bg` to the edges. A PDF of more than one page has a foot, in 8.5-point `muted`: the title at the left and "2 of 7" at the right. A heading stays with what it introduces, and a code block, table, image, diagram, callout, quote or list item is not cut by a page end unless it is taller than a page.
+- **Printing** uses the same page on white, without the foot.
 - **Diagrams** are the read view's drawings (section 7.7), in the export theme's colours, as vectors in both files.
 
 ## 12. Notes for building it in GPUI

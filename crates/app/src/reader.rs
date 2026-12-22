@@ -10,6 +10,8 @@
 //! - the marker `core` puts after the note becomes the space below it;
 //! - a tag is drawn as a chip (decision 31).
 //!
+//! A callout, `> [!NOTE]`, is a card the Kit fills with the quotation's own blocks.
+//!
 //! The inline editing style draws its blocks with the same style and the same plugins
 //! (`workspace/inline.rs`), so what is drawn here is drawn there, and the buttons in the
 //! corner of a code block, a diagram and an image are made here for both.
@@ -34,13 +36,15 @@ use gpui_kit::{
         InlineElement, InlineRenderContext, MarkdownExtensions, MarkdownNode, MarkdownParseContext,
         MarkdownPlugin, TextViewStyle, markdown_ast::Node,
     },
-    canvas, div, img, point, px, relative, rems, size,
+    canvas, div, img, point, px, relative, rems, size, svg,
 };
+use russmd_core::callout::Callout;
 use russmd_core::diagram::{Cache, DiagramTheme};
 use russmd_core::reading::{self, END_OF_NOTE, ImageTarget, MERMAID, TAG_SCHEME};
 use russmd_core::theme::ThemeTokens;
 
 use crate::actions::{CopyCode, EditCode, EnlargeDiagram, OpenLink, SaveDiagram, SaveImage};
+use crate::assets::callout_icon;
 use crate::theme::{MONO, NoteType, Palette, SANS, SERIF};
 
 /// The space below the last line of a note: 60, less the gap the last block leaves.
@@ -50,6 +54,8 @@ const BLOCK_GAP: f32 = 6.;
 /// The height of the first blank line after a block, which is what separates it from the
 /// next. Any more blank lines are each as tall as a line of text.
 const SEPARATOR: f32 = 4.;
+/// The space above and below a callout, besides the gap every block has.
+const CALLOUT_AROUND: f32 = 4.;
 
 /// The two views share column insets, type and rhythm, including the style
 /// in force when the Kit measures list markers and table cells.
@@ -1067,10 +1073,52 @@ impl MarkdownPlugin for TagPlugin {
 
 // ----- What the view is given -------------------------------------------------------------
 
+/// The card a callout's blocks go in (the design document, section 7.17): the kind's icon
+/// and name in its own colour, over a wash of it. The Kit puts the blocks after them.
+fn callout_card(callout: Callout, cx: &mut App) -> Div {
+    let tint = Palette::global(cx).callout(callout);
+    let note_type = NoteType::global(cx);
+    div()
+        .mt(px(CALLOUT_AROUND))
+        .mb(px(CALLOUT_AROUND))
+        .px(px(14.))
+        .pt(px(10.))
+        .pb(px(12. - BLOCK_GAP))
+        .rounded(px(10.))
+        .bg(tint.wash)
+        .border_1()
+        .border_color(tint.edge)
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(7.))
+                .mb(px(4.))
+                .text_size(note_type.scaled(13.))
+                .line_height(relative(1.4))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(tint.mark)
+                .child(
+                    svg()
+                        .path(callout_icon(callout))
+                        .size(note_type.scaled(16.))
+                        .flex_none()
+                        .text_color(tint.mark),
+                )
+                .child(callout.label()),
+        )
+}
+
 /// The markdown the view understands beyond the Kit's own: front matter, and the three
 /// blocks above. `painter` draws the diagrams; a different theme means a new parse.
 pub fn extensions(painter: &Painter, folder: &NoteFolder) -> MarkdownExtensions {
-    MarkdownExtensions::default()
+    let callouts =
+        Callout::ALL
+            .into_iter()
+            .fold(MarkdownExtensions::default(), |extensions, callout| {
+                extensions.block_surface(callout.name(), move |_, cx| callout_card(callout, cx))
+            });
+    callouts
         .frontmatter()
         .preserve_line_breaks()
         .plugin(DiagramPlugin {

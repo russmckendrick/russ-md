@@ -38,7 +38,8 @@ summary { font-weight:600; color:var(--secondary); padding:0 8px 8px }
 :where(aside,dialog) nav a[aria-current=location] { background:var(--line) }
 .sub { padding-left:22px; color:var(--secondary) }
 article { margin:8px 8px 8px 0; background:var(--bg); border-radius:13px; box-shadow:0 1px 4px var(--line); min-height:calc(100dvh - 146px) }
-main { padding-top:44px }
+html { background:var(--bg) }
+main { max-width:var(--measure); margin:0 auto; padding:44px 32px 60px }
 h2,h3 { scroll-margin:32px }
 footer { margin:auto; max-width:var(--measure); padding:0 32px 36px; justify-content:space-between }
 footer a:last-child:not(:first-child) { text-align:right }
@@ -73,6 +74,9 @@ dialog small { display:block; color:var(--secondary) }
 .large img { display:block; width:100%; max-height:76vh; object-fit:contain; margin-bottom:14px }
 .copy { display:block; margin:16px 0 0; background:var(--code); font:12px system-ui; border-radius:10px 10px 0 0; padding:10px 16px; width:100%; text-align:right; border-bottom:1px solid var(--line) }
 .copy + pre { margin-top:0; border-radius:0 0 10px 10px }
+figure.code { position:relative }
+figure.code .copy { position:absolute; top:0; right:0; width:auto; margin:0; padding:8px 16px; background:none; border:0; color:var(--secondary) }
+figure.code .copy + pre { border-radius:0 }
 @media print { .copy { display:none } }
 @media (min-width:1150px) {
   .window { grid-template-columns:460px minmax(0,1fr) }

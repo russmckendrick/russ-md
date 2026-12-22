@@ -15,6 +15,7 @@ use gpui_kit::{
     component::input::{Escape, Input, InputEvent, InputState},
     div, list, px, relative,
 };
+use russmd_core::emoji;
 use russmd_core::index::{Found, Limits, Results};
 
 use super::finding::Jump;
@@ -496,7 +497,7 @@ impl Workspace {
         let title = div()
             .id(("found-title", index))
             .role(Role::Button)
-            .aria_label(found.title.clone())
+            .aria_label(emoji::shown(&found.title).into_owned())
             .aria_selected(title_selected)
             .flex()
             .items_baseline()
@@ -516,7 +517,7 @@ impl Workspace {
                     .line_height(relative(1.3))
                     .text_color(palette.fg)
                     .truncate()
-                    .child(SharedString::from(found.title.clone())),
+                    .child(emoji::shown(&found.title).into_owned()),
             )
             .children(folder.map(|folder| {
                 div()

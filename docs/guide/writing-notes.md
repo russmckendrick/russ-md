@@ -91,6 +91,28 @@ The table keys and commands work in a table at the left edge or in a list. A tab
 
 Russ.MD reads CommonMark with the GitHub extensions: headings, lists, block quotes, links, images, tables, task lists, strikethrough, footnotes and fenced code. A fenced block marked `mermaid` is drawn as a diagram in the read view. See [Reading and exporting](reading-and-exporting.md).
 
+### Callouts
+
+A callout is a quotation that begins with one of five markers on a line of its own, as on GitHub:
+
+```markdown
+> [!TIP]
+> Press `⌘K` for any command.
+```
+
+The markers are `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` and `[!CAUTION]`. The read view and the inline style draw each as a card with its own colour and icon. In another app that does not know them, a callout is an ordinary quotation.
+
+- Type `> [!` and choose from the list.
+- Or choose **Format → Insert Callout**. It makes the selected lines a callout, or starts an empty one. The palette has the five as commands too.
+
+A callout inside a list or another quotation, or with words after its marker, is shown as a quotation.
+
+### Emoji
+
+Write an emoji by its GitHub name between colons, such as `:tada:` or `:rocket:`. The read view, the inline style and the note list show the emoji; the note keeps the name. After `:` and two letters, the names that fit are offered. `↩` writes the one chosen.
+
+A name in code, or one that GitHub does not have, is left as it is written.
+
 ### Tags
 
 Type `#` and a name anywhere in a note's text to tag it: `#reading`, or `#work/clients` to nest one tag in another. The note is then listed under that tag in the sidebar, and a search for `#reading` finds it. The app never adds or changes a tag for you, and it never changes a note's front matter. [Finding and linking](finding-and-linking.md#tags) has the rules for what counts as a tag, including tags in front matter.

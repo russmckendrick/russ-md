@@ -83,7 +83,7 @@ Click a row, or use `⌥⌘1` or `⌥⌘2`, to give the column the keyboard. A r
 
 ### Commands with no keys
 
-These are in the menus and the palette only: **Strikethrough**, **Code**, **Link**, **Insert Table**, **Convert to Table** and the **Table** submenu in **Format**; **Add Image from Address…** in **Edit**; **Open Note in New Window**, **Share…**, **Export as Web Page…**, **Export as PDF…**, **Pin Note**, **Rename Note**, **Duplicate Note** and **Empty Trash** in **File**; and **Sort Notes By** and showing or hiding the note list and the calendar in **View**. Listing the notes that have a tag has no key either. Click the tag in the sidebar or in a note, or choose it in the palette.
+These are in the menus and the palette only: **Strikethrough**, **Code**, **Link**, **Insert Table**, **Convert to Table** and the **Table** and **Insert Callout** submenus in **Format**; **Add Image from Address…** in **Edit**; **Open Note in New Window**, **Share…**, **Export as Web Page…**, **Export as PDF…**, **Pin Note**, **Rename Note**, **Duplicate Note** and **Empty Trash** in **File**; and **Sort Notes By** and showing or hiding the note list and the calendar in **View**. Listing the notes that have a tag has no key either. Click the tag in the sidebar or in a note, or choose it in the palette.
 
 ## Writing
 

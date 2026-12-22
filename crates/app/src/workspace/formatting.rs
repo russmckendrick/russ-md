@@ -11,16 +11,18 @@
 use std::ops::Range;
 
 use gpui_kit::{App, ClipboardItem, Context, Focusable, Window};
+use russmd_core::callout;
 use russmd_core::formatting::{self, Change, Emphasis};
 use russmd_core::table::{self, Align, Command};
 
 use super::{Mode, SheetState, Workspace};
 use crate::actions::{
     AlignTableColumnCentre, AlignTableColumnLeft, AlignTableColumnRight, ConvertToTable,
-    DeleteTableColumn, DeleteTableRow, InsertTable, InsertTableColumnLeft, InsertTableColumnRight,
-    InsertTableRowAbove, InsertTableRowBelow, MakeLink, MoveTableColumnLeft, MoveTableColumnRight,
-    MoveTableRowDown, MoveTableRowUp, NewTableRow, NextTableCell, PreviousTableCell, TidyTable,
-    ToggleBold, ToggleCode, ToggleItalic, ToggleStrikethrough, ToggleTaskAtCaret,
+    DeleteTableColumn, DeleteTableRow, InsertCallout, InsertTable, InsertTableColumnLeft,
+    InsertTableColumnRight, InsertTableRowAbove, InsertTableRowBelow, MakeLink,
+    MoveTableColumnLeft, MoveTableColumnRight, MoveTableRowDown, MoveTableRowUp, NewTableRow,
+    NextTableCell, PreviousTableCell, TidyTable, ToggleBold, ToggleCode, ToggleItalic,
+    ToggleStrikethrough, ToggleTaskAtCaret,
 };
 
 /// Declares the handler of each table action, which does its command.
@@ -135,6 +137,18 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.format(window, cx, table::convert);
+    }
+
+    pub(super) fn insert_callout(
+        &mut self,
+        action: &InsertCallout,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let kind = action.callout;
+        self.format(window, cx, |text, selection, literal| {
+            callout::insert(text, selection, literal, kind)
+        });
     }
 
     fn table(&mut self, window: &mut Window, cx: &mut Context<Self>, command: Command) {

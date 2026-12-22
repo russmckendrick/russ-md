@@ -24,16 +24,19 @@ use std::fmt::Write as _;
 use std::ops::Range;
 use std::path::Path;
 
+use jiff::civil::Date;
 use pulldown_cmark::{
-    Alignment, CodeBlockKind, Event, HeadingLevel, LinkType, Parser, Tag, TagEnd,
+    Alignment, BlockQuoteKind, CodeBlockKind, Event, HeadingLevel, LinkType, Parser, Tag, TagEnd,
 };
 
+use crate::callout::Callout;
 use crate::diagram::{self, DiagramTheme};
 use crate::images::Kind;
 use crate::links;
 use crate::reading::{self, ImageTarget, LinkTarget, MERMAID};
-use crate::theme::{Appearance, ThemeTokens};
+use crate::theme::{Accent, Appearance, Contrast, ThemeTokens};
 use crate::vault;
+use crate::{emoji, tags};
 
 /// The width of the text, as in the app.
 pub const MEASURE: u32 = 640;
@@ -100,6 +103,8 @@ pub struct Options<'a> {
     pub rel: &'a Path,
     /// The note's title, for the page's own.
     pub title: &'a str,
+    /// The day the note was last changed, which is shown above it.
+    pub changed: Option<Date>,
     pub highlighter: &'a dyn Highlighter,
 }
 
@@ -138,10 +143,13 @@ pub fn html(note: &str, options: &Options) -> Page {
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
          <meta name=\"color-scheme\" content=\"{scheme}\">\n\
          <meta name=\"generator\" content=\"{}\">\n\
-         <title>{}</title>\n<style>\n{}</style>\n</head>\n<body>\n<main>\n{body}</main>\n</body>\n</html>\n",
+         <title>{}</title>\n<style>\n{}</style>\n</head>\n<body>\n{}<div class=\"sheet\">\n{}\
+         <main>\n{body}</main>\n</div>\n</body>\n</html>\n",
         crate::APP_NAME,
-        escape(options.title),
+        escape(&emoji::shown(options.title)),
         style_sheet(options.tokens),
+        contents(&writer.sections),
+        about(note, options),
     );
     Page {
         html,
@@ -151,6 +159,47 @@ pub fn html(note: &str, options: &Options) -> Page {
         missing_images: writer.missing_images,
         remote_images: writer.remote_images,
     }
+}
+
+/// How many second-level headings a note has before its page has a list of them.
+const SECTIONS: usize = 3;
+
+/// The list of the note's sections, which a wide window shows beside the sheet. It is
+/// links and nothing else, since the page has no script.
+fn contents(sections: &[(String, String)]) -> String {
+    if sections.len() < SECTIONS {
+        return String::new();
+    }
+    let mut out = String::from("<nav class=\"contents\">\n<p>Contents</p>\n");
+    for (id, said) in sections {
+        let _ = writeln!(out, "<a href=\"#{id}\">{}</a>", escape(said));
+    }
+    out.push_str("</nav>\n");
+    out
+}
+
+/// How many words are read in a minute.
+const READING_SPEED: usize = 230;
+
+/// The line above the note: the day it was last changed, and how long it takes to read
+/// if that is more than a minute. A daily note's title is its date, which is not said
+/// twice.
+fn about(note: &str, options: &Options) -> String {
+    let mut parts = Vec::new();
+    if let Some(changed) = options.changed {
+        let day = changed.strftime("%-d %B %Y").to_string();
+        if !options.title.contains(&day) {
+            parts.push(day);
+        }
+    }
+    let minutes = note.split_whitespace().count().div_ceil(READING_SPEED);
+    if minutes > 1 {
+        parts.push(format!("{minutes} minute read"));
+    }
+    if parts.is_empty() {
+        return String::new();
+    }
+    format!("<p class=\"meta\">{}</p>\n", parts.join(" \u{b7} "))
 }
 
 /// What the page allows itself: its own style sheet, and images it carries. No script,
@@ -167,12 +216,32 @@ fn style_sheet(tokens: &ThemeTokens) -> String {
             colour.rgb.r, colour.rgb.g, colour.rgb.b, colour.alpha
         )
     };
+    // Among the variables, so that the website can give its dark pages the dark ones.
+    let callouts: String = Callout::ALL
+        .into_iter()
+        .map(|callout| {
+            let name = callout.name();
+            let tint = callout
+                .accent()
+                .tint_at(tokens.appearance, Contrast::Standard);
+            format!(
+                "  --{name}: {};\n  --{name}-wash: {};\n  --{name}-edge: {};\n",
+                tint.mark,
+                translucent(tint.wash),
+                translucent(tint.edge)
+            )
+        })
+        .collect();
     let variables = format!(
-        ":root {{\n  --bg: {bg};\n  --fg: {fg};\n  --secondary: {secondary};\n  --muted: {muted};\n  \
+        ":root {{\n  --bg: {bg};\n  --panel: {panel};\n  --near: {near};\n  --far: {far};\n  --highlight: {highlight};\n  --fg: {fg};\n  --secondary: {secondary};\n  --muted: {muted};\n  \
          --accent: {accent};\n  --underline: {underline};\n  --line: {line};\n  --tint: {tint};\n  \
          --code: {code};\n  --keyword: {keyword};\n  --function: {function};\n  --type: {type_};\n  \
-         --string: {string};\n  --measure: {MEASURE}px;\n}}\n",
+         --string: {string};\n  --measure: {MEASURE}px;\n{callouts}}}\n",
         bg = tokens.bg,
+        panel = tokens.panel,
+        near = translucent(derived.sheet_shadow_near),
+        far = translucent(derived.sheet_shadow_far),
+        highlight = translucent(Accent::Ochre.colour(tokens.appearance).alpha(0.24)),
         fg = tokens.fg,
         secondary = derived.secondary,
         muted = tokens.muted,
@@ -189,73 +258,117 @@ fn style_sheet(tokens: &ThemeTokens) -> String {
     format!("{variables}{STYLE}@media print {{ html {{ zoom: {PRINT_SCALE}; }} }}\n")
 }
 
-const STYLE: &str = r#"html { background: var(--bg); }
+/// The page's rules. In print a heading claims the 84 points below it as its own, and
+/// gives them back with a margin, because WebKit takes no notice of `break-after: avoid`:
+/// a heading with no room for a line or two under it goes to the next page.
+const STYLE: &str = r#"html { background: var(--panel); }
 body {
   margin: 0;
-  background: var(--bg);
   color: var(--fg);
   font: 400 16px/1.72 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   -webkit-text-size-adjust: 100%;
   overflow-wrap: break-word;
 }
-main { max-width: var(--measure); margin: 0 auto; padding: 56px 32px 60px; }
+.sheet { box-sizing: border-box; max-width: calc(var(--measure) + 144px); margin: 40px auto 64px; padding: 64px 72px 72px; background: var(--bg); border-radius: 14px; box-shadow: 0 0 0 0.5px var(--line), 0 2px 4px var(--near), 0 8px 26px var(--far); }
+.meta { margin: 0 0 10px; font-size: 12.5px; line-height: 1.4; font-weight: 500; letter-spacing: 0.01em; color: var(--muted); }
 main > :first-child, main > .keep:first-child > :first-child { margin-top: 0; }
-h1, h2, h3 { font-family: ui-serif, "New York", "Iowan Old Style", Georgia, serif; }
-h1 { font-size: 32px; line-height: 1.18; font-weight: 700; letter-spacing: -0.012em; margin: 24px 0 4px; }
-h2 { font-size: 19px; line-height: 1.3; font-weight: 600; margin: 30px 0 6px; display: flex; align-items: center; gap: 12px; }
-h2::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-h3 { font-size: 17px; line-height: 1.3; font-weight: 600; margin: 24px 0 6px; }
-h4, h5, h6 { font-weight: 600; line-height: 1.4; margin: 20px 0 6px; }
+h1, h2, h3 { font-family: ui-serif, "New York", "Iowan Old Style", Georgia, serif; text-wrap: balance; }
+h1 { font-size: 38px; line-height: 1.12; font-weight: 700; letter-spacing: -0.018em; margin: 32px 0 14px; }
+h2 { font-size: 23px; line-height: 1.25; font-weight: 600; letter-spacing: -0.008em; margin: 42px 0 10px; display: flex; align-items: center; gap: 14px; }
+h2::after { content: ""; flex: 1; min-width: 24px; height: 1px; background: var(--line); }
+h3 { font-size: 18px; line-height: 1.3; font-weight: 600; margin: 28px 0 6px; }
+h4, h5, h6 { font-weight: 600; line-height: 1.4; margin: 22px 0 6px; }
 h4 { font-size: 16px; }
 h5 { font-size: 14px; }
 h6 { font-size: 13px; color: var(--muted); }
-p { margin: 6px 0; }
+p { margin: 10px 0; }
 strong { font-weight: 700; }
-a { color: var(--accent); text-decoration: underline; text-decoration-color: var(--underline); text-underline-offset: 3px; }
-ul, ol { margin: 6px 0; padding-left: 26px; }
-li { margin: 2px 0; }
+a { color: var(--accent); text-decoration: underline; text-decoration-color: var(--underline); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+a:hover { text-decoration-color: currentColor; }
+ul, ol { margin: 10px 0; padding-left: 26px; }
+li { margin: 4px 0; }
+li > ul, li > ol { margin: 4px 0; }
+li::marker { color: var(--muted); }
 li.task { list-style: none; position: relative; margin-left: -26px; padding-left: 27px; }
 li.task > .box { position: absolute; left: 0; top: 0.34em; box-sizing: border-box; width: 17px; height: 17px; border: 1.5px solid var(--muted); border-radius: 5px; }
 li.task.done > .box { background: var(--accent); border-color: var(--accent); }
 li.task.done > .box::after { content: ""; position: absolute; left: 4.5px; top: 1px; width: 4px; height: 8.5px; border: solid var(--bg); border-width: 0 1.8px 1.8px 0; transform: rotate(45deg); }
 li.task.done .label { color: var(--muted); text-decoration: line-through; }
-blockquote { margin: 10px 0; padding: 0 0 0 16px; border-left: 2px solid var(--line); color: var(--muted); }
-hr { border: 0; height: 1px; background: var(--line); margin: 24px 0; }
+blockquote { margin: 20px 0; padding: 2px 0 2px 20px; border-left: 3px solid var(--line); color: var(--secondary); font-family: ui-serif, "New York", "Iowan Old Style", Georgia, serif; font-size: 17px; line-height: 1.62; }
+blockquote > :first-child, .callout > .title + * { margin-top: 0; }
+blockquote > :last-child, .callout > :last-child { margin-bottom: 0; }
+.callout { margin: 18px 0; padding: 13px 18px 15px; border: 1px solid var(--edge); border-radius: 10px; background: var(--wash); }
+.callout.note { --mark: var(--note); --wash: var(--note-wash); --edge: var(--note-edge); }
+.callout.tip { --mark: var(--tip); --wash: var(--tip-wash); --edge: var(--tip-edge); }
+.callout.important { --mark: var(--important); --wash: var(--important-wash); --edge: var(--important-edge); }
+.callout.warning { --mark: var(--warning); --wash: var(--warning-wash); --edge: var(--warning-edge); }
+.callout.caution { --mark: var(--caution); --wash: var(--caution-wash); --edge: var(--caution-edge); }
+.callout > .title { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: 13.5px; line-height: 1.4; font-weight: 600; color: var(--mark); }
+.callout > .title svg { flex: none; width: 17px; height: 17px; }
+hr { border: 0; margin: 34px 0; text-align: center; line-height: 1; color: var(--muted); }
+hr::before { content: "\00b7\00a0\00a0\00b7\00a0\00a0\00b7"; font-size: 20px; }
 code, pre { font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace; }
-code { font-size: 0.86em; background: var(--code); border-radius: 5px; padding: 1px 5px; }
-pre { font-size: 13.5px; line-height: 1.65; background: var(--code); border-radius: 10px; padding: 14px 16px; margin: 16px 0 6px; overflow-x: auto; }
+code { font-size: 0.86em; background: var(--code); border-radius: 5px; padding: 1.5px 5px; }
+pre { font-size: 13px; line-height: 1.65; background: var(--code); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; margin: 18px 0; overflow-x: auto; tab-size: 4; }
 pre code { font-size: inherit; background: none; border-radius: 0; padding: 0; }
+figure.code { margin: 18px 0; background: var(--code); border: 1px solid var(--line); border-radius: 10px; }
+figure.code figcaption { padding: 7px 18px; border-bottom: 1px solid var(--line); font-size: 11.5px; line-height: 1.4; font-weight: 500; color: var(--muted); }
+figure.code pre { margin: 0; border: 0; background: none; }
+kbd { display: inline-block; box-sizing: border-box; min-width: 1.75em; margin: 0 2px; padding: 0 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: var(--tint); font: 500 0.8em/1.6 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; text-align: center; }
+mark { padding: 1px 3px; border-radius: 3px; background: var(--highlight); color: inherit; }
+.tag { padding: 1px 7px 2px; border-radius: 9px; background: var(--tint); font-size: 0.86em; color: var(--secondary); white-space: nowrap; }
 .k { color: var(--keyword); }
 .f { color: var(--function); }
 .t { color: var(--type); }
 .s { color: var(--string); }
-.table { overflow-x: auto; margin: 12px 0; }
-table { border-collapse: collapse; font-size: 15px; line-height: 1.5; }
-th, td { border: 1px solid var(--line); padding: 6px 12px; text-align: left; vertical-align: top; }
-th { font-weight: 600; background: var(--tint); }
-img { max-width: 100%; height: auto; }
-figure.diagram { margin: 16px 0; text-align: center; }
+.table { overflow-x: auto; margin: 18px 0; border: 1px solid var(--line); border-radius: 10px; }
+table { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+th, td { padding: 9px 16px; text-align: left; vertical-align: top; }
+th { padding: 8px 16px; font-size: 12.5px; font-weight: 600; color: var(--secondary); background: var(--tint); }
+th:first-child { border-top-left-radius: 9px; }
+th:last-child { border-top-right-radius: 9px; }
+td { border-top: 1px solid var(--line); }
+img { max-width: 100%; height: auto; border-radius: 8px; }
+p.picture { margin: 20px 0; text-align: center; line-height: 0; }
+p.caption { margin: -10px 0 20px; text-align: center; font-size: 13px; line-height: 1.5; color: var(--muted); }
+figure.diagram { margin: 22px 0; text-align: center; }
 figure.diagram svg { max-width: 100%; height: auto; }
 .diagram-error { color: var(--muted); font-size: 13px; margin: 6px 0; }
 .missing { color: var(--muted); border: 1px dashed var(--line); border-radius: 6px; padding: 1px 8px; }
-.footnotes { margin-top: 30px; border-top: 1px solid var(--line); padding-top: 10px; font-size: 14px; color: var(--secondary); }
+.footnotes { margin-top: 48px; border-top: 1px solid var(--line); padding-top: 14px; font-size: 13.5px; line-height: 1.6; color: var(--secondary); }
 .footnotes .note { display: flex; gap: 8px; }
-.footnotes .note > .n { color: var(--muted); min-width: 1.4em; }
+.footnotes .note > .n { color: var(--muted); min-width: 1.4em; font-variant-numeric: tabular-nums; }
 .footnotes .note > div > :first-child { margin-top: 0; }
 sup { line-height: 0; }
-sup.fn a { text-decoration: none; }
+sup.fn a { padding: 0 1px; text-decoration: none; }
+.contents { display: none; }
+@media (min-width: 1240px) {
+  .contents { display: block; position: fixed; top: 104px; left: calc(50% - var(--measure) / 2 - 72px - 226px); width: 196px; max-height: calc(100vh - 168px); overflow-y: auto; font-size: 13px; line-height: 1.4; }
+  .contents p { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .contents a { display: block; padding: 4px 0; color: var(--secondary); text-decoration: none; }
+  .contents a:hover { color: var(--fg); }
+}
+@media (max-width: 860px) {
+  html { background: var(--bg); }
+  .sheet { max-width: calc(var(--measure) + 64px); margin: 0 auto; padding: 56px 32px 60px; border-radius: 0; box-shadow: none; }
+}
 @media (max-width: 720px) {
-  main { padding: 32px 20px 40px; }
+  .sheet { padding: 32px 20px 40px; }
+  h1 { font-size: 31px; }
+  h2 { font-size: 21px; }
 }
 @media print {
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  main { max-width: none; margin: 0; padding: 0; }
+  html { background: var(--bg); }
+  .contents { display: none; }
+  .sheet { max-width: none; margin: 0; padding: 0; border-radius: 0; box-shadow: none; }
   li, .footnotes, .keep { break-inside: avoid; }
   pre { white-space: pre-wrap; overflow: visible; }
   .table { overflow: visible; }
-  pre, table, img, figure, blockquote { break-inside: avoid; }
+  pre, table, img, figure, blockquote, .callout, .table { break-inside: avoid; }
   h1, h2, h3, h4, h5, h6 { break-after: avoid; }
+  h1, h2, h3, h4, h5, h6 { break-inside: avoid; padding-bottom: 84px; margin-bottom: -84px; }
 }
 "#;
 
@@ -279,6 +392,10 @@ struct Writer<'a> {
     heading: Option<(usize, String)>,
     /// How many times each heading id has been given, so that each is given once.
     ids: HashMap<String, usize>,
+    /// The second-level headings: the id of each and what it says.
+    sections: Vec<(String, String)>,
+    /// The quotations being written: whether each is a callout.
+    quotes: Vec<bool>,
     /// What leads in to the block that comes next, to be kept on one printed page with
     /// it: where in `out` the headings and the short paragraph begin.
     lead: Option<Lead>,
@@ -322,6 +439,8 @@ enum Held {
     WikiLink { at: usize, shown: String },
     /// A link that is written as a link, to be closed with `</a>`.
     Anchor,
+    /// The same, for an address that is shown as itself.
+    Address,
     /// A link that leads nowhere from an exported page: its text is written plainly.
     Plain,
 }
@@ -333,6 +452,8 @@ impl<'a> Writer<'a> {
             out: String::new(),
             heading: None,
             ids: HashMap::new(),
+            sections: Vec::new(),
+            quotes: Vec::new(),
             items: Vec::new(),
             lead: None,
             paragraph: None,
@@ -357,7 +478,25 @@ impl<'a> Writer<'a> {
 
     fn write(&mut self, note: &str) {
         let note = note.strip_prefix('\u{feff}').unwrap_or(note);
-        for event in Parser::new_ext(note, links::options()) {
+        // The parser knows GitHub's five callouts when it is asked to look for them.
+        let options = links::options() | pulldown_cmark::Options::ENABLE_GFM;
+        // Text that waits for the rest of it: the parser gives a shortcode with a `_` in it
+        // in several pieces. One that follows a backslash is kept apart from what is
+        // before it, since the character it begins with is not a mark.
+        let mut waiting: Vec<(String, bool)> = Vec::new();
+        for (event, range) in Parser::new_ext(note, options).into_offset_iter() {
+            if let Event::Text(piece) = &event
+                && !self.in_metadata
+                && self.code.is_none()
+            {
+                let escaped = note[..range.start].ends_with('\\');
+                match waiting.last_mut() {
+                    Some((text, _)) if !escaped => text.push_str(piece),
+                    _ => waiting.push((piece.to_string(), escaped)),
+                }
+                continue;
+            }
+            self.say(&mut waiting);
             if self.in_metadata {
                 if matches!(event, Event::End(TagEnd::MetadataBlock(_))) {
                     self.in_metadata = false;
@@ -431,6 +570,7 @@ impl<'a> Writer<'a> {
                 Event::TaskListMarker(done) => self.task(done),
             }
         }
+        self.say(&mut waiting);
     }
 
     /// The body of the page: the note, then its footnotes.
@@ -478,9 +618,52 @@ impl<'a> Writer<'a> {
         }
     }
 
+    /// Writes the text that has been waiting.
+    fn say(&mut self, waiting: &mut Vec<(String, bool)>) {
+        for (text, escaped) in waiting.drain(..) {
+            let mut characters = text.chars();
+            if escaped && let Some(first) = characters.next() {
+                let first = first.to_string();
+                self.said(&first);
+                self.out.push_str(&escape(&first));
+            }
+            self.text(characters.as_str());
+        }
+    }
+
     fn text(&mut self, text: &str) {
         self.said(text);
-        self.out.push_str(&escape(text));
+        // An address shown as itself is not text to read an emoji or a tag in.
+        if self
+            .held
+            .iter()
+            .any(|held| matches!(held, Held::Address | Held::WikiLink { .. }))
+        {
+            self.out.push_str(&escape(text));
+            return;
+        }
+        let shown = emoji::shown_in_text(text);
+        if !self.held.is_empty() {
+            self.out.push_str(&escape(&shown));
+            return;
+        }
+        // A tag is a chip, as in the read view.
+        let mut written = 0;
+        for (at, _) in shown.match_indices('#') {
+            if at < written {
+                continue;
+            }
+            if let Some(end) = tags::at(&shown, at) {
+                self.out.push_str(&escape(&shown[written..at]));
+                let _ = write!(
+                    self.out,
+                    "<span class=\"tag\">{}</span>",
+                    escape(&shown[at..end])
+                );
+                written = end;
+            }
+        }
+        self.out.push_str(&escape(&shown[written..]));
     }
 
     /// Writes a tag that marks text, unless the text is an image's alternative text,
@@ -544,10 +727,28 @@ impl<'a> Writer<'a> {
                 }
                 self.heading = Some((self.out.len(), String::new()));
             }
-            Tag::BlockQuote(_) => {
+            Tag::BlockQuote(kind) => {
                 self.close_label();
                 self.lead = None;
-                self.out.push_str("<blockquote>\n");
+                self.quotes.push(kind.is_some());
+                match kind.map(callout_of) {
+                    None => self.out.push_str("<blockquote>\n"),
+                    Some(callout) => {
+                        // Inside a page a drawing needs no name for its own language, and
+                        // it takes the colour of the words beside it.
+                        let icon = callout
+                            .svg()
+                            .trim()
+                            .replace(" xmlns=\"http://www.w3.org/2000/svg\"", "")
+                            .replace("stroke=\"#000\"", "stroke=\"currentColor\"");
+                        let _ = writeln!(
+                            self.out,
+                            "<div class=\"callout {}\">\n<p class=\"title\">{icon}{}</p>",
+                            callout.name(),
+                            callout.label()
+                        );
+                    }
+                }
             }
             Tag::CodeBlock(kind) => {
                 self.close_label();
@@ -697,7 +898,9 @@ impl<'a> Writer<'a> {
                     let _ = write!(self.out, " title=\"{}\"", escape(title));
                 }
                 self.out.push('>');
-                self.held.push(Held::Anchor);
+                let bare = matches!(link_type, LinkType::Autolink | LinkType::Email);
+                self.held
+                    .push(if bare { Held::Address } else { Held::Anchor });
             }
             None => self.held.push(Held::Plain),
         }
@@ -719,7 +922,12 @@ impl<'a> Writer<'a> {
             TagEnd::Heading(level) => self.end_heading(level),
             TagEnd::BlockQuote(_) => {
                 self.lead = None;
-                self.out.push_str("</blockquote>\n");
+                let callout = self.quotes.pop().unwrap_or_default();
+                self.out.push_str(if callout {
+                    "</div>\n"
+                } else {
+                    "</blockquote>\n"
+                });
             }
             TagEnd::CodeBlock | TagEnd::HtmlBlock => {}
             TagEnd::List(ordered) => {
@@ -769,7 +977,7 @@ impl<'a> Writer<'a> {
             TagEnd::Superscript => self.mark("</sup>"),
             TagEnd::Subscript => self.mark("</sub>"),
             TagEnd::Link | TagEnd::Image => match self.held.pop() {
-                Some(Held::Anchor) => self.out.push_str("</a>"),
+                Some(Held::Anchor | Held::Address) => self.out.push_str("</a>"),
                 Some(Held::Plain) | None => {}
                 Some(Held::WikiLink { at, shown }) => {
                     self.out.truncate(at);
@@ -799,6 +1007,14 @@ impl<'a> Writer<'a> {
             && written.ends_with("></p>\n")
             && written.matches('<').count() == 3;
         if only_an_image {
+            // A picture on a line of its own is centred, with its title under it.
+            let caption = written
+                .split_once(" title=\"")
+                .and_then(|(_, rest)| rest.split_once('"'))
+                .map(|(title, _)| format!("<p class=\"caption\">{title}</p>\n"));
+            self.out
+                .replace_range(at..at + "<p>".len(), "<p class=\"picture\">");
+            self.out.push_str(&caption.unwrap_or_default());
             self.keep_with_lead();
         } else if written.len() > LEAD_PARAGRAPH {
             self.lead = None;
@@ -841,6 +1057,10 @@ impl<'a> Writer<'a> {
             format!("{base}-{seen}")
         };
         *seen += 1;
+        if level == HeadingLevel::H2 && self.quotes.is_empty() && self.parked.is_none() {
+            self.sections
+                .push((id.clone(), emoji::shown(&said).trim().to_owned()));
+        }
         self.out.insert_str(at, &format!("<h{number} id=\"{id}\">"));
         let _ = writeln!(self.out, "</h{number}>");
     }
@@ -854,6 +1074,13 @@ impl<'a> Writer<'a> {
             return;
         }
         let code = code.strip_suffix('\n').unwrap_or(&code);
+        if !language.is_empty() {
+            let _ = writeln!(
+                self.out,
+                "<figure class=\"code\"><figcaption>{}</figcaption>",
+                escape(&language_name(&language))
+            );
+        }
         self.out.push_str("<pre><code>");
         let mut written = 0;
         // A block that names no language is in the text colour throughout.
@@ -882,6 +1109,9 @@ impl<'a> Writer<'a> {
         }
         self.out.push_str(&escape(&code[written..]));
         self.out.push_str("</code></pre>\n");
+        if !language.is_empty() {
+            self.out.push_str("</figure>\n");
+        }
         self.keep_with_lead();
     }
 
@@ -997,6 +1227,55 @@ impl<'a> Writer<'a> {
 }
 
 // ----- Small things --------------------------------------------------------------------------
+
+fn callout_of(kind: BlockQuoteKind) -> Callout {
+    match kind {
+        BlockQuoteKind::Note => Callout::Note,
+        BlockQuoteKind::Tip => Callout::Tip,
+        BlockQuoteKind::Important => Callout::Important,
+        BlockQuoteKind::Warning => Callout::Warning,
+        BlockQuoteKind::Caution => Callout::Caution,
+    }
+}
+
+/// The name of a code block's language, as its own users write it. One that is not in
+/// the list is shown as the note wrote it.
+fn language_name(written: &str) -> String {
+    let name = match written.to_ascii_lowercase().as_str() {
+        "rust" | "rs" => "Rust",
+        "python" | "py" => "Python",
+        "javascript" | "js" => "JavaScript",
+        "typescript" | "ts" => "TypeScript",
+        "jsx" => "JSX",
+        "tsx" => "TSX",
+        "bash" | "sh" | "shell" | "zsh" | "console" => "Shell",
+        "fish" => "Fish",
+        "powershell" | "ps1" => "PowerShell",
+        "go" | "golang" => "Go",
+        "swift" => "Swift",
+        "java" => "Java",
+        "kotlin" | "kt" => "Kotlin",
+        "ruby" | "rb" => "Ruby",
+        "php" => "PHP",
+        "c" => "C",
+        "cpp" | "c++" => "C++",
+        "csharp" | "cs" | "c#" => "C#",
+        "html" => "HTML",
+        "css" => "CSS",
+        "json" => "JSON",
+        "yaml" | "yml" => "YAML",
+        "toml" => "TOML",
+        "xml" => "XML",
+        "sql" => "SQL",
+        "markdown" | "md" => "Markdown",
+        "dockerfile" | "docker" => "Dockerfile",
+        "hcl" | "terraform" | "tf" => "Terraform",
+        "diff" | "patch" => "Diff",
+        "text" | "txt" | "plain" | "plaintext" => "Text",
+        _ => return written.to_owned(),
+    };
+    name.to_owned()
+}
 
 /// Text as it is written in a page, between tags or inside an attribute.
 pub fn escape(text: &str) -> String {
@@ -1165,6 +1444,7 @@ mod tests {
                 root,
                 rel: Path::new(rel),
                 title: "A note",
+                changed: None,
                 highlighter: &Plain,
             },
         )
@@ -1258,7 +1538,9 @@ mod tests {
         .html;
         assert_eq!(html.matches("<div class=\"keep\">").count(), 1);
         let at = html
-            .find("<div class=\"keep\">\n<h2 id=\"picture\">Picture</h2>\n<p><img ")
+            .find(
+                "<div class=\"keep\">\n<h2 id=\"picture\">Picture</h2>\n<p class=\"picture\"><img ",
+            )
             .unwrap();
         assert!(html[at..].contains("></p>\n</div>\n<p>Text with <img "));
     }
@@ -1428,11 +1710,12 @@ mod tests {
                 root: folder.path(),
                 rel: Path::new("N.md"),
                 title: "T",
+                changed: None,
                 highlighter: &Words,
             },
         );
         assert!(page.html.contains(
-            "<pre><code><span class=\"k\">fn</span> main() { print(<span class=\"s\">&quot;&lt;hi&gt;&quot;</span>); }</code></pre>"
+            "<figure class=\"code\"><figcaption>Rust</figcaption>\n<pre><code><span class=\"k\">fn</span> main() { print(<span class=\"s\">&quot;&lt;hi&gt;&quot;</span>); }</code></pre>"
         ));
     }
 
@@ -1527,6 +1810,60 @@ mod tests {
         let b = written.find("id=\"fn-b\"").unwrap();
         let a = written.find("id=\"fn-a\"").unwrap();
         assert!(notes < b && b < a);
+    }
+
+    #[test]
+    fn a_callout_is_a_card_with_its_name() {
+        let written = body("> [!warning]\n> Mind the *gap*.\n\n> [!NOTE] Title\n");
+        assert!(
+            written.starts_with("<div class=\"callout warning\">\n<p class=\"title\"><svg "),
+            "{written}"
+        );
+        assert!(written.contains("</svg>Warning</p>\n<p>Mind the <em>gap</em>.</p>\n</div>\n"));
+        assert!(!written.contains("http://"));
+        // With anything after the marker it is a quotation, as it is on GitHub.
+        assert!(written.contains("<blockquote>"), "{written}");
+        assert!(page("x").html.contains("--warning-wash: rgba("));
+    }
+
+    #[test]
+    fn emoji_and_tags_are_shown_as_the_read_view_shows_them() {
+        let written = body(
+            "Done :white_check_mark: \\:tada: `:tada:` [:rocket: go](https://a.b) <https://a.b/:tada:> #work/home now \\#not\n",
+        );
+        assert_eq!(
+            written,
+            "<p>Done ✅ :tada: <code>:tada:</code> <a href=\"https://a.b\">🚀 go</a> \
+             <a href=\"https://a.b/:tada:\">https://a.b/:tada:</a> <span class=\"tag\">#work/home</span> now #not</p>\n"
+        );
+    }
+
+    #[test]
+    fn a_long_note_has_its_contents_and_a_line_about_it() {
+        let words = "word ".repeat(500);
+        let note = format!("# T\n\n{words}\n\n## One\n\n## Two :tada:\n\n## Three & four\n");
+        let folder = tempfile::tempdir().unwrap();
+        let tokens = ThemeTokens::paper_light(Accent::InkBlue);
+        let options = Options {
+            tokens: &tokens,
+            root: folder.path(),
+            rel: Path::new("N.md"),
+            title: "T",
+            changed: Some(jiff::civil::date(2026, 12, 22)),
+            highlighter: &Plain,
+        };
+        let long = html(&note, &options).html;
+        assert!(long.contains("<p class=\"meta\">22 December 2026 \u{b7} 3 minute read</p>"));
+        assert!(long.contains("<nav class=\"contents\">"));
+        assert!(long.contains("<a href=\"#two-tada\">Two 🎉</a>"));
+        assert!(long.contains("<a href=\"#three-four\">Three &amp; four</a>"));
+        // A short note has neither, and a daily note does not say its date twice.
+        assert!(!page("## One\n\n## Two\n").html.contains("<nav"));
+        let daily = Options {
+            title: "Tuesday 22 December 2026",
+            ..options
+        };
+        assert!(!html("Short.\n", &daily).html.contains("class=\"meta\""));
     }
 
     #[test]

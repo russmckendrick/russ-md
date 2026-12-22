@@ -6,6 +6,9 @@
 
 use std::ops::Range;
 
+use crate::callout::Callout;
+use crate::emoji;
+
 /// A note's title and the start of its text.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Summary {
@@ -34,7 +37,7 @@ pub fn summarise(text: &str, fallback: &str) -> Summary {
             in_fence = !in_fence;
             continue;
         }
-        if in_fence || line.trim().is_empty() {
+        if in_fence || line.trim().is_empty() || is_callout_marker(line) {
             continue;
         }
         if first_text.is_none() {
@@ -93,6 +96,14 @@ fn is_time(text: &str) -> bool {
     number(hour, 23) && minute.len() == 2 && number(minute, 59)
 }
 
+/// Whether the line is only the marker of a callout, `> [!NOTE]`, which is not something
+/// the note says.
+fn is_callout_marker(line: &str) -> bool {
+    line.trim_start()
+        .strip_prefix('>')
+        .is_some_and(|rest| Callout::from_marker(rest).is_some())
+}
+
 /// The lines as one run of plain text, without the line at `skip`, cut to the length the
 /// note list can use.
 fn snippet_of(lines: &[&str], skip: Option<usize>) -> String {
@@ -108,10 +119,13 @@ fn snippet_of(lines: &[&str], skip: Option<usize>) -> String {
             continue;
         }
         // Code is shown as it is written: a `#` in it is not a heading mark.
+        if !in_fence && is_callout_marker(line) {
+            continue;
+        }
         let cleaned = if in_fence {
             line.split_whitespace().collect::<Vec<_>>().join(" ")
         } else {
-            clean(line)
+            clean(&emoji::shown(line))
         };
         if cleaned.is_empty() {
             continue;
@@ -162,7 +176,7 @@ pub fn title_line(text: &str) -> Option<Range<usize>> {
             in_fence = !in_fence;
             continue;
         }
-        if in_fence || line.trim().is_empty() {
+        if in_fence || line.trim().is_empty() || is_callout_marker(line) {
             continue;
         }
         if first_text.is_none() {
@@ -300,7 +314,7 @@ fn heading_level(line: &str) -> Option<usize> {
 /// One line of a note as plain words, as the note list shows it: without its list mark,
 /// its box, and the marks of links and emphasis.
 pub fn plain_line(line: &str) -> String {
-    clean(line)
+    clean(&emoji::shown(line))
 }
 
 fn clean(line: &str) -> String {
@@ -372,6 +386,16 @@ fn clean(line: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_callout_s_marker_is_neither_a_title_nor_in_the_snippet() {
+        let text =
+            "> [!NOTE]\n> Read this :tada:\n\nThen :rocket: `:rocket:` :white_check_mark:.\n";
+        let summary = summarise(text, "File");
+        assert_eq!(summary.title, "Read this :tada:");
+        assert_eq!(summary.snippet, "Then 🚀 :rocket: ✅.");
+        assert_eq!(title(text).as_deref(), Some("Read this :tada:"));
+    }
 
     #[test]
     fn the_title_is_the_first_heading() {

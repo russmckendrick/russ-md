@@ -18,9 +18,10 @@ use std::time::Duration;
 
 use gpui_kit::{AppContext, ClipboardItem, Context, Window};
 use russmd_core::colour::Rgb;
+use russmd_core::dates::{self, Date};
 use russmd_core::export::{self, Highlighter, Options, Page};
 use russmd_core::theme::ThemeTokens;
-use russmd_core::{Error, fs, locations, note, paper};
+use russmd_core::{Error, emoji, fs, locations, note, paper};
 
 use super::{SheetState, Workspace};
 use crate::actions::{CopyCode, ExportHtml, ExportPdf, PrintNote, SaveDiagram, SaveImage};
@@ -119,6 +120,12 @@ fn left_out(page: &Page) -> Vec<String> {
     parts
 }
 
+/// The day the note's file was last changed.
+fn changed_on(path: &Path) -> Option<Date> {
+    let changed = std::fs::metadata(path).ok()?.modified().ok()?;
+    dates::local(changed).map(|time| time.date)
+}
+
 /// The note as a web page that stands alone.
 fn page_of(text: &str, tokens: &ThemeTokens, root: &Path, rel: &Path, title: &str) -> Page {
     let kit = KitHighlighter::new();
@@ -133,6 +140,7 @@ fn page_of(text: &str, tokens: &ThemeTokens, root: &Path, rel: &Path, title: &st
             root,
             rel,
             title,
+            changed: changed_on(&root.join(rel)),
             highlighter,
         },
     )
@@ -504,8 +512,8 @@ impl Workspace {
         let session = Session::global(cx);
         let tokens = session.export_tokens(cx.window_appearance());
         let cache = session.cache_dir.join("exports");
-        // A PDF's pages are this colour from edge to edge.
-        let paper = tokens.bg;
+        // The colours of a PDF's pages and of what is at their foot.
+        let paper = (tokens.bg, tokens.muted);
         let root = self.root.clone();
         self.export_folder = path.parent().map(Path::to_path_buf);
         let Export {
@@ -568,7 +576,7 @@ impl Workspace {
         being_made: PathBuf,
         path: PathBuf,
         title: String,
-        paper: Rgb,
+        (paper, ink): (Rgb, Rgb),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -610,7 +618,7 @@ impl Workspace {
                         (being_made.clone(), painted.clone(), path.clone());
                     let title = title.clone();
                     cx.background_spawn(async move {
-                        paper::paint(&printed, &painted, paper, &title)?;
+                        paper::paint(&printed, &painted, paper, ink, &emoji::shown(&title))?;
                         fs::move_into_place(&painted, &to)
                     })
                     .await

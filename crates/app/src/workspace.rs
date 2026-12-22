@@ -61,6 +61,7 @@ use gpui_kit::{
     div, ease_out_quint, font, list, px, relative, svg,
 };
 use russmd_core::dates::{self, Date};
+use russmd_core::emoji;
 use russmd_core::index::Index;
 use russmd_core::index::TagCount;
 use russmd_core::library::{self, Folder, INBOX_FOLDER, Library, Order, Scope, SortBy};
@@ -1752,7 +1753,7 @@ impl Workspace {
             .filter(|renaming| !renaming.folder && renaming.path == note.rel);
         let dragged = self.selected_with(&note.rel);
         let title: SharedString = match dragged.len() {
-            0 | 1 => note.title.clone().into(),
+            0 | 1 => emoji::shown(&note.title).into_owned().into(),
             several => format!("{several} notes").into(),
         };
         // Not downloaded yet: the title steps back, and a cloud sits beside the date.
@@ -1761,7 +1762,7 @@ impl Workspace {
         div()
             .id(("note", index))
             .role(Role::Button)
-            .aria_label(note.title.clone())
+            .aria_label(emoji::shown(&note.title).into_owned())
             .aria_description(if in_cloud {
                 format!("{date}, not downloaded")
             } else {
@@ -1816,7 +1817,7 @@ impl Workspace {
                         palette.fg
                     })
                     .truncate()
-                    .child(note.title.clone()),
+                    .child(emoji::shown(&note.title).into_owned()),
             })
             .children((!note.snippet.is_empty()).then(|| {
                 div()
@@ -2318,6 +2319,7 @@ impl Workspace {
             .on_action(cx.listener(Self::make_link))
             .on_action(cx.listener(Self::insert_table))
             .on_action(cx.listener(Self::convert_to_table))
+            .on_action(cx.listener(Self::insert_callout))
             .on_action(cx.listener(Self::next_table_cell))
             .on_action(cx.listener(Self::previous_table_cell))
             .on_action(cx.listener(Self::new_table_row))

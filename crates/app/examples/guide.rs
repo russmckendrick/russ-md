@@ -23,6 +23,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     root: Path::new("docs/guide"),
                     rel: Path::new(file),
                     title: file,
+                    changed: None,
                     highlighter: &highlighter,
                 },
             );

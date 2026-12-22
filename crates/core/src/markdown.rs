@@ -12,6 +12,8 @@
 
 use std::ops::Range;
 
+use crate::callout::Callout;
+
 /// How a stretch of the source is drawn. A stretch may be several at once: a done task
 /// inside a heading is bold, muted and struck through.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -289,6 +291,12 @@ fn scan_line(line: &str, base: usize, flags: &mut [u8]) {
     }
 
     let rest = &line[at..];
+
+    // The marker of a callout, alone on a quotation's line: `> [!NOTE]`.
+    if at > indent && Callout::from_marker(rest).is_some() {
+        mark(flags, base + at..base + line.len(), MUTED | SKIP);
+        return;
+    }
 
     // A rule: three or more of `-`, `*` or `_`, with nothing else but spaces.
     if indent <= 3 && is_rule(rest) {
@@ -805,6 +813,8 @@ mod tests {
         assert_eq!(styled("12. item"), ["m:12. "]);
         assert_eq!(styled("3) item"), ["m:3) "]);
         assert_eq!(styled("> quoted"), ["m:> "]);
+        assert_eq!(styled("> [!NOTE]"), ["m:> [!NOTE]"]);
+        assert_eq!(prose("> [!NOTE]").trim(), "");
         assert_eq!(styled("> - [X] done"), ["m:> - [X] ", "ms:done"]);
         assert_eq!(styled("***"), ["m:***"]);
         assert_eq!(styled("- - -"), ["m:- - -"]);
