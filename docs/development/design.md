@@ -764,7 +764,9 @@ Added on 22 December 2026. A window of 480 by 460 that cannot be resized, on the
 
 ### 7.19 Files in a note
 
-Added on 22 December 2026. A file that is not an image is a card 440 wide, or the width of the text when that is less, with a 1-point hairline edge and a radius of 10. It has one row, 62 high: an icon for the kind of file, 26 points, in the secondary colour; the name in 14-point semibold, cut short if it is too long for the row; the kind and size under it in 12.5-point muted text; and a neutral button, **Open** for a PDF and **Show in Finder** for anything else. A PDF has its first page above the row, whole, in an area 300 high on the code tint, with a soft shadow round the paper. The card is as high before the file has been read as after, so nothing under it moves.
+Added on 22 December 2026. A file that is not an image is a card 440 wide, or the width of the text when that is less, with a 1-point hairline edge and a radius of 10. It has one row, 62 high: an icon for the kind of file, 26 points, in the secondary colour; the name in 14-point semibold, cut short if it is too long for the row; the kind and size under it in 12.5-point muted text; and a neutral button, **Open** for a PDF or a video and **Show in Finder** for anything else. A PDF has its first page above the row, whole, in an area 300 high on the code tint, with a soft shadow round the paper. The card is as high before the file has been read as after, so nothing under it moves.
+
+A video has a still above the row, whole, in an area 247 high on the code tint, which one 16 wide to 9 high fills. Over its middle is a disc 48 across in `bg` with the control shadow, and on it a solid triangle in `fg`. The disc is there with no still too. The length comes between the kind and the size. An exported page has the still without the disc, because nothing there plays. Added on 23 December 2026.
 
 A file in the middle of a sentence is a chip like a tag's, with a small icon and the name. A file that is not there is drawn as a missing image is. The accent is not used.
 

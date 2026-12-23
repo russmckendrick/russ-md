@@ -29,7 +29,7 @@ use pulldown_cmark::{
     Alignment, BlockQuoteKind, CodeBlockKind, Event, HeadingLevel, LinkType, Parser, Tag, TagEnd,
 };
 
-use crate::attachment::{self, Shown};
+use crate::attachment::{self, Extent, Shown};
 use crate::callout::Callout;
 use crate::diagram::{self, DiagramTheme};
 use crate::flipbook;
@@ -118,8 +118,8 @@ pub struct Options<'a> {
 /// A file drawn as a picture, by whoever can read it.
 pub struct Preview {
     pub png: Vec<u8>,
-    /// How many pages it has, for a file with pages.
-    pub pages: Option<usize>,
+    /// How many pages it has, or how long it lasts.
+    pub extent: Option<Extent>,
 }
 
 pub trait Previews {
@@ -367,6 +367,7 @@ figure.diagram svg { max-width: 100%; height: auto; }
 p.files .file { display: block; width: 440px; max-width: 100%; box-sizing: border-box; margin: 0 0 16px; padding: 0; background: none; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; break-inside: avoid; line-height: 1.4; }
 p.files .page { display: flex; align-items: center; justify-content: center; height: 300px; padding: 16px; background: var(--code); border-bottom: 1px solid var(--line); box-sizing: border-box; }
 p.files .page img { max-width: 100%; max-height: 100%; margin: 0; border-radius: 1px; }
+p.files .still { height: 247px; padding: 0; }
 p.files .about { display: flex; align-items: center; gap: 12px; padding: 11px 14px; }
 p.files .about svg { flex: none; width: 26px; height: 26px; margin: 0; }
 p.files .about > span { min-width: 0; }
@@ -1275,7 +1276,7 @@ impl<'a> Writer<'a> {
             return false;
         };
         let preview = match shown {
-            Shown::Photo | Shown::Pdf => self.options.previews.preview(&path),
+            Shown::Photo | Shown::Pdf | Shown::Video => self.options.previews.preview(&path),
             Shown::Image | Shown::Card => None,
         };
         let picture = preview.as_ref().map(|preview| {
@@ -1298,7 +1299,12 @@ impl<'a> Writer<'a> {
             .unwrap_or_default();
         let called = if alt.trim().is_empty() { &name } else { alt };
         let page = picture.map_or(String::new(), |picture| {
-            format!("<span class=\"page\">{picture}</span>")
+            let class = if shown == Shown::Video {
+                "page still"
+            } else {
+                "page"
+            };
+            format!("<span class=\"{class}\">{picture}</span>")
         });
         let _ = write!(
             self.out,
@@ -1308,7 +1314,7 @@ impl<'a> Writer<'a> {
             escape(&attachment::detail(
                 &name,
                 about.len(),
-                preview.and_then(|preview| preview.pages)
+                preview.and_then(|preview| preview.extent)
             )),
         );
         true
@@ -2025,7 +2031,7 @@ mod tests {
             fn preview(&self, _: &Path) -> Option<Preview> {
                 Some(Preview {
                     png: b"abc".to_vec(),
-                    pages: Some(2),
+                    extent: Some(Extent::Pages(2)),
                 })
             }
         }

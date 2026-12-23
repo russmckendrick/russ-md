@@ -27,6 +27,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "inbox",
     "folder",
     "search",
+    "play",
     "plus",
     "chevron-right",
     "chevron-left",
@@ -136,6 +137,8 @@ pub enum Icon {
     History,
     /// Two halves of a box: the two sides of a conflict.
     Compare,
+    /// A solid triangle: on the still of a video.
+    Play,
 }
 
 impl Icon {
@@ -146,6 +149,7 @@ impl Icon {
             Icon::Inbox => "icons/inbox.svg",
             Icon::Folder => "icons/folder.svg",
             Icon::Search => "icons/search.svg",
+            Icon::Play => "icons/play.svg",
             Icon::Plus => "icons/plus.svg",
             Icon::ChevronRight => "icons/chevron-right.svg",
             Icon::ChevronLeft => "icons/chevron-left.svg",
@@ -250,6 +254,7 @@ mod tests {
             Icon::Inbox,
             Icon::Folder,
             Icon::Search,
+            Icon::Play,
             Icon::Plus,
             Icon::ChevronRight,
             Icon::ChevronLeft,

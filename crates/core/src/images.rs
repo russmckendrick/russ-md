@@ -515,10 +515,10 @@ pub fn described(written: &str, alt: &str) -> Option<String> {
 /// The text shown in place of an image when it cannot be seen: the file's name without
 /// its extension. A file that is not an image is called by its whole name.
 pub fn alt_for(image: &Path) -> String {
-    use crate::attachment::{Shown, shown};
+    use crate::attachment::shown;
     let name = image.file_name().map(|name| name.to_string_lossy());
     if let Some(name) = name
-        && matches!(shown(&name), Shown::Pdf | Shown::Card)
+        && shown(&name).is_file()
     {
         return name.into_owned();
     }

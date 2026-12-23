@@ -19,7 +19,7 @@ use gpui_kit::{
     prelude::FluentBuilder,
     px,
 };
-use russmd_core::attachment::{Shown, shown};
+use russmd_core::attachment::shown;
 use russmd_core::{images, inline};
 
 use super::diagrams::diagram;
@@ -582,7 +582,7 @@ impl InlineEditor {
             .ok()
             .flatten()
             // A card has a button of its own that opens the file or shows it in Finder.
-            .filter(|_| !matches!(shown(&about.address), Shown::Pdf | Shown::Card));
+            .filter(|_| !shown(&about.address).is_file());
         let (hover, pressed) = (palette.hover, palette.pressed);
         let button = move |id: &'static str, name: &'static str| {
             div()

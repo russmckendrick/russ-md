@@ -31,9 +31,9 @@ use gpui_kit::{
     AnyElement, App, AvailableSpace, Bounds, Div, Element, ElementId, FontStyle, FontWeight,
     Global, GlobalElementId, HighlightStyle, Hsla, Image, ImageCacheError, ImageFormat,
     ImageSource, InspectorElementId, InteractiveElement, InteractiveText, IntoElement, LayoutId,
-    MouseButton, ObjectFit, ParentElement, PathBuilder, Pixels, Resource, Role, SharedString,
-    SharedUri, Stateful, StatefulInteractiveElement, StrikethroughStyle, Style, StyleRefinement,
-    Styled, StyledImage, StyledText, Window,
+    MouseButton, ObjectFit, ParentElement, PathBuilder, Pixels, RenderImage, Resource, Role,
+    SharedString, SharedUri, Stateful, StatefulInteractiveElement, StrikethroughStyle, Style,
+    StyleRefinement, Styled, StyledImage, StyledText, Window,
     base::text::{
         InlineElement, InlineRenderContext, MarkdownExtensions, MarkdownNode, MarkdownParseContext,
         MarkdownPlugin, TextViewStyle, markdown_ast::Node,
@@ -51,8 +51,7 @@ use russmd_core::theme::ThemeTokens;
 use crate::actions::{
     CopyCode, EditCode, EnlargeDiagram, OpenFile, OpenLink, SaveDiagram, SaveImage,
 };
-use crate::assets::callout_icon;
-use crate::assets::file_icon;
+use crate::assets::{Icon, callout_icon, file_icon};
 use crate::film::{self, Stills};
 use crate::preview::Looks;
 use crate::theme::{MONO, NoteType, Palette, SANS, SERIF};
@@ -674,6 +673,8 @@ impl MarkdownPlugin for DiagramPlugin {
 /// A file's card: the most it is across, and how high its two parts are.
 const FILE_CARD_WIDTH: f32 = 440.;
 const FILE_PAGE_HEIGHT: f32 = 300.;
+/// A still 16 wide to 9 high fills it, inside the card's edge.
+const FILE_STILL_HEIGHT: f32 = 247.;
 const FILE_ROW_HEIGHT: f32 = 62.;
 
 /// An image that is alone in its paragraph. One that is a file in the notes folder is
@@ -730,7 +731,7 @@ impl MarkdownPlugin for ImagePlugin {
             );
         };
         let kind = shown(&block.address);
-        if matches!(kind, Shown::Pdf | Shown::Card) {
+        if kind.is_file() {
             return div().w_full().child(
                 div()
                     .relative()
@@ -804,7 +805,7 @@ fn file_image(path: PathBuf) -> ImageSource {
 }
 
 /// A file that is not an image (the design document, section 7.19): a card with its name,
-/// kind and size, and over it the first page of a PDF. The card is as high while the
+/// kind and size, and over it the first page of a PDF or a still from a video. The card is as high while the
 /// file is being read as it is afterwards, so nothing below it moves.
 ///
 /// The button works in both views. A click anywhere else on the card opens the file too
@@ -834,9 +835,9 @@ fn file_card(
     };
     let detail = look.as_ref().map_or_else(
         || attachment::describe(&file).1,
-        |look| attachment::detail(&file, look.size, look.pages),
+        |look| attachment::detail(&file, look.size, look.extent),
     );
-    let label = if kind == Shown::Pdf {
+    let label = if attachment::opens(&file) {
         "Open"
     } else {
         "Show in Finder"
@@ -852,33 +853,76 @@ fn file_card(
         );
     };
     let press = open.clone();
-    let page = (kind == Shown::Pdf).then(|| {
-        let picture = look.and_then(|look| look.picture);
+    let picture = look.and_then(|look| look.picture);
+    // As large as the space above the card lets it be, less what is round it.
+    let whole = |picture: Arc<RenderImage>, wide: f32, high: f32| {
+        let size = picture.size(0);
+        let ratio = i32::from(size.width) as f32 / i32::from(size.height).max(1) as f32;
+        let high = high.min(wide / ratio);
+        img(ImageSource::Render(picture))
+            .h(px(high))
+            .w(px(high * ratio))
+            .max_w_full()
+            .object_fit(ObjectFit::Contain)
+    };
+    let above = |high: f32| {
         div()
-            .h(px(FILE_PAGE_HEIGHT))
+            .h(px(high))
             .w_full()
             .flex()
             .items_center()
             .justify_center()
-            .p(px(16.))
             // The card's corners, less its edge: what is in a box is not cut to them.
             .rounded_t(px(9.))
             .bg(palette.code_background)
             .border_b_1()
             .border_color(palette.hairline)
-            .children(picture.map(|picture| {
-                // The whole page, as large as the space above the card lets it be.
-                let size = picture.size(0);
-                let ratio = i32::from(size.width) as f32 / i32::from(size.height).max(1) as f32;
-                let high = (FILE_PAGE_HEIGHT - 33.).min((FILE_CARD_WIDTH - 34.) / ratio);
-                img(ImageSource::Render(picture))
-                    .h(px(high))
-                    .w(px(high * ratio))
-                    .max_w_full()
-                    .object_fit(ObjectFit::Contain)
-                    .shadow(palette.control_shadow())
-            }))
-    });
+    };
+    let page =
+        match kind {
+            Shown::Pdf => Some(above(FILE_PAGE_HEIGHT).p(px(16.)).children(picture.map(
+                |picture| {
+                    whole(picture, FILE_CARD_WIDTH - 34., FILE_PAGE_HEIGHT - 33.)
+                        .shadow(palette.control_shadow())
+                },
+            ))),
+            Shown::Video => Some(
+                above(FILE_STILL_HEIGHT)
+                    .relative()
+                    .children(picture.map(|picture| {
+                        let size = picture.size(0);
+                        // One that is as wide as the card has the card's corners.
+                        let wide = i32::from(size.width) * 9 >= i32::from(size.height) * 16;
+                        whole(picture, FILE_CARD_WIDTH - 2., FILE_STILL_HEIGHT - 1.)
+                            .when(wide, |still| still.rounded_t(px(9.)))
+                    }))
+                    .child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(
+                                div()
+                                    .size(px(48.))
+                                    .rounded_full()
+                                    .bg(palette.bg)
+                                    .shadow(palette.control_shadow())
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(
+                                        svg()
+                                            .path(Icon::Play.path())
+                                            .size(px(24.))
+                                            .text_color(palette.fg),
+                                    ),
+                            ),
+                    ),
+            ),
+            Shown::Image | Shown::Photo | Shown::Card => None,
+        };
     div()
         .id(("file", block.at))
         .w_full()
@@ -972,7 +1016,7 @@ impl MarkdownPlugin for FilePlugin {
         let Node::Image(image) = node else {
             return None;
         };
-        if !matches!(shown(&image.url), Shown::Pdf | Shown::Card) {
+        if !shown(&image.url).is_file() {
             return None;
         }
         let name = if image.alt.trim().is_empty() {

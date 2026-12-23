@@ -8,7 +8,7 @@ use gpui_kit::{
     Action, App, AppContext, KeyBinding, PathPromptOptions, SharedString, Window, actions,
 };
 use russmd_core::access::AccessLevel;
-use russmd_core::attachment::{Shown, shown};
+use russmd_core::attachment;
 use russmd_core::callout::Callout;
 use russmd_core::layout::InfoTab;
 use russmd_core::library::SortBy;
@@ -1156,7 +1156,7 @@ pub struct RevealInFinder {
     pub path: PathBuf,
 }
 
-/// Open a file that a note shows, or show it in Finder if it is not a PDF.
+/// Open a PDF or a video that a note shows, or show any other file in Finder.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
 pub struct OpenFile {
@@ -1200,14 +1200,14 @@ pub fn register(cx: &mut App) {
     });
     cx.on_action(|action: &SetGlass, cx| set_glass(action.percent, cx));
     cx.on_action(|_: &ResetGlass, cx| set_glass(GLASS_DEFAULT, cx));
-    // A PDF opens in the app that reads PDFs. What opening anything else would do is not
-    // the note's to say, so it is shown in Finder and the user opens it from there.
+    // A PDF or a video opens in the app macOS has for it, and anything else is shown in
+    // Finder, for the user to open from there (see `attachment::opens`).
     cx.on_action(|action: &OpenFile, cx| {
-        let pdf = shown(&action.path.to_string_lossy()) == Shown::Pdf;
+        let opens = attachment::opens(&action.path.to_string_lossy());
         if cfg!(feature = "driver") && std::env::var_os("RUSSMD_DRIVER_NO_FINDER").is_some() {
-            let verb = if pdf { "open" } else { "reveal" };
+            let verb = if opens { "open" } else { "reveal" };
             eprintln!("russmd: would {verb} {}", action.path.display());
-        } else if pdf {
+        } else if opens {
             cx.open_with_system(&action.path);
         } else {
             cx.reveal_path(&action.path);

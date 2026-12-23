@@ -1,14 +1,23 @@
-//! Pictures of files the app cannot draw itself: the first page of a PDF, and photos in
-//! the kinds macOS reads and GPUI does not, such as HEIC (the plan, section 3.21).
+//! Pictures of files the app cannot draw itself: the first page of a PDF, a still from a
+//! video, and photos in the kinds macOS reads and GPUI does not, such as HEIC (the plan,
+//! section 3.21).
 //!
-//! Core Graphics and ImageIO do the reading, off the main thread. A picture is made when
+//! Core Graphics, ImageIO and AVFoundation do the reading, off the main thread. A picture is made when
 //! a note that shows the file is first drawn, and kept in memory for as long as the app
 //! runs; nothing is written to the disk.
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui_kit::{App, Asset, Image, ImageFormat, RenderImage};
+use objc2::rc::autoreleasepool;
+use objc2::runtime::AnyObject;
+use objc2_av_foundation::{
+    AVAssetImageGenerator, AVAssetReferenceRestrictions, AVURLAsset,
+    AVURLAssetReferenceRestrictionsKey,
+};
 use objc2_core_foundation::{
     CFBoolean, CFDictionary, CFMutableData, CFNumber, CFRetained, CFString, CFType, CFURL, CGFloat,
     CGPoint, CGRect, CGSize,
@@ -17,16 +26,20 @@ use objc2_core_graphics::{
     CGBitmapContextCreate, CGBitmapContextCreateImage, CGColorSpace, CGContext, CGImage,
     CGImageAlphaInfo, CGPDFBox, CGPDFDocument, CGPDFPage,
 };
+use objc2_core_media::CMTime;
+use objc2_foundation::{NSDictionary, NSNumber, NSString, NSURL};
 use objc2_image_io::{
     CGImageDestination, CGImageSource, kCGImageSourceCreateThumbnailFromImageAlways,
     kCGImageSourceCreateThumbnailWithTransform, kCGImageSourceThumbnailMaxPixelSize,
 };
-use russmd_core::attachment::{Shown, shown};
+use russmd_core::attachment::{Extent, Shown, is_movie, shown};
 use russmd_core::export::{Preview, Previews};
 
 /// The longest side of a page's picture, in pixels: twice what the card shows, for a
 /// display with two pixels to the point, and enough for a page in an export.
 const PAGE_SIDE: CGFloat = 1100.;
+/// The longest side of a still's, for the same reason.
+const STILL_SIDE: CGFloat = 960.;
 /// The longest side of a photo's.
 const PHOTO_SIDE: i32 = 2400;
 
@@ -51,14 +64,23 @@ pub fn draw(path: &Path) -> Option<Preview> {
             let image = first_page(&document)?;
             Some(Preview {
                 png: png(&image)?,
-                pages: Some(CGPDFDocument::number_of_pages(Some(&document))),
+                extent: Some(Extent::Pages(CGPDFDocument::number_of_pages(Some(
+                    &document,
+                )))),
             })
         }
         Shown::Photo => {
             let image = photo(path)?;
             Some(Preview {
                 png: png(&image)?,
-                pages: None,
+                extent: None,
+            })
+        }
+        Shown::Video => {
+            let (image, lasts) = still(path)?;
+            Some(Preview {
+                png: png(&image)?,
+                extent: Some(Extent::Time(lasts)),
             })
         }
         Shown::Image | Shown::Card => None,
@@ -128,6 +150,53 @@ fn photo(path: &Path) -> Option<CFRetained<CGImage>> {
     }
 }
 
+/// A picture from a little way into a video, the way up it was filmed, and how long the
+/// video lasts. Only the file itself is read: a movie can say that its pictures are in
+/// another file, or on the web, and that is not followed.
+#[allow(unsafe_code)]
+#[allow(
+    deprecated,
+    reason = "the call that takes its place answers later, and this is already off the main thread"
+)]
+fn still(path: &Path) -> Option<(CFRetained<CGImage>, Duration)> {
+    let mut head = [0; 8];
+    std::fs::File::open(path).ok()?.read_exact(&mut head).ok()?;
+    if !is_movie(&head) {
+        return None;
+    }
+    autoreleasepool(|_| {
+        let url = NSURL::from_file_path(path)?;
+        let nowhere_else = NSNumber::new_usize(AVAssetReferenceRestrictions::ForbidAll.0);
+        // SAFETY: the option is AVFoundation's own constant with a number of the kind it
+        // is documented to take, no pointer is passed but a null one that may be, and
+        // everything outlives the calls.
+        unsafe {
+            let options = NSDictionary::<NSString, AnyObject>::from_slices(
+                &[AVURLAssetReferenceRestrictionsKey],
+                &[nowhere_else.as_ref()],
+            );
+            let movie = AVURLAsset::URLAssetWithURL_options(&url, Some(&options));
+            let lasts = Duration::try_from_secs_f64(movie.duration().seconds()).ok()?;
+            let stills = AVAssetImageGenerator::assetImageGeneratorWithAsset(&movie);
+            stills.setAppliesPreferredTrackTransform(true);
+            stills.setMaximumSize(CGSize::new(STILL_SIDE, STILL_SIDE));
+            // Left to itself it gives the nearest picture that is stored whole, which in a
+            // short video is the first, and many begin with black.
+            let near = CMTime::with_seconds(0.5, 600);
+            stills.setRequestedTimeToleranceBefore(near);
+            stills.setRequestedTimeToleranceAfter(near);
+            let into = (lasts.as_secs_f64() / 10.).min(3.);
+            let image = stills
+                .copyCGImageAtTime_actualTime_error(
+                    CMTime::with_seconds(into, 600),
+                    std::ptr::null_mut(),
+                )
+                .ok()?;
+            Some((image.into(), lasts))
+        }
+    })
+}
+
 #[allow(unsafe_code)]
 fn png(image: &CGImage) -> Option<Vec<u8>> {
     let data = CFMutableData::new(None, 0)?;
@@ -144,7 +213,7 @@ fn png(image: &CGImage) -> Option<Vec<u8>> {
 #[derive(Clone)]
 pub struct Look {
     pub size: u64,
-    pub pages: Option<usize>,
+    pub extent: Option<Extent>,
     pub picture: Option<Arc<RenderImage>>,
 }
 
@@ -164,7 +233,7 @@ impl Asset for Looks {
             let preview = draw(&path);
             Some(Look {
                 size: about.len(),
-                pages: preview.as_ref().and_then(|preview| preview.pages),
+                extent: preview.as_ref().and_then(|preview| preview.extent),
                 picture: preview.and_then(|preview| {
                     Image::from_bytes(ImageFormat::Png, preview.png)
                         .to_image_data(renderer)
@@ -190,7 +259,7 @@ mod tests {
         )
         .unwrap();
         let drawn = draw(&path).unwrap();
-        assert_eq!(drawn.pages, Some(2));
+        assert_eq!(drawn.extent, Some(Extent::Pages(2)));
         assert!(drawn.png.starts_with(b"\x89PNG"));
         // Its sides, from the header: the page is on its side, so it is tall.
         let side = |at: usize| u32::from_be_bytes(drawn.png[at..at + 4].try_into().unwrap());
@@ -199,5 +268,26 @@ mod tests {
         std::fs::write(&path, b"not a page").unwrap();
         assert!(draw(&path).is_none());
         assert!(draw(&dir.path().join("gone.heic")).is_none());
+    }
+
+    #[test]
+    fn a_still_from_a_video_is_drawn_the_way_up_it_was_filmed_with_its_length() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.mp4");
+        // Two seconds of plain blue, 64 by 32, marked as filmed on its side.
+        std::fs::write(&path, include_bytes!("../tests/data/on-its-side.mp4")).unwrap();
+        let drawn = draw(&path).unwrap();
+        assert_eq!(
+            drawn.extent,
+            Some(Extent::Time(std::time::Duration::from_secs(2)))
+        );
+        let side = |at: usize| u32::from_be_bytes(drawn.png[at..at + 4].try_into().unwrap());
+        assert_eq!((side(16), side(20)), (32, 64));
+
+        // What only has a video's name, or only its beginning, has no still.
+        std::fs::write(&path, b"#EXTM3U\nhttps://example.com/a.ts").unwrap();
+        assert!(draw(&path).is_none());
+        std::fs::write(&path, b"\0\0\0\x20ftypisom").unwrap();
+        assert!(draw(&path).is_none());
     }
 }

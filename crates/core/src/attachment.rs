@@ -2,8 +2,10 @@
 //!
 //! `![Lease](../assets/2026/12/lease.pdf)` is how a note shows a file, the same mark as an
 //! image has, so that another app at least keeps the link. A PDF is drawn as its first
-//! page over a card with its name; an image macOS can read and the app cannot, such as a
+//! page over a card with its name, and a video as a still from it; an image macOS can read and the app cannot, such as a
 //! photo from an iPhone, is drawn as an image; anything else is the card alone.
+
+use std::time::Duration;
 
 use crate::images;
 
@@ -16,8 +18,62 @@ pub enum Shown {
     Photo,
     /// The first page over a card.
     Pdf,
+    /// A still over a card: a video of a kind macOS plays.
+    Video,
     /// A card with the file's name, kind and size.
     Card,
+}
+
+impl Shown {
+    /// Whether it is shown as a file, with its name, and not as an image.
+    pub fn is_file(self) -> bool {
+        matches!(self, Shown::Pdf | Shown::Video | Shown::Card)
+    }
+}
+
+/// Whether a file with this name is opened in the app macOS has for it. What opening
+/// anything but a PDF or a video would do is not the note's to say, so any other file is
+/// shown in Finder.
+pub fn opens(name: &str) -> bool {
+    shown(name) == Shown::Pdf || describe(name).0 == Sort::Video
+}
+
+/// Whether a file that begins like this is a movie of its own, by the first part it says
+/// it has. A list of addresses to play from the web can be called `.mp4` too, and what
+/// reads a video would fetch them.
+pub fn is_movie(head: &[u8]) -> bool {
+    let kinds = [
+        b"ftyp", b"moov", b"mdat", b"wide", b"free", b"skip", b"pnot",
+    ];
+    head.get(4..8)
+        .is_some_and(|kind| kinds.iter().any(|known| kind == *known))
+}
+
+/// How much there is of a file, besides its size.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Extent {
+    Pages(usize),
+    Time(Duration),
+}
+
+impl Extent {
+    /// `3 pages`, or `1:23`.
+    pub fn label(self) -> String {
+        match self {
+            Extent::Pages(1) => "1 page".into(),
+            Extent::Pages(pages) => format!("{pages} pages"),
+            Extent::Time(time) => {
+                // Nothing that plays is said to last no time at all.
+                let seconds = (time.as_secs_f64().round() as u64).max(1);
+                let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+                if hours > 0 {
+                    format!("{hours}:{minutes:02}:{seconds:02}")
+                } else {
+                    format!("{minutes}:{seconds:02}")
+                }
+            }
+        }
+    }
 }
 
 /// How the file an address names is shown. Only the address is looked at.
@@ -33,6 +89,7 @@ pub fn shown(address: &str) -> Shown {
         _ if images::Kind::of_name(path).is_some() => Shown::Image,
         "heic" | "heif" | "avif" => Shown::Photo,
         "pdf" => Shown::Pdf,
+        "mp4" | "mov" | "m4v" | "3gp" => Shown::Video,
         _ => Shown::Card,
     }
 }
@@ -141,7 +198,9 @@ pub fn describe(name: &str) -> (Sort, String) {
         "mp3" | "m4a" | "wav" | "aac" | "flac" | "aif" | "aiff" | "ogg" | "opus" => {
             (Sort::Audio, format!("{upper} audio"))
         }
-        "mp4" | "mov" | "m4v" | "mkv" | "webm" | "avi" => (Sort::Video, format!("{upper} video")),
+        "mp4" | "mov" | "m4v" | "3gp" | "mkv" | "webm" | "avi" | "mpg" | "mpeg" | "wmv" => {
+            (Sort::Video, format!("{upper} video"))
+        }
         "html" | "htm" => (Sort::Code, "Web page".into()),
         "json" | "yaml" | "yml" | "toml" | "xml" | "plist" | "js" | "ts" | "css" | "py" | "rs"
         | "swift" | "sh" | "go" | "rb" | "c" | "h" | "cpp" | "sql" | "tf" | "entitlements" => {
@@ -155,13 +214,9 @@ pub fn describe(name: &str) -> (Sort, String) {
 }
 
 /// The line under a file's name: `PDF · 3 pages · 1.2 MB`.
-pub fn detail(name: &str, size: u64, pages: Option<usize>) -> String {
+pub fn detail(name: &str, size: u64, extent: Option<Extent>) -> String {
     let mut parts = vec![describe(name).1];
-    match pages {
-        Some(1) => parts.push("1 page".into()),
-        Some(pages) => parts.push(format!("{pages} pages")),
-        None => {}
-    }
+    parts.extend(extent.map(Extent::label));
     parts.push(size_label(size));
     parts.join(" \u{b7} ")
 }
@@ -239,14 +294,49 @@ mod tests {
     #[test]
     fn a_file_is_described_in_words() {
         assert_eq!(
-            detail("a.pdf", 1_234_567, Some(3)),
+            detail("a.pdf", 1_234_567, Some(Extent::Pages(3))),
             "PDF · 3 pages · 1.2 MB"
         );
-        assert_eq!(detail("a.pdf", 999, Some(1)), "PDF · 1 page · 999 bytes");
+        assert_eq!(
+            detail("a.pdf", 999, Some(Extent::Pages(1))),
+            "PDF · 1 page · 999 bytes"
+        );
         assert_eq!(detail("a.docx", 45_300, None), "Word document · 45 KB");
         assert_eq!(detail("a.cer", 1, None), "CER file · 1 byte");
         assert_eq!(detail("a.certSigningRequest", 0, None), "File · 0 bytes");
         assert_eq!(describe("film.MP4"), (Sort::Video, "MP4 video".into()));
+    }
+
+    #[test]
+    fn a_video_is_a_card_with_its_length_and_opens() {
+        assert_eq!(shown("../assets/a.MP4"), Shown::Video);
+        // Not one macOS can take a still from, but there may be an app that plays it.
+        assert_eq!(shown("a.mkv"), Shown::Card);
+        assert!(opens("a.mov") && opens("a.mkv") && opens("a.pdf"));
+        assert!(!opens("a.command") && !opens("a.mp3") && !opens("a.mp4.app"));
+        let of = |seconds| Extent::Time(Duration::from_secs_f64(seconds)).label();
+        assert_eq!(
+            [of(0.2), of(62.6), of(600.), of(3_725.)],
+            ["0:01", "1:03", "10:00", "1:02:05"]
+        );
+        assert_eq!(
+            detail(
+                "a.mp4",
+                2_000_000,
+                Some(Extent::Time(Duration::from_secs(5)))
+            ),
+            "MP4 video · 0:05 · 2.0 MB"
+        );
+    }
+
+    #[test]
+    fn a_playlist_with_a_video_s_name_is_not_a_movie() {
+        assert!(is_movie(b"\0\0\0\x20ftypisom"));
+        assert!(is_movie(b"\0\0\0\x08wide\0\0"));
+        assert!(!is_movie(
+            b"#EXTM3U\n#EXT-X-VERSION:3\nhttps://example.com/a.ts"
+        ));
+        assert!(!is_movie(b"ftyp"));
     }
 
     #[test]

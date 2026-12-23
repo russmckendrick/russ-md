@@ -176,6 +176,7 @@ Any file can go in a note, not only an image. Drag it from the Finder onto the n
 On a line of its own, a file is shown as a card in the inline style and the read view:
 
 - A PDF shows its first page. **Open** opens it in Preview, or in the app you have chosen for PDFs.
+- A video shows a still, with its length beside its size. **Open** plays it in QuickTime Player, or in the app you have chosen for videos. MP4, MOV, M4V and 3GP files have a still. MKV, WebM and other kinds that macOS does not read have **Open** without one.
 - Anything else shows its name, kind and size. **Show in Finder** takes you to it.
 
 In the middle of a sentence it is a small chip with its name. In the note it is written as an image is: `![Lease.pdf](../assets/2026/12/Lease.pdf)`. Take away the `!` to have an ordinary link.
