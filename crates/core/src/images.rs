@@ -14,6 +14,7 @@
 //!   the file of that name already holds exactly these bytes, in which case it is used as
 //!   it is and nothing is written.
 
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
 
 use crate::dates::Date;
@@ -91,7 +92,7 @@ impl Kind {
     pub fn of_name(name: &str) -> Option<Kind> {
         let (_, extension) = name.rsplit_once('.')?;
         Some(match extension.to_ascii_lowercase().as_str() {
-            "png" => Kind::Png,
+            "png" | "apng" => Kind::Png,
             "jpg" | "jpeg" => Kind::Jpeg,
             "gif" => Kind::Gif,
             "webp" => Kind::Webp,
@@ -132,6 +133,29 @@ impl Kind {
             return Some(Kind::Svg);
         }
         None
+    }
+}
+
+/// Whether a PNG says it is animated. Its parts are stepped over until the one that says
+/// so, which has to come before the picture, so little of a large file is read.
+pub fn is_animated_png(file: &mut (impl Read + Seek)) -> std::io::Result<bool> {
+    let mut head = [0; 8];
+    file.read_exact(&mut head)?;
+    if head != [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a] {
+        return Ok(false);
+    }
+    loop {
+        // How long the part is and what it is, then the part, then four bytes of checksum.
+        file.read_exact(&mut head)?;
+        let [a, b, c, d, kind @ ..] = head;
+        match &kind {
+            b"acTL" => return Ok(true),
+            b"IDAT" | b"IEND" => return Ok(false),
+            _ => {
+                let long = i64::from(u32::from_be_bytes([a, b, c, d]));
+                file.seek(SeekFrom::Current(long + 4))?;
+            }
+        }
     }
 }
 
@@ -509,6 +533,27 @@ pub fn alt_for(image: &Path) -> String {
 pub(crate) mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn a_png_is_known_to_be_animated_by_what_comes_before_its_picture() {
+        let png = |parts: &[(&[u8; 4], usize)]| {
+            let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+            for (kind, long) in parts {
+                bytes.extend(u32::try_from(*long).unwrap().to_be_bytes());
+                bytes.extend(*kind);
+                bytes.extend(vec![0; long + 4]);
+            }
+            std::io::Cursor::new(bytes)
+        };
+        let animated =
+            |parts: &[(&[u8; 4], usize)]| is_animated_png(&mut png(parts)).unwrap_or_default();
+        assert!(animated(&[(b"IHDR", 13), (b"iCCP", 900), (b"acTL", 8)]));
+        assert!(!animated(&[(b"IHDR", 13), (b"IDAT", 40), (b"acTL", 8)]));
+        // One that is cut short, and something else.
+        assert!(is_animated_png(&mut png(&[(b"IHDR", 13)])).is_err());
+        assert!(!is_animated_png(&mut std::io::Cursor::new(b"GIF89a, and more")).unwrap());
+        assert_eq!(Kind::of_name("a.APNG"), Some(Kind::Png));
+    }
 
     #[test]
     fn a_description_is_changed_and_the_address_is_not() {

@@ -12,8 +12,12 @@
 //!   that the frames between the two ends of a change can be asked for.
 //! - `RUSSMD_DRIVER_REDUCE_MOTION`, which makes the app move as it does with Reduce Motion
 //!   on, without the system setting being touched.
+//! - `RUSSMD_DRIVER_IN_FRONT`, which takes the driver's window, which is never in front,
+//!   to be the one being used, so that images play in it.
 
 use std::time::Duration;
+
+use gpui_kit::Window;
 
 use crate::system;
 
@@ -23,6 +27,11 @@ pub const FADE: u64 = 80;
 /// Whether movement is to be replaced by plain short fades: macOS Reduce Motion is on.
 pub fn still() -> bool {
     stand_in::still() || system::reduce_motion()
+}
+
+/// Whether an image in this window may play: it is the window being used.
+pub fn plays_in(window: &Window) -> bool {
+    window.is_window_active() || stand_in::in_front()
 }
 
 /// How long a change the design gives `milliseconds` to lasts in this run.
@@ -76,6 +85,11 @@ mod stand_in {
         *STILL.get_or_init(|| std::env::var_os("RUSSMD_DRIVER_REDUCE_MOTION").is_some())
     }
 
+    pub fn in_front() -> bool {
+        static IN_FRONT: OnceLock<bool> = OnceLock::new();
+        *IN_FRONT.get_or_init(|| std::env::var_os("RUSSMD_DRIVER_IN_FRONT").is_some())
+    }
+
     pub fn slowed() -> u64 {
         static SLOWED: OnceLock<u64> = OnceLock::new();
         *SLOWED.get_or_init(|| {
@@ -91,6 +105,10 @@ mod stand_in {
 #[cfg(not(feature = "driver"))]
 mod stand_in {
     pub fn still() -> bool {
+        false
+    }
+
+    pub fn in_front() -> bool {
         false
     }
 

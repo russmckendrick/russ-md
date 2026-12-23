@@ -163,6 +163,7 @@ The image is saved in the `assets/` folder at the top of your notes folder, in a
 
 - A pasted image has no name, so it is named for the moment you pasted it. A dropped or fetched one keeps its own name. A name that is already taken that month gets a number, and a file in `assets/` is never replaced. The `assets` folder is not shown in the sidebar.
 - PNG, JPEG, GIF, WebP, SVG, BMP, TIFF and ICO are accepted from the clipboard, the Finder or an address. HEIC and AVIF photos can be added from the Finder.
+- An animated GIF, WebP or PNG on a line of its own plays, and so does an SVG that goes from frame to frame, such as a terminal recording. It pauses while you use another window. With **Reduce Motion** on in System Settings you see a still picture. Other kinds of animated SVG, and very long recordings, stay still.
 - An address is fetched once, when you add it, and never again. Nothing over 25 MB is taken. Use an address that begins `https://`. The app accepts `http://` too, but macOS may refuse to fetch it.
 - In the read view, an image you added shows, and one whose address is on the web does not: it shows its description instead. Nothing is fetched when you read a note.
 

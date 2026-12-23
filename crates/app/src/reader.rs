@@ -53,6 +53,7 @@ use crate::actions::{
 };
 use crate::assets::callout_icon;
 use crate::assets::file_icon;
+use crate::film::{self, Stills};
 use crate::preview::Looks;
 use crate::theme::{MONO, NoteType, Palette, SANS, SERIF};
 
@@ -740,6 +741,8 @@ impl MarkdownPlugin for ImagePlugin {
         }
         let group = SharedString::from(format!("image-{}", block.at));
         let address = block.address.clone();
+        let playing = film::playing(&path, block.at, window, cx);
+        let palette = Palette::global(cx);
         // As the Kit draws an image: at its own size, and never wider than the column.
         div().w_full().flex().child(
             div()
@@ -752,8 +755,17 @@ impl MarkdownPlugin for ImagePlugin {
                     img(file_image(path))
                         .object_fit(ObjectFit::Contain)
                         .max_w(relative(1.))
+                        // It goes on giving the picture its size while it plays.
+                        .when(playing.is_some(), |still| still.invisible())
                         .with_fallback(move || missing_image(alt.clone(), fg, side)),
                 )
+                .children(playing.map(|frame| {
+                    img(ImageSource::Render(frame))
+                        .absolute()
+                        .inset_0()
+                        .size_full()
+                        .object_fit(ObjectFit::Contain)
+                }))
                 .child(self.folder.noting(block.at))
                 .child(
                     save_button(("save-image", block.at), &group, palette)
@@ -771,8 +783,14 @@ impl MarkdownPlugin for ImagePlugin {
     }
 }
 
-/// The picture in a file. One GPUI cannot read is read by macOS (see [`crate::preview`]).
+/// The picture in a file. One GPUI cannot read is read by macOS (see [`crate::preview`]),
+/// and one that may play is drawn standing still (see [`crate::film`]).
 fn file_image(path: PathBuf) -> ImageSource {
+    if film::has_still(&path) {
+        return ImageSource::Custom(Arc::new(move |window, cx| {
+            window.use_asset::<Stills>(&path, cx)
+        }));
+    }
     if shown(&path.to_string_lossy()) != Shown::Photo {
         return ImageSource::Resource(Resource::Path(Arc::from(path)));
     }

@@ -768,6 +768,8 @@ Added on 22 December 2026. A file that is not an image is a card 440 wide, or th
 
 A file in the middle of a sentence is a chip like a tag's, with a small icon and the name. A file that is not there is drawn as a missing image is. The accent is not used.
 
+An image that plays (the plan, section 3.27) has nothing on it to say so and no controls. It is the size of its still picture, which it takes the place of, so nothing moves when it starts.
+
 ### 7.20 A folder's icon and description
 
 Added on 22 December 2026. The panel is a sheet 424 wide, padded 16, radius 18, 96 from the top of the window over the scrim, on the sheet colour with the capture panel's shadow. It fades in over 140 ms. From the top:
@@ -862,6 +864,7 @@ Short and functional. Nothing moves for decoration: on the Explore page the note
 | Explore, going to a note or back to the map | Each note springs from where it is to where it belongs, and grows into a card or shrinks to a dot. The cards set off 28 ms apart. The lines draw themselves from 160 ms, 45 ms apart, each in 480 ms |
 | Explore, zooming | Eases to where it is going. A pinch or a drag moves the map with the hand. With Reduce Motion both, and the notes, are in place at once |
 | Going to a place from the overlay | The note glides there in 340 ms |
+| An image that plays | As the file has it, while its window is in use. With Reduce Motion it is a still picture |
 
 With Reduce Motion turned on in macOS, slides and scales become plain fades of 80 ms or less.
 

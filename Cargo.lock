@@ -6864,8 +6864,10 @@ version = "0.0.9"
 dependencies = [
  "async-channel",
  "block2 0.6.2",
+ "flate2",
  "global-hotkey",
  "gpui-kit",
+ "image",
  "kurbo",
  "lsp-types",
  "objc2 0.6.5",

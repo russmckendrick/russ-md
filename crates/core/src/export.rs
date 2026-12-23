@@ -32,6 +32,7 @@ use pulldown_cmark::{
 use crate::attachment::{self, Shown};
 use crate::callout::Callout;
 use crate::diagram::{self, DiagramTheme};
+use crate::flipbook;
 use crate::images::Kind;
 use crate::links;
 use crate::reading::{self, ImageTarget, LinkTarget, MERMAID};
@@ -109,6 +110,9 @@ pub struct Options<'a> {
     pub highlighter: &'a dyn Highlighter,
     /// Draws a file macOS has to read: a PDF, or a photo the app cannot show itself.
     pub previews: &'a dyn Previews,
+    /// Whether it is for a PDF or a printer. An animated drawing is then carried as its
+    /// still picture, because what paper would catch is its first moment.
+    pub on_paper: bool,
 }
 
 /// A file drawn as a picture, by whoever can read it.
@@ -1319,6 +1323,16 @@ impl<'a> Writer<'a> {
         }
         let bytes = std::fs::read(&path).ok()?;
         let kind = Kind::sniff(&bytes)?;
+        if self.options.on_paper
+            && kind == Kind::Svg
+            && let Some(still) = std::str::from_utf8(&bytes).ok().and_then(flipbook::still)
+        {
+            return Some(format!(
+                "data:{};base64,{}",
+                kind.mime(),
+                base64(still.as_bytes())
+            ));
+        }
         Some(format!("data:{};base64,{}", kind.mime(), base64(&bytes)))
     }
 }
@@ -1571,6 +1585,7 @@ mod tests {
                 changed: None,
                 highlighter: &Plain,
                 previews: &Plain,
+                on_paper: false,
             },
         )
     }
@@ -1838,6 +1853,7 @@ mod tests {
                 changed: None,
                 highlighter: &Words,
                 previews: &Plain,
+                on_paper: false,
             },
         );
         assert!(page.html.contains(
@@ -1978,6 +1994,7 @@ mod tests {
             changed: Some(jiff::civil::date(2026, 12, 22)),
             highlighter: &Plain,
             previews: &Plain,
+            on_paper: false,
         };
         let long = html(&note, &options).html;
         assert!(long.contains("<p class=\"meta\">22 December 2026 \u{b7} 3 minute read</p>"));
@@ -2026,6 +2043,7 @@ mod tests {
                 changed: None,
                 highlighter: &Plain,
                 previews: &Drawn,
+                on_paper: false,
             },
         );
         assert!(
@@ -2044,6 +2062,32 @@ mod tests {
         assert_eq!(page.html.matches("<p class=\"files\">").count(), 2);
         assert!(page.html.contains("<p>See <span class=\"file\">"));
         assert_eq!(page.missing_images, ["gone.pdf"]);
+    }
+
+    #[test]
+    fn an_animated_drawing_goes_on_paper_as_its_still_picture() {
+        let folder = tempfile::tempdir().unwrap();
+        let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"><style>#a{opacity:0}\
+                   @media (prefers-reduced-motion:reduce){#a{opacity:1}}</style></svg>";
+        fs::write(folder.path().join("a.svg"), svg).unwrap();
+        let tokens = ThemeTokens::paper_light(Accent::InkBlue);
+        let page = |on_paper| {
+            let options = Options {
+                tokens: &tokens,
+                root: folder.path(),
+                rel: Path::new("Note.md"),
+                title: "Note",
+                changed: None,
+                highlighter: &Plain,
+                previews: &Plain,
+                on_paper,
+            };
+            html("![a](a.svg)\n", &options).html
+        };
+        // On a screen the browser plays it, so it goes as it is.
+        assert!(page(false).contains(&base64(svg.as_bytes())));
+        let still = flipbook::still(svg).unwrap();
+        assert!(page(true).contains(&base64(still.as_bytes())));
     }
 
     #[test]

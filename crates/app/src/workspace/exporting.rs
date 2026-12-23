@@ -126,8 +126,15 @@ fn changed_on(path: &Path) -> Option<Date> {
     dates::local(changed).map(|time| time.date)
 }
 
-/// The note as a web page that stands alone.
-fn page_of(text: &str, tokens: &ThemeTokens, root: &Path, rel: &Path, title: &str) -> Page {
+/// The note as a web page that stands alone, or the page a PDF or a printer is given.
+fn page_of(
+    text: &str,
+    tokens: &ThemeTokens,
+    root: &Path,
+    rel: &Path,
+    title: &str,
+    on_paper: bool,
+) -> Page {
     let kit = KitHighlighter::new();
     let highlighter: &dyn Highlighter = match &kit {
         Some(kit) => kit,
@@ -143,6 +150,7 @@ fn page_of(text: &str, tokens: &ThemeTokens, root: &Path, rel: &Path, title: &st
             changed: changed_on(&root.join(rel)),
             highlighter,
             previews: &crate::preview::System,
+            on_paper,
         },
     )
 }
@@ -188,7 +196,9 @@ impl Workspace {
         let root = self.root.clone();
         self.printing = true;
         let page =
-            cx.background_spawn(async move { page_of(&text, &tokens, &root, &rel, &title).html });
+            cx.background_spawn(
+                async move { page_of(&text, &tokens, &root, &rel, &title, true).html },
+            );
         cx.spawn_in(window, async move |this, cx| {
             let page = page.await;
             // The driver cannot answer the system's panel, so a run stops before it.
@@ -539,7 +549,7 @@ impl Workspace {
                         ),
                     });
                 }
-                let mut page = page_of(&text, &tokens, &root, &rel, &page_title);
+                let mut page = page_of(&text, &tokens, &root, &rel, &page_title, kind == Kind::Pdf);
                 match kind {
                     Kind::Html => {
                         fs::write_atomic(&destination, page.html.as_bytes())?;

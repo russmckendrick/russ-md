@@ -19,6 +19,7 @@ mod capture;
 mod code_tokens;
 mod dock_icon;
 mod document;
+mod film;
 mod first_run;
 mod folder_choice;
 mod folders;

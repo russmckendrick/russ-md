@@ -144,6 +144,11 @@ sha2 = "=0.11.3"
 flate2 = "=1.1.11"
 similar = "=2.7.0"
 
+# The type GPUI takes a picture's pixels in, for the frames of an animated image (plan,
+# section 3.27). MIT or Apache-2.0. Already locked at this version through GPUI. The
+# app decodes one format with it, the animated PNG, which GPUI shows only the first of.
+image = { version = "=0.25.10", default-features = false, features = ["png"] }
+
 # Reads the backup Bear makes, which is a zip file of its notes (plan, section 3.20 and
 # decision 38). MIT. Only plain and deflated entries are read, with the pure Rust zlib that
 # is already locked; the other methods and encryption are off.

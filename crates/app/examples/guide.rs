@@ -26,6 +26,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     changed: None,
                     highlighter: &highlighter,
                     previews: &export::Plain,
+                    on_paper: false,
                 },
             );
             if page.failed_diagrams > 0 || !page.missing_images.is_empty() {
