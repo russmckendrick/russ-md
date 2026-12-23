@@ -1,5 +1,6 @@
 ---
 import Header from '../../Header.astro';
+import Social from '../../Social.astro';
 import pages from '../../guide.json';
 
 export function getStaticPaths() {
@@ -19,6 +20,7 @@ const previous = pages[index - 1], next = pages[index + 1];
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{page.title}{index ? ' · Russ.MD user guide' : ''}</title>
+  <Social title={page.title + (index && !release ? ' · Russ.MD user guide' : '')} description={page.about} path={page.href} />
   <link rel="canonical" href={new URL(page.href, Astro.site)}>
   <link rel="icon" href="/icons/icon-default.svg">
   <link rel="stylesheet" href="/paper.css">

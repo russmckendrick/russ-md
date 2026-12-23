@@ -1,5 +1,6 @@
 ---
 import Header from "../Header.astro";
+import Social from "../Social.astro";
 import latest from '../latest.json';
 const {version} = latest;
 ---
@@ -9,7 +10,7 @@ const {version} = latest;
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Russ.MD</title>
-<meta name="description" content="Markdown notes for the Mac, kept as plain files in a folder you choose.">
+<Social title="Russ.MD" description="Markdown notes for the Mac, kept as plain files in a folder you choose." path="/" />
 <link rel="canonical" href="https://russ.md/">
 <link rel="icon" href="/icons/icon-default.svg" type="image/svg+xml">
 <link rel="icon" href="/icons/icon-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)">

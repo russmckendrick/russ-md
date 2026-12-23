@@ -15,3 +15,6 @@
 
 /icons/*
   Cache-Control: public, max-age=86400
+
+/social-card.png
+  Cache-Control: public, max-age=86400

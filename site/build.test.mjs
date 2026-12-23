@@ -33,6 +33,10 @@ test('static pages have working internal links, section anchors and assets', () 
     assert.doesNotMatch(html, /GUIDESHOT|class="diagram-error"|&lt;picture&gt;|<script(?![^>]*src=)/);
     // The policy in _headers blocks inline styles, which a plain local server does not show.
     assert.doesNotMatch(html, /<style|<[^>]*\sstyle=/, url);
+    const says = name => html.match(new RegExp('<meta (?:property|name)="' + name + '" content="([^"]*)"'))?.[1];
+    for (const name of ['og:title', 'og:description', 'description']) assert.ok(says(name)?.trim(), url + ' has no ' + name);
+    assert.equal(says('og:url'), 'https://russ.md' + url);
+    assert.equal(says('og:image'), 'https://russ.md/social-card.png');
     for (const [,link] of html.matchAll(/(?:href|src)="([/#][^"]*)"/g)) {
       const [path,id] = link.split('#');
       if (path && path !== '/' && statSync('target/site' + path, {throwIfNoEntry:false})?.isFile()) continue;
@@ -42,6 +46,12 @@ test('static pages have working internal links, section anchors and assets', () 
   }
   assert.match(read('/guide/daily-notes-and-capture'), /class="diagram"/);
   assert.match(read('/guide/getting-started'), /class="f">brew/);
+});
+
+test('the picture a link is shown with is the size the pages say', () => {
+  const png = readFileSync('target/site/social-card.png');
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630]);
+  assert.ok(png.length < 600_000);
 });
 
 test('only the diagram page may run WebAssembly, under a policy that is otherwise the same', () => {

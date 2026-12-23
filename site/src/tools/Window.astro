@@ -1,6 +1,7 @@
 ---
 // The app's window: tools in the sidebar, choices in the list, and the work on the sheet.
 import Header from '../Header.astro';
+import Social from '../Social.astro';
 import { notes, tools } from './tools.js';
 interface Props {
   tool?: string;
@@ -18,7 +19,7 @@ const description = current?.description ?? 'Small tools for getting markdown in
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title} · Russ.MD</title>
-<meta name="description" content={description}>
+<Social title={title + ' · Russ.MD'} description={description} path={'/tools' + (tool ? '/' + tool : '')} />
 <link rel="canonical" href={'https://russ.md/tools' + (tool ? '/' + tool : '')}>
 <link rel="icon" href="/icons/icon-default.svg" type="image/svg+xml">
 <link rel="icon" href="/icons/icon-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)">

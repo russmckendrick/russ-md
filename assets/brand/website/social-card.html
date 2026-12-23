@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<!-- The picture a link to russ.md is shown with, 1200 by 630. It is the home page's cover,
+     drawn larger so that it reads at the size of a card. docs/development/site.md says how
+     to make site/public/social-card.png from it. -->
+<html lang="en-GB">
+<meta charset="utf-8">
+<title>Russ.MD social card</title>
+<style>
+  * { box-sizing: border-box; margin: 0 }
+  body { position: relative; width: 1200px; height: 630px; overflow: hidden; background: #fcfbf8; color: #26221e }
+  body::before { content: ""; position: absolute; inset: 0; background: radial-gradient(#26221e24 1.1px, transparent 1.4px) center / 28px 28px; mask-image: radial-gradient(ellipse 46% 80% at 80% 50%, black 25%, transparent) }
+  img { position: absolute }
+  p { position: absolute; left: 72px; top: 348px; font: 38px/1.36 -apple-system, BlinkMacSystemFont, sans-serif; letter-spacing: -.025em; -webkit-font-smoothing: antialiased }
+</style>
+<img src="wordmark.svg" style="left: 66px; top: 178px; width: 560px" alt="">
+<p>Markdown notes for the Mac.<br>Plain files in a folder you choose.</p>
+<img src="notebook-tilted.svg" style="left: 736px; top: 50px; height: 530px" alt="">
+<img src="flowchart.svg" style="left: 688px; top: 92px; width: 92px; transform: rotate(-8deg)" alt="">
+<img src="ai-robot.svg" style="left: 668px; top: 268px; width: 84px; transform: rotate(-6deg)" alt="">
+<img src="note-map.svg" style="left: 664px; top: 462px; width: 88px" alt="">
+<img src="paper-plane.svg" style="left: 1106px; top: 52px; width: 64px" alt="">
+<img src="sparkles.svg" style="left: 1096px; top: 400px; width: 62px" alt="">
+</html>

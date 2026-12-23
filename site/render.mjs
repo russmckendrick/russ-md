@@ -51,7 +51,11 @@ const pages = files.map(file => {
   const headings = Array.from(body.matchAll(/<h([1-3]) id="([^"]+)">(.*?)<\/h\1>/g),
     ([, level, id, text]) => ({ level, id, text }));
   const [title, ...sections] = headings;
-  return { href, title: title.text, sections, body, release };
+  // The opening paragraph, or as many of its sentences as fit where a link is shown.
+  const opening = plain(body.match(/<p>([\s\S]*?)<\/p>/)?.[1] ?? '');
+  const about = opening.length > 200 ? opening.slice(0, 200).match(/^.*[.!?](?= )/)?.[0]
+    ?? opening.slice(0, 199).replace(/\s+\S*$/, '') + '…' : opening;
+  return { href, title: title.text, about, sections, body, release };
 });
 save('src/guide.json', JSON.stringify(pages));
 

@@ -6,6 +6,12 @@ Astro builds the pages in `site/src/pages/` with the assets in `site/public/`. T
 
 [The website artwork](../../assets/brand/website/) is also available as standalone SVGs. The two Graphite notebooks are static drawings of the closed cover. The wordmarks and the handwritten “Open me” are outlines, so they need no installed fonts. The illustrations use ink blue. `banner.svg` and `banner-dark.svg`, the README's title, are the tilted notebook and the wordmark side by side, copied from those two files into one drawing; if either changes, the banner is made again from them. The home page keeps its interactive drawings inline so that the parts can move independently.
 
+`site/src/Social.astro` writes the description and the Open Graph tags of every page, which a search engine, a chat or a card in Russ.MD shows a link with. A guide page is described by its opening paragraph. The picture is the same for all of them: `site/public/social-card.png`, 1200 by 630, made from `social-card.html` beside the artwork. After changing that file or the drawings in it, make the picture again with Chrome, look at it, and commit both:
+
+```sh
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --user-data-dir="$PWD/target/chrome" --hide-scrollbars --force-device-scale-factor=1 --window-size=1200,630 --screenshot="$PWD/site/public/social-card.png" "file://$PWD/assets/brand/website/social-card.html"
+```
+
 The About page uses the notebook image and CSS masks for the blue illustrations. About, the guide and the tools tell the header which link to highlight, so the menu looks the same in the development server and the static build. The shared header uses the original two-colour wordmark and draws its underline unless Reduce Motion is on.
 
 `site.js` lets the reader change the cover colour, open the notebook, turn pages with the arrows or keyboard and copy the install command. The notebook has a checklist, a small Explore map whose notes can be clicked to see their links, two changes to a note with their lines and words marked, a Mermaid flowchart with its Markdown source, the starter text from `crates/core/src/assistant.rs`, a daily note and a page of general Markdown, with a callout, and its source. The flowchart is a fixed illustration of the example. Nothing is saved. The page respects reduced motion. With scripting off, the download, command and links remain available.

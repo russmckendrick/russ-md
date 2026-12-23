@@ -1,0 +1,22 @@
+---
+// What a page says about itself to whatever links to it: a search engine, a chat or a card
+// in Russ.MD. The picture is the same for every page.
+interface Props {
+  title: string;
+  description: string;
+  path: string;
+}
+const { title, description, path } = Astro.props;
+const at = (path: string) => new URL(path, Astro.site).href;
+---
+<meta name="description" content={description}>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Russ.MD">
+<meta property="og:title" content={title}>
+<meta property="og:description" content={description}>
+<meta property="og:url" content={at(path)}>
+<meta property="og:image" content={at('/social-card.png')}>
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Russ.MD. Markdown notes for the Mac. Plain files in a folder you choose. A grey notebook with small drawings round it.">
+<meta name="twitter:card" content="summary_large_image">
