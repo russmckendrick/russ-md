@@ -2158,7 +2158,7 @@ fn ai_switch(model: &Model) -> AnyElement {
         .child(caption(
             format!(
                 "Anything an assistant reads from your notes is sent to that assistant’s \
-                 provider. {} itself sends nothing anywhere.",
+                 provider. {} itself sends it nowhere else.",
                 russmd_core::APP_NAME
             ),
             palette,

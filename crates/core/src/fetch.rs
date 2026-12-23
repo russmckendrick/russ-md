@@ -1,9 +1,10 @@
 //! Fetching one image from the network, when the user adds an image by its address
 //! (decision 26 in the plan).
 //!
-//! This is the only place Russ.MD reads the network for a note, and it happens once, when
-//! the user asks: the bytes are saved into `assets/` and the note links to that file. The
-//! read view and the exports never fetch anything.
+//! It happens once, when the user asks: the bytes are saved into `assets/` and the note
+//! links to that file. [`crate::clip`] fetches through here too, for the address of a
+//! video when it is pasted. Nothing else reads the network for a note: the read view and
+//! the exports never fetch anything.
 //!
 //! The request is made by the system's own loader, `NSURLSession`, through
 //! `objc2-foundation`, which the crate already uses for the Trash. That keeps a second

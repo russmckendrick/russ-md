@@ -475,8 +475,14 @@ pub fn markdown(note: &Path, image: &Path, alt: &str) -> String {
 
 /// An image's markdown, `![old](…)`, with `alt` for its description. `None` when `written`
 /// is not an image with an address of its own: in `![chart]` the words are also the name
-/// of where the image is.
+/// of where the image is. An image with a link round it keeps the link.
 pub fn described(written: &str, alt: &str) -> Option<String> {
+    if let Some(linked) = written
+        .strip_prefix('[')
+        .filter(|rest| rest.starts_with("!["))
+    {
+        return described(linked, alt).map(|image| format!("[{image}"));
+    }
     let inner = written.strip_prefix("![")?;
     let mut depth = 0usize;
     let mut escaped = false;

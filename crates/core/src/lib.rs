@@ -48,6 +48,7 @@ pub mod attachment;
 pub mod bear;
 pub mod callout;
 pub mod clients;
+pub mod clip;
 pub mod cloud;
 pub mod colour;
 pub mod compare;

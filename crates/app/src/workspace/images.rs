@@ -7,8 +7,9 @@
 //! saving and the fetching, off the main thread; this file is what the window does
 //! around them.
 //!
-//! The read view never fetches anything (decision 26), so the address bar here is the
-//! only place the app goes to the network for an image, and only because it was asked.
+//! The read view never fetches anything (decision 26). The app goes to the network for a
+//! note from two places, both here: the address bar, and a pasted link to a video on
+//! YouTube or Vimeo, which becomes a card (decision 50).
 
 use std::path::{Path, PathBuf};
 
@@ -22,7 +23,7 @@ use gpui_kit::{
 use russmd_core::dates::Date;
 use russmd_core::settings::EditorStyle;
 use russmd_core::theme::Status;
-use russmd_core::{attachment, fetch, images};
+use russmd_core::{attachment, clip, fetch, images, markdown};
 
 use super::{Mode, SheetState, Workspace, icon};
 use crate::actions::{AddImageFromUrl, CloseImageBar};
@@ -145,10 +146,122 @@ impl Workspace {
         }
         let sources = from_clipboard(item, cx);
         if sources.is_empty() {
-            return false;
+            return self.pasted_clip(item, window, cx);
         }
         self.add_images(sources, None, window, cx);
         true
+    }
+
+    /// The address of a video on YouTube or Vimeo, pasted on a line of its own, becomes a
+    /// card for it (decision 50). The address is in the note at once, and the card takes
+    /// its place when the site has answered, as a change of its own to undo. If the site
+    /// does not answer, or the address has gone by then, the note is left as it is and
+    /// nothing is said: the address is what was pasted.
+    fn pasted_clip(
+        &mut self,
+        item: &ClipboardItem,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(link) = item.text().and_then(|text| clip::link(&text)) else {
+            return false;
+        };
+        let Some(note) = self.doc.as_ref().map(|doc| doc.rel.clone()) else {
+            return false;
+        };
+        let (text, selection) = {
+            let editor = self.editor.read(cx);
+            (editor.value(), editor.selected_range())
+        };
+        let literal = markdown::scan(&text).literal_lines();
+        if !clip::has_own_line(&text, &selection, &literal) {
+            return false;
+        }
+        self.editor.update(cx, |editor, cx| {
+            editor.replace(link.address.as_str(), window, cx);
+        });
+        self.text_changed(window, cx);
+        let wanted = link.clone();
+        let job = cx.background_spawn(async move { clip::fetch(&wanted) });
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(found) = job.await else {
+                return;
+            };
+            let _ = this.update_in(cx, |this, window, cx| {
+                // The picture is not saved for a card that has no place to go.
+                if this
+                    .place_for_clip(&note, &link, selection.start, "", cx)
+                    .is_none()
+                {
+                    return;
+                }
+                let root = this.root.clone();
+                let today = Session::global(cx).clock.today();
+                this.run(
+                    window,
+                    cx,
+                    false,
+                    move || found.save(&root, today).map(|added| (found, added)),
+                    move |this, (found, added), window, cx| {
+                        let card = found.markdown(&link, &note, &added.rel);
+                        this.put_clip(&note, &link, selection.start, &card, window, cx);
+                    },
+                );
+            });
+        })
+        .detach();
+        true
+    }
+
+    /// The change that puts `card` where the address of `link` was pasted into `note`, if
+    /// the note is still being edited and the address is still there.
+    fn place_for_clip(
+        &self,
+        note: &Path,
+        link: &clip::Link,
+        near: usize,
+        card: &str,
+        cx: &App,
+    ) -> Option<(std::ops::Range<usize>, String)> {
+        let open = matches!(self.sheet, SheetState::Note)
+            && self.doc.as_ref().is_some_and(|doc| doc.rel == note);
+        open.then(|| clip::put(&self.editor.read(cx).value(), &link.address, near, card))
+            .flatten()
+    }
+
+    fn put_clip(
+        &mut self,
+        note: &Path,
+        link: &clip::Link,
+        near: usize,
+        card: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((line, with)) = self.place_for_clip(note, link, near, card, cx) else {
+            return;
+        };
+        self.inline.update(cx, |inline, _| inline.settle());
+        self.editor.update(cx, |editor, cx| {
+            // Whatever is selected by now stays selected. The caret after the address is
+            // after the card.
+            let (selection, reversed) = (editor.selected_range(), editor.is_selection_reversed());
+            let card_end = line.start + with.trim_end().len();
+            let moved = |offset: usize| {
+                if offset > line.end {
+                    offset - line.end + line.start + with.len()
+                } else if offset > line.start {
+                    card_end
+                } else {
+                    offset
+                }
+            };
+            editor.set_selected_range(line.clone(), cx);
+            editor.replace(with.as_str(), window, cx);
+            let selection = moved(selection.start)..moved(selection.end);
+            editor.set_selected_range_with_direction(selection, reversed, cx);
+        });
+        self.text_changed(window, cx);
     }
 
     // ----- Dropping --------------------------------------------------------------------
@@ -536,7 +649,7 @@ impl Workspace {
                 Ok(text) => {
                     let item = ClipboardItem::new_string(text.clone());
                     let taken = self.pasted(&item, window, cx);
-                    eprintln!("russmd: paste: taken as a table: {taken}");
+                    eprintln!("russmd: paste: taken: {taken}");
                     if !taken {
                         self.editor
                             .update(cx, |editor, cx| editor.replace(text, window, cx));

@@ -1701,6 +1701,15 @@ fn split_image_lines(source: &str, root: &mut Node) {
         Some(kept)
     }
 
+    /// Whether this is an image, or a link round one.
+    fn pictured(node: &Node) -> bool {
+        match node {
+            Node::Image(_) => true,
+            Node::Link(link) => matches!(link.children.as_slice(), [Node::Image(_)]),
+            _ => false,
+        }
+    }
+
     fn flush(children: &mut Vec<Node>, out: &mut Vec<Node>) {
         let children = std::mem::take(children);
         let (Some(first), Some(last)) = (
@@ -1725,7 +1734,7 @@ fn split_image_lines(source: &str, root: &mut Node) {
         };
         let children = &paragraph.children;
         let alone = |ix: usize| {
-            matches!(children[ix], Node::Image(_))
+            pictured(&children[ix])
                 && match ix.checked_sub(1).map(|ix| &children[ix]) {
                     None | Some(Node::Break(_)) => true,
                     Some(Node::Text(text)) => cut(source, text, true).is_some(),

@@ -68,7 +68,7 @@ use super::{Mode, Workspace};
 use crate::actions::{
     AddToDiagram, ChooseInDiagram, DescribeImage, EditCode, EditDiagramDetails, EditDiagramLabel,
     EditDiagramSource, EditImageMarkdown, MakeLink, MoveDiagramPartDown, MoveDiagramPartUp,
-    NewTableRow, NextTableCell, OpenFile, OpenLink, PreviousTableCell, RemoveDiagramPart,
+    NewTableRow, NextTableCell, OpenClip, OpenFile, OpenLink, PreviousTableCell, RemoveDiagramPart,
     ReverseDiagramLine, ToggleBold, ToggleCode, ToggleItalic, ToggleStrikethrough,
     ToggleTaskAtCaret,
 };
@@ -2971,6 +2971,11 @@ impl Render for InlineEditor {
                     cx.stop_propagation();
                 }
             }))
+            .capture_action(cx.listener(|_, action: &OpenClip, _, cx| {
+                if action.whole_card {
+                    cx.stop_propagation();
+                }
+            }))
             .on_action(cx.listener(|this, _: &EditDiagramLabel, window, cx| {
                 this.open_field(false, None, window, cx);
             }))
@@ -4159,6 +4164,23 @@ mod tests {
             checked += 1;
         }
         assert_eq!(checked, 2);
+    }
+
+    #[test]
+    fn a_video_on_the_web_is_a_picture_and_any_other_linked_image_is_not() {
+        let ext = Arc::new(reader::image_extensions());
+        let video = "[![a](a.jpg)](https://youtu.be/jNQXAC9IVRw \"b\")";
+        let badge = "[![a](a.jpg)](https://example.com)";
+        // Text typed on the next line leaves the card as it is.
+        let text = format!("{video}\nafter\n\n{badge}\n\nIn {video} a line");
+        let parsed = Parsed::new(text.clone().into(), &ext);
+        let pictures: Vec<&str> = parsed
+            .parts
+            .iter()
+            .filter(|part| part.kind == Kind::Picture)
+            .map(|part| &text[part.content.clone()])
+            .collect();
+        assert_eq!(pictures, [video]);
     }
 
     #[test]

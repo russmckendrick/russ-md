@@ -31,6 +31,7 @@ use pulldown_cmark::{
 
 use crate::attachment::{self, Extent, Shown};
 use crate::callout::Callout;
+use crate::clip;
 use crate::diagram::{self, DiagramTheme};
 use crate::flipbook;
 use crate::images::Kind;
@@ -364,10 +365,15 @@ figure.diagram svg { max-width: 100%; height: auto; }
 .file .page, .file small { display: none; }
 .file svg { width: 1.1em; height: 1.1em; margin-right: 5px; vertical-align: -0.18em; }
 .file b { font-weight: inherit; }
+a.file { text-decoration: none; }
 p.files .file { display: block; width: 440px; max-width: 100%; box-sizing: border-box; margin: 0 0 16px; padding: 0; background: none; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; break-inside: avoid; line-height: 1.4; }
 p.files .page { display: flex; align-items: center; justify-content: center; height: 300px; padding: 16px; background: var(--code); border-bottom: 1px solid var(--line); box-sizing: border-box; }
 p.files .page img { max-width: 100%; max-height: 100%; margin: 0; border-radius: 1px; }
 p.files .still { height: 247px; padding: 0; }
+p.files .clip { position: relative; }
+p.files .clip img { width: 100%; height: 100%; object-fit: cover; }
+p.files .play { position: absolute; inset: 0; margin: auto; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--bg); color: var(--fg); }
+p.files .play svg { width: 24px; height: 24px; margin: 0; }
 p.files .about { display: flex; align-items: center; gap: 12px; padding: 11px 14px; }
 p.files .about svg { flex: none; width: 26px; height: 26px; margin: 0; }
 p.files .about > span { min-width: 0; }
@@ -478,6 +484,9 @@ enum Held {
     WikiLink { at: usize, shown: String },
     /// A link that is written as a link, to be closed with `</a>`.
     Anchor,
+    /// The same, to a video on the web: where it starts in `out`, and the line under the
+    /// video's title. With only its picture in it, it is a card.
+    Clip { at: usize, detail: String },
     /// The same, for an address that is shown as itself.
     Address,
     /// A link that leads nowhere from an exported page: its text is written plainly.
@@ -933,14 +942,21 @@ impl<'a> Writer<'a> {
         };
         match href {
             Some(href) => {
+                let at = self.out.len();
                 let _ = write!(self.out, "<a href=\"{}\"", escape(&href));
                 if !title.is_empty() {
                     let _ = write!(self.out, " title=\"{}\"", escape(title));
                 }
                 self.out.push('>');
                 let bare = matches!(link_type, LinkType::Autolink | LinkType::Email);
-                self.held
-                    .push(if bare { Held::Address } else { Held::Anchor });
+                self.held.push(match clip::link(&href) {
+                    _ if bare => Held::Address,
+                    Some(clip) => Held::Clip {
+                        at,
+                        detail: clip.detail(title),
+                    },
+                    None => Held::Anchor,
+                });
             }
             None => self.held.push(Held::Plain),
         }
@@ -1018,6 +1034,12 @@ impl<'a> Writer<'a> {
             TagEnd::Subscript => self.mark("</sub>"),
             TagEnd::Link | TagEnd::Image => match self.held.pop() {
                 Some(Held::Anchor | Held::Address) => self.out.push_str("</a>"),
+                Some(Held::Clip { at, detail }) => {
+                    self.out.push_str("</a>");
+                    if let Some(card) = clip_card(&self.out[at..], &detail) {
+                        self.out.replace_range(at.., &card);
+                    }
+                }
                 Some(Held::Plain) | None => {}
                 Some(Held::WikiLink { at, shown }) => {
                     self.out.truncate(at);
@@ -1348,6 +1370,29 @@ impl<'a> Writer<'a> {
 /// How what [`Writer::file`] writes for a file ends, after its size.
 const FILE_END: &str = "</span></span></span>";
 
+/// The card for a video on the web, from the link to it as written, if all that is in the
+/// link is the video's picture. The whole card is the link.
+fn clip_card(link: &str, detail: &str) -> Option<String> {
+    let (open, inside) = link.strip_suffix("</a>")?.split_once('>')?;
+    let href = open.strip_prefix("<a href=\"")?.split('"').next()?;
+    if !inside.starts_with("<img src=\"data:") || inside.matches('<').count() != 1 {
+        return None;
+    }
+    let title = inside.split_once(" alt=\"")?.1.split('"').next()?;
+    let title = if title.trim().is_empty() { href } else { title };
+    Some(format!(
+        "<a class=\"file\" href=\"{href}\"><span class=\"page still clip\">{inside}{PLAY}</span><span class=\"about\">{}<span><b>{title}</b><small>{}{CLIP_END}",
+        attachment::Sort::Video.svg(),
+        escape(detail),
+    ))
+}
+
+/// How [`clip_card`] ends, after the line under the title.
+const CLIP_END: &str = "</small></span></span></a>";
+
+/// The mark over a picture that plays when it is clicked.
+const PLAY: &str = r#"<span class="play"><svg viewBox="0 0 16 16" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M5.75 4v8l6.5-4Z"/></svg></span>"#;
+
 /// Whether a paragraph, as written, holds files and nothing else.
 fn only_files(written: &str) -> bool {
     let Some(mut rest) = written
@@ -1359,11 +1404,15 @@ fn only_files(written: &str) -> bool {
     let end = format!("</small>{FILE_END}");
     let mut found = false;
     while !rest.trim().is_empty() {
-        let Some((_, after)) = rest
-            .trim_start()
+        rest = rest.trim_start();
+        let file = rest
             .strip_prefix("<span class=\"file\">")
-            .and_then(|rest| rest.split_once(&end))
-        else {
+            .and_then(|rest| rest.split_once(&end));
+        let clip = || {
+            rest.strip_prefix("<a class=\"file\"")
+                .and_then(|rest| rest.split_once(CLIP_END))
+        };
+        let Some((_, after)) = file.or_else(clip) else {
             return false;
         };
         found = true;
@@ -2068,6 +2117,41 @@ mod tests {
         assert_eq!(page.html.matches("<p class=\"files\">").count(), 2);
         assert!(page.html.contains("<p>See <span class=\"file\">"));
         assert_eq!(page.missing_images, ["gone.pdf"]);
+    }
+
+    #[test]
+    fn a_video_on_the_web_is_a_card_that_is_a_link() {
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(folder.path().join("a.png"), crate::images::tests::PNG).unwrap();
+        let tokens = ThemeTokens::paper_light(Accent::InkBlue);
+        let page = html(
+            "[![Tea & \"cake\"](a.png)](https://youtu.be/jNQXAC9IVRw \"jawed\")\n\n\
+             See [![T](a.png)](https://youtu.be/jNQXAC9IVRw) here.\n\n\
+             [![Gone](b.png)](https://youtu.be/jNQXAC9IVRw)\n\n\
+             [![Badge](a.png)](https://example.com)\n\n\
+             [Watch](https://youtu.be/jNQXAC9IVRw)\n",
+            &Options {
+                tokens: &tokens,
+                root: folder.path(),
+                rel: Path::new("N.md"),
+                title: "T",
+                changed: None,
+                highlighter: &Plain,
+                previews: &Plain,
+                on_paper: false,
+            },
+        );
+        let has = |wanted: &str| assert!(page.html.contains(wanted), "{wanted}\n{}", page.html);
+        has(
+            "<p class=\"files\"><a class=\"file\" href=\"https://youtu.be/jNQXAC9IVRw\"><span class=\"page still clip\"><img src=\"data:image/png;",
+        );
+        has("<b>Tea &amp; &quot;cake&quot;</b><small>YouTube \u{b7} jawed</small>");
+        // In a sentence it is not a card, and with no picture it is the link it was.
+        assert_eq!(page.html.matches("<p class=\"files\">").count(), 1);
+        has("<p>See <a class=\"file\"");
+        has("<a href=\"https://youtu.be/jNQXAC9IVRw\"><span class=\"missing\">Gone</span></a>");
+        has("<a href=\"https://example.com\"><img src=\"data:image/png;");
+        has("<a href=\"https://youtu.be/jNQXAC9IVRw\">Watch</a>");
     }
 
     #[test]

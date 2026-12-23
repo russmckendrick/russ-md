@@ -44,12 +44,13 @@ use gpui_kit::{
 };
 use russmd_core::attachment::{self, Shown, shown};
 use russmd_core::callout::Callout;
+use russmd_core::clip;
 use russmd_core::diagram::{Cache, DiagramTheme};
 use russmd_core::reading::{self, END_OF_NOTE, ImageTarget, MERMAID, TAG_SCHEME};
 use russmd_core::theme::ThemeTokens;
 
 use crate::actions::{
-    CopyCode, EditCode, EnlargeDiagram, OpenFile, OpenLink, SaveDiagram, SaveImage,
+    CopyCode, EditCode, EnlargeDiagram, OpenClip, OpenFile, OpenLink, SaveDiagram, SaveImage,
 };
 use crate::assets::{Icon, callout_icon, file_icon};
 use crate::film::{self, Stills};
@@ -685,6 +686,14 @@ pub(super) struct ImageBlock {
     pub(super) at: usize,
     pub(super) address: SharedString,
     pub(super) alt: SharedString,
+    /// It is the picture of a video on the web, with a link to it.
+    pub(super) clip: Option<Clip>,
+}
+
+/// What a card for a video on the web has besides its title and picture.
+pub(super) struct Clip {
+    address: SharedString,
+    detail: SharedString,
 }
 
 struct ImagePlugin {
@@ -704,13 +713,28 @@ impl MarkdownPlugin for ImagePlugin {
         let Node::Paragraph(paragraph) = node else {
             return None;
         };
-        let [Node::Image(image)] = paragraph.children.as_slice() else {
-            return None;
+        let (image, clip) = match paragraph.children.as_slice() {
+            [Node::Image(image)] => (image, None),
+            // Any other image that is a link is the Kit's to draw.
+            [Node::Link(link)] => {
+                let [Node::Image(image)] = link.children.as_slice() else {
+                    return None;
+                };
+                let video = clip::link(&link.url)?;
+                let by = link.title.as_deref().unwrap_or_default();
+                let clip = Clip {
+                    detail: video.detail(by).into(),
+                    address: video.address.into(),
+                };
+                (image, Some(clip))
+            }
+            _ => return None,
         };
         let block = ImageBlock {
             at: place(cx, paragraph.position.as_ref().map(|at| at.start.offset)),
             address: image.url.clone().into(),
             alt: image.alt.clone().into(),
+            clip,
         };
         Some(MarkdownNode::new(self.name().to_owned(), block).text(image.alt.clone()))
     }
@@ -722,7 +746,17 @@ impl MarkdownPlugin for ImagePlugin {
         };
         let alt = block.alt.clone();
         let (fg, side) = (palette.fg, px(NoteType::global(cx).size));
-        let Some(path) = self.folder.file(&block.address) else {
+        let path = self.folder.file(&block.address);
+        if let Some(clip) = &block.clip {
+            return div().w_full().child(
+                div()
+                    .relative()
+                    .max_w(px(FILE_CARD_WIDTH))
+                    .child(clip_card(block, clip, path, palette))
+                    .child(self.folder.noting(block.at)),
+            );
+        }
+        let Some(path) = path else {
             return div().w_full().child(
                 div()
                     .relative()
@@ -842,7 +876,6 @@ fn file_card(
     } else {
         "Show in Finder"
     };
-    let (fg, hover, pressed) = (palette.fg, palette.hover, palette.pressed);
     let open = move |whole_card: bool, window: &mut Window, cx: &mut App| {
         window.dispatch_action(
             Box::new(OpenFile {
@@ -852,7 +885,6 @@ fn file_card(
             cx,
         );
     };
-    let press = open.clone();
     let picture = look.and_then(|look| look.picture);
     // As large as the space above the card lets it be, less what is round it.
     let whole = |picture: Arc<RenderImage>, wide: f32, high: f32| {
@@ -865,66 +897,148 @@ fn file_card(
             .max_w_full()
             .object_fit(ObjectFit::Contain)
     };
-    let above = |high: f32| {
-        div()
-            .h(px(high))
-            .w_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            // The card's corners, less its edge: what is in a box is not cut to them.
-            .rounded_t(px(9.))
-            .bg(palette.code_background)
-            .border_b_1()
-            .border_color(palette.hairline)
-    };
-    let page =
-        match kind {
-            Shown::Pdf => Some(above(FILE_PAGE_HEIGHT).p(px(16.)).children(picture.map(
-                |picture| {
+    let page = match kind {
+        Shown::Pdf => Some(
+            above(FILE_PAGE_HEIGHT, palette)
+                .p(px(16.))
+                .children(picture.map(|picture| {
                     whole(picture, FILE_CARD_WIDTH - 34., FILE_PAGE_HEIGHT - 33.)
                         .shadow(palette.control_shadow())
-                },
-            ))),
-            Shown::Video => Some(
-                above(FILE_STILL_HEIGHT)
-                    .relative()
-                    .children(picture.map(|picture| {
-                        let size = picture.size(0);
-                        // One that is as wide as the card has the card's corners.
-                        let wide = i32::from(size.width) * 9 >= i32::from(size.height) * 16;
-                        whole(picture, FILE_CARD_WIDTH - 2., FILE_STILL_HEIGHT - 1.)
-                            .when(wide, |still| still.rounded_t(px(9.)))
-                    }))
-                    .child(
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(
-                                div()
-                                    .size(px(48.))
-                                    .rounded_full()
-                                    .bg(palette.bg)
-                                    .shadow(palette.control_shadow())
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .child(
-                                        svg()
-                                            .path(Icon::Play.path())
-                                            .size(px(24.))
-                                            .text_color(palette.fg),
-                                    ),
-                            ),
-                    ),
-            ),
-            Shown::Image | Shown::Photo | Shown::Card => None,
-        };
+                })),
+        ),
+        Shown::Video => Some(
+            above(FILE_STILL_HEIGHT, palette)
+                .children(picture.map(|picture| {
+                    let size = picture.size(0);
+                    // One that is as wide as the card has the card's corners.
+                    let wide = i32::from(size.width) * 9 >= i32::from(size.height) * 16;
+                    whole(picture, FILE_CARD_WIDTH - 2., FILE_STILL_HEIGHT - 1.)
+                        .when(wide, |still| still.rounded_t(px(9.)))
+                }))
+                .child(play_mark(palette)),
+        ),
+        Shown::Image | Shown::Photo | Shown::Card => None,
+    };
+    let icon = file_icon(attachment::describe(&file).0);
+    card(
+        block.at,
+        page,
+        icon,
+        name,
+        detail.into(),
+        label,
+        open,
+        palette,
+    )
+}
+
+/// The card for a video on the web, drawn from what is in the note: nothing is fetched. A
+/// picture that is itself on the web is left out.
+fn clip_card(
+    block: &ImageBlock,
+    clip: &Clip,
+    picture: Option<PathBuf>,
+    palette: &Palette,
+) -> AnyElement {
+    let name = if block.alt.trim().is_empty() {
+        clip.address.clone()
+    } else {
+        block.alt.clone()
+    };
+    let still = picture.map(|path| {
+        above(FILE_STILL_HEIGHT, palette)
+            .child(
+                img(file_image(path))
+                    .w_full()
+                    .h(px(FILE_STILL_HEIGHT - 1.))
+                    // YouTube puts black above and below a wide video in some sizes.
+                    .object_fit(ObjectFit::Cover)
+                    .rounded_t(px(9.)),
+            )
+            .child(play_mark(palette))
+    });
+    let address = clip.address.clone();
+    let open = move |whole_card: bool, window: &mut Window, cx: &mut App| {
+        let address = address.clone();
+        window.dispatch_action(
+            Box::new(OpenClip {
+                address,
+                whole_card,
+            }),
+            cx,
+        );
+    };
+    card(
+        block.at,
+        still,
+        file_icon(attachment::Sort::Video),
+        name,
+        clip.detail.clone(),
+        "Open",
+        open,
+        palette,
+    )
+}
+
+/// The space above a card's row, `high` with the line under it.
+fn above(high: f32, palette: &Palette) -> Div {
     div()
-        .id(("file", block.at))
+        .relative()
+        .h(px(high))
+        .w_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        // The card's corners, less its edge: what is in a box is not cut to them.
+        .rounded_t(px(9.))
+        .bg(palette.code_background)
+        .border_b_1()
+        .border_color(palette.hairline)
+}
+
+/// The mark over a still, which says that it is one.
+fn play_mark(palette: &Palette) -> Div {
+    div()
+        .absolute()
+        .inset_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(
+            div()
+                .size(px(48.))
+                .rounded_full()
+                .bg(palette.bg)
+                .shadow(palette.control_shadow())
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    svg()
+                        .path(Icon::Play.path())
+                        .size(px(24.))
+                        .text_color(palette.fg),
+                ),
+        )
+}
+
+/// A card: what is above its row, if anything, and the row, with a button that does what
+/// a click on the rest of the card does. `open` is told whether it was the rest.
+#[allow(clippy::too_many_arguments)]
+fn card(
+    at: usize,
+    above: Option<Div>,
+    icon: &'static str,
+    name: SharedString,
+    detail: SharedString,
+    label: &'static str,
+    open: impl Fn(bool, &mut Window, &mut App) + Clone + 'static,
+    palette: &Palette,
+) -> AnyElement {
+    let (fg, hover, pressed) = (palette.fg, palette.hover, palette.pressed);
+    let press = open.clone();
+    div()
+        .id(("file", at))
         .w_full()
         .max_w(px(FILE_CARD_WIDTH))
         .rounded(px(10.))
@@ -933,7 +1047,7 @@ fn file_card(
         .overflow_hidden()
         .cursor_pointer()
         .on_click(move |_, window, cx| open(true, window, cx))
-        .children(page)
+        .children(above)
         .child(
             div()
                 .h(px(FILE_ROW_HEIGHT))
@@ -944,7 +1058,7 @@ fn file_card(
                 .font_family(SANS)
                 .child(
                     svg()
-                        .path(file_icon(attachment::describe(&file).0))
+                        .path(icon)
                         .size(px(26.))
                         .flex_none()
                         .text_color(palette.secondary),
@@ -973,7 +1087,7 @@ fn file_card(
                 )
                 .child(
                     div()
-                        .id(("open-file", block.at))
+                        .id(("open-file", at))
                         .role(Role::Button)
                         .aria_label(SharedString::from(format!("{label}: {name}")))
                         .flex_none()

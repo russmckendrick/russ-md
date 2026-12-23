@@ -37,6 +37,8 @@ pub(super) struct About {
     at: Range<usize>,
     written: SharedString,
     address: SharedString,
+    /// It is a card, which has a button of its own.
+    card: bool,
     input: Entity<InputState>,
     _subscription: Subscription,
 }
@@ -381,12 +383,13 @@ impl InlineEditor {
             self.about = None;
             return;
         };
-        let Some((alt, address, written)) = self.parsed.as_ref().and_then(|parsed| {
+        let Some((alt, address, card, written)) = self.parsed.as_ref().and_then(|parsed| {
             let block = picture(&parsed.parts.get(ix)?.node)?;
             let written = parsed.text.get(at.clone())?.to_owned();
             Some((
                 block.alt.clone(),
                 block.address.clone(),
+                block.clip.is_some() || shown(&block.address).is_file(),
                 SharedString::from(written),
             ))
         }) else {
@@ -418,6 +421,7 @@ impl InlineEditor {
             at,
             written,
             address,
+            card,
             input,
             _subscription: subscription,
         });
@@ -581,8 +585,8 @@ impl InlineEditor {
             })
             .ok()
             .flatten()
-            // A card has a button of its own that opens the file or shows it in Finder.
-            .filter(|_| !shown(&about.address).is_file());
+            // A card's button opens the file, or shows it in Finder.
+            .filter(|_| !about.card);
         let (hover, pressed) = (palette.hover, palette.pressed);
         let button = move |id: &'static str, name: &'static str| {
             div()

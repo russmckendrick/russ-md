@@ -1166,6 +1166,15 @@ pub struct OpenFile {
     pub whole_card: bool,
 }
 
+/// Open a video on the web, from its card, in the browser.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct OpenClip {
+    pub address: SharedString,
+    /// As in [`OpenFile`].
+    pub whole_card: bool,
+}
+
 /// Registers the actions that change the app as a whole, and their keys. They are handled
 /// here, not in a view, so they work whichever window is in front and whatever has the
 /// keyboard focus.
@@ -1211,6 +1220,13 @@ pub fn register(cx: &mut App) {
             cx.open_with_system(&action.path);
         } else {
             cx.reveal_path(&action.path);
+        }
+    });
+    cx.on_action(|action: &OpenClip, cx| {
+        if cfg!(feature = "driver") && std::env::var_os("RUSSMD_DRIVER_NO_FINDER").is_some() {
+            eprintln!("russmd: would open {}", action.address);
+        } else {
+            cx.open_url(&action.address);
         }
     });
     cx.on_action(|action: &RevealInFinder, cx| {

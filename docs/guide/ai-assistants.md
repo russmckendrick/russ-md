@@ -11,7 +11,7 @@ AI access is off until you turn it on. Russ.MD does not call an AI model itself 
 
 The app comes with a second program, `russmd-mcp`, that speaks the [Model Context Protocol](https://modelcontextprotocol.io/) to assistants. An assistant starts it when it needs your notes and talks to it. It works on your notes folder directly, so it works whether or not Russ.MD is open. When the app is open, anything an assistant writes appears at once, the way a change from a sync service does.
 
-The program opens no network port and sends nothing anywhere itself. But anything an assistant reads from your notes is sent to that assistant's provider. Settings says so, and says that Russ.MD itself sends nothing anywhere.
+The program opens no network port and sends nothing anywhere itself. But anything an assistant reads from your notes is sent to that assistant's provider. Settings says so, and says that Russ.MD itself sends it nowhere else.
 
 ## Turning it on
 

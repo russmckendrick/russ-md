@@ -1,8 +1,8 @@
-Draw an image that has a line of a paragraph to itself as a block of its own, in a view that keeps line breaks.
+Draw an image, or a link that holds one image and nothing else, that has a line of a paragraph to itself as a block of its own, in a view that keeps line breaks.
 
 --- a/src/text/format/markdown.rs
 +++ b/src/text/format/markdown.rs
-@@ -1667,6 +1667,115 @@ fn keep_blank_lines(source: &str, root: &mut Node) {
+@@ -1667,6 +1667,124 @@ fn keep_blank_lines(source: &str, root: &mut Node) {
      }
  }
  
@@ -40,6 +40,15 @@ Draw an image that has a line of a paragraph to itself as a block of its own, in
 +        Some(kept)
 +    }
 +
++    /// Whether this is an image, or a link round one.
++    fn pictured(node: &Node) -> bool {
++        match node {
++            Node::Image(_) => true,
++            Node::Link(link) => matches!(link.children.as_slice(), [Node::Image(_)]),
++            _ => false,
++        }
++    }
++
 +    fn flush(children: &mut Vec<Node>, out: &mut Vec<Node>) {
 +        let children = std::mem::take(children);
 +        let (Some(first), Some(last)) = (
@@ -64,7 +73,7 @@ Draw an image that has a line of a paragraph to itself as a block of its own, in
 +        };
 +        let children = &paragraph.children;
 +        let alone = |ix: usize| {
-+            matches!(children[ix], Node::Image(_))
++            pictured(&children[ix])
 +                && match ix.checked_sub(1).map(|ix| &children[ix]) {
 +                    None | Some(Node::Break(_)) => true,
 +                    Some(Node::Text(text)) => cut(source, text, true).is_some(),
@@ -118,7 +127,7 @@ Draw an image that has a line of a paragraph to itself as a block of its own, in
  fn ast_to_document(source: &str, mut root: mdast::Node, cx: &mut NodeContext) -> ParsedDocument {
      let mut definitions = BTreeMap::new();
      collect_definitions(&root, &mut definitions);
-@@ -1674,6 +1783,7 @@ fn ast_to_document(source: &str, mut root: mdast::Node, cx: &mut NodeContext) ->
+@@ -1674,6 +1792,7 @@ fn ast_to_document(source: &str, mut root: mdast::Node, cx: &mut NodeContext) ->
          cx.add_ref(identifier.into(), definition);
      }
      if cx.markdown_extensions.preserve_lines {

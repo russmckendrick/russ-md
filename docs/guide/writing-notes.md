@@ -181,6 +181,15 @@ On a line of its own, a file is shown as a card in the inline style and the read
 
 In the middle of a sentence it is a small chip with its name. In the note it is written as an image is: `![Lease.pdf](../assets/2026/12/Lease.pdf)`. Take away the `!` to have an ordinary link.
 
+### Videos on YouTube and Vimeo
+
+Copy the address of a YouTube or Vimeo video and paste it on an empty line. A moment later it becomes a card, with the video's picture, its title and who made it. **Open** plays it in your browser, and in the read view a click anywhere on the card does the same.
+
+- To keep the plain address, press `⌘Z` when the card appears. An address pasted in a sentence, a list or a quotation, or in the capture panel, stays as it is.
+- The app asks YouTube or Vimeo for the title and the picture once, when you paste, and tells it only which video. The picture is saved in `assets/` with your images. Reading the note fetches nothing, so the card works offline, and stays as it was if the title changes later.
+- If you are offline, or the video is private or gone, the address stays as you pasted it.
+- In the note it is a picture with a link round it, which other markdown programs show as a picture you can click.
+
 ### Changing an image or a file
 
 In the inline style, click an image or a file's card to select it. It gets a ring and keeps its place, with a bar above it:
