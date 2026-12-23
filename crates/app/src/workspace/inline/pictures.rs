@@ -322,10 +322,16 @@ impl InlineEditor {
         };
         let at = if below { content.end } else { content.start };
         self.editor.update(cx, |editor, cx| {
-            let ending = if editor.value().contains("\r\n") {
-                "\r\n"
-            } else {
-                "\n"
+            let text = editor.value();
+            // A card with no picture is a link, which is one only while it has a
+            // paragraph to itself.
+            let words =
+                text[content.clone()].starts_with('[') && !text[content.clone()].starts_with("[!");
+            let ending = match (text.contains("\r\n"), words) {
+                (true, true) => "\r\n\r\n",
+                (true, false) => "\r\n",
+                (false, true) => "\n\n",
+                (false, false) => "\n",
             };
             editor.set_selected_range(at..at, cx);
             editor.replace_text_in_range(None, ending, window, cx);

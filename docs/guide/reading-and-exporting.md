@@ -24,7 +24,7 @@ Choose **Source**, **Inline** or **Read** at the top of the note. Press `⌘E` o
 
 Links work as you would expect. A link to a web page opens it in your browser. A link to another note, including a wiki link, opens that note. A wiki link is drawn with its shown text, or its target, and with `›` before a heading.
 
-Images show when they are files in your notes folder. A PDF is a card with its first page, and any other file is a card with its name, kind and size ([Writing notes](writing-notes.md#other-files)). A link to a video that you pasted is [a card too](writing-notes.md#videos-on-youtube-and-vimeo). An image whose address is on the web is not fetched, and shows its description instead.
+Images show when they are files in your notes folder. A PDF is a card with its first page, and any other file is a card with its name, kind and size ([Writing notes](writing-notes.md#other-files)). A link you pasted on a line of its own is [a card too](writing-notes.md#links-as-cards). An image whose address is on the web is not fetched, and shows its description instead.
 
 The size of the text is the setting in **Settings → Editor**. See [Themes and settings](themes-and-settings.md#editor).
 

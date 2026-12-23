@@ -30,10 +30,10 @@ use std::panic::Location;
 use gpui_kit::{
     AnyElement, App, AvailableSpace, Bounds, Div, Element, ElementId, FontStyle, FontWeight,
     Global, GlobalElementId, HighlightStyle, Hsla, Image, ImageCacheError, ImageFormat,
-    ImageSource, InspectorElementId, InteractiveElement, InteractiveText, IntoElement, LayoutId,
-    MouseButton, ObjectFit, ParentElement, PathBuilder, Pixels, RenderImage, Resource, Role,
-    SharedString, SharedUri, Stateful, StatefulInteractiveElement, StrikethroughStyle, Style,
-    StyleRefinement, Styled, StyledImage, StyledText, Window,
+    ImageSource, ImgResourceLoader, InspectorElementId, InteractiveElement, InteractiveText,
+    IntoElement, LayoutId, MouseButton, ObjectFit, ParentElement, PathBuilder, Pixels, RenderImage,
+    Resource, Role, SharedString, SharedUri, Stateful, StatefulInteractiveElement,
+    StrikethroughStyle, Style, StyleRefinement, Styled, StyledImage, StyledText, Window,
     base::text::{
         InlineElement, InlineRenderContext, MarkdownExtensions, MarkdownNode, MarkdownParseContext,
         MarkdownPlugin, TextViewStyle, markdown_ast::Node,
@@ -677,6 +677,11 @@ const FILE_PAGE_HEIGHT: f32 = 300.;
 /// A still 16 wide to 9 high fills it, inside the card's edge.
 const FILE_STILL_HEIGHT: f32 = 247.;
 const FILE_ROW_HEIGHT: f32 = 62.;
+/// A web page's card: the most it is across, how high it is with a picture, and how much
+/// of it the picture has. The space is the shape of an Open Graph picture, 1.91 to 1.
+const PAGE_CARD_WIDTH: f32 = 560.;
+const PAGE_CARD_HEIGHT: f32 = 128.;
+const PAGE_PICTURE_WIDTH: f32 = 0.43;
 
 /// An image that is alone in its paragraph. One that is a file in the notes folder is
 /// drawn with Save in its corner; any other is not fetched (decision 26) and gets the
@@ -686,14 +691,8 @@ pub(super) struct ImageBlock {
     pub(super) at: usize,
     pub(super) address: SharedString,
     pub(super) alt: SharedString,
-    /// It is the picture of a video on the web, with a link to it.
-    pub(super) clip: Option<Clip>,
-}
-
-/// What a card for a video on the web has besides its title and picture.
-pub(super) struct Clip {
-    address: SharedString,
-    detail: SharedString,
+    /// It is the card of a video or a page on the web, with a link to it.
+    pub(super) clip: Option<clip::Card>,
 }
 
 struct ImagePlugin {
@@ -713,30 +712,31 @@ impl MarkdownPlugin for ImagePlugin {
         let Node::Paragraph(paragraph) = node else {
             return None;
         };
-        let (image, clip) = match paragraph.children.as_slice() {
-            [Node::Image(image)] => (image, None),
-            // Any other image that is a link is the Kit's to draw.
+        let (address, alt, clip) = match paragraph.children.as_slice() {
+            [Node::Image(image)] => (image.url.clone(), image.alt.clone(), None),
             [Node::Link(link)] => {
-                let [Node::Image(image)] = link.children.as_slice() else {
-                    return None;
-                };
-                let video = clip::link(&link.url)?;
-                let by = link.title.as_deref().unwrap_or_default();
-                let clip = Clip {
-                    detail: video.detail(by).into(),
-                    address: video.address.into(),
-                };
-                (image, Some(clip))
+                let card = clip::card(&link.url, link.title.as_deref().unwrap_or_default())?;
+                match link.children.as_slice() {
+                    [Node::Image(image)] => (image.url.clone(), image.alt.clone(), Some(card)),
+                    // Any other image that is a link is the Kit's to draw, and so is a
+                    // plain link, unless it is the card of a page with no picture.
+                    words if !card.is_video => {
+                        let mut line = HeadingLine::default();
+                        words.iter().for_each(|word| line.push(word));
+                        (String::new(), line.text, Some(card))
+                    }
+                    _ => return None,
+                }
             }
             _ => return None,
         };
         let block = ImageBlock {
             at: place(cx, paragraph.position.as_ref().map(|at| at.start.offset)),
-            address: image.url.clone().into(),
-            alt: image.alt.clone().into(),
+            address: address.into(),
+            alt: alt.clone().into(),
             clip,
         };
-        Some(MarkdownNode::new(self.name().to_owned(), block).text(image.alt.clone()))
+        Some(MarkdownNode::new(self.name().to_owned(), block).text(alt))
     }
 
     fn render(&self, node: &MarkdownNode, window: &mut Window, cx: &mut App) -> impl IntoElement {
@@ -746,13 +746,20 @@ impl MarkdownPlugin for ImagePlugin {
         };
         let alt = block.alt.clone();
         let (fg, side) = (palette.fg, px(NoteType::global(cx).size));
-        let path = self.folder.file(&block.address);
+        let path = Some(&block.address)
+            .filter(|address| !address.is_empty())
+            .and_then(|address| self.folder.file(address));
         if let Some(clip) = &block.clip {
+            let (wide, card) = if clip.is_video {
+                (FILE_CARD_WIDTH, clip_card(block, clip, path, palette))
+            } else {
+                (PAGE_CARD_WIDTH, page_card(block, clip, path, window, cx))
+            };
             return div().w_full().child(
                 div()
                     .relative()
-                    .max_w(px(FILE_CARD_WIDTH))
-                    .child(clip_card(block, clip, path, palette))
+                    .max_w(px(wide))
+                    .child(card)
                     .child(self.folder.noting(block.at)),
             );
         }
@@ -936,12 +943,12 @@ fn file_card(
 /// picture that is itself on the web is left out.
 fn clip_card(
     block: &ImageBlock,
-    clip: &Clip,
+    clip: &clip::Card,
     picture: Option<PathBuf>,
     palette: &Palette,
 ) -> AnyElement {
     let name = if block.alt.trim().is_empty() {
-        clip.address.clone()
+        SharedString::from(clip.address.clone())
     } else {
         block.alt.clone()
     };
@@ -950,15 +957,33 @@ fn clip_card(
             .child(
                 img(file_image(path))
                     .w_full()
+                    // The space's shape, or the picture's own would decide how high it is.
                     .h(px(FILE_STILL_HEIGHT - 1.))
+                    .aspect_ratio(FILE_CARD_WIDTH / FILE_STILL_HEIGHT)
                     // YouTube puts black above and below a wide video in some sizes.
                     .object_fit(ObjectFit::Cover)
                     .rounded_t(px(9.)),
             )
             .child(play_mark(palette))
     });
-    let address = clip.address.clone();
-    let open = move |whole_card: bool, window: &mut Window, cx: &mut App| {
+    let open = opens_clip(clip);
+    card(
+        block.at,
+        still,
+        file_icon(attachment::Sort::Video),
+        name,
+        clip.detail.clone().into(),
+        "Open",
+        open,
+        palette,
+    )
+}
+
+/// What a click on a card for something on the web does, told whether it was on the card
+/// and not on its button.
+fn opens_clip(clip: &clip::Card) -> impl Fn(bool, &mut Window, &mut App) + Clone + 'static {
+    let address = SharedString::from(clip.address.clone());
+    move |whole_card, window, cx| {
         let address = address.clone();
         window.dispatch_action(
             Box::new(OpenClip {
@@ -967,17 +992,125 @@ fn clip_card(
             }),
             cx,
         );
+    }
+}
+
+/// The card for any other web page: its picture on the left, and on the right its title,
+/// what it says it is about, and where it is. With no picture the words have it all. As
+/// high while the picture is being read as it is afterwards.
+fn page_card(
+    block: &ImageBlock,
+    clip: &clip::Card,
+    picture: Option<PathBuf>,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let picture = picture.map(|path| {
+        let source = Resource::Path(Arc::from(path));
+        let loaded = window.use_asset::<ImgResourceLoader>(&source, cx);
+        // One about as wide as the space fills it. A square mark, or a tall photo, would
+        // lose too much, and is shown whole.
+        let fills = loaded.and_then(Result::ok).is_none_or(|picture| {
+            let size = picture.size(0);
+            let ratio = i32::from(size.width) as f32 / i32::from(size.height).max(1) as f32;
+            (1.4..2.6).contains(&ratio)
+        });
+        (source, fills)
+    });
+    let palette = Palette::global(cx);
+    let detail = SharedString::from(clip.detail.clone());
+    let name = if block.alt.trim().is_empty() {
+        detail.clone()
+    } else {
+        block.alt.clone()
     };
-    card(
-        block.at,
-        still,
-        file_icon(attachment::Sort::Video),
-        name,
-        clip.detail.clone(),
-        "Open",
-        open,
-        palette,
-    )
+    let open = opens_clip(clip);
+    let press = open.clone();
+    let high = picture.is_some();
+    let shot = picture.map(|(source, fills)| {
+        div()
+            .flex_none()
+            .w(relative(PAGE_PICTURE_WIDTH))
+            .h_full()
+            // The card's corners, less its edge: what is in a box is not cut to them.
+            .rounded_l(px(9.))
+            .bg(palette.code_background)
+            .border_r_1()
+            .border_color(palette.hairline)
+            .child(
+                img(ImageSource::Resource(source))
+                    .w_full()
+                    .h(px(PAGE_CARD_HEIGHT - 2.))
+                    .aspect_ratio(PAGE_CARD_WIDTH * PAGE_PICTURE_WIDTH / PAGE_CARD_HEIGHT)
+                    .when_else(
+                        fills,
+                        |shot| shot.object_fit(ObjectFit::Cover).rounded_l(px(9.)),
+                        |shot| shot.object_fit(ObjectFit::Contain),
+                    ),
+            )
+    });
+    let about = Some(clip.about.clone()).filter(|about| !about.is_empty());
+    div()
+        .id(("page-card", block.at))
+        .w_full()
+        .max_w(px(PAGE_CARD_WIDTH))
+        .when(high, |card| card.h(px(PAGE_CARD_HEIGHT)))
+        .flex()
+        .rounded(px(10.))
+        .border_1()
+        .border_color(palette.hairline)
+        .overflow_hidden()
+        .cursor_pointer()
+        .on_click(move |_, window, cx| open(true, window, cx))
+        .children(shot)
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .px(px(14.))
+                .py(px(10.))
+                .flex()
+                .flex_col()
+                .font_family(SANS)
+                .child(
+                    div()
+                        .line_clamp(2)
+                        .text_ellipsis()
+                        .text_size(px(14.))
+                        .line_height(px(20.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(palette.fg)
+                        .child(name.clone()),
+                )
+                .children(about.map(|about| {
+                    div()
+                        .line_clamp(2)
+                        .text_ellipsis()
+                        .text_size(px(12.5))
+                        .line_height(px(18.))
+                        .text_color(palette.secondary)
+                        .child(about)
+                }))
+                .child(div().flex_1())
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(12.))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_size(px(12.5))
+                                .line_height(px(18.))
+                                .text_color(palette.muted)
+                                .child(detail),
+                        )
+                        .child(card_button(block.at, "Open", &name, press, palette)),
+                ),
+        )
+        .into_any_element()
 }
 
 /// The space above a card's row, `high` with the line under it.
@@ -1035,7 +1168,6 @@ fn card(
     open: impl Fn(bool, &mut Window, &mut App) + Clone + 'static,
     palette: &Palette,
 ) -> AnyElement {
-    let (fg, hover, pressed) = (palette.fg, palette.hover, palette.pressed);
     let press = open.clone();
     div()
         .id(("file", at))
@@ -1085,29 +1217,40 @@ fn card(
                                 .child(detail),
                         ),
                 )
-                .child(
-                    div()
-                        .id(("open-file", at))
-                        .role(Role::Button)
-                        .aria_label(SharedString::from(format!("{label}: {name}")))
-                        .flex_none()
-                        .px(px(10.))
-                        .py(px(4.))
-                        .rounded(px(7.))
-                        .bg(palette.field)
-                        .text_size(px(12.5))
-                        .line_height(px(18.))
-                        .text_color(palette.secondary)
-                        .hover(move |button| button.bg(hover).text_color(fg))
-                        .active(move |button| button.bg(pressed))
-                        .child(label)
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .on_click(move |_, window, cx| {
-                            cx.stop_propagation();
-                            press(false, window, cx);
-                        }),
-                ),
+                .child(card_button(at, label, &name, press, palette)),
         )
+        .into_any_element()
+}
+
+/// The button on a card. It is told that it was not the rest of the card.
+fn card_button(
+    at: usize,
+    label: &'static str,
+    name: &str,
+    press: impl Fn(bool, &mut Window, &mut App) + 'static,
+    palette: &Palette,
+) -> AnyElement {
+    let (fg, hover, pressed) = (palette.fg, palette.hover, palette.pressed);
+    div()
+        .id(("open-file", at))
+        .role(Role::Button)
+        .aria_label(SharedString::from(format!("{label}: {name}")))
+        .flex_none()
+        .px(px(10.))
+        .py(px(4.))
+        .rounded(px(7.))
+        .bg(palette.field)
+        .text_size(px(12.5))
+        .line_height(px(18.))
+        .text_color(palette.secondary)
+        .hover(move |button| button.bg(hover).text_color(fg))
+        .active(move |button| button.bg(pressed))
+        .child(label)
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_click(move |_, window, cx| {
+            cx.stop_propagation();
+            press(false, window, cx);
+        })
         .into_any_element()
 }
 

@@ -770,6 +770,8 @@ A video has a still above the row, whole, in an area 247 high on the code tint, 
 
 A video on YouTube or Vimeo has the same card (the plan, section 3.28). Its picture fills the area above the row, cut to 16 by 9, with the title in the row and the site and the maker's name under it, and the button is **Open**. With no picture to show there is only the row. An exported page keeps the disc, because the card there is a link. Added on 23 December 2026.
 
+Any other web page has a wide card (the plan, section 3.29): 560 across, or the width of the text when that is less, and 128 high, with the same edge and radius. The page's picture is on the left, in 43 per cent of the width, on the code tint, with a hairline to its right. One between 1.4 and 2.6 times as wide as it is high fills the space, and any other is shown whole. On the right, 14 in from the sides and 10 from the top and bottom, are the title in 14-point semibold, two lines at most; what the page says it is about, in 12.5-point secondary text, two lines at most; and along the bottom the server's name in muted text, with **Open** at the end. With no picture the words have the whole width and the card is only as high as they are. An exported card is the same without the button, and shows every picture whole. The accent is not used. Added on 23 December 2026.
+
 A file in the middle of a sentence is a chip like a tag's, with a small icon and the name. A file that is not there is drawn as a missing image is. The accent is not used.
 
 An image that plays (the plan, section 3.27) has nothing on it to say so and no controls. It is the size of its still picture, which it takes the place of, so nothing moves when it starts.

@@ -475,7 +475,8 @@ pub fn markdown(note: &Path, image: &Path, alt: &str) -> String {
 
 /// An image's markdown, `![old](…)`, with `alt` for its description. `None` when `written`
 /// is not an image with an address of its own: in `![chart]` the words are also the name
-/// of where the image is. An image with a link round it keeps the link.
+/// of where the image is. An image with a link round it keeps the link, and a link with no
+/// image in it has its words changed.
 pub fn described(written: &str, alt: &str) -> Option<String> {
     if let Some(linked) = written
         .strip_prefix('[')
@@ -483,7 +484,8 @@ pub fn described(written: &str, alt: &str) -> Option<String> {
     {
         return described(linked, alt).map(|image| format!("[{image}"));
     }
-    let inner = written.strip_prefix("![")?;
+    let mark = if written.starts_with('!') { "![" } else { "[" };
+    let inner = written.strip_prefix(mark)?;
     let mut depth = 0usize;
     let mut escaped = false;
     let end = inner.char_indices().find_map(|(at, c)| {
@@ -504,18 +506,32 @@ pub fn described(written: &str, alt: &str) -> Option<String> {
     if !own_address {
         return None;
     }
-    let mut clean = String::new();
-    for c in alt.trim().chars() {
-        match c {
-            '\n' | '\r' => clean.push(' '),
-            '[' | ']' | '\\' => {
-                clean.push('\\');
-                clean.push(c);
+    Some(format!("{mark}{}]{rest}", plainly(alt.trim())))
+}
+
+/// `words` written so that markdown shows them as they are, on one line and in brackets.
+/// A mark that would mean nothing where it is, as in `a_b`, is left alone.
+fn plainly(words: &str) -> String {
+    let mut clean = String::with_capacity(words.len());
+    let mut before = None;
+    for (at, c) in words.char_indices() {
+        let rest = &words[at + c.len_utf8()..];
+        let marks = match c {
+            '[' | ']' | '\\' | '*' | '`' | '<' | '~' | '^' => true,
+            '_' => {
+                let letter = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+                !(letter(before) && letter(rest.chars().next()))
             }
-            c => clean.push(c),
+            '&' => crate::page::entity(&words[at..]).is_some(),
+            _ => false,
+        };
+        if marks {
+            clean.push('\\');
         }
+        clean.push(if matches!(c, '\n' | '\r') { ' ' } else { c });
+        before = Some(c);
     }
-    Some(format!("![{clean}]{rest}"))
+    clean
 }
 
 /// The text shown in place of an image when it cannot be seen: the file's name without
@@ -577,6 +593,10 @@ pub(crate) mod tests {
         assert_eq!(to("![ref]", "b"), None);
         assert_eq!(to("![ref][]", "b"), None);
         assert_eq!(to("text", "b"), None);
+        assert_eq!(
+            to("[a](https://a.com \"a.com\")", "*b_c* & &amp; _d").as_deref(),
+            Some("[\\*b_c\\* & \\&amp; \\_d](https://a.com \"a.com\")")
+        );
     }
 
     /// The smallest PNG there is: one transparent pixel.

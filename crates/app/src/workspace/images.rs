@@ -8,22 +8,22 @@
 //! around them.
 //!
 //! The read view never fetches anything (decision 26). The app goes to the network for a
-//! note from two places, both here: the address bar, and a pasted link to a video on
-//! YouTube or Vimeo, which becomes a card (decision 50).
+//! note from two places, both here: the address bar, and a pasted link, which
+//! becomes a card (decisions 50 and 51).
 
 use std::path::{Path, PathBuf};
 
 use gpui_kit::{
-    App, AppContext, ClipboardEntry, ClipboardItem, Context, DragMoveEvent, Entity, ExternalPaths,
-    Focusable, InteractiveElement, IntoElement, ParentElement, PlatformInput, Role,
-    StatefulInteractiveElement, Styled, Subscription, Window,
+    App, AppContext, ClipboardEntry, ClipboardItem, Context, DragMoveEvent, Entity,
+    EntityInputHandler, ExternalPaths, Focusable, InteractiveElement, IntoElement, ParentElement,
+    PlatformInput, Role, StatefulInteractiveElement, Styled, Subscription, Window,
     component::input::{Escape, Input, InputEvent, InputState},
     div, px,
 };
 use russmd_core::dates::Date;
 use russmd_core::settings::EditorStyle;
 use russmd_core::theme::Status;
-use russmd_core::{attachment, clip, fetch, images, markdown};
+use russmd_core::{attachment, clip, fetch, images, inline, markdown};
 
 use super::{Mode, SheetState, Workspace, icon};
 use crate::actions::{AddImageFromUrl, CloseImageBar};
@@ -152,8 +152,8 @@ impl Workspace {
         true
     }
 
-    /// The address of a video on YouTube or Vimeo, pasted on a line of its own, becomes a
-    /// card for it (decision 50). The address is in the note at once, and the card takes
+    /// The address of a video or of any other web page, pasted on a line of its own, becomes
+    /// a card for it (decisions 50 and 51). The address is in the note at once, and the card takes
     /// its place when the site has answered, as a change of its own to undo. If the site
     /// does not answer, or the address has gone by then, the note is left as it is and
     /// nothing is said: the address is what was pasted.
@@ -163,7 +163,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(link) = item.text().and_then(|text| clip::link(&text)) else {
+        let Some(link) = item.text().and_then(|text| clip::pasted(&text)) else {
             return false;
         };
         let Some(note) = self.doc.as_ref().map(|doc| doc.rel.clone()) else {
@@ -203,7 +203,8 @@ impl Workspace {
                     false,
                     move || found.save(&root, today).map(|added| (found, added)),
                     move |this, (found, added), window, cx| {
-                        let card = found.markdown(&link, &note, &added.rel);
+                        let picture = added.as_ref().map(|added| added.rel.as_path());
+                        let card = found.markdown(&link, &note, picture);
                         this.put_clip(&note, &link, selection.start, &card, window, cx);
                     },
                 );
@@ -256,8 +257,11 @@ impl Workspace {
                     offset
                 }
             };
-            editor.set_selected_range(line.clone(), cx);
-            editor.replace(with.as_str(), window, cx);
+            // The line is not selected first, or undoing this would leave the address
+            // selected, for the next letter typed to take its place.
+            let text = editor.value();
+            let units = inline::to_utf16(&text, line.start)..inline::to_utf16(&text, line.end);
+            editor.replace_text_in_range(Some(units), &with, window, cx);
             let selection = moved(selection.start)..moved(selection.end);
             editor.set_selected_range_with_direction(selection, reversed, cx);
         });

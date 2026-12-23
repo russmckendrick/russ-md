@@ -3,7 +3,7 @@
 //!
 //! It happens once, when the user asks: the bytes are saved into `assets/` and the note
 //! links to that file. [`crate::clip`] fetches through here too, for the address of a
-//! video when it is pasted. Nothing else reads the network for a note: the read view and
+//! video or a page when it is pasted. Nothing else reads the network for a note: the read view and
 //! the exports never fetch anything.
 //!
 //! The request is made by the system's own loader, `NSURLSession`, through
@@ -57,6 +57,8 @@ pub struct Fetched {
     /// The name the server or the address gave the file. It is a suggestion from
     /// outside and is made safe before anything is saved under it.
     pub name: String,
+    /// The address that answered, which is another when the server sent the fetch on.
+    pub address: String,
 }
 
 /// The address the user typed, if it is one an image can be fetched from: `http` or
@@ -195,7 +197,14 @@ mod system {
     use crate::{Error, Result};
 
     /// What the loader's callback hands back to the thread that is waiting.
-    type Outcome = std::result::Result<(Vec<u8>, Option<i64>, Option<String>), String>;
+    type Outcome = std::result::Result<Answer, String>;
+
+    struct Answer {
+        bytes: Vec<u8>,
+        status: Option<i64>,
+        name: Option<String>,
+        address: Option<String>,
+    }
 
     pub(super) fn fetch(
         address: &str,
@@ -238,7 +247,16 @@ mod system {
                         let name = response
                             .and_then(NSURLResponse::suggestedFilename)
                             .map(|name| name.to_string());
-                        Ok((bytes, status, name))
+                        let address = response
+                            .and_then(NSURLResponse::URL)
+                            .and_then(|url| url.absoluteString())
+                            .map(|address| address.to_string());
+                        Ok(Answer {
+                            bytes,
+                            status,
+                            name,
+                            address,
+                        })
                     }
                 };
                 // The waiting thread may have given up; then nobody is listening.
@@ -280,7 +298,12 @@ mod system {
         };
         session.finishTasksAndInvalidate();
 
-        let (bytes, status, suggested) = outcome.map_err(failed)?;
+        let Answer {
+            bytes,
+            status,
+            name: suggested,
+            address: answered,
+        } = outcome.map_err(failed)?;
         if let Some(status) = status
             && !(200..300).contains(&status)
         {
@@ -298,7 +321,11 @@ mod system {
         let name = suggested
             .filter(|name| !name.trim().is_empty())
             .unwrap_or_else(|| name_in(address));
-        Ok(Fetched { bytes, name })
+        Ok(Fetched {
+            bytes,
+            name,
+            address: answered.unwrap_or_else(|| address.to_owned()),
+        })
     }
 }
 

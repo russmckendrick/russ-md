@@ -348,8 +348,15 @@ fn clean(line: &str) -> String {
         }
     }
 
-    let mut out = String::with_capacity(rest.len());
-    let mut remaining = rest;
+    // Underscores mark emphasis only in pairs around a word; leave single ones alone.
+    let out = words(rest).replace("__", "");
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// What is said in a piece of a line, without the marks in it.
+fn words(piece: &str) -> String {
+    let mut out = String::with_capacity(piece.len());
+    let mut remaining = piece;
     while let Some(character) = remaining.chars().next() {
         // Wiki links: [[Target]] and [[Target|shown text]].
         if let Some(after) = remaining.strip_prefix("[[")
@@ -375,17 +382,21 @@ fn clean(line: &str) -> String {
             remaining = after;
             continue;
         }
-        // Links and images: [text](address) and ![text](address).
+        // Links and images: [text](address) and ![text](address), and one in the other.
         let link = remaining
             .strip_prefix("![")
             .or_else(|| remaining.strip_prefix('['));
-        if let Some(after) = link
-            && let Some(close) = after.find("](")
-            && let Some(end) = after[close + 2..].find(')')
-            && !after[..close].contains('[')
+        if let Some((text, after)) = link.and_then(link_parts) {
+            out.push_str(&words(text));
+            remaining = after;
+            continue;
+        }
+        // A mark that is written to be seen.
+        if let Some(after) = remaining.strip_prefix('\\')
+            && let Some(mark) = after.chars().next().filter(char::is_ascii_punctuation)
         {
-            out.push_str(&after[..close]);
-            remaining = &after[close + 2 + end + 1..];
+            out.push(mark);
+            remaining = &after[1..];
             continue;
         }
         if !matches!(character, '*' | '`' | '~') {
@@ -393,9 +404,41 @@ fn clean(line: &str) -> String {
         }
         remaining = &remaining[character.len_utf8()..];
     }
-    // Underscores mark emphasis only in pairs around a word; leave single ones alone.
-    let out = out.replace("__", "");
-    out.split_whitespace().collect::<Vec<_>>().join(" ")
+    out
+}
+
+/// The text of a link, and what follows it, from just after the `[` it begins with.
+fn link_parts(after: &str) -> Option<(&str, &str)> {
+    let close = closing(after, '[', ']')?;
+    let address = after[close + 1..].strip_prefix('(')?;
+    let end = closing(address, '(', ')')?;
+    Some((&after[..close], &address[end + 1..]))
+}
+
+/// Where the bracket is that closes one just opened. One in a link's title, between
+/// quotation marks, closes nothing.
+fn closing(text: &str, open: char, close: char) -> Option<usize> {
+    let (mut depth, mut escaped, mut quoted, mut before) = (0usize, false, false, ' ');
+    for (at, c) in text.char_indices() {
+        let was = std::mem::replace(&mut before, c);
+        if std::mem::take(&mut escaped) {
+            continue;
+        }
+        match c {
+            '\\' => escaped = true,
+            '"' if open == '(' && (quoted || was == ' ') => quoted = !quoted,
+            _ if quoted => {}
+            c if c == open => depth += 1,
+            c if c == close => {
+                if depth == 0 {
+                    return Some(at);
+                }
+                depth -= 1;
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 #[cfg(test)]
@@ -408,6 +451,23 @@ mod tests {
             plain_line("a <mark>b</mark> <u>c</u> <x> 1 < 2"),
             "a b c <x> 1 < 2"
         );
+    }
+
+    #[test]
+    fn a_link_is_shown_as_its_words() {
+        for (line, shown) in [
+            (
+                "[![A \\[b\\] \\*c\\*](p.png)](https://a.com/x_(y) \"a.com \u{b7} d :) e\") f",
+                "A [b] *c* f",
+            ),
+            ("a ![b](c) [d](e) g", "a b d g"),
+            ("[x](y", "[x](y"),
+            ("[1] and (2) [", "[1] and (2) ["),
+            ("C:\\dir", "C:\\dir"),
+            ("[*bold* [in]](a)", "bold [in]"),
+        ] {
+            assert_eq!(plain_line(line), shown, "{line}");
+        }
     }
 
     #[test]

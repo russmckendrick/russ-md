@@ -362,7 +362,7 @@ figure.diagram { margin: 22px 0; text-align: center; }
 figure.diagram svg { max-width: 100%; height: auto; }
 .diagram-error { color: var(--muted); font-size: 13px; margin: 6px 0; }
 .file { padding: 2px 8px 3px 6px; border-radius: 6px; background: var(--tint); font-size: 0.9em; color: var(--secondary); overflow-wrap: anywhere; }
-.file .page, .file small { display: none; }
+.file .page, .file small, .file .shot, .file .says { display: none; }
 .file svg { width: 1.1em; height: 1.1em; margin-right: 5px; vertical-align: -0.18em; }
 .file b { font-weight: inherit; }
 a.file { text-decoration: none; }
@@ -380,6 +380,13 @@ p.files .about > span { min-width: 0; }
 p.files b, p.files small { display: block; overflow-wrap: anywhere; }
 p.files b { font-size: 14px; font-weight: 600; color: var(--fg); }
 p.files small { font-size: 12.5px; color: var(--muted); }
+p.files .web { display: flex; width: 560px; }
+p.files .shot { display: block; position: relative; flex: 0 0 43%; min-height: 126px; background: var(--code); border-right: 1px solid var(--line); }
+p.files .shot img { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border-radius: 0; object-fit: contain; }
+p.files .web .about { flex: 1; min-width: 0; flex-direction: column; align-items: stretch; gap: 0; padding: 10px 14px; box-sizing: border-box; }
+p.files .web b, p.files .says { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+p.files .says { font-size: 12.5px; color: var(--secondary); }
+p.files .web small { margin-top: auto; padding-top: 6px; }
 .missing { color: var(--muted); border: 1px dashed var(--line); border-radius: 6px; padding: 1px 8px; }
 .footnotes { margin-top: 48px; border-top: 1px solid var(--line); padding-top: 14px; font-size: 13.5px; line-height: 1.6; color: var(--secondary); }
 .footnotes .note { display: flex; gap: 8px; }
@@ -433,6 +440,8 @@ const LEAD_PARAGRAPH: usize = 240;
 struct Writer<'a> {
     options: &'a Options<'a>,
     out: String,
+    /// The last link that is a card if it has a paragraph to itself, and where it is.
+    page_link: Option<(Range<usize>, clip::Card)>,
     /// A heading being written: where it starts in `out`, and what it says so far.
     heading: Option<(usize, String)>,
     /// How many times each heading id has been given, so that each is given once.
@@ -484,9 +493,8 @@ enum Held {
     WikiLink { at: usize, shown: String },
     /// A link that is written as a link, to be closed with `</a>`.
     Anchor,
-    /// The same, to a video on the web: where it starts in `out`, and the line under the
-    /// video's title. With only its picture in it, it is a card.
-    Clip { at: usize, detail: String },
+    /// The same, to a video or a page that may be a card, and where it starts in `out`.
+    Clip { at: usize, card: clip::Card },
     /// The same, for an address that is shown as itself.
     Address,
     /// A link that leads nowhere from an exported page: its text is written plainly.
@@ -498,6 +506,7 @@ impl<'a> Writer<'a> {
         Writer {
             options,
             out: String::new(),
+            page_link: None,
             heading: None,
             ids: HashMap::new(),
             sections: Vec::new(),
@@ -949,12 +958,9 @@ impl<'a> Writer<'a> {
                 }
                 self.out.push('>');
                 let bare = matches!(link_type, LinkType::Autolink | LinkType::Email);
-                self.held.push(match clip::link(&href) {
+                self.held.push(match clip::card(&href, title) {
                     _ if bare => Held::Address,
-                    Some(clip) => Held::Clip {
-                        at,
-                        detail: clip.detail(title),
-                    },
+                    Some(card) => Held::Clip { at, card },
                     None => Held::Anchor,
                 });
             }
@@ -1034,10 +1040,14 @@ impl<'a> Writer<'a> {
             TagEnd::Subscript => self.mark("</sub>"),
             TagEnd::Link | TagEnd::Image => match self.held.pop() {
                 Some(Held::Anchor | Held::Address) => self.out.push_str("</a>"),
-                Some(Held::Clip { at, detail }) => {
+                Some(Held::Clip { at, card }) => {
                     self.out.push_str("</a>");
-                    if let Some(card) = clip_card(&self.out[at..], &detail) {
-                        self.out.replace_range(at.., &card);
+                    if let Some(drawn) = clip_card(&self.out[at..], &card) {
+                        self.out.replace_range(at.., &drawn);
+                    } else if !card.is_video {
+                        // With no picture in it, it is a card only if it is all there is
+                        // in the paragraph.
+                        self.page_link = Some((at..self.out.len(), card));
                     }
                 }
                 Some(Held::Plain) | None => {}
@@ -1064,6 +1074,13 @@ impl<'a> Writer<'a> {
             self.lead = None;
             return;
         };
+        if let Some((link, card)) = self.page_link.take()
+            && link.start == at + "<p>".len()
+            && self.out[link.end..].trim_end() == "</p>"
+            && let Some(card) = page_card(&self.out[link.clone()], &card, None)
+        {
+            self.out.replace_range(link, &card);
+        }
         let written = &self.out[at..];
         let only_an_image = written.starts_with("<p><img ")
             && written.ends_with("></p>\n")
@@ -1370,25 +1387,52 @@ impl<'a> Writer<'a> {
 /// How what [`Writer::file`] writes for a file ends, after its size.
 const FILE_END: &str = "</span></span></span>";
 
-/// The card for a video on the web, from the link to it as written, if all that is in the
-/// link is the video's picture. The whole card is the link.
-fn clip_card(link: &str, detail: &str) -> Option<String> {
-    let (open, inside) = link.strip_suffix("</a>")?.split_once('>')?;
-    let href = open.strip_prefix("<a href=\"")?.split('"').next()?;
+/// The card for a video or a page on the web, from the link to it as written, if all that
+/// is in the link is its picture. The whole card is the link.
+fn clip_card(link: &str, card: &clip::Card) -> Option<String> {
+    let (_, inside) = link.strip_suffix("</a>")?.split_once('>')?;
     if !inside.starts_with("<img src=\"data:") || inside.matches('<').count() != 1 {
         return None;
     }
-    let title = inside.split_once(" alt=\"")?.1.split('"').next()?;
-    let title = if title.trim().is_empty() { href } else { title };
+    if !card.is_video {
+        return page_card(link, card, Some(inside));
+    }
+    let href = escape(&card.address);
+    let title = alt_in(inside).unwrap_or(&href);
     Some(format!(
-        "<a class=\"file\" href=\"{href}\"><span class=\"page still clip\">{inside}{PLAY}</span><span class=\"about\">{}<span><b>{title}</b><small>{}{CLIP_END}",
+        "<a class=\"file\" href=\"{href}\"><span class=\"page still clip\">{inside}{PLAY}</span><span class=\"about\">{}<span><b>{title}</b><small>{}</small></span></span></a>",
         attachment::Sort::Video.svg(),
-        escape(detail),
+        escape(&card.detail),
     ))
 }
 
-/// How [`clip_card`] ends, after the line under the title.
-const CLIP_END: &str = "</small></span></span></a>";
+/// The card for a page: its picture on the left, if it has one, and what it says on the
+/// right. With no picture its title is the words of the link.
+fn page_card(link: &str, card: &clip::Card, picture: Option<&str>) -> Option<String> {
+    let (_, inside) = link.strip_suffix("</a>")?.split_once('>')?;
+    let detail = escape(&card.detail);
+    let title = match picture {
+        Some(picture) => alt_in(picture).unwrap_or(&detail),
+        None => inside,
+    };
+    let shot = picture.map_or(String::new(), |picture| {
+        format!("<span class=\"shot\">{picture}</span>")
+    });
+    let says = match card.about.as_str() {
+        "" => String::new(),
+        about => format!("<span class=\"says\">{}</span>", escape(about)),
+    };
+    Some(format!(
+        "<a class=\"file web\" href=\"{}\">{shot}<span class=\"about\"><b>{title}</b>{says}<small>{detail}</small></span></a>",
+        escape(&card.address),
+    ))
+}
+
+/// The description of an image as written, if it has one.
+fn alt_in(image: &str) -> Option<&str> {
+    let alt = image.split_once(" alt=\"")?.1.split('"').next()?;
+    (!alt.trim().is_empty()).then_some(alt)
+}
 
 /// The mark over a picture that plays when it is clicked.
 const PLAY: &str = r#"<span class="play"><svg viewBox="0 0 16 16" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M5.75 4v8l6.5-4Z"/></svg></span>"#;
@@ -1408,9 +1452,10 @@ fn only_files(written: &str) -> bool {
         let file = rest
             .strip_prefix("<span class=\"file\">")
             .and_then(|rest| rest.split_once(&end));
+        // A card that is a link has no other link in it.
         let clip = || {
-            rest.strip_prefix("<a class=\"file\"")
-                .and_then(|rest| rest.split_once(CLIP_END))
+            rest.strip_prefix("<a class=\"file")
+                .and_then(|rest| rest.split_once("</a>"))
         };
         let Some((_, after)) = file.or_else(clip) else {
             return false;
@@ -2120,7 +2165,7 @@ mod tests {
     }
 
     #[test]
-    fn a_video_on_the_web_is_a_card_that_is_a_link() {
+    fn a_video_or_a_page_on_the_web_is_a_card_that_is_a_link() {
         let folder = tempfile::tempdir().unwrap();
         fs::write(folder.path().join("a.png"), crate::images::tests::PNG).unwrap();
         let tokens = ThemeTokens::paper_light(Accent::InkBlue);
@@ -2129,7 +2174,10 @@ mod tests {
              See [![T](a.png)](https://youtu.be/jNQXAC9IVRw) here.\n\n\
              [![Gone](b.png)](https://youtu.be/jNQXAC9IVRw)\n\n\
              [![Badge](a.png)](https://example.com)\n\n\
-             [Watch](https://youtu.be/jNQXAC9IVRw)\n",
+             [Watch](https://youtu.be/jNQXAC9IVRw)\n\n\
+             [![A page](a.png)](https://a.com/x \"a.com \u{b7} It <is>\")\n\n\
+             [Words *here*](https://a.com/y \"a.com\")\n\n\
+             In [a line](https://a.com/z \"a.com\")\n",
             &Options {
                 tokens: &tokens,
                 root: folder.path(),
@@ -2147,7 +2195,17 @@ mod tests {
         );
         has("<b>Tea &amp; &quot;cake&quot;</b><small>YouTube \u{b7} jawed</small>");
         // In a sentence it is not a card, and with no picture it is the link it was.
-        assert_eq!(page.html.matches("<p class=\"files\">").count(), 1);
+        assert_eq!(page.html.matches("<p class=\"files\">").count(), 3);
+        has(
+            "<p class=\"files\"><a class=\"file web\" href=\"https://a.com/x\"><span class=\"shot\"><img src=\"data:image/png;",
+        );
+        has(
+            "<b>A page</b><span class=\"says\">It &lt;is&gt;</span><small>a.com</small></span></a>",
+        );
+        has(
+            "<a class=\"file web\" href=\"https://a.com/y\"><span class=\"about\"><b>Words <em>here</em></b><small>a.com</small>",
+        );
+        has("<p>In <a href=\"https://a.com/z\" title=\"a.com\">a line</a></p>");
         has("<p>See <a class=\"file\"");
         has("<a href=\"https://youtu.be/jNQXAC9IVRw\"><span class=\"missing\">Gone</span></a>");
         has("<a href=\"https://example.com\"><img src=\"data:image/png;");

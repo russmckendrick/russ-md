@@ -80,6 +80,7 @@ pub mod login;
 pub mod markdown;
 pub mod note;
 pub mod overview;
+pub mod page;
 pub mod paper;
 pub mod passage;
 pub mod pins;

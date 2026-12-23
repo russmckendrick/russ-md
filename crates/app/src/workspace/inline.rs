@@ -4167,12 +4167,17 @@ mod tests {
     }
 
     #[test]
-    fn a_video_on_the_web_is_a_picture_and_any_other_linked_image_is_not() {
+    fn a_card_for_the_web_is_a_picture_and_any_other_link_is_not() {
         let ext = Arc::new(reader::image_extensions());
         let video = "[![a](a.jpg)](https://youtu.be/jNQXAC9IVRw \"b\")";
         let badge = "[![a](a.jpg)](https://example.com)";
+        let page = "[![a](a.jpg)](https://example.com \"example.com\")";
+        let words = "[Just *words*](https://example.com \"example.com \u{b7} About\")";
+        let link = "[Just words](https://example.com)";
         // Text typed on the next line leaves the card as it is.
-        let text = format!("{video}\nafter\n\n{badge}\n\nIn {video} a line");
+        let text = format!(
+            "{video}\nafter\n\n{badge}\n\nIn {video} a line\n\n{page}\n\n{words}\n\n{link}\n\nIn {words} a line"
+        );
         let parsed = Parsed::new(text.clone().into(), &ext);
         let pictures: Vec<&str> = parsed
             .parts
@@ -4180,7 +4185,7 @@ mod tests {
             .filter(|part| part.kind == Kind::Picture)
             .map(|part| &text[part.content.clone()])
             .collect();
-        assert_eq!(pictures, [video]);
+        assert_eq!(pictures, [video, page, words]);
     }
 
     #[test]

@@ -181,14 +181,16 @@ On a line of its own, a file is shown as a card in the inline style and the read
 
 In the middle of a sentence it is a small chip with its name. In the note it is written as an image is: `![Lease.pdf](../assets/2026/12/Lease.pdf)`. Take away the `!` to have an ordinary link.
 
-### Videos on YouTube and Vimeo
+### Links as cards
 
-Copy the address of a YouTube or Vimeo video and paste it on an empty line. A moment later it becomes a card, with the video's picture, its title and who made it. **Open** plays it in your browser, and in the read view a click anywhere on the card does the same.
+Copy the address of a web page and paste it on an empty line. A moment later it becomes a card, with the page's picture on the left and its title, what it is about and the site on the right. A page with no picture has a card with the words alone. A YouTube or Vimeo video has a larger card, with its picture, its title and who made it.
+
+**Open** opens the page, or plays the video, in your browser. In the read view a click anywhere on the card does the same.
 
 - To keep the plain address, press `⌘Z` when the card appears. An address pasted in a sentence, a list or a quotation, or in the capture panel, stays as it is.
-- The app asks YouTube or Vimeo for the title and the picture once, when you paste, and tells it only which video. The picture is saved in `assets/` with your images. Reading the note fetches nothing, so the card works offline, and stays as it was if the title changes later.
-- If you are offline, or the video is private or gone, the address stays as you pasted it.
-- In the note it is a picture with a link round it, which other markdown programs show as a picture you can click.
+- The app asks the site once, when you paste, as your browser would if you opened the page. YouTube and Vimeo are told only which video. The picture is saved in `assets/` with your images. Reading the note fetches nothing, so the card works offline, and stays as it was if the page changes later.
+- Some addresses stay plain links, and the app does not ask for them: one on your own Mac or network, and one that seems to hold a key, such as a link to reset a password. So does one that leads to a sign-in page or a file, and any you paste while you are offline.
+- In the note a card is a picture with a link round it, or just a link, which other markdown programs show as they show any other.
 
 ### Changing an image or a file
 

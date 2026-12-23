@@ -1,18 +1,25 @@
-//! A video on YouTube or Vimeo, shown in a note as a card (the plan, section 3.28 and
-//! decision 50).
+//! A video on YouTube or Vimeo, or any other web page, shown in a note as a card (the
+//! plan, sections 3.28 and 3.29, and decisions 50 and 51).
 //!
 //! In the note it is a picture with a link round it, which any markdown app shows as a
 //! picture that can be clicked:
 //!
 //! `[![Me at the zoo](../assets/2026/12/Me at the zoo.jpg)](https://youtu.be/… "jawed")`
 //!
+//! A page's link has a title that begins with the name of its server, which is what tells
+//! a card from any other picture with a link round it, such as a badge. A page with no
+//! picture is a link with such a title and nothing round it:
+//!
+//! `[Example Domain](https://example.com "example.com · What it is about")`
+//!
 //! The title, who made it and the picture are fetched once, when the address is pasted
 //! on a line of its own, and the picture is saved in `assets/`. Nothing is fetched when a
 //! note is read: a card is drawn from what is written in the note.
 //!
-//! Each site has a public address that answers with a video's title and picture, and asks
+//! YouTube and Vimeo each have a public address that answers with a video's title and picture, and asks
 //! for no account. It is told which video, and none of what else was in the address, such
-//! as the mark that says who shared it.
+//! as the mark that says who shared it. Any other page is asked for itself, as a browser
+//! would, and [`crate::page`] reads what it says of itself.
 
 use std::ops::Range;
 use std::path::Path;
@@ -21,11 +28,16 @@ use serde::Deserialize;
 
 use crate::fetch::{self, Limits};
 use crate::images::{self, Added, Kind};
-use crate::{Error, Result};
+use crate::{Error, Result, page};
 
 /// The limits what a site says about a video is fetched within, and its picture.
 const ABOUT: Limits = Limits {
     bytes: 1024 * 1024,
+    quiet: 10.,
+    total: 20.,
+};
+const PAGE: Limits = Limits {
+    bytes: 5 * 1024 * 1024,
     quiet: 10.,
     total: 20.,
 };
@@ -39,29 +51,91 @@ const PICTURE: Limits = Limits {
 pub enum Site {
     YouTube,
     Vimeo,
+    /// Any other page.
+    Web,
 }
 
 impl Site {
-    pub fn name(self) -> &'static str {
+    fn name(self) -> &'static str {
         match self {
             Site::YouTube => "YouTube",
             Site::Vimeo => "Vimeo",
+            Site::Web => "",
         }
     }
 }
 
-/// The address of one video.
+/// The address of one video, or of a page.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Link {
     pub site: Site,
     /// As it was written, with the time to start at and anything else it had.
     pub address: String,
     /// What the site calls the video. One on Vimeo that is not listed has a second part.
+    /// Nothing for a page.
     id: String,
 }
 
-/// The video that `written` is the address of, if it is that and nothing more.
-pub fn link(written: &str) -> Option<Link> {
+/// What a card can be made for: the video or the page that `written` is the address of,
+/// if it is that and nothing more.
+pub fn pasted(written: &str) -> Option<Link> {
+    video(written).or_else(|| {
+        let address = written.trim();
+        let ends_early =
+            |c: char| c.is_whitespace() || c.is_control() || matches!(c, '<' | '>' | '"' | '\\');
+        // Brackets are part of a markdown address as long as they are in pairs.
+        let mut open = 0i32;
+        let paired = address.chars().all(|c| {
+            open += i32::from(c == '(') - i32::from(c == ')');
+            open >= 0
+        }) && open == 0;
+        let asked = paired && !address.contains(ends_early) && page::may_be_asked(address);
+        asked.then(|| Link {
+            site: Site::Web,
+            address: address.to_owned(),
+            id: String::new(),
+        })
+    })
+}
+
+/// A card as it is drawn, but for its title and its picture.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Card {
+    pub address: String,
+    pub is_video: bool,
+    /// The line under the title: `YouTube · jawed`, or a page's server.
+    pub detail: String,
+    /// What a page says it is about.
+    pub about: String,
+}
+
+/// The card that a link to `address` with this `title` is, if it is one.
+pub fn card(address: &str, title: &str) -> Option<Card> {
+    if let Some(video) = video(address) {
+        return Some(Card {
+            is_video: true,
+            detail: video.detail(title),
+            about: String::new(),
+            address: video.address,
+        });
+    }
+    let host = page::host(address)?;
+    let about = match title.trim().strip_prefix(host.as_str())? {
+        "" => "",
+        after => after.strip_prefix(BETWEEN)?,
+    };
+    Some(Card {
+        address: address.to_owned(),
+        is_video: false,
+        about: about.trim().to_owned(),
+        detail: host,
+    })
+}
+
+/// What is between the parts of a card's line.
+const BETWEEN: &str = " \u{b7} ";
+
+fn video(written: &str) -> Option<Link> {
     let address = written.trim();
     // Any of these would end the address early where markdown has it.
     if address.contains(|c: char| {
@@ -108,6 +182,7 @@ pub fn link(written: &str) -> Option<Link> {
         return None;
     }
     let real = match site {
+        Site::Web => false,
         Site::YouTube => {
             id.len() == 11
                 && id
@@ -130,10 +205,10 @@ pub fn link(written: &str) -> Option<Link> {
 
 impl Link {
     /// The line under the title: `YouTube · jawed`. A site's own channel is not named twice.
-    pub fn detail(&self, by: &str) -> String {
+    fn detail(&self, by: &str) -> String {
         match by.trim() {
             by if by.is_empty() || by == self.site.name() => self.site.name().to_owned(),
-            by => format!("{} \u{b7} {by}", self.site.name()),
+            by => format!("{}{BETWEEN}{by}", self.site.name()),
         }
     }
 
@@ -150,6 +225,7 @@ impl Link {
             Site::Vimeo => format!(
                 "https://vimeo.com/api/oembed.json?width=960&url=https%3A%2F%2Fvimeo.com%2F{id}"
             ),
+            Site::Web => self.address.clone(),
         }
     }
 
@@ -162,6 +238,7 @@ impl Link {
                 .map(|size| format!("https://i.ytimg.com/vi/{}/{size}.jpg", self.id))
                 .into(),
             // This one is the site's to say, so it is held to the site's own pictures.
+            Site::Web => Vec::new(),
             Site::Vimeo => about
                 .thumbnail_url
                 .iter()
@@ -186,14 +263,19 @@ struct About {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Clip {
     pub title: String,
-    /// The channel, or whoever put it there.
+    /// The title its link has: the channel, or whoever put a video there; or a page's
+    /// server and what it is about.
     pub by: String,
-    picture: Vec<u8>,
+    /// Every video has one, and not every page.
+    picture: Option<Vec<u8>>,
 }
 
-/// Asks the site what the video is, and fetches its picture. Blocks, so it is called off
-/// the main thread. Nothing is written.
+/// Asks the site what the video or the page is, and fetches its picture. Blocks, so it is
+/// called off the main thread. Nothing is written.
 pub fn fetch(link: &Link) -> Result<Clip> {
+    if link.site == Site::Web {
+        return fetch_page(&link.address);
+    }
     let address = link.about();
     let answer = fetch::get(&address, ABOUT, &mut |_, _| {})?;
     let about = read(&answer.bytes).ok_or_else(|| Error::Fetch {
@@ -204,24 +286,44 @@ pub fn fetch(link: &Link) -> Result<Clip> {
     Ok(Clip {
         title: about.title,
         by: about.author_name,
+        picture: Some(picture),
+    })
+}
+
+fn fetch_page(address: &str) -> Result<Clip> {
+    let nothing = |detail: &str| Error::Fetch {
+        address: address.to_owned(),
+        detail: detail.to_owned(),
+    };
+    let answer = fetch::get(address, PAGE, &mut |_, _| {})?;
+    if page::is_sign_in(address, &answer.address) {
+        return Err(nothing("the page asks for a sign-in"));
+    }
+    let host = page::host(address).ok_or_else(|| nothing("the address names no server"))?;
+    let said = page::read(&answer.bytes)
+        .ok_or_else(|| nothing("what is there does not say what it is"))?;
+    // Where the picture is, is the page's to say, and may be anywhere on the web. A page
+    // without one, or with one that does not come, still has a card.
+    let picture = said
+        .picture
+        .and_then(|written| page::join(&answer.address, &written))
+        .filter(|picture| page::is_public(picture))
+        .and_then(|picture| first_picture(&[picture]).ok());
+    Ok(Clip {
+        title: said.title,
+        by: match said.description.as_str() {
+            "" => host,
+            about => format!("{host}{BETWEEN}{about}"),
+        },
         picture,
     })
 }
 
 fn read(answer: &[u8]) -> Option<About> {
     let mut about: About = serde_json::from_slice(answer).ok()?;
-    about.title = one_line(&about.title);
-    about.author_name = one_line(&about.author_name);
+    about.title = page::one_line(&about.title);
+    about.author_name = page::one_line(&about.author_name);
     (!about.title.is_empty()).then_some(about)
-}
-
-/// Words from outside, with nothing in them that is not seen.
-fn one_line(words: &str) -> String {
-    let seen: String = words
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect();
-    seen.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn first_picture(addresses: &[String]) -> Result<Vec<u8>> {
@@ -242,22 +344,32 @@ fn first_picture(addresses: &[String]) -> Result<Vec<u8>> {
 }
 
 impl Clip {
-    /// Saves the picture into the folder in `assets/` for `date`, named for the video.
-    pub fn save(&self, root: &Path, date: crate::dates::Date) -> Result<Added> {
+    /// Saves the picture, if there is one, into the folder in `assets/` for `date`, named
+    /// for the video or the page.
+    pub fn save(&self, root: &Path, date: crate::dates::Date) -> Result<Option<Added>> {
+        let Some(picture) = &self.picture else {
+            return Ok(None);
+        };
         // A `/` in a title is not a folder, and what follows a full stop is not a kind.
         let name = format!("{}.jpg", self.title.replace(['/', '\\'], " "));
-        images::save(root, date, &name, &self.picture)
+        images::save(root, date, &name, picture).map(Some)
     }
 
     /// The markdown for the card in the note at `note`, with its picture at `picture`.
-    pub fn markdown(&self, link: &Link, note: &Path, picture: &Path) -> String {
-        let plain = images::markdown(note, picture, "");
-        let picture = images::described(&plain, &self.title).unwrap_or(plain);
-        let by = match self.by.replace('\\', "\\\\").replace('"', "\\\"") {
-            by if by.is_empty() => by,
-            by => format!(" \"{by}\""),
-        };
-        format!("[{picture}]({}{by})", link.address)
+    pub fn markdown(&self, link: &Link, note: &Path, picture: Option<&Path>) -> String {
+        let shown = picture.map_or(String::new(), |picture| images::markdown(note, picture, ""));
+        let mut by = String::with_capacity(self.by.len());
+        for (at, c) in self.by.char_indices() {
+            if matches!(c, '\\' | '"') || (c == '&' && page::entity(&self.by[at..]).is_some()) {
+                by.push('\\');
+            }
+            by.push(c);
+        }
+        if !by.is_empty() {
+            by = format!(" \"{by}\"");
+        }
+        let plain = format!("[{shown}]({}{by})", link.address);
+        images::described(&plain, &self.title).unwrap_or(plain)
     }
 }
 
@@ -307,7 +419,7 @@ mod tests {
 
     #[test]
     fn a_video_is_known_by_its_address() {
-        let id = |written: &str| link(written).map(|link| (link.site, link.id));
+        let id = |written: &str| video(written).map(|link| (link.site, link.id));
         for written in [
             "https://www.youtube.com/watch?v=jNQXAC9IVRw",
             "http://youtube.com/watch?app=desktop&v=jNQXAC9IVRw&t=4s",
@@ -355,14 +467,14 @@ mod tests {
 
     #[test]
     fn the_site_is_told_the_video_and_nothing_else() {
-        let link = link("https://youtu.be/jNQXAC9IVRw?si=who-shared-it&t=4").unwrap();
+        let link = video("https://youtu.be/jNQXAC9IVRw?si=who-shared-it&t=4").unwrap();
         assert!(link.about().ends_with("%3Fv%3DjNQXAC9IVRw"));
         assert!(!link.about().contains("who-shared-it"));
         assert_eq!(
             link.address,
             "https://youtu.be/jNQXAC9IVRw?si=who-shared-it&t=4"
         );
-        let vimeo = super::link("https://vimeo.com/7/ab").unwrap();
+        let vimeo = super::video("https://vimeo.com/7/ab").unwrap();
         assert!(vimeo.about().ends_with("vimeo.com%2F7%2Fab"));
     }
 
@@ -373,7 +485,7 @@ mod tests {
             read(answer.as_bytes()).unwrap()
         };
         assert_eq!(about("").title, "A film");
-        let vimeo = link("https://vimeo.com/7").unwrap();
+        let vimeo = video("https://vimeo.com/7").unwrap();
         let own = "https://i.vimeocdn.com/video/1_960";
         assert_eq!(vimeo.pictures(&about(own)), [own]);
         assert!(
@@ -401,19 +513,19 @@ mod tests {
     #[test]
     fn a_card_is_a_picture_with_a_link_round_it() {
         let folder = tempfile::tempdir().unwrap();
-        let link = link("https://youtu.be/jNQXAC9IVRw").unwrap();
+        let link = video("https://youtu.be/jNQXAC9IVRw").unwrap();
         let clip = Clip {
             title: "AC/DC [live] v2.0".into(),
             by: "The \"real\" one".into(),
-            picture: PNG.to_vec(),
+            picture: Some(PNG.to_vec()),
         };
         let date = crate::dates::Date::new(2026, 12, 23).unwrap();
-        let added = clip.save(folder.path(), date).unwrap();
+        let added = clip.save(folder.path(), date).unwrap().unwrap();
         assert_eq!(
             added.rel,
             PathBuf::from("assets/2026/12/AC DC live v2.0.png")
         );
-        let written = clip.markdown(&link, Path::new("Inbox/A.md"), &added.rel);
+        let written = clip.markdown(&link, Path::new("Inbox/A.md"), Some(&added.rel));
         assert_eq!(
             written,
             "[![AC/DC \\[live\\] v2.0](../assets/2026/12/AC%20DC%20live%20v2.0.png)](https://youtu.be/jNQXAC9IVRw \"The \\\"real\\\" one\")"
@@ -431,6 +543,50 @@ mod tests {
         assert_eq!(link.detail(&clip.by), "YouTube · The \"real\" one");
         assert_eq!(link.detail(""), "YouTube");
         assert_eq!(link.detail("YouTube"), "YouTube");
+    }
+
+    #[test]
+    fn a_page_is_a_card_by_the_title_of_its_link() {
+        let web = |written: &str| pasted(written).map(|link| (link.site, link.address));
+        let rust = "https://en.wikipedia.org/wiki/Rust_(programming_language)";
+        assert_eq!(web(rust), Some((Site::Web, rust.into())));
+        assert_eq!(
+            pasted("https://youtu.be/jNQXAC9IVRw").unwrap().site,
+            Site::YouTube
+        );
+        for other in [
+            "https://a.com/)(",
+            "https://a.com/(",
+            "https://a.com and b",
+            "a.com",
+            "https://nas",
+        ] {
+            assert_eq!(web(other), None, "{other}");
+        }
+        let clip = |by: &str| Clip {
+            title: "A *page* [1]".into(),
+            by: by.into(),
+            picture: None,
+        };
+        let link = pasted("https://www.a.com/x").unwrap();
+        let written =
+            clip("a.com \u{b7} Say \"hi\" &amp;").markdown(&link, Path::new("A.md"), None);
+        assert_eq!(
+            written,
+            "[A \\*page\\* \\[1\\]](https://www.a.com/x \"a.com \u{b7} Say \\\"hi\\\" \\&amp;\")"
+        );
+        let shown = card("https://www.a.com/x", "a.com \u{b7} About").unwrap();
+        assert_eq!(
+            (shown.detail.as_str(), shown.about.as_str()),
+            ("a.com", "About")
+        );
+        assert!(!shown.is_video);
+        assert_eq!(card("https://a.com", "a.com").unwrap().about, "");
+        // A badge, a link with a title of its own, and one that says it goes elsewhere.
+        for title in ["", "Build status", "a.community", "b.com \u{b7} About"] {
+            assert_eq!(card("https://a.com", title), None, "{title}");
+        }
+        assert_eq!(card("../a.md", "a"), None);
     }
 
     #[test]
