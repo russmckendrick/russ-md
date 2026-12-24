@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import worker from './worker.mjs';
 
-test('a published image updates both links, including without browser scripting', async t => {
+test('a published image updates both downloads and the version, including without browser scripting', async t => {
   const template = await readFile(new URL('../target/site/index.html', import.meta.url), 'utf8');
   const fallback = template.match(/releases\/tag\/v(\d+\.\d+\.\d+)/)[1];
   const env = {ASSETS: {fetch: () => new Response(template.replaceAll(fallback, '0.0.2'))}};
@@ -31,7 +31,7 @@ test('a published image updates both links, including without browser scripting'
   assert.equal(github.mock.callCount(), 2);
   now += 300001;
   const html = await read();
-  assert.ok(html.includes('releases/download/v1.2.3/Russ.MD-1.2.3-arm64.dmg'));
+  assert.equal(html.split('releases/download/v1.2.3/Russ.MD-1.2.3-arm64.dmg').length - 1, 2);
   assert.ok(html.includes('releases/tag/v1.2.3">v1.2.3'));
   assert.ok(html.includes('/guide/releases/0.0.2'));
   assert.ok(!html.includes('download/v0.0.2'));

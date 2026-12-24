@@ -9,7 +9,7 @@ interface Props {
 const { active } = Astro.props;
 ---
 <header>
-  {active && (<a class="home" href="/" aria-label="Russ.MD home"><span class="wordmark" aria-hidden="true" set:html={wordmark} /></a>)}
+  <a class="home" href="/" aria-label="Russ.MD home"><span class="wordmark" aria-hidden="true" set:html={wordmark} /></a>
   <nav>
     <a href="/about" aria-current={active === 'about' ? "page" : undefined}>About</a>
     <a href="/guide" aria-current={active === 'guide' ? "page" : undefined}>Guide</a>

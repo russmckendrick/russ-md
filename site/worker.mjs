@@ -52,11 +52,11 @@ export default {
     for (const name of ['etag', 'last-modified', 'content-length', 'content-encoding']) headers.delete(name);
     headers.set('Cache-Control', 'no-store');
     headers.set('X-Release-Source', version ? 'github' : 'build');
-    // Only the live download and its label change. The guide points at built pages.
+    // Only the live downloads and version label change. The guide points at built pages.
     const current = version || fallback;
     const disk = v => `${releases}/download/v${v}/Russ.MD-${v}-arm64.dmg`;
     const label = v => `${releases}/tag/v${v}">v${v}`;
-    const page = html.replace(disk(fallback), disk(current)).replace(label(fallback), label(current));
+    const page = html.replaceAll(disk(fallback), disk(current)).replace(label(fallback), label(current));
     return new Response(request.method === 'HEAD' ? null : page, {headers});
   },
 };

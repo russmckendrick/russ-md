@@ -153,3 +153,29 @@ function explore(dot) {
 }
 for (const dot of dots) dot.onclick = () => explore(dot);
 explore(dots.find(dot => dot.getAttribute('aria-pressed') === 'true'));
+
+// Keep the enlarged image and the preview in the same appearance as the page.
+const switcher = document.querySelector('.switcher');
+const previews = switcher.querySelectorAll('button');
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+function syncPreview() {
+  const theme = document.documentElement.dataset.theme;
+  const dark = theme === 'dark' || (theme === 'system' && systemDark.matches);
+  for (const preview of document.querySelectorAll('.window')) {
+    const source = preview.querySelector('source');
+    source.media = dark ? 'all' : 'not all';
+    preview.href = dark ? source.srcset : preview.querySelector('img').src;
+  }
+}
+new MutationObserver(syncPreview).observe(document.documentElement, {attributeFilter:['data-theme']});
+systemDark.addEventListener('change', syncPreview);
+syncPreview();
+for (const button of previews) {
+  button.onclick = () => {
+    for (const item of previews) {
+      item.setAttribute('aria-pressed', item === button);
+      document.getElementById(item.getAttribute('aria-controls')).hidden = item !== button;
+    }
+  };
+}
+switcher.hidden = false;
