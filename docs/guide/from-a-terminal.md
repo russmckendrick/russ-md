@@ -1,0 +1,91 @@
+# From a terminal
+
+Russ.MD comes with a command, `russmd`, that adds to your notes and reads them. On its own it opens a version of the app that runs in the terminal. It works on your notes folder directly, so it works whether or not the app is open, and when the app is open what it writes appears there.
+
+## Getting the command
+
+If you installed Russ.MD with Homebrew, it is there already, with completions for zsh, bash and fish. Open a new terminal window and try:
+
+```bash
+russmd todos
+```
+
+If you installed the disk image yourself, make a link to the command, which is inside the app. This asks for your password:
+
+```bash
+sudo mkdir -p /usr/local/bin && sudo ln -s /Applications/Russ.MD.app/Contents/MacOS/russmd-cli /usr/local/bin/russmd
+```
+
+The command uses the notes folder you chose in the app, so open the app once first. If your notes are in Documents, on the Desktop or in iCloud Drive, macOS may ask whether your terminal can open them.
+
+## Adding
+
+| Command | What it does |
+|---------|--------------|
+| `russmd add Spoke to Dana` | Adds an entry to today's note, under the time |
+| `russmd todo Call the plumber` | Puts a todo at the top of today's Todo section |
+| `russmd new "Budget 2027"` | Makes a note in your Inbox. Text after the title goes under it |
+
+Put quotes round text with marks the shell uses, such as `#`, `*`, `?`, `'` or `(`.
+
+`add` and `todo` also take what another command prints. Each line given to `todo` is a todo of its own:
+
+```bash
+git log --oneline -5 | russmd add
+```
+
+```bash
+pbpaste | russmd todo
+```
+
+For `new`, a `-` after the title reads the text the same way: `pbpaste | russmd new "From the clipboard" -`.
+
+## Todos
+
+`russmd todos` lists what is still to do, by note, with today's first. `--today` keeps to today's note and `--all` lists the completed ones too.
+
+`russmd done plumber` ticks the todo with that word in it. Give more words if several have it. If more than one todo matches, it shows them and asks which. In a script, where there is nobody to ask, it changes nothing. `russmd done --undo plumber` clears it again.
+
+## Reading and searching
+
+| Command | What it does |
+|---------|--------------|
+| `russmd today` | Shows today's note |
+| `russmd show Project kickoff` | Shows a note, by its name or its path in the notes folder |
+| `russmd search budget` | Searches every note, as the app does. `russmd search '#work budget'` keeps to a tag |
+| `russmd open Project kickoff` | Shows the note in the app. With no name, shows today's |
+
+In a terminal a note is drawn, with its headings, boxes, tables and links. Images and diagrams are named, not drawn. Sent to a file or another command, a note is exactly the text in its file.
+
+## In scripts
+
+`russmd todos --json` and `russmd search --json` write JSON. A command ends with 0 when it did what you asked, 1 when it could not or found nothing, and 2 when it did not understand the command line. `russmd --help` lists everything, and `russmd todos --help` has the options of one command.
+
+## The terminal version
+
+Type `russmd` with nothing after it. It has three pages, in the theme you chose in Settings:
+
+- **Today** is today's note. `←` and `→` go to the daily notes before and after.
+- **Todo** has every todo under its note. `space` ticks one. It stays on the page until you leave, so you can clear it again.
+- **Notes** lists every note, with the latest first. `/` searches them as you type. In a wide window the note is shown beside the list.
+
+| Keys | What it does |
+|------|--------------|
+| `1`, `2`, `3` or `tab` | Go to a page |
+| `a`, `t`, `n` | Add an entry, a todo or a note in the Inbox. `tab` changes which while you type |
+| `↑` and `↓`, or `j` and `k` | Move |
+| `↩` | Read the chosen note. `esc` comes back |
+| `e` | Edit the note |
+| `o` | Open the note in the app |
+| `c` | On Todo, show the completed ones |
+| `?` | Show every key |
+| `q` | Quit |
+
+`e` opens the note in the editor named in `$VISUAL` or `$EDITOR`, or `vi` if there is none. For Visual Studio Code, use `code --wait`, so that Russ.MD knows when you have finished.
+
+## What to know
+
+- What a note said before a change is kept, as it is for a change in the app. See [Earlier versions of a note](finding-and-linking.md#earlier-versions-of-a-note).
+- If you are typing in today's note in the app at the very moment a command adds to it, both are kept: the command's in the note, and yours in a copy beside it. See [How your notes are kept](how-notes-are-kept.md).
+- The command does what you could do yourself. The limits in **Settings → AI access** are not for it. See [AI assistants](ai-assistants.md#what-keeps-this-safe).
+- Set `NO_COLOR=1` for no colours.

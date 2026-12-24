@@ -1,0 +1,32 @@
+[package]
+name = "russmd-cli"
+description = "The russmd command: adds to a Russ.MD notes folder and reads it, from a terminal."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+# The app's own program in the bundle is `russmd`, so this one has another name there. The
+# Homebrew cask links it as `russmd` (the plan, section 3.30).
+[[bin]]
+name = "russmd-cli"
+path = "src/main.rs"
+
+# This crate never depends on GPUI or Tokio (AGENTS.md).
+[dependencies]
+russmd-core.workspace = true
+clap.workspace = true
+clap_complete.workspace = true
+pulldown-cmark.workspace = true
+ratatui.workspace = true
+serde_json.workspace = true
+unicode-segmentation.workspace = true
+unicode-width.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,893 @@
+//! A note drawn for a terminal: markdown in, styled lines out (the design document,
+//! section 7.24). Both `russmd show` and the terminal version use it.
+
+use std::ops::Range;
+
+use pulldown_cmark::{
+    Alignment, BlockQuoteKind, CodeBlockKind, Event, Options, Parser, Tag, TagEnd,
+    TextMergeWithOffset,
+};
+use ratatui::style::{Modifier, Style};
+use ratatui::text::{Line, Span};
+use russmd_core::callout::Callout;
+use russmd_core::{emoji, tags};
+use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::UnicodeWidthStr;
+
+use crate::look::Look;
+use crate::notes::is_direction;
+
+/// The least a column can be squeezed to by what it is inside.
+const NARROWEST: usize = 12;
+/// The least a table's column can be squeezed to.
+const NARROWEST_CELL: usize = 4;
+
+/// A line as drawn, and where in the note what is on it was written.
+#[derive(Clone, Debug)]
+pub struct Drawn {
+    pub line: Line<'static>,
+    pub at: usize,
+}
+
+/// A run of text in one style, and where it is in the note.
+#[derive(Clone, Debug)]
+struct Piece {
+    text: String,
+    style: Style,
+    at: usize,
+}
+
+/// Something that what is inside it is set in from: a list item, a quotation.
+struct Inset {
+    /// What stands before its first line, until that is drawn.
+    first: Option<Vec<Span<'static>>>,
+    rest: Vec<Span<'static>>,
+}
+
+#[derive(Default)]
+struct Table {
+    alignments: Vec<Alignment>,
+    rows: Vec<Vec<Vec<Piece>>>,
+    at: Vec<usize>,
+}
+
+struct Renderer<'a> {
+    look: &'a Look,
+    width: usize,
+    out: Vec<Drawn>,
+    insets: Vec<Inset>,
+    /// The text of the paragraph, heading or cell being read.
+    line: Vec<Piece>,
+    styles: Vec<Style>,
+    /// For each list that is open, the number of its next item, if it has numbers.
+    lists: Vec<Option<u64>>,
+    /// A blank line is owed before the next block.
+    gap: bool,
+    table: Option<Table>,
+    code: Option<Vec<(String, usize)>>,
+    html: Option<(String, usize)>,
+    /// How many links and images the text is inside.
+    linked: usize,
+    images: Vec<(String, usize)>,
+    tags: Vec<Range<usize>>,
+}
+
+fn options() -> Options {
+    Options::ENABLE_WIKILINKS
+        | Options::ENABLE_YAML_STYLE_METADATA_BLOCKS
+        | Options::ENABLE_TABLES
+        | Options::ENABLE_STRIKETHROUGH
+        | Options::ENABLE_TASKLISTS
+        | Options::ENABLE_FOOTNOTES
+        | Options::ENABLE_MATH
+        | Options::ENABLE_GFM
+}
+
+/// Draws `note` in a column `width` cells wide.
+pub fn render(note: &str, width: usize, look: &Look) -> Vec<Drawn> {
+    // A byte order mark would hide the front matter from the parser.
+    let shift = note.len() - note.trim_start_matches('\u{feff}').len();
+    let body = &note[shift..];
+    let mut renderer = Renderer {
+        look,
+        width,
+        out: Vec::new(),
+        insets: Vec::new(),
+        line: Vec::new(),
+        styles: vec![look.text],
+        lists: Vec::new(),
+        gap: false,
+        table: None,
+        code: None,
+        html: None,
+        linked: 0,
+        images: Vec::new(),
+        tags: tags::find(body).into_iter().map(|tag| tag.range).collect(),
+    };
+    renderer.front_matter(body);
+    let mut in_front_matter = false;
+    for (event, range) in
+        TextMergeWithOffset::new(Parser::new_ext(body, options()).into_offset_iter())
+    {
+        match event {
+            Event::Start(Tag::MetadataBlock(_)) => in_front_matter = true,
+            Event::End(TagEnd::MetadataBlock(_)) => in_front_matter = false,
+            _ if in_front_matter => {}
+            event => renderer.event(event, range, body),
+        }
+    }
+    renderer.flush();
+    for drawn in &mut renderer.out {
+        drawn.at += shift;
+    }
+    renderer.out
+}
+
+/// What a line is as plain text, for a test or a terminal with no styles.
+#[cfg(test)]
+pub fn plain(drawn: &[Drawn]) -> Vec<String> {
+    drawn
+        .iter()
+        .map(|drawn| drawn.line.to_string().trim_end().to_owned())
+        .collect()
+}
+
+fn callout(kind: BlockQuoteKind) -> Callout {
+    match kind {
+        BlockQuoteKind::Note => Callout::Note,
+        BlockQuoteKind::Tip => Callout::Tip,
+        BlockQuoteKind::Important => Callout::Important,
+        BlockQuoteKind::Warning => Callout::Warning,
+        BlockQuoteKind::Caution => Callout::Caution,
+    }
+}
+
+/// The text of some HTML without its tags and comments.
+fn without_tags(html: &str) -> String {
+    let mut text = String::new();
+    let mut rest = html;
+    while let Some(open) = rest.find('<') {
+        text.push_str(&rest[..open]);
+        let (end, skip) = if rest[open..].starts_with("<!--") {
+            ("-->", 3)
+        } else {
+            (">", 1)
+        };
+        match rest[open..].find(end) {
+            Some(close) => rest = &rest[open + close + skip..],
+            None => return text,
+        }
+    }
+    text.push_str(rest);
+    text
+}
+
+/// The last part of an address, which names a file.
+fn file_name(address: &str) -> String {
+    let address = address.split(['?', '#']).next().unwrap_or_default();
+    let name = address.trim_end_matches('/').rsplit('/').next();
+    russmd_core::reading::percent_decode(name.unwrap_or_default())
+}
+
+fn wide(spans: &[Span<'_>]) -> usize {
+    spans.iter().map(|span| span.content.width()).sum()
+}
+
+impl Renderer<'_> {
+    fn event(&mut self, event: Event<'_>, range: Range<usize>, note: &str) {
+        match event {
+            Event::Start(tag) => self.start(tag, range),
+            Event::End(tag) => self.end(tag),
+            Event::Text(text) => {
+                if let Some((html, _)) = &mut self.html {
+                    html.push_str(&text);
+                } else if let Some(code) = &mut self.code {
+                    code.push((text.into_string(), range.start));
+                } else {
+                    self.words(&text, range, note);
+                }
+            }
+            Event::Code(text) | Event::InlineMath(text) | Event::DisplayMath(text) => {
+                let style = self.style().patch(self.look.code);
+                self.push(&text, style, range.start);
+            }
+            Event::Html(html) => {
+                if let Some((text, _)) = &mut self.html {
+                    text.push_str(&html);
+                }
+            }
+            Event::InlineHtml(html) => {
+                if html.to_ascii_lowercase().starts_with("<br") {
+                    self.push("\n", self.style(), range.start);
+                }
+            }
+            Event::FootnoteReference(name) => {
+                self.push(&format!("[^{name}]"), self.look.muted, range.start);
+            }
+            Event::SoftBreak => self.push(" ", self.style(), range.start),
+            Event::HardBreak => self.push("\n", self.style(), range.start),
+            Event::Rule => {
+                self.before_block();
+                let rule = Span::styled("─".repeat(self.inner()), self.look.rule);
+                self.draw(vec![rule], range.start);
+                self.gap = true;
+            }
+            Event::TaskListMarker(done) => {
+                // The box takes the place of the item's bullet.
+                let (mark, style) = if done {
+                    ("☑ ", self.look.ticked)
+                } else {
+                    ("☐ ", self.look.muted)
+                };
+                if let Some(first) = self
+                    .insets
+                    .last_mut()
+                    .and_then(|inset| inset.first.as_mut())
+                {
+                    *first = vec![Span::styled(mark, style)];
+                }
+                if done && let Some(style) = self.styles.last_mut() {
+                    *style = self.look.done;
+                }
+            }
+        }
+    }
+
+    fn start(&mut self, tag: Tag<'_>, range: Range<usize>) {
+        match tag {
+            Tag::Paragraph => self.before_block(),
+            Tag::Heading { .. } => {
+                self.before_block();
+                self.styles.push(self.look.strong);
+            }
+            Tag::BlockQuote(kind) => {
+                self.before_block();
+                let kind = kind.map(callout);
+                let style = kind.map_or(self.look.muted, |kind| self.look.callout(kind));
+                self.insets.push(Inset {
+                    first: None,
+                    rest: vec![Span::styled("▎ ", style)],
+                });
+                if let Some(kind) = kind {
+                    let label = style.add_modifier(Modifier::BOLD);
+                    self.draw(vec![Span::styled(kind.label(), label)], range.start);
+                }
+            }
+            Tag::CodeBlock(kind) => {
+                self.before_block();
+                self.code = Some(Vec::new());
+                if let CodeBlockKind::Fenced(info) = kind
+                    && info.split_whitespace().next() == Some(russmd_core::reading::MERMAID)
+                {
+                    let label = Span::styled("Diagram", self.look.muted);
+                    self.draw(vec![label], range.start);
+                }
+            }
+            Tag::HtmlBlock => self.html = Some((String::new(), range.start)),
+            Tag::List(first) => {
+                if self.lists.is_empty() {
+                    self.before_block();
+                } else {
+                    self.flush();
+                    self.gap = false;
+                }
+                self.lists.push(first);
+            }
+            Tag::Item => {
+                self.flush();
+                self.gap = false;
+                let mark = match self.lists.last_mut() {
+                    Some(Some(number)) => {
+                        let mark = format!("{number}. ");
+                        *number += 1;
+                        mark
+                    }
+                    _ => "• ".to_owned(),
+                };
+                self.insets.push(Inset {
+                    rest: vec![Span::raw(" ".repeat(mark.width()))],
+                    first: Some(vec![Span::styled(mark, self.look.muted)]),
+                });
+                // Not the style it is in: an open item under a done one is not done.
+                self.styles.push(self.look.text);
+            }
+            Tag::FootnoteDefinition(name) => {
+                self.before_block();
+                let mark = format!("[^{name}] ");
+                self.insets.push(Inset {
+                    rest: vec![Span::raw(" ".repeat(mark.width()))],
+                    first: Some(vec![Span::styled(mark, self.look.muted)]),
+                });
+            }
+            Tag::Table(alignments) => {
+                self.before_block();
+                self.table = Some(Table {
+                    alignments,
+                    ..Table::default()
+                });
+            }
+            Tag::TableHead | Tag::TableRow => {
+                if let Some(table) = &mut self.table {
+                    table.rows.push(Vec::new());
+                    table.at.push(range.start);
+                }
+            }
+            Tag::Emphasis => self.with(Modifier::ITALIC),
+            Tag::Strong => self.with(Modifier::BOLD),
+            Tag::Strikethrough => self.with(Modifier::CROSSED_OUT),
+            Tag::Link { .. } => {
+                self.linked += 1;
+                self.styles.push(self.style().patch(self.look.link));
+            }
+            Tag::Image { dest_url, .. } => {
+                self.linked += 1;
+                self.images.push((dest_url.into_string(), self.line.len()));
+                self.styles.push(self.look.muted);
+                self.push("[", self.look.muted, range.start);
+            }
+            _ => {}
+        }
+    }
+
+    fn end(&mut self, tag: TagEnd) {
+        match tag {
+            TagEnd::Paragraph => {
+                self.flush();
+                self.gap = true;
+            }
+            TagEnd::Heading(level) => {
+                self.styles.pop();
+                self.flush();
+                // The title stands apart; what is under any other heading is close to it.
+                self.gap = level == pulldown_cmark::HeadingLevel::H1;
+            }
+            TagEnd::BlockQuote(_) | TagEnd::FootnoteDefinition => {
+                self.flush();
+                self.insets.pop();
+                self.gap = true;
+            }
+            TagEnd::CodeBlock => self.code_block(),
+            TagEnd::HtmlBlock => {
+                if let Some((html, at)) = self.html.take() {
+                    let text = without_tags(&html);
+                    let text = text.trim();
+                    if !text.is_empty() {
+                        self.before_block();
+                        self.push(text, self.look.text, at);
+                        self.flush();
+                        self.gap = true;
+                    }
+                }
+            }
+            TagEnd::List(_) => {
+                self.lists.pop();
+                self.gap = self.lists.is_empty();
+            }
+            TagEnd::Item => {
+                self.flush();
+                // An item with nothing in it still has its mark.
+                if self
+                    .insets
+                    .last()
+                    .is_some_and(|inset| inset.first.is_some())
+                {
+                    let at = self.out.last().map_or(0, |drawn| drawn.at);
+                    self.draw(Vec::new(), at);
+                }
+                self.insets.pop();
+                self.styles.pop();
+            }
+            TagEnd::TableCell => {
+                let cell = std::mem::take(&mut self.line);
+                if let Some(row) = self.table.as_mut().and_then(|table| table.rows.last_mut()) {
+                    row.push(cell);
+                }
+            }
+            TagEnd::Table => {
+                if let Some(table) = self.table.take() {
+                    self.table(table);
+                }
+                self.gap = true;
+            }
+            TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough => {
+                self.styles.pop();
+            }
+            TagEnd::Link => {
+                self.linked = self.linked.saturating_sub(1);
+                self.styles.pop();
+            }
+            TagEnd::Image => {
+                self.linked = self.linked.saturating_sub(1);
+                self.styles.pop();
+                if let Some((address, from)) = self.images.pop() {
+                    let at = self.line.last().map_or(0, |piece| piece.at);
+                    // Its description, and the file's name: that is all a terminal shows.
+                    let described = self.line.len() > from + 1;
+                    let name = file_name(&address);
+                    let end = match (described, name.is_empty()) {
+                        (true, false) => format!(", {name}]"),
+                        (true, true) => "]".to_owned(),
+                        (false, false) => format!("{name}]"),
+                        (false, true) => "image]".to_owned(),
+                    };
+                    self.push(&end, self.look.muted, at);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    // ----- Text ------------------------------------------------------------------------------
+
+    fn style(&self) -> Style {
+        self.styles.last().copied().unwrap_or(self.look.text)
+    }
+
+    fn with(&mut self, modifier: Modifier) {
+        self.styles.push(self.style().add_modifier(modifier));
+    }
+
+    /// Running text, with its tags marked and its emoji shown.
+    fn words(&mut self, text: &str, range: Range<usize>, note: &str) {
+        let style = self.style();
+        // Where the parser gives the text as something other than what was written, as it
+        // does an escaped mark, there is no telling where a tag in it is.
+        if self.linked > 0 || note.get(range.clone()) != Some(text) {
+            self.push(&emoji::shown_in_text(text), style, range.start);
+            return;
+        }
+        let inside: Vec<Range<usize>> = self
+            .tags
+            .iter()
+            .filter(|tag| range.start <= tag.start && tag.end <= range.end)
+            .cloned()
+            .collect();
+        let mut from = range.start;
+        for tag in inside {
+            self.push(&emoji::shown_in_text(&note[from..tag.start]), style, from);
+            self.push(&note[tag.clone()], style.patch(self.look.tag), tag.start);
+            from = tag.end;
+        }
+        self.push(&emoji::shown_in_text(&note[from..range.end]), style, from);
+    }
+
+    fn push(&mut self, text: &str, style: Style, at: usize) {
+        if !text.is_empty() {
+            self.line.push(Piece {
+                text: text.to_owned(),
+                style,
+                at,
+            });
+        }
+    }
+
+    /// The tags in the front matter, which is not itself drawn.
+    fn front_matter(&mut self, note: &str) {
+        let mut row = Vec::new();
+        for name in tags::front_matter(note) {
+            if !row.is_empty() {
+                row.push(Span::raw(" "));
+            }
+            row.push(Span::styled(format!("#{name}"), self.look.tag));
+        }
+        if !row.is_empty() {
+            self.draw(row, 0);
+            self.gap = true;
+        }
+    }
+
+    // ----- Lines -----------------------------------------------------------------------------
+
+    /// How wide what is inside every inset can be.
+    fn inner(&self) -> usize {
+        let taken: usize = self.insets.iter().map(|inset| wide(&inset.rest)).sum();
+        self.width.saturating_sub(taken).max(NARROWEST)
+    }
+
+    fn before_block(&mut self) {
+        self.flush();
+        if std::mem::take(&mut self.gap) {
+            let line: Vec<Span<'static>> = self
+                .insets
+                .iter()
+                .filter(|inset| inset.first.is_none())
+                .flat_map(|inset| inset.rest.clone())
+                .collect();
+            let at = self.out.last().map_or(0, |drawn| drawn.at);
+            self.out.push(Drawn {
+                line: Line::from(line),
+                at,
+            });
+        }
+    }
+
+    fn draw(&mut self, spans: Vec<Span<'static>>, at: usize) {
+        let mut line = Vec::new();
+        for inset in &mut self.insets {
+            line.extend(inset.first.take().unwrap_or_else(|| inset.rest.clone()));
+        }
+        line.extend(spans);
+        self.out.push(Drawn {
+            line: Line::from(line),
+            at,
+        });
+    }
+
+    /// Draws the text that has been read, folded to the column.
+    fn flush(&mut self) {
+        // A cell's text is kept for its table.
+        if self.line.is_empty() || self.table.is_some() {
+            return;
+        }
+        let pieces = std::mem::take(&mut self.line);
+        for (line, at) in fold(&pieces, self.inner()) {
+            self.draw(line, at);
+        }
+    }
+
+    fn code_block(&mut self) {
+        let Some(code) = self.code.take() else {
+            return;
+        };
+        let width = self.inner();
+        let room = width.saturating_sub(2).max(1);
+        for (text, start) in code {
+            let mut at = start;
+            for written in text.split_inclusive('\n') {
+                let line = written.trim_end_matches(['\n', '\r']).replace('\t', "    ");
+                for part in cut(&line, room) {
+                    let fill = if self.look.filled {
+                        " ".repeat(room.saturating_sub(part.width()) + 1)
+                    } else {
+                        String::new()
+                    };
+                    let span = Span::styled(format!(" {part}{fill}"), self.look.block);
+                    self.draw(vec![span], at);
+                }
+                at += written.len();
+            }
+        }
+        self.gap = true;
+    }
+
+    fn table(&mut self, table: Table) {
+        let columns = table.rows.iter().map(Vec::len).max().unwrap_or(0);
+        if columns == 0 {
+            return;
+        }
+        let cell_width = |cell: &Vec<Piece>| -> usize {
+            cell.iter().map(|piece| visible(&piece.text).width()).sum()
+        };
+        let mut widths: Vec<usize> = (0..columns)
+            .map(|column| {
+                table
+                    .rows
+                    .iter()
+                    .filter_map(|row| row.get(column))
+                    .map(cell_width)
+                    .max()
+                    .unwrap_or(0)
+                    .max(1)
+            })
+            .collect();
+        // The widest column gives way first, until the table fits or none can.
+        let room = self.inner().saturating_sub(3 * (columns - 1));
+        while widths.iter().sum::<usize>() > room {
+            match widths.iter_mut().max() {
+                Some(widest) if *widest > NARROWEST_CELL => *widest -= 1,
+                _ => break,
+            }
+        }
+        for (index, row) in table.rows.iter().enumerate() {
+            let mut line = Vec::new();
+            for (column, &width) in widths.iter().enumerate() {
+                if column > 0 {
+                    line.push(Span::styled(" │ ", self.look.rule));
+                }
+                let empty = Vec::new();
+                let mut cell = shorten(row.get(column).unwrap_or(&empty), width);
+                if index == 0 {
+                    for span in &mut cell {
+                        span.style = span.style.add_modifier(Modifier::BOLD);
+                    }
+                }
+                let spare = width.saturating_sub(wide(&cell));
+                let before = match table.alignments.get(column) {
+                    Some(Alignment::Right) => spare,
+                    Some(Alignment::Center) => spare / 2,
+                    _ => 0,
+                };
+                line.push(Span::raw(" ".repeat(before)));
+                line.extend(cell);
+                line.push(Span::raw(" ".repeat(spare - before)));
+            }
+            let at = table.at.get(index).copied().unwrap_or(0);
+            self.draw(line, at);
+            if index == 0 {
+                let rule: Vec<String> = widths.iter().map(|&width| "─".repeat(width)).collect();
+                self.draw(vec![Span::styled(rule.join("─┼─"), self.look.rule)], at);
+            }
+        }
+    }
+}
+
+/// `text` without the characters a terminal would act on. See [`crate::notes::clean`];
+/// this keeps line breaks, which are taken out before it is drawn.
+fn visible(text: &str) -> String {
+    text.chars()
+        .filter(|&character| !character.is_control() && !is_direction(character))
+        .collect()
+}
+
+/// One character as a reader sees it, to be put on a line.
+struct Cell<'a> {
+    text: &'a str,
+    style: Style,
+    at: usize,
+    width: usize,
+}
+
+fn cells(pieces: &[Piece]) -> impl Iterator<Item = Cell<'_>> {
+    pieces.iter().flat_map(|piece| {
+        piece
+            .text
+            .grapheme_indices(true)
+            .filter(|(_, text)| {
+                matches!(*text, "\n" | "\t")
+                    || !text
+                        .chars()
+                        .any(|character| character.is_control() || is_direction(character))
+            })
+            .map(|(offset, text)| Cell {
+                text: if text == "\t" { " " } else { text },
+                style: piece.style,
+                at: piece.at + offset,
+                width: text.width(),
+            })
+    })
+}
+
+fn joined(cells: &[Cell<'_>]) -> Vec<Span<'static>> {
+    let mut spans: Vec<Span<'static>> = Vec::new();
+    for cell in cells {
+        match spans.last_mut() {
+            Some(last) if last.style == cell.style => last.content.to_mut().push_str(cell.text),
+            _ => spans.push(Span::styled(cell.text.to_owned(), cell.style)),
+        }
+    }
+    spans
+}
+
+/// Folds text to lines of `width` at its spaces, or inside a word that is longer than a
+/// line. A line break in the text always ends a line.
+fn fold(pieces: &[Piece], width: usize) -> Vec<(Vec<Span<'static>>, usize)> {
+    let cells: Vec<Cell<'_>> = cells(pieces).collect();
+    let mut lines = Vec::new();
+    let mut start = 0;
+    while start < cells.len() {
+        let mut used = 0;
+        let mut end = start;
+        // Where the line can end, and where the next then begins.
+        let mut space = None;
+        let mut next = None;
+        while let Some(cell) = cells.get(end) {
+            if cell.text == "\n" {
+                next = Some((end, end + 1));
+                break;
+            }
+            if cell.text == " " {
+                space = Some((end, end + 1));
+            } else if used + cell.width > width && end > start {
+                next = Some(space.unwrap_or((end, end)));
+                break;
+            }
+            used += cell.width;
+            end += 1;
+        }
+        let (stop, from) = next.unwrap_or((end, end));
+        let line = &cells[start..stop];
+        let kept = line
+            .iter()
+            .rposition(|cell| cell.text != " ")
+            .map_or(0, |last| last + 1);
+        lines.push((joined(&line[..kept]), cells[start].at));
+        start = from;
+        // Spaces the fold fell on are not carried to the next line.
+        while cells.get(start).is_some_and(|cell| cell.text == " ") {
+            start += 1;
+        }
+    }
+    lines
+}
+
+/// Cuts a line of code into parts no wider than `width`. One with nothing in it is one
+/// empty part.
+fn cut(line: &str, width: usize) -> Vec<String> {
+    let mut parts = vec![String::new()];
+    let mut used = 0;
+    for grapheme in visible(line).graphemes(true) {
+        let wide = grapheme.width();
+        if used + wide > width && used > 0 {
+            parts.push(String::new());
+            used = 0;
+        }
+        if let Some(part) = parts.last_mut() {
+            part.push_str(grapheme);
+        }
+        used += wide;
+    }
+    parts
+}
+
+/// The text on one line of at most `width`, with `…` where it was cut.
+fn shorten(pieces: &[Piece], width: usize) -> Vec<Span<'static>> {
+    let mut cells: Vec<Cell<'_>> = cells(pieces).collect();
+    for cell in &mut cells {
+        if cell.text == "\n" {
+            cell.text = " ";
+            cell.width = 1;
+        }
+    }
+    if cells.iter().map(|cell| cell.width).sum::<usize>() <= width {
+        return joined(&cells);
+    }
+    let mut used = 0;
+    let fits = cells
+        .iter()
+        .take_while(|cell| {
+            used += cell.width;
+            used < width
+        })
+        .count();
+    let style = cells.get(fits).map_or(Style::new(), |cell| cell.style);
+    let mut line = joined(&cells[..fits]);
+    line.push(Span::styled("…", style));
+    line
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn drawn(note: &str, width: usize) -> Vec<String> {
+        plain(&render(note, width, &Look::plain()))
+    }
+
+    #[test]
+    fn a_daily_note_reads_as_one() {
+        let note = "# Thursday 24 December 2026\n\n## Todo\n\n- [ ] Call the plumber\n- [x] Post the cards\n\n## 14:32\n\nCall with **Sam**. See [[Work/Plan|the plan]]. #work\n";
+        assert_eq!(
+            drawn(note, 60),
+            [
+                "Thursday 24 December 2026",
+                "",
+                "Todo",
+                "☐ Call the plumber",
+                "☑ Post the cards",
+                "",
+                "14:32",
+                "Call with Sam. See the plan. #work",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_long_item_is_folded_under_its_own_text() {
+        assert_eq!(
+            drawn(
+                "- one two three four\n  - five six seven eight\n1. nine\n",
+                17
+            ),
+            [
+                "• one two three",
+                "  four",
+                "  • five six",
+                "    seven eight",
+                "",
+                "1. nine",
+            ]
+        );
+        // A word longer than the line is cut, and nothing is lost.
+        assert_eq!(drawn("abcdefghijklmnopq\n", 12), ["abcdefghijkl", "mnopq"]);
+    }
+
+    #[test]
+    fn quotations_and_callouts_have_a_bar() {
+        assert_eq!(
+            drawn("> [!WARNING]\n> Mind the gap\n>\n> twice\n\n> said\n", 40),
+            ["▎ Warning", "▎ Mind the gap", "▎", "▎ twice", "", "▎ said",]
+        );
+    }
+
+    #[test]
+    fn a_table_fits_the_column() {
+        assert_eq!(
+            drawn(
+                "| Name | Cost |\n|---|--:|\n| Tea | 3 |\n| Biscuits | 12 |\n",
+                40
+            ),
+            [
+                "Name     │ Cost",
+                "─────────┼─────",
+                "Tea      │    3",
+                "Biscuits │   12",
+            ]
+        );
+        let narrow = drawn(
+            "| Name | About |\n|---|---|\n| Tea | A long description of it |\n",
+            20,
+        );
+        assert!(narrow.iter().all(|line| line.width() <= 20), "{narrow:?}");
+        assert!(narrow[2].ends_with('…'), "{narrow:?}");
+    }
+
+    #[test]
+    fn code_images_and_front_matter() {
+        assert_eq!(
+            drawn(
+                "---\ntags: [work]\n---\n# T\n\n```rust\nfn a() {}\n\n\tb\n```\n\n![A chart](assets/my%20chart.png) ![](b.pdf)\n\n<!-- hidden -->\n\n```mermaid\nflowchart LR\n```\n",
+                40
+            ),
+            [
+                "#work",
+                "",
+                "T",
+                "",
+                " fn a() {}",
+                "",
+                "     b",
+                "",
+                "[A chart, my chart.png] [b.pdf]",
+                "",
+                "Diagram",
+                " flowchart LR",
+            ]
+        );
+    }
+
+    #[test]
+    fn nothing_a_terminal_acts_on_gets_through() {
+        let note = "a\u{1b}]0;title\u{7}b `c\u{1b}[2J`\n\n```\nd\u{1b}[H\u{202e}\n```\n\n| \u{9b}x |\n|---|\n";
+        for line in drawn(note, 40) {
+            assert!(
+                !line.chars().any(|c| c.is_control() || is_direction(c)),
+                "{line:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_line_knows_where_it_was_written() {
+        let note = "# Title\n\nfirst words here\n\n- [ ] an item of several words\n";
+        let drawn = render(note, 8, &Look::plain());
+        let item = drawn.last().map(|drawn| drawn.at);
+        assert!(item.is_some_and(|at| note[at..].starts_with("words")));
+        // The places never go back, so that one can be looked for.
+        assert!(drawn.windows(2).all(|pair| pair[0].at <= pair[1].at));
+    }
+
+    #[test]
+    fn odd_notes_are_drawn_without_a_fault() {
+        for note in [
+            "",
+            "\u{feff}",
+            "---\n",
+            "- \n- \n",
+            "> ",
+            "|||\n|---|\n",
+            "[[",
+            "```",
+            "![](",
+            "1. ```\n   x\n   ```\n",
+            "| a |\n|---|\n| 👩‍👩‍👧‍👦 |\n",
+            "\\#not #yes\n",
+            "[^1]\n\n[^1]: note\n",
+            "<b>x</b>\n\n<div>\ny\n",
+            "- > - a\n",
+        ] {
+            for width in [0, 1, 7, 80] {
+                let _ = render(note, width, &Look::plain());
+            }
+        }
+    }
+}

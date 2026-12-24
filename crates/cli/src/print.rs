@@ -1,0 +1,239 @@
+//! What the commands print, as text.
+
+use std::fmt::Write;
+
+use ratatui::style::{Color, Modifier, Style};
+use ratatui::text::{Line, Span};
+use russmd_core::index::Results;
+use russmd_core::todo::{Group, Item};
+use serde_json::{Value, json};
+
+use crate::look::Look;
+use crate::notes::{clean, shown};
+use crate::render;
+
+/// The widest a note is set (the design document, section 7.24).
+pub const COLUMN: usize = 88;
+
+/// The codes that turn a style on, for the styles [`Look::terminal`] and [`Look::plain`]
+/// hold.
+fn codes(style: Style) -> Vec<&'static str> {
+    let mut codes = Vec::new();
+    for (modifier, code) in [
+        (Modifier::BOLD, "1"),
+        (Modifier::ITALIC, "3"),
+        (Modifier::UNDERLINED, "4"),
+        (Modifier::REVERSED, "7"),
+        (Modifier::CROSSED_OUT, "9"),
+    ] {
+        if style.add_modifier.contains(modifier) {
+            codes.push(code);
+        }
+    }
+    codes.extend(match style.fg {
+        Some(Color::Red) => Some("31"),
+        Some(Color::Green) => Some("32"),
+        Some(Color::Yellow) => Some("33"),
+        Some(Color::Blue) => Some("34"),
+        Some(Color::Magenta) => Some("35"),
+        Some(Color::Cyan) => Some("36"),
+        Some(Color::DarkGray) => Some("90"),
+        _ => None,
+    });
+    codes
+}
+
+/// Where the output is going.
+#[derive(Clone, Copy, Debug)]
+pub struct Output {
+    /// A person is reading it in a terminal.
+    pub terminal: bool,
+    pub width: usize,
+}
+
+impl Output {
+    fn look(self) -> Look {
+        if self.terminal {
+            Look::printed()
+        } else {
+            Look::plain()
+        }
+    }
+
+    /// A line and its end, with its styles if a terminal is there to show them.
+    fn line(self, out: &mut String, line: &Line<'_>) {
+        let mut text = String::new();
+        for span in &line.spans {
+            let codes = if self.terminal {
+                codes(span.style)
+            } else {
+                Vec::new()
+            };
+            if codes.is_empty() {
+                text.push_str(&span.content);
+            } else {
+                let _ = write!(text, "\u{1b}[{}m{}\u{1b}[0m", codes.join(";"), span.content);
+            }
+        }
+        out.push_str(text.trim_end());
+        out.push('\n');
+    }
+}
+
+/// A note: drawn for a person, and as its file holds it for anything else.
+pub fn note(text: &str, output: Output) -> String {
+    if !output.terminal {
+        return text.to_owned();
+    }
+    let mut out = String::new();
+    for drawn in render::render(text, output.width.min(COLUMN), &output.look()) {
+        output.line(&mut out, &drawn.line);
+    }
+    out
+}
+
+/// How many there are, as words: `1 note`, `2 notes`.
+pub fn counted(number: usize, what: &str) -> String {
+    format!("{number} {what}{}", if number == 1 { "" } else { "s" })
+}
+
+/// A group's place, beside its title: `Work / Projects`, or that it is today's.
+pub fn place(group: &Group, today: russmd_core::dates::Date) -> String {
+    if group.daily == Some(today) {
+        "Today".to_owned()
+    } else {
+        group.rel.parent().map(shown).unwrap_or_default()
+    }
+}
+
+pub fn item(item: &Item, look: &Look) -> Line<'static> {
+    let text = clean(&item.shown);
+    if item.done {
+        Line::from(vec![
+            Span::styled("☑ ", look.ticked),
+            Span::styled(text, look.done),
+        ])
+    } else {
+        Line::from(vec![Span::styled("☐ ", look.muted), Span::raw(text)])
+    }
+}
+
+pub fn todos(groups: &[Group], today: russmd_core::dates::Date, output: Output) -> String {
+    let look = output.look();
+    let mut out = String::new();
+    let open: usize = groups.iter().map(Group::open).sum();
+    for group in groups {
+        let mut heading = vec![Span::styled(clean(&group.title), look.strong)];
+        let place = place(group, today);
+        if !place.is_empty() {
+            heading.push(Span::styled(format!("  {place}"), look.muted));
+        }
+        output.line(&mut out, &Line::from(heading));
+        for listed in &group.items {
+            let mut line = item(listed, &look);
+            line.spans.insert(0, Span::raw("  "));
+            output.line(&mut out, &line);
+        }
+        out.push('\n');
+    }
+    let summary = if groups.is_empty() {
+        "Nothing to do".to_owned()
+    } else {
+        format!("{open} to do, in {}", counted(groups.len(), "note"))
+    };
+    output.line(&mut out, &Line::styled(summary, look.muted));
+    out
+}
+
+pub fn todos_json(groups: &[Group]) -> String {
+    let items: Vec<Value> = groups
+        .iter()
+        .flat_map(|group| {
+            group.items.iter().map(|item| {
+                json!({
+                    "note": group.rel,
+                    "title": group.title,
+                    "date": group.daily.map(|date| date.to_string()),
+                    "line": item.line,
+                    "done": item.done,
+                    "text": item.text,
+                })
+            })
+        })
+        .collect();
+    as_json(&Value::from(items))
+}
+
+pub fn found(results: &Results, output: Output) -> String {
+    let look = output.look();
+    let mut out = String::new();
+    for found in &results.found {
+        let mut heading = marked(&found.title, &found.title_ranges, look.strong, &look);
+        heading.push(Span::styled(format!("  {}", shown(&found.rel)), look.muted));
+        output.line(&mut out, &Line::from(heading));
+        for line in &found.lines {
+            let mut spans = vec![Span::styled(format!("{:>5}  ", line.number), look.muted)];
+            spans.extend(marked(&line.text, &line.ranges, Style::new(), &look));
+            output.line(&mut out, &Line::from(spans));
+        }
+        out.push('\n');
+    }
+    let listed = results.found.len();
+    let mut summary = counted(results.notes, "note");
+    if listed < results.notes {
+        let _ = write!(summary, ", the first {listed} listed");
+    }
+    output.line(&mut out, &Line::styled(summary, look.muted));
+    out
+}
+
+pub fn found_json(results: &Results) -> String {
+    let found: Vec<Value> = results
+        .found
+        .iter()
+        .map(|found| {
+            let lines: Vec<Value> = found
+                .lines
+                .iter()
+                .map(|line| json!({ "line": line.number, "text": line.text }))
+                .collect();
+            json!({
+                "note": found.rel,
+                "title": found.title,
+                "lines": lines,
+                "more_lines": found.more,
+            })
+        })
+        .collect();
+    as_json(&json!({ "notes": results.notes, "found": found }))
+}
+
+fn as_json(value: &Value) -> String {
+    format!("{value:#}\n")
+}
+
+/// `text` with the parts a search found in it marked.
+pub fn marked(
+    text: &str,
+    ranges: &[std::ops::Range<usize>],
+    style: Style,
+    look: &Look,
+) -> Vec<Span<'static>> {
+    let mut spans = Vec::new();
+    let mut from = 0;
+    for range in ranges {
+        let (Some(before), Some(inside)) = (text.get(from..range.start), text.get(range.clone()))
+        else {
+            continue;
+        };
+        spans.push(Span::styled(clean(before), style));
+        spans.push(Span::styled(clean(inside), style.patch(look.found)));
+        from = range.end;
+    }
+    spans.push(Span::styled(
+        clean(text.get(from..).unwrap_or_default()),
+        style,
+    ));
+    spans.retain(|span| !span.content.is_empty());
+    spans
+}

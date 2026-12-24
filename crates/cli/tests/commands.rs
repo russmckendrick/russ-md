@@ -1,0 +1,312 @@
+//! The built program, run as a person or a script runs it, against folders made for the
+//! purpose.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::fs;
+use std::io::Write;
+use std::path::Path;
+use std::process::{Command, Output, Stdio};
+
+use tempfile::TempDir;
+
+const NOW: &str = "2026-12-24T14:32:00";
+const TODAY: &str = "Daily/2026-12-24.md";
+
+struct Place {
+    dir: TempDir,
+}
+
+impl Place {
+    fn new() -> Place {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("notes")).unwrap();
+        fs::create_dir(dir.path().join("data")).unwrap();
+        Place { dir }
+    }
+
+    fn write(&self, rel: &str, text: &str) {
+        let path = self.dir.path().join("notes").join(rel);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+
+    fn read(&self, rel: &str) -> String {
+        fs::read_to_string(self.dir.path().join("notes").join(rel)).unwrap()
+    }
+
+    fn command(&self, arguments: &[&str]) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_russmd-cli"));
+        command
+            .args(arguments)
+            .arg("--data-dir")
+            .arg(self.dir.path().join("data"))
+            .args(["--now", NOW])
+            .stdin(Stdio::null())
+            .env_remove("NO_COLOR");
+        command
+    }
+
+    fn run(&self, arguments: &[&str]) -> Output {
+        self.command(arguments)
+            .arg("--notes")
+            .arg(self.dir.path().join("notes"))
+            .output()
+            .unwrap()
+    }
+
+    fn piped(&self, arguments: &[&str], text: &[u8]) -> Output {
+        let mut child = self
+            .command(arguments)
+            .arg("--notes")
+            .arg(self.dir.path().join("notes"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        // It may stop reading before the end, which is its answer to too much.
+        let _ = child.stdin.take().unwrap().write_all(text);
+        child.wait_with_output().unwrap()
+    }
+}
+
+fn out(output: &Output) -> String {
+    String::from_utf8(output.stdout.clone()).unwrap()
+}
+
+fn problem(output: &Output) -> String {
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
+    String::from_utf8(output.stderr.clone()).unwrap()
+}
+
+fn count_files(dir: &Path) -> usize {
+    fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|entry| {
+                    if entry.path().is_dir() {
+                        count_files(&entry.path())
+                    } else {
+                        1
+                    }
+                })
+                .sum()
+        })
+        .unwrap_or(0)
+}
+
+#[test]
+fn an_entry_and_todos_go_into_today_s_note() {
+    let place = Place::new();
+    let done = place.run(&["add", "Spoke", "to", "Dana"]);
+    assert!(done.status.success(), "{done:?}");
+    assert_eq!(out(&done), format!("Added an entry to {TODAY}\n"));
+    assert!(place.run(&["todo", "Call the plumber"]).status.success());
+    assert!(place.piped(&["todo"], b"One\n- [ ] Two\n").status.success());
+    assert_eq!(
+        place.read(TODAY),
+        "# Thursday 24 December 2026\n\n## Todo\n\n- [ ] One\n- [ ] Two\n- [ ] Call the plumber\n\n## 14:32\n\nSpoke to Dana\n"
+    );
+    // The notes folder holds the note and nothing of ours.
+    assert_eq!(count_files(&place.dir.path().join("notes")), 1);
+}
+
+#[test]
+fn what_is_piped_in_is_added_whole() {
+    let place = Place::new();
+    for arguments in [&["add"][..], &["add", "-"]] {
+        assert!(
+            place
+                .piped(arguments, b"first\n\nsecond\n")
+                .status
+                .success()
+        );
+    }
+    assert_eq!(place.read(TODAY).matches("first\n\nsecond\n").count(), 2);
+    assert!(problem(&place.piped(&["add"], b" \n")).contains("nothing to add"));
+    assert!(problem(&place.piped(&["add"], b"\xff\xfe")).contains("UTF-8"));
+    let long = vec![b'a'; 1024 * 1024 + 1];
+    assert!(problem(&place.piped(&["add"], &long)).contains("too much"));
+}
+
+#[test]
+fn a_note_is_made_in_the_inbox_without_waiting_for_input() {
+    let place = Place::new();
+    assert_eq!(
+        out(&place.run(&["new", "Budget: 2027"])),
+        "Made Inbox/Budget 2027.md\n"
+    );
+    assert!(
+        place
+            .piped(&["new", "Log", "-"], b"line\n")
+            .status
+            .success()
+    );
+    assert_eq!(place.read("Inbox/Log.md"), "# Log\n\nline\n");
+}
+
+#[test]
+fn a_todo_is_ticked_by_its_words_and_never_guessed() {
+    let place = Place::new();
+    place.write(
+        "Home.md",
+        "# Home\n\n- [ ] Call the plumber\n- [ ] Call Sam\n",
+    );
+    place.write(
+        "Work.md",
+        "# Work\r\n\r\n- [ ] Call Sam back\r\n- [x] Post it\r\n",
+    );
+
+    let several = problem(&place.run(&["done", "call"]));
+    assert!(
+        several.starts_with("russmd: 3 todos hold those words"),
+        "{several}"
+    );
+    assert!(several.contains("Call the plumber  (Home.md)"), "{several}");
+    assert!(place.read("Home.md").contains("- [ ] Call the plumber"));
+
+    assert_eq!(
+        out(&place.run(&["done", "PLUMBER"])),
+        "Ticked “Call the plumber” in Home.md\n"
+    );
+    assert!(place.read("Home.md").contains("- [x] Call the plumber"));
+    // The whole of one item's text picks it out from a longer one.
+    assert!(place.run(&["done", "call sam"]).status.success());
+    assert!(place.read("Home.md").contains("- [x] Call Sam\n"));
+    // Line endings stay as they were.
+    assert!(place.run(&["done", "--undo", "post"]).status.success());
+    assert_eq!(
+        place.read("Work.md"),
+        "# Work\r\n\r\n- [ ] Call Sam back\r\n- [ ] Post it\r\n"
+    );
+    assert!(problem(&place.run(&["done", "nothing"])).contains("no open todo"));
+}
+
+#[test]
+fn todos_are_listed_for_a_person_and_for_a_script() {
+    let place = Place::new();
+    assert_eq!(out(&place.run(&["todos"])), "Nothing to do\n");
+    place.write("Work/Plan.md", "# Plan\n\n- [ ] Ask **Sam**\n- [x] Draft\n");
+    place.write(TODAY, "# Today\n\n- [ ] Post\n");
+    assert_eq!(
+        out(&place.run(&["todos"])),
+        "Today  Today\n  ☐ Post\n\nPlan  Work\n  ☐ Ask Sam\n\n2 to do, in 2 notes\n"
+    );
+    assert!(!out(&place.run(&["todos", "--today"])).contains("Ask"));
+    assert!(out(&place.run(&["todos", "--all"])).contains("☑ Draft"));
+
+    let json: serde_json::Value =
+        serde_json::from_slice(&place.run(&["todos", "--json"]).stdout).unwrap();
+    assert_eq!(json.as_array().map(Vec::len), Some(2));
+    assert_eq!(json[0]["date"], "2026-12-24");
+    assert_eq!(json[1]["note"], "Work/Plan.md");
+    assert_eq!(json[1]["text"], "Ask **Sam**");
+    assert_eq!(json[1]["line"], 3);
+}
+
+#[test]
+fn a_note_is_given_to_another_program_as_it_is() {
+    let place = Place::new();
+    let text = "\u{feff}---\ntags: [a]\n---\n# Plan\r\n\r\n**bold** \u{1b}[31m";
+    place.write("Work/Plan.md", text);
+    for named in ["plan", "Work/Plan.md", "Work/Plan"] {
+        assert_eq!(out(&place.run(&["show", named])), text, "{named}");
+    }
+    let missing = problem(&place.run(&["show", "Pla"]));
+    assert!(
+        missing.contains("These are close:\n  Work/Plan.md"),
+        "{missing}"
+    );
+    // A note is found by name among the notes, so a path cannot leave the folder.
+    problem(&place.run(&["show", "../data/settings.json"]));
+    assert!(problem(&place.run(&["today"])).contains("no note for today"));
+}
+
+#[test]
+fn search_finds_as_the_app_does_and_says_when_it_does_not() {
+    let place = Place::new();
+    place.write("Plan.md", "# Plan\n\nThe big budget #work\n");
+    place.write("Other.md", "# Other\n\nbudget, big\n");
+    assert_eq!(
+        out(&place.run(&["search", "#work", "budget"])),
+        "Plan  Plan.md\n    3  The big budget #work\n\n1 note\n"
+    );
+    // The shell takes the quotes off a phrase; beside another word it is still one.
+    let phrase = out(&place.run(&["search", "--json", "the", "big budget"]));
+    let json: serde_json::Value = serde_json::from_str(&phrase).unwrap();
+    assert_eq!(json["notes"], 1);
+    assert_eq!(json["found"][0]["note"], "Plan.md");
+    let none = place.run(&["search", "absent"]);
+    assert_eq!(none.status.code(), Some(1));
+    assert_eq!(out(&none), "0 notes\n");
+}
+
+#[test]
+fn the_app_s_settings_are_followed_and_never_written() {
+    let place = Place::new();
+    let settings = place.dir.path().join("data/settings.json");
+    let written = serde_json::json!({
+        "notes_folder": place.dir.path().join("notes"),
+        "daily_folder": "Journal",
+        "ai_access": false,
+        "ai_private_folders": ["Journal"],
+    })
+    .to_string();
+    fs::write(&settings, &written).unwrap();
+    assert!(
+        place
+            .command(&["add", "one"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    assert!(
+        place
+            .command(&["add", "two"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    assert!(place.read("Journal/2026-12-24.md").contains("two"));
+    assert_eq!(fs::read_to_string(&settings).unwrap(), written);
+
+    // What the note said before is kept, as the user's own change.
+    let history = place.dir.path().join("data/History");
+    assert!(count_files(&history) > 0);
+    let kept = Command::new("/usr/bin/grep")
+        .args(["-rh", "\"by\""])
+        .arg(&history)
+        .output()
+        .unwrap();
+    assert!(out(&kept).contains("\"by\":\"you\""), "{kept:?}");
+}
+
+#[test]
+fn a_folder_that_is_not_there_is_not_made() {
+    let place = Place::new();
+    let none = place.command(&["add", "x"]).output().unwrap();
+    assert!(problem(&none).contains("no notes folder has been chosen"));
+    let gone = place.dir.path().join("gone");
+    let missing = place
+        .command(&["add", "x"])
+        .arg("--notes")
+        .arg(&gone)
+        .output()
+        .unwrap();
+    assert!(problem(&missing).contains("cannot be opened"));
+    assert!(!gone.exists());
+}
+
+#[test]
+fn a_command_line_it_cannot_read_is_said_to_be_so() {
+    let place = Place::new();
+    assert_eq!(place.run(&["nonsense"]).status.code(), Some(2));
+    assert_eq!(place.run(&["done"]).status.code(), Some(2));
+    let script = place.run(&["completions", "zsh"]);
+    assert!(out(&script).starts_with("#compdef russmd"));
+}

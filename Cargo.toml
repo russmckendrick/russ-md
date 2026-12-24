@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/app", "crates/mcp", "crates/web"]
+members = ["crates/core", "crates/app", "crates/mcp", "crates/cli", "crates/web"]
 # Spikes are throwaway code with their own workspace and lock file (see spikes/README.md).
 # The patched crates in vendor/ are dependencies, not members.
 exclude = ["spikes", "vendor"]
@@ -185,6 +185,17 @@ rmcp = { version = "=3.16.0", default-features = false, features = ["server", "t
 # The runtime `rmcp` needs. MIT. `crates/mcp` is the only crate that names it (AGENTS.md);
 # the version is the one GPUI Kit's tree had already locked.
 tokio = { version = "=1.54.2", features = ["rt", "io-std", "sync", "time"] }
+
+# The command and the terminal version, for `russmd-cli` alone (plan, section 3.30). clap
+# reads the command line and writes the shell completions; the first was already locked at
+# this version. MIT or Apache-2.0.
+clap = { version = "=4.6.10", features = ["derive"] }
+clap_complete = "=4.6.12"
+# Draws in the terminal, over crossterm, which it re-exports. MIT. The calendar widget and
+# the macros are off.
+ratatui = { version = "=0.30.2", default-features = false, features = ["crossterm", "layout-cache"] }
+# How many cells a character takes. MIT or Apache-2.0. Already locked at this version.
+unicode-width = "=0.2.3"
 
 # Two of GPUI Kit's dependencies, built from copies in vendor/ with Russ.MD's patches, so
 # that writing tools such as LanguageTool can read and correct the note editor's text

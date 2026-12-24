@@ -1,6 +1,6 @@
 # Russ.MD — notes for agents
 
-Russ.MD is a native macOS markdown notes app written in Rust on [GPUI](https://gpui.rs/) with the [GPUI Kit](https://gpui-kit.com) component library. Notes are plain `.md` files in a folder the user chooses. It has a daily note, a global-hotkey capture panel, a menu bar icon with a quick entry box and a rendered read view. A second program, `russmd-mcp` in `crates/mcp`, is an MCP server that lets AI clients use the notes folder, within the limits the user sets in Settings → AI access; it was built in milestone 7.
+Russ.MD is a native macOS markdown notes app written in Rust on [GPUI](https://gpui.rs/) with the [GPUI Kit](https://gpui-kit.com) component library. Notes are plain `.md` files in a folder the user chooses. It has a daily note, a global-hotkey capture panel, a menu bar icon with a quick entry box and a rendered read view. A second program, `russmd-mcp` in `crates/mcp`, is an MCP server that lets AI clients use the notes folder, within the limits the user sets in Settings → AI access; it was built in milestone 7. A third, `russmd-cli` in `crates/cli`, is the `russmd` command and the version of the app that runs in a terminal.
 
 ## Read these first
 
@@ -24,6 +24,7 @@ The decisions in section 2 of the plan and the design are locked. Do not reopen 
 
 - **`crates/core` never depends on GPUI.** Everything that is not UI lives there so it can be tested without a window, and so the MCP server can be built from it.
 - **`crates/mcp` is the only crate that uses Tokio,** and it never depends on GPUI. It writes nothing but protocol messages to standard output; diagnostics go to standard error.
+- **`crates/cli` never depends on GPUI or Tokio,** and acts as the user: the limits of AI access are not for it. It writes to the notes only through its `notes` module, and what it sends to a terminal goes through `notes::clean` or `render`, which take out what a terminal would act on. See section 3.30 of the plan.
 - **`crates/web` is `core`'s diagram editor for russ.md, as WebAssembly.** It never depends on GPUI or Tokio, and `core` must go on building for `wasm32-unknown-unknown` without its default features. Everyone who opens the Diagrams tool downloads it, so do not add to it lightly.
 - **The MCP server enforces its own limits.** The access level, the private folders and the notes-folder boundary are checked on every call, by resolving the path and comparing components. See section 3.10 of the plan before touching it.
 - **The notes folder holds only the user's notes.** App state goes in `~/Library/Application Support/Russ.MD/` and `~/Library/Caches/Russ.MD/`. Never write a hidden file, index or cache into the notes folder.

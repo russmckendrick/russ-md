@@ -1,0 +1,243 @@
+//! The notes folder as the command sees it: the one place it is read and written, for the
+//! commands and for the terminal version alike.
+//!
+//! It acts as the user. What it writes goes through the functions in `core` that the app's
+//! capture and todos use, and is kept in the history as the user's own change.
+
+use std::path::{Path, PathBuf};
+
+use russmd_core::dates::Clock;
+use russmd_core::history::{self, By, History};
+use russmd_core::index::Index;
+use russmd_core::library::{self, Library};
+use russmd_core::settings::{self, Settings};
+use russmd_core::todo::{self, Group, Item};
+use russmd_core::{APP_NAME, Error, daily, vault};
+
+use crate::args::Places;
+
+pub struct Notes {
+    pub root: PathBuf,
+    pub settings: Settings,
+    pub data_dir: PathBuf,
+    pub clock: Clock,
+    history: History,
+}
+
+/// What a scan of the folder found, and the text of every note.
+#[derive(Default)]
+pub struct Found {
+    pub library: Library,
+    pub index: Index,
+}
+
+/// Where the app keeps its settings: a development build has a folder of its own, as a
+/// development build of the app does, so that neither ever opens an installed copy's
+/// notes.
+fn usual_data_dir() -> Result<PathBuf, String> {
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .ok_or("the HOME folder is not set, so the settings cannot be found")?;
+    Ok(if cfg!(debug_assertions) {
+        settings::dev_data_dir(&home)
+    } else {
+        settings::data_dir(&home)
+    })
+}
+
+impl Notes {
+    pub fn open(places: Places) -> Result<Notes, String> {
+        let data_dir = places.data_dir.map_or_else(usual_data_dir, Ok)?;
+        let settings = Settings::load(&data_dir).map_err(|problem| problem.to_string())?;
+        let root = places
+            .notes
+            .or_else(|| settings.notes_folder.clone())
+            .ok_or_else(|| {
+                format!("no notes folder has been chosen yet: open {APP_NAME} once and choose one")
+            })?;
+        // Looked at first, because a capture makes the folders it needs. A folder on a
+        // disk that is not connected must not be made again in its place.
+        if let Err(problem) = std::fs::read_dir(&root) {
+            return Err(format!(
+                "the notes folder {} cannot be opened: {problem}",
+                root.display()
+            ));
+        }
+        let clock = places.now.unwrap_or_default();
+        Ok(Notes {
+            history: History::new(&data_dir, &root)
+                .keeping(settings.keep_history)
+                .with_clock(clock),
+            root,
+            settings,
+            data_dir,
+            clock,
+        })
+    }
+
+    fn as_the_user<T>(&self, job: impl FnOnce() -> russmd_core::Result<T>) -> Result<T, String> {
+        history::writing(&self.history, By::You, job).map_err(|problem| problem.to_string())
+    }
+
+    /// Adds an entry to today's note. `None` when there was nothing but white space, as
+    /// with the next two.
+    pub fn add_entry(&self, text: &str) -> Result<Option<PathBuf>, String> {
+        let folder = self.settings.daily_folder();
+        self.as_the_user(|| daily::capture(&self.root, folder, self.clock.now(), text))
+    }
+
+    /// Adds each line as a todo to today's note.
+    pub fn add_todo(&self, text: &str) -> Result<Option<PathBuf>, String> {
+        let folder = self.settings.daily_folder();
+        self.as_the_user(|| todo::add(&self.root, folder, self.clock.today(), text))
+    }
+
+    /// Makes a note in the Inbox.
+    pub fn add_note(&self, title: &str, text: &str) -> Result<Option<PathBuf>, String> {
+        self.as_the_user(|| daily::capture_to_inbox_titled(&self.root, title, text))
+    }
+
+    /// Ticks or clears an item as it was listed. An error if the note has changed so that
+    /// the item is no longer there.
+    pub fn tick(&self, rel: &Path, item: &Item, done: bool) -> Result<(), String> {
+        let path = vault::resolve(&self.root, rel).map_err(|problem| problem.to_string())?;
+        history::writing(&self.history, By::You, || {
+            todo::set(&path, &item.text, item.line, done)
+        })
+        .map(|_| ())
+        .map_err(|problem| {
+            // Which note it is has just been shown, and its whole path would hide the rest.
+            let why = match &problem {
+                Error::Io { source, .. } => source.to_string(),
+                other => other.to_string(),
+            };
+            format!("that todo could not be changed: {why}")
+        })
+    }
+
+    /// Where today's note is, whether it is there or not.
+    pub fn today(&self) -> PathBuf {
+        daily::rel(self.settings.daily_folder(), self.clock.today())
+    }
+
+    /// The text of a note, as its file holds it.
+    pub fn read(&self, rel: &Path) -> Result<String, String> {
+        vault::resolve(&self.root, rel)
+            .and_then(|path| library::read_note(&path))
+            .map_err(|problem| problem.to_string())
+    }
+
+    /// Reads the folder, and of the notes the ones that have changed since `before`.
+    pub fn scan(&self, before: &Index) -> Result<Found, String> {
+        let library = library::scan(&self.root, self.settings.daily_folder())
+            .map_err(|problem| problem.to_string())?;
+        let index = before.updated(&library);
+        Ok(Found { library, index })
+    }
+
+    /// Runs `job`, which hands the note at `rel` to another program, and keeps what the
+    /// note said before if that changed it.
+    pub fn while_edited<T>(&self, rel: &Path, job: impl FnOnce(&Path) -> T) -> Result<T, String> {
+        let path = vault::resolve(&self.root, rel).map_err(|problem| problem.to_string())?;
+        if rel == self.today() {
+            daily::ensure(&self.root, self.settings.daily_folder(), self.clock.today())
+                .map_err(|problem| problem.to_string())?;
+        }
+        let before = library::read_note(&path).map_err(|problem| problem.to_string())?;
+        let done = job(&path);
+        let changed = library::read_note(&path).is_ok_and(|after| after != before);
+        if changed {
+            self.history
+                .keep(rel, &before, Some(By::You))
+                .map_err(|problem| problem.to_string())?;
+        }
+        Ok(done)
+    }
+
+    /// What went wrong with keeping an earlier version, if anything did. It never stops a
+    /// note being written.
+    pub fn trouble(&self) -> Option<String> {
+        self.history.trouble().map(|problem| problem.to_string())
+    }
+}
+
+impl Found {
+    pub fn todos(&self, notes: &Notes) -> Vec<Group> {
+        self.index
+            .todos(&self.library, notes.settings.daily_folder())
+    }
+
+    /// The note `named` names: by its path in the notes folder, or as a wiki link does.
+    pub fn note(&self, named: &str) -> Option<PathBuf> {
+        let named = named.trim();
+        if named.is_empty() {
+            return None;
+        }
+        let rel = Path::new(named);
+        if self.library.note_at(rel).is_some() {
+            return Some(rel.to_path_buf());
+        }
+        self.index
+            .names()
+            .resolve(Path::new(""), named)
+            .map(Path::to_path_buf)
+    }
+}
+
+/// The words of `typed`, for [`holds`].
+pub fn words(typed: &str) -> Vec<String> {
+    typed.split_whitespace().map(str::to_lowercase).collect()
+}
+
+/// Whether an item holds every one of the words, whatever their case.
+pub fn holds(item: &Item, words: &[String]) -> bool {
+    let shown = item.shown.to_lowercase();
+    words.iter().all(|word| shown.contains(word.as_str()))
+}
+
+/// A path in the notes folder as a person writes it.
+pub fn shown(rel: &Path) -> String {
+    clean(&rel.to_string_lossy())
+}
+
+/// `text` without what a terminal would act on. A note can hold text from anywhere, and an
+/// escape sequence in it could move the caret, change the window's title or worse.
+pub fn clean(text: &str) -> String {
+    text.chars()
+        .filter_map(|character| match character {
+            '\t' | '\n' => Some(' '),
+            other if other.is_control() || is_direction(other) => None,
+            other => Some(other),
+        })
+        .collect()
+}
+
+/// The marks that turn the direction of text round, which can make a line read as
+/// something it is not.
+pub fn is_direction(character: char) -> bool {
+    matches!(character, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_a_terminal_acts_on_is_taken_out() {
+        assert_eq!(clean("a\u{1b}[31mb\u{7}\tc\u{9b}d"), "a[31mb cd");
+        assert_eq!(clean("caf\u{e9} \u{1f389}"), "caf\u{e9} \u{1f389}");
+        assert_eq!(clean("a\u{202e}b"), "ab");
+    }
+
+    #[test]
+    fn an_item_is_found_by_words_in_any_order_and_case() {
+        let item = Item {
+            line: 1,
+            done: false,
+            text: "Call the **Plumber** back".to_owned(),
+            shown: "Call the Plumber back".to_owned(),
+        };
+        assert!(holds(&item, &words("plumber CALL")));
+        assert!(!holds(&item, &words("plumber tomorrow")));
+    }
+}

@@ -44,6 +44,11 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 - `⌃⌥Space` in any app opens a small capture panel. What you type is added to today's note under the time, or saved as a new note in `Inbox`.
 - An icon in the menu bar opens a quick entry box that does the same. The app keeps running when its window is closed, so both keep working.
 
+**In a terminal**
+
+- `russmd add` and `russmd todo` add to today's note, `russmd todos` and `russmd done` list and tick, and `russmd search` searches. They take piped text and can write JSON.
+- `russmd` on its own opens Today, Todo and Notes in the terminal, in the theme you chose for the app.
+
 **Finding and linking**
 
 - `⌘K` jumps to any note by its title or runs any command. `⇧⌘F` searches the text of every note, and `⌘F` finds within the open one.
@@ -202,9 +207,17 @@ cargo clippy --all-targets
 cargo test
 ```
 
+### The command
+
+```bash
+cargo run -p russmd-cli -- --notes target/sample-notes --data-dir target/dev-data
+```
+
+opens the terminal version on the sample folder, and `todos`, `add` and the rest go after the `--`. A development build of it uses the development settings, as the app does.
+
 ### The app bundle
 
-`scripts/bundle.sh` makes a release build and assembles `target/bundle/Russ.MD.app`, with the MCP server inside it and the licence notices of every crate it is built from, signed for this Mac only. `scripts/dmg.sh` packs it in a disk image and `scripts/verify.sh` checks either. They need only the Command Line Tools, whose Python writes the licence notices, and write only under `target/`.
+`scripts/bundle.sh` makes a release build and assembles `target/bundle/Russ.MD.app`, with the MCP server and the command inside it and the licence notices of every crate it is built from, signed for this Mac only. `scripts/dmg.sh` packs it in a disk image and `scripts/verify.sh` checks either. They need only the Command Line Tools, whose Python writes the licence notices, and write only under `target/`.
 
 ```bash
 scripts/bundle.sh
@@ -228,6 +241,7 @@ russ-md/
 │   ├── core/    everything that is not UI; no GPUI dependency
 │   ├── app/     the GPUI window (binary: russmd)
 │   ├── mcp/     the MCP server for AI assistants (binary: russmd-mcp)
+│   ├── cli/     the russmd command and the terminal version (binary: russmd-cli)
 │   └── web/     the diagram editor of the tools on russ.md, as WebAssembly
 ├── docs/
 │   ├── guide/         the user guide

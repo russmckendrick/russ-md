@@ -831,6 +831,17 @@ Added on 22 December 2026. One sheet for both, shown as the Customise Folder pan
 - **The buttons** are Cancel and one that says what it does, "Rename in 5 Notes" or "Remove from 1 Note". It is unavailable until there is something to do. `↩` presses it and `esc` cancels. A click outside closes the sheet if no other name has been typed.
 - **Afterwards** the sidebar has the keyboard, so `⌘Z` takes the whole change back. If a note was left as it was, a warning callout names it: "The tag was not changed in 1 note".
 
+### 7.24 In a terminal
+
+The command and the terminal version (the plan, section 3.30) follow the principles of section 2 with what a terminal has: one size of one typeface, and cells.
+
+- **The sheet.** The terminal version is painted in the `bg` and `fg` of the theme in use, with `muted` for places, dates and keys and hairlines for the rules under the top line and beside the list. A terminal without 24-bit colour gets the nearest of its 256. With `NO_COLOR` set there is no colour at all, and bold, underline and reverse carry the meaning.
+- **The top line** has the three pages, the one on show in bold `fg` and the others `muted`, and the date at the right. The bottom line has the keys that work now, and is where a line is typed.
+- **The accent** is where section 5.5 has it: links, ticked boxes, the caret of the line being typed and what a search found. The selected row is the neutral selection tint.
+- **A note** is set in a column no wider than 88 cells. Headings are bold, a task has `☐` or `☑`, a done one is struck through and `muted`, code is on the code background, and a callout has a bar and its name in its status colour. An image or a diagram is named, not drawn.
+- **The commands** print on whatever background the terminal has, so they use the terminal's own named colours and not the theme's.
+- Nothing moves.
+
 ## 8. States
 
 | State | Treatment |

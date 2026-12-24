@@ -15,6 +15,7 @@ This guide is for someone who has the app and wants to know how to use it. It sa
 
 - Write notes that save themselves, and read them back rendered, with tables, highlighted code and diagrams.
 - Keep a daily note and add to it from any app, using a shortcut or an icon in the menu bar.
+- Add an entry, tick a todo or search from a terminal, or use the whole app in one.
 - Jump to any note by its title, search the text of every note, gather notes with `#tags`, and link notes together with `[[wiki links]]`.
 - See how your notes are linked on a map, and bring notes in from Bear.
 - Share or print a note, or export it as a web page or a PDF.
@@ -31,6 +32,7 @@ This guide is for someone who has the app and wants to know how to use it. It sa
 | [Daily notes and capture](daily-notes-and-capture.md) | Today's note, the capture panel and the menu bar quick entry box |
 | [Finding and linking](finding-and-linking.md) | The command palette, search, find in a note, tags and wiki links |
 | [Links and other apps](links-and-other-apps.md) | Opening files from Finder, the Dock, Spotlight, `russmd://` links and Shortcuts |
+| [From a terminal](from-a-terminal.md) | The `russmd` command, and the version of the app that runs in a terminal |
 | [Importing from Bear](importing-from-bear.md) | Bringing your notes over from Bear, and what changes in them |
 | [Themes and settings](themes-and-settings.md) | Every pane in Settings, and how to add a theme of your own |
 | [AI assistants](ai-assistants.md) | Letting an assistant use your notes, and what it may do |
