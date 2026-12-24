@@ -1,11 +1,11 @@
 ---
-import Window from '../../tools/Window.astro';
+import Tool from '../../tools/Tool.astro';
 import Modes from '../../tools/Modes.astro';
 import Note from '../../tools/Note.astro';
 ---
-<Window tool="links">
-  <Fragment slot="list"><h2 id="count">To look at</h2><div id="findings"></div><h2>Headings and their anchors</h2><div class="rows" id="anchors"></div></Fragment>
+<Tool tool="links">
+  <Fragment slot="list"><details open><summary id="count">To look at</summary><div id="findings"></div></details><details><summary>Headings and their anchors</summary><div class="rows" id="anchors"></div></details></Fragment>
   <Fragment slot="head"><Modes /></Fragment>
   <Note />
   <Fragment slot="script"><script>import '../../tools/page-links.js';</script></Fragment>
-</Window>
+</Tool>

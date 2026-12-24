@@ -1,43 +1,40 @@
 ---
 import Robot from './Robot.astro';
-const levels = [
-  ['off', 'Off', 'The assistant has no access to your notes.'],
-  ['read', 'Read only', 'It can read the packing list, but can’t change it.'],
-  ['add', 'Read and add', 'It can add “Check the tide” without changing existing tasks.'],
-  ['edit', 'Full editing', 'It can also tick “Pack the camera” or rewrite a line.'],
-];
 ---
 <article class="access" id="access">
   <div class="access-copy">
-    <h3>What can <em>AI</em> do?</h3>
-    <p>That’s up to you. AI access is off by default. Connect an assistant like Claude through MCP and choose which folders stay private.</p>
-    <p>Every change is logged. Even with full editing, an assistant can’t delete a note.</p>
+    <h3>Ask <em>your notes.</em></h3>
+    <p>Connect an assistant like Claude through MCP. You choose what it can change and which folders stay private. AI access starts off in Russ.MD.</p>
     <a class="more" href="/guide/ai-assistants">How AI access works ›</a>
   </div>
-  <div class="sandbox" data-level="off">
-    <div class="paper-stack" aria-hidden="true">
-      <div class="paper-list">
-	<strong>Walk to the coast</strong>
-	<span>Pack the camera</span>
-	<span>Fill the flask</span>
-	<span>Check the tide</span>
-	<div class="locked">
-	  <svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg>
-	  Private
-	</div>
+  <div class="playground" hidden>
+    <div class="sample-paper">
+      <div class="sample-bar">Saturday.md <span>Sample note</span></div>
+      <strong>Walk to the coast</strong>
+      <p>Low tide is at 11:20. Meet at the lighthouse at 10:00.</p>
+      <ul aria-live="polite"></ul>
+      <div class="permission">
+	<label for="permission">Assistant access</label>
+	<select id="permission">
+	  <option value="off">Off</option>
+	  <option value="read">Read only</option>
+	  <option value="add" selected>Read and add</option>
+	  <option value="edit">Full editing</option>
+	</select>
       </div>
-      <div class="companion"><Robot /></div>
     </div>
-    <div class="levels" hidden>
-      <strong>Try an access level on this sample note</strong>
-      <div class="switcher" role="group" aria-label="Sample AI access">
-	{levels.map(([key, title], index) => (
-	  <button data-level={key} aria-pressed={index === 0 ? "true" : "false"} aria-controls="example-result">{title}</button>
-	))}
+    <div class="chat">
+      <div class="chat-head"><Robot /> Chat simulation <button type="button" id="restart">Reset</button></div>
+      <div class="messages" role="log" tabindex="0" aria-label="Sample conversation"></div>
+      <div class="prompts" aria-label="Suggested messages" role="group">
+	<button>What’s left?</button><button>Add sunscreen</button><button>Tick camera</button><button>Open my diary</button>
       </div>
-      <div id="example-result" aria-live="polite">
-	{levels.map(([, , text], index) => <p hidden={index !== 0}>{text}</p>)}
-      </div>
+      <form>
+	<input aria-label="Message the simulated assistant" maxlength="120" placeholder="Ask about the walk or add a task…" required autocomplete="off">
+	<button aria-label="Send message"><svg viewBox="0 0 24 24" width="22" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
+      </form>
+      <small>Sample replies only. Nothing leaves this page.</small>
     </div>
   </div>
 </article>
+<script is:inline type="module" src="/chat.js"></script>

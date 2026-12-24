@@ -1,4 +1,5 @@
 ---
+import Footer from "../Footer.astro";
 import Header from "../Header.astro";
 import Social from "../Social.astro";
 import latest from '../latest.json';
@@ -94,20 +95,29 @@ const views = [
   </section>
 
   <section class="install" id="install">
-    <img src="/apple-touch-icon.png" width="90" height="90" alt="">
-    <h2>Russ.MD</h2>
-    <p>Free and open source for Apple silicon.</p>
-    <a class="download" href={latest.url}>Download for Mac</a>
-    <p>Or install with Homebrew</p>
-    <div class="command">
-      <code>brew install --cask russmckendrick/tap/russ-md</code>
-      <button hidden id="copy" aria-label="Copy Homebrew command">
-	<svg width="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="14" rx="2"/><path d="M15 5V4q0-2-2-2H4Q2 2 2 4v9q0 2 2 2h1"/></svg>
-      </button>
-      <output></output>
+    <div class="coast" aria-hidden="true"></div>
+    <div class="pier">
+      <h2>Start with <em>today.</em></h2>
+      <p>Free and open source for Mac. All you need is a folder.</p>
+      <div class="routes">
+	<div>
+	  <a class="download" href={latest.url}>Download for Mac</a>
+	  <small>Apple silicon · macOS 15 or later</small>
+	</div>
+	<div>
+	  <strong>Install with Homebrew</strong>
+	  <div class="command">
+	    <code>brew install --cask russmckendrick/tap/russ-md</code>
+	    <button hidden id="copy" aria-label="Copy Homebrew command">
+	      <svg width="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="14" rx="2"/><path d="M15 5V4q0-2-2-2H4Q2 2 2 4v9q0 2 2 2h1"/></svg>
+	    </button>
+	    <output></output>
+	  </div>
+	</div>
+      </div>
     </div>
   </section>
 </main>
-<footer><a href="/about">About Russ.MD</a><a href="/guide">Guide</a><a href="/tools">Markdown tools</a><a href="https://github.com/russmckendrick/russ-md">GitHub ↗</a></footer>
+<Footer />
 </body>
 </html>

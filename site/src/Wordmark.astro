@@ -1,0 +1,5 @@
+---
+import artwork from './wordmark.svg?raw';
+const wordmark = artwork.replaceAll('#26221e', 'currentColor').replaceAll('#2f5aa8', 'var(--blue)');
+---
+<span class="wordmark" aria-hidden="true" set:html={wordmark} />

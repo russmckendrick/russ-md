@@ -1,5 +1,7 @@
 ---
 const colours = ['ochre', 'forest', 'red', 'graphite', 'plum', 'petrol', 'ink-blue'];
+import Wordmark from '../Wordmark.astro';
+import Footer from "../Footer.astro";
 import Header from "../Header.astro";
 import Social from "../Social.astro";
 ---
@@ -23,7 +25,7 @@ import Social from "../Social.astro";
 <Header active="about" />
 <main class="about">
   <section class="preface">
-    <h1>About <em>Russ.MD</em></h1>
+    <h1 aria-label="About Russ.MD">About <Wordmark /></h1>
     <p>A notebook for Mac that keeps your writing in a folder you can open in Finder.</p>
     <a class="covers" href="/#notebook" aria-label="Try the sample notebook">
       {colours.map(colour => <img src={`/icons/${colour}-default.svg`} width="484" height="724" alt="" />)}
@@ -86,11 +88,12 @@ Walk to the **coast** at low tide.
     </details>
   </section>
   <section class="credits">
-    <img src="/apple-touch-icon.png" width="76" height="76" alt="">
+    <img src="/images/notebook-tilted.svg" width="130" height="172" alt="">
     <h2>Free and <em>open source.</em></h2>
     <p>Russ.MD is written in Rust with <a href="https://gpui.rs/">GPUI</a> and <a href="https://gpui-kit.com">GPUI Kit</a>. The <a href="https://github.com/russmckendrick/russ-md">source code</a> is available under the MIT licence.</p>
     <a class="download" href="/#install">Get Russ.MD</a>
   </section>
 </main>
+<Footer />
 </body>
 </html>

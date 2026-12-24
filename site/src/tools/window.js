@@ -1,4 +1,4 @@
-// What every tool's window does: take text in, keep it for this tab, switch views and copy out.
+// What the tools share: take text in, keep it for this tab, switch views and copy out.
 import { tidy } from './convert.js';
 
 export const $ = id => document.getElementById(id);
@@ -9,10 +9,6 @@ export const kept = {
   set(key, value) { try { sessionStorage.setItem('tools.' + key, value); } catch { /* it is only for coming back */ } },
   drop(key) { try { sessionStorage.removeItem('tools.' + key); } catch { /* as above */ } },
 };
-
-// On a phone the tools are a row that scrolls, and the one in use may be past its edge.
-const row = document.querySelector('.side'), current = row.querySelector('[aria-current]');
-row.scrollLeft = current.offsetLeft - (row.clientWidth - current.offsetWidth) / 2;
 
 /* The line at the foot of the sheet */
 

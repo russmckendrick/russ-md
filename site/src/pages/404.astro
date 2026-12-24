@@ -1,3 +1,7 @@
+---
+import Header from '../Header.astro';
+import Footer from '../Footer.astro';
+---
 <!DOCTYPE html>
 <html lang="en-GB">
 <head>
@@ -6,12 +10,19 @@
 <title>Not found · Russ.MD</title>
 <meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/menu.css">
+<link rel="stylesheet" href="/about.css">
 </head>
-<body>
-<main class="missing">
+<body class="landing">
+<Header />
+<main class="about">
+  <section class="preface">
   <h1>Not found</h1>
   <p>There is nothing at this address.</p>
-  <nav><a href="/">Russ.MD</a></nav>
+  <a class="more" href="/">Back to the home page ›</a>
+  <div class="credits"><img src="/images/notebook-tilted.svg" alt="" width="130" height="172"></div>
+  </section>
 </main>
+<Footer />
 </body>
 </html>

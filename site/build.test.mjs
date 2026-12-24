@@ -2,6 +2,7 @@ import test from 'node:test';
 import {tools} from '../target/site-build/src/tools/tools.js';
 import assert from 'node:assert/strict';
 import {readFileSync, statSync} from 'node:fs';
+import {sample} from './public/walk.mjs';
 import {published, requireLatest} from './releases.mjs';
 
 test('only published releases with a complete Mac image appear in the guide', () => {
@@ -25,8 +26,13 @@ test('static pages have working internal links, section anchors and assets', () 
   for (const url of ['/', '/about', '/tools', ...tools.map(tool => '/tools/' + tool.id), ...pages.map(p => p.href)]) {
     const html = read(url);
     const header = html.match(/<header>([\s\S]*?)<\/header>/)[1];
+    assert.match(header, /class="wordmark"[^>]*><svg/, url);
+    assert.match(html, /<footer class="site-foot">[\s\S]*?class="wordmark"[^>]*><svg/, url);
+    assert.doesNotMatch(html, /<img[^>]+src="\/(?:apple-touch-icon|icons\/icon-)/, url);
+    if (url === '/about' || url === '/guide' || url.startsWith('/guide/releases/')) {
+      assert.match(html, /<h1[^>]*>[^<]*<span class="wordmark"[^>]*><svg/, url);
+    }
     if (url !== '/') {
-      assert.match(header, /class="wordmark"[^>]*><svg/, url);
       const active = url === '/about' ? 'About' : url.startsWith('/tools') ? 'Tools' : url.startsWith('/guide/releases/') ? 'Releases' : 'Guide';
       assert.ok(header.includes('aria-current="page">' + active + '</a>'), url);
     }
@@ -65,4 +71,25 @@ test('the closed cover lies above every sheet of the notebook', () => {
   const sheets = readFileSync('site/public/site.js', 'utf8').match(/\/ notes\.length \* ([\d.]+) \+ 'px'/);
   const cover = readFileSync('site/public/style.css', 'utf8').match(/\n\.cover \{[^}]*translateZ\(([\d.]+)px\)/);
   assert.ok(Number(sheets[1]) < Number(cover[1]), `${sheets[1]}px of sheets under a cover at ${cover[1]}px`);
+});
+
+test('the example respects read, append and editing permissions', () => {
+  const {tasks, reply} = sample();
+  assert.match(reply('When is low tide?', 'off'), /off/);
+  assert.match(reply('When is low tide?', 'read'), /11:20/);
+  reply('Add sunscreen', 'read');
+  assert.equal(tasks.length, 2);
+  reply('Add sunscreen', 'add');
+  reply('Add sunscreen', 'add');
+  assert.equal(tasks.length, 3);
+  reply('Tick camera', 'add');
+  assert.equal(tasks[0].done, false);
+  reply('Tick camera', 'edit');
+  assert.equal(tasks[0].done, true);
+  assert.doesNotMatch(reply('What’s left?', 'read'), /camera/);
+  reply('Untick camera', 'edit');
+  assert.equal(tasks[0].done, false);
+  assert.match(reply('Open my diary', 'edit'), /private/);
+  assert.match(reply('Delete Saturday.md', 'edit'), /can’t delete/);
+  assert.equal(sample().tasks.length, 2);
 });

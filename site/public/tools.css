@@ -1,5 +1,3 @@
-/* The tools look like the app. The colours are Paper Light and Paper Dark, and the sizes are those of
-   docs/development/mockups/paper-glass.html. The accent is for links, ticks and what is chosen. */
 :root {
   color-scheme: light dark;
   --bg: light-dark(#fcfbf8, #211f1d);
@@ -27,7 +25,6 @@
 [hidden] { display: none !important }
 html { background: var(--bg) }
 body { margin: 0; min-height: 100svh; display: flex; flex-direction: column; font: 13px/1.45 var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100% }
-body > header { height: 82px; flex: none; width: min(100% - 48px, 1360px); margin-inline: auto }
 button, input, textarea { font: inherit; color: inherit; letter-spacing: inherit }
 button { padding: 0; border: 0; background: none; cursor: pointer }
 button:disabled { opacity: .4; cursor: default }
@@ -35,32 +32,6 @@ a { color: inherit; text-decoration: none }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
 .ic { flex: none; display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round }
 
-/* The window */
-.window { flex: 1 0 auto; height: max(560px, calc(100svh - 82px - 34px)); width: min(100% - 48px, 1360px); max-height: 980px; margin: 0 auto 34px; display: grid; grid-template-columns: 198px 280px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); overflow: hidden; border-radius: 14px; background: var(--panel); box-shadow: 0 24px 60px light-dark(rgb(0 0 0 / .17), rgb(0 0 0 / .5)), 0 0 0 .5px light-dark(rgb(0 0 0 / .22), rgb(255 255 255 / .18)) }
-.side { display: flex; flex-direction: column; min-height: 0; overflow: auto; padding: 16px 8px 12px 12px }
-.lights { display: flex; gap: 8px; margin: 2px 0 20px 6px }
-.lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .18) }
-.lights i:nth-child(2) { background: #febc2e }
-.lights i:nth-child(3) { background: #28c840 }
-.side a { display: flex; align-items: center; gap: 8px; margin-bottom: 1px; padding: 6px 8px; border-radius: 7px; white-space: nowrap }
-.side .ic { color: var(--ink2) }
-.side a:hover { background: var(--field) }
-.side [aria-current] { background: var(--tint); font-weight: 600 }
-.side [aria-current] .ic { color: var(--accent) }
-.side .n { margin-left: auto; font: 11px/1 var(--sans); color: var(--muted) }
-.foot { margin-top: auto; padding-top: 16px }
-.foot p { margin: 0 8px 10px; font-size: 11px; line-height: 1.45; color: var(--muted) }
-
-.list { display: flex; flex-direction: column; min-height: 0; padding: 12px 8px 0; border-left: 1px solid var(--line) }
-.top { display: flex; gap: 8px; padding: 0 4px 10px }
-.paste, .round { display: flex; align-items: center; height: 28px; border-radius: 8px; background: var(--field); color: var(--ink2) }
-.paste { flex: 1; min-width: 0; gap: 7px; padding: 0 9px; font-size: 12.5px; white-space: nowrap }
-.paste kbd { margin-left: auto; font: 11px/1 var(--sans); color: var(--muted) }
-.round { flex: none; justify-content: center; width: 28px }
-.paste:hover, .round:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); color: var(--ink) }
-.items { flex: 1; min-height: 0; overflow: auto; padding: 0 0 12px }
-.items h2 { margin: 14px 12px 6px; font: 600 11px/1.3 var(--sans); color: var(--muted) }
-.items > h2:first-child { margin-top: 6px }
 .item { position: relative; display: block; width: 100%; padding: 10px 12px 11px; border-radius: 10px; text-align: left }
 .item::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: -.5px; height: 1px; background: var(--line) }
 .item:last-child::after, .item[aria-pressed=true]::after, .item:has(+ [aria-pressed=true])::after { background: none }
@@ -82,13 +53,7 @@ a { color: inherit; text-decoration: none }
 .facts dd { margin: 0; font-variant-numeric: tabular-nums }
 
 /* The sheet */
-.sheet { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; margin: 10px 10px 10px 2px; overflow: hidden; border-radius: 12px; background: var(--bg); box-shadow: 0 0 0 .5px var(--line), 0 2px 4px rgb(0 0 0 / .05), 0 8px 26px rgb(0 0 0 / .11) }
-.sheet.drop { outline: 2px solid var(--accent); outline-offset: -2px }
-.note-head { flex: none; display: flex; align-items: center; gap: 10px; height: 50px; padding: 0 14px 0 20px; border-bottom: 1px solid var(--line) }
-.note-head h1 { margin: 0 auto 0 0; overflow: hidden; font: 600 13px/1.5 var(--sans); white-space: nowrap; text-overflow: ellipsis }
-.note-head h1 :is(a, i) { font-weight: 400; font-style: normal; color: var(--muted) }
-.note-head h1 i { margin: 0 6px }
-.note-head h1 a:hover { color: var(--ink) }
+.workspace.drop { outline: 2px solid var(--accent); outline-offset: -2px }
 .seg { flex: none; display: flex; padding: 2px; border-radius: 8px; background: var(--field) }
 .seg button { padding: 3px 13px; border-radius: 6px; font-size: 12px; line-height: 18px; color: var(--ink2) }
 .seg [aria-pressed=true] { background: var(--raised); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / .16) }
@@ -228,35 +193,12 @@ a { color: inherit; text-decoration: none }
 .block textarea { display: block; width: 100%; padding: 14px 16px; border: 0; outline: 0; resize: none; overflow: hidden; background: none; font: 13.5px/1.65 var(--mono) }
 
 @media (max-width: 1080px) {
-  .window { grid-template-columns: 178px 236px minmax(0, 1fr) }
   .page { padding-inline: 30px }
   .paste kbd { display: none }
 }
-/* Where there is no room for three columns the tools become a row and the choices sit under them. */
 @media (max-width: 860px) {
-  body > header { width: calc(100% - 32px); height: 72px }
-  .window { flex: 1; display: flex; flex-direction: column; width: 100%; height: auto; max-height: none; margin: 0; overflow: visible; border-radius: 0; box-shadow: none }
-  .side { flex: none; flex-direction: row; gap: 4px; padding: 8px 12px; overflow-x: auto; scrollbar-width: none }
-  .side::-webkit-scrollbar, .items::-webkit-scrollbar { display: none }
-  .side a { margin: 0; padding: 8px 10px }
-  .lights, .foot, .side .n { display: none }
-  .list { flex: none; padding: 10px 12px 0; border: 0; border-top: 1px solid var(--line) }
-  .top { padding: 0 0 8px }
-  .paste, .round { height: 36px }
-  .round { width: 36px }
-  .items { flex: none; max-height: 236px; padding-bottom: 4px }
-  .items:has(> [data-choice], > [data-example]) { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none }
-  .items > h2:has(+ [data-choice], + [data-example]) { display: none }
-  .item:is([data-choice], [data-example]) { flex: none; width: auto; padding: 8px 12px }
-  .item:is([data-choice], [data-example]) :is(span, small), .item:is([data-choice], [data-example])::after { display: none }
-  .item:is([data-choice], [data-example]) { background: var(--field) }
-  .item[data-choice][aria-pressed=true] { background: var(--bg) }
-  .items:has(> a) { max-height: none }
-  .sheet { flex: 1 0 auto; min-height: 460px; margin: 8px 8px 12px }
   .panes { min-height: 0 }
   .page { padding: 22px 20px 48px; overflow-x: auto }
-  .note-head { padding: 0 10px 0 16px; gap: 8px }
-  .note-head h1 :is(a, i) { display: none }
   .src { font-size: 16px }
   .src.code { font-size: 16px }
   .words { font-size: 16px }
@@ -264,8 +206,62 @@ a { color: inherit; text-decoration: none }
   .field input:not([type=checkbox]), .block textarea { font-size: 16px }
 }
 @media (max-width: 440px) {
-  .note-head h1:not(:last-child) { flex: 1 1 0; min-width: 0 }
   .seg button { padding-inline: 10px }
   .act { min-width: 0; padding-inline: 11px }
 }
 @media (prefers-reduced-motion: reduce) { .toast, .paint > div { transition: none } }
+
+/* Each tool lives in the page. Keep its output and inputs together as the page narrows. */
+.tool { width:min(90%,1120px); margin:36px auto 58px; font-size:15px }
+.tool-title { text-align:center; margin-bottom:32px }
+.tool-title a { color:var(--blue); font-weight:500 }
+.tool-title h1 { font:bold clamp(42px,5vw,76px)/1.1 Georgia,serif; letter-spacing:-.05em; margin:14px 0 }
+.tool-title em { color:var(--blue); font-weight:400 }
+.tool-title p { max-width:54ch; margin:auto; font-size:clamp(17px,1.5vw,21px); letter-spacing:-.02em; text-wrap:balance }
+.items,.controls,.top,.other-tools,.other-tools a,.paste,.round { display:flex; align-items:center; gap:8px }
+.items { flex-wrap:wrap; margin-bottom:20px; font-size:14px; justify-content:center }
+.items h2 { color:var(--ink2); font:500 15px var(--sans); margin:0 8px 0 0 }
+.items > .item { width:auto; background:var(--field); border-radius:26px; padding:9px 15px }
+.items > .item strong { font:500 14px/1.4 var(--sans) }
+.items > .item[aria-pressed=true],.controls .act { background:#2f5aa8; color:white }
+.items > .item:is(:hover,:focus-visible):not([aria-pressed=true]) { background:var(--wash); color:var(--blue) }
+.items > .item :is(span,small), .items > .item::after { display:none }
+.items details { padding:8px 0; border-bottom:1px solid var(--line); width:100% }
+.items summary { padding:4px; cursor:pointer; font-weight:550; color:var(--blue) }
+#findings,.rows { max-height:180px; overflow:auto; margin:8px 0 }
+#findings .item { padding-block:8px }
+#findings .item strong { font-family:var(--sans) }
+#findings .item small { color:var(--blue) }
+#findings .item span { display:inline; margin-right:10px }
+.facts { display:flex; flex-wrap:wrap; gap:6px 20px; margin:0 }
+.facts div { gap:6px }
+.workspace { display:flex; flex-direction:column; position:relative; height:clamp(500px,68svh,960px); border-block:1px solid var(--line) }
+.controls { flex-wrap:wrap; padding:14px 0; border-bottom:1px solid var(--line) }
+.top { margin-right:auto }
+.paste,.round,.controls .act { justify-content:center; min-height:38px; border-radius:22px; font-size:14px; font-weight:500 }
+.paste,.round { background:var(--field) }
+.paste { padding:0 14px }
+.paste kbd { font:12px var(--sans); color:var(--ink2) }
+.round { width:38px }
+.controls .act { padding:9px 19px }
+.controls .act:not(:disabled):hover { background:#224988 }
+.controls .seg { padding:4px; border-radius:20px }
+.controls .seg button { font-size:14px; padding-block:6px; border-radius:18px }
+.paste:hover,.round:hover { background:var(--wash); color:var(--blue) }
+.privacy { text-align:center; color:var(--ink2); font-size:14px; margin:20px auto 44px }
+.other-tools { flex-wrap:wrap; justify-content:center; gap:14px 30px; color:var(--blue) }
+.other-tools a:hover,.tool-title a:hover { text-decoration:underline; text-underline-offset:4px }
+@media(max-width:740px) {
+  .tool { margin-top:30px }
+  .items h2 { width:100%; text-align:center; margin:0 0 5px }
+  .items > .item { padding:8px 12px }
+  .controls,.top { justify-content:center }
+  .top { width:100%; margin:0 }
+  .controls .act { padding-inline:14px }
+  .controls .seg button { padding-inline:10px }
+  .page { padding-inline:8px }
+  .facts { justify-content:center }
+}
+@media(prefers-reduced-motion:no-preference) {
+  :is(.controls,.items) button { transition:background .18s,color .18s }
+}

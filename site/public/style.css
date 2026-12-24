@@ -41,8 +41,6 @@ main {
 }
 section { min-width: 0 }
 h1 { font: bold clamp(76px, 9.2vw, 128px)/1 var(--serif); letter-spacing: -.045em; margin: 0 0 .32em -.035em }
-h1 span { color: var(--blue); position: relative }
-h1 svg { width: 103%; position: absolute; bottom: -.04em; left: 0; stroke-width: 4; stroke-dasharray: 450; animation: draw 1s .3s backwards }
 section p { font-size: clamp(20px, 1.8vw, 25px); line-height: 1.44; letter-spacing: -.025em; margin: 0 0 36px }
 .download {
   width: fit-content;

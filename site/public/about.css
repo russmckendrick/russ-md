@@ -67,7 +67,7 @@ details[open] p { font-size:18px; text-wrap:pretty; animation:turn-note .28s eas
 @keyframes turn-note { from { opacity:0; transform:translateY(6px) } }
 .credits { padding:80px 5%; background:linear-gradient(transparent,light-dark(#e6effa,#1e2638)) }
 .credits p { max-width:51ch }
-.credits img { border-radius:22%; margin-bottom:24px; box-shadow:0 8px 24px #15234b24 }
+.credits img { margin-bottom:20px; filter:drop-shadow(0 15px 14px #16233c30) }
 .credits .download { margin:28px auto 0; border-radius:30px }
 @media (max-width:860px) {
   .example { grid-template-columns:100%; gap:36px; max-width:530px; text-align:center }

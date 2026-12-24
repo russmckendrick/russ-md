@@ -1,14 +1,23 @@
-const compact = matchMedia('(max-width:760px)');
-const columns = document.querySelectorAll('aside details');
-function collapse() {
-  for (const column of columns) column.open = !compact.matches;
+const toggle = document.querySelector('#contents-toggle');
+if (toggle) {
+  const nav = document.querySelector('#guide-nav');
+  const setOpen = open => toggle.setAttribute('aria-expanded', open);
+  toggle.hidden = false;
+  toggle.onclick = () => setOpen(toggle.getAttribute('aria-expanded') !== 'true');
+  nav.onclick = event => {
+    if (event.target.closest('a')) setOpen(false);
+  };
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !document.querySelector('dialog[open]') && toggle.getAttribute('aria-expanded') === 'true') {
+      setOpen(false);
+      toggle.focus();
+    }
+  });
 }
-collapse();
-compact.onchange = collapse;
-const links = [...document.querySelectorAll('aside a[href^="#"]')];
+const links = [...document.querySelectorAll('.page-index a[href^="#"]')];
 const headings = links.map(link => document.getElementById(link.hash.slice(1)));
 function trackSection() {
-  const active = headings.findLastIndex(heading => heading.getBoundingClientRect().top <= 80);
+  const active = headings.findLastIndex(heading => heading.getBoundingClientRect().top <= 90);
   links.forEach((link, i) => {
     if (i === active) link.setAttribute('aria-current', 'location');
     else link.removeAttribute('aria-current');
@@ -42,6 +51,7 @@ function filter() {
 }
 search.hidden = false;
 search.onclick = async () => {
+  toggle?.setAttribute('aria-expanded', 'false');
   dialog.showModal();
   input.select();
   try {

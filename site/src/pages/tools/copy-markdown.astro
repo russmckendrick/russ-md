@@ -1,9 +1,9 @@
 ---
-import Window from '../../tools/Window.astro';
+import Tool from '../../tools/Tool.astro';
 import Modes from '../../tools/Modes.astro';
 import Note from '../../tools/Note.astro';
 ---
-<Window tool="copy-markdown">
+<Tool tool="copy-markdown">
   <Fragment slot="list">
     <h2>Copy for</h2>
     <button type="button" class="item" data-choice="document"><strong>Word, Google Docs and email</strong><span>Headings, lists, links and tables keep their formatting.</span><small>Use Paste, not Paste and Match Style</small></button>
@@ -13,4 +13,4 @@ import Note from '../../tools/Note.astro';
   <Fragment slot="head"><Modes /><button type="button" class="act" id="copy">Copy</button></Fragment>
   <Note />
   <Fragment slot="script"><script>import '../../tools/page-copy.js';</script></Fragment>
-</Window>
+</Tool>

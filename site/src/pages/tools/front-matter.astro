@@ -1,7 +1,7 @@
 ---
-import Window from '../../tools/Window.astro';
+import Tool from '../../tools/Tool.astro';
 ---
-<Window tool="front-matter" paste="Paste front matter">
+<Tool tool="front-matter" paste="Paste front matter">
   <Fragment slot="list">
     <h2>Written as</h2>
     <button type="button" class="item" data-choice="yaml"><strong>YAML</strong><span>Between lines of ---. Obsidian, Jekyll, Hugo, Astro and Russ.MD read it.</span></button>
@@ -20,4 +20,4 @@ import Window from '../../tools/Window.astro';
   </div></form></div>
   <noscript><p class="page">This tool needs JavaScript, as it does its work in your browser.</p></noscript>
   <Fragment slot="script"><script>import '../../tools/page-front-matter.js';</script></Fragment>
-</Window>
+</Tool>

@@ -1,4 +1,4 @@
-// The tools, in the order of the sidebar. The icons are drawn as the app's are: 16 by 16, a 1.4 line.
+// The tools, in directory order. The icons are drawn as the app's are: 16 by 16, a 1.4 line.
 export const tools = [
   { id: 'copy-markdown', name: 'Copy to other apps', icon: '<path d="M8 9.5V1.8M5.4 4.2 8 1.6l2.6 2.6"/><path d="M5.5 6.6H4.3a1 1 0 0 0-1 1v5.6a1 1 0 0 0 1 1h7.4a1 1 0 0 0 1-1V7.6a1 1 0 0 0-1-1h-1.2"/>',
     about: 'Take an answer from ChatGPT or Claude to Word, Google Docs, email or Slack, without the asterisks.',
@@ -19,4 +19,3 @@ export const tools = [
     about: 'Write or correct the title, date and tags at the top of a file, as YAML, TOML or JSON.',
     title: 'Front matter editor for YAML, TOML and JSON', description: 'Write, check and convert the front matter at the top of a markdown file, as YAML, TOML or JSON.' },
 ];
-export const notes = '<rect x="3" y="2" width="10" height="12" rx="2"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3"/>';

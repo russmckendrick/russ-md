@@ -1,19 +1,35 @@
 ---
-import Window from '../tools/Window.astro';
+import Directory from '../Directory.astro';
 import { tools } from '../tools/tools.js';
 ---
-<Window>
-  <Fragment slot="list">
-    {tools.map(item => (<a class="item" href={'/tools/' + item.id}><strong>{item.name}</strong><span>{item.about}</span></a>))}
+<Directory active="tools" title="Markdown tools · Russ.MD" description="Copy Markdown into other apps, preview a note, edit tables and diagrams or check links. All six tools run in your browser.">
+  <Fragment slot="opening">
+    <h1>Markdown <em>tools.</em></h1>
+    <p>Six tools that run in this tab. Your text stays here.</p>
+    <button class="primary" id="paste" title="Open pasted text in Copy to other apps">Paste Markdown <kbd id="paste-key" hidden>⌘V</kbd></button>
+    <p class="notice" id="toast" role="status"></p>
   </Fragment>
-  <div class="panes"><div class="page"><div class="doc">
-    <h1>Markdown tools</h1>
-    <p>For markdown that came from somewhere else, or has to go somewhere else. Choose a tool, or paste straight into this page to start with <a href="/tools/copy-markdown">Copy to other apps</a>.</p>
-    <h2>Your text</h2>
-    <p>It stays in this tab. The tools run in your browser, nothing is uploaded, and closing the tab forgets it. Read and export, Check links and Copy to other apps share one document, so you can go from one to the next.</p>
-    <h2>The app</h2>
-    <p>These use the look of <a href="/">Russ.MD</a>, a free Mac app that keeps notes as plain markdown files in a folder you choose.</p>
-    <p>They are built with open source software. <a href="/tools-licences.txt">Its licences</a> are here.</p>
-  </div></div></div>
+  <nav class="tiles" aria-label="Markdown tools">
+    {tools.map(item => (
+      <a class={item.id} href={'/tools/' + item.id}>
+	<div class="illustration" aria-hidden="true">
+	  <div class="mini">
+	    {item.id === 'copy-markdown' && <><code>**Low tide**</code><b>Low tide</b></>}
+	    {item.id === 'preview' && <><b>Saturday</b><i></i><i></i><i></i></>}
+	    {item.id === 'tables' && <><b>Place</b><b>Time</b><span>Pier</span><span>10:00</span><span>Beach</span><span>11:20</span></>}
+	    {item.id === 'links' && <><span>Walk to the <u>coast</u></span><b>✓</b></>}
+	    {item.id === 'diagrams' && <svg viewBox="0 0 160 92"><path d="M80 29v15H33v18m47-18h47v18"/><rect x="47" y="2" width="66" height="27" rx="7"/><rect x="2" y="62" width="62" height="27" rx="7"/><rect x="96" y="62" width="62" height="27" rx="7"/></svg>}
+	    {item.id === 'front-matter' && <code>---<br/><b>title</b>: Saturday<br/><b>tags</b>: [walks]<br/>---</code>}
+	  </div>
+	</div>
+	<strong>{item.name}</strong>
+	<p>{item.about}</p>
+      </a>
+    ))}
+  </nav>
+  <div class="afterword">
+    <p>Copy to other apps, Read and export, and Check links share a document in this tab. Close the tab to forget it.</p>
+    <a href="/tools-licences.txt">Open source licences ›</a>
+  </div>
   <Fragment slot="script"><script>import '../tools/page-index.js';</script></Fragment>
-</Window>
+</Directory>

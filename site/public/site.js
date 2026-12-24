@@ -196,10 +196,3 @@ segments(switcher, button => {
     document.getElementById(item.getAttribute('aria-controls')).hidden = item !== button;
   }
 });
-
-const sandbox = document.querySelector('.sandbox');
-sandbox.querySelector('.levels').hidden = false;
-segments(sandbox.querySelector('.switcher'), (button, index) => {
-  sandbox.dataset.level = button.dataset.level;
-  sandbox.querySelectorAll('#example-result p').forEach((p, i) => p.hidden = i !== index);
-});

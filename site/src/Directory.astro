@@ -1,0 +1,40 @@
+---
+import Header from './Header.astro';
+import Footer from './Footer.astro';
+import Social from './Social.astro';
+interface Props {
+  active: 'guide' | 'tools';
+  title: string;
+  description: string;
+}
+const {active, title, description} = Astro.props;
+const path = '/' + active;
+---
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>{title}</title>
+  <Social title={title} description={description} path={path} />
+  <link rel="canonical" href={new URL(path, Astro.site)}>
+  <link rel="icon" href="/icons/icon-default.svg" type="image/svg+xml">
+  <link rel="icon" href="/icons/icon-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <slot name="head" />
+  <link rel="stylesheet" href="/menu.css">
+  <link rel="stylesheet" href="/directory.css">
+</head>
+<body class="landing directory">
+  <Header active={active} />
+  <main class="catalogue">
+    <div class="opening">
+      <slot name="opening" />
+    </div>
+    <slot />
+  </main>
+  <Footer />
+  <slot name="script" />
+</body>
+</html>

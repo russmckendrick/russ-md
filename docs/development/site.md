@@ -14,7 +14,7 @@ The sample notebook at `/#notebook` lives in `site/src/Notebook.astro`. The note
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --user-data-dir="$PWD/target/chrome" --hide-scrollbars --force-device-scale-factor=1 --window-size=1200,630 --screenshot="$PWD/site/public/social-card.png" "file://$PWD/assets/brand/website/social-card.html"
 ```
 
-The About page fans out the seven covers from the app icons. It shows the same note as Markdown and in Read, then answers questions about importing, conflicts, history and access. The home page’s AI example at `/#access` changes a sample checklist as the reader picks an access level. It runs entirely in the browser and never contacts an assistant or changes a setting. About, the guide and the tools tell the header which link to highlight, so the menu looks the same in the development server and the static build. The shared header uses the original two-colour wordmark and draws its underline unless Reduce Motion is on.
+The app icon is reserved for browser and device metadata. The About page fans out the seven standalone notebook covers. It shows the same note as Markdown and in Read, then answers questions about importing, conflicts, history and access. The home page’s chat at `/#access` simulates requests about a walk and a packing list. `site/public/walk.mjs` handles a small set of questions and task changes under the selected access level. The demo keeps its state in memory and never contacts an assistant or changes app settings. About, the guide and the tools tell the header which link to highlight, so the menu looks the same in the development server and the static build. The shared header uses the original two-colour wordmark and draws its underline unless Reduce Motion is on.
 
 `site.js` lets the reader change the cover colour, open the notebook, turn pages with the arrows or keyboard and copy the install command. The notebook has a checklist, a small Explore map whose notes can be clicked to see their links, two changes to a note with their lines and words marked, a Mermaid flowchart with its Markdown source, the starter text from `crates/core/src/assistant.rs`, a daily note and a page of general Markdown, with a callout, and its source. The flowchart is a fixed illustration of the example. Nothing is saved. The page respects reduced motion. With scripting off, the download, command and links remain available.
 
@@ -22,13 +22,15 @@ On a visit to the home page, `site/worker.mjs` checks GitHub’s latest release 
 
 ## Guide and releases
 
-The [guide](https://russ.md/guide) uses the chapters in the order listed in `docs/guide/README.md`. The Releases link opens the latest published notes in the guide. Earlier versions are in its sidebar. The build checks the latest 100 GitHub releases for published versions with a complete Apple silicon disk image, takes dates and sizes from GitHub and renders the corresponding files in `docs/releases/`. It skips drafts and prereleases.
+The guide overview, chapters and release notes use the same template. Search, chapters and releases sit to the left of the article and section links to the right. The overview opens with a link to Getting started and three notebook covers. On narrow screens a Contents button reveals both lists. The header, footer and large headings use the same SVG wordmark.
+
+The [guide](https://russ.md/guide) uses the chapters in the order listed in `docs/guide/README.md`. The Releases link opens the latest published notes in the guide. Earlier versions are listed below the chapters. The build checks the latest 100 GitHub releases for published versions with a complete Apple silicon disk image, takes dates and sizes from GitHub and renders the corresponding files in `docs/releases/`. It skips drafts and prereleases.
 
 `site/export.mjs` prepares links and screenshots and runs the Rust example in `crates/app/examples/guide.rs` to export the notes in Paper Light and Paper Dark. This uses the app’s Markdown, code highlighting, diagram renderer and export style sheet. `site/render.mjs` assembles the shared styles, illustrations and search index. Astro makes one static page per note. Search uses a local index of sections. With scripting off, links, chapters, downloads and full-size illustrations still work.
 
 ## Tools
 
-[russ.md/tools](https://russ.md/tools) holds six small tools for markdown in one window that looks like the app: the tools are in the sidebar, the choices or results in the list, and the work on the sheet. They run in the browser and nothing is uploaded. What is pasted is kept in the tab's session storage, so that it survives a reload and can go from one tool to the next, and closing the tab forgets it.
+[russ.md/tools](https://russ.md/tools) lists six Markdown tools. Paste on the landing page to open Copy to other apps. Inside a tool, choices and results sit above the document. Links below the document switch tools. They run in the browser and nothing is uploaded. What is pasted is kept in the tab's session storage, so that it survives a reload and can go from one tool to the next, and closing the tab forgets it.
 
 | Tool | Address | What it does |
 |---|---|---|
@@ -43,7 +45,7 @@ The last five were first made for [russ.tools](https://russ.tools/), which still
 
 ### How they are put together
 
-`site/src/tools/Window.astro` is the window and `site/public/tools.css` its style, with the colours and sizes of Paper Light, Paper Dark and [the mockup](mockups/paper-glass.html). `window.js` has what the tools share: pasting, opening and dropping files, the Source and Read switch, copying, saving and the coloured source. Each tool has a page script beside it, `page-*.js`. The rest has no page in it and is tested by `site/tools.test.mjs`:
+`site/src/tools/Tool.astro` is the shared page and `site/public/tools.css` its style. `window.js` has what the tools share: pasting, opening and dropping files, the Source and Read switch, copying, saving and the coloured source. Each tool has a page script beside it, `page-*.js`. The rest has no page in it and is tested by `site/tools.test.mjs`:
 
 | File | What it does |
 |---|---|
@@ -54,7 +56,7 @@ The last five were first made for [russ.tools](https://russ.tools/), which still
 | `mend.js` | Quotes flowchart labels, and takes the fence off a diagram |
 | `engine.js` | Asks the diagram editor's module and reads its answers |
 
-To add a tool, add it to `tools.js`, which the sidebar, the list and the build test read, then add its page.
+To add a tool, add it to `tools.js`, which the directory, tool links and the build test read, then add its page.
 
 [marked](https://github.com/markedjs/marked), [pele](https://www.npmjs.com/package/pele), [js-yaml](https://github.com/nodeca/js-yaml) and [read-excel-file](https://www.npmjs.com/package/read-excel-file) are MIT, and [smol-toml](https://www.npmjs.com/package/smol-toml) is BSD-3-Clause. `scripts/site.sh` puts their licences and those of what they bring in `/tools-licences.txt`. A new package has to be added to its list. `scripts/notices.py --website` adds the notices of the Rust crates in the diagram editor.
 

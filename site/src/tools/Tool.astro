@@ -1,0 +1,65 @@
+---
+import Footer from '../Footer.astro';
+import Header from '../Header.astro';
+import Social from '../Social.astro';
+import { tools } from './tools.js';
+interface Props {
+  tool: string;
+  paste?: string;
+  files?: string;
+}
+const { tool, paste = 'Paste markdown', files = '.md,.markdown,.txt,text/plain,text/markdown' } = Astro.props;
+const current = tools.find(item => item.id === tool);
+if (!current) throw new Error('Unknown tool ' + tool);
+const { title, description, name, about } = current;
+const words = name.split(' ');
+const last = words.pop();
+---
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title} · Russ.MD</title>
+<Social title={title + ' · Russ.MD'} description={description} path={'/tools/' + tool} />
+<link rel="canonical" href={'https://russ.md/tools' + (tool ? '/' + tool : '')}>
+<link rel="icon" href="/icons/icon-default.svg" type="image/svg+xml">
+<link rel="icon" href="/icons/icon-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="/tools.css">
+<link rel="stylesheet" href="/menu.css">
+</head>
+<body class="landing workbench">
+<Header active="tools" />
+<main class="tool">
+  <div class="tool-title">
+    <a href="/tools">‹ All tools</a>
+    <h1>{words.length ? words.join(' ') + ' ' : ''}<em>{last}</em></h1>
+    <p>{about}</p>
+  </div>
+  <div class="items" id="items"><slot name="list" /></div>
+  <section class="workspace" id="sheet" data-mode="read" aria-label={name}>
+    <div class="controls">
+      <div class="top">
+	<button type="button" class="paste" id="paste"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="11" rx="1.5"/><path d="M6 3V2h4v1.8H6zM5.7 8h4.6M5.7 10.7h3"/></svg><span>{paste}</span><kbd id="paste-key" hidden>⌘V</kbd></button>
+	<button type="button" class="round" id="open" title="Open a file" aria-label="Open a file"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.5 1.5h4.5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/></svg></button>
+	<button type="button" class="round" id="new" title="Start again" aria-label="Start again"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></button>
+	<input type="file" id="file" accept={files} hidden>
+      </div>
+      <slot name="head" />
+    </div>
+    <slot />
+    <p class="toast" id="toast" role="status"></p>
+  </section>
+  <p class="privacy">Your text stays in this tab. Nothing is uploaded.</p>
+  <nav class="other-tools" aria-label="More Markdown tools">
+    {tools.filter(item => item.id !== tool).map(item => (
+      <a href={'/tools/' + item.id}><svg class="ic" viewBox="0 0 16 16" aria-hidden="true" set:html={item.icon} />{item.name}</a>
+    ))}
+  </nav>
+</main>
+<Footer />
+<slot name="script" />
+</body>
+</html>

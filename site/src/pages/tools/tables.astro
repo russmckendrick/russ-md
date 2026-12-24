@@ -1,9 +1,9 @@
 ---
-import Window from '../../tools/Window.astro';
+import Tool from '../../tools/Tool.astro';
 import Modes from '../../tools/Modes.astro';
 const icon = { left: 'M2.5 4h11M2.5 8h6M2.5 12h9', center: 'M2.5 4h11M5 8h6M3.5 12h9', right: 'M2.5 4h11M7.5 8h6M4.5 12h9' };
 ---
-<Window tool="tables" paste="Paste a table" files=".csv,.tsv,.txt,.md,.json,.xlsx">
+<Tool tool="tables" paste="Paste a table" files=".csv,.tsv,.txt,.md,.json,.xlsx">
   <Fragment slot="list">
     <h2>Take it away as</h2>
     <button type="button" class="item" data-choice="markdown"><strong>Markdown</strong><span>Columns lined up, for GitHub, Russ.MD and most other places.</span></button>
@@ -35,4 +35,4 @@ const icon = { left: 'M2.5 4h11M2.5 8h6M2.5 12h9', center: 'M2.5 4h11M5 8h6M3.5 
   </div>
   <noscript><p class="page">This tool needs JavaScript, as it does its work in your browser.</p></noscript>
   <Fragment slot="script"><script>import '../../tools/page-tables.js';</script></Fragment>
-</Window>
+</Tool>
