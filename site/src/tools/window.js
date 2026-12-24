@@ -4,10 +4,33 @@ import { tidy } from './convert.js';
 export const $ = id => document.getElementById(id);
 const sheet = $('sheet');
 
+export const kept = {
+  get(key) { try { return sessionStorage.getItem('tools.' + key); } catch { return null; } },
+  set(key, value) { try { sessionStorage.setItem('tools.' + key, value); } catch { /* it is only for coming back */ } },
+  drop(key) { try { sessionStorage.removeItem('tools.' + key); } catch { /* as above */ } },
+};
+
 // Keep all links available without JavaScript. On small screens the list folds away.
 const navigation = document.querySelector('.tool-index details');
 const compact = matchMedia('(max-width:1000px)');
-const fitNavigation = () => { navigation.open = !compact.matches; };
+const toggle = navigation.querySelector('summary');
+let collapsed = kept.get('sidebar') === 'collapsed';
+function labelNavigation() {
+  const label = compact.matches ? 'Switch tools' : navigation.open ? 'Hide tools sidebar' : 'Show tools sidebar';
+  toggle.title = label;
+  toggle.setAttribute('aria-label', label);
+}
+function fitNavigation() {
+  navigation.open = !compact.matches && !collapsed;
+  labelNavigation();
+}
+navigation.addEventListener('toggle', () => {
+  if (!compact.matches) {
+    collapsed = !navigation.open;
+    kept.set('sidebar', collapsed ? 'collapsed' : 'expanded');
+  }
+  labelNavigation();
+});
 fitNavigation();
 compact.addEventListener('change', fitNavigation);
 document.addEventListener('click', event => {
@@ -16,14 +39,8 @@ document.addEventListener('click', event => {
 navigation.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || !compact.matches) return;
   navigation.open = false;
-  navigation.querySelector('summary').focus();
+  toggle.focus();
 });
-
-export const kept = {
-  get(key) { try { return sessionStorage.getItem('tools.' + key); } catch { return null; } },
-  set(key, value) { try { sessionStorage.setItem('tools.' + key, value); } catch { /* it is only for coming back */ } },
-  drop(key) { try { sessionStorage.removeItem('tools.' + key); } catch { /* as above */ } },
-};
 
 /* The line at the foot of the sheet */
 

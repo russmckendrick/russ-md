@@ -10,15 +10,25 @@
   position:sticky; top:26px; z-index:6; max-height:calc(100dvh - 52px); overflow:auto;
   scrollbar-width:thin; font:14px/1.4 -apple-system,BlinkMacSystemFont,sans-serif;
 }
-.tool-index strong { display:block; margin:8px 12px 14px; font-weight:650 }
+.tool-index strong { font-weight:650 }
 .tool-index svg { width:17px; flex:none; fill:none; stroke:currentColor; stroke-width:1.4; stroke-linecap:round; stroke-linejoin:round }
 .tool-index a,.tool-index summary { display:flex; align-items:center; gap:10px; padding:11px 12px; border-radius:10px; text-decoration:none; color:inherit }
 .tool-index a { color:color-mix(in srgb,currentColor 82%,transparent) }
 .tool-index a:is(:hover,[aria-current]) { color:var(--blue) }
 .tool-index a[aria-current] { font-weight:600; background:color-mix(in srgb,var(--blue) 11%,transparent) }
-.tool-index summary { display:none; cursor:pointer; list-style:none }
+.tool-index summary { cursor:pointer; list-style:none }
 .tool-index summary::-webkit-details-marker { display:none }
 .tool-index :focus-visible { outline-offset:-2px; border-radius:6px }
+@media(min-width:1001px) {
+  .tool-index summary { margin-bottom:6px }
+  .tool-index summary span { display:none }
+  .tool-index summary:hover { color:var(--blue); background:color-mix(in srgb,var(--blue) 8%,transparent) }
+  .tool-layout:has(.tool-index details:not([open])) { display:block; position:relative; width:94% }
+  .tool-index:has(details:not([open])) { position:absolute; top:2px; left:0 }
+  .tool-index details:not([open]) summary { padding:11px; background:var(--line) }
+  .tool-index details:not([open]) strong { display:none }
+  .tool-index:has(details:not([open])) + main :is(.tool-title,.opening) > h1 { padding-left:52px }
+}
 @media(max-width:1000px) {
   .tool-layout { display:block; width:90%; margin-top:10px }
   .tool-index { top:10px; max-height:none; overflow:visible; margin-bottom:12px; width:fit-content }
