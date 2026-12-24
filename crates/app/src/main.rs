@@ -47,6 +47,7 @@ mod shell;
 mod spelling;
 mod status_item;
 mod system;
+mod terminal_command;
 mod theme;
 mod tip;
 mod update_notices;
@@ -278,6 +279,7 @@ fn main() -> ExitCode {
         capture::init(cx);
         ai_access::init(cx);
         login_item::init(cx);
+        terminal_command::init(cx);
         updates::init(cx);
         update_notices::init(cx);
         notices::init(cx);

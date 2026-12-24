@@ -51,6 +51,8 @@ pub mod clients;
 pub mod clip;
 pub mod cloud;
 pub mod colour;
+#[cfg(unix)]
+pub mod command;
 pub mod compare;
 pub mod compared;
 pub mod daily;

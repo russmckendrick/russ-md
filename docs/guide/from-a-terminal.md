@@ -10,11 +10,7 @@ If you installed Russ.MD with Homebrew, it is there already, with completions fo
 russmd todos
 ```
 
-If you installed the disk image yourself, make a link to the command, which is inside the app. This asks for your password:
-
-```bash
-sudo mkdir -p /usr/local/bin && sudo ln -s /Applications/Russ.MD.app/Contents/MacOS/russmd-cli /usr/local/bin/russmd
-```
+If you installed the disk image yourself, open **Settings → Terminal** and click **Install…**. It puts a link to the command in `/usr/local/bin`, where every terminal looks, and macOS asks for your password. The link leads into the app, so the command is updated with it. **Remove…** takes the link away again. If something else there is already called `russmd`, it is left alone and Settings says where it is.
 
 The command uses the notes folder you chose in the app, so open the app once first. If your notes are in Documents, on the Desktop or in iCloud Drive, macOS may ask whether your terminal can open them.
 
@@ -63,7 +59,7 @@ In a terminal a note is drawn, with its headings, boxes, tables and links. Image
 
 ## The terminal version
 
-Type `russmd` with nothing after it. It has three pages, in the theme you chose in Settings:
+Type `russmd` with nothing after it. It has three pages:
 
 - **Today** is today's note. `←` and `→` go to the daily notes before and after.
 - **Todo** has every todo under its note. `space` ticks one. It stays on the page until you leave, so you can clear it again.
@@ -80,6 +76,8 @@ Type `russmd` with nothing after it. It has three pages, in the theme you chose 
 | `c` | On Todo, show the completed ones |
 | `?` | Show every key |
 | `q` | Quit |
+
+It is in Paper Dark until you choose another theme in **Settings → Terminal**. Every theme the app has is there, your own included, and **Use the app’s theme** keeps the two the same. A change shows at once in a terminal that is open. If the app follows macOS between light and dark, the terminal takes that up when it is next opened.
 
 `e` opens the note in the editor named in `$VISUAL` or `$EDITOR`, or `vi` if there is none. For Visual Studio Code, use `code --wait`, so that Russ.MD knows when you have finished.
 

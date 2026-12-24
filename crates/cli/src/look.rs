@@ -1,7 +1,7 @@
 //! How things are drawn: a style for each thing a note or a page has in it (the design
 //! document, section 7.24).
 //!
-//! The terminal version is painted in the theme chosen in Settings. The commands print on
+//! The terminal version is painted in the theme chosen for it in Settings. The commands print on
 //! a background they know nothing of, and so use the terminal's own named colours. With
 //! no colour, bold, underline and reverse carry the meaning.
 
@@ -109,19 +109,19 @@ fn system_appearance() -> Appearance {
 }
 
 impl Look {
-    /// The theme chosen in Settings.
+    /// The theme chosen for the terminal in Settings.
     pub fn of_settings(settings: &Settings, data_dir: &std::path::Path) -> Look {
         let depth = Depth::of_terminal();
         if depth == Depth::None {
             return Look::plain();
         }
         let themes = Themes::with_folder(&theme::themes_folder(data_dir));
-        let system = if settings.follow_system {
+        let system = if settings.terminal_follows_app && settings.follow_system {
             system_appearance()
         } else {
             Appearance::Light
         };
-        let id = &settings.theme_in_use(&themes, system).id;
+        let id = &settings.terminal_theme_in_use(&themes, system).id;
         match themes.tokens(id, settings.accent) {
             Some(tokens) => Look::theme(&tokens, depth),
             None => Look::plain(),

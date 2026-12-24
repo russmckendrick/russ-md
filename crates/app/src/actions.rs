@@ -251,6 +251,10 @@ actions!(
         RestartToUpdate,
         /// Put the command that updates a Homebrew install on the clipboard.
         CopyUpgradeCommand,
+        /// Put the russmd command where a terminal finds it (the plan, section 3.30).
+        InstallCommand,
+        /// Take that command away again.
+        RemoveCommand,
         /// Open the release's page on GitHub, with its notes.
         OpenReleasePage,
         /// Say what the update that was found is, or why it could not be installed, with
@@ -1106,7 +1110,15 @@ pub struct SetFollowSystem {
     pub follow: bool,
 }
 
-/// Choose a theme: the one theme, or the one for light or for dark when following macOS.
+/// Use the app's theme in the terminal version, or one of its own.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetTerminalFollowsApp {
+    pub on: bool,
+}
+
+/// Choose a theme: the one theme, the one for light or for dark when following macOS, or
+/// the terminal version's.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
 pub struct SetTheme {
@@ -1199,9 +1211,18 @@ pub fn register(cx: &mut App) {
         let action = action.clone();
         Session::change(cx, |session| {
             session.settings.set_theme(action.slot, &action.theme);
-            session.theme_override = None;
+            // The terminal's theme says nothing about the app's.
+            if action.slot != ThemeSlot::Terminal {
+                session.theme_override = None;
+            }
         });
     });
+    cx.on_action(|action: &SetTerminalFollowsApp, cx| {
+        let on = action.on;
+        Session::change(cx, |session| session.settings.terminal_follows_app = on);
+    });
+    cx.on_action(|_: &InstallCommand, cx| crate::terminal_command::install(cx));
+    cx.on_action(|_: &RemoveCommand, cx| crate::terminal_command::remove(cx));
     cx.on_action(|_: &OpenThemesFolder, cx| open_themes_folder(cx));
     cx.on_action(|action: &SetAccent, cx| {
         let accent = action.accent;

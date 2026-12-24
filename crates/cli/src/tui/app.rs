@@ -203,6 +203,12 @@ impl App {
         }
     }
 
+    /// Draws everything in other colours.
+    pub fn restyle(&mut self, look: Look) {
+        self.look = look;
+        self.kept = None;
+    }
+
     // ----- What there is ---------------------------------------------------------------------
 
     /// The daily note on the Today page, whether it has been made or not.

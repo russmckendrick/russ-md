@@ -11,10 +11,10 @@ mod input;
 mod tests;
 
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime};
 
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{
@@ -22,6 +22,7 @@ use ratatui::crossterm::event::{
 };
 use ratatui::crossterm::execute;
 use russmd_core::index::Index;
+use russmd_core::settings::{self, Settings};
 use russmd_core::watch;
 
 use self::app::{App, Ask, To, Told};
@@ -33,6 +34,9 @@ use crate::notes::{Notes, shown};
 const WAIT: Duration = Duration::from_millis(60);
 /// How long the folder has to be quiet before it is read again. A save is several events.
 const SETTLE: Duration = Duration::from_millis(150);
+
+/// How often the settings are looked at for another theme.
+const LOOK_EVERY: Duration = Duration::from_secs(1);
 
 /// Something for the thread that reads and writes.
 enum Job {
@@ -118,6 +122,7 @@ fn main_loop(
     told: &Receiver<Told>,
 ) -> io::Result<()> {
     let mut stale = true;
+    let mut theme = ThemeWatch::new(&notes.data_dir);
     loop {
         if stale {
             terminal.draw(|frame| draw::draw(app, frame))?;
@@ -165,7 +170,49 @@ fn main_loop(
             stale = true;
         }
         stale |= app.tick(notes.clock.today());
+        if let Some(look) = theme.changed() {
+            app.restyle(look);
+            stale = true;
+        }
     }
+}
+
+/// Watches for another theme chosen in Settings.
+struct ThemeWatch {
+    data_dir: PathBuf,
+    looked: Instant,
+    saved: Option<SystemTime>,
+}
+
+impl ThemeWatch {
+    fn new(data_dir: &Path) -> ThemeWatch {
+        ThemeWatch {
+            data_dir: data_dir.to_path_buf(),
+            looked: Instant::now(),
+            saved: saved(data_dir),
+        }
+    }
+
+    /// The colours to use, once the settings have been saved again.
+    fn changed(&mut self) -> Option<Look> {
+        if self.looked.elapsed() < LOOK_EVERY {
+            return None;
+        }
+        self.looked = Instant::now();
+        let saved = saved(&self.data_dir);
+        if saved == self.saved {
+            return None;
+        }
+        self.saved = saved;
+        let settings = Settings::load(&self.data_dir).ok()?;
+        Some(Look::of_settings(&settings, &self.data_dir))
+    }
+}
+
+fn saved(data_dir: &Path) -> Option<SystemTime> {
+    std::fs::metadata(settings::file(data_dir))
+        .and_then(|file| file.modified())
+        .ok()
 }
 
 /// Runs the user's editor on a note and waits for it. As git does, `$VISUAL` or `$EDITOR`

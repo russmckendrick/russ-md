@@ -47,7 +47,7 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 **In a terminal**
 
 - `russmd add` and `russmd todo` add to today's note, `russmd todos` and `russmd done` list and tick, and `russmd search` searches. They take piped text and can write JSON.
-- `russmd` on its own opens Today, Todo and Notes in the terminal, in the theme you chose for the app.
+- `russmd` on its own opens Today, Todo and Notes in the terminal, in Paper Dark or the theme you choose for it in Settings → Terminal.
 
 **Finding and linking**
 

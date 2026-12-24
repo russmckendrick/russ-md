@@ -404,6 +404,10 @@ pub struct Settings {
     /// How long they are kept: `month`, `half_year`, `year` or `forever`. Read it with
     /// [`Settings::history_kept_for`].
     pub history_for: String,
+    /// Whether the terminal version is in the theme the app is in (the plan, section 3.30).
+    pub terminal_follows_app: bool,
+    /// Its theme when it is not. Read it with [`Settings::terminal_theme_in_use`].
+    pub terminal_theme: String,
 }
 
 impl Default for Settings {
@@ -441,11 +445,13 @@ impl Default for Settings {
             check_for_updates: true,
             keep_history: true,
             history_for: KeptFor::default().id().to_owned(),
+            terminal_follows_app: false,
+            terminal_theme: theme::PAPER_DARK.to_owned(),
         }
     }
 }
 
-/// Which of the three theme settings a choice is for.
+/// Which of the theme settings a choice is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ThemeSlot {
     /// The one theme used when not following macOS.
@@ -454,6 +460,8 @@ pub enum ThemeSlot {
     Light,
     /// The theme while macOS is dark.
     Dark,
+    /// The theme of the terminal version.
+    Terminal,
 }
 
 /// The folder the app keeps its own state in, under the given home folder.
@@ -512,6 +520,20 @@ impl Settings {
             .unwrap_or_else(|| themes.fallback(appearance))
     }
 
+    /// The theme of the terminal version. One the app does not have gives a dark one.
+    pub fn terminal_theme_in_use<'a>(
+        &self,
+        themes: &'a Themes,
+        system: Appearance,
+    ) -> &'a ThemeInfo {
+        if self.terminal_follows_app {
+            return self.theme_in_use(themes, system);
+        }
+        themes
+            .find(&self.terminal_theme)
+            .unwrap_or_else(|| themes.fallback(Appearance::Dark))
+    }
+
     /// The theme a note is exported in: Paper Light, unless the user has asked for
     /// exports to follow the theme in use, which is then `in_use`.
     pub fn export_theme<'a>(&self, themes: &'a Themes, in_use: &'a ThemeInfo) -> &'a ThemeInfo {
@@ -540,6 +562,7 @@ impl Settings {
             ThemeSlot::Fixed => self.theme = id,
             ThemeSlot::Light => self.light_theme = id,
             ThemeSlot::Dark => self.dark_theme = id,
+            ThemeSlot::Terminal => self.terminal_theme = id,
         }
     }
 
@@ -1220,6 +1243,23 @@ mod tests {
         settings.set_theme(ThemeSlot::Dark, "tokyo-night");
         assert_eq!(in_use(&settings, Appearance::Light), "solarized-light");
         assert_eq!(in_use(&settings, Appearance::Dark), "tokyo-night");
+    }
+
+    #[test]
+    fn the_terminal_is_dark_unless_told_otherwise() {
+        let themes = Themes::bundled();
+        let mut settings = Settings::default();
+        let in_use = |settings: &Settings| {
+            let theme = settings.terminal_theme_in_use(&themes, Appearance::Light);
+            theme.id.clone()
+        };
+        assert_eq!(in_use(&settings), "paper-dark");
+        settings.set_theme(ThemeSlot::Terminal, "solarized-light");
+        assert_eq!(in_use(&settings), "solarized-light");
+        settings.set_theme(ThemeSlot::Terminal, "one-that-has-gone");
+        assert_eq!(in_use(&settings), "paper-dark");
+        settings.terminal_follows_app = true;
+        assert_eq!(in_use(&settings), "paper-light");
     }
 
     #[test]

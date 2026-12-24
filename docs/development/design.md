@@ -536,7 +536,7 @@ A window of its own, on the sheet colour throughout. It is solid, not glass: it 
 | Caption | 12 points, line height 1.45, secondary text. Used for explanations and counts |
 | Button | 26 points tall, 11 points of padding either side, 6-point radius, the field tint, 12.5-point weight 500 text. Hover is the selection tint and pressed the pressed tint. A button with nothing to do keeps its place and is drawn in `muted` |
 
-Only panes that have something in them are listed. In milestone 1 those are Appearance and Notes folder. Milestone 7 added AI access, last, specified at the end of this section. Milestone 2 added Editor between them, with a document icon and one group, "Spelling", holding one setting row: "Check spelling while typing", captioned "Uses the macOS spelling checker and its languages. Code, links and front matter are not checked", with a switch. Milestone 8 added General, first in the list, and the Editor pane's "Text" group; both are specified below. The list is now General, Appearance, Editor, Shortcuts, Notes folder, AI access.
+Only panes that have something in them are listed. In milestone 1 those are Appearance and Notes folder. Milestone 7 added AI access, last, specified at the end of this section. Milestone 2 added Editor between them, with a document icon and one group, "Spelling", holding one setting row: "Check spelling while typing", captioned "Uses the macOS spelling checker and its languages. Code, links and front matter are not checked", with a switch. Milestone 8 added General, first in the list, and the Editor pane's "Text" group; both are specified below. The list is now General, Appearance, Editor, Shortcuts, Quick add, Notes folder, Terminal, AI access.
 
 **General pane.** Added in milestone 8, first in the list, with an icon of two sliders. It is not in the mockup. It holds what the app does when it starts and where the daily notes are. Like the rest of the window it is neutral.
 
@@ -608,6 +608,11 @@ Source and Inline moved to the note switch on 21 December 2026. The Editor pane 
 - The app's own folders are secondary, so each is one row: a label 56 points wide in secondary text ("Settings", "Cache"), the path filling the middle and wrapping, and Reveal in Finder at the right, aligned to the top of the row. A folder that does not exist yet has "Not created yet" as a caption under its path and its button drawn as unavailable.
 - The group ends with a caption: nothing of the app's is stored in the notes folder.
 - If a folder cannot be used or the settings cannot be saved, the reason is shown as plain 12-point text at the foot of the notes folder group. There is no alert.
+
+**Terminal pane.** Added on 24 December 2026, between Notes folder and AI access, with the square terminal icon. It is not in the mockup. Two groups.
+
+- "The russmd command". One setting row, "Use your notes from a terminal". Its caption says where things stand, and the button at the right does what can be done: Install… when there is no command, captioned "Puts the command in /usr/local/bin, where every terminal looks. macOS asks for your password"; Remove… when the app installed it; and no button when Homebrew did. In a copy that cannot install it the button is unavailable and the caption says why, as for Open at login. A name already taken, and the reason a change was not made, are in the warning mark colour. Under the row, four examples in a code box.
+- "Theme". A setting row, "Use the app’s theme", with the neutral switch, off by default. While it is off, the previews of the theme picker follow, every theme in one set. A caption says that the commands print in the terminal's own colours.
 
 **AI access pane.** Added in milestone 7, last in the list, with a robot icon. It is not in the mockup. It has six groups and is taller than the window, so it scrolls. Like the rest of the window it is neutral: there is no accent in it, and its only colour is the warning mark colour, on what needs attention.
 
@@ -835,7 +840,7 @@ Added on 22 December 2026. One sheet for both, shown as the Customise Folder pan
 
 The command and the terminal version (the plan, section 3.30) follow the principles of section 2 with what a terminal has: one size of one typeface, and cells.
 
-- **The sheet.** The terminal version is painted in the `bg` and `fg` of the theme in use, with `muted` for places, dates and keys and hairlines for the rules under the top line and beside the list. A terminal without 24-bit colour gets the nearest of its 256. With `NO_COLOR` set there is no colour at all, and bold, underline and reverse carry the meaning.
+- **The sheet.** The terminal version is painted in the `bg` and `fg` of its theme, Paper Dark unless another is chosen in Settings → Terminal, with `muted` for places, dates and keys and hairlines for the rules under the top line and beside the list. A terminal without 24-bit colour gets the nearest of its 256. With `NO_COLOR` set there is no colour at all, and bold, underline and reverse carry the meaning.
 - **The top line** has the three pages, the one on show in bold `fg` and the others `muted`, and the date at the right. The bottom line has the keys that work now, and is where a line is typed.
 - **The accent** is where section 5.5 has it: links, ticked boxes, the caret of the line being typed and what a search found. The selected row is the neutral selection tint.
 - **A note** is set in a column no wider than 88 cells. Headings are bold, a task has `☐` or `☑`, a done one is struck through and `muted`, code is on the code background, and a callout has a bar and its name in its status colour. An image or a diagram is named, not drawn.

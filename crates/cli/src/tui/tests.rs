@@ -344,3 +344,16 @@ fn an_edit_keeps_what_the_note_said() {
     assert_eq!(versions.len(), 1);
     assert_eq!(history.read(rel, &versions[0].id).unwrap(), PLAN);
 }
+
+#[test]
+fn another_theme_is_drawn_at_once() {
+    let mut run = Run::new(80, 20, &[("Daily/2026-12-24.md", "# Today\n\nSome text\n")]);
+    run.screen();
+    let sheet = |run: &Run| run.terminal.backend().buffer()[(0, 5)].bg;
+    let light = sheet(&run);
+    let dark = ThemeTokens::paper_dark(Accent::default());
+    run.app.restyle(Look::theme(&dark, Depth::Full));
+    let screen = run.screen();
+    assert!(screen.contains("Some text"), "{screen}");
+    assert_ne!(sheet(&run), light);
+}

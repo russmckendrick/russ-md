@@ -1,12 +1,12 @@
 # Themes and settings
 
-Settings is a window of its own with six panes. Every change applies at once, in every window, and is saved at once. There is no Apply button and nothing needs a restart.
+Settings is a window of its own with eight panes. Every change applies at once, in every window, and is saved at once. There is no Apply button and nothing needs a restart.
 
 ## Opening Settings
 
 Press `⌘,`, choose **Russ.MD → Settings…**, or click **Settings** at the foot of the sidebar. Pressing `⌘,` again brings the open window forward. Close it with `⌘W`.
 
-The panes are **General**, **Appearance**, **Editor**, **Shortcuts**, **Quick add**, **Notes folder** and **AI access**. [AI assistants](ai-assistants.md) covers the last. [Daily notes and capture](daily-notes-and-capture.md) covers **Shortcuts**, **Quick add** and most of **General**.
+The panes are **General**, **Appearance**, **Editor**, **Shortcuts**, **Quick add**, **Notes folder**, **Terminal** and **AI access**. [AI assistants](ai-assistants.md) covers the last. [Daily notes and capture](daily-notes-and-capture.md) covers **Shortcuts**, **Quick add** and most of **General**.
 
 ## General
 
@@ -146,6 +146,12 @@ Choose [Source or Inline](writing-notes.md#the-two-editor-styles) at the top of 
 Changing the folder never moves or copies notes. The notes in the old folder stay where they are.
 
 **Russ.MD’s own files** lists where the app keeps what is its own, **Settings** and **Cache**, each with its path and a **Reveal in Finder** button. A folder that has not been made yet says **Not created yet**. Nothing of the app's is stored in your notes folder. See [How your notes are kept](how-notes-are-kept.md#what-the-app-keeps-elsewhere).
+
+## Terminal
+
+**The russmd command** says whether a terminal can find the command, and installs or removes it. Homebrew installs it for you.
+
+**Theme** is for the version of the app that runs in a terminal. It starts in Paper Dark. Choose any theme, or turn on **Use the app’s theme**. See [From a terminal](from-a-terminal.md).
 
 ## Accessibility
 

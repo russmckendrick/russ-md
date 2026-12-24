@@ -1,8 +1,8 @@
 //! The Settings window (the plan, section 3.12; the design document, section 7.10).
 //!
 //! It is GPUI Kit's `Settings` component, a sidebar of panes beside the pane on show,
-//! wearing the theme. There are six panes: General, Appearance, Editor, Shortcuts, Notes
-//! folder and AI access. General also holds updates (the plan, section 10). Nothing here changes a setting itself:
+//! wearing the theme. There are eight panes: General, Appearance, Editor, Shortcuts, Quick
+//! add, Notes folder, Terminal and AI access. General also holds updates (the plan, section 10). Nothing here changes a setting itself:
 //! every control dispatches a named action, and `actions::register` holds the handlers.
 
 use std::path::{Path, PathBuf};
@@ -30,6 +30,7 @@ use russmd_core::activity;
 use russmd_core::assistant;
 use russmd_core::attachment::size_label;
 use russmd_core::clients::{self, Server, State};
+use russmd_core::command::Link;
 use russmd_core::daily;
 use russmd_core::locations::{self, Location};
 use russmd_core::login::LoginItem;
@@ -45,13 +46,14 @@ use russmd_core::update::{Install, UPGRADE_COMMAND};
 use crate::actions::{
     CancelClientChange, CancelHotkeyRecording, ChangeNotesFolder, CheckForUpdates, ClearHistory,
     ConfirmClientChange, ConnectClient, CopyClientSnippet, CopyUpgradeCommand, DisconnectClient,
-    InstallUpdate, OpenAssistantInstructions, OpenLoginItems, OpenReleasePage, OpenThemesFolder,
-    RecordHotkey, ResetGlass, ResetHotkey, ResetLineWidth, ResetTextSize, RestartToUpdate,
-    RevealInFinder, SetAccent, SetAiAccess, SetAiAccessLevel, SetAssistantFolder,
-    SetCheckForUpdates, SetDailyFolder, SetDefaultQuickEntryDestination, SetExportInCurrentTheme,
-    SetFolderPrivate, SetFollowSystem, SetGlass, SetHistoryKeptFor, SetHotkey, SetKeepHistory,
-    SetLaunchAtLogin, SetLineWidth, SetMenuBarIcon, SetNoteFont, SetOpenAfterQuickEntry,
-    SetReopenLastNote, SetSpellChecking, SetTextSize, SetTheme, ShowNote, ToggleFullWidth,
+    InstallCommand, InstallUpdate, OpenAssistantInstructions, OpenLoginItems, OpenReleasePage,
+    OpenThemesFolder, RecordHotkey, RemoveCommand, ResetGlass, ResetHotkey, ResetLineWidth,
+    ResetTextSize, RestartToUpdate, RevealInFinder, SetAccent, SetAiAccess, SetAiAccessLevel,
+    SetAssistantFolder, SetCheckForUpdates, SetDailyFolder, SetDefaultQuickEntryDestination,
+    SetExportInCurrentTheme, SetFolderPrivate, SetFollowSystem, SetGlass, SetHistoryKeptFor,
+    SetHotkey, SetKeepHistory, SetLaunchAtLogin, SetLineWidth, SetMenuBarIcon, SetNoteFont,
+    SetOpenAfterQuickEntry, SetReopenLastNote, SetSpellChecking, SetTerminalFollowsApp,
+    SetTextSize, SetTheme, ShowNote, ToggleFullWidth,
 };
 use crate::ai_access::{self, AiAccess, Client, Pending, Said, Step};
 use crate::assets::Icon;
@@ -59,6 +61,7 @@ use crate::folder_choice;
 use crate::hotkeys::{self, Hotkeys};
 use crate::login_item::{self, LoginState};
 use crate::session::Session;
+use crate::terminal_command::{self, Found, TerminalCommand};
 use crate::theme::{self, MONO, Palette, SANS};
 use crate::tip;
 use crate::updates::{Phase, Updates};
@@ -347,6 +350,8 @@ impl SettingsView {
         ai_access::look(false, cx);
         // What macOS says about opening at login, asked each time the window opens.
         login_item::refresh(cx);
+        // Whether a terminal finds the russmd command.
+        terminal_command::refresh(cx);
         // How much space the earlier versions of notes take.
         versions::measure(cx);
         // And what is in the themes folder now.
@@ -381,6 +386,7 @@ impl SettingsView {
                 cx.observe_global::<AiAccess>(|_, cx| cx.notify()),
                 cx.observe_global::<LoginState>(|_, cx| cx.notify()),
                 cx.observe_global::<Updates>(|_, cx| cx.notify()),
+                cx.observe_global::<TerminalCommand>(|_, cx| cx.notify()),
                 cx.observe_global::<Kept>(|_, cx| cx.notify()),
                 // The main window does this too, but it may have been closed.
                 cx.observe_window_appearance(window, |_, _, cx| theme::refresh(cx)),
@@ -391,6 +397,8 @@ impl SettingsView {
                         ai_access::look(false, cx);
                         // And opening at login may have been changed in System Settings.
                         login_item::refresh(cx);
+                        // So may the command, by Homebrew or by hand.
+                        terminal_command::refresh(cx);
                         // A theme may have been put in the themes folder, or taken out.
                         Session::reload_themes(cx);
                     } else if this.recording.is_some() {
@@ -674,6 +682,18 @@ impl SettingsView {
                 .id
                 .clone()
                 .into(),
+            terminal: TerminalModel {
+                follows_app: session.settings.terminal_follows_app,
+                theme: session
+                    .settings
+                    .terminal_theme_in_use(&session.themes, system)
+                    .id
+                    .clone()
+                    .into(),
+                command: cx.global::<TerminalCommand>().found.clone(),
+                changing: cx.global::<TerminalCommand>().changing,
+                problem: cx.global::<TerminalCommand>().problem.clone(),
+            },
             accent: session.settings.accent,
             theme_accent: session
                 .themes
@@ -767,6 +787,7 @@ struct Model {
     fixed_theme: SharedString,
     light_theme: SharedString,
     dark_theme: SharedString,
+    terminal: TerminalModel,
     /// The accent chosen, or `None` for each theme's own.
     accent: Option<Accent>,
     /// The accent the theme in use brings, which is what `None` gives.
@@ -831,6 +852,16 @@ struct UpdatesModel {
     phase: Phase,
     /// The setting: whether the app looks by itself.
     automatic: bool,
+}
+
+/// What the Terminal pane shows.
+struct TerminalModel {
+    follows_app: bool,
+    theme: SharedString,
+    command: Found,
+    /// The command is being installed or removed.
+    changing: bool,
+    problem: Option<SharedString>,
 }
 
 /// What the AI access pane shows.
@@ -947,6 +978,11 @@ impl Render for SettingsView {
                 format!("{}’s own files", russmd_core::APP_NAME).into(),
                 own_files,
             ));
+        let terminal = SettingPage::new("Terminal")
+            .icon(IconName::SquareTerminal)
+            .resettable(false)
+            .group(group("The russmd command".into(), terminal_command))
+            .group(group("Theme".into(), terminal_theme));
         let ai_access = SettingPage::new("AI access")
             .icon(IconName::Bot)
             .resettable(false)
@@ -998,6 +1034,7 @@ impl Render for SettingsView {
                         .page(shortcuts)
                         .page(quick_add)
                         .page(notes_folder)
+                        .page(terminal)
                         .page(ai_access),
                 ),
             )
@@ -1046,16 +1083,7 @@ fn theme_picker(model: &Model) -> AnyElement {
         palette,
     );
 
-    let row = |slot: ThemeSlot, chosen: &SharedString, only: Option<Appearance>| {
-        div().flex().flex_wrap().gap(px(10.)).children(
-            model
-                .themes
-                .iter()
-                .enumerate()
-                .filter(|(_, theme)| only.is_none_or(|appearance| theme.appearance == appearance))
-                .map(|(index, theme)| preview(theme, index, slot, &theme.id == chosen, model)),
-        )
-    };
+    let row = |slot, chosen, only| previews(model, slot, chosen, only);
     let mut picker = div().flex().flex_col().gap(px(14.)).child(heading);
     if follow {
         // The two choices are one above the other, light first as in System Settings:
@@ -1085,6 +1113,23 @@ fn theme_picker(model: &Model) -> AnyElement {
         picker = picker.child(row(ThemeSlot::Fixed, &model.fixed_theme, None));
     }
     picker.into_any_element()
+}
+
+/// A row of themes to choose from, or of the light or the dark ones alone.
+fn previews(
+    model: &Model,
+    slot: ThemeSlot,
+    chosen: &SharedString,
+    only: Option<Appearance>,
+) -> Div {
+    div().flex().flex_wrap().gap(px(10.)).children(
+        model
+            .themes
+            .iter()
+            .enumerate()
+            .filter(|(_, theme)| only.is_none_or(|appearance| theme.appearance == appearance))
+            .map(|(index, theme)| preview(theme, index, slot, &theme.id == chosen, model)),
+    )
 }
 
 /// The themes folder, and the files in it that could not be used (the plan, section
@@ -1195,6 +1240,7 @@ fn preview(
         ThemeSlot::Fixed => "theme",
         ThemeSlot::Light => "light-theme",
         ThemeSlot::Dark => "dark-theme",
+        ThemeSlot::Terminal => "terminal-theme",
     };
     div()
         .id(ElementId::from((slot_id, index)))
@@ -2128,6 +2174,128 @@ fn own_files(model: &Model) -> AnyElement {
                 "Nothing of {}’s is stored in the notes folder.",
                 russmd_core::APP_NAME
             ),
+            palette,
+        ))
+        .into_any_element()
+}
+
+// ----- Terminal (the plan, section 3.30) -------------------------------------------------
+
+/// Whether a terminal finds the command, a button that sees to it, and what to type.
+fn terminal_command(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let terminal = &model.terminal;
+    let warning = palette.status(Status::Warning).mark;
+    let quiet = palette.secondary;
+    let install = || Some(Box::new(InstallCommand) as Box<dyn Action>);
+    let mut button_shown = None;
+    let (about, colour): (SharedString, _) = match &terminal.command {
+        Found::Link(Link::Missing) => {
+            button_shown = Some(("Install…", install()));
+            (
+                "Puts the command in /usr/local/bin, where every terminal looks. macOS asks \
+                 for your password"
+                    .into(),
+                quiet,
+            )
+        }
+        Found::Link(Link::Here) => {
+            let remove = Box::new(RemoveCommand) as Box<dyn Action>;
+            button_shown = Some(("Remove…", Some(remove)));
+            (
+                "Installed in /usr/local/bin. It is kept up to date with the app".into(),
+                quiet,
+            )
+        }
+        Found::Link(Link::Homebrew) => (
+            "Installed by Homebrew, which keeps it up to date with the app".into(),
+            quiet,
+        ),
+        Found::Link(Link::Taken(at)) => {
+            button_shown = Some(("Install…", None));
+            (
+                format!(
+                    "There is something else called russmd at {}. Move it away to install \
+                     this one",
+                    at.display()
+                )
+                .into(),
+                warning,
+            )
+        }
+        Found::NotInstalled => {
+            button_shown = Some(("Install…", None));
+            (
+                "Only the installed app can install the command".into(),
+                quiet,
+            )
+        }
+        Found::Translocated => {
+            button_shown = Some(("Install…", None));
+            (
+                "macOS is running this copy from a temporary place. Move Russ.MD to your \
+                 Applications folder and open it from there to use this"
+                    .into(),
+                warning,
+            )
+        }
+    };
+    let (about, colour) = match &terminal.problem {
+        Some(problem) => (format!("Nothing was changed: {problem}").into(), warning),
+        None => (about, colour),
+    };
+    let control = button_shown.map(|(label, action)| {
+        // While macOS asks for the password there is nothing more to press.
+        let action = action.filter(|_| !terminal.changing);
+        button("terminal-command", label, action, palette)
+    });
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(12.))
+        .child(labelled_row(
+            "Use your notes from a terminal",
+            caption(about, palette).text_color(colour),
+            div().children(control),
+        ))
+        .child(code_box(
+            "terminal-examples",
+            "russmd                          Today, Todo and Notes\n\
+             russmd add Spoke to Dana        an entry in today’s note\n\
+             russmd todo Call the plumber    a todo for today\n\
+             russmd --help                   everything it can do",
+            palette,
+        ))
+        .into_any_element()
+}
+
+/// The theme of the terminal version: the app's, or one of its own.
+fn terminal_theme(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let follows = model.terminal.follows_app;
+    let switch = Switch::new("terminal-follows-app")
+        .accessibility_label("Use the app’s theme")
+        .checked(follows)
+        .color(palette.secondary)
+        .on_click(|on, window, cx| {
+            window.dispatch_action(Box::new(SetTerminalFollowsApp { on: *on }), cx);
+        });
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(14.))
+        .child(setting_row(
+            "Use the app’s theme",
+            "When this is off, the terminal has a theme of its own",
+            switch,
+            palette,
+        ))
+        .children(
+            (!follows).then(|| previews(model, ThemeSlot::Terminal, &model.terminal.theme, None)),
+        )
+        .child(caption(
+            "This is for what russmd opens on its own. Commands such as russmd todos print \
+             in your terminal’s own colours.",
             palette,
         ))
         .into_any_element()
