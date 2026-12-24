@@ -2163,6 +2163,13 @@ fn ai_switch(model: &Model) -> AnyElement {
             ),
             palette,
         ))
+        // The plan, section 3.30: the command acts as the user, and has no such limits.
+        .child(caption(
+            "The limits below are for what an assistant does through this access. One that \
+             can run commands on this Mac could read the files directly, or use the russmd \
+             command, as you can.",
+            palette,
+        ))
         .into_any_element()
 }
 

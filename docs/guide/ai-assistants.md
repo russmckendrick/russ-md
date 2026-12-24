@@ -106,3 +106,4 @@ The changes made to one note are also in its [note info](finding-and-linking.md#
 - The level is checked on every request, by the program itself. It does not rely on the assistant behaving.
 - Writes are atomic and never change a note's front matter.
 - The program treats the text of a note as text. It never acts on anything written in a note. An assistant reading the note might, so keep the level at **Read and add** unless you need more, and look at the list of changes now and then.
+- These limits are for what an assistant does through the access you give it here. An assistant that can run commands on your Mac, as Claude Code can, could read the files in your notes folder itself, or use the [`russmd` command](from-a-terminal.md), which does what you could do yourself. What such an assistant may run is decided in its own settings.

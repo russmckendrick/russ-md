@@ -11,6 +11,7 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## Changed
 
+- **Settings → AI access** says what its limits do not cover: an assistant that can run commands on your Mac could read the files itself, or use `russmd`.
 - The button on a video's card, of any kind, is now **Open** and plays it in the app you use for videos. It was **Show in Finder**.
 
 ## Fixed
