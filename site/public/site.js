@@ -170,12 +170,36 @@ function syncPreview() {
 new MutationObserver(syncPreview).observe(document.documentElement, {attributeFilter:['data-theme']});
 systemDark.addEventListener('change', syncPreview);
 syncPreview();
-for (const button of previews) {
-  button.onclick = () => {
-    for (const item of previews) {
-      item.setAttribute('aria-pressed', item === button);
-      document.getElementById(item.getAttribute('aria-controls')).hidden = item !== button;
-    }
-  };
+// Move the selection between buttons of different widths, including after resizing.
+function segments(group, select) {
+  const buttons = [...group.querySelectorAll('button')];
+  function place() {
+    const active = group.querySelector('[aria-pressed=true]');
+    group.style.setProperty('--left', active.offsetLeft + 'px');
+    group.style.setProperty('--width', active.offsetWidth + 'px');
+  }
+  buttons.forEach((button, index) => {
+    button.onclick = () => {
+      if (button.getAttribute('aria-pressed') === 'true') return;
+      for (const item of buttons) item.setAttribute('aria-pressed', item === button);
+      place();
+      select(button, index);
+    };
+  });
+  group.hidden = false;
+  place();
+  new ResizeObserver(place).observe(group);
 }
-switcher.hidden = false;
+
+segments(switcher, button => {
+  for (const item of previews) {
+    document.getElementById(item.getAttribute('aria-controls')).hidden = item !== button;
+  }
+});
+
+const sandbox = document.querySelector('.sandbox');
+sandbox.querySelector('.levels').hidden = false;
+segments(sandbox.querySelector('.switcher'), (button, index) => {
+  sandbox.dataset.level = button.dataset.level;
+  sandbox.querySelectorAll('#example-result p').forEach((p, i) => p.hidden = i !== index);
+});

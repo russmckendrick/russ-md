@@ -1,0 +1,43 @@
+---
+import Robot from './Robot.astro';
+const levels = [
+  ['off', 'Off', 'The assistant has no access to your notes.'],
+  ['read', 'Read only', 'It can read the packing list, but can’t change it.'],
+  ['add', 'Read and add', 'It can add “Check the tide” without changing existing tasks.'],
+  ['edit', 'Full editing', 'It can also tick “Pack the camera” or rewrite a line.'],
+];
+---
+<article class="access" id="access">
+  <div class="access-copy">
+    <h3>What can <em>AI</em> do?</h3>
+    <p>That’s up to you. AI access is off by default. Connect an assistant like Claude through MCP and choose which folders stay private.</p>
+    <p>Every change is logged. Even with full editing, an assistant can’t delete a note.</p>
+    <a class="more" href="/guide/ai-assistants">How AI access works ›</a>
+  </div>
+  <div class="sandbox" data-level="off">
+    <div class="paper-stack" aria-hidden="true">
+      <div class="paper-list">
+	<strong>Walk to the coast</strong>
+	<span>Pack the camera</span>
+	<span>Fill the flask</span>
+	<span>Check the tide</span>
+	<div class="locked">
+	  <svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg>
+	  Private
+	</div>
+      </div>
+      <div class="companion"><Robot /></div>
+    </div>
+    <div class="levels" hidden>
+      <strong>Try an access level on this sample note</strong>
+      <div class="switcher" role="group" aria-label="Sample AI access">
+	{levels.map(([key, title], index) => (
+	  <button data-level={key} aria-pressed={index === 0 ? "true" : "false"} aria-controls="example-result">{title}</button>
+	))}
+      </div>
+      <div id="example-result" aria-live="polite">
+	{levels.map(([, , text], index) => <p hidden={index !== 0}>{text}</p>)}
+      </div>
+    </div>
+  </div>
+</article>

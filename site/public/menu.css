@@ -35,3 +35,17 @@ header nav svg { display:block; fill:none; stroke:currentColor; stroke-width:1.8
   header nav { width:100%; gap:0; justify-content:space-between }
   header nav a svg { display:none }
 }
+
+/* Shared masthead for the home and About pages. */
+.landing { width:100%; background:light-dark(#fffefa,#171a21); overflow-x:clip }
+.landing::before { display:none }
+.landing header { height:80px; margin:auto; width:min(90%,1120px) }
+.landing .wordmark svg { width:124px }
+@media (max-width:860px) {
+  .landing header { height:70px }
+}
+@media (max-width:600px) {
+  .landing header .home { margin:auto; flex-basis:auto }
+  .landing header { height:auto; flex-direction:column; gap:12px; padding:18px 0 0 }
+  .landing header nav { width:100%; justify-content:space-between; gap:0 }
+}

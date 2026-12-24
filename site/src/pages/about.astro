@@ -1,5 +1,5 @@
 ---
-import latest from '../latest.json';
+const colours = ['ochre', 'forest', 'red', 'graphite', 'plum', 'petrol', 'ink-blue'];
 import Header from "../Header.astro";
 import Social from "../Social.astro";
 ---
@@ -17,74 +17,80 @@ import Social from "../Social.astro";
 <meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/menu.css">
+<link rel="stylesheet" href="/about.css">
 </head>
-<body>
+<body class="landing">
 <Header active="about" />
 <main class="about">
-  <div class="intro">
-    <section>
-      <h1>About<span class="art underline"></span></h1>
-      <p>Russ.MD is a Mac app for keeping notes through the day and reading them back. It is free and open source.</p>
-    </section>
-    <a class="sample" href="/#notebook" aria-label="Open the sample notebook on the home page">
-      <span class="art rays"></span>
-      <img src="/images/notebook-tilted.svg" width="400" height="530" alt="">
-      <span class="art open-me"></span>
-      <span class="art arrow"></span>
+  <section class="preface">
+    <h1>About <em>Russ.MD</em></h1>
+    <p>A notebook for Mac that keeps your writing in a folder you can open in Finder.</p>
+    <a class="covers" href="/#notebook" aria-label="Try the sample notebook">
+      {colours.map(colour => <img src={`/icons/${colour}-default.svg`} width="484" height="724" alt="" />)}
     </a>
-  </div>
-  <ul class="points">
-    <li>
-      <span class="art markdown"></span>
-      <div>
-	<h2>Plain files</h2>
-	<p>Each note is a markdown file in a folder you choose, which can be in iCloud Drive or another sync service. There is no database, so your notes open in any other editor and stay readable whatever happens to the app. Notes kept in Bear can be <a href="/guide/importing-from-bear">brought in</a>.</p>
+  </section>
+
+  <section class="example">
+    <div>
+      <h2>What’s in <em>a note?</em></h2>
+      <p>Open a note in Russ.MD and you’ll see headings, links and tasks. Open the same file in a text editor and you’ll see the Markdown behind them.</p>
+      <p>Take the folder to another Mac, put it under Git or keep it in iCloud Drive. Your notes go with it.</p>
+      <a class="more" href="/guide/how-notes-are-kept">How Russ.MD saves your notes ›</a>
+    </div>
+    <div class="stationery">
+      <div class="letter">
+	<div class="letter-bar">
+	  <span>Saturday.md</span>
+	  <div class="modes" role="group" aria-label="Sample note view">
+	    <label><input type="radio" name="mode" value="source">Source</label>
+	    <label><input type="radio" name="mode" value="read" checked>Read</label>
+	  </div>
+	</div>
+	<div class="reading">
+	  <strong>Saturday</strong>
+	  <p>Walk to the <b>coast</b> at low tide.</p>
+	  <s>Pack the camera</s>
+	  <span>Fill the flask</span>
+	</div>
+	<pre># Saturday
+
+Walk to the **coast** at low tide.
+
+- [x] Pack the camera
+- [ ] Fill the flask</pre>
       </div>
-    </li>
-    <li>
-      <span class="art plane"></span>
-      <div>
-	<h2>Through the day</h2>
-	<p>The app opens on today's note. <kbd>⌃⌥Space</kbd> opens a small capture panel from any app, and the icon in the menu bar has a quick entry box. What you type goes into today's note under the time, or into your Inbox to file later.</p>
-      </div>
-    </li>
-    <li>
-      <span class="art flowchart"></span>
-      <div>
-	<h2>Written and read</h2>
-	<p>You write in markdown, lightly styled. <kbd>⌘E</kbd> shows the note as it reads, with tables, highlighted code, task boxes, callouts, images and Mermaid diagrams drawn in the theme's colours. Drop in a PDF to see its first page.</p>
-      </div>
-    </li>
-    <li>
-      <span class="art note-map"></span>
-      <div>
-	<h2>Joined up</h2>
-	<p>Wiki links join notes together, and <a href="/guide/finding-and-linking#explore">Explore</a> draws them as a map you can walk through, one note to the next. Tags list notes in the sidebar, and a folder can have its own icon and colour.</p>
-      </div>
-    </li>
-    <li>
-      <span class="art history"></span>
-      <div>
-	<h2>Earlier versions</h2>
-	<p>The app keeps what a note said before each change, on your Mac only. You can see <a href="/guide/finding-and-linking#earlier-versions-of-a-note">which lines and words changed</a>, and whether you, an assistant or another app changed them, and put an earlier version back.</p>
-      </div>
-    </li>
-    <li>
-      <span class="art ai-robot"></span>
-      <div>
-	<h2>AI, if you want it</h2>
-	<p>Claude and other AI assistants can use your notes through an MCP server that comes with the app. It is off until you turn it on. You choose whether an assistant may read, add or edit, you can keep folders private, and Settings lists every change an assistant makes.</p>
-      </div>
-    </li>
-    <li>
-      <span class="art sparkles"></span>
-      <div>
-	<h2>How it is made</h2>
-	<p>Russ.MD is written in Rust, on <a href="https://gpui.rs/">GPUI</a> and <a href="https://gpui-kit.com">GPUI Kit</a>. The <a href="https://github.com/russmckendrick/russ-md">code</a> is on GitHub under the MIT licence, with the <a href="/guide">user guide</a> and the <a href={latest.href}>notes for each release</a>.</p>
-      </div>
-    </li>
-  </ul>
-  <p class="get"><a class="download" href="/">Download from the home page</a></p>
+    </div>
+  </section>
+
+  <section class="questions">
+    <h2>Before you <em>start.</em></h2>
+    <details>
+      <summary>Can I bring my notes from Bear?</summary>
+      <p>Yes. Choose File → Import from Bear… and select a Bear backup or a TextBundle export. Russ.MD brings over images, attachments, dates, tags and links. Your originals stay in Bear.</p>
+      <a class="more" href="/guide/importing-from-bear">Import from Bear ›</a>
+    </details>
+    <details>
+      <summary>What if two apps edit the same note?</summary>
+      <p>Russ.MD reloads a note when another app changes it. If you have unsaved edits, it saves those in a separate file alongside the original so you can compare the two.</p>
+      <a class="more" href="/guide/how-notes-are-kept">How changes are handled ›</a>
+    </details>
+    <details>
+      <summary>Can I get an earlier version back?</summary>
+      <p>Yes. Russ.MD keeps a history on your Mac, separate from the notes folder. Compare the changes word by word, see who made them and restore the version you want.</p>
+      <a class="more" href="/guide/finding-and-linking#earlier-versions-of-a-note">See how history works ›</a>
+    </details>
+    <details>
+      <summary>Who can read my notes?</summary>
+      <p>Anyone with access to the folder can read the files. Russ.MD’s AI access is off by default. If you connect an assistant, anything it reads is sent to its provider. You can exclude private folders and review every change it makes.</p>
+      <a class="more" href="/#access">Try the AI access levels ›</a>
+    </details>
+  </section>
+  <section class="credits">
+    <img src="/apple-touch-icon.png" width="76" height="76" alt="">
+    <h2>Free and <em>open source.</em></h2>
+    <p>Russ.MD is written in Rust with <a href="https://gpui.rs/">GPUI</a> and <a href="https://gpui-kit.com">GPUI Kit</a>. The <a href="https://github.com/russmckendrick/russ-md">source code</a> is available under the MIT licence.</p>
+    <a class="download" href="/#install">Get Russ.MD</a>
+  </section>
 </main>
 </body>
 </html>

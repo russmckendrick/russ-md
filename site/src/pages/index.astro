@@ -2,6 +2,7 @@
 import Header from "../Header.astro";
 import Social from "../Social.astro";
 import latest from '../latest.json';
+import AccessDemo from "../AccessDemo.astro";
 import Notebook from "../Notebook.astro";
 const {version} = latest;
 const views = [
@@ -88,13 +89,8 @@ const views = [
 	<p>Add a thought from the command line or run <code>russmd</code> to open your notebook in the terminal. It works with the Mac app closed.</p>
 	<a class="more" href="/guide/from-a-terminal">Meet the command ›</a>
       </article>
-      <article>
-	<div class="bot" aria-hidden="true"><span class="art ai-robot"></span></div>
-	<h3>Choose what AI sees</h3>
-	<p>AI access is off by default. Connect an assistant through MCP, set what it can read or change and keep private folders out of reach.</p>
-	<a class="more" href="/guide/ai-assistants">Set up AI access ›</a>
-      </article>
     </div>
+    <AccessDemo />
   </section>
 
   <section class="install" id="install">

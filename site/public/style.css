@@ -324,57 +324,7 @@ input:checked + span { text-decoration: line-through; opacity: .6 }
   20% { rotate: -8deg }
 }
 
-/* The about page. Its drawings are the files in assets/brand/website, which scripts/site.sh
-   copies to /images, used as masks so that they take the theme's colours. */
-.art {
-  display: block;
-  background: var(--blue);
-  -webkit-mask: var(--art) center / contain no-repeat;
-  mask: var(--art) center / contain no-repeat;
-}
-.underline { --art: url(/images/underline.svg) }
-.rays { --art: url(/images/rays.svg) }
-.open-me { --art: url(/images/open-me.svg) }
-.arrow { --art: url(/images/arrow.svg) }
-.markdown { --art: url(/images/markdown.svg) }
-.plane { --art: url(/images/paper-plane-trail.svg) }
-.note-map { --art: url(/images/note-map.svg) }
-.history { --art: url(/images/history.svg) }
-.flowchart { --art: url(/images/flowchart.svg) }
-.ai-robot { --art: url(/images/ai-robot.svg) }
-.sparkles { --art: url(/images/sparkles.svg) }
-.about { display: block; min-height: 0; padding: 24px 0 110px }
-.intro { display: grid; grid-template-columns: 1fr minmax(0, 360px); align-items: center; gap: 48px; margin-bottom: 56px }
-.about h1 { font-size: clamp(64px, 7.4vw, 100px); width: fit-content; position: relative; margin-bottom: .42em }
-.about h1 .underline { position: absolute; left: -1%; bottom: -.14em; width: 103%; aspect-ratio: 240 / 25 }
-.about section p { max-width: 24em; margin: 0 }
-.sample { display: block; position: relative; width: min(100%, 330px); justify-self: end }
-.sample img { display: block; width: 72%; height: auto; transition: transform .3s; animation: arrive 1s ease-out }
-.sample:hover img { transform: translateY(-5px) rotate(-1.5deg) }
-.sample .rays { position: absolute; left: -9%; top: -3%; width: 15%; aspect-ratio: 63 / 66 }
-.sample .open-me { position: absolute; right: 0; bottom: 4%; width: 34%; aspect-ratio: 486 / 160; rotate: -8deg; animation: appear .6s 1s backwards }
-.sample .arrow { position: absolute; right: 25%; bottom: 13%; width: 17%; aspect-ratio: 80 / 56; animation: appear .6s 1s backwards }
-.points { list-style: none; padding: 0; margin: 0 0 56px; max-width: 760px; display: grid; gap: 38px }
-.points li { display: grid; grid-template-columns: 84px 1fr; gap: 28px; align-items: start }
-.points .art { width: 84px; height: 70px; margin-top: 2px }
-.points h2 { font: bold 27px/1.2 var(--serif); letter-spacing: -.02em; margin: 0 0 7px }
-.points p { margin: 0; font-size: 17px; line-height: 1.6 }
-.points a { color: var(--blue); text-decoration: underline; text-underline-offset: 3px }
 kbd { font: 500 .9em -apple-system, BlinkMacSystemFont, sans-serif; padding: 1px 6px; border: 1px solid var(--line); border-radius: 6px; background: light-dark(#f6f4ef, #302e2b); white-space: nowrap }
-.get { margin: 0 }
-@media (max-width: 860px) {
-  .about { text-align: left; padding-top: 26px }
-  .intro { grid-template-columns: 100%; gap: 30px }
-  .sample { justify-self: center; width: min(80%, 280px) }
-  .points li { grid-template-columns: 56px 1fr; gap: 18px }
-  .points .art { width: 56px; height: 48px }
-  .points h2 { font-size: 23px }
-  .get .download { margin: 0 }
-}
-@media (max-width: 440px) {
-  .about h1 { font-size: 56px }
-  .about section p { font-size: 19px }
-}
 
 /* The Explore, Earlier versions and Markdown pages of the notebook, in the app's colours. */
 #page {
