@@ -76,7 +76,7 @@ a { color: inherit; text-decoration: none }
 .toast button { font-weight: 600; color: var(--accent) }
 
 /* As it is written. The field is over a painted copy that has the same measurements. */
-.src, .doc { max-width: 640px; margin: 0 auto }
+.src, .doc { max-width: none; margin: 0 auto }
 .src { position: relative; min-height: 100%; font: 15.5px/1.75 var(--sans) }
 .src.code { font: 13.5px/1.65 var(--mono) }
 .paint, .src textarea { padding: 0; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; font-variant-ligatures: none }
@@ -133,7 +133,7 @@ a { color: inherit; text-decoration: none }
 .note { font-size: 13px }
 
 /* Diagrams */
-.drawing { --pele-bg: var(--bg); --pele-fg: var(--ink); --pele-muted: var(--muted); --pele-line: var(--muted); --pele-surface: var(--code); --pele-surface-alt: var(--wash); --pele-border: color-mix(in srgb, var(--ink) 24%, var(--bg)); --pele-accent: var(--accent); --pele-series-1: light-dark(#2f5aa8, #6f93d8); --pele-series-2: light-dark(#b9772a, #c9964f); --pele-series-3: light-dark(#3c7a45, #6ba671); --pele-series-4: light-dark(#8f3f8c, #b972b1); --pele-series-5: light-dark(#a8443a, #cf7467); --pele-series-6: light-dark(#2f7f86, #5fa6ac); --pele-series-7: light-dark(#7a6a55, #a08f79); --pele-series-8: light-dark(#5c5aa0, #8b89cc); max-width: none; min-height: 100%; display: grid; align-content: safe center; justify-items: safe center }
+.drawing { --pele-bg: var(--bg); --pele-fg: var(--ink); --pele-muted: var(--muted); --pele-line: var(--muted); --pele-surface: var(--code); --pele-surface-alt: var(--wash); --pele-border: color-mix(in srgb, var(--ink) 24%, var(--bg)); --pele-accent: var(--accent); --pele-series-1: light-dark(#2f5aa8, #6f93d8); --pele-series-2: light-dark(#b9772a, #c9964f); --pele-series-3: light-dark(#3c7a45, #6ba671); --pele-series-4: light-dark(#8f3f8c, #b972b1); --pele-series-5: light-dark(#a8443a, #cf7467); --pele-series-6: light-dark(#2f7f86, #5fa6ac); --pele-series-7: light-dark(#7a6a55, #a08f79); --pele-series-8: light-dark(#5c5aa0, #8b89cc); max-width: none; min-height: 100%; display: grid; grid-template-columns:minmax(0,1fr); align-content: safe center; justify-items: safe center }
 .drawing svg { display: block; max-width: 100%; height: auto }
 .drawing pre { width: 100%; margin: 0 0 12px; padding: 14px 16px; overflow: auto; border-radius: 10px; background: var(--code); font: 13.5px/1.65 var(--mono) }
 .drawing p { width: 100%; margin: 0 0 12px }
@@ -211,57 +211,94 @@ a { color: inherit; text-decoration: none }
 }
 @media (prefers-reduced-motion: reduce) { .toast, .paint > div { transition: none } }
 
-/* Each tool lives in the page. Keep its output and inputs together as the page narrows. */
-.tool { width:min(90%,1120px); margin:36px auto 58px; font-size:15px }
-.tool-title { text-align:center; margin-bottom:32px }
-.tool-title a { color:var(--blue); font-weight:500 }
-.tool-title h1 { font:bold clamp(42px,5vw,76px)/1.1 Georgia,serif; letter-spacing:-.05em; margin:14px 0 }
+/* Shared tool page */
+.workbench {
+  --bg:light-dark(#fff,#20242d);
+  --raised:light-dark(#fff,#454d5d);
+  --muted:light-dark(#68686f,#b4bac6);
+  --panel:light-dark(#f5f6f9,#1c2029);
+}
+.tool { min-width:0; font-size:15px; container-type:inline-size }
+.tool-title { margin-bottom:16px }
+.tool-title h1 { font:bold clamp(34px,3vw,44px)/1.1 Georgia,serif; letter-spacing:-.05em; margin:0 0 6px }
 .tool-title em { color:var(--blue); font-weight:400 }
-.tool-title p { max-width:54ch; margin:auto; font-size:clamp(17px,1.5vw,21px); letter-spacing:-.02em; text-wrap:balance }
-.items,.controls,.top,.other-tools,.other-tools a,.paste,.round { display:flex; align-items:center; gap:8px }
-.items { flex-wrap:wrap; margin-bottom:20px; font-size:14px; justify-content:center }
-.items h2 { color:var(--ink2); font:500 15px var(--sans); margin:0 8px 0 0 }
-.items > .item { width:auto; background:var(--field); border-radius:26px; padding:9px 15px }
-.items > .item strong { font:500 14px/1.4 var(--sans) }
-.items > .item[aria-pressed=true],.controls .act { background:#2f5aa8; color:white }
-.items > .item:is(:hover,:focus-visible):not([aria-pressed=true]) { background:var(--wash); color:var(--blue) }
-.items > .item :is(span,small), .items > .item::after { display:none }
-.items details { padding:8px 0; border-bottom:1px solid var(--line); width:100% }
-.items summary { padding:4px; cursor:pointer; font-weight:550; color:var(--blue) }
-#findings,.rows { max-height:180px; overflow:auto; margin:8px 0 }
-#findings .item { padding-block:8px }
-#findings .item strong { font-family:var(--sans) }
-#findings .item small { color:var(--blue) }
-#findings .item span { display:inline; margin-right:10px }
-.facts { display:flex; flex-wrap:wrap; gap:6px 20px; margin:0 }
-.facts div { gap:6px }
-.workspace { display:flex; flex-direction:column; position:relative; height:clamp(500px,68svh,960px); border-block:1px solid var(--line) }
-.controls { flex-wrap:wrap; padding:14px 0; border-bottom:1px solid var(--line) }
-.top { margin-right:auto }
-.paste,.round,.controls .act { justify-content:center; min-height:38px; border-radius:22px; font-size:14px; font-weight:500 }
-.paste,.round { background:var(--field) }
-.paste { padding:0 14px }
-.paste kbd { font:12px var(--sans); color:var(--ink2) }
-.round { width:38px }
-.controls .act { padding:9px 19px }
+.tool-title p { margin:0; color:var(--ink2); font-size:16px; letter-spacing:-.015em; text-wrap:pretty }
+.workspace {
+  position:relative; background:var(--bg); border-radius:18px; border:1px solid var(--line);
+  box-shadow:0 8px 30px #1118270a,0 2px 5px #11182706;
+}
+.controls,.top,.actions,.paste,.round,.controls .act,.stats,.facts { display:flex; align-items:center; gap:8px }
+.controls { flex-wrap:wrap; justify-content:space-between; padding:9px 12px; border-radius:inherit; border-bottom-left-radius:0; border-bottom-right-radius:0; background:var(--panel); border-bottom:1px solid var(--line) }
+.top { gap:2px }
+.paste,.round,.controls .act,.actions select {
+  justify-content:center; height:34px; border-radius:9px; font:500 13px var(--sans);
+}
+.paste { padding:0 8px; color:var(--blue) }
+.paste kbd { font:12px var(--sans); color:var(--muted) }
+.round { width:34px; color:var(--ink2) }
+.controls .act { background:#2f5aa8; color:white; padding:0 17px }
 .controls .act:not(:disabled):hover { background:#224988 }
-.controls .seg { padding:4px; border-radius:20px }
-.controls .seg button { font-size:14px; padding-block:6px; border-radius:18px }
-.paste:hover,.round:hover { background:var(--wash); color:var(--blue) }
-.privacy { text-align:center; color:var(--ink2); font-size:14px; margin:20px auto 44px }
-.other-tools { flex-wrap:wrap; justify-content:center; gap:14px 30px; color:var(--blue) }
-.other-tools a:hover,.tool-title a:hover { text-decoration:underline; text-underline-offset:4px }
-@media(max-width:740px) {
-  .tool { margin-top:30px }
-  .items h2 { width:100%; text-align:center; margin:0 0 5px }
-  .items > .item { padding:8px 12px }
-  .controls,.top { justify-content:center }
-  .top { width:100%; margin:0 }
-  .controls .act { padding-inline:14px }
-  .controls .seg button { padding-inline:10px }
-  .page { padding-inline:8px }
-  .facts { justify-content:center }
+.controls button.act:not(:last-child) { background:var(--field); color:var(--ink) }
+.actions { min-width:0 }
+.actions select { min-width:0; background:var(--bg); color:var(--ink); padding:0 8px; border:1px solid var(--line); cursor:pointer }
+.controls .seg { padding:3px; border-radius:10px }
+.controls .seg button { font-size:13px; padding:5px 12px; border-radius:7px }
+.paste:hover,.round:hover,.controls button.act:not(:last-child):hover { background:var(--wash); color:var(--blue) }
+.canvas { display:flex; flex-direction:column; height:max(380px,calc(100svh - 285px)); border-radius:0 0 18px 18px; overflow:hidden }
+.panes { min-width:0 }
+.page,.results,.tools-bar,.rows { scrollbar-width:thin; scrollbar-color:var(--tint) transparent }
+.page,[data-mode=both] .page { padding:22px clamp(16px,2cqw,28px) 30px }
+.grid table { width:100% }
+.workspace:has(.stats) .canvas { height:max(380px,calc(100svh - 330px)) }
+.canvas:has(.grid,#details) { max-height:610px }
+@container (min-width:850px) {
+  .tool-title { display:flex; align-items:baseline; gap:18px; flex-wrap:wrap; row-gap:4px }
+  .tool-title h1 { margin:0 }
+}
+.stats,.results { font-size:13px; background:var(--panel) }
+.stats { flex-wrap:wrap; justify-content:space-between; padding:10px 20px; border-top:1px solid var(--line); border-radius:0 0 18px 18px }
+.stats details[open] { width:100% }
+.stats .rows { max-height:180px; overflow:auto; margin-top:10px }
+.stats summary,.results summary { cursor:pointer; font-weight:600; color:var(--blue); padding:4px 0 }
+.facts { flex-wrap:wrap; gap:2px 18px; margin:0 }
+.facts div { gap:6px }
+.canvas:has(.results) { flex-direction:row }
+.results { flex:none; width:32%; overflow:auto; padding:14px; border-left:1px solid var(--line) }
+.results summary { padding:8px 10px; font-size:14px }
+.results details + details { border-top:1px solid var(--line); margin-top:8px; padding-top:8px }
+#findings .item { padding:13px 10px }
+#findings strong { font:600 14px/1.4 var(--sans) }
+#findings span:first-of-type { font:12px/1.5 var(--mono); color:var(--blue) }
+#findings small { font-size:12px }
+.privacy { text-align:center; color:var(--muted); font-size:13px; margin:10px auto 0 }
+@container (max-width:800px) {
+  .paste kbd { display:none }
+  .controls { padding:10px }
+  .controls .seg button { padding-inline:9px }
+  .actions select { max-width:160px }
+}
+@container (max-width:700px) {
+  .canvas:has(.results) { flex-direction:column; height:auto }
+  .canvas:has(.results) .panes { flex:none; height:clamp(260px,42svh,390px) }
+  .results { width:100%; max-height:300px; border:0; border-top:1px solid var(--line); padding:6px }
+  .actions { width:100%; justify-content:flex-end }
+  .actions select { flex:1; max-width:none }
+  .controls:not(:has(.seg)) .actions { width:auto }
+  .stats { padding:10px 14px }
+  .facts { gap:2px 10px; font-size:12px }
+}
+@container (max-width:430px) {
+  .tool-title p { font-size:16px }
+  .tool-title { margin-bottom:18px }
+  .controls .seg { margin-left:auto }
+  .paste { padding:0 5px }
+  .controls:has(.seg) .paste span { font-size:0 }
+  .controls:has(.seg) .paste span::before { content:'Paste'; font-size:13px }
+  .controls:not(:has(.seg)) .actions { width:100% }
+  .controls .act { padding-inline:12px }
+  .round,.paste,.controls .act,.actions select { height:38px }
+  .field { grid-template-columns:88px minmax(0,1fr) }
 }
 @media(prefers-reduced-motion:no-preference) {
-  :is(.controls,.items) button { transition:background .18s,color .18s }
+  .controls button { transition:background .18s,color .18s }
 }

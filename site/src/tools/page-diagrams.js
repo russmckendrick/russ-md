@@ -131,9 +131,10 @@ WebAssembly.compileStreaming(fetch(module)).then(engine).then(made => { ask = ma
 const recolour = () => { if (drawn?.coloured) doc.refresh(); };
 new MutationObserver(recolour).observe(document.documentElement, { attributeFilter: ['data-theme'] });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', recolour);
-for (const item of document.querySelectorAll('[data-example]')) {
-  item.addEventListener('click', () => doc.replace(examples[item.dataset.example].source, 'Replaced your diagram.', false));
-}
+$('example').addEventListener('change', event => {
+  doc.replace(examples[event.target.value].source, 'Replaced your diagram.', false);
+  event.target.value = '';
+});
 
 /* Saving */
 

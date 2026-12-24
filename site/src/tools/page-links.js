@@ -10,7 +10,7 @@ const doc = note({ key: 'note', sample: linked, changed(text) {
   const { findings, headings, links } = inspect(text);
   $('read').innerHTML = page(text).preview;
   openLinksBeside($('read'));
-  $('count').textContent = findings.length ? `${findings.length} to look at` : 'Nothing to put right';
+  $('count').textContent = findings.length ? `${findings.length} ${findings.length === 1 ? 'issue' : 'issues'}` : 'No issues found';
   $('findings').replaceChildren(...findings.map(({ kind, text: what, line, why }) => {
     const item = make('button', '');
     item.type = 'button';

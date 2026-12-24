@@ -3,7 +3,7 @@ import { intake, kept } from './window.js';
 intake({
   take(text) {
     kept.set('note', text);
-    kept.set('copy.mode', 'read');
+    kept.drop('copy.mode');
     location.href = '/tools/copy-markdown';
   },
 });

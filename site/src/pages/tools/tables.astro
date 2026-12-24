@@ -4,17 +4,16 @@ import Modes from '../../tools/Modes.astro';
 const icon = { left: 'M2.5 4h11M2.5 8h6M2.5 12h9', center: 'M2.5 4h11M5 8h6M3.5 12h9', right: 'M2.5 4h11M7.5 8h6M4.5 12h9' };
 ---
 <Tool tool="tables" paste="Paste a table" files=".csv,.tsv,.txt,.md,.json,.xlsx">
-  <Fragment slot="list">
-    <h2>Take it away as</h2>
-    <button type="button" class="item" data-choice="markdown"><strong>Markdown</strong><span>Columns lined up, for GitHub, Russ.MD and most other places.</span></button>
-    <button type="button" class="item" data-choice="csv"><strong>CSV</strong><span>Commas between the cells, for a spreadsheet or a script.</span></button>
-    <button type="button" class="item" data-choice="tsv"><strong>Tabs</strong><span>Pastes straight into the cells of Excel, Numbers or Google Sheets.</span></button>
-    <button type="button" class="item" data-choice="json"><strong>JSON</strong><span>One object for each row, named by the headings.</span></button>
-    <button type="button" class="item" data-choice="html"><strong>HTML</strong><span>A table for a web page, with its alignment.</span></button>
-    <button type="button" class="item" data-choice="latex"><strong>LaTeX</strong><span>A tabular, with its special characters escaped.</span></button>
-  </Fragment>
+  <Modes slot="view" labels={['Text', 'Table']} both={false} />
   <Fragment slot="head">
-    <Modes labels={['Text', 'Table']} both={false} />
+    <select id="format" aria-label="Output format">
+      <option value="markdown">Markdown</option>
+      <option value="csv">CSV</option>
+      <option value="tsv">Tabs</option>
+      <option value="json">JSON</option>
+      <option value="html">HTML</option>
+      <option value="latex">LaTeX</option>
+    </select>
     <button type="button" class="act" id="save">Save</button><button type="button" class="act" id="copy">Copy</button>
   </Fragment>
   <div class="tools-bar" id="bar" role="toolbar" aria-label="Table">

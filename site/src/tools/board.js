@@ -378,7 +378,7 @@ export function board({ bar, ask, write, history }) {
       image.height = Math.round(opened.height);
       marks.setAttribute('viewBox', `0 0 ${opened.width} ${opened.height}`);
       element.style.width = `${opened.width}px`;
-      element.style.minWidth = `${Math.round(opened.width * .7)}px`;
+      element.style.minWidth = `min(${Math.round(opened.width * .7)}px, 100%)`;
       why = 'This one is edited as source';
       refresh();
     },

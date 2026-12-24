@@ -45,7 +45,7 @@ const doc = note({ key: 'note', sample: answer, changed(text) {
   $('facts').replaceChildren(fact('Words', found.words.toLocaleString('en-GB')), fact('To read', found.words < 225 ? 'Under 1 min' : Math.round(found.words / 225) + ' min'),
     fact('Headings', found.headings.length), fact('Links', found.links));
 } });
-const view = modes('read', 'preview.mode');
+const view = modes('both', 'preview.mode');
 doc.refresh();
 
 const style = `:root{color-scheme:light dark}body{max-width:640px;margin:48px auto;padding:0 24px;font:16px/1.72 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:light-dark(#26221e,#ebe5dd);background:light-dark(#fcfbf8,#211f1d)}h1,h2,h3{font-family:ui-serif,"New York",Georgia,serif;line-height:1.25}a{color:light-dark(#2f5aa8,#8fb0f0)}pre{padding:14px 16px;border-radius:10px;overflow:auto;background:light-dark(#f4f0e8,#1c1a18)}code{font:.85em/1.65 ui-monospace,Menlo,Consolas,monospace}table{border-collapse:collapse}th,td{border:1px solid light-dark(#dcd8d1,#443f3a);padding:5px 10px}blockquote{margin-left:0;padding-left:16px;border-left:3px solid light-dark(#dcd8d1,#443f3a)}img{max-width:100%}.task{list-style:none;margin-left:-1.4em}`;

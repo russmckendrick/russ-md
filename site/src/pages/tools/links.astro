@@ -4,8 +4,11 @@ import Modes from '../../tools/Modes.astro';
 import Note from '../../tools/Note.astro';
 ---
 <Tool tool="links">
-  <Fragment slot="list"><details open><summary id="count">To look at</summary><div id="findings"></div></details><details><summary>Headings and their anchors</summary><div class="rows" id="anchors"></div></details></Fragment>
-  <Fragment slot="head"><Modes /></Fragment>
+  <div class="results" slot="results">
+    <details open><summary id="count">To look at</summary><div id="findings"></div></details>
+    <details><summary>Heading anchors</summary><div class="rows" id="anchors"></div></details>
+  </div>
+  <Modes slot="view" />
   <Note />
   <Fragment slot="script"><script>import '../../tools/page-links.js';</script></Fragment>
 </Tool>

@@ -93,3 +93,14 @@ test('the example respects read, append and editing permissions', () => {
   assert.match(reply('Delete Saturday.md', 'edit'), /can’t delete/);
   assert.equal(sample().tasks.length, 2);
 });
+
+test('the tool switcher links every tool and marks only the current page', () => {
+  const paths = ['/tools', ...tools.map(tool => '/tools/' + tool.id)];
+  for (const path of paths) {
+    const html = readFileSync('target/site' + path + '.html', 'utf8');
+    const nav = html.match(/<nav aria-label="Tools">([\s\S]*?)<\/nav>/)[1];
+    const links = [...nav.matchAll(/<a href="([^"]+)"([^>]*)>/g)];
+    assert.deepEqual(links.map(link => link[1]), paths);
+    assert.deepEqual(links.filter(link => link[2].includes('aria-current="page"')).map(link => link[1]), [path]);
+  }
+});

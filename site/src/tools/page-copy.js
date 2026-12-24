@@ -15,14 +15,11 @@ const show = text => {
   $('copy').disabled = empty;
 };
 const doc = note({ key: 'note', sample: answer, changed: show });
-const view = modes('read', 'copy.mode');
+const view = modes('both', 'copy.mode');
 const list = choices('copy.kind', choice => { kind = choice; doc.refresh(); if (!view.shows('read')) view.set('read'); });
 kind = list.first;
-{
-  const { get } = view, before = get();
-  list.set(kind);
-  view.set(before);
-}
+list.mark(kind);
+doc.refresh();
 $('copy').addEventListener('click', event => copy({ ...ready, said: { document: 'Copied. Paste it into Word, Google Docs or an email.', slack: 'Copied. Paste it into a Slack message.', plain: 'Copied as plain text.' }[kind] }, event.currentTarget));
 intake({
   take(text) { doc.replace(text, 'Replaced what was here.'); if (!view.shows('read')) view.set('read'); },

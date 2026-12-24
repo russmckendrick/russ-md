@@ -1,0 +1,29 @@
+---
+import { tools } from './tools.js';
+interface Props { current?: string }
+const { current } = Astro.props;
+---
+<div class="tool-layout">
+  <aside class="tool-index">
+    <details open>
+      <summary>
+	<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12M2 8h12M2 13h12"/></svg>
+	Switch tools
+      </summary>
+      <nav aria-label="Tools">
+	<strong>Markdown tools</strong>
+	<a href="/tools" aria-current={!current ? 'page' : undefined}>
+	  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h4.5v4.5H2zM9.5 2H14v4.5H9.5zM2 9.5h4.5V14H2zM9.5 9.5H14V14H9.5z"/></svg>
+	  All tools
+	</a>
+	{tools.map(item => (
+	  <a href={'/tools/' + item.id} aria-current={current === item.id ? 'page' : undefined}>
+	    <svg viewBox="0 0 16 16" aria-hidden="true" set:html={item.icon} />
+	    {item.name}
+	  </a>
+	))}
+      </nav>
+    </details>
+  </aside>
+  <slot />
+</div>

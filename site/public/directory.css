@@ -12,14 +12,14 @@
 .directory [hidden] { display:none!important }
 .directory button { cursor:pointer; font-family:inherit }
 .directory :focus-visible { outline:3px solid var(--blue); outline-offset:4px }
-.catalogue { max-width:none; width:min(90%,1120px); margin:0 auto; padding:0 0 80px }
-.opening { text-align:center; padding:clamp(48px,6vw,84px) 0 58px }
-.opening h1 { font:bold clamp(56px,7vw,102px)/1.08 var(--serif); letter-spacing:-.055em; margin:0; text-wrap:balance }
+.catalogue { min-width:0 }
+.opening { padding:0 0 36px }
+.opening h1 { font:bold clamp(40px,4vw,56px)/1.08 var(--serif); letter-spacing:-.055em; margin:0; text-wrap:balance }
 .catalogue :is(h1,h2) em { color:var(--blue); font-weight:400 }
-.opening p { margin:18px auto 28px; font-size:clamp(19px,1.7vw,24px); letter-spacing:-.025em; text-wrap:balance }
+.opening p { margin:10px 0 20px; color:var(--quiet); font-size:17px; letter-spacing:-.025em; text-wrap:balance }
 .opening .primary {
   display:flex; align-items:center; gap:14px; background:#2f5aa8; color:#fff;
-  padding:13px 22px; margin:auto; border:0; border-radius:32px; font-size:17px; font-weight:550;
+  padding:10px 18px; margin:0; border:0; border-radius:32px; font-size:15px; font-weight:550;
   box-shadow:0 6px 18px #19397220,inset 0 1px #fff3;
 }
 .opening kbd { margin-left:auto; font:inherit; font-size:14px; padding:2px 7px; border:1px solid #ffffff55; border-radius:6px }
@@ -65,12 +65,12 @@
   .tiles a:hover strong::after { translate:4px 0 }
   .opening button:hover { translate:0 -2px }
 }
-@media(max-width:880px) {
+@media(max-width:880px), (min-width:1001px) and (max-width:1110px) {
   .tiles { grid-template-columns:repeat(2,1fr) }
 }
 @media(max-width:600px) {
-  .opening { padding:44px 0 38px }
-  .opening h1 { font-size:13.5vw }
+  .opening { padding:0 0 38px }
+  .opening h1 { font-size:11vw }
   .opening p { font-size:18px }
   .opening .primary { font-size:15px; padding:13px 15px }
   .tiles { grid-template-columns:1fr; row-gap:36px }

@@ -4,6 +4,21 @@ import { tidy } from './convert.js';
 export const $ = id => document.getElementById(id);
 const sheet = $('sheet');
 
+// Keep all links available without JavaScript. On small screens the list folds away.
+const navigation = document.querySelector('.tool-index details');
+const compact = matchMedia('(max-width:1000px)');
+const fitNavigation = () => { navigation.open = !compact.matches; };
+fitNavigation();
+compact.addEventListener('change', fitNavigation);
+document.addEventListener('click', event => {
+  if (compact.matches && !navigation.contains(event.target)) navigation.open = false;
+});
+navigation.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || !compact.matches) return;
+  navigation.open = false;
+  navigation.querySelector('summary').focus();
+});
+
 export const kept = {
   get(key) { try { return sessionStorage.getItem('tools.' + key); } catch { return null; } },
   set(key, value) { try { sessionStorage.setItem('tools.' + key, value); } catch { /* it is only for coming back */ } },
@@ -90,33 +105,34 @@ export function fileName(title, extension, otherwise = 'note') {
 
 export function modes(first, key) {
   const buttons = Array.from($('modes').querySelectorAll('button'));
+  const panes = sheet.querySelector('.panes');
   const both = buttons.find(button => button.dataset.mode === 'both');
   let wanted = kept.get(key) ?? first;
   if (!buttons.some(button => button.dataset.mode === wanted)) wanted = first;
   const show = () => {
-    const narrow = sheet.clientWidth < 720;
+    const narrow = panes.clientWidth < 720;
     if (both) both.hidden = narrow;
     sheet.dataset.mode = wanted === 'both' && (narrow || !both) ? 'read' : wanted;
     for (const button of buttons) button.setAttribute('aria-pressed', button.dataset.mode === sheet.dataset.mode);
   };
   const set = mode => { wanted = mode; kept.set(key, mode); show(); };
   for (const button of buttons) button.addEventListener('click', () => set(button.dataset.mode));
-  new ResizeObserver(show).observe(sheet);
+  new ResizeObserver(show).observe(panes);
   show();
   return { set, get: () => sheet.dataset.mode, shows: mode => sheet.dataset.mode === mode || sheet.dataset.mode === 'both' };
 }
 
-/** The list's rows. The one chosen is kept for this tab. */
+/** Remember the output format for this tab. */
 export function choices(key, changed) {
-  const items = Array.from($('items').querySelectorAll('[data-choice]'));
-  const set = choice => {
+  const select = $('format');
+  const mark = choice => {
+    select.value = choice;
     kept.set(key, choice);
-    for (const item of items) item.setAttribute('aria-pressed', item.dataset.choice === choice);
-    changed(choice);
   };
-  for (const item of items) item.addEventListener('click', () => set(item.dataset.choice));
+  const set = choice => { mark(choice); changed(choice); };
+  select.addEventListener('change', () => set(select.value));
   const saved = kept.get(key);
-  return { set, first: items.some(item => item.dataset.choice === saved) ? saved : items[0].dataset.choice };
+  return { set, mark, first: Array.from(select.options).some(option => option.value === saved) ? saved : select.value };
 }
 
 /* Taking text in */

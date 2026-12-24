@@ -4,13 +4,15 @@ import Modes from '../../tools/Modes.astro';
 import Note from '../../tools/Note.astro';
 ---
 <Tool tool="copy-markdown">
-  <Fragment slot="list">
-    <h2>Copy for</h2>
-    <button type="button" class="item" data-choice="document"><strong>Word, Google Docs and email</strong><span>Headings, lists, links and tables keep their formatting.</span><small>Use Paste, not Paste and Match Style</small></button>
-    <button type="button" class="item" data-choice="slack"><strong>Slack</strong><span>Headings become bold. Tables are lined up, or listed row by row when they are wide.</span><small>Paste into the message box</small></button>
-    <button type="button" class="item" data-choice="plain"><strong>Plain text</strong><span>The markdown symbols are taken out and tables are lined up with spaces.</span><small>For anywhere else</small></button>
+  <Modes slot="view" />
+  <Fragment slot="head">
+    <select id="format" aria-label="Copy for">
+      <option value="document">Word, Google Docs and email</option>
+      <option value="slack">Slack</option>
+      <option value="plain">Plain text</option>
+    </select>
+    <button type="button" class="act" id="copy">Copy</button>
   </Fragment>
-  <Fragment slot="head"><Modes /><button type="button" class="act" id="copy">Copy</button></Fragment>
   <Note />
   <Fragment slot="script"><script>import '../../tools/page-copy.js';</script></Fragment>
 </Tool>

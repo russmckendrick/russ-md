@@ -2,13 +2,14 @@
 import Tool from '../../tools/Tool.astro';
 ---
 <Tool tool="front-matter" paste="Paste front matter">
-  <Fragment slot="list">
-    <h2>Written as</h2>
-    <button type="button" class="item" data-choice="yaml"><strong>YAML</strong><span>Between lines of ---. Obsidian, Jekyll, Hugo, Astro and Russ.MD read it.</span></button>
-    <button type="button" class="item" data-choice="toml"><strong>TOML</strong><span>Between lines of +++. Hugo and Zola read it.</span></button>
-    <button type="button" class="item" data-choice="json"><strong>JSON</strong><span>In braces. Hugo reads it, and so does any script.</span></button>
+  <Fragment slot="head">
+    <select id="format" aria-label="Output format">
+      <option value="yaml">YAML</option>
+      <option value="toml">TOML</option>
+      <option value="json">JSON</option>
+    </select>
+    <button type="button" class="act last" id="copy">Copy</button>
   </Fragment>
-  <Fragment slot="head"><button type="button" class="act last" id="copy">Copy</button></Fragment>
   <div class="panes"><form class="page" id="details"><div class="doc">
     <input class="title" id="title" aria-label="Title" placeholder="Title" autocomplete="off">
     <div class="field"><label for="date">Date</label><input type="date" id="date"></div>

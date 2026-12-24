@@ -4,9 +4,12 @@ import Modes from '../../tools/Modes.astro';
 import Note from '../../tools/Note.astro';
 ---
 <Tool tool="preview">
-  <Fragment slot="list"><details><summary>Contents</summary><div class="rows" id="contents"></div></details><dl class="facts" id="facts"></dl></Fragment>
+  <div slot="stats" class="stats">
+    <details><summary>Contents</summary><div class="rows" id="contents"></div></details>
+    <dl class="facts" id="facts"></dl>
+  </div>
+  <Modes slot="view" />
   <Fragment slot="head">
-    <Modes />
     <details class="menu" id="save"><summary class="act">Save</summary><div>
       <button type="button" data-do="page">Web page</button>
       <button type="button" data-do="markdown">Markdown file</button>

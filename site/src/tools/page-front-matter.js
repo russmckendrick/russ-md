@@ -44,7 +44,6 @@ $('details').addEventListener('input', event => {
   block();
 });
 const list = choices('matter.format', choice => { format = choice; block(); });
-list.mark = choice => { for (const item of document.querySelectorAll('[data-choice]')) item.setAttribute('aria-pressed', item.dataset.choice === choice); kept.set('matter.format', choice); };
 fields();
 list.set(list.first);
 document.fonts?.ready.then(grow);
