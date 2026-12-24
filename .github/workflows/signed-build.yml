@@ -296,7 +296,7 @@ jobs:
       # The dependencies as an earlier run on `main` built them. GitHub gives a run the
       # caches of its own branch and of `main`, and never those of a pull request, so
       # a run from `main` or from a tag starts from what `main` built. Without a cache
-      # the build takes about a quarter of an hour; Russ.MD's own three crates are
+      # the build takes about a quarter of an hour; Russ.MD's own crates are
       # always built afresh.
       - name: "⚡ Bring back the dependencies built by an earlier run"
         id: cache
@@ -311,8 +311,8 @@ jobs:
           restore-keys: |
             release-${{ runner.os }}-${{ runner.arch }}-rust-${{ steps.runner.outputs.rust }}-
 
-      - name: "🦀 Build the two programs"
-        run: cargo build --release --locked -p russmd-app -p russmd-mcp
+      - name: "🦀 Build the three programs"
+        run: cargo build --release --locked -p russmd-app -p russmd-mcp -p russmd-cli
 
       # Saved now, before any secret reaches this runner, and only from `main`: a
       # cache saved from another branch or a tag could be used by nothing else.

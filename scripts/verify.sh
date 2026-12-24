@@ -1,6 +1,6 @@
 #!/bin/sh
 # Checks what scripts/bundle.sh and scripts/dmg.sh made: that Russ.MD.app is put together
-# as the app expects, that both programs in it start, and that it is signed the way it
+# as the app expects, that the three programs in it start, and that it is signed the way it
 # should be.
 #
 # Given a disk image, it checks the image, then opens it read-only, without showing it in
@@ -10,7 +10,7 @@
 # says which kind it found. With it, the app and the image must carry a Developer ID
 # signature with a secure timestamp and a stapled notarisation ticket, Gatekeeper must
 # accept them, and Apple is asked whether it has notarised them, and the MCP server
-# inside the app on its own. That question needs the network.
+# and the command inside the app on their own. That question needs the network.
 #
 # First, whatever it is given, it checks that the app is built from the patched copies of
 # two crates in vendor/, and that each copy holds its patches (vendor/README.md): Cargo
@@ -18,8 +18,8 @@
 # version that vendor/ does not have.
 #
 # Every check is run, and the failures are counted at the end. It installs nothing and
-# changes nothing: the two programs are started only to print their usage and to answer
-# one question, against an empty folder made for the purpose and removed afterwards.
+# changes nothing: the programs are started only to print their usage and to answer
+# one question each, against an empty folder made for the purpose and removed afterwards.
 #
 # It uses codesign, spctl, hdiutil, plutil, shasum and awk, which are part of macOS, and
 # stapler, lipo, otool and git, which come with the Command Line Tools.
@@ -34,8 +34,10 @@ cd "$(dirname "$0")/.."
 
 identifier="md.russ.RussMD"
 server_identifier="md.russ.RussMD.mcp"
+command_identifier="md.russ.RussMD.cli"
 program="russmd"
 server="russmd-mcp"
+command="russmd-cli"
 
 notarised=0
 subject=""
@@ -235,6 +237,15 @@ check_bundle() {
         bad "Contents/Resources/THIRD-PARTY-NOTICES.txt, the licence notices, is missing or empty"
     fi
 
+    # What the Homebrew cask links beside the command.
+    for completion in _russmd russmd.bash russmd.fish; do
+        if grep -q russmd "$app/Contents/Resources/completions/$completion" 2>/dev/null; then
+            ok "the shell completion $completion is in the bundle"
+        else
+            bad "Contents/Resources/completions/$completion is missing or empty"
+        fi
+    done
+
     # Whether plain http is let through is the user's question and is open
     # (docs/development/release.md): until it is answered, nothing lets it through.
     if plutil -extract NSAppTransportSecurity xml1 -o /dev/null "$plist" 2>/dev/null; then
@@ -244,7 +255,7 @@ check_bundle() {
     fi
 
     oldest="$(plutil -extract LSMinimumSystemVersion raw -o - "$plist" 2>/dev/null || true)"
-    for built in "$program" "$server"; do
+    for built in "$program" "$server" "$command"; do
         file="$app/Contents/MacOS/$built"
         if [ ! -x "$file" ]; then
             bad "Contents/MacOS/$built is not there, or cannot be run"
@@ -272,14 +283,17 @@ check_bundle() {
         fi
     done
 
-    # The signatures. The server is checked on its own as well as inside the app, because
-    # an AI client starts it on its own.
+    # The signatures. The server and the command are checked on their own as well as inside
+    # the app, because an AI client starts the one and a person the other on its own.
     check "the app's signature verifies, with everything inside it" \
         codesign --verify --deep --strict --verbose=2 "$app"
     check "the MCP server's signature verifies on its own" \
         codesign --verify --strict --verbose=2 "$app/Contents/MacOS/$server"
+    check "the command's signature verifies on its own" \
+        codesign --verify --strict --verbose=2 "$app/Contents/MacOS/$command"
     check_signature "$app" "the app" "$identifier"
     check_signature "$app/Contents/MacOS/$server" "the MCP server" "$server_identifier"
+    check_signature "$app/Contents/MacOS/$command" "the command" "$command_identifier"
 
     if [ "$notarised" -eq 1 ]; then
         check_showing "a notarisation ticket is stapled to the app" xcrun stapler validate "$app"
@@ -289,10 +303,12 @@ check_bundle() {
             codesign --verify --deep --strict -R=notarized --check-notarization "$app"
         check "Apple has notarised the MCP server on its own" \
             codesign --verify --strict -R=notarized --check-notarization "$app/Contents/MacOS/$server"
+        check "Apple has notarised the command on its own" \
+            codesign --verify --strict -R=notarized --check-notarization "$app/Contents/MacOS/$command"
     fi
 
-    # Both programs start. The app prints its usage and stops before it opens anything;
-    # the server is given an empty notes folder and settings folder of its own.
+    # The programs start. The app prints its usage and stops before it opens anything; the
+    # server and the command are given an empty notes folder and settings folder of their own.
     check "the app's program starts" "$app/Contents/MacOS/$program" --help
     says="$("$app/Contents/MacOS/$server" --version 2>&1 || true)"
     if [ -n "$version" ] && [ "$says" = "$server $version" ]; then
@@ -311,6 +327,21 @@ check_bundle() {
             said "$answer"
             ;;
     esac
+    says="$("$app/Contents/MacOS/$command" --version 2>&1 || true)"
+    if [ -n "$version" ] && [ "$says" = "$program $version" ]; then
+        ok "the command says it is version $version, as the bundle does"
+    else
+        bad "the command says \"$says\", and the bundle is version \"$version\""
+    fi
+    # Through a link with another name, as Homebrew has it.
+    ln -s "$(cd "$app" && pwd)/Contents/MacOS/$command" "$work/$program"
+    says="$("$work/$program" todos --data-dir "$work/data" --notes "$work/notes" 2>&1 || true)"
+    if [ "$says" = "Nothing to do" ]; then
+        ok "the command inside the app reads a notes folder, through a link"
+    else
+        bad "the command inside the app did not read a notes folder"
+        said "$says"
+    fi
     rm -rf "$work"
     work=""
 }

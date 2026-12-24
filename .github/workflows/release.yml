@@ -199,6 +199,11 @@ jobs:
             depends_on macos: :sequoia
 
             app "Russ.MD.app"
+            # The app's own program is \`russmd\` inside the bundle, so the command is not.
+            binary "#{appdir}/Russ.MD.app/Contents/MacOS/russmd-cli", target: "russmd"
+            bash_completion "#{appdir}/Russ.MD.app/Contents/Resources/completions/russmd.bash"
+            fish_completion "#{appdir}/Russ.MD.app/Contents/Resources/completions/russmd.fish"
+            zsh_completion "#{appdir}/Russ.MD.app/Contents/Resources/completions/_russmd"
 
             # The app's own settings and cache. The notes folder is the user's and is
             # never touched.
