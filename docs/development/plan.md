@@ -2562,7 +2562,7 @@ Left, and why:
 
 **0.0.9.** Asked for by the user on 22 December 2026: "cut the 0.0.9 release". It carries editing diagrams where they are drawn (section 3.26). The website's tools, and the diagram editor among them, were deployed before it. Its notes are [`docs/releases/0.0.9.md`](../releases/0.0.9.md).
 
-**0.0.10.** Asked for by the user on 24 December 2026: "roll the next release". It carries the `russmd` command and the terminal version (milestone 16, section 3.30), Settings → Terminal, images that play (3.27), and cards for videos and pasted links (3.28 and 3.29). It is the first release whose bundle holds three programs and whose cask links a command. Its notes are [`docs/releases/0.0.10.md`](../releases/0.0.10.md).
+**0.0.10.** Asked for by the user on 24 December 2026: "roll the next release". It carries the `russmd` command and the terminal version (milestone 16, section 3.30), Settings → Terminal, images that play (3.27), and cards for videos and pasted links (3.28 and 3.29). It is the first release whose bundle holds three programs and whose cask links a command. The download was checked the same day: `scripts/verify.sh --notarised` passed it on all 62 checks, with the command signed and notarised on its own. Its notes are [`docs/releases/0.0.10.md`](../releases/0.0.10.md).
 
 **Milestone 13 as built: tables in the text.** Asked for by the user on 20 December 2026 and built on 21 December 2026 at their go-ahead. What is built is in section 3.16.
 
@@ -2590,7 +2590,7 @@ Left, and why:
 
 Checked on this Mac: the 39 tests of the crate, 29 of them on its parts and ten running the built program on temporary folders; and the terminal version in a real terminal on the sample folder, in Paper Light and Paper Dark, with an entry and a todo added, a todo ticked, a search, the help, a note changed in a stand-in for `$EDITOR`, a change made by a second copy arriving in the first, and a terminal of 256 colours. `scripts/bundle.sh` put the command and its completions in the bundle and `scripts/verify.sh` passed it on all 40 checks, signed ad hoc. The note in Settings was looked at in both themes.
 
-Not checked, and left to a person or to the next release: the cask's link and completions, which Homebrew has not yet installed; the command signed with the Developer ID and notarised; what macOS asks when a terminal opens notes in Documents or iCloud Drive; and `russmd open` with the installed app.
+Not checked, and left to a person or to the next release: the cask's link and completions, which 0.0.10's cask has and nobody has installed yet; what macOS asks when a terminal opens notes in Documents or iCloud Drive; and `russmd open` with the installed app.
 
 
 ```mermaid
