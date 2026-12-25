@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en" data-dark="0" data-view="grid" data-where="side" data-click="open" data-panel="off">
+<html lang="en" data-dark="0" data-view="grid" data-where="top" data-panel="off">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Russ.MD mockup: Links, a proposal</title>
+<title>Russ.MD mockup: Links</title>
 <style>
 /* A theme sets nine colours; everything else is derived from them, as in paper-glass.html. */
 :root{
@@ -79,7 +79,7 @@ html.embed body{padding:0;display:block}
 .lights button:hover{background:var(--field)}
 .row{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;border-radius:7px;font-size:13px;line-height:18px;flex:none}
 .row .ic{color:var(--ink2)}
-.row .ic.c{color:var(--c)}
+.row .ic.c{color:var(--c,var(--ink2))}
 .row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row .n{margin-left:auto;color:var(--ink3);font-size:11px;font-weight:400;font-variant-numeric:tabular-nums}
 .row:hover{background:var(--hover)}
@@ -95,6 +95,9 @@ html.embed body{padding:0;display:block}
 .label:hover .add,.label .add:focus-visible{opacity:1}
 .label .add:hover{background:var(--sel)}
 .foot{padding-top:8px}
+.name{all:unset;min-width:0;flex:1;margin:-1px 0 -1px -5px;padding:1px 5px;border-radius:5px;background:var(--field);caret-color:var(--accent);font-weight:400}
+.pill .name{width:110px;flex:none}
+
 
 /* The page: on the glass, as Explore is. The links on it are paper. */
 .links{display:flex;min-width:0;min-height:0;position:relative}
@@ -152,7 +155,7 @@ html[data-where=top] .pills{display:flex}
 .host{margin-top:auto;padding-top:6px;display:flex;align-items:center;gap:6px;font-size:11px;color:var(--ink3);white-space:nowrap}
 .host span{overflow:hidden;text-overflow:ellipsis}
 .host time{margin-left:auto}
-.host i{width:7px;height:7px;border-radius:50%;background:var(--c);flex:none}
+.host i{width:7px;height:7px;border-radius:50%;background:var(--c,var(--ink3));flex:none}
 .card:hover{box-shadow:0 0 0 .5px var(--line),0 2px 4px rgba(0,0,0,.07),0 8px 22px rgba(0,0,0,.12)}
 .card.sel{box-shadow:0 0 0 2px color-mix(in srgb,var(--fg) 45%,transparent),0 4px 14px rgba(0,0,0,.08)}
 .keys .card.at,.keys .item.at{box-shadow:0 0 0 2px color-mix(in srgb,var(--fg) 45%,transparent)}
@@ -298,6 +301,32 @@ html[data-dark="1"] .nrow.on{background:var(--sel)}
 .box footer .quiet{margin-right:auto;color:var(--ink2);border-radius:5px;padding:3px 5px;margin-left:-5px}
 .box footer .quiet:hover{background:var(--field)}
 
+/* A collection's icon, colour and description: the panel folders have */
+.box.small{width:424px;padding:16px;background:var(--bg)}
+.look{display:flex;align-items:center;gap:10px;height:28px;margin-bottom:12px;font:600 17px/1.3 var(--serif)}
+.look .ic{width:20px;height:20px;color:var(--c,var(--ink2))}
+.look div{display:flex;margin-left:auto;gap:4px}
+.look button{width:14px;height:14px;margin:2px;border-radius:50%;background:var(--c,var(--ink2))}
+.look button.on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ink)}
+.icons{display:grid;grid-template-columns:repeat(10,36px);justify-content:space-between;row-gap:2px}
+.icons button{width:36px;height:36px;border-radius:8px;display:grid;place-items:center;color:var(--ink2)}
+.icons .ic{width:18px;height:18px}
+.icons button:hover{background:var(--field)}
+.icons button.on{background:var(--sel);color:var(--c,var(--ink))}
+.look button:focus-visible,.icons button:focus-visible{outline:2px solid var(--ink2);outline-offset:1px}
+.box.small footer{padding:0;border:0;justify-content:flex-end}
+
+/* Settings, the Links pane */
+.pref{padding:18px 20px 4px}
+.pref h2{font:600 17px/1.3 var(--serif);margin-bottom:8px}
+.pref > div{display:flex;align-items:center;gap:16px;min-height:46px;border-top:1px solid var(--line)}
+.pref > div:first-of-type{border:0}
+.pref p{margin-right:auto}
+.pref small{display:block;font-size:12px;color:var(--ink2)}
+.pref .f{width:150px}
+.pref .seg{margin:0}
+.pref .seg button{width:auto;height:22px;padding:0 11px;font-size:12px}
+
 /* Adding one */
 .scrim{position:absolute;inset:0;display:none;justify-content:center;align-items:flex-start;padding-top:104px;background:rgba(0,0,0,.16);z-index:6}
 .scrim.on{display:flex}
@@ -350,6 +379,39 @@ html[data-dark="1"] .nrow.on{background:var(--sel)}
 <symbol id="l-utensils" viewBox="0 0 24 24"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2" /> <path d="M7 2v20" /> <path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7" /></symbol>
 <symbol id="l-plane" viewBox="0 0 24 24"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z" /></symbol>
 <symbol id="l-briefcase" viewBox="0 0 24 24"><path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" /> <rect width="20" height="14" x="2" y="6" rx="2" /></symbol>
+<symbol id="l-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /> <path d="M16 3.128a4 4 0 0 1 0 7.744" /> <path d="M22 21v-2a4 4 0 0 0-3-3.87" /> <circle cx="9" cy="7" r="4" /></symbol>
+<symbol id="l-rocket" viewBox="0 0 24 24"><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5" /> <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09" /> <path d="M9 12a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.4 22.4 0 0 1-4 2z" /> <path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 .05 5 .05" /></symbol>
+<symbol id="l-house" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /> <path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></symbol>
+<symbol id="l-lightbulb" viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" /> <path d="M9 18h6" /> <path d="M10 22h4" /></symbol>
+<symbol id="l-star" viewBox="0 0 24 24"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z" /></symbol>
+<symbol id="l-heart" viewBox="0 0 24 24"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" /></symbol>
+<symbol id="l-calendar" viewBox="0 0 24 24"><path d="M8 2v3" /> <path d="M16 2v3" /> <rect x="3" y="3" width="18" height="18" rx="2" /> <path d="M3 9h18" /></symbol>
+<symbol id="l-camera" viewBox="0 0 24 24"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z" /> <circle cx="12" cy="13" r="3" /></symbol>
+<symbol id="l-music" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13" /> <circle cx="6" cy="18" r="3" /> <circle cx="18" cy="16" r="3" /></symbol>
+<symbol id="l-dumbbell" viewBox="0 0 24 24"><path d="M17.596 12.768a2 2 0 1 0 2.829-2.829l-1.768-1.767a2 2 0 0 0 2.828-2.829l-2.828-2.828a2 2 0 0 0-2.829 2.828l-1.767-1.768a2 2 0 1 0-2.829 2.829z" /> <path d="m2.5 21.5 1.4-1.4" /> <path d="m20.1 3.9 1.4-1.4" /> <path d="M5.343 21.485a2 2 0 1 0 2.829-2.828l1.767 1.768a2 2 0 1 0 2.829-2.829l-6.364-6.364a2 2 0 1 0-2.829 2.829l1.768 1.767a2 2 0 0 0-2.828 2.829z" /> <path d="m9.6 14.4 4.8-4.8" /></symbol>
+<symbol id="l-graduation-cap" viewBox="0 0 24 24"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z" /> <path d="M22 10v6" /> <path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" /></symbol>
+<symbol id="l-flask-conical" viewBox="0 0 24 24"><path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2" /> <path d="M6.453 15h11.094" /> <path d="M8.5 2h7" /></symbol>
+<symbol id="l-terminal" viewBox="0 0 24 24"><path d="M12 19h8" /> <path d="m4 17 6-6-6-6" /></symbol>
+<symbol id="l-pen-line" viewBox="0 0 24 24"><path d="M13 21h8" /> <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /></symbol>
+<symbol id="l-shopping-cart" viewBox="0 0 24 24"><path d="m2.05 2.05 1.099-.028a1 1 0 0 1 1.008.815l2.69 14.347A1 1 0 0 0 7.83 18H18" /> <path d="M4.563 5h16.435a1 1 0 0 1 .981 1.204l-1.026 6.226A2 2 0 0 1 18.962 14H6.25" /> <circle cx="18" cy="20" r="2" /> <circle cx="8" cy="20" r="2" /></symbol>
+<symbol id="l-wallet" viewBox="0 0 24 24"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /> <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" /></symbol>
+<symbol id="l-leaf" viewBox="0 0 24 24"><path d="M11 20a10 10 0 0010-10 25.9 25.9 0 00-1.04-7.281 1 1 0 00-1.755-.325C15.833 5.5 13 5.5 9.8 6.1A7 7 0 0011 20" /> <path d="M2 21a5 5 0 012.911-4.544C7.613 15.212 8.351 15.24 11 13" /></symbol>
+<symbol id="l-bike" viewBox="0 0 24 24"><circle cx="18.5" cy="17.5" r="3.5" /> <circle cx="5.5" cy="17.5" r="3.5" /> <circle cx="15" cy="5" r="1" /> <path d="M12 17.5V14l-3-3 4-3 2 3h2" /></symbol>
+<symbol id="l-coffee" viewBox="0 0 24 24"><path d="M10 2v2" /> <path d="M14 2v2" /> <path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1" /> <path d="M6 2v2" /></symbol>
+<symbol id="l-gamepad-2" viewBox="0 0 24 24"><line x1="6" x2="10" y1="11" y2="11" /> <line x1="8" x2="8" y1="9" y2="13" /> <line x1="15" x2="15.01" y1="12" y2="12" /> <line x1="18" x2="18.01" y1="10" y2="10" /> <path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z" /></symbol>
+<symbol id="l-film" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M7 3v18" /> <path d="M3 7.5h4" /> <path d="M3 12h18" /> <path d="M3 16.5h4" /> <path d="M17 3v18" /> <path d="M17 7.5h4" /> <path d="M17 16.5h4" /></symbol>
+<symbol id="l-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z" /></symbol>
+<symbol id="l-key" viewBox="0 0 24 24"><path d="m2 21 9.6-9.6" /> <path d="m7.5 15.5 2.3 2.3a1 1 0 0 1 0 1.4l-2.1 2.1a1 1 0 0 1-1.4 0L4 19" /> <circle cx="15.5" cy="7.5" r="5.5" /></symbol>
+<symbol id="l-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></symbol>
+<symbol id="l-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /> <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" /> <path d="M2 12h20" /></symbol>
+<symbol id="l-map" viewBox="0 0 24 24"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z" /> <path d="M15 5.764v15" /> <path d="M9 3.236v15" /></symbol>
+<symbol id="l-mountain" viewBox="0 0 24 24"><path d="m8 3 4 8 5-5 5 15H2L8 3z" /></symbol>
+<symbol id="l-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" /> <path d="M12 2v2" /> <path d="M12 20v2" /> <path d="m4.93 4.93 1.41 1.41" /> <path d="m17.66 17.66 1.41 1.41" /> <path d="M2 12h2" /> <path d="M20 12h2" /> <path d="m6.34 17.66-1.41 1.41" /> <path d="m19.07 4.93-1.41 1.41" /></symbol>
+<symbol id="l-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" /></symbol>
+<symbol id="l-umbrella" viewBox="0 0 24 24"><path d="M12 13v7a2 2 0 0 0 4 0" /> <path d="M12 2v2" /> <path d="M20.992 13a1 1 0 0 0 .97-1.274 10.284 10.284 0 0 0-19.923 0A1 1 0 0 0 3 13z" /></symbol>
+<symbol id="l-dog" viewBox="0 0 24 24"><path d="M11.25 16.25h1.5L12 17z" /> <path d="M16 14v.5" /> <path d="M4.42 11.247A13.152 13.152 0 0 0 4 14.556C4 18.728 7.582 21 12 21s8-2.272 8-6.444a11.702 11.702 0 0 0-.493-3.309" /> <path d="M8 14v.5" /> <path d="M8.5 8.5c-.384 1.05-1.083 2.028-2.344 2.5-1.931.722-3.576-.297-3.656-1-.113-.994 1.177-6.53 4-7 1.923-.321 3.651.845 3.651 2.235A7.497 7.497 0 0 1 14 5.277c0-1.39 1.844-2.598 3.767-2.277 2.823.47 4.113 6.006 4 7-.08.703-1.725 1.722-3.656 1-1.261-.472-1.855-1.45-2.239-2.5" /></symbol>
+<symbol id="l-cat" viewBox="0 0 24 24"><path d="M12 5c.67 0 1.35.09 2 .26 1.78-2 5.03-2.84 6.42-2.26 1.4.58-.42 7-.42 7 .57 1.07 1 2.24 1 3.44C21 17.9 16.97 21 12 21s-9-3-9-7.56c0-1.25.5-2.4 1-3.44 0 0-1.89-6.42-.5-7 1.39-.58 4.72.23 6.5 2.23A9.04 9.04 0 0 1 12 5Z" /> <path d="M8 14v.5" /> <path d="M16 14v.5" /> <path d="M11.25 16.25h1.5L12 17l-.75-.75Z" /></symbol>
+<symbol id="l-baby" viewBox="0 0 24 24"><path d="M10 16c.5.3 1.2.5 2 .5s1.5-.2 2-.5" /> <path d="M15 12h.01" /> <path d="M19.38 6.813A9 9 0 0 1 20.8 10.2a2 2 0 0 1 0 3.6 9 9 0 0 1-17.6 0 2 2 0 0 1 0-3.6A9 9 0 0 1 12 3c2 0 3.5 1.1 3.5 2.5s-.9 2.5-2 2.5c-.8 0-1.5-.4-1.5-1" /> <path d="M9 12h.01" /></symbol>
 <symbol id="i-todo" viewBox="0 0 16 16"><rect x="2" y="2.500" width="4" height="4" rx="1"/><rect x="2" y="9.500" width="4" height="4" rx="1"/><path d="M8.500 4.500H14M8.500 11.500H14M3.200 4.500l.7.700 1.100-1.300"/></symbol>
 <symbol id="i-exp" viewBox="0 0 16 16"><circle cx="7" cy="8.500" r="1.900"/><circle cx="13" cy="3.500" r="1.300"/><circle cx="2.800" cy="3.800" r="1.300"/><circle cx="3" cy="13" r="1.300"/><circle cx="13" cy="12" r="1.300"/><path d="M8.500 7.300 12 4.400M5.600 7.100 3.800 4.800M5.600 9.900 3.900 12M8.800 9.200l3 2.200"/></symbol>
 <symbol id="i-lnk" viewBox="0 0 16 16"><path d="M6.700 9.300a2.900 2.900 0 0 0 4.200.1l2-2a2.900 2.900 0 0 0-4.100-4.100l-.9.900"/><path d="M9.300 6.700a2.900 2.900 0 0 0-4.200-.1l-2 2a2.900 2.900 0 0 0 4.100 4.100l.9-.9"/></symbol>
@@ -366,14 +428,13 @@ html[data-dark="1"] .nrow.on{background:var(--sel)}
   <b>Russ.MD · Links</b>
   <span class="ctl sw" id="sw"><small>Accent</small></span>
   <select id="theme" aria-label="Theme" autocomplete="off"></select>
-  <span class="ctl"><small>Collections</small><button data-set="where" data-val="side">In the sidebar</button><button data-set="where" data-val="top">Along the top</button></span>
-  <span class="ctl"><small>A click</small><button data-set="click" data-val="open">Opens the page</button><button data-set="click" data-val="details">Shows details</button></span>
+  <span class="ctl"><small>Collections</small><button data-set="where" data-val="top">Along the top</button><button data-set="where" data-val="side">In the sidebar</button></span>
   <span class="ctl"><button id="first" aria-pressed="false">First time</button></span>
 </div>
 
 <div class="stage" id="stage"><div class="win" id="win">
   <aside class="side" aria-label="Sidebar">
-    <div class="lights"><i></i><i></i><i></i><button title="Settings  ⌘," aria-label="Settings"><svg class="ic"><use href="#i-set"/></svg></button></div>
+    <div class="lights"><i></i><i></i><i></i><button title="Settings  ⌘," data-do="prefs" aria-label="Settings"><svg class="ic"><use href="#i-set"/></svg></button></div>
     <button class="row"><svg class="ic"><use href="#i-cal"/></svg><span>Today</span></button>
     <button class="row" id="notesrow" data-note="day"><svg class="ic"><use href="#i-all"/></svg><span>All notes</span><span class="n">128</span></button>
     <button class="row"><svg class="ic"><use href="#i-in"/></svg><span>Inbox</span><span class="n">3</span></button>
@@ -411,19 +472,17 @@ html[data-dark="1"] .nrow.on{background:var(--sel)}
 </div></div>
 
 <div class="about">
-  <div><h3>What this is</h3>A drawing for the Links section. Nothing here is built, and nothing is fetched. The pictures are stand-ins: in the app each is the picture the page gives for itself, saved with the link. Links has the whole width, as Explore does, and the editor appears nowhere in it.</div>
+  <div><h3>What this is</h3>The drawing for the Links section, agreed on 25 December 2026 and not built. Nothing is fetched. The pictures are stand-ins: in the app each is the picture the page gives for itself, saved with the link. Links has the whole width, as Explore does, and the editor appears nowhere in it.</div>
   <div><h3>What to try</h3><ul>
-    <li>Point at a card for its details and copy buttons, or drag it on to a collection</li>
-    <li>Add a link with <b>+</b>. Then add <code>gpui.rs</code>, which is there already</li>
-    <li>In the same box, <b>Save from your browser</b>, and then the bookmark in the picture of a browser</li>
+    <li>Click a card to open its page. Point at one for its details and copy buttons, or drag it on to a collection</li>
+    <li>Make a collection with the <b>+</b> at the end of their row. Right-click one for its menu</li>
+    <li>Settings, beside the window buttons, says whether collections are along the top or in the sidebar</li>
+    <li>Add a link with <b>+</b> at the top right. Then add <code>gpui.rs</code>, which is there already</li></ul></div>
+  <div><h3>And from outside</h3><ul>
+    <li>In the Add box, <b>Save from your browser</b>, and then the bookmark in the picture of a browser</li>
     <li>Go to <b>All notes</b>, and <b>Save to Links</b> on the first card in the note</li>
     <li>Click the tag <b>reference</b>, here and again from All notes</li>
     <li>Arrow keys move, <code>↩</code> opens, <code>space</code> shows details, <code>/</code> searches</li></ul></div>
-  <div><h3>What to judge</h3><ul>
-    <li><b>Where collections go.</b> In the sidebar they take the place of Folders while Links is open, and Folders comes back with any other row. Along the top, the sidebar never changes</li>
-    <li><b>What a click does.</b> Opening the page is one step. Showing details first is safer, and a double click then opens</li>
-    <li><b>Shared tags.</b> A tag counts links and notes together. The side you are on comes first</li>
-    <li><b>Cards with no picture</b> set the page’s words larger, with no made-up image</li></ul></div>
 </div>
 
 <script>
@@ -499,12 +558,12 @@ const WEB=[
   {t:'GPUI',u:'https://gpui.rs',d:'A fast, productive UI framework for Rust from the creators of Zed.',a:['title','#15171c','#e9e4da','gpui']}];
 const MARK="javascript:(()=>{const e=encodeURIComponent;location.href='russmd://save-link?url='+e(location.href)+'&title='+e(document.title)+'&note='+e(getSelection())})()";
 const NEW={'ghostty.org':{t:'Ghostty',d:'A fast, feature-rich and cross-platform terminal emulator that uses platform-native UI and GPU acceleration.',a:['code','#1a1b2e','#8fa3ff'],g:['terminal','mac']}};
-const S={scene:'links',place:'all',tag:'',q:'',sort:'w',up:false,sel:0,at:0,first:false,open:{coll:true,tags:true},bin:0,fresh:0};
+const S={naming:'',scene:'links',place:'all',tag:'',q:'',sort:'w',up:false,sel:0,at:0,first:false,open:{coll:true,tags:true},bin:0,fresh:0};
 
 const host=u=>{try{return new URL(/^[a-z]+:/i.test(u)?u:'https://'+u).hostname.replace(/^www\./,'')}catch{return ''}};
 const same=u=>{try{const x=new URL(/^[a-z]+:/i.test(u)?u:'https://'+u);return x.hostname.replace(/^www\./,'')+x.pathname.replace(/\/$/,'')+x.search}catch{return u}};
 const coll=id=>C.find(c=>c.id===id);
-const tint=c=>`--c:${ACC[c][r.dataset.dark==='1'?2:1]}`;
+const tint=c=>!c?'':`--c:${ACC[c][r.dataset.dark==='1'?2:1]}`;
 const when=w=>{const n=Math.round((NOW-w)/864e5),d=new Date(w);return n<1?'Today':n<2?'Yesterday':n<7?d.toLocaleDateString('en-GB',{weekday:'long'}):d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})};
 
 // Stand-ins for the pictures pages give of themselves. They are content, so they keep their own colours in every theme.
@@ -533,8 +592,10 @@ function shown(){
     .sort((a,b)=>{const n=S.sort==='w'?b.w-a.w||b.id-a.id:S.sort==='t'?a.t.localeCompare(b.t):host(a.u).localeCompare(host(b.u));return S.up?-n:n});
 }
 const n=id=>S.first?0:L.filter(l=>l.c===id).length;
+const cic=c=>ic(c.icon,(c.icon==='i-fo'?'':'l ')+'c').replace('<svg',`<svg style="${tint(c.c)}"`);
 function side(){
   const inn=S.scene==='note',top=r.dataset.where==='top'||inn,keep=document.activeElement?.dataset?.go;
+  const nm=c=>S.naming===c.id?`<input class="name" data-name="${c.id}" value="${esc(c.name)}" aria-label="Collection name" autocomplete="off" spellcheck="false">`:'';
   const lab=(k,name,add)=>`<div class="label" role="button" tabindex="0" data-open="${k}" aria-expanded="${S.open[k]}">${ic('i-ch')}${name}${add?`<button class="add" data-do="newcoll" title="New collection" aria-label="New collection">${ic('i-pl')}</button>`:''}</div>`;
   let h='';
   if(top){
@@ -542,7 +603,7 @@ function side(){
   }
   else{
     h=lab('coll','Collections',1);
-    if(S.open.coll&&!S.first)h+=C.map(c=>`<button class="row ${S.place===c.id?'on':''}" data-go="${c.id}" data-drop="${c.id}">${ic(c.icon,'l c').replace('<svg',`<svg style="${tint(c.c)}"`)}<span>${esc(c.name)}</span><span class="n">${n(c.id)||''}</span></button>`).join('')+`<button class="row ${S.place==='none'?'on':''}" data-go="none" data-drop="">${ic('i-in')}<span>Unsorted</span><span class="n">${n('')||''}</span></button>`;
+    if(S.open.coll&&!S.first)h+=C.map(c=>`<button class="row ${S.place===c.id?'on':''}" data-go="${c.id}" data-drop="${c.id}" data-coll="${c.id}">${cic(c)}${nm(c)||`<span>${esc(c.name)}</span>`}<span class="n">${n(c.id)||''}</span></button>`).join('')+`<button class="row ${S.place==='none'?'on':''}" data-go="none" data-drop="">${ic('i-in')}<span>Unsorted</span><span class="n">${n('')||''}</span></button>`;
   }
   {
     const g={};[...(S.first?[]:L),...NOTES].forEach(l=>l.g.forEach(t=>g[t]=(g[t]||0)+1));
@@ -550,7 +611,8 @@ function side(){
     if(names.length){h+=lab('tags','Tags');if(S.open.tags)h+=names.map(t=>`<button class="row ${S.tag===t?'on':''}" data-tag="${esc(t)}">${ic('i-tag')}<span>${esc(t)}</span><span class="n">${g[t]}</span></button>`).join('');}
   }
   const y=$('rows').scrollTop;$('rows').innerHTML=h;$('rows').scrollTop=y;if(S.tag)document.querySelector('#rows .on')?.scrollIntoView({block:'nearest'});
-  $('pills').innerHTML=S.first?'':[{id:'all',name:'All'},...C,{id:'none',name:'Unsorted'}].map(c=>`<button class="pill ${S.place===c.id?'on':''}" data-go="${c.id}" ${c.id==='all'?'':`data-drop="${c.id==='none'?'':c.id}"`} ${c.c?`style="${tint(c.c)}"`:''}>${c.id==='all'?'':'<i></i>'}${esc(c.name)}</button>`).join('');
+  $('pills').innerHTML=S.first?'':[{id:'all',name:'All'},...C,{id:'none',name:'Unsorted'}].map(c=>`<button class="pill ${S.place===c.id?'on':''}" data-go="${c.id}" ${c.id==='all'?'':`data-drop="${c.id==='none'?'':c.id}"`} ${coll(c.id)?`data-coll="${c.id}"`:''} ${c.c?`style="${tint(c.c)}"`:''}>${c.id==='all'?'':'<i></i>'}${nm(c)||esc(c.name)}</button>`).join('')+(S.first?'':`<button class="tool" style="height:26px" data-do="newcoll" title="New collection" aria-label="New collection">${ic('i-pl')}</button>`);
+  const na=S.naming&&[...document.querySelectorAll('[data-name]')].find(e=>e.offsetParent);if(na&&document.activeElement!==na){na.scrollIntoView({block:'nearest'});na.focus();na.select()}
   const lr=$('linksrow');lr.classList.toggle('on',!inn&&!S.tag&&(top||S.place==='all'));$('notesrow').classList.toggle('on',inn&&!S.tag);$('win').classList.toggle('innote',inn);lr.querySelector('.n').textContent=S.first?'':L.length;
   $('binned').textContent=S.bin||'';
   if(keep)document.querySelector(`#rows [data-go="${keep}"],#pills [data-go="${keep}"]`)?.focus();
@@ -571,7 +633,7 @@ function page(){
     return;
   }
   const cls=(l,i)=>`${l.id===S.sel&&r.dataset.panel==='on'?'sel':''} ${i===S.at?'at':''} ${l.id===S.fresh?'fresh':''}`;
-  const hit=l=>`<button class="hit" tabindex="-1" aria-label="${esc((r.dataset.click==='open'?'Open ':'Details of ')+l.t)}"></button>`;
+  const hit=l=>`<button class="hit" tabindex="-1" aria-label="${esc('Open '+l.t)}"></button>`;
   const spot=l=>l.c&&S.place!==l.c?`<i style="${tint(coll(l.c).c)}" title="${esc(coll(l.c).name)}"></i>`:'';
   h.innerHTML=(tn.length?'<h3 class="group">Links</h3>':'')+(r.dataset.view==='grid'
     ?`<div class="grid">${v.map((l,i)=>`<article class="card ${l.a?'':'bare'} ${cls(l,i)}" data-id="${l.id}" draggable="true">${l.a?`<div class="art">${art(l.a)}</div>`:''}<div class="body ${l.a?'has-art':''}"><h4>${esc(l.t)}</h4><p>${esc(l.d)}</p><div class="host">${spot(l)}<span>${esc(host(l.u))}</span><time>${when(l.w)}</time></div></div>${hit(l)}${acts}</article>`).join('')}</div>`
@@ -591,7 +653,33 @@ function notes(){
   $('nsheet').innerHTML=`<header>${DAY}<span class="seg"><button>Source</button><button>Inline</button><button class="on">Read</button></span></header><div class="npage"><div><h1>${DAY}</h1><h2>09:15</h2><p>Reading for the Links section. This says it best. <span class="chip"><i>#</i>files</span></p>${web(WEB[0],0)}<h2>11:40</h2><p>The framework’s own page, for the About window:</p>${web(WEB[1],1)}</div></div>`;
   $('nsheet').querySelector('.npage').scrollTop=y;
 }
-const opts=v=>`<option value="">Unsorted</option>`+C.map(c=>`<option value="${c.id}" ${c.id===v?'selected':''}>${esc(c.name)}</option>`).join('');
+const opts=v=>`<option value="">Unsorted</option>`+C.map(c=>`<option value="${c.id}" ${c.id===v?'selected':''}>${esc(c.name)}</option>`).join('')+'<option value="+">New Collection…</option>';
+const badname=v=>!v?'A collection needs a name':v[0]==='.'?'A name cannot start with a full stop':/[\/:#|[\]]/.test(v)?'A name cannot hold / : # | [ or ]':'';
+const free=(v,me)=>{let t=v,i=2;while(C.some(c=>c!==me&&c.name.toLowerCase()===t.toLowerCase()))t=v+' '+i++;return t};
+function newcoll(name){const c={id:'c'+(C.length+1)+Date.now(),name:free(name||'New Collection'),icon:'i-fo',c:'',said:''};C.push(c);if(S.first){S.first=false;L=[];$('first').classList.remove('on')}return c}
+function named(i,keep){
+  if(!S.naming)return;const c=coll(S.naming),v=i.value.trim();S.naming='';
+  if(!keep&&v!==c.name){const no=badname(v);if(no)say(no);else c.name=free(v,c)}
+  const t=document.createElement('span');t.textContent=c.name;i.replaceWith(t);page();if(r.dataset.panel==='on')details();
+}
+// The panel a folder has for its icon, colour and description
+let look=null;
+function lookbox(c){
+  look=look||{c,icon:c.icon,col:c.c,said:c.said};const said=$('k-d')?.value??look.said;
+  const icons=['i-fo',...[...document.querySelectorAll('symbol[id^="l-"]')].map(s=>s.id)];
+  $('scrim').classList.add('on');$('scrim').innerHTML=`<div class="box small" role="dialog" aria-label="Icon and description" style="${tint(look.col)}"><div class="look">${ic(look.icon,look.icon==='i-fo'?'':'l')}${esc(c.name)}<div>${['',...Object.keys(ACC)].map(a=>`<button data-kcol="${a}" class="${a===look.col?'on':''}" style="${a?tint(a):'--c:var(--ink2)'}" aria-label="${a?ACC[a][0]:'No colour'}"></button>`).join('')}</div></div>
+  <div class="icons">${icons.map(i=>`<button data-kic="${i}" class="${i===look.icon?'on':''}" aria-label="${i.slice(2)}">${ic(i,i==='i-fo'?'':'l')}</button>`).join('')}</div>
+  <label class="lab" for="k-d">Description</label><input class="f" id="k-d" value="${esc(said)}" autocomplete="off">
+  <footer><button class="btn" data-do="cancel">Cancel</button><button class="btn" id="a-ok" data-do="savelook">Save</button></footer></div>`;
+}
+function prefs(){
+  $('scrim').classList.add('on');const w=r.dataset.where;
+  $('scrim').innerHTML=`<div class="box" role="dialog" aria-label="Settings"><div class="pref"><h2>Links</h2>
+  <div><p>Collections<small>${w==='side'?'In place of Folders, while Links is on show':'Above the links. The sidebar keeps Folders'}</small></p><span class="seg"><button data-set="where" data-val="top" class="${w==='top'?'on':''}">Along the top</button><button data-set="where" data-val="side" class="${w==='side'?'on':''}">In the sidebar</button></span></div>
+  <div><p>Folder<small>Where links are kept, inside the notes folder</small></p><input class="f" value="Links" aria-label="Folder"></div>
+  <div><p>Browser<small>A bookmark that sends the page you are on</small></p><button class="btn" data-do="how">Save from your browser…</button></div></div>
+  <footer><span></span><button class="btn" id="a-ok" data-do="cancel">Close</button></footer></div>`;
+}
 const chips=g=>g.map(t=>`<span class="chip"><i>#</i>${esc(t)}<button class="x" data-untag="${esc(t)}" aria-label="Remove ${esc(t)}">${ic('i-x')}</button></span>`).join('');
 function details(){
   const l=L.find(l=>l.id===S.sel);if(!l){r.dataset.panel='off';return}
@@ -605,6 +693,13 @@ function details(){
     <label class="lab" for="f-d">Description</label><textarea class="f" id="f-d" data-f="d" rows="1" placeholder="None given by the page">${esc(l.d)}</textarea>
     <p class="when">Saved ${new Date(l.w).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})}</p></div>
   <footer><button class="btn" data-do="bin" aria-label="Move to Trash" title="Move to Trash">${ic('i-bin')}</button><button class="btn" data-do="refetch" title="Ask the page again for its title and picture">Fetch again</button><button class="btn" data-do="open">Open${ic('i-out')}</button></footer></div>`;
+}
+function newfield(x){const i=document.createElement('input');i.className='f';i.dataset.newname='';i.placeholder='Name the collection';i.setAttribute('aria-label','Name the collection');i.id=x.id;x.replaceWith(i);i.focus()}
+function madeup(i,keep){
+  if(i.done)return;i.done=1;const box=!!i.closest('.box'),v=i.value.trim(),no=keep||!v?'':badname(v);if(no)say(no);
+  const l=L.find(l=>l.id===S.sel),was=box?draft.c:l.c,id=keep||!v||no?was:newcoll(v).id;
+  if(box)draft.c=id;
+  const x=document.createElement('select');x.className='f';x.id=i.id;if(!box)x.dataset.f='c';x.innerHTML=opts(id);i.replaceWith(x);x.focus();side();if(!box&&id!==was)move(l,id);
 }
 function all(){side();page()}
 function show(id){S.sel=id;S.at=Math.max(0,shown().findIndex(l=>l.id===id));r.dataset.panel='on';details();page();place()}
@@ -636,25 +731,26 @@ function how(){
   $('a-ok').focus();
 }
 function dtags(focus){$('a-t').innerHTML=chips(draft.g)+'<input id="a-g" data-addtag placeholder="Add a tag" autocomplete="off" spellcheck="false">';if(focus)$('a-g').focus()}
-function ask(){
+function ask(typed){
   clearTimeout(ft);const u=$('a-u').value.trim(),h=host(u),box=$('a-f'),ok=$('a-ok');draft.u=u;draft.f=null;ok.textContent='Save ↩';ok.dataset.do='save';$('a-s').textContent='';
   if(!h||!h.includes('.')){box.innerHTML=`<div class="found quiet">${u?'That is not a web address yet':'The page’s title and picture appear here'}</div>`;ok.setAttribute('disabled','');return}
   ok.removeAttribute('disabled');
   const old=!S.first&&L.find(l=>same(l.u)===same(u));
   if(old){draft.old=old.id;box.innerHTML=found(old,`Already saved ${when(old.w)==='Today'?'today':when(old.w)==='Yesterday'?'yesterday':'on '+new Date(old.w).toLocaleDateString('en-GB',{day:'numeric',month:'long'})}, in ${old.c?coll(old.c).name:'Unsorted'}`);ok.textContent='Show it ↩';ok.dataset.do='showold';return}
+  if(draft.from||typed){draft.f={t:draft.from?.t||h,d:''};box.innerHTML=found({u,...draft.f},draft.from?h+'. Its picture and description come when you save':'Its title and picture come when you save');return}
   box.innerHTML='<div class="found"><div class="fa sk"></div><div class="ft"><div class="sk" style="width:46%;height:16px"></div><div class="sk" style="width:94%;height:11px;margin-top:12px"></div><div class="sk" style="width:72%;height:11px;margin-top:8px"></div></div></div>';
   $('a-s').textContent='Asking '+h+'…';
   ft=setTimeout(()=>{const k=(NEW[h]||draft.from)&&{d:'',...NEW[h],...(draft.from?{t:draft.from.t}:{})};draft.f=k||{t:h,d:''};box.innerHTML=found({u,...draft.f},k?h:'This page gives no title. You can write one after saving');$('a-s').textContent='';},1100);
 }
 const found=(l,s)=>`<div class="found"><div class="fa">${l.a?art(l.a):esc((l.t[0]||'').toUpperCase())}</div><div class="ft"><h4>${esc(l.t)}</h4><p>${esc(l.d)}</p><small>${esc(s)}</small></div></div>`;
 function save(){
-  const h=host(draft.u),k={d:'',...NEW[h],t:draft.from?.t||NEW[h]?.t||h},l={id:Math.max(0,...L.map(l=>l.id))+1,u:/^[a-z]+:/i.test(draft.u)?draft.u:'https://'+draft.u,t:k.t,d:k.d,a:k.a,g:draft.g,c:$('a-c').value,n:$('a-n').value.trim(),w:NOW};
+  const h=host(draft.u),k={d:'',...NEW[h],t:draft.from?.t||NEW[h]?.t||h},l={id:Math.max(0,...L.map(l=>l.id))+1,u:/^[a-z]+:/i.test(draft.u)?draft.u:'https://'+draft.u,t:k.t,d:k.d,a:k.a,g:draft.g,c:draft.c,n:$('a-n').value.trim(),w:NOW};
   if(S.first){S.first=false;L=[];$('first').classList.remove('on');$('first').setAttribute('aria-pressed','false')}
   S.scene='links';L.push(l);S.fresh=l.id;cancel();
   if(!shown().includes(l)){S.place='all';S.tag='';clearq()}
   S.at=shown().indexOf(l);all();place();say('Saved to '+(l.c?coll(l.c).name:'Unsorted'));
 }
-function cancel(){clearTimeout(ft);$('scrim').classList.remove('on');$('scrim').innerHTML='';$('scroll').focus({preventScroll:true})}
+function cancel(){look=null;clearTimeout(ft);$('scrim').classList.remove('on');$('scrim').innerHTML='';$('scroll').focus({preventScroll:true})}
 function clearq(){S.q='';$('q').value='';$('head').classList.remove('searching')}
 function menu(){
   const old=document.querySelector('.menu');if(old){old.remove();return}
@@ -679,11 +775,11 @@ for(const id in T)(id.startsWith('own')?G['Paper']:T[id][1]?G['Dark themes']:G['
 for(const g in G){const o=document.createElement('optgroup');o.label=g;G[g].forEach(id=>o.append(new Option(T[id][0],id)));sel.append(o)}
 for(const a in ACC){const b=document.createElement('button');b.dataset.acc=a;b.title=ACC[a][0];b.setAttribute('aria-label',ACC[a][0]);sw.append(b)}
 function fit(){stage.style.zoom=Math.min(1,(innerWidth-(r.classList.contains('embed')?0:40))/1200)}
-// #theme=own-dark,accent=plum,view=list,where=top,click=details,place=design,sel=3,first,add,embed
+// #theme=own-dark,accent=plum,view=list,where=side,place=design,sel=3,first,add,embed
 function fromHash(){
   const h=location.hash.slice(1).split(','),v=k=>h.find(x=>x.startsWith(k+'='))?.slice(k.length+1);
   r.classList.toggle('embed',h.includes('embed'));if(ACC[v('accent')])acc=v('accent');
-  set('view',v('view')==='list'?'list':'grid');set('where',v('where')==='top'?'top':'side');set('click',v('click')==='details'?'details':'open');
+  set('view',v('view')==='list'?'list':'grid');set('where',v('where')==='side'?'side':'top');
   S.place=coll(v('place'))||v('place')==='none'?v('place'):'all';S.scene='links';S.tag='';r.dataset.panel='off';S.first=h.includes('first');$('first').classList.toggle('on',S.first);
   theme(v('theme')||DEF);fit();if(v('sel'))show(+v('sel'));if(h.includes('add'))add();if(h.includes('how'))how();if(h.includes('browser'))mark();if(h.includes('note')){S.scene='note';all()}if(v('tag')){S.tag=v('tag');all()}
 }
@@ -697,7 +793,16 @@ document.addEventListener('click',e=>{
   const q=s=>e.target.closest(s);let x;
   if(!q('.menu')&&!q('#place'))document.querySelector('.menu')?.remove();
   if(x=q('[data-acc]')){acc=x.dataset.acc;theme(cur);return}
-  if(x=q('[data-set]')){set(x.dataset.set,x.dataset.val);all();return}
+  if(x=q('[data-set]')){set(x.dataset.set,x.dataset.val);all();if(q('.pref'))prefs();return}
+  if(e.target.closest('.name'))return;
+  if(x=q('[data-kcol]')){look.col=x.dataset.kcol;lookbox(look.c);return}
+  if(x=q('[data-kic]')){look.icon=x.dataset.kic;lookbox(look.c);return}
+  if(x=q('[data-cm]')){
+    const c=coll(x.parentElement.dataset.for);x.parentElement.remove();
+    ({add:()=>{S.place=c.id;S.tag='';all();add()},inside:()=>say('A collection inside another is not in this drawing'),name:()=>{S.naming=c.id;side()},look:()=>lookbox(c),finder:()=>say('Shows Links/'+c.name+' in Finder'),
+      bin:()=>{const at=C.indexOf(c),ls=L.filter(l=>l.c===c.id),was=L;C.splice(at,1);L=L.filter(l=>l.c!==c.id);S.bin++;if(S.place===c.id)S.place='all';r.dataset.panel='off';all();say(c.name+(ls.length?` and its ${ls.length===1?'link':ls.length+' links'}`:'')+' moved to Trash',()=>{C.splice(at,0,c);L=[...L,...ls];S.bin--;all()})}})[x.dataset.cm]();
+    return;
+  }
   if(q('#first')){S.scene='links';S.first=!S.first;$('first').classList.toggle('on',S.first);$('first').setAttribute('aria-pressed',S.first);S.place='all';S.tag='';clearq();r.dataset.panel='off';all();return}
   if(q('#place')){menu();return}
   if(x=q('[data-sort]')){S.sort=x.dataset.sort;S.up=false;x.parentElement.remove();page();return}
@@ -705,7 +810,7 @@ document.addEventListener('click',e=>{
   if(x=q('[data-untag]')){const t=x.dataset.untag;if(q('.box')){draft.g=draft.g.filter(g=>g!==t);dtags(1)}else{const l=one(e);l.g=l.g.filter(g=>g!==t);all();details()}return}
   if(x=q('[data-do]')){
     const l=one(e);
-    ({add:()=>add(),how,mark,copymark:()=>{cancel();say('Bookmark copied')},newcoll:()=>say('A new collection is named here, as a folder is'),search:()=>{$('head').classList.add('searching');$('q').focus()},unsearch:()=>{clearq();page()},everywhere:()=>{S.place='all';S.tag='';all()},
+    ({add:()=>add(),how,mark,copymark:()=>{cancel();say('Bookmark copied')},newcoll:()=>{const c=newcoll();S.open.coll=true;S.naming=c.id;S.place=c.id;S.tag='';all()},prefs,savelook:()=>{const c=look.c;c.icon=look.icon;c.c=look.col;c.said=$('k-d').value.trim();cancel();all()},search:()=>{$('head').classList.add('searching');$('q').focus()},unsearch:()=>{clearq();page()},everywhere:()=>{S.place='all';S.tag='';all()},
       copy:()=>say('Address copied'),details:()=>S.sel===l.id&&r.dataset.panel==='on'?shut():show(l.id),close:shut,open:()=>go(l),refetch:()=>say('Asks '+host(l.u)+' again for its title and picture'),
       bin:()=>{const i=L.indexOf(l);L.splice(i,1);S.bin++;r.dataset.panel='off';all();say('Moved to Trash',()=>{L.splice(i,0,l);S.bin--;all()})},
       undo:()=>{undo&&undo();$('toast').classList.remove('on')},cancel,save,showold:()=>{const id=draft.old;cancel();S.place='all';S.tag='';clearq();side();show(id)}})[x.dataset.do]?.();
@@ -719,14 +824,16 @@ document.addEventListener('click',e=>{
   if(x=q('[data-tag]')){S.tag=S.tag===x.dataset.tag?'':x.dataset.tag;S.place='all';clearq();S.at=0;all();$('scroll').scrollTop=0;return}
   if(x=q('[data-go]')){S.scene='links';S.place=x.dataset.go;S.tag='';S.at=0;all();$('scroll').scrollTop=0;return}
   if(x=q('[data-open]')){S.open[x.dataset.open]=!S.open[x.dataset.open];side();return}
-  if(x=q('[data-id]')){const l=one(e);if(r.dataset.click==='open')go(l);else if(e.detail<2)show(l.id);return}
+  if(x=q('[data-id]')){const l=one(e);go(l);return}
   if(e.target.id==='scrim'){cancel();return}
   if(q('.side .row'))say(q('.row').querySelector('span').textContent+' is not in this drawing');
 });
-document.addEventListener('dblclick',e=>{if(e.target.closest('.hit')&&r.dataset.click!=='open')go(one(e))});
+document.addEventListener('focusout',e=>{if(e.target.dataset.name)named(e.target);if(e.target.dataset.newname!==undefined)madeup(e.target)});
 document.addEventListener('input',e=>{
+  if(e.target.tagName==='SELECT'&&e.target.value==='+')return newfield(e.target);
+  if(e.target.id==='a-c'&&e.target.tagName==='SELECT')draft.c=e.target.value;
   const f=e.target.dataset.f;
-  if(e.target.id==='a-u')return ask();
+  if(e.target.id==='a-u'){if(draft.from){draft.from=null;document.querySelector('.from')?.remove()}return ask(e.inputType&&e.inputType!=='insertFromPaste')}
   if(e.target.id==='q'){S.q=e.target.value;S.at=0;return page()}
   if(!f)return;const l=L.find(l=>l.id===S.sel);
   if(f==='c')move(l,e.target.value);else{l[f]=e.target.value.replace(f==='t'?/\n/g:/$^/,' ');page()}
@@ -739,6 +846,8 @@ function addtag(i){
 }
 document.addEventListener('keydown',e=>{
   const a=document.activeElement,typing=a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName),box=$('scrim').classList.contains('on');
+  if(a?.dataset.name){if(e.key==='Enter'||e.key==='Escape'){e.preventDefault();named(a,e.key==='Escape');$('scroll').focus({preventScroll:true})}return}
+  if(a?.dataset.newname!==undefined&&(e.key==='Enter'||e.key==='Escape')){e.preventDefault();madeup(a,e.key==='Escape');return}
   if(e.key==='Escape'){
     if(document.querySelector('.menu'))document.querySelector('.menu').remove();else if(box)cancel();else if(a===$('q')){clearq();page();$('scroll').focus()}else if(r.dataset.panel==='on')shut();return}
   if(a?.dataset.addtag!==undefined&&(e.key==='Enter'||e.key===','||e.key===' ')){if(a.value.trim()||e.key!=='Enter'){e.preventDefault();addtag(a);return}}
@@ -756,6 +865,12 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Enter')go(v[S.at]);
   if(e.key===' '){e.preventDefault();$('win').classList.add('keys');r.dataset.panel==='on'?shut():show(v[S.at].id)}
 });
+document.addEventListener('contextmenu',e=>{
+  const x=e.target.closest('[data-coll]');if(!x||e.target.closest('.name'))return;e.preventDefault();document.querySelector('.menu')?.remove();
+  const m=document.createElement('div'),b=$('win').getBoundingClientRect(),z=b.width/1200;m.className='menu';m.setAttribute('role','menu');m.dataset.for=x.dataset.coll;
+  m.style.left=Math.min(1000,(e.clientX-b.left)/z)+'px';m.style.top=Math.min(560,(e.clientY-b.top)/z)+'px';
+  m.innerHTML=[['add','Add Link'],['inside','New Collection'],0,['name','Rename'],['look','Icon and Description…'],['finder','Show in Finder'],0,['bin','Move to Trash']].map(i=>i?`<button role="menuitem" data-cm="${i[0]}">${i[1]}</button>`:'<hr>').join('');
+  $('win').append(m)});
 document.addEventListener('paste',e=>{
   if(/INPUT|TEXTAREA/.test(document.activeElement?.tagName))return;const t=e.clipboardData.getData('text').trim();if(host(t).includes('.')&&!/\s/.test(t))add(t)});
 let held=0;

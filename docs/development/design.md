@@ -852,6 +852,25 @@ The command and the terminal version (the plan, section 3.30) follow the princip
 - **The commands** print on whatever background the terminal has, so they use the terminal's own named colours and not the theme's.
 - Nothing moves.
 
+### 7.25 Links
+
+Added on 25 December 2026 (decision 56 of the plan, section 3.31). Not built. The mockup is [`mockups/links.html`](mockups/links.html), and wins over this section as section 1's does over the rest.
+
+- **The row** is under Todo: two links of a chain, "Links", and how many there are in `muted`.
+- **The page** is on the glass, in the place of the note list and the sheet, as Explore is. The links on it are paper. The header is the note list's (section 7.2) at 52 high: the name of what is shown, which opens the order menu, and the count in 12-point `muted`; then search, a segmented control for cards or a list, and a `+`, each as the header's other buttons are. A collection's description is under it in 12.5-point secondary text.
+- **A card** is 222 high and at least 196 wide, as many to a row as fit, 16 apart, radius 12, on the sheet colour with a soft shadow. Every card is the same size, so a long page is cheap to draw. The picture is the top 118, cut to fill it, on the code tint with a hairline under it. Below, padded 9, 12 and 10: the title in the note title's type, two lines at most; what the page says it is about in 12.5-point secondary text, in the lines that are left; and along the bottom in 11-point `muted` a 7-point dot in the collection's colour, the server's name and the date. The dot is left out while that collection is shown.
+- **With no picture** the words have the whole card, with the title at 17 points. No picture is made up.
+- **Pointing at a card** deepens its shadow and brings up Copy Address and Details at its top right, on a small bar of the sheet colour. A click anywhere else opens the page. The card whose details are shown, and the one the keyboard is on, have a ring of 2 in `fg` at 45%.
+- **The list** has rows 60 high with a hairline between them: the picture at 66 by 42, or the title's first letter in the serif; the title; the server and description on one line; up to two tags; and the date.
+- **The details** are a sheet 320 wide at the right, 10 in from the window's edges, that slides in over 180 ms while the cards make room. In order: the picture, the title at 18 points in the serif, the address as a link, Your note, Collection, Tags, Description and the day it was saved. Fields are on the field tint, and the title is plain until it is pointed at. At the foot are Move to Trash, Fetch Again and Open.
+- **Collections along the top,** the default, are a row of buttons 26 high under the header, radius 7, each with an 8-point dot in the collection's colour and its name at 12.5 points. The one shown has the selection tint and the weight 600. A `+` ends the row. A card dragged over one gives it the ring of section 8, and each has a folder's right-click menu and is named in its place. The sidebar keeps Folders.
+- **Collections in the sidebar,** if Settings → Links says so, take the place of Folders. They are a folder's rows (sections 7.1 and 7.20) under the label Collections, whose `+` appears when it is pointed at, with Unsorted last. A card dragged over one gives it the drop look of section 8. Each has a folder's right-click menu and is named in its row as a folder is.
+- **The Add box** is 540 wide, 104 from the top of the window over the scrim, with the capture panel's radius and shadow. The address is at the top in the capture panel's type. Under it is what is known of the page, 108 high whether or not it has answered, so that nothing moves; then Collection and Tags side by side, and Your note. One that a browser sent says "From your browser" above the address.
+- **On a card in a note** Save to Links stands before Open, as another neutral button. Once saved it is In Links, in `muted` with nothing behind it.
+- **A tag's page** has its links under the label "Links" and then its notes under "Notes", in the pinned group's label type. In the note list it is the other way round.
+- **With nothing saved** the page says "Nothing saved yet" at 20 points in the serif, with how to add a link under it, and two buttons.
+- The accent is only where section 5.5 has it: the caret, the address in the details, and the icon of the selected row when it has no colour of its own.
+
 ## 8. States
 
 | State | Treatment |
@@ -976,6 +995,7 @@ Built in milestone 6 with the read view's own look, and redesigned on 22 Decembe
 - The third pass, the same day, added the Share button (section 7.3) and notes in windows of their own (section 3), which changed the fourth principle from "One window" to one main window. The user had agreed to separate windows as part of that pass.
 - The Explore page (section 7.22), the same day. The user was shown three mockups of ways to see the links between notes and chose the constellation. The zoom, the folders that filter and the small version in note info came from their using it as it was built. The mockup in this folder shows the small version and not the page.
 - On 25 December 2026 the user showed Bear's window and asked for "two glass for the side bars" and its less cluttered layout, was shown [a drawing](mockups/window-chrome.html), and answered: "Build all of it", with "Two glass tones, new list header, Settings at the top, one sheet menu" (the plan, decision 55; sections 3, 4, 5.2, 7.1, 7.2 and 7.3). The drawing first had the sidebar darker than `panel`. That took Paper Light's `muted` text to 4.0:1 on it, under the 4.5:1 it is held to, so the sidebar kept `panel` and the rest of the glass was made lighter instead.
+- On 25 December 2026 the user asked for a section for saved web links, was shown [a drawing](mockups/links.html) and chose collections in the sidebar and a click that opens the page (the plan, decision 56; section 7.25). While it was being written down they asked for collections that can be made, for a setting for where they go, and for that to begin with the top of the page.
 
 ## 14. Mark and app icon
 
