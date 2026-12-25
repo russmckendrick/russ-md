@@ -1637,12 +1637,18 @@ pub(super) struct HeadingLine {
     /// name would share what GPUI keeps for one, and its accessibility tree, which
     /// names every element once, would drop the second (and stop a debug build).
     at: usize,
-    text: String,
+    pub(super) text: String,
     marks: Vec<(Range<usize>, Mark)>,
     pub(super) links: Vec<(Range<usize>, SharedString)>,
+    /// Where in the text a formula is, and where it is in the note as the view was given it.
+    maths: Vec<(Range<usize>, Range<usize>)>,
+    /// Those that can be drawn, by where they are in the text.
+    pub(super) formulas: Vec<(Range<usize>, ReadFormula)>,
     /// Nothing but white space comes before it in the note.
     pub(super) first: bool,
 }
+
+type ReadFormula = Arc<Result<Formula, String>>;
 
 #[derive(Clone, Copy)]
 enum Mark {
@@ -1671,6 +1677,112 @@ impl HeadingLine {
         normal
             .clone()
             .with_heading(move |level| normal.heading(level).pt(top).pb(px(BLOCK_GAP)))
+    }
+
+    /// The heading a word at a time, with its formulas drawn between them. Text cannot hold
+    /// a picture, so the words are set side by side and wrap as text would. `highlights` are
+    /// in order and do not overlap.
+    fn with_formulas(
+        &self,
+        highlights: &[(Range<usize>, HighlightStyle)],
+        size: Pixels,
+        colour: Hsla,
+        window: &Window,
+    ) -> AnyElement {
+        // Where the line of the text is in the box it is set in, from the bottom.
+        let texts = window.text_system();
+        let mut font = gpui_kit::font(SERIF);
+        font.weight = FontWeight::SEMIBOLD;
+        let font = texts.resolve_font(&font);
+        let (ascent, descent) = (
+            f32::from(texts.ascent(font, size)),
+            f32::from(texts.descent(font, size)).abs(),
+        );
+        let below = (f32::from(size) * SECTION_LEADING - ascent - descent) / 2. + descent;
+
+        let words = |range: Range<usize>| {
+            let mut start = range.start;
+            let ends = self.text[range.clone()]
+                .split_inclusive(char::is_whitespace)
+                .map(move |word| {
+                    let at = start;
+                    start += word.len();
+                    at..start
+                });
+            ends.collect::<Vec<_>>()
+        };
+        let mut pieces: Vec<AnyElement> = Vec::new();
+        let mut hangs = 0f32;
+        let mut at = 0;
+        let ends = self.text.len()..self.text.len();
+        let formulas = self
+            .formulas
+            .iter()
+            .map(|(range, read)| (range, Some(read)));
+        for (range, read) in formulas.chain(std::iter::once((&ends, None))) {
+            for word in words(at..range.start) {
+                let marks: Vec<_> = highlights
+                    .iter()
+                    .filter(|(marked, _)| marked.start < word.end && word.start < marked.end)
+                    .map(|(marked, style)| {
+                        let from = marked.start.max(word.start) - word.start;
+                        (from..marked.end.min(word.end) - word.start, *style)
+                    })
+                    .collect();
+                let link = self
+                    .links
+                    .iter()
+                    .find(|(linked, _)| linked.start <= word.start && word.start < linked.end)
+                    .map(|(_, address)| address.clone());
+                let text = SharedString::from(self.text[word.clone()].to_owned());
+                let text = div()
+                    .flex_none()
+                    .whitespace_nowrap()
+                    .child(StyledText::new(text).with_highlights(marks));
+                pieces.push(match link {
+                    Some(address) => text
+                        .id(("heading-word", word.start))
+                        .cursor_pointer()
+                        .on_click(move |_, window, cx| {
+                            let address = address.clone();
+                            window.dispatch_action(Box::new(OpenLink { address }), cx);
+                        })
+                        .into_any_element(),
+                    None => text.into_any_element(),
+                });
+            }
+            at = range.end;
+            let Some(Ok(formula)) = read.map(|read| read.as_ref()) else {
+                continue;
+            };
+            let (picture, baseline) = formula_picture(formula, size, colour);
+            let under = picture.height - f32::from(baseline);
+            hangs = hangs.max(under - below);
+            pieces.push(
+                div()
+                    .flex_none()
+                    .relative()
+                    .w(px(picture.width - MATHS_ROOM * 2.))
+                    .h(px(picture.height))
+                    .mb(px(below - under))
+                    .child(
+                        img(ImageSource::Image(picture.image))
+                            .absolute()
+                            .top_0()
+                            .left(px(-MATHS_ROOM))
+                            .w(px(picture.width))
+                            .h(px(picture.height)),
+                    )
+                    .into_any_element(),
+            );
+        }
+        div()
+            .flex()
+            .flex_wrap()
+            .items_end()
+            .pb(px(hangs.max(0.)))
+            .children(pieces)
+            .into_any_element()
     }
 
     /// Text side by side, some of it perhaps between the tags of a highlight.
@@ -1709,6 +1821,10 @@ impl HeadingLine {
                 self.text.push('$');
                 self.text.push_str(&math.value);
                 self.text.push('$');
+                if let Some(at) = &math.position {
+                    let range = at.start.offset..at.end.offset;
+                    self.maths.push((start..self.text.len(), range));
+                }
                 None
             }
             Node::Break(_) => {
@@ -1742,7 +1858,9 @@ impl HeadingLine {
     }
 }
 
-struct HeadingPlugin;
+struct HeadingPlugin {
+    cache: Arc<maths::Cache>,
+}
 
 impl MarkdownPlugin for HeadingPlugin {
     fn is_block(&self) -> bool {
@@ -1765,6 +1883,19 @@ impl MarkdownPlugin for HeadingPlugin {
             ..HeadingLine::default()
         };
         line.push_all(&heading.children);
+        line.formulas = std::mem::take(&mut line.maths)
+            .into_iter()
+            .filter_map(|(within, range)| {
+                if !maths::is_formula(cx.source(), range.clone()) {
+                    return None;
+                }
+                let displayed = cx.source().get(range)?.starts_with("$$");
+                let written = line.text.get(within.clone())?;
+                let notation = written.strip_prefix('$')?.strip_suffix('$')?;
+                let read = self.cache.get(notation.trim(), displayed);
+                read.is_ok().then_some((within, read))
+            })
+            .collect();
         line.first = cx.offset() == 0
             && heading.position.as_ref().is_some_and(|position| {
                 cx.source()
@@ -1775,7 +1906,7 @@ impl MarkdownPlugin for HeadingPlugin {
         Some(MarkdownNode::new(self.name().to_owned(), line).text(text))
     }
 
-    fn render(&self, node: &MarkdownNode, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(&self, node: &MarkdownNode, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let palette = Palette::global(cx);
         let Some(line) = node.data::<HeadingLine>() else {
             return div();
@@ -1824,6 +1955,10 @@ impl MarkdownPlugin for HeadingPlugin {
         // GPUI takes highlights in order and without overlaps; marks can nest, so the
         // text is cut at every edge and each piece takes all the marks over it.
         let highlights = flatten(&highlights, line.text.len());
+        let drawn = (!line.formulas.is_empty()).then(|| {
+            let size = NoteType::global(cx).scaled(SECTION_SIZE);
+            line.with_formulas(&highlights, size, palette.fg, window)
+        });
         let text =
             StyledText::new(SharedString::from(line.text.clone())).with_highlights(highlights);
         let ranges: Vec<Range<usize>> = line.links.iter().map(|(range, _)| range.clone()).collect();
@@ -1834,19 +1969,23 @@ impl MarkdownPlugin for HeadingPlugin {
             .collect();
         let layout = text.layout().clone();
         let key = line.leaf_key();
-        let text = InteractiveText::new(("heading", line.at), text).on_click(
-            ranges,
-            move |index, window, cx| {
-                if let Some(address) = addresses.get(index) {
-                    window.dispatch_action(
-                        Box::new(OpenLink {
-                            address: address.clone(),
-                        }),
-                        cx,
-                    );
-                }
-            },
-        );
+        // Laid out for its places alone it takes no clicks: the words drawn over it do.
+        let text = if drawn.is_some() {
+            text.into_any_element()
+        } else {
+            InteractiveText::new(("heading", line.at), text)
+                .on_click(ranges, move |index, window, cx| {
+                    if let Some(address) = addresses.get(index) {
+                        window.dispatch_action(
+                            Box::new(OpenLink {
+                                address: address.clone(),
+                            }),
+                            cx,
+                        );
+                    }
+                })
+                .into_any_element()
+        };
         // 30 above and 6 below (the design document, section 6.2); the block before
         // leaves 6 of the 30 and the view adds the 6 below.
         div()
@@ -1865,7 +2004,14 @@ impl MarkdownPlugin for HeadingPlugin {
                     .flex_shrink(1.)
                     .min_w_0()
                     .relative()
-                    .child(text)
+                    .map(|heading| match drawn {
+                        // The words are still laid out, unseen, for what asks where in
+                        // them a point is.
+                        Some(drawn) => heading
+                            .child(div().absolute().inset_0().opacity(0.).child(text))
+                            .child(drawn),
+                        None => heading.child(text),
+                    })
                     // This runs after the text's prepaint, so wrapping and font
                     // metrics are exactly those of the shared heading.
                     .child(
@@ -2097,7 +2243,9 @@ pub fn extensions(painter: &Painter, folder: &NoteFolder, marker: Hsla) -> Markd
         .plugin(FormulaPlugin {
             cache: painter.maths.clone(),
         })
-        .plugin(HeadingPlugin)
+        .plugin(HeadingPlugin {
+            cache: painter.maths.clone(),
+        })
         .plugin(EndPlugin)
         .plugin(TagPlugin)
         .plugin(ImagePlugin {
@@ -2136,6 +2284,9 @@ pub(super) fn diagram_extensions() -> Result<MarkdownExtensions, String> {
             folder: NoteFolder::default(),
         })
         .plugin(MathsPlugin {
+            cache: cache.clone(),
+        })
+        .plugin(HeadingPlugin {
             cache: cache.clone(),
         })
         .plugin(FormulaPlugin { cache }))

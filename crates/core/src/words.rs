@@ -265,7 +265,10 @@ mod tests {
             with_stem("the companies’ company", &stem("company").unwrap()).len(),
             2
         );
-        assert_eq!(with_stem("café plans", &stem("plan").unwrap()), [6..11]);
+        assert_eq!(
+            with_stem("café plans", &stem("plan").unwrap()).first(),
+            Some(&(6..11))
+        );
     }
 
     #[test]

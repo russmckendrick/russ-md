@@ -90,6 +90,7 @@ impl Job {
             Job::RenameNote { .. } | Job::RenameFolder { .. } => "Rename",
             Job::Duplicate { .. } => "Duplicate",
             Job::TrashNotes { .. } | Job::TrashFolder { .. } => "Move to Trash",
+            Job::Retag { retag, .. } if retag.adds() => "Add Tag",
             Job::Retag { retag, .. } if retag.to().is_some() => "Rename Tag",
             Job::Retag { .. } => "Remove Tag",
             Job::Undo | Job::Redo => "",
@@ -1346,6 +1347,7 @@ impl Workspace {
                     self.placeholder_follows(from, to, cx);
                     self.links_follow(from, to, cx);
                     self.daily_template_follows(from, to, cx);
+                    self.folder_templates_follow(from, to, cx);
                     notes.push((from.clone(), to.clone()));
                 }
                 Change::Trashed {

@@ -1,5 +1,6 @@
 //! A folder's icon, its colour and its description (the plan, section 3.22; the design document, section
-//! 7.20): the panel they are given in, and the description over the note list. What is
+//! 7.20): the panel they are given in, with the template its new notes begin from, and the
+//! description over the note list. What is
 //! kept is `core::folders`, held for the app by `crate::folders`.
 
 use std::path::{Path, PathBuf};
@@ -15,18 +16,20 @@ use gpui_kit::{
 };
 use russmd_core::folder_icons;
 use russmd_core::folders::Details;
+use russmd_core::template;
 use russmd_core::theme::Accent;
 
 use super::{Selection, Workspace, icon, icon_at};
 use crate::actions::{
-    ChooseFolderColour, ChooseFolderIcon, CloseFolderPanel, CustomiseFolder, CustomiseShownFolder,
-    FolderIconAbove, FolderIconBelow, NextFolderColour, NextFolderIcon, PreviousFolderColour,
-    PreviousFolderIcon, SaveFolder,
+    ChooseFolderColour, ChooseFolderIcon, ChooseFolderTemplate, CloseFolderPanel, CustomiseFolder,
+    CustomiseShownFolder, FolderIconAbove, FolderIconBelow, NextFolderColour, NextFolderIcon,
+    PreviousFolderColour, PreviousFolderIcon, SaveFolder,
 };
 use crate::assets::{Icon, folder_icon};
 use crate::folders;
+use crate::menus::{self, Entry};
 use crate::motion;
-use crate::settings_window::button;
+use crate::settings_window::{button, button_labelled};
 use crate::theme::{Palette, SERIF};
 use crate::tip;
 
@@ -53,6 +56,8 @@ pub(super) struct FolderPanel {
     chosen: Option<SharedString>,
     /// The colour chosen for it. None is the neutral one.
     colour: Option<Accent>,
+    /// The template chosen for new notes. None is an empty note.
+    template: Option<PathBuf>,
     /// The icons that fit what is typed. None is the plain folder.
     offered: Vec<Option<&'static str>>,
     search: Entity<InputState>,
@@ -87,6 +92,7 @@ impl FolderPanel {
             self.description.read(cx).value().as_ref(),
         )
         .coloured(self.colour)
+        .begun_from(self.template.clone())
     }
 
     fn at(&self) -> Option<usize> {
@@ -118,11 +124,27 @@ impl Workspace {
         said.description.clone().map(SharedString::from)
     }
 
+    /// The template that new notes in a folder begin from. One that is no longer there is
+    /// none.
+    pub(super) fn folder_template(&self, folder: &Path, cx: &App) -> Option<PathBuf> {
+        let template = folders::get(&self.root, folder, cx)?.template.clone()?;
+        (self.is_template(&template) && self.library.note_at(&template).is_some())
+            .then_some(template)
+    }
+
+    /// A template was renamed or moved: the folders whose notes begin from it go on so.
+    pub(super) fn folder_templates_follow(&self, from: &Path, to: &Path, cx: &mut Context<Self>) {
+        folders::change(cx, |folders| folders.template_moved(&self.root, from, to));
+    }
+
     // ----- What a folder is given follows it -------------------------------------------
 
     pub(super) fn details_follow(&mut self, from: &Path, to: &Path, cx: &mut Context<Self>) {
         let root = self.root.clone();
-        folders::change(cx, |folders| folders.moved(&root, from, to));
+        folders::change(cx, |folders| {
+            let moved = folders.moved(&root, from, to);
+            folders.template_moved(&root, from, to) || moved
+        });
         if let Some(panel) = &mut self.folder_panel
             && let Ok(inside) = panel.folder.strip_prefix(from)
         {
@@ -239,6 +261,7 @@ impl Workspace {
             folder,
             chosen: had.icon.clone().map(SharedString::from),
             colour: had.colour,
+            template: had.template.clone(),
             offered: offered(""),
             search,
             description,
@@ -314,6 +337,85 @@ impl Workspace {
             panel.colour = action.colour;
             cx.notify();
         }
+    }
+
+    pub(super) fn choose_folder_template(
+        &mut self,
+        action: &ChooseFolderTemplate,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(panel) = &mut self.folder_panel {
+            panel.template = action.template.clone();
+            cx.notify();
+        }
+    }
+
+    /// What new notes in the folder begin from. It is not there for the templates' own
+    /// folder and for collections, whose notes are made in another way, or when there are
+    /// no templates.
+    fn render_folder_template(
+        &self,
+        panel: &FolderPanel,
+        palette: &Palette,
+    ) -> Option<impl IntoElement + use<>> {
+        const EMPTY: &str = "An empty note";
+        let folder = &panel.folder;
+        if self.is_template(folder) || folder.starts_with(&self.links_folder) {
+            return None;
+        }
+        let templates = template::list(&self.library, &self.templates_folder);
+        if templates.is_empty() {
+            return None;
+        }
+        let chosen = panel.template.clone();
+        let name = templates
+            .iter()
+            .find(|template| Some(&template.rel) == chosen.as_ref())
+            .map_or(EMPTY.to_owned(), |template| template.name.clone());
+        let label = SharedString::from(name.clone());
+        let choose = button_labelled("folder-template", label, None, palette)
+            .aria_label(SharedString::from(format!("New notes begin from {name}")))
+            .text_color(palette.fg)
+            .cursor_pointer()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .child(icon(Icon::ChevronDown, 10., palette.secondary))
+            .on_click(move |event, window, cx| {
+                let mut entries = vec![
+                    Entry::ticked(
+                        EMPTY,
+                        chosen.is_none(),
+                        ChooseFolderTemplate { template: None },
+                    ),
+                    Entry::Separator,
+                ];
+                entries.extend(templates.iter().map(|template| {
+                    let action = ChooseFolderTemplate {
+                        template: Some(template.rel.clone()),
+                    };
+                    let on = Some(&template.rel) == chosen.as_ref();
+                    Entry::ticked(template.name.clone(), on, action)
+                }));
+                menus::show(entries, event.position(), window, cx);
+            });
+        Some(
+            div()
+                .mt(px(14.))
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(12.))
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(palette.secondary)
+                        .child("New notes begin from"),
+                )
+                .child(choose),
+        )
     }
 
     pub(super) fn previous_folder_colour(
@@ -506,6 +608,7 @@ impl Workspace {
                     .child("Description"),
             )
             .child(description)
+            .children(self.render_folder_template(panel, palette))
             .child(footer)
             .focus_trap("folder-panel", &panel.focus);
         Some(

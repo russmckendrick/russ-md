@@ -1,5 +1,8 @@
-//! Renaming a tag, or taking it out, in the text of a note (the plan, decision 46 and
-//! section 3.13).
+//! Renaming a tag, taking it out, or putting it in, in the text of a note (the plan,
+//! decisions 46 and 66 and section 3.13).
+//!
+//! One that is put in goes in the text and never in the front matter: at the end of the
+//! note's last line of tags if it has one, and otherwise in a line of its own at the end.
 //!
 //! This is the one place that changes front matter, and it changes nothing there but the
 //! tag. The note is given as it is on the disk, with its own line endings, and every byte
@@ -15,11 +18,22 @@ use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 
 use crate::{links, passage, tags};
 
-/// A tag and what is to become of it, with every tag nested under it.
+/// A tag and what is to become of it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Retag {
     from: String,
     to: Option<String>,
+    how: How,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum How {
+    /// With every tag nested under it.
+    AndUnder,
+    /// That tag and no other.
+    Alone,
+    /// Put in a note that does not have it. `to` is how it is written.
+    Add,
 }
 
 /// The note could not be changed without changing something else in it.
@@ -33,6 +47,7 @@ impl Retag {
         (tags::is_name(from) && tags::is_name(to)).then(|| Retag {
             from: tags::key(from),
             to: Some(to.to_owned()),
+            how: How::AndUnder,
         })
     }
 
@@ -41,24 +56,54 @@ impl Retag {
         tags::is_name(from).then(|| Retag {
             from: tags::key(from),
             to: None,
+            how: How::AndUnder,
         })
+    }
+
+    /// Takes the tag `name` out, and leaves those nested under it.
+    pub fn take_off(name: &str) -> Option<Retag> {
+        tags::is_name(name).then(|| Retag {
+            from: tags::key(name),
+            to: None,
+            how: How::Alone,
+        })
+    }
+
+    /// Puts the tag `name` in a note that does not have it.
+    pub fn add(name: &str) -> Option<Retag> {
+        tags::is_name(name).then(|| Retag {
+            from: tags::key(name),
+            to: Some(name.to_owned()),
+            how: How::Add,
+        })
+    }
+
+    pub fn adds(&self) -> bool {
+        self.how == How::Add
     }
 
     pub fn from(&self) -> &str {
         &self.from
     }
 
+    /// The name it is given in place of its own.
     pub fn to(&self) -> Option<&str> {
-        self.to.as_deref()
+        self.to.as_deref().filter(|_| !self.adds())
     }
 
     /// The other way about, for what follows a tag's name when a change is taken back.
     pub fn back(&self) -> Option<Retag> {
+        if self.adds() {
+            return Retag::take_off(&self.from);
+        }
         Retag::rename(self.to()?, &self.from)
     }
 
     fn touches(&self, name: &str) -> bool {
-        tags::is_under(&tags::key(name), &self.from)
+        match self.how {
+            How::AndUnder => tags::is_under(&tags::key(name), &self.from),
+            How::Alone | How::Add => tags::key(name) == self.from,
+        }
     }
 
     /// The name that a tag written `name` is to have: the part below the tag stays as it
@@ -80,6 +125,9 @@ impl Retag {
 
     /// The note `text` with the tag changed, or None when it does not have the tag.
     pub fn apply(&self, text: &str) -> Result<Option<String>, NotExactly> {
+        if let Some(name) = self.to.as_deref().filter(|_| self.adds()) {
+            return self.put_in(text, name);
+        }
         let had_front = tags::front_matter(text);
         let found = tags::find(text);
         if !had_front.iter().any(|name| self.touches(name))
@@ -89,7 +137,11 @@ impl Retag {
         }
         // The text first, from the places that were found in the note as it is: the front
         // matter is above it, so its own places stay as they were.
-        let changed = self.in_front_matter(&self.in_text(text, &found));
+        let changed = match self.last_line(text) {
+            Some(changed) => changed,
+            None => self.in_text(text, &found),
+        };
+        let changed = self.in_front_matter(&changed);
 
         let names = found.iter().map(|found| found.name.as_str());
         if tags::find(&changed)
@@ -102,6 +154,70 @@ impl Retag {
             return Err(NotExactly);
         }
         Ok((changed != text).then_some(changed))
+    }
+
+    fn put_in(&self, text: &str, name: &str) -> Result<Option<String>, NotExactly> {
+        let had_front = tags::front_matter(text);
+        let found = tags::find(text);
+        if had_front.iter().any(|name| self.touches(name))
+            || found.iter().any(|found| self.touches(&found.name))
+        {
+            return Ok(None);
+        }
+        let (at, put) = match tag_line(text, &found) {
+            Some(end) => (end, format!(" #{name}")),
+            None => {
+                let line = if text.contains("\r\n") { "\r\n" } else { "\n" };
+                let written = text.trim_end();
+                // The spaces after the last words stay where they are.
+                let at = text[written.len()..]
+                    .find(['\r', '\n'])
+                    .map_or(text.len(), |end| written.len() + end);
+                let above = if written.trim_start_matches('\u{feff}').is_empty() {
+                    String::new()
+                } else {
+                    line.repeat(2)
+                };
+                let below = if at == text.len() { line } else { "" };
+                (at, format!("{above}#{name}{below}"))
+            }
+        };
+        let changed = format!("{}{put}{}", &text[..at], &text[at..]);
+        let mut meant: Vec<&str> = found.iter().map(|found| found.name.as_str()).collect();
+        let before = found.iter().filter(|found| found.range.start < at).count();
+        meant.insert(before, name);
+        if tags::find(&changed)
+            .iter()
+            .map(|found| found.name.as_str())
+            .ne(meant)
+            || tags::front_matter(&changed) != had_front
+            || shape(&changed) != shape(text)
+        {
+            return Err(NotExactly);
+        }
+        Ok(Some(changed))
+    }
+
+    /// The note without the tag, where the tag is all there is of its last line: the empty
+    /// line above goes too, as it came with it.
+    fn last_line(&self, text: &str) -> Option<String> {
+        if self.how != How::Alone {
+            return None;
+        }
+        let written = text.trim_end();
+        let start = written.rfind('\n')? + 1;
+        let name = written[start..].strip_prefix('#')?;
+        // Another of it above is taken out in the usual way.
+        let above = &text[..start];
+        if tags::key(name) != self.from
+            || tags::find(above).iter().any(|tag| self.touches(&tag.name))
+        {
+            return None;
+        }
+        let kept = above
+            .strip_suffix("\r\n\r\n")
+            .or_else(|| above.strip_suffix("\n\n"))?;
+        Some(format!("{kept}{}", &text[written.len()..]))
     }
 
     /// The tags that should be left of `names`.
@@ -211,6 +327,29 @@ impl Retag {
         }
         text
     }
+}
+
+/// Where the last line of a note that has tags on it and nothing else ends.
+fn tag_line(text: &str, found: &[tags::Found]) -> Option<usize> {
+    found.iter().rev().find_map(|last| {
+        let start = text[..last.range.start]
+            .rfind('\n')
+            .map_or(0, |line| line + 1);
+        let end = text[last.range.end..]
+            .find('\n')
+            .map_or(text.len(), |line| last.range.end + line);
+        let mut at = start;
+        for tag in found
+            .iter()
+            .filter(|tag| tag.range.start >= start && tag.range.end <= end)
+        {
+            if !text[at..tag.range.start].trim().is_empty() {
+                return None;
+            }
+            at = tag.range.end;
+        }
+        (at == last.range.end && text[at..end].trim().is_empty()).then_some(at)
+    })
 }
 
 /// Whether what has been written of the last line is only white space, which is how far in
@@ -508,6 +647,86 @@ mod tests {
 
     fn becomes(text: &str) -> Result<Option<String>, NotExactly> {
         Ok(Some(text.to_owned()))
+    }
+
+    fn adding(name: &str, text: &str) -> Result<Option<String>, NotExactly> {
+        Retag::add(name).ok_or(NotExactly)?.apply(text)
+    }
+
+    fn taking_off(name: &str, text: &str) -> Result<Option<String>, NotExactly> {
+        Retag::take_off(name).ok_or(NotExactly)?.apply(text)
+    }
+
+    /// A note with a tag put in. One that is not changed is empty, which none becomes.
+    fn put(text: &str, name: &str) -> String {
+        adding(name, text).ok().flatten().unwrap_or_default()
+    }
+
+    #[test]
+    fn a_tag_is_put_at_the_end_or_with_the_others() {
+        assert_eq!(
+            put("# Plan\n\nText.\n", "work"),
+            "# Plan\n\nText.\n\n#work\n"
+        );
+        assert_eq!(put("# Plan\n\nText.", "work"), "# Plan\n\nText.\n\n#work\n");
+        assert_eq!(
+            put("Text.  \r\n\r\n", "work"),
+            "Text.  \r\n\r\n#work\r\n\r\n"
+        );
+        assert_eq!(put("", "work"), "#work\n");
+        assert_eq!(put("- [ ] One\n", "work/New"), "- [ ] One\n\n#work/New\n");
+        assert_eq!(
+            put("# Plan\n\n#home #garden\n\nText with #this.\n", "work"),
+            "# Plan\n\n#home #garden #work\n\nText with #this.\n"
+        );
+        // The front matter is never written.
+        assert_eq!(
+            put("---\ntags: [home]\n---\nText.\n", "work"),
+            "---\ntags: [home]\n---\nText.\n\n#work\n"
+        );
+    }
+
+    #[test]
+    fn a_tag_that_is_there_is_not_put_in_again() {
+        for has in ["Text #work\n", "---\ntags: work\n---\nText\n"] {
+            assert_eq!(adding("Work", has), Ok(None));
+        }
+        // One nested under it is another tag.
+        assert_eq!(put("#work/clients\n", "work"), "#work/clients #work\n");
+    }
+
+    #[test]
+    fn a_tag_is_not_put_where_it_would_not_be_one() {
+        assert_eq!(adding("work", "```\ncode with no end\n"), Err(NotExactly));
+        assert!(Retag::add("two words").is_none());
+        assert!(Retag::add("123").is_none());
+    }
+
+    #[test]
+    fn a_tag_that_is_put_in_can_be_taken_off_again() {
+        for text in [
+            "# Plan\n\nText.\n",
+            "Text.\r\n",
+            "#home #garden\n\nText.\n",
+            "- One\n",
+        ] {
+            let on = put(text, "work");
+            let off = Retag::add("work").and_then(|add| add.back());
+            assert_eq!(
+                off.ok_or(NotExactly).and_then(|off| off.apply(&on)),
+                becomes(text)
+            );
+        }
+        // Those under it stay, and so does the tag in a longer name.
+        assert_eq!(
+            taking_off("work", "One #work two #work/clients\n"),
+            becomes("One two #work/clients\n")
+        );
+        assert_eq!(taking_off("work", "#work/clients\n"), Ok(None));
+        assert_eq!(
+            taking_off("work", "---\ntags: [work, home]\n---\nText\n"),
+            becomes("---\ntags: [home]\n---\nText\n")
+        );
     }
 
     #[test]

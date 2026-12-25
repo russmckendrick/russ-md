@@ -119,7 +119,7 @@ pub use saved::{
 };
 pub use search::SEARCH_FIELD_KEYS;
 pub use sorting::{directions, reversed};
-pub use tagging::TAG_PANEL_CONTEXT;
+pub use tagging::{ADD_TAG_CONTEXT, ADD_TAG_KEYS, TAG_PANEL_CONTEXT};
 
 /// The workspace of the main window, for what reaches it from outside the window: the
 /// system-wide shortcuts and the capture panel.
@@ -411,6 +411,7 @@ pub struct Workspace {
     /// The panel a folder is given an icon and a description in, while it is open.
     folder_panel: Option<customise::FolderPanel>,
     tag_panel: Option<tagging::TagPanel>,
+    add_tag: Option<tagging::AddTagPanel>,
     /// A column that was hidden or shown and has not finished sliding.
     slide: Option<columns::Slide>,
     /// Captures for the open note, which is still being read.
@@ -779,6 +780,7 @@ impl Workspace {
             image_bar: None,
             folder_panel: None,
             tag_panel: None,
+            add_tag: None,
             info: if alone {
                 None
             } else {
@@ -2775,6 +2777,13 @@ impl Workspace {
             .on_action(cx.listener(Self::rename_shown_tag))
             .on_action(cx.listener(Self::remove_shown_tag))
             .on_action(cx.listener(Self::close_tag_panel))
+            .on_action(cx.listener(Self::add_tag_to_open_note))
+            .on_action(cx.listener(Self::add_tag_to))
+            .on_action(cx.listener(Self::set_notes_tag))
+            .on_action(cx.listener(Self::save_new_tag))
+            .on_action(cx.listener(Self::close_add_tag))
+            .on_action(cx.listener(Self::next_tag_choice))
+            .on_action(cx.listener(Self::previous_tag_choice))
             .on_action(cx.listener(Self::change_tag))
             .on_action(cx.listener(Self::save_folder))
             .on_action(cx.listener(Self::choose_folder_icon))
@@ -2783,6 +2792,7 @@ impl Workspace {
             .on_action(cx.listener(Self::folder_icon_above))
             .on_action(cx.listener(Self::folder_icon_below))
             .on_action(cx.listener(Self::choose_folder_colour))
+            .on_action(cx.listener(Self::choose_folder_template))
             .on_action(cx.listener(Self::previous_folder_colour))
             .on_action(cx.listener(Self::next_folder_colour))
             .on_action(cx.listener(Self::cancel_name))
@@ -2925,6 +2935,7 @@ impl Render for Workspace {
             .children(self.render_info(&palette, window, cx))
             .children(self.render_folder_panel(&palette, window, cx))
             .children(self.render_tag_panel(&palette, cx))
+            .children(self.render_add_tag(&palette, cx))
             .children(self.render_add_link(&palette, cx))
             .children(self.render_zoom(&palette, cx))
             .children(self.render_palette(&palette, cx))

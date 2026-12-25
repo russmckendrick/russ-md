@@ -14,6 +14,8 @@ A template is a note that others start as a copy of. Every note in the `Template
 
 To start a note from one, choose it in **File → New from Template**, or type its name in the palette (`⌘K`). The note goes where any new note would.
 
+A folder can have a template of its own. Right-click it, choose **Customise Folder…** and pick one beside **New notes begin from**. Every note you then make in that folder starts from it. Folders inside it are not affected.
+
 **Settings → Templates** shows the ones you have. Click one to change it, or **New Template** to write one. Under **Ready to add** are four to begin with: Meeting, Project, Weekly review and Book notes. Adding one makes a note in your `Templates` folder, and it is yours to change.
 
 <p align="center">
@@ -182,7 +184,7 @@ The Inline and Read views draw it, and so do web pages and PDFs. In Inline, clic
 
 Dollar signs in ordinary text are left alone, so "it costs $5 and $10" needs nothing special. If a price comes before a formula in the same paragraph, write it as `\$5`. A formula with a mistake in it is shown as you wrote it. One by itself has the reason under it.
 
-Most of what KaTeX supports works: fractions, roots, sums, integrals, matrices, aligned equations, Greek letters and chemistry with `\ce{H2O}`. A formula in a second-level heading is not drawn.
+Most of what KaTeX supports works: fractions, roots, sums, integrals, matrices, aligned equations, Greek letters and chemistry with `\ce{H2O}`.
 
 ## Diagrams
 

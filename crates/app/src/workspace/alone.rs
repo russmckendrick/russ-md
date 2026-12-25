@@ -15,10 +15,10 @@ use russmd_core::note;
 use super::linking::{Moved, relink_at_exit};
 use super::{Selection, SheetState, Workspace};
 use crate::actions::{
-    DuplicateNotes, DuplicateOpenNote, EmptyTrash, ExploreNote, ExploreOpenNote, MoveNotes,
-    NewFolder, OpenNoteInWindow, OpenNoteWindow, OpenPalette, RenameNote, RenameOpenNote,
-    SearchNotes, ShowAllNotes, ShowFolder, ShowInbox, ShowNoteWindow, ShowTag, TrashNotes,
-    TrashOpenNote,
+    AddTagTo, AddTagToOpenNote, DuplicateNotes, DuplicateOpenNote, EmptyTrash, ExploreNote,
+    ExploreOpenNote, MoveNotes, NewFolder, OpenNoteInWindow, OpenNoteWindow, OpenPalette,
+    RenameNote, RenameOpenNote, SearchNotes, SetNotesTag, ShowAllNotes, ShowFolder, ShowInbox,
+    ShowNoteWindow, ShowTag, TrashNotes, TrashOpenNote,
 };
 use crate::document;
 use crate::note_window::{self, Seed};
@@ -254,6 +254,8 @@ impl Workspace {
         let root = forward::<RenameNote>(root, true, Self::rename_note);
         let root = forward::<MoveNotes>(root, false, Self::move_notes);
         let root = forward::<DuplicateNotes>(root, true, Self::duplicate_notes);
+        let root = forward::<AddTagTo>(root, true, Self::add_tag_to);
+        let root = forward::<SetNotesTag>(root, false, Self::set_notes_tag);
         let root = forward::<TrashNotes>(root, false, Self::trash_notes);
         root.on_action(cx.listener(|this, _: &ExploreOpenNote, window, cx| {
             if let Some(note) = this.open.clone() {
@@ -268,6 +270,11 @@ impl Workspace {
         .on_action(cx.listener(|this, _: &DuplicateOpenNote, window, cx| {
             if let Some(note) = this.open.clone() {
                 window.dispatch_action(Box::new(DuplicateNotes { notes: vec![note] }), cx);
+            }
+        }))
+        .on_action(cx.listener(|this, _: &AddTagToOpenNote, window, cx| {
+            if let Some(note) = this.open.clone() {
+                window.dispatch_action(Box::new(AddTagTo { notes: vec![note] }), cx);
             }
         }))
         .on_action(cx.listener(|this, _: &RenameOpenNote, window, cx| {

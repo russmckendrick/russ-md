@@ -4358,6 +4358,35 @@ mod tests {
     }
 
     #[test]
+    fn a_second_level_heading_knows_which_of_its_formulas_can_be_drawn() -> Result<(), String> {
+        let ext = Arc::new(reader::diagram_extensions()?);
+        for (text, drawn) in [
+            ("## Area $x^2$ and **so $y$**", vec!["$x^2$", "$y$"]),
+            ("One\n\n## Caf\u{e9} $$x^2$$", vec!["$x^2$"]),
+            ("## It costs $5 and $10", vec![]),
+            ("## Not one: $\\nosuch$", vec![]),
+            ("## Plain", vec![]),
+        ] {
+            let parsed = Parsed::new(text.to_owned().into(), &ext);
+            let line = parsed
+                .parts
+                .iter()
+                .find_map(|part| match &part.node {
+                    BlockNode::Custom { node, .. } => node.data::<reader::HeadingLine>(),
+                    _ => None,
+                })
+                .ok_or_else(|| format!("no heading in {text}"))?;
+            let found: Vec<&str> = line
+                .formulas
+                .iter()
+                .map(|(range, _)| &line.text[range.clone()])
+                .collect();
+            assert_eq!(found, drawn, "{text}");
+        }
+        Ok(())
+    }
+
+    #[test]
     fn a_diagram_that_draws_is_a_part_of_its_own_and_one_that_does_not_is_code()
     -> Result<(), String> {
         let ext = Arc::new(reader::diagram_extensions()?);

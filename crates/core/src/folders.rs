@@ -45,6 +45,10 @@ pub struct Details {
     /// What the folder is for, on one line.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// The template that new notes in the folder begin from, by its path inside the notes
+    /// folder ([`crate::template`]). It is for this folder and not for those in it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub template: Option<PathBuf>,
 }
 
 fn known_colour<'de, D: Deserializer<'de>>(
@@ -64,7 +68,13 @@ impl Details {
             icon: icon.map(str::to_owned),
             colour: None,
             description: (!cut.is_empty()).then(|| cut.to_owned()),
+            template: None,
         }
+    }
+
+    /// The same, with new notes begun from `template`.
+    pub fn begun_from(self, template: Option<PathBuf>) -> Details {
+        Details { template, ..self }
     }
 
     /// The same, with the icon in `colour`.
@@ -183,6 +193,21 @@ impl Folders {
         })
     }
 
+    /// A template, or a folder that may have templates in it, was moved or renamed: the
+    /// folders whose notes begin from one go on so.
+    pub fn template_moved(&mut self, root: &Path, from: &Path, to: &Path) -> bool {
+        self.change(root, |kept| {
+            let trashed = kept.trashed.values_mut().flat_map(BTreeMap::values_mut);
+            for details in kept.folders.values_mut().chain(trashed) {
+                if let Some(template) = &mut details.template
+                    && let Ok(inside) = template.strip_prefix(from)
+                {
+                    *template = placed(to, inside);
+                }
+            }
+        })
+    }
+
     /// A folder went to the Trash, as the entry `id`.
     pub fn trashed(&mut self, root: &Path, folder: &Path, id: &str) -> bool {
         self.change(root, |kept| {
@@ -265,6 +290,32 @@ mod tests {
 
     fn description(folders: &Folders, folder: &str) -> Option<String> {
         folders.get(root(), folder.as_ref())?.description.clone()
+    }
+
+    #[test]
+    fn a_folder_goes_on_with_its_template_when_that_is_moved()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let root = Path::new("/notes");
+        let mut folders = Folders::default();
+        let said = Details::default().begun_from(Some("Templates/Work/Meeting.md".into()));
+        assert!(folders.set(root, Path::new("Meetings"), said));
+        assert!(!folders.template_moved(root, Path::new("Templates/Other.md"), Path::new("X.md")));
+        assert!(folders.template_moved(root, Path::new("Templates"), Path::new("Forms")));
+        assert!(folders.template_moved(
+            root,
+            Path::new("Forms/Work/Meeting.md"),
+            Path::new("Forms/Call.md")
+        ));
+        let now = folders.get(root, Path::new("Meetings"));
+        assert_eq!(
+            now.and_then(|said| said.template.as_deref()),
+            Some(Path::new("Forms/Call.md"))
+        );
+        // It is enough to be kept for, and is read back.
+        let dir = tempfile::tempdir()?;
+        folders.save(dir.path())?;
+        assert_eq!(Folders::load(dir.path())?, folders);
+        Ok(())
     }
 
     #[test]

@@ -157,7 +157,14 @@ A nested tag, #work/clients, and one in **bold**: **#design**.
 - [ ] Write the release notes #writing
 ```
 
-Once you have typed `#` and a letter, the tags you already have are suggested, the most used first. `↩` takes the one selected, and `esc` puts the list away. There is no menu for adding a tag. You take one away by deleting it. To change a tag in every note at once, see [Renaming or removing a tag](#renaming-or-removing-a-tag).
+Once you have typed `#` and a letter, the tags you already have are suggested, the most used first. `↩` takes the one selected, and `esc` puts the list away. You take one away by deleting it. To change a tag in every note at once, see [Renaming or removing a tag](#renaming-or-removing-a-tag).
+
+You can also tag notes from a menu:
+
+- Right-click a note, or several you have selected, and open **Tags**. Choose a tag to add it. A tick means all of them have it, and choosing it again takes it off.
+- **Add Tag…**, there and in the **File** menu, is for a new tag, or one that is not in the menu.
+
+Russ.MD writes the tag at the end of the note, or beside the others if the note has a line of tags. `⌘Z` in the sidebar or the note list takes it back.
 
 What makes a tag:
 
@@ -205,7 +212,7 @@ tags: work, reading
 
 Quotes and a leading `#` are taken off each name. A name that could not be written as a tag, such as one with no letter in it, is left out.
 
-To add a tag in the app, write it in the text of the note. Russ.MD changes front matter only when you ask it to: when you rename or remove a tag, and when you restore an earlier version of a note.
+A tag you add from a menu goes in the text of the note. Russ.MD changes front matter only when you ask it to: when you rename, remove or take off a tag, and when you restore an earlier version of a note.
 
 A tag in front matter is listed in the sidebar's **TAGS** section like any other, and is found by the palette and by search.
 

@@ -35,6 +35,11 @@ use crate::session::Session;
 use crate::settings_window::{button_labelled, counted};
 use crate::theme::{NoteType, Palette, SERIF};
 
+mod adding;
+
+pub(super) use adding::AddTagPanel;
+pub use adding::{ADD_TAG_CONTEXT, ADD_TAG_KEYS};
+
 pub const TAG_PANEL_CONTEXT: &str = "TagPanel";
 
 const WIDTH: f32 = 480.;

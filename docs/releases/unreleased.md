@@ -9,8 +9,9 @@ What has changed on `main` since the last release. A change that a user of the a
 - **A calendar of todos.** The Todo page can be a month instead of a list. Drag a todo to another day to move it, and click a day to add one there.
 - **Repeating todos.** End a todo with `every:week`, or a day, a weekday, `friday`, `2-months` or a year. When you tick it, the next one is written above it with its new day. The menu on a todo's day has **Repeat** too.
 - **Maths.** Write a formula between dollar signs, `$x^2$`, or by itself between lines of `$$`, in LaTeX's notation. It is drawn in Inline and Read, in web pages and in PDFs. Prices such as $5 and $10 stay as they are.
-- **Templates.** A note in the `Templates` folder is the start of others: **File → New from Template**. **Settings → Templates** shows yours, has four to begin with, and lets a template of your own be the layout of each new daily note.
+- **Templates.** A note in the `Templates` folder is the start of others: **File → New from Template**. **Settings → Templates** shows yours, has four to begin with, and lets a template of your own be the layout of each new daily note. A folder can have one too, in **Customise Folder…**, that every new note in it starts from.
 - **Find and replace** in a note, with `⌥⌘F`. Replace one match or all of them, and `⌘Z` takes it back.
+- **Tag notes from a menu.** Right-click a note, or several, and choose **Tags**. **Add Tag…** makes a new one.
 - **Tags are suggested** as you type `#`, with how many notes have each.
 - The search on the Links page looks in the text of saved pages too, and shows the line it found. `⌘F` finds words in the page you are reading.
 - A **Help** menu, with the guide, the keyboard shortcuts, troubleshooting and the release notes.

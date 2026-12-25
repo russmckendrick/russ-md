@@ -61,6 +61,15 @@ actions!(
         CloseTagPanel,
         /// Do what that sheet says.
         ChangeTag,
+        /// Add a tag to the open note, or to the selected ones: opens a sheet for its name.
+        AddTagToOpenNote,
+        /// Close that sheet, adding nothing: `esc`.
+        CloseAddTag,
+        /// Add the tag it says.
+        SaveNewTag,
+        /// Choose the next of the tags it offers, or the one before.
+        NextTagChoice,
+        PreviousTagChoice,
         /// Give the folder on show an icon and a description.
         CustomiseShownFolder,
         /// Close the panel a folder's icon and description are given in, keeping what the
@@ -662,6 +671,22 @@ pub struct TrashNotes {
     pub notes: Vec<PathBuf>,
 }
 
+/// Open the sheet that adds a tag to these notes.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct AddTagTo {
+    pub notes: Vec<PathBuf>,
+}
+
+/// Put a tag in the text of these notes, or take it off them.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetNotesTag {
+    pub notes: Vec<PathBuf>,
+    pub tag: SharedString,
+    pub on: bool,
+}
+
 /// Make a copy of each of these notes, beside it.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
@@ -762,6 +787,14 @@ pub struct CustomiseFolder {
 #[action(namespace = russmd, no_json)]
 pub struct ChooseFolderColour {
     pub colour: Option<Accent>,
+}
+
+/// Choose the template that new notes in the folder begin from, in that panel. None is an
+/// empty note.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ChooseFolderTemplate {
+    pub template: Option<PathBuf>,
 }
 
 /// Choose an icon in that panel, by name. None is the plain folder.
@@ -1988,6 +2021,10 @@ pub fn register(cx: &mut App) {
         KeyBinding::new("enter", SaveFolder, Some(workspace::FOLDER_PANEL_CONTEXT)),
         KeyBinding::new("escape", CloseTagPanel, Some(workspace::TAG_PANEL_CONTEXT)),
         KeyBinding::new("enter", ChangeTag, Some(workspace::TAG_PANEL_CONTEXT)),
+        KeyBinding::new("escape", CloseAddTag, Some(workspace::ADD_TAG_CONTEXT)),
+        KeyBinding::new("enter", SaveNewTag, Some(workspace::ADD_TAG_CONTEXT)),
+        KeyBinding::new("down", NextTagChoice, Some(workspace::ADD_TAG_KEYS)),
+        KeyBinding::new("up", PreviousTagChoice, Some(workspace::ADD_TAG_KEYS)),
         KeyBinding::new(
             "left",
             PreviousFolderIcon,
@@ -2352,6 +2389,7 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Pin or Unpin Note", Box::new(TogglePinOpenNote)),
         ("Rename Note", Box::new(RenameOpenNote)),
         ("Duplicate Note", Box::new(DuplicateOpenNote)),
+        ("Add Tag…", Box::new(AddTagToOpenNote)),
         (
             "Sort Notes by Date Edited",
             Box::new(SetNoteSort { by: SortBy::Edited }),

@@ -91,7 +91,7 @@ Run `node scripts/screenshots.mjs` on this Mac after visible app changes and bef
 
 The debug driver opens the current app in Paper Light and Paper Dark against a fresh sample folder under `target/`. It uses isolated settings and client configuration, disables global hotkeys and captures only the app window. The glass is opaque because the driver cannot capture the desktop blur.
 
-There are fifteen screens, each in light and dark:
+There are sixteen screens, each in light and dark:
 
 | Files | What to look for |
 |---|---|

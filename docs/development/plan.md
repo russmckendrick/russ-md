@@ -94,6 +94,7 @@ Companion documents: the [design document](design.md) says how the app looks, [`
 | 63 | Search by meaning | The third. Written up and not built: [search-by-meaning.md](search-by-meaning.md) has the models, their sizes and licences, what macOS's own can do, and what it means for privacy. It recommends a test before anything is built. |
 | 64 | Finishing off todos | On 25 December 2026, asked what else could be added, the road map's remaining small things were offered in three sets and the user answered "Do 1,2 and 3". The first: putting a reminder off, one ahead of its time, and the Todo page as a calendar (section 3.14). Putting off is on the notification, for 10 minutes or an hour, and is kept with the app's data and not in the note. How long ahead is one setting for every todo with a time, so there is no more to write in a note. |
 | 65 | Other forms of a word, and slips, in search | The second of the three in "Do 1,2 and 3". The word search finds `invoice` for `invoices`, and the nearest word there is for one that is in no note, and says so (section 3.8). It is done with rules for English and a count of slips, with no dictionary and nothing to download. It is the step that [search-by-meaning.md](search-by-meaning.md) says to take before any model. |
+| 66 | Tags from a menu, a folder's template, and formulas in headings | The third of the three in "Do 1,2 and 3". A note's menu has Tags, for one note or for several (section 3.13). What is added goes in the note's text as `#tag`, never in front matter, so the rule that the app does not write front matter by itself has no new exception; taking a tag off changes front matter where the tag is there, which is removing a tag, as decision 46 has it, for the notes chosen and no others. A folder can have a template that its new notes begin from (section 3.22). A formula in a second-level heading is drawn (section 3.33). |
 
 ## 3. How it behaves
 
@@ -685,7 +686,13 @@ Decision 31. A tag is a second way to find notes beside the folders, written in 
 - **Going back.** `⌘Z` in the sidebar takes the whole rename back, as it does a move. A note edited since is left as it is and named; its version from before is in its history.
 - **Assistants** have no tool for it.
 
-**Left out.** Adding a tag from a menu is not built: a tag is added by typing it.
+**Tags from a menu** (decision 66, built 25 December 2026; `core::retag`, `workspace/tagging/adding.rs`).
+
+- **Where.** **Tags** in the menu of a note or of several selected ones, with the twelve tags most used and any the notes have. One that every note has is ticked. Choosing one that is not puts it in the notes without it, and choosing a ticked one takes it off them all. **Add Tag…**, there, in the File menu and in the palette, opens a sheet where a name is typed, with the tags that match under it.
+- **Where it is written.** In the note's text: at the end of its last line that has tags and nothing else, or in a line of its own at the end. The note is read again before it is used, as for a rename, and one where the tag would not be a tag, such as one that ends in a code block with no end, is left alone and named in a callout.
+- **Taking one off** takes that tag and not those nested under it, from the text and the front matter. The line it was alone on at the end goes too, so adding a tag and taking it off leaves the file as it was.
+- **How it is done.** As a rename is: one job in the filing queue, an open note through its editor, a version kept first, and `⌘Z` in the sidebar or the list takes it back. A note that has not been downloaded is left and named.
+- **Left out:** links, which have a field for tags of their own.
 
 **Offered while typing** (decision 60, built 25 December 2026). After `#` and a letter the tags in use are offered in the editor's own list, those that begin with what is typed first and then the most used, each with how many notes and links have it. It is the list that offers notes after `[[`, in both editor styles. Nothing is offered in code, in a heading's marks or for a number.
 
@@ -900,7 +907,7 @@ Added on 22 December 2026 (decision 39).
 
 **Videos were checked** with a driver build in Paper Light and Paper Dark, in the inline and read views: a wide one, a tall one, one with sound and no picture, an MKV, a playlist named `.mp4`, a missing file and one in a line of text. A test makes a still from a video marked as filmed on its side. The page of a web export was looked at. A real opening of a video in another app was not tried: the driver says what it would open.
 
-### 3.22 Icons and descriptions for folders
+### 3.22 Icons, descriptions and templates for folders
 
 Added on 22 December 2026 (decision 41).
 
@@ -909,6 +916,7 @@ Added on 22 December 2026 (decision 41).
 - **The colour** is one of the seven accents (design document, section 5.4), as the theme in use shows them, or none, which is the neutral colour the other icons have. It is there for the plain folder too.
 - **Where they show.** The icon is on the folder's row in the sidebar. The description is over the note list while the folder is on show, and is the row's tooltip.
 - **Where they are kept.** `folders.json`, beside `pins.json`, by notes folder and then by path. They do not sync with the notes.
+- **A template** (decision 66, built 25 December 2026). The panel has "New notes begin from", with an empty note and the templates there are (section 3.32). A note made in the folder with `⌘N`, the button or New Note on its menu begins from it. It is for that folder and not the folders in it, and not for the templates' own folder, for collections, for daily notes or for what is captured. It follows its template when that is moved or renamed in the app. If the template has gone the note is an empty one.
 - **What they follow.** A move or a rename in the app, of the folder or of one it is in, and the Trash: what a deleted folder had comes back with it, by Put Back or by undo, and goes when it is deleted for good. A folder renamed or moved outside the app is a new folder to it, with the plain icon. A folder that went to the Finder's Trash loses them too.
 - **An icon this version does not have,** from a file a later one wrote, is drawn as the plain folder and its name is kept. A colour it does not have is taken as none.
 - **Assistants** are given the description by `list_folders`, for the folders they may see. The icon and its colour are not given.
@@ -1290,7 +1298,7 @@ Decision 59, built 25 December 2026. A template is a note that others begin as a
 - **The daily note.** One template can be the layout of new daily notes, chosen in Settings. The day is the note's own and not today's. The app, the capture panel, the command and the MCP server all make the note from it. If it has gone, cannot be read or is empty, the app's own layout is used, so a daily note is always made. An assistant that may not see the template's folder gets the app's own layout too.
 - **What a template is otherwise.** It is listed and searched as a note is. Its tasks are not todos, in the app, the terminal and `list_tasks`, because they are for the notes made from it. Its name is its file's: the heading is usually `{{title}}`, so renaming it renames the file and leaves the heading, and typing in the heading does not rename the file. The daily choice follows a template that is renamed or moved inside the folder.
 - **Settings → Templates** draws each template as a small page with the start of what it says, and a click opens it. Under Ready to add are four the app has written, Meeting, Project, Weekly review and Book notes: a click writes one into the folder, and it is the user's from then on. A folder gets nothing from the app until then. Daily notes has the choice of layout, and New Template from Russ.MD’s own, which writes the app's own layout as a template and chooses it. The words are listed with what each would be now, and a click copies one. The folder's name follows the rules of the daily folder's.
-- **Left out:** a folder whose new notes always begin from a template, words the user makes up, and a template for a saved link.
+- **Left out:** words the user makes up, and a template for a saved link.
 
 ### 3.33 Maths
 
@@ -1309,7 +1317,8 @@ $$
 - **In Source** its marks are muted, nothing in it is taken for emphasis or a tag, and its spelling is not checked.
 - **One that cannot be read** is left as it is written in a line of text. By itself it is shown as code with the reason under it, as a diagram is, and an export says how many there were.
 - **How.** `ratex-parser` and `ratex-layout` read a formula and place its parts, with limits on depth and on macros that expand for ever; a formula over 20,000 characters is not read, and a panic in them is caught. `core::maths` writes the SVG, with the letters as outlines, so that no font is needed to show it. A formula takes a fraction of a millisecond, and is read once however often it is shown.
-- **Left out:** a formula in a second-level heading, which is shown as written, because the app draws those itself; selecting part of a formula; numbering equations and referring to them; and drawing in the terminal, which shows the source.
+- **In a second-level heading** (decision 66) the words are set one at a time with the formulas between them, because the app draws those headings itself and text there cannot hold a picture. The heading is also laid out unseen as plain text, for a click in Inline to find its place.
+- **Left out:** selecting part of a formula; numbering equations and referring to them; and drawing in the terminal, which shows the source.
 - A formula later in a paragraph than a price can be missed, because the parser pairs the price's dollar sign with the formula's. `\$5` avoids it.
 
 ## 4. Look and feel
@@ -1727,6 +1736,7 @@ Each milestone leaves something that runs. Sizes are relative (S, M, L), not dat
 | 17 | **Links** (built 25 December 2026, asked for by the user that day; decision 56; section 3.31; its parts are below the table) | L | A Links row and page of saved web pages, each a markdown file; collections that can be made, named, given an icon, nested and removed, shown along the top or in the sidebar; details edited in fields; links added by a paste, the `+`, `⌃⌥L`, the menu bar box, a bookmark in a browser and Save to Links on a card in a note; tags shared with notes; links kept out of every list of notes. |
 | 18 | **Due dates, templates and small gaps** (built 25 December 2026, asked for by the user that day; decisions 58 to 60; notes below the table) | M | A day on a todo, and the Todo page in order of days; notes and daily notes made from templates, with a pane in Settings; find and replace; tags offered; saved pages searched; a Help menu; two tools for assistants. |
 | 19 | **Reminders, repeating todos and maths** (built 25 December 2026, asked for by the user that day; decisions 61 to 63; notes below the table) | M | A time and a repeat on a todo, reminders in the app's notifications and a Todos pane; formulas drawn in Inline, Read and exports. Search by meaning written up, not built. |
+| 20 | **Finishing off todos, a more forgiving search, and three small gaps** (built 25 December 2026, asked for by the user that day; decisions 64 to 66; notes below the table) | M | Reminders put off or ahead of time, and the Todo page as a calendar; other forms of a word and slips in search; tags from a menu, a template for a folder, and formulas in second-level headings. |
 
 What is left of milestones 8 to 10 is gathered on one page, with the user's steps to release, the decisions that are the user's and the checks only a person can make: [milestones-8-and-9.md](milestones-8-and-9.md), written on 19 December 2026 at the user's request and kept to what is left. It decides nothing; this plan is the authority.
 
@@ -2805,6 +2815,14 @@ Left, and why:
 - In `app/src/workspace/inline.rs` a table is a kind of part of its own. While the caret or the selection is in it, it is drawn as the Kit's `Table`, one keyed paragraph per cell, each showing the note's text of that cell; otherwise it is drawn as the read view draws it, with its cells keyed from its markdown. Finding the caret's place, a click, `↑` and `↓`, the start and end of a row and where an input method's list goes all ask the cell under the caret, as they ask the one leaf of a block that shows its markdown.
 - Checked with a `driver` build against the sample folder, reading the files on disk and the screenshots, in Paper Light and Paper Dark: the grid drawn with the caret in a cell; typing, `←` from the start of a cell into the one before, `↑` into the row above, `→` past the last cell, a `|` typed and written `\|`; `⇥` from the last cell adding a row, `↩` for a new row and out of the table from an empty one; `↑` from the paragraph below into the last row; a click on a cell and `↓` into the cell below; a space typed at the end of a cell staying there; a selection in a cell with the formatting bar; Insert Column Right from the palette; Move Row Down and Align Centre from the right-click menu, with the column drawn centred while it was edited; and `⌫` at the start of a cell and `⌦` at the end of one changing nothing.
 - Not checked: typing in a cell with a real input method, such as Japanese, and a writing tool on a table. Neither can be driven.
+
+**Milestone 20 as built: finishing off todos, search and small gaps.** Asked for by the user on 25 December 2026 with "Do 1,2 and 3" (decisions 64 to 66) and built that day. What is built is in sections 3.8, 3.13, 3.14, 3.22 and 3.33.
+
+Checked with tests in `core`, `app`, `cli` and `mcp`, and with the driver on a sample folder in Paper Light and Paper Dark: a reminder ahead of its time, one put off and given again after a restart, as they are printed to standard error; the calendar by month, in a small window, with a todo added on a day, dragged to another and marked done from its menu; a search with a slip and one for another form of a word; a tag added to one note and to two from the sheet, taken off from the menu and taken back with `⌘Z`, the files compared byte for byte; a folder given a template and a note made in it; and headings with formulas in Read and Inline, with a click into one.
+
+- Two saves of what has been said could be made at once, and the older could be the last. That was found with the driver, whose press of a button follows at once. One now waits for the other.
+
+**Not checked:** the notification's buttons in macOS's own menu, which needs the signed app; the Tags submenu as macOS draws it; VoiceOver on the calendar; and Add Tag from a note's own window.
 
 **Milestone 19 as built: reminders, repeating todos and maths.** Asked for by the user on 25 December 2026 (decisions 61 to 63) and built that day. What is built is in sections 3.12, 3.14, 3.15 and 3.33.
 

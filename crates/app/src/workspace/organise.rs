@@ -93,9 +93,13 @@ impl Workspace {
         let into = folder.clone();
         // A note made among the templates is one.
         let template = self.is_template(&folder);
+        let begins = self.folder_template(&folder, cx).filter(|_| !template);
+        let when = Session::global(cx).clock.now();
         self.create_with(folder, window, cx, move || {
             if template {
                 template::create_template(&root, &into).map(|note| (note, None))
+            } else if let Some(begins) = begins {
+                template::create(&root, &begins, &into, when).map(|(note, at)| (note, Some(at)))
             } else {
                 vault::create_note(&root, &into).map(|note| (note, None))
             }
@@ -657,6 +661,7 @@ impl Workspace {
                 },
             ),
             Entry::submenu("Move To", folders),
+            Entry::submenu("Tags", self.tags_menu(notes)),
             Entry::Separator,
             Entry::item(
                 "Share…",

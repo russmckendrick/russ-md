@@ -823,6 +823,7 @@ Added on 22 December 2026. The panel is a sheet 424 wide, padded 16, radius 18, 
 - A search field, 28 high, radius 8, on the field tint.
 - The icons, ten across and six rows in sight, each 18 points in a 36-point square with a radius of 8. They are in the secondary colour. The one chosen has the selection tint and the folder's colour, or the text colour without one, and a ring in `fg` at 30% while the keyboard is choosing. The plain folder is first, then forty that suit folders, then the rest by name. Hovering gives the hover tint and the name. When nothing fits, "No icons match" is in `muted`.
 - "Description", 12-point semibold in the secondary colour, over a field 30 high.
+- "New notes begin from", in the same type as "Description", with a pop-up button at the right that has the template's name or "An empty note" (added on 25 December 2026). The row is not there when there are no templates.
 - Cancel and Save, at the right, as the Settings window's buttons are.
 
 `⇥` goes round the colours, the search, the icons and the description, and stays in the panel. The arrow keys choose a colour or an icon, `↩` saves and `esc` closes. A click outside closes it only if nothing has been changed.
@@ -869,6 +870,8 @@ Added on 22 December 2026. One sheet for both, shown as the Customise Folder pan
 - **The lines** are under that between two hairlines, 264 high, and scroll. Each note has its title in the serif at 13 and its folder in the muted colour, then the lines that change, drawn as in the History panel (section 7.21). Until there is a new name they are shown as they are, without marks. After about 300 lines the other notes are counted: "And 12 more notes".
 - **The buttons** are Cancel and one that says what it does, "Rename in 5 Notes" or "Remove from 1 Note". It is unavailable until there is something to do. `↩` presses it and `esc` cancels. A click outside closes the sheet if no other name has been typed.
 - **Afterwards** the sidebar has the keyboard, so `⌘Z` takes the whole change back. If a note was left as it was, a warning callout names it: "The tag was not changed in 1 note".
+
+**Adding a tag** (added on 25 December 2026) has a sheet of the same kind, 380 wide. Its heading is "Add a tag", or "Add a tag to 3 notes". Under the field are up to seven tags that match, each a row 28 high with how many notes have it in `muted`, the one chosen with the arrow keys on the selection tint. When what is typed is no tag yet the sheet says "#name is a new tag", and when it cannot be one, why. The buttons are Cancel and Add.
 
 ### 7.24 In a terminal
 
