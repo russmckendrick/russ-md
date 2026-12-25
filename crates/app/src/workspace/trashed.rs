@@ -21,6 +21,7 @@ use russmd_core::deleted::{Entry, Trash};
 use russmd_core::history::{self, By};
 use russmd_core::{dates, library, reading};
 
+use super::saved::{DraggedCollection, DraggedLink};
 use super::{
     DraggedFolder, DraggedNotes, RowStyle, Selection, SheetState, Workspace, columns, icon, nav_row,
 };
@@ -33,6 +34,7 @@ use crate::menus::{self, Entry as MenuEntry};
 use crate::notices::{self, Answer, Level};
 use crate::reader::{self, Diagrams, NoteFolder};
 use crate::session::Session;
+use crate::settings_window::counted;
 use crate::theme::{NoteType, Palette, SERIF};
 use crate::versions;
 
@@ -151,12 +153,13 @@ fn place_in_a_sentence(rel: &Path) -> String {
     }
 }
 
-/// How many notes a folder in the Trash holds, as words.
-fn notes_in(count: usize) -> String {
-    match count {
-        0 => "No notes".to_owned(),
-        1 => "1 note".to_owned(),
-        count => format!("{count} notes"),
+/// How many notes a folder in the Trash holds, or links if it was a collection, as words.
+fn notes_in(count: usize, links: bool) -> String {
+    match (count, links) {
+        (0, false) => "No notes".to_owned(),
+        (0, true) => "No links".to_owned(),
+        (count, false) => counted(count, "note", "notes"),
+        (count, true) => counted(count, "link", "links"),
     }
 }
 
@@ -522,7 +525,10 @@ impl Workspace {
         let count = self.trashed.entries.len();
         let tint = palette.selection;
         let ring = palette.drop_ring_shadow();
-        let folder_ring = ring.clone();
+        let over = || {
+            let ring = ring.clone();
+            move |style: gpui_kit::StyleRefinement| style.bg(tint).shadow(ring.clone())
+        };
         nav_row(
             "trash-row",
             Icon::Trash,
@@ -532,13 +538,37 @@ impl Workspace {
             Box::new(ShowTrash),
             palette,
         )
-        .drag_over::<DraggedNotes>(move |style, _, _, _| style.bg(tint).shadow(ring.clone()))
-        .drag_over::<DraggedFolder>(move |style, _, _, _| {
-            style.bg(tint).shadow(folder_ring.clone())
+        .drag_over::<DraggedNotes>({
+            let over = over();
+            move |style, _, _, _| over(style)
+        })
+        .drag_over::<DraggedLink>({
+            let over = over();
+            move |style, _, _, _| over(style)
+        })
+        .drag_over::<DraggedCollection>({
+            let over = over();
+            move |style, _, _, _| over(style)
+        })
+        .drag_over::<DraggedFolder>({
+            let over = over();
+            move |style, _, _, _| over(style)
         })
         .on_drop(|dragged: &DraggedNotes, window, cx| {
             let action = TrashNotes {
                 notes: dragged.notes.clone(),
+            };
+            window.dispatch_action(action.boxed_clone(), cx);
+        })
+        .on_drop(|dragged: &DraggedLink, window, cx| {
+            let action = TrashNotes {
+                notes: vec![dragged.link.clone()],
+            };
+            window.dispatch_action(action.boxed_clone(), cx);
+        })
+        .on_drop(|dragged: &DraggedCollection, window, cx| {
+            let action = TrashFolder {
+                folder: dragged.rel.clone(),
             };
             window.dispatch_action(action.boxed_clone(), cx);
         })
@@ -675,7 +705,7 @@ impl Workspace {
         let when = deleted_label(entry, self.today);
         let place = place_of(&entry.rel);
         let snippet = if entry.folder {
-            notes_in(entry.notes)
+            notes_in(entry.notes, self.is_collection(&entry.rel))
         } else {
             entry.snippet.clone()
         };
@@ -872,7 +902,7 @@ impl Workspace {
                         .text_color(palette.muted)
                         .child(format!(
                             "{}. Put it back to see them.",
-                            notes_in(entry.notes)
+                            notes_in(entry.notes, self.is_collection(&entry.rel))
                         )),
                 )
                 .into_any_element()
@@ -953,8 +983,8 @@ mod tests {
             "the notes folder"
         );
         assert_eq!(place_in_a_sentence(Path::new("Work/Plan.md")), "Work");
-        assert_eq!(notes_in(0), "No notes");
-        assert_eq!(notes_in(1), "1 note");
-        assert_eq!(notes_in(4), "4 notes");
+        assert_eq!(notes_in(0, false), "No notes");
+        assert_eq!(notes_in(1, false), "1 note");
+        assert_eq!(notes_in(4, true), "4 links");
     }
 }

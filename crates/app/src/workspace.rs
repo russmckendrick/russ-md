@@ -72,7 +72,7 @@ use russmd_core::emoji;
 use russmd_core::index::Index;
 use russmd_core::index::TagCount;
 use russmd_core::library::{self, Folder, INBOX_FOLDER, Library, Order, Places, Scope, SortBy};
-use russmd_core::link;
+use russmd_core::link::{self, Place};
 use russmd_core::links::Renames;
 use russmd_core::markdown::Scan;
 use russmd_core::resume::LastNote;
@@ -341,6 +341,8 @@ pub struct Workspace {
     pinned_shown: usize,
     /// The list's rows: the notes, and the two labels when some are pinned.
     rows: Vec<pinning::Row>,
+    /// The links under the notes when the list is of a tag, as places in the library.
+    links_in_list: Vec<usize>,
     list: ListState,
     /// The open note, as a path inside the notes folder.
     open: Option<PathBuf>,
@@ -647,6 +649,7 @@ impl Workspace {
             filing: filing::Filing::default(),
             pinned_shown: 0,
             rows: Vec::new(),
+            links_in_list: Vec::new(),
             list: ListState::new(0, ListAlignment::Top, px(400.)),
             open: None,
             sheet: SheetState::Loading,
@@ -983,13 +986,28 @@ impl Workspace {
             });
         self.visible = visible;
         self.pinned_shown = pinned;
+        // A tag's links come after its notes.
+        let links = self.links_listed();
+        let unchanged = unchanged
+            && links == self.links_in_list
+            && previous.is_some_and(|previous| previous.links == library.links);
         // The daily notes are parted by month, whichever way round they are.
         let by_month = matches!(order, Order::Days { .. });
         self.rows = pinning::rows(self.visible.len(), pinned, |at| {
             let note = self.visible.get(at).and_then(|at| library.notes.get(*at));
             note.filter(|_| by_month)
                 .map(|note| pinning::month_group(note.daily))
+                .or_else(|| (!links.is_empty()).then(|| "NOTES".into()))
         });
+        if !links.is_empty() {
+            self.rows.push(pinning::Row::Label {
+                text: "LINKS".into(),
+                second: !self.rows.is_empty(),
+            });
+            self.rows
+                .extend(links.iter().copied().map(pinning::Row::Link));
+        }
+        self.links_in_list = links;
         if !unchanged {
             let top = self.list.logical_scroll_top();
             self.list.reset(self.rows.len());
@@ -1109,7 +1127,10 @@ impl Workspace {
         SheetState::Empty(
             match (&self.selection, self.visible.is_empty()) {
                 (Selection::AllNotes, true) => "This folder has no notes yet",
-                (Selection::Tag(_), true) => "No notes have this tag",
+                (Selection::Tag(_), true) if self.links_in_list.is_empty() => {
+                    "No notes have this tag"
+                }
+                (Selection::Tag(_), true) => "No note selected",
                 (Selection::Trash, _) => "No note selected",
                 (_, true) => "No notes here",
                 (_, false) => "No note selected",
@@ -1297,7 +1318,13 @@ impl Workspace {
                 self.expanded_tags.insert(above.to_owned());
             }
         }
-        self.select(Selection::Tag(key), window, cx);
+        // From Links it is the links that are wanted, with the notes after them.
+        if self.shows_links() {
+            crate::layout::change(cx, |layout| layout.tags_closed = false);
+            self.show_links_page(Place::Tag(key), window, cx);
+        } else {
+            self.select(Selection::Tag(key), window, cx);
+        }
     }
 
     fn toggle_tag(&mut self, action: &ToggleTag, _: &mut Window, cx: &mut Context<Self>) {
@@ -1652,7 +1679,7 @@ impl Workspace {
                 .get(id + 1)
                 .is_some_and(|next| russmd_core::tags::is_under(&next.key, &tag.key));
             let open = self.expanded_tags.contains(&tag.key);
-            let selected = self.selection == Selection::Tag(tag.key.clone());
+            let selected = self.tag_on_show() == Some(tag.key.as_str());
             let icon_left = if depth == 0 {
                 23.
             } else {
@@ -1694,7 +1721,7 @@ impl Workspace {
                 div()
                     .id(("tag", id))
                     .role(Role::Button)
-                    .aria_label(format!("{}, tag, {} notes", tag.name, tag.notes))
+                    .aria_label(format!("{}, tag, on {}", tag.name, tag.notes + tag.links))
                     .aria_selected(selected)
                     .relative()
                     .flex()
@@ -1731,7 +1758,7 @@ impl Workspace {
                             .text_size(px(11.))
                             .font_weight(FontWeight::NORMAL)
                             .text_color(palette.muted)
-                            .child(tag.notes.to_string()),
+                            .child((tag.notes + tag.links).to_string()),
                     )
                     .on_mouse_down(MouseButton::Right, move |event, window, cx| {
                         // This row's menu, not the sidebar's.
@@ -1760,7 +1787,7 @@ impl Workspace {
         }
         let body = if let Some(found) = self.render_search_results(palette, cx) {
             found
-        } else if self.visible.is_empty() {
+        } else if self.rows.is_empty() {
             div()
                 .flex_1()
                 .flex()
@@ -1775,7 +1802,12 @@ impl Workspace {
                 self.list.clone(),
                 cx.processor({
                     let palette = palette.clone();
-                    move |this, index: usize, _, cx| this.render_list_row(index, &palette, cx)
+                    move |this, index: usize, window, cx| match this.rows.get(index) {
+                        Some(pinning::Row::Link(at)) => {
+                            this.render_listed_link(*at, &palette, window, cx)
+                        }
+                        _ => this.render_list_row(index, &palette, cx),
+                    }
                 }),
             )
             .flex_1()
@@ -1815,7 +1847,7 @@ impl Workspace {
             Some(pinning::Row::Label { text, second }) => {
                 return pinning::render_label(text.clone(), *second, palette);
             }
-            None => return div().into_any_element(),
+            Some(pinning::Row::Link(_)) | None => return div().into_any_element(),
         };
         let Some(note) = self
             .visible
@@ -2692,6 +2724,7 @@ impl Render for Workspace {
         let in_front = Self::in_front(window);
         if self.tells_menu_bar(window, cx) {
             self.tell_menu_bar_of_pin(cx);
+            self.saved.begin_pictures();
             self.tell_menu_bar(window, cx);
         }
         if self.alone {

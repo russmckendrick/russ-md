@@ -425,9 +425,19 @@ impl Workspace {
         rows
     }
 
+    /// The row that is selected. A tag has the same one whether its notes or its links were
+    /// asked for.
+    fn sidebar_row(&self) -> Selection {
+        match self.tag_on_show() {
+            Some(key) => Selection::Tag(key.to_owned()),
+            None => self.selection.clone(),
+        }
+    }
+
     fn step_sidebar(&mut self, step: Step, window: &mut Window, cx: &mut Context<Self>) {
         let rows = self.sidebar_rows(cx);
-        let current = rows.iter().position(|(row, _)| *row == self.selection);
+        let shown = self.sidebar_row();
+        let current = rows.iter().position(|(row, _)| *row == shown);
         // A collection along the top of the page has no row of its own.
         let current = current.or_else(|| {
             let links = matches!(self.selection, Selection::Links(_));
@@ -516,7 +526,7 @@ impl Workspace {
                     window.dispatch_action(toggle, cx);
                     return;
                 }
-                let above = match &self.selection {
+                let above = match &self.sidebar_row() {
                     Selection::Folder(folder) => folder
                         .parent()
                         .filter(|above| !above.as_os_str().is_empty())
@@ -549,7 +559,7 @@ impl Workspace {
     /// The selected folder or tag if it has others inside it: what opens and closes it,
     /// and whether it is open.
     fn selected_branch(&self) -> Option<(Box<dyn gpui_kit::Action>, bool)> {
-        match &self.selection {
+        match &self.sidebar_row() {
             Selection::Folder(folder) => {
                 let mut folders: Vec<(&Folder, usize)> = Vec::new();
                 self.open_folders(&self.library.folders, 0, &mut folders);

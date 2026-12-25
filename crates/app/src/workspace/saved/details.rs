@@ -236,6 +236,10 @@ impl Workspace {
             return;
         };
         self.keep_link_details(window, cx);
+        // From the note list, where a tag's links are too.
+        if !self.shows_links() {
+            self.show_saved_link(link.rel.clone(), window, cx);
+        }
         let day = link
             .when()
             .map(|when| dates::long_date(when.date))

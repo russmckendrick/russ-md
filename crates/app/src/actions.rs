@@ -1304,6 +1304,13 @@ pub struct SetLinksAsList {
     pub on: bool,
 }
 
+/// Set the size of the cards on the Links page: the least width of one, in points.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetLinkCardSize {
+    pub points: u16,
+}
+
 /// Choose where the collections of links are shown.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
@@ -1536,6 +1543,10 @@ pub fn register(cx: &mut App) {
     cx.on_action(|action: &SetLinksAsList, cx| {
         let on = action.on;
         Session::change(cx, |session| session.settings.links_as_list = on);
+    });
+    cx.on_action(|action: &SetLinkCardSize, cx| {
+        let points = action.points;
+        Session::change(cx, |session| session.settings.links_card_width = points);
     });
     cx.on_action(|action: &SetCollections, cx| {
         let at = action.at;

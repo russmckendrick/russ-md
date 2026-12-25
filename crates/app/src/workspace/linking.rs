@@ -24,6 +24,7 @@ use russmd_core::callout::{self, Callout};
 use russmd_core::history::{self, By};
 use russmd_core::index::Index;
 use russmd_core::library::Library;
+use russmd_core::link::Place;
 use russmd_core::links::{self, Names, Renames, Rewritten};
 use russmd_core::markdown::Scan;
 use russmd_core::theme::Status;
@@ -390,6 +391,11 @@ impl Workspace {
             }
             let library = self.library.clone();
             self.refresh_list(Some(&library), cx);
+        }
+        if let Selection::Links(Place::Tag(key)) = &self.selection
+            && !self.tags.iter().any(|tag| &tag.key == key)
+        {
+            self.selection = Selection::Links(Place::All);
         }
         let tags = &self.tags;
         self.expanded_tags

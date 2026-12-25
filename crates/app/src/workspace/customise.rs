@@ -197,9 +197,14 @@ impl Workspace {
             None => window.focused(cx),
         };
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search icons"));
+        let hint = if self.is_collection(&action.folder) {
+            "What this collection is for"
+        } else {
+            "What this folder is for"
+        };
         let description = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder("What this folder is for")
+                .placeholder(hint)
                 .default_value(had.description.clone().unwrap_or_default())
         });
         search.update(cx, |search, cx| search.focus(window, cx));

@@ -11,10 +11,13 @@ use gpui_kit::{App, AppContext, Context, RenderImage, Window};
 use super::super::Workspace;
 use crate::film;
 
-/// As large as a picture is shown, at two pixels to a point: it covers this.
+/// As large as a picture is shown, at two pixels to a point: it covers this. When the cards
+/// are large the pictures are too, and there is room for fewer.
 const SIZE: (u32, u32) = (600, 304);
+const LARGE: (u32, u32) = (1100, 580);
 /// How many are kept, and how many are read at once.
 const KEPT: usize = 128;
+const KEPT_LARGE: usize = 40;
 const AT_ONCE: usize = 4;
 
 struct Held {
@@ -30,9 +33,28 @@ pub(super) struct Pictures {
     /// What the last frame had no picture for, the first card first.
     wanted: Vec<PathBuf>,
     frame: u64,
+    large: bool,
+    /// Counts the sizes there have been, so that one read for another is not kept.
+    sized: u64,
 }
 
 impl Pictures {
+    pub(super) fn new(large: bool) -> Self {
+        Pictures {
+            large,
+            ..Pictures::default()
+        }
+    }
+
+    pub(super) fn set_large(&mut self, large: bool, window: &mut Window, cx: &mut App) {
+        if self.large != large {
+            self.large = large;
+            self.sized += 1;
+            self.reading.clear();
+            self.clear(window, cx);
+        }
+    }
+
     /// A frame begins: what the one before it wanted and has not got may be out of sight.
     pub(super) fn begin(&mut self) {
         self.frame += 1;
@@ -73,7 +95,8 @@ impl Pictures {
         self.reading.remove(&path);
         let used = self.frame;
         self.held.insert(path, Held { picture, used });
-        while self.held.len() > KEPT {
+        let kept = if self.large { KEPT_LARGE } else { KEPT };
+        while self.held.len() > kept {
             let oldest = self
                 .held
                 .iter()
@@ -111,14 +134,22 @@ impl Workspace {
             let path = self.saved.pictures.wanted.remove(0);
             self.saved.pictures.reading.insert(path.clone());
             let renderer = cx.svg_renderer();
+            let sized = self.saved.pictures.sized;
+            let size = if self.saved.pictures.large {
+                LARGE
+            } else {
+                SIZE
+            };
             let job = cx.background_spawn({
                 let path = path.clone();
-                async move { film::small(&path, renderer, SIZE) }
+                async move { film::small(&path, renderer, size) }
             });
             cx.spawn_in(window, async move |this, cx| {
                 let picture = job.await;
                 let _ = this.update_in(cx, |this, window, cx| {
-                    this.saved.pictures.keep(path, picture, window, cx);
+                    if sized == this.saved.pictures.sized {
+                        this.saved.pictures.keep(path, picture, window, cx);
+                    }
                     this.read_link_pictures(window, cx);
                     cx.notify();
                 });

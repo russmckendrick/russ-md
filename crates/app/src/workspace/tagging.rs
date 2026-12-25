@@ -18,7 +18,8 @@ use gpui_kit::{
 };
 use russmd_core::compare::Kind;
 use russmd_core::compared::{self, Drawn};
-use russmd_core::retag::Retag;
+use russmd_core::link::{self, Place};
+use russmd_core::retag::{NotExactly, Retag};
 use russmd_core::theme::Status;
 use russmd_core::{tags, vault};
 
@@ -50,6 +51,8 @@ struct Tagged {
     title: SharedString,
     folder: SharedString,
     text: String,
+    /// It is a saved web page and not a note.
+    link: bool,
 }
 
 /// What the sheet's button would do, and what is said about it.
@@ -59,6 +62,8 @@ struct Ready {
     /// The notes that change, with what each holds and is to hold.
     notes: Vec<PathBuf>,
     edits: Vec<(String, String)>,
+    /// How many of them are links.
+    links: usize,
     /// How many of them change in their front matter.
     in_front: usize,
     /// Those that cannot be changed without changing something else, by title.
@@ -125,6 +130,14 @@ fn named(typed: &str) -> &str {
     typed.strip_prefix('#').unwrap_or(typed)
 }
 
+fn changed(note: &Tagged, retag: &Retag) -> Result<Option<String>, NotExactly> {
+    if note.link {
+        link::retagged(&note.text, &note.rel, retag)
+    } else {
+        retag.apply(&note.text)
+    }
+}
+
 /// Goes through the notes that have the tag. Without a change to make, the lines that have
 /// the tag are shown as they are.
 fn go_through(tagged: &[Tagged], key: &str, retag: Option<Retag>) -> Ready {
@@ -134,7 +147,7 @@ fn go_through(tagged: &[Tagged], key: &str, retag: Option<Retag>) -> Ready {
     let mut full = false;
     for note in tagged {
         let after = match &retag {
-            Some(retag) => match retag.apply(&note.text) {
+            Some(retag) => match changed(note, retag) {
                 Ok(Some(after)) => Some(after),
                 Ok(None) => continue,
                 Err(_) => {
@@ -149,7 +162,7 @@ fn go_through(tagged: &[Tagged], key: &str, retag: Option<Retag>) -> Ready {
                 Some(after) => compared::changed(&note.text, after),
                 None => other
                     .as_ref()
-                    .and_then(|other| other.apply(&note.text).ok().flatten())
+                    .and_then(|other| changed(note, other).ok().flatten())
                     .map(|after| compared::changed(&note.text, &after))
                     .unwrap_or_default()
                     .into_iter()
@@ -170,6 +183,7 @@ fn go_through(tagged: &[Tagged], key: &str, retag: Option<Retag>) -> Ready {
             if tags::front_matter(&note.text) != tags::front_matter(&after) {
                 ready.in_front += 1;
             }
+            ready.links += usize::from(note.link);
             ready.notes.push(note.rel.clone());
             ready.edits.push((note.text.clone(), after));
         }
@@ -210,10 +224,7 @@ impl Workspace {
 
     /// The tag on show, for the palette's commands.
     pub(super) fn shown_tag(&self) -> Option<SharedString> {
-        match &self.selection {
-            Selection::Tag(key) => Some(key.clone().into()),
-            _ => None,
-        }
+        self.tag_on_show().map(|key| key.to_owned().into())
     }
 
     /// The menu of a tag in the sidebar.
@@ -318,7 +329,8 @@ impl Workspace {
             under,
             keys: self.tags.iter().map(|tag| tag.key.clone()).collect(),
             tagged: Default::default(),
-            away: self.library.notes.iter().filter(|note| note.cloud).count(),
+            away: self.library.notes.iter().filter(|note| note.cloud).count()
+                + self.library.links.iter().filter(|link| link.cloud).count(),
             unread: 0,
             ready: None,
             work: None,
@@ -338,16 +350,26 @@ impl Workspace {
             return;
         };
         let has = self.index.tagged(&panel.key);
-        let notes: Vec<(PathBuf, SharedString, SharedString)> = self
-            .library
+        let links = self.links_with_tag(&panel.key);
+        let named = |rel: &Path, title: &str, link: bool| {
+            let folder = rel.parent().unwrap_or(Path::new(""));
+            let folder = folder.display().to_string().replace('/', " / ");
+            let title = SharedString::from(title.to_owned());
+            (rel.to_owned(), title, SharedString::from(folder), link)
+        };
+        let library = &self.library;
+        let notes: Vec<(PathBuf, SharedString, SharedString, bool)> = library
             .notes
             .iter()
             .filter(|note| has.contains(&note.rel) && !note.cloud)
-            .map(|note| {
-                let folder = note.rel.parent().unwrap_or(Path::new(""));
-                let folder = folder.display().to_string().replace('/', " / ");
-                (note.rel.clone(), note.title.clone().into(), folder.into())
-            })
+            .map(|note| named(&note.rel, &note.title, false))
+            .chain(
+                library
+                    .links
+                    .iter()
+                    .filter(|link| links.contains(&link.rel) && !link.cloud)
+                    .map(|link| named(&link.rel, &link.page.title, true)),
+            )
             .collect();
         let root = self.root.clone();
         let work = cx.spawn(async move |this, cx| {
@@ -356,13 +378,14 @@ impl Workspace {
                     let count = notes.len();
                     let tagged: Vec<Tagged> = notes
                         .into_iter()
-                        .filter_map(|(rel, title, folder)| {
+                        .filter_map(|(rel, title, folder, link)| {
                             let text = vault::read_whole(&root, &rel).ok()?;
                             Some(Tagged {
                                 rel,
                                 title,
                                 folder,
                                 text,
+                                link,
                             })
                         })
                         .collect();
@@ -480,10 +503,7 @@ impl Workspace {
             let now = tags::key(&retag.named(key)?);
             (!there(key) && there(&now)).then_some(now)
         };
-        let shown = match &self.selection {
-            Selection::Tag(key) => now(key),
-            _ => None,
-        };
+        let shown = self.tag_on_show().and_then(now);
         let open: Vec<String> = self
             .expanded_tags
             .iter()
@@ -495,7 +515,10 @@ impl Workspace {
             for above in tags::with_parents(&key).filter(|above| *above != key) {
                 self.expanded_tags.insert(above.to_owned());
             }
-            self.selection = Selection::Tag(key);
+            self.selection = match self.selection {
+                Selection::Links(_) => Selection::Links(Place::Tag(key)),
+                _ => Selection::Tag(key),
+            };
         }
         self.expanded_tags.extend(open);
         if sorted {
@@ -517,7 +540,9 @@ impl Workspace {
             let names: Vec<String> = notes
                 .iter()
                 .map(|rel| {
-                    let title = self.library.note_at(rel).map(|note| note.title.clone());
+                    let note = self.library.note_at(rel).map(|note| note.title.clone());
+                    let link = || Some(self.library.link_at(rel)?.page.title.clone());
+                    let title = note.or_else(link);
                     format!("“{}”", title.unwrap_or_else(|| super::filing::stem_of(rel)))
                 })
                 .collect();
@@ -539,7 +564,7 @@ impl Workspace {
             Status::Warning,
             format!(
                 "The tag was not changed in {}",
-                counted(count, "note", "notes")
+                counted(count, "file", "files")
             ),
             said.join(" "),
             None,
@@ -608,11 +633,18 @@ impl Workspace {
         });
         let to_do = panel.to_do(cx);
         let count = to_do.map_or(0, |ready| ready.notes.len());
+        let links = to_do.map_or(0, |ready| ready.links);
+        let what = match links {
+            0 => counted(count, "Note", "Notes"),
+            links if links == count => counted(count, "Link", "Links"),
+            // Which are which is said above the lines.
+            _ => format!("{count} Places"),
+        };
         let label = match (rename, count) {
             (true, 0) => "Rename".to_owned(),
-            (true, count) => format!("Rename in {}", counted(count, "Note", "Notes")),
+            (true, _) => format!("Rename in {}", what),
             (false, 0) => "Remove".to_owned(),
-            (false, count) => format!("Remove from {}", counted(count, "Note", "Notes")),
+            (false, _) => format!("Remove from {}", what),
         };
         let footer = div()
             .flex()
@@ -717,7 +749,7 @@ impl Workspace {
         let mut words: Vec<(String, bool)> = Vec::new();
         let mut say = |text: &str| words.push((text.to_owned(), false));
         let count = ready.notes.len();
-        let notes = counted(count, "note", "notes");
+        let notes = notes_and_links(count - ready.links, ready.links);
         let front = match ready.in_front {
             0 => String::new(),
             _ if count == 1 => ", in its front matter".to_owned(),
@@ -729,7 +761,7 @@ impl Workspace {
             .first()
             .map(|first| (first, retag.named(first), panel.under.len()));
         if count == 0 {
-            say("No note changes.");
+            say("Nothing changes.");
         } else if let Some(to) = retag.to() {
             let to_key = tags::key(to);
             if to_key != panel.key && panel.keys.contains(&to_key) {
@@ -785,13 +817,13 @@ impl Workspace {
         for (count, one, many) in [
             (
                 panel.away,
-                " One note is not downloaded and is not looked at.",
-                "notes are not downloaded and are not looked at.",
+                " One file is not downloaded and is not looked at.",
+                "files are not downloaded and are not looked at.",
             ),
             (
                 panel.unread,
-                " One note could not be read.",
-                "notes could not be read.",
+                " One file could not be read.",
+                "files could not be read.",
             ),
         ] {
             match count {
@@ -805,6 +837,19 @@ impl Workspace {
 }
 
 // ----- Small pieces ----------------------------------------------------------------------
+
+/// How many notes and links there are, without the kind of which there are none.
+fn notes_and_links(notes: usize, links: usize) -> String {
+    let (n, l) = (
+        counted(notes, "note", "notes"),
+        counted(links, "link", "links"),
+    );
+    match (notes, links) {
+        (_, 0) => n,
+        (0, _) => l,
+        _ => format!("{n} and {l}"),
+    }
+}
 
 /// `a`, `a and b`, `a, b and c`; of more than four, the first three and how many more.
 fn in_a_row(names: &[String]) -> String {
@@ -932,6 +977,7 @@ mod tests {
             title: name.to_owned().into(),
             folder: "".into(),
             text: text.to_owned(),
+            link: false,
         };
         let notes = [
             note("A", "---\ntags: [work]\n---\nOne #work line\nAnother\n"),

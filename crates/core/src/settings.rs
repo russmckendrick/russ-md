@@ -39,6 +39,10 @@ pub const TEXT_SIZE_MAX: u8 = 22;
 /// How wide the column a note is read and written in may grow, in points, until the user
 /// chooses another (the design document, section 3).
 pub const LINE_WIDTH_DEFAULT: u16 = 640;
+/// How narrow a card on the Links page may be, in points. They widen to fill the row.
+pub const LINK_CARD_DEFAULT: u16 = 196;
+pub const LINK_CARD_MIN: u16 = 150;
+pub const LINK_CARD_MAX: u16 = 420;
 /// The narrowest and the widest the column may be set.
 pub const LINE_WIDTH_MIN: u16 = 480;
 pub const LINE_WIDTH_MAX: u16 = 960;
@@ -428,6 +432,8 @@ pub struct Settings {
     pub links_reversed: bool,
     /// The links are shown as a list and not as cards.
     pub links_as_list: bool,
+    /// The size of a card. Read it with [`Settings::link_card`].
+    pub links_card_width: u16,
     /// Whether the app opens on the note that was open when it was last quit, in place
     /// of today's (the plan, section 3.2).
     pub reopen_last_note: bool,
@@ -488,6 +494,7 @@ impl Default for Settings {
             links_sort: crate::link::SortBy::default().id().to_owned(),
             links_reversed: false,
             links_as_list: false,
+            links_card_width: LINK_CARD_DEFAULT,
             reopen_last_note: false,
             editor_style: EditorStyle::default().id().to_owned(),
             show_done_todos: false,
@@ -753,6 +760,11 @@ impl Settings {
     /// the default size.
     pub fn text_scale(&self) -> f32 {
         f32::from(self.text_size()) / f32::from(TEXT_SIZE_DEFAULT)
+    }
+
+    /// The least width of a card on the Links page, brought within what is offered.
+    pub fn link_card(&self) -> u16 {
+        self.links_card_width.clamp(LINK_CARD_MIN, LINK_CARD_MAX)
     }
 
     /// How wide the note's column may grow, in points, brought into its range.
@@ -1571,7 +1583,7 @@ mod tests {
         let dir = temporary()?;
         fs::write(
             dir.path().join(FILE_NAME),
-            r#"{"editor_font": "comic", "editor_text_size": 200, "editor_line_width": 1}"#,
+            r#"{"editor_font": "comic", "editor_text_size": 200, "editor_line_width": 1, "links_card_width": 9000}"#,
         )
         .map_err(|error| Error::io("write", dir.path(), error))?;
         let loaded = Settings::load(dir.path())?;
@@ -1579,6 +1591,7 @@ mod tests {
         assert_eq!(loaded.editor_font, "comic");
         assert_eq!(loaded.text_size(), TEXT_SIZE_MAX);
         assert_eq!(loaded.line_width(), LINE_WIDTH_MIN);
+        assert_eq!(loaded.link_card(), LINK_CARD_MAX);
         Ok(())
     }
 

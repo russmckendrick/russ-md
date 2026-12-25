@@ -29,6 +29,7 @@ use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 use crate::clip::{self, BETWEEN, Clip};
 use crate::dates::{Date, LocalTime};
 use crate::library::SavedLink;
+use crate::retag::{NotExactly, Retag};
 use crate::vault::{self, Saved};
 use crate::{Error, Result, fs, images, library, links, note, page, passage, tags, text};
 
@@ -60,6 +61,14 @@ pub struct Page {
 }
 
 impl Page {
+    /// Whether it has the tag, by its key, or one nested under it: among its tags, or in
+    /// the user's note.
+    pub fn has_tag(&self, key: &str) -> bool {
+        let is = |name: &str| tags::is_under(&tags::key(name), key);
+        self.tags.iter().any(|name| is(name))
+            || tags::find(&self.words).iter().any(|tag| is(&tag.name))
+    }
+
     /// The name of the server, for sorting and for the letter a card with no picture has.
     pub fn host(&self) -> String {
         page::host(&self.address).unwrap_or_default()
@@ -517,6 +526,8 @@ pub enum Place {
     Unsorted,
     /// A collection, as a path inside the notes folder, with the ones inside it.
     Collection(PathBuf),
+    /// Those with a tag, by its key, or with one nested under it.
+    Tag(String),
 }
 
 impl Place {
@@ -526,6 +537,7 @@ impl Place {
             Place::All => true,
             Place::Unsorted => link.folder() == folder,
             Place::Collection(collection) => link.rel.starts_with(collection),
+            Place::Tag(key) => link.page.has_tag(key),
         }
     }
 }
@@ -774,6 +786,49 @@ pub fn fill(root: &Path, rel: &Path, clip: &Clip, date: Date) -> Result<Option<P
     )
 }
 
+/// A link's text with a tag renamed or removed, or `None` if it does not have it. Its line
+/// of tags is a list and not running text, so a tag can be the only one on it and go, and
+/// two that become one are written once. Everything else is as in a note.
+pub fn retagged(
+    contents: &str,
+    rel: &Path,
+    retag: &Retag,
+) -> std::result::Result<Option<String>, NotExactly> {
+    let whole = retag.apply(contents);
+    let Some(page) = read(contents, rel) else {
+        return whole;
+    };
+    let mut names: Vec<String> = Vec::new();
+    for name in &page.tags {
+        let now = match tags::is_under(&tags::key(name), &tags::key(retag.from())) {
+            true => retag.named(name),
+            false => Some(name.clone()),
+        };
+        let Some(now) = now else {
+            continue;
+        };
+        if !names.iter().any(|had| tags::key(had) == tags::key(&now)) {
+            names.push(now);
+        }
+    }
+    // A line that has lost its only tag goes, which is not something to do to a note.
+    let line_goes = names.is_empty() && !page.tags.is_empty();
+    if !line_goes
+        && let Ok(next) = &whole
+        && next
+            .as_deref()
+            .is_none_or(|next| read(next, rel).is_some_and(|next| next.tags == names))
+    {
+        return whole;
+    }
+    // The line of tags by itself, and then the rest.
+    let without = changed(contents, rel, &Change::Tags(Vec::new())).ok_or(NotExactly)?;
+    let rest = retag.apply(&without)?.unwrap_or(without);
+    changed(&rest, rel, &Change::Tags(names))
+        .map(Some)
+        .ok_or(NotExactly)
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -805,6 +860,44 @@ mod tests {
             address: address.to_owned(),
             ..New::default()
         }
+    }
+
+    #[test]
+    fn a_tag_is_changed_on_its_line_and_in_the_note() {
+        let removed = |text: &str, from: &str| {
+            retagged(text, rel(), &Retag::remove(from).unwrap()).expect("exactly")
+        };
+        let renamed = |text: &str, from: &str, to: &str| {
+            retagged(text, rel(), &Retag::rename(from, to).unwrap()).expect("exactly")
+        };
+        let one = WHOLE.replace("#type #reference", "#type");
+        // The only tag on the line goes, and the line with it.
+        assert_eq!(
+            removed(&one, "type"),
+            Some(WHOLE.replace("#type #reference\n\n", ""))
+        );
+        assert_eq!(
+            removed(WHOLE, "type"),
+            Some(WHOLE.replace("#type #reference", "#reference"))
+        );
+        assert_eq!(removed(WHOLE, "other"), None);
+        // Under itself, it is changed once and not twice.
+        assert_eq!(
+            renamed(WHOLE, "type", "type/web"),
+            Some(WHOLE.replace("#type", "#type/web"))
+        );
+        // Two that become one are written once, and the note's own is changed too.
+        let both = WHOLE.replace("length again.", "length again #type.");
+        assert_eq!(
+            renamed(&both, "type", "Reference"),
+            Some(
+                both.replace("#type #reference", "#Reference")
+                    .replace("again #type.", "again #Reference.")
+            )
+        );
+        // A page's own words are not the user's tags.
+        let page = read(&both, rel()).unwrap();
+        assert!(page.has_tag("type") && !page.has_tag("typ"));
     }
 
     #[test]

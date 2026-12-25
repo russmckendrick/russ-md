@@ -106,6 +106,8 @@ pub struct TagCount {
     pub name: String,
     /// How many notes have it, or a tag nested under it.
     pub notes: usize,
+    /// How many saved web pages have it, counted the same way.
+    pub links: usize,
 }
 
 impl TagCount {
@@ -392,6 +394,16 @@ impl Index {
             .collect()
     }
 
+    /// The saved web pages with the tag `key`, or one nested under it.
+    pub fn links_tagged(&self, key: &str) -> HashSet<PathBuf> {
+        let key = tags::key(key);
+        self.entries
+            .iter()
+            .filter(|entry| entry.link && entry.tag_keys.contains(&key))
+            .map(|entry| entry.rel.clone())
+            .collect()
+    }
+
     /// The tags of the note at `rel`, each as first written.
     pub fn tags_of(&self, rel: &Path) -> &[String] {
         self.entry(rel).map_or(&[], |entry| entry.tags.as_slice())
@@ -658,19 +670,24 @@ impl Entry {
 
 /// Every tag the entries have, as [`Index::tags`] gives them.
 fn count_tags(entries: &[Arc<Entry>]) -> Vec<TagCount> {
-    let mut counts: BTreeMap<&str, (String, usize)> = BTreeMap::new();
-    for entry in entries.iter().filter(|entry| !entry.link) {
+    let mut counts: BTreeMap<&str, (String, usize, usize)> = BTreeMap::new();
+    for entry in entries {
         for (key, name) in entry.tag_keys.iter().zip(entry.key_names()) {
-            let count = counts.entry(key).or_insert_with(|| (name, 0));
-            count.1 += 1;
+            let count = counts.entry(key).or_insert_with(|| (name, 0, 0));
+            if entry.link {
+                count.2 += 1;
+            } else {
+                count.1 += 1;
+            }
         }
     }
     counts
         .into_iter()
-        .map(|(key, (name, notes))| TagCount {
+        .map(|(key, (name, notes, links))| TagCount {
             key: key.to_owned(),
             name,
             notes,
+            links,
         })
         .collect()
 }
@@ -1371,7 +1388,10 @@ mod tests {
         assert_eq!(index.texts().count(), 1);
         let rust = index.tags().iter().find(|tag| tag.key == "rust").unwrap();
         assert_eq!(rust.notes, 1);
-        assert!(!index.tags().iter().any(|tag| tag.key == "web"));
+        assert_eq!(rust.links, 1);
+        let web = index.tags().iter().find(|tag| tag.key == "web").unwrap();
+        assert_eq!((web.notes, web.links), (0, 1));
+        assert_eq!(index.links_tagged("Rust").len(), 1);
         assert_eq!(index.tagged("rust").len(), 1);
         assert_eq!(index.search("gpui", Limits::default()).notes, 1);
         assert!(index.backlinks(Path::new("Plan.md")).is_empty());

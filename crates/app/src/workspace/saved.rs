@@ -10,6 +10,7 @@
 mod adding;
 mod details;
 mod pictures;
+mod tagged;
 
 use std::collections::{HashMap, VecDeque};
 use std::ops::Range;
@@ -19,10 +20,12 @@ use std::sync::{Arc, Mutex, PoisonError};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     Action, AnyElement, App, AppContext, ClickEvent, Context, Entity, FocusHandle, Focusable,
-    FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ObjectFit,
-    ParentElement, RenderImage, Role, ScrollStrategy, SharedString, StatefulInteractiveElement,
-    Styled, StyledImage, Subscription, Task, TextRun, UniformListScrollHandle, Window,
+    FontWeight, Hsla, InteractiveElement, IntoElement, ListAlignment, ListState, MouseButton,
+    MouseDownEvent, ObjectFit, ParentElement, RenderImage, Role, ScrollStrategy, SharedString,
+    StatefulInteractiveElement, Styled, StyledImage, Subscription, Task, TextRun,
+    UniformListScrollHandle, Window,
     component::input::{Escape, Input, InputEvent, InputState},
+    component::slider::{Slider, SliderEvent, SliderState},
     div, font, img, point, px, relative, uniform_list,
 };
 use russmd_core::clip::Clip;
@@ -30,7 +33,7 @@ use russmd_core::dates::{self, Date};
 use russmd_core::history::{self, By};
 use russmd_core::library::{Folder, SavedLink};
 use russmd_core::link::{self, Change, Place, SortBy};
-use russmd_core::settings::Collections;
+use russmd_core::settings::{Collections, LINK_CARD_DEFAULT, LINK_CARD_MAX, LINK_CARD_MIN};
 use russmd_core::{Result, library};
 
 use self::adding::{Adding, Answer};
@@ -40,21 +43,21 @@ use super::filing::{Job, followed};
 use super::keyboard::Focused;
 use super::list_header::{button as header_button, folder_name};
 use super::{
-    DragPreview, DraggedNotes, DropTarget, Renaming, RowStyle, SWITCH_INSET, Selection, SheetState,
-    TREE_ROW, Workspace, columns, files_to_drag, icon, icon_at, nav_row, section_heading,
+    DragPreview, Renaming, RowStyle, SWITCH_INSET, Selection, SheetState, TREE_ROW, Workspace,
+    can_move_folder, columns, files_to_drag, icon, icon_at, nav_row, section_heading,
 };
 use crate::actions::{
     AddLink, AddLinkTo, CancelName, CloseLinkSearch, CopyLinkAddress, CustomiseFolder, LinkAbove,
-    LinkBelow, LinkLeft, LinkRight, MoveNotes, NewCollection, OpenChosenLink, OpenClip,
-    OpenSavedLink, RenameFolder, RevealInFinder, SearchLinks, SetLinkSort, SetLinksAsList,
-    SetLinksReversed, ShowCollection, ShowLinkDetails, ShowLinkSortMenu, ShowLinks, ToggleFolder,
-    ToggleFoldersSection, TrashChosenLink, TrashFolder, TrashNotes,
+    LinkBelow, LinkLeft, LinkRight, MoveFolder, MoveNotes, NewCollection, OpenChosenLink, OpenClip,
+    OpenSavedLink, RenameFolder, RevealInFinder, SearchLinks, SetLinkCardSize, SetLinkSort,
+    SetLinksAsList, SetLinksReversed, ShowCollection, ShowLinkDetails, ShowLinkSortMenu, ShowLinks,
+    ToggleFolder, ToggleFoldersSection, TrashChosenLink, TrashFolder, TrashNotes,
 };
 use crate::assets::Icon;
 use crate::document::InFlight;
 use crate::menus::{self, Entry};
 use crate::session::Session;
-use crate::settings_window::button;
+use crate::settings_window::{button, counted};
 use crate::theme::{Palette, SANS, SERIF};
 use crate::tip;
 use crate::versions;
@@ -66,12 +69,14 @@ pub const LINKS_CONTEXT: &str = "Links";
 pub const LINKS_KEYS: &str = "Links && !Input";
 pub const ADD_LINK_CONTEXT: &str = "AddLink";
 
-/// A card, and the row it is in: 4 above it for its ring, and 12 below.
-const CARD: f32 = 222.;
-const CARD_ROW: f32 = CARD + 16.;
-const NARROWEST: f32 = 196.;
+/// What a card has under its picture, and what the row it is in has besides: 4 above it for
+/// its ring, and 12 below.
+const UNDER_PICTURE: f32 = 104.;
+const ROUND_CARD: f32 = 16.;
 const GAP: f32 = 16.;
 const PICTURE: f32 = 118.;
+/// From this size the pictures are read larger.
+const LARGE_CARD: f32 = 270.;
 /// A row of the list, and the picture in it.
 const ROW: f32 = 60.;
 const THUMB: (f32, f32) = (66., 42.);
@@ -90,12 +95,21 @@ pub(super) struct Saved {
     counts: HashMap<PathBuf, usize>,
     /// How many cards were in a row when the page was last drawn. One, for the list.
     across: usize,
+    /// The size of the cards when the page was last drawn, and the slider that sets it.
+    size: CardSize,
+    slider: Entity<SliderState>,
+    _sized: Subscription,
     /// The link the keyboard is on, and which of those on show it was.
     at: Option<PathBuf>,
     at_row: usize,
     /// A link to go to once the folder has been read again: it is new.
     reveal: Option<PathBuf>,
     search: Option<LinkSearch>,
+    /// The notes under the links on a tag's page, and that page's rows.
+    tag_notes: Vec<usize>,
+    tag_rows: Vec<tagged::Row>,
+    tag_drawn: (bool, CardSize),
+    tag_list: ListState,
     details: Option<Details>,
     adding: Option<Adding>,
     /// What pages have said that a link may yet be made of, by address, and the links that
@@ -146,8 +160,28 @@ struct Writing {
 }
 
 impl Saved {
-    pub(super) fn new(cx: &mut App) -> Self {
+    pub(super) fn new(cx: &mut Context<Workspace>) -> Self {
+        let size = CardSize::of(cx);
+        let slider = cx.new(|_| {
+            SliderState::new()
+                .min(f32::from(LINK_CARD_MIN))
+                .max(f32::from(LINK_CARD_MAX))
+                .step(2.)
+                .default_value(size.least)
+        });
+        // Applied while the thumb is dragged, so that the cards are their own preview.
+        let sized = cx.subscribe(&slider, |_, _, event: &SliderEvent, cx| {
+            if let SliderEvent::Change(value) = event {
+                let points = value.start().round().clamp(0., 65535.) as u16;
+                if points != Session::global(cx).settings.link_card() {
+                    cx.dispatch_action(&SetLinkCardSize { points });
+                }
+            }
+        });
         Saved {
+            size,
+            slider,
+            _sized: sized,
             focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),
             shown: Vec::new(),
@@ -157,16 +191,36 @@ impl Saved {
             at_row: 0,
             reveal: None,
             search: None,
+            tag_notes: Vec::new(),
+            tag_rows: Vec::new(),
+            tag_drawn: (false, CardSize::default()),
+            tag_list: ListState::new(0, ListAlignment::Top, px(400.)),
             details: None,
             adding: None,
             answers: HashMap::new(),
             awaiting: Vec::new(),
             creating: 0,
-            pictures: Pictures::default(),
+            pictures: Pictures::new(size.least >= LARGE_CARD),
             edits: VecDeque::new(),
             editing: false,
             writing: None,
         }
+    }
+
+    /// The cards have another size: the first one in sight stays the first.
+    fn keep_place(&mut self, size: CardSize, across: usize, window: &mut Window, cx: &mut App) {
+        let down = -f32::from(self.scroll.0.borrow().base_handle.offset().y);
+        let first = (down / self.size.row()).round().max(0.) as usize * self.across;
+        self.scroll
+            .scroll_to_item_strict(first / across, ScrollStrategy::Top);
+        self.size = size;
+        self.pictures
+            .set_large(size.least >= LARGE_CARD, window, cx);
+    }
+
+    /// The window is being drawn again.
+    pub(super) fn begin_pictures(&mut self) {
+        self.pictures.begin();
     }
 
     /// Whether the keyboard is on the page, in its search or in the details.
@@ -193,12 +247,41 @@ pub(super) fn place_name(place: &Place) -> SharedString {
         Place::All => "Links".into(),
         Place::Unsorted => "Unsorted".into(),
         Place::Collection(folder) => folder_name(folder),
+        Place::Tag(key) => format!("#{key}").into(),
     }
 }
 
-/// How many cards fit in a row on a page this wide.
-fn columns_in(width: f32) -> usize {
-    (((width - 2. * SIDE + GAP) / (NARROWEST + GAP)).floor() as usize).max(1)
+/// How the cards are laid out at the size that is chosen for them.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct CardSize {
+    /// The least a card is wide. Each widens until the row is full.
+    least: f32,
+}
+
+impl CardSize {
+    fn of(cx: &App) -> Self {
+        CardSize {
+            least: f32::from(Session::global(cx).settings.link_card()),
+        }
+    }
+
+    /// The picture keeps its shape as the card grows. The words stay the size they are.
+    fn picture(self) -> f32 {
+        (PICTURE * self.least / f32::from(LINK_CARD_DEFAULT)).round()
+    }
+
+    fn height(self) -> f32 {
+        self.picture() + UNDER_PICTURE
+    }
+
+    fn row(self) -> f32 {
+        self.height() + ROUND_CARD
+    }
+
+    /// How many fit in a row on a page this wide.
+    fn across(self, width: f32) -> usize {
+        (((width - 2. * SIDE + GAP) / (self.least + GAP)).floor() as usize).max(1)
+    }
 }
 
 /// The two directions of an order, as the menu names them, the usual one first.
@@ -272,6 +355,14 @@ impl Workspace {
         match &self.selection {
             Selection::Links(place) => place.clone(),
             _ => Place::All,
+        }
+    }
+
+    /// What the page calls what it shows, with a tag as it is written.
+    pub(super) fn links_place_name(&self) -> SharedString {
+        match self.links_place() {
+            Place::Tag(key) => format!("#{}", self.tag_written(&key)).into(),
+            place => place_name(&place),
         }
     }
 
@@ -406,13 +497,28 @@ impl Workspace {
     }
 
     fn list_links(&mut self, cx: &App) {
+        // The index knows of a tag anywhere in the file, and not only on its line.
+        let place = self.links_place();
+        let (place, tagged) = match &place {
+            Place::Tag(key) => (Place::All, Some(self.links_with_tag(key))),
+            _ => (place, None),
+        };
         self.saved.shown = link::listed(
             &self.library.links,
             Path::new(&self.links_folder),
-            &self.links_place(),
+            &place,
             Session::global(cx).settings.links_order(),
             &self.saved.typed(cx),
         );
+        if let Some(tagged) = tagged {
+            let links = &self.library.links;
+            self.saved.shown.retain(|at| {
+                links
+                    .get(*at)
+                    .is_some_and(|link| tagged.contains(&link.rel))
+            });
+        }
+        self.saved.tag_notes = self.notes_with_tag(!self.saved.typed(cx).trim().is_empty());
     }
 
     fn shown_links(&self) -> impl Iterator<Item = &SavedLink> {
@@ -437,9 +543,18 @@ impl Workspace {
         };
         self.saved.at = Some(link.to_path_buf());
         self.saved.at_row = row;
+        let row = row / self.saved.across.max(1);
         self.saved
             .scroll
-            .scroll_to_item(row / self.saved.across.max(1), ScrollStrategy::Nearest);
+            .scroll_to_item(row, ScrollStrategy::Nearest);
+        let on_tag_page = self
+            .saved
+            .tag_rows
+            .iter()
+            .position(|shown| *shown == tagged::Row::Links(row));
+        if let Some(row) = on_tag_page {
+            self.saved.tag_list.scroll_to_reveal_item(row);
+        }
     }
 
     // ----- What follows a link or a collection -----------------------------------------
@@ -974,6 +1089,8 @@ impl Workspace {
     pub(super) fn render_links_row(&self, palette: &Palette, cx: &App) -> impl IntoElement + use<> {
         let count = self.library.links.len();
         let selected = match &self.selection {
+            // The tag's own row is the one.
+            Selection::Links(Place::Tag(_)) => false,
             Selection::Links(place) => *place == Place::All || !self.collections_in_sidebar(cx),
             _ => false,
         };
@@ -986,7 +1103,8 @@ impl Workspace {
             Box::new(ShowLinks),
             palette,
         )
-        .accepts_notes_from_links(self, palette)
+        .accepts_links(PathBuf::from(&self.links_folder), palette)
+        .accepts_collections(PathBuf::from(&self.links_folder), palette)
     }
 
     /// Collections, in the place of the folders, and how many rows it has.
@@ -1060,7 +1178,8 @@ impl Workspace {
             )
             .h(px(TREE_ROW))
             .pl(px(23.))
-            .accepts_notes(top, palette),
+            .accepts_links(top.clone(), palette)
+            .accepts_collections(top, palette),
         );
         (section.into_any_element(), count)
     }
@@ -1175,7 +1294,7 @@ impl Workspace {
                     .text_color(palette.muted)
                     .child(count.to_string())
             }))
-            .accepts_notes(folder.rel.clone(), palette)
+            .map(|row| dragged_and_dropped_on(row, folder, palette, cx))
             .on_mouse_down(MouseButton::Right, self.on_collection_menu(folder, cx))
             .on_click(move |_, window, cx| {
                 window.dispatch_action(
@@ -1224,8 +1343,12 @@ impl Workspace {
             width -= details::ROOM;
         }
         let as_list = Session::global(cx).settings.links_as_list;
-        self.saved.across = if as_list { 1 } else { columns_in(width) };
-        self.saved.pictures.begin();
+        let size = CardSize::of(cx);
+        let across = if as_list { 1 } else { size.across(width) };
+        if !as_list && self.saved.size != size {
+            self.saved.keep_place(size, across, window, cx);
+        }
+        self.saved.across = across;
         let details = self.render_link_details(palette, window, cx);
         let place = self.links_place();
         let description = match &place {
@@ -1252,11 +1375,17 @@ impl Workspace {
                     .child(description)
             }))
             .children(self.render_callouts(palette))
-            .child(if self.saved.shown.is_empty() {
-                self.render_no_links(nothing, palette, cx)
-            } else {
-                self.render_shown_links(as_list, palette, cx)
-            });
+            .child(
+                if matches!(place, Place::Tag(_))
+                    && !(self.saved.shown.is_empty() && self.saved.tag_notes.is_empty())
+                {
+                    self.render_tag_page(as_list, palette, cx)
+                } else if self.saved.shown.is_empty() {
+                    self.render_no_links(nothing, palette, cx)
+                } else {
+                    self.render_shown_links(as_list, palette, cx)
+                },
+            );
         self.read_link_pictures(window, cx);
         div()
             .id("links")
@@ -1283,12 +1412,18 @@ impl Workspace {
         cx: &App,
     ) -> impl IntoElement + use<> {
         let hover = palette.hover;
-        let name = place_name(&self.links_place());
+        let name = self.links_place_name();
         let count = match self.saved.shown.len() {
             _ if !self.scanned => String::new(),
             0 if self.library.links.is_empty() => String::new(),
-            1 => "1 link".to_owned(),
-            many => format!("{many} links"),
+            many => match self.saved.tag_notes.len() {
+                0 => counted(many, "link", "links"),
+                notes => format!(
+                    "{}, {}",
+                    counted(many, "link", "links"),
+                    counted(notes, "note", "notes")
+                ),
+            },
         };
         let place = div()
             .id("links-place")
@@ -1367,6 +1502,14 @@ impl Workspace {
                     .child(count),
             )
             .child(search)
+            .children((!as_list && !self.saved.shown.is_empty()).then(|| {
+                div()
+                    .flex_none()
+                    .w(px(96.))
+                    .ml(px(8.))
+                    .mr(px(4.))
+                    .child(Slider::new(&self.saved.slider).accessibility_label("Size of the cards"))
+            }))
             .child(
                 div()
                     .flex()
@@ -1419,7 +1562,8 @@ impl Workspace {
                     Some(palette.muted),
                     palette,
                 )
-                .accepts_notes(unsorted, palette),
+                .accepts_links(unsorted.clone(), palette)
+                .accepts_collections(unsorted, palette),
             )
             .child(
                 header_button("add-collection", "New collection", Icon::Plus, palette)
@@ -1483,16 +1627,16 @@ impl Workspace {
                 .child(dot(8., colour))
                 .child(name_field(renaming, palette).w(px(120.)).flex_none());
         }
-        self.pill(
+        let pill = self.pill(
             id,
             folder.name.clone().into(),
             shows,
             on,
             Some(colour),
             palette,
-        )
-        .accepts_notes(folder.rel.clone(), palette)
-        .on_mouse_down(MouseButton::Right, self.on_collection_menu(folder, cx))
+        );
+        dragged_and_dropped_on(pill, folder, palette, cx)
+            .on_mouse_down(MouseButton::Right, self.on_collection_menu(folder, cx))
     }
 
     fn pill(
@@ -1598,6 +1742,8 @@ impl Workspace {
         } else {
             page.child(says(match place {
                 Place::All => "No links yet.".to_owned(),
+                // For a moment, until the page gives way to every link.
+                Place::Tag(_) => String::new(),
                 place => format!(
                     "Nothing in {} yet. Drag a link here, or add one.",
                     place_name(&place)
@@ -1645,7 +1791,13 @@ impl Workspace {
     fn shown_link(&mut self, row: usize) -> Option<(SavedLink, Shown)> {
         let at = *self.saved.shown.get(row)?;
         let link = self.library.links.get(at)?.clone();
-        let shown = match &link.page.picture {
+        let shown = self.picture_of(&link);
+        Some((link, shown))
+    }
+
+    /// A link's picture, which is read if it has not been.
+    fn picture_of(&mut self, link: &SavedLink) -> Shown {
+        match &link.page.picture {
             None => Shown::None,
             Some(rel) => {
                 let path = self.root.join(rel);
@@ -1655,8 +1807,7 @@ impl Workspace {
                     None => Shown::Reading,
                 }
             }
-        };
-        Some((link, shown))
+        }
     }
 
     /// Whether the details on show are of this link, and whether the keyboard is on it.
@@ -1699,7 +1850,7 @@ impl Workspace {
             .collect();
         div()
             .w_full()
-            .h(px(CARD_ROW))
+            .h(px(CardSize::of(cx).row()))
             .flex()
             .gap(px(GAP))
             .px(px(SIDE))
@@ -1727,7 +1878,7 @@ impl Workspace {
             div()
                 .relative()
                 .flex_none()
-                .h(px(PICTURE))
+                .h(px(CardSize::of(cx).picture()))
                 .w_full()
                 // The card's corners: what is in a box is not cut to them.
                 .rounded_t(px(12.))
@@ -1771,7 +1922,7 @@ impl Workspace {
                 .relative()
                 .flex_1()
                 .min_w_0()
-                .h(px(CARD))
+                .h(px(CardSize::of(cx).height()))
                 .flex()
                 .flex_col()
                 .rounded(px(12.))
@@ -1959,8 +2110,8 @@ impl Workspace {
             .group(SharedString::from(format!("saved-link-{at}")))
             .cursor_pointer()
             .on_drag(
-                DraggedNotes {
-                    notes: vec![link.rel.clone()],
+                DraggedLink {
+                    link: link.rel.clone(),
                     title,
                 },
                 |dragged, picked_up, _, cx| {
@@ -1972,9 +2123,9 @@ impl Workspace {
             )
             .map(|mut row| {
                 row.interactivity()
-                    .external_drag_payload(move |dragged: &DraggedNotes, _, cx| {
+                    .external_drag_payload(move |dragged: &DraggedLink, _, cx| {
                         this.update(cx, |this, _| {
-                            files_to_drag(&this.root, &dragged.notes, false)
+                            files_to_drag(&this.root, std::slice::from_ref(&dragged.link), false)
                         })
                         .ok()
                     });
@@ -2219,19 +2370,93 @@ fn render_search(search: &LinkSearch, palette: &Palette, window: &Window, cx: &A
         .into_any_element()
 }
 
-/// The Links row takes a link out of its collection. A note dropped there would only be
-/// filed as a note in the links folder, so it is not taken.
-trait LinksRow: DropTarget {
-    fn accepts_notes_from_links(self, workspace: &Workspace, palette: &Palette) -> Self {
-        if workspace.shows_links() {
-            self.accepts_notes(PathBuf::from(&workspace.links_folder), palette)
-        } else {
-            self
-        }
+/// A link being dragged. It goes on a collection and not on a folder, where it would become
+/// an ordinary note, and a note does not go on a collection.
+#[derive(Clone)]
+pub(super) struct DraggedLink {
+    pub(super) link: PathBuf,
+    title: SharedString,
+}
+
+/// A collection being dragged on to another, or out of the one it is in.
+#[derive(Clone)]
+pub(super) struct DraggedCollection {
+    pub(super) rel: PathBuf,
+    name: SharedString,
+}
+
+/// What a link or a collection can be dropped on. While one is over it, it has the
+/// selection tint and a ring (the design document, section 8).
+trait CollectionTarget: InteractiveElement + Sized {
+    fn accepts_links(self, folder: PathBuf, palette: &Palette) -> Self {
+        let tint = palette.selection;
+        let ring = palette.drop_ring_shadow();
+        self.drag_over::<DraggedLink>(move |style, _, _, _| style.bg(tint).shadow(ring.clone()))
+            .on_drop(move |dragged: &DraggedLink, window, cx| {
+                let action = MoveNotes {
+                    notes: vec![dragged.link.clone()],
+                    folder: folder.clone(),
+                };
+                window.dispatch_action(Box::new(action), cx);
+            })
+    }
+
+    /// Takes a collection into `into`, unless it is that one, is in it already, or has it
+    /// inside itself.
+    fn accepts_collections(self, into: PathBuf, palette: &Palette) -> Self {
+        let tint = palette.selection;
+        let ring = palette.drop_ring_shadow();
+        let target = into.clone();
+        self.can_drop(move |dragged, _, _| {
+            dragged
+                .downcast_ref::<DraggedCollection>()
+                .is_none_or(|dragged| can_move_folder(&dragged.rel, &target))
+        })
+        .drag_over::<DraggedCollection>(move |style, _, _, _| style.bg(tint).shadow(ring.clone()))
+        .on_drop(move |dragged: &DraggedCollection, window, cx| {
+            let action = MoveFolder {
+                folder: dragged.rel.clone(),
+                into: into.clone(),
+            };
+            window.dispatch_action(Box::new(action), cx);
+        })
     }
 }
 
-impl<E: DropTarget> LinksRow for E {}
+impl<E: InteractiveElement + Sized> CollectionTarget for E {}
+
+/// A collection's row or its button along the top can be dragged, and dropped on.
+fn dragged_and_dropped_on(
+    row: gpui_kit::Stateful<gpui_kit::Div>,
+    folder: &Folder,
+    palette: &Palette,
+    cx: &Context<Workspace>,
+) -> gpui_kit::Stateful<gpui_kit::Div> {
+    let this = cx.weak_entity();
+    let mut row = row
+        .accepts_links(folder.rel.clone(), palette)
+        .accepts_collections(folder.rel.clone(), palette)
+        .on_drag(
+            DraggedCollection {
+                rel: folder.rel.clone(),
+                name: folder.name.clone().into(),
+            },
+            |dragged, picked_up, _, cx| {
+                cx.new(|_| DragPreview {
+                    title: dragged.name.clone(),
+                    picked_up,
+                })
+            },
+        );
+    row.interactivity()
+        .external_drag_payload(move |dragged: &DraggedCollection, _, cx| {
+            this.update(cx, |this, _| {
+                files_to_drag(&this.root, std::slice::from_ref(&dragged.rel), true)
+            })
+            .ok()
+        });
+    row
+}
 
 #[cfg(test)]
 mod tests {
@@ -2239,11 +2464,18 @@ mod tests {
 
     #[test]
     fn as_many_cards_as_fit_are_in_a_row() {
-        assert_eq!(columns_in(100.), 1);
+        let size = CardSize { least: 196. };
+        assert_eq!(size.across(100.), 1);
         // Two cards of 196 and the gap between them, with 20 at each side.
-        assert_eq!(columns_in(447.), 1);
-        assert_eq!(columns_in(448.), 2);
-        assert_eq!(columns_in(1000.), 4);
+        assert_eq!(size.across(447.), 1);
+        assert_eq!(size.across(448.), 2);
+        assert_eq!(size.across(1000.), 4);
+        assert_eq!(
+            (size.picture(), size.height(), size.row()),
+            (118., 222., 238.)
+        );
+        let large = CardSize { least: 392. };
+        assert_eq!((large.across(1000.), large.picture()), (2, 236.));
     }
 
     #[test]

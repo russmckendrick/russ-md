@@ -54,15 +54,11 @@ impl Workspace {
             Selection::AllNotes => "All notes".into(),
             Selection::Inbox => "Inbox".into(),
             Selection::Folder(folder) => folder_name(folder),
-            Selection::Tag(key) => {
-                // As it is written in the notes, where the tag is still in one.
-                let name = self.tags.iter().find(|tag| tag.key == *key);
-                format!("#{}", name.map_or(key.as_str(), |tag| tag.name.as_str())).into()
-            }
+            Selection::Tag(key) => format!("#{}", self.tag_written(key)).into(),
             Selection::Trash => "Trash".into(),
             Selection::Todo => "Todo".into(),
             Selection::Explore => "Explore".into(),
-            Selection::Links(place) => super::saved::place_name(place),
+            Selection::Links(_) => self.links_place_name(),
         }
     }
 

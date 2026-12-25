@@ -192,7 +192,14 @@ impl Workspace {
             picture: None,
             folder,
             new: None,
-            tags: TagField::new(Vec::new(), tag),
+            // On a tag's page the link is to have it.
+            tags: TagField::new(
+                match self.links_place() {
+                    Place::Tag(key) => vec![self.tag_written(&key)],
+                    _ => Vec::new(),
+                },
+                tag,
+            ),
             words,
             refused: None,
             focus: cx.focus_handle(),
@@ -472,7 +479,12 @@ impl Workspace {
     }
 
     /// Shows a link among the others, with the keyboard on it.
-    fn show_saved_link(&mut self, link: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn show_saved_link(
+        &mut self,
+        link: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.saved.search = None;
         self.show_links_page(Place::All, window, cx);
         self.saved.reveal = Some(link);

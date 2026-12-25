@@ -485,6 +485,8 @@ pub fn list_tags(vault: &mut Vault, given: Value, _who: &str) -> Outcome {
         .index
         .tags()
         .iter()
+        // One that only saved web pages have is not a note's.
+        .filter(|tag| tag.notes > 0)
         .map(|tag| json!({"tag": format!("#{}", tag.name), "notes": tag.notes}))
         .collect();
     let page = page(listed, asked.cursor.as_deref(), asked.limit, 200, 500)?;

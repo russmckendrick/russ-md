@@ -25,6 +25,8 @@ pub(super) enum Row {
     Label { text: SharedString, second: bool },
     /// A note, by its place among the notes the list shows.
     Note(usize),
+    /// A saved web page with the tag that is listed, by its place in the library.
+    Link(usize),
 }
 
 /// The rows for `notes` notes of which the first `pinned` are pinned. The pinned ones
