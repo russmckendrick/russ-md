@@ -24,8 +24,8 @@ use russmd_core::shortcut;
 
 use super::{Workspace, icon};
 use crate::actions::{
-    self, AddLink, ClosePalette, CustomiseShownFolder, OpenNote, OpenPalette, RemoveShownTag,
-    RenameShownTag, SetNoteSort, ShowTag, ToggleCapture, ToggleTodoCapture,
+    self, AddLink, ClosePalette, CustomiseShownFolder, OpenNote, OpenPalette, OpenSavedLink,
+    RemoveShownTag, RenameShownTag, SetNoteSort, ShowTag, ToggleCapture, ToggleTodoCapture,
 };
 use crate::assets::Icon;
 use crate::motion;
@@ -38,6 +38,7 @@ const WIDTH: f32 = 580.;
 const TOP: f32 = 96.;
 /// The most rows of each kind it lists.
 const NOTES: usize = 8;
+const LINKS: usize = 5;
 const RECENT: usize = 6;
 
 /// One row: a note to open, a command to run or a tag to list the notes of.
@@ -262,6 +263,27 @@ impl Workspace {
         } else {
             vec![commands, notes]
         };
+        // The saved web pages come after the notes and the commands, and each opens its page.
+        if !typed.is_empty() {
+            let links = library
+                .links
+                .iter()
+                .map(|link| (link, link.page.title.as_str()));
+            groups.push(Group {
+                heading: "Links",
+                rows: rank::rank(typed, links, LINKS)
+                    .into_iter()
+                    .map(|(link, _)| Row {
+                        label: link.page.title.clone().into(),
+                        hint: link.page.host().into(),
+                        icon: Icon::Links,
+                        action: Box::new(OpenSavedLink {
+                            link: link.rel.clone(),
+                        }),
+                    })
+                    .collect(),
+            });
+        }
         // The tags whose names match, once something is typed: first when it starts with
         // `#`, and otherwise after the rest.
         if !typed.is_empty() {
@@ -284,11 +306,7 @@ impl Workspace {
                     .into_iter()
                     .map(|tag| Row {
                         label: format!("#{}", tag.name).into(),
-                        hint: if tag.notes == 1 {
-                            "1 note".into()
-                        } else {
-                            format!("{} notes", tag.notes).into()
-                        },
+                        hint: super::tagging::notes_and_links(tag.notes, tag.links).into(),
                         icon: Icon::Tag,
                         action: Box::new(ShowTag {
                             tag: tag.key.clone().into(),

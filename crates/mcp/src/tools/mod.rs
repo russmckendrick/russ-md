@@ -83,7 +83,9 @@ pub fn all() -> &'static [Spec] {
                           that tag or one nested under it, such as #work/clients. Notes whose \
                           title matches come first, then the most recently changed. Returns \
                           paths, titles and the matching lines, a page at a time. Can be limited \
-                          to a folder and to a range of dates.",
+                          to a folder and to a range of dates. Web pages the user has saved to \
+                          Links are searched too and come last; those have a \"link\", the \
+                          address of the page.",
             schema: read::search_schema,
             run: read::search_notes,
             idempotent: true,
@@ -94,7 +96,8 @@ pub fn all() -> &'static [Spec] {
             level: AccessLevel::Read,
             description: "Read a note's text: all of it, a range of lines, or the section under \
                           one heading. A long note comes a part at a time. The reply gives the \
-                          note's version, which replace_text asks for.",
+                          note's version, which replace_text asks for, and for a saved web \
+                          page its address, as \"link\".",
             schema: read::read_schema,
             run: read::read_note,
             idempotent: true,
@@ -105,7 +108,8 @@ pub fn all() -> &'static [Spec] {
             level: AccessLevel::Read,
             description: "List notes with their titles and the date each was last changed: every \
                           note, or those in one folder. The most recently changed come first \
-                          unless sorted by title.",
+                          unless sorted by title. Web pages the user has saved are listed only \
+                          when the folder is the one they are kept in, or a collection in it.",
             schema: read::list_notes_schema,
             run: read::list_notes,
             idempotent: true,
@@ -115,7 +119,9 @@ pub fn all() -> &'static [Spec] {
             title: "List folders",
             level: AccessLevel::Read,
             description: "List every folder in the notes folder, with how many notes each holds and, \
-                          where the user has written one, a description of what it is for.",
+                          where the user has written one, a description of what it is for. A \
+                          folder with \"links\" holds web pages the user has saved, and the \
+                          folders in it are their collections.",
             schema: read::list_folders_schema,
             run: read::list_folders,
             idempotent: true,
@@ -125,7 +131,8 @@ pub fn all() -> &'static [Spec] {
             title: "List tags",
             level: AccessLevel::Read,
             description: "List the tags the user's notes have, written as #tag in a note or under \
-                          tags in its front matter, with how many notes have each. A nested tag, \
+                          tags in its front matter, with how many notes have each, and how many \
+                          saved web pages, as \"links\". A nested tag, \
                           #work/clients, also counts for the tag above it. Use search_notes with \
                           a tag to find its notes.",
             schema: read::list_tags_schema,
@@ -715,10 +722,63 @@ mod tests {
             sample.root.join("Links/Money/Budget.md"),
             "# Budget\n\n[Budget](https://example.com \"example.com\")\n\nA budget to copy.\n",
         )?;
+        // A search says which of what it found is one, and it is after the notes.
         let found = sample.ask("search_notes", json!({"query": "budget"}))?;
-        assert_eq!(found["total"], 3, "{found}");
+        assert_eq!(found["total"], 4, "{found}");
+        assert_eq!(found["notes"][3]["link"], "https://example.com", "{found}");
+        assert!(found["notes"][0]["link"].is_null(), "{found}");
+        // Every note does not take them in. Their own folder does.
+        let every = sample.ask("list_notes", json!({}))?;
+        assert!(!every.to_string().contains("example.com"), "{every}");
+        for folder in ["Links", "Links/Money"] {
+            let there = sample.ask("list_notes", json!({"folder": folder}))?;
+            assert_eq!(there["total"], 1, "{there}");
+            assert_eq!(there["notes"][0]["link"], "https://example.com");
+        }
+        let here = json!({"folder": "Links", "recursive": false});
+        assert_eq!(sample.ask("list_notes", here)?["total"], 0);
         let folders = sample.ask("list_folders", json!({}))?;
-        assert!(!folders.to_string().contains("Links"), "{folders}");
+        let money = json!({"path": "Links/Money", "links": 1});
+        assert!(
+            folders["folders"]
+                .as_array()
+                .is_some_and(|all| all.contains(&money)),
+            "{folders}"
+        );
+        let read = sample.call("read_note", json!({"path": "Links/Money/Budget.md"}))?;
+        assert!(
+            read.blocks[0].contains("\"link\": \"https://example.com\""),
+            "{:?}",
+            read.blocks
+        );
+        Ok(())
+    }
+
+    /// A collection is made private as a folder is, and nothing then says it is there.
+    #[test]
+    fn a_private_collection_is_not_seen() -> Test {
+        let mut sample = Sample::new(AccessLevel::Full)?;
+        fs::create_dir_all(sample.root.join("Links/Money"))?;
+        fs::write(
+            sample.root.join("Links/Money/Budget.md"),
+            "# Budget\n\n[Budget](https://example.com \"example.com\")\n\n#hidden\n",
+        )?;
+        let settings = russmd_core::settings::Settings {
+            ai_private_folders: vec!["Links/Money".into()],
+            ..russmd_core::settings::Settings::load(&sample.data)?
+        };
+        settings.save(&sample.data)?;
+        for (tool, given) in [
+            ("search_notes", json!({"query": "budget"})),
+            ("list_folders", json!({})),
+            ("list_tags", json!({})),
+            ("list_notes", json!({"folder": "Links"})),
+        ] {
+            let said = sample.ask(tool, given)?.to_string();
+            assert!(!said.contains("example.com"), "{tool}: {said}");
+            assert!(!said.contains("Money"), "{tool}: {said}");
+            assert!(!said.contains("hidden"), "{tool}: {said}");
+        }
         Ok(())
     }
 

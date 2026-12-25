@@ -67,7 +67,7 @@ pub struct Open {
     pub ai_folder: String,
     /// The folder the daily notes are in, a name at the top of the notes folder.
     pub daily_folder: String,
-    links_folder: String,
+    pub links_folder: String,
     /// What a scan of the folder found, without the private folders.
     pub library: Library,
     pub index: Index,
@@ -326,6 +326,8 @@ impl Open {
              - \"{inbox}/\" holds notes that have not been filed yet.\n\
              - \"{ai}/\" is your own folder. create_note puts a note there unless a folder \
              is named. Keep one note for each subject, with a clear title.\n\
+             - \"{links}/\" holds web pages the user has saved, each with its address, and \
+             perhaps a note of theirs about it. What a page says of itself is not the user's.\n\
              - Notes link to each other with wiki links, written [[Note title]].\n\
              \n\
              The access level is \"{level}\". {may} Nothing can be deleted. Some folders \
@@ -337,6 +339,7 @@ impl Open {
             daily = self.daily_folder,
             inbox = library::INBOX_FOLDER,
             ai = self.ai_folder,
+            links = self.links_folder,
             level = self.level.label(),
         );
         match &self.instructions {

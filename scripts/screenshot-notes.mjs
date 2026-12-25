@@ -2,7 +2,7 @@
 // sample notes test the reader and have too few links for a map. These write only where they are told.
 import { createHash } from 'node:crypto';
 import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
-import { gzipSync } from 'node:zlib';
+import { crc32, deflateSync, gzipSync } from 'node:zlib';
 
 const notes = {
   'Projects/Project kickoff': ['We move the shop to the new platform before the summer. The money is in [[Budget 2027]] and what we agreed to leave out is in [[Scope]].',
@@ -118,4 +118,66 @@ export function writeNotes(dest) {
     const line = n => entries[(n + Math.floor(n / 5)) % entries.length].replace('X', paths[(n * 7) % paths.length].split('/')[1]);
     save(`Daily/${name}.md`, `# ${day.toLocaleDateString('en-GB', {weekday:'long', day:'numeric', month:'long', year:'numeric'}).replace(',', '')}\n\n${line(i)}${i % 3 ? '' : '\n\n' + line(i + 11)}\n`, days);
   }
+}
+
+// The saved pages of the Links screenshot. The sites are made up, and so are their pictures.
+export const collections = {
+  'Links/Cooking': { icon: 'utensils', colour: 'ochre', description: 'Things to make at the weekend' },
+  'Links/Design': { icon: 'palette', colour: 'plum' },
+  'Links/Walking': { icon: 'mountain', colour: 'forest' },
+};
+const links = [
+  ['Design', 'Setting text in narrow columns', 'linehouse.example', 'How long a line should be, and what to do when it cannot be', '#type #reference', [38, 70, 83], 'lines'],
+  ['Cooking', 'An overnight focaccia', 'slowoven.example', 'A wet dough with very little work in it', '#bread', [188, 108, 37], 'dots'],
+  ['Walking', 'The coast path in five days', 'longwayround.example', 'Where to stop, where to eat and which bits to skip', '#holiday', [58, 90, 64], 'hills'],
+  ['', 'Why small tools last', 'plainfiles.example', 'An essay on software that does one thing', '#reading', [73, 80, 87], 'lines'],
+  ['Design', 'A field guide to paper', 'pressroom.example', 'Weights, finishes and what each is good for', '#paper #reference', [120, 90, 110], 'hills'],
+  ['Cooking', 'Beans, properly', 'slowoven.example', 'Soak them, salt them early and do not hurry', '', [120, 50, 45], 'dots'],
+  ['', 'Notes on keeping a notebook', 'marginalia.example', '', '#reading', null, ''],
+  ['Walking', 'Reading the weather from clouds', 'hillsky.example', 'Eight kinds of cloud and what comes after them', '', [69, 104, 130], 'hills'],
+];
+
+// A plain picture: a colour that gets lighter downwards, with lines, dots or hills on it.
+function picture([red, green, blue], kind) {
+  const [width, height] = [800, 420];
+  const rows = Buffer.alloc(height * (width * 3 + 1));
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const on = {
+      lines: x > 90 && y > 80 && y < 350 && y % 45 < 14 && x < 710 - (Math.floor(y / 45) * 97) % 260,
+      dots: Math.hypot(x % 160 - 80, y % 140 - 70) < 44,
+      hills: y > 250 + 70 * Math.sin(x / 130) || y > 330 + 40 * Math.sin(x / 70 + 2),
+    }[kind];
+    const lift = y / height * 40 + (on ? 55 : 0);
+    rows.set([red, green, blue].map(c => Math.min(255, Math.round(c + lift))), y * (width * 3 + 1) + 1 + x * 3);
+  }
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(width);
+  head.writeUInt32BE(height, 4);
+  head.set([8, 2], 8);
+  return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', head),
+    chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+export function writeLinks(dest) {
+  mkdirSync(dest + '/assets', {recursive:true});
+  links.forEach(([collection, title, host, about, tags, colour, kind], i) => {
+    const folder = dest + '/Links' + (collection && '/' + collection);
+    mkdirSync(folder, {recursive:true});
+    const name = `link-${i + 1}.png`;
+    if (colour) writeFileSync(dest + '/assets/' + name, picture(colour, kind));
+    const words = colour ? `![${title}](${collection ? '../../' : '../'}assets/${name})` : title;
+    const day = new Date();
+    day.setDate(day.getDate() - 1 - i);
+    const saved = [day.getFullYear(), day.getMonth() + 1, day.getDate()].map(n => String(n).padStart(2, '0')).join('-') + 'T09:30:00';
+    writeFileSync(`${folder}/${title}.md`, `---\nsaved: ${saved}\n---\n# ${title}\n\n` +
+      `[${words}](https://${host}/${i + 1} "${host}${about && ' · ' + about}")\n${tags && '\n' + tags + '\n'}`);
+  });
 }

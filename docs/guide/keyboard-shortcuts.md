@@ -12,8 +12,20 @@ These work from any app, while Russ.MD is running. The window does not need to b
 |------|--------------|
 | `⌃⌥Space` | Open the capture panel, or close it if it is open |
 | `⌃⌥T` | Bring today's note to the front |
+| `⌃⌥A` | Open the box that adds a todo |
+| `⌃⌥L` | Open the box that [saves a link](saving-links.md), with the address you copied |
 
-These are the keys you start with. You can change either in **Settings → Shortcuts**. See [Daily notes and capture](daily-notes-and-capture.md#changing-the-shortcuts).
+These are the keys you start with. You can change any of them in **Settings → Shortcuts**. See [Daily notes and capture](daily-notes-and-capture.md#changing-the-shortcuts).
+
+## On the Links page
+
+| Keys | What it does |
+|------|--------------|
+| `⌘V` | Save the address you copied |
+| `↩` | Open the selected link in your browser |
+| `space` | Show or hide its details |
+| `⌘F` or `/` | Search the links |
+| `⌘⌫` | Move the selected link to the Trash |
 
 ## In the main window
 

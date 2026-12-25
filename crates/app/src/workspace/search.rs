@@ -17,12 +17,14 @@ use gpui_kit::{
 };
 use russmd_core::emoji;
 use russmd_core::index::{Found, Limits, Results};
+use russmd_core::tags;
 
 use super::finding::Jump;
 use super::keyboard::Focused;
 use super::{Mode, RowStyle, Workspace, icon};
 use crate::actions::{
-    CloseSearch, NextSearchResult, OpenSearchResult, PreviousSearchResult, SearchNotes,
+    CloseSearch, NextSearchResult, OpenSavedLink, OpenSearchResult, PreviousSearchResult,
+    SearchNotes,
 };
 use crate::assets::Icon;
 use crate::theme::{Palette, SERIF};
@@ -203,7 +205,23 @@ impl Workspace {
             return;
         }
         let index = self.index.clone();
-        let found = cx.background_spawn(async move { index.search(&typed, Limits::default()) });
+        let found = cx.background_spawn(async move {
+            let mut results = index.search(&typed, Limits::default());
+            // A tag is on saved web pages too, and those with it come after the notes. Any
+            // other search is of notes: the Links page has its own.
+            if typed
+                .split_whitespace()
+                .any(|word| tags::searched(word).is_some())
+            {
+                let links = index.search_links(&typed, Limits::default()).found;
+                results.found.extend(links.into_iter().map(|link| Found {
+                    lines: Vec::new(),
+                    more: 0,
+                    ..link
+                }));
+            }
+            results
+        });
         cx.spawn_in(window, async move |this, cx| {
             let results = found.await;
             let _ = this.update(cx, |this, cx| {
@@ -321,6 +339,15 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.library.link_at(&action.note).is_some() {
+            // Going past one with the arrows opens nothing.
+            if take_keyboard {
+                let link = action.note.clone();
+                window.dispatch_action(Box::new(OpenSavedLink { link }), cx);
+            }
+            cx.notify();
+            return;
+        }
         let jump = (action.line > 0).then_some(Jump::Line {
             line: action.line,
             column: action.start..action.end,
@@ -481,6 +508,7 @@ impl Workspace {
         } else {
             Some(0)
         }));
+        let is_link = self.library.link_at(&found.rel).is_some();
         let title_selected =
             found.lines.is_empty() && selected.is_some_and(|hit| hit.note == index);
         let title = div()
@@ -497,6 +525,12 @@ impl Workspace {
             .map_selected(title_selected, &palette)
             // The title is weight 600 already; a selected one does not grow heavier.
             .font_weight(FontWeight::SEMIBOLD)
+            .children(is_link.then(|| {
+                // A drawing has no baseline, so it stands apart from the row's.
+                div()
+                    .self_center()
+                    .child(icon(Icon::Links, 12., palette.muted))
+            }))
             .child(
                 div()
                     .flex_1()

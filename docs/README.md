@@ -13,6 +13,7 @@ The [user guide](guide/README.md) is for anyone who has the app, or is about to 
 | Read a note rendered, or export it as a web page or a PDF | [Reading and exporting](guide/reading-and-exporting.md) |
 | Keep a daily note and add to it from any app | [Daily notes and capture](guide/daily-notes-and-capture.md) |
 | Find a note, search them all, use tags and wiki links | [Finding and linking](guide/finding-and-linking.md) |
+| Save web pages and sort them into collections | [Saving links](guide/saving-links.md) |
 | Change the theme, the editor and the other settings | [Themes and settings](guide/themes-and-settings.md) |
 | Let Claude Desktop or Claude Code use your notes | [AI assistants](guide/ai-assistants.md) |
 | Know where your notes and the app's own files are kept | [How your notes are kept](guide/how-notes-are-kept.md) |

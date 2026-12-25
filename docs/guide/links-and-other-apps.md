@@ -17,7 +17,7 @@ Your notes are ordinary files, so Spotlight finds them by what is in them, if it
 
 ## The Dock
 
-Right-click the icon in the Dock for **New Note**, **Today’s Note**, **Quick Capture** and **Add a Todo…**. They work with the window closed.
+Right-click the icon in the Dock for **New Note**, **Today’s Note**, **Quick Capture**, **Add a Todo…** and **Save a Link…**. They work with the window closed.
 
 ## Links to the app
 
@@ -31,10 +31,11 @@ An address that starts with `russmd://` opens something in the app. Right-click 
 | `russmd://search?text=budget` | Searches all notes |
 | `russmd://capture?text=Call%20Sam` | Opens the capture panel with the text in it |
 | `russmd://add-todo?text=Call%20Sam` | Opens the box that adds a todo, with the text in it |
+| `russmd://save-link?url=https%3A%2F%2Fexample.com&title=Example&note=Read%20this` | Opens the box that [saves a link](saving-links.md). `title` and `note` can be left out |
 
 Spaces and other marks in the text are written as in a web address: a space is `%20` and a new line is `%0A`.
 
-A web page can hold one of these links too, so none of them saves or changes anything by itself. What `capture` and `add-todo` bring waits in the box until you press the key that saves it. Text you had already typed there is kept, with the new text after it.
+A web page can hold one of these links too, so none of them saves or changes anything by itself. What `capture`, `add-todo` and `save-link` bring waits in the box until you press the key that saves it. Text you had already typed there is kept, with the new text after it.
 
 A link to a note stops working if the note is renamed or moved.
 

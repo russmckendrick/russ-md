@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, uti
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { folders, writeHistory, writeNotes } from './screenshot-notes.mjs';
+import { collections, folders, writeHistory, writeLinks, writeNotes } from './screenshot-notes.mjs';
 
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 execFileSync('cargo', ['build', '--locked', '-p', 'russmd-app', '--features', 'driver'], {stdio:'inherit'});
@@ -32,6 +32,10 @@ prepare(notes + '/' + diagram, '# Diagrams\nHow Russ.MD handles changes to an op
 
 const linked = run + '/linked';
 writeNotes(linked);
+// The saved pages have a folder of their own, so that the other pictures do not count them.
+const kept = run + '/kept';
+writeNotes(kept);
+writeLinks(kept);
 
 const open = title => ['key secondary-k', 'wait 200', 'type ' + title, 'wait 300', 'key enter', 'wait 900'];
 const read_view = ['key secondary-e', 'wait 350'];
@@ -51,6 +55,9 @@ const sets = [
     folder: ['key escape', 'wait 400', 'key secondary-shift-i', 'wait 400', 'click 75 394', 'wait 400', ...open('Customise Folder')],
     callouts: ['key escape', 'wait 300', ...open('Launch checklist'), 'key secondary-alt-3', 'wait 1500'],
   } },
+  { notes: kept, last: 'Daily/' + day + '.md', shots: {
+    saved: ['wait 1200', ...open('Show Links'), 'wait 1500'],
+  } },
 ];
 
 // The runs share nothing but the notes, which none of them changes, so they go side by side.
@@ -58,9 +65,9 @@ async function capture(mode, set) {
   const {notes, last, shots} = sets[set];
   const data = run + '/' + mode + set;
   mkdirSync(data + '/clients', {recursive:true});
-  if (notes !== linked) writeFileSync(data + '/settings.json', JSON.stringify({editor_style: 'inline'}));
-  if (notes === linked) {
-    writeFileSync(data + '/folders.json', JSON.stringify({roots: {[resolve(notes)]: {folders}}}));
+  if (set === 0) writeFileSync(data + '/settings.json', JSON.stringify({editor_style: 'inline'}));
+  if (set > 0) {
+    writeFileSync(data + '/folders.json', JSON.stringify({roots: {[resolve(notes)]: {folders: {...folders, ...(notes === kept && collections)}}}}));
     writeHistory(data, resolve(notes));
   }
   const commands = Object.entries(shots).flatMap(([name, steps]) =>

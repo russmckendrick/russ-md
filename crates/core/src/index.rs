@@ -435,6 +435,22 @@ impl Index {
     /// it, written in the text or in the front matter, and not a note that only has the
     /// letters. With no other words, the lines listed are those where the tag is written.
     pub fn search(&self, typed: &str, limits: Limits) -> Results {
+        self.search_in(self.notes(), typed, limits)
+    }
+
+    /// The same search of the saved web pages. They are apart, so that one never stands
+    /// among notes unless whoever shows them says which it is.
+    pub fn search_links(&self, typed: &str, limits: Limits) -> Results {
+        let links = self.entries.iter().filter(|entry| entry.link);
+        self.search_in(links, typed, limits)
+    }
+
+    fn search_in<'a>(
+        &self,
+        entries: impl Iterator<Item = &'a Arc<Entry>>,
+        typed: &str,
+        limits: Limits,
+    ) -> Results {
         let words = words(typed);
         if words.is_empty() {
             return Results::default();
@@ -456,7 +472,7 @@ impl Index {
         let mut titled = Vec::new();
         let mut others = Vec::new();
         let mut notes = 0;
-        for entry in self.notes() {
+        for entry in entries {
             let in_title = |word: &String| entry.folded_title.contains(word.as_str());
             if !wanted_tags.iter().all(|tag| entry.tag_keys.contains(tag))
                 || !text_words
@@ -1392,6 +1408,8 @@ mod tests {
         let web = index.tags().iter().find(|tag| tag.key == "web").unwrap();
         assert_eq!((web.notes, web.links), (0, 1));
         assert_eq!(index.links_tagged("Rust").len(), 1);
+        assert_eq!(index.search("#web", Limits::default()).notes, 0);
+        assert_eq!(index.search_links("#web", Limits::default()).notes, 1);
         assert_eq!(index.tagged("rust").len(), 1);
         assert_eq!(index.search("gpui", Limits::default()).notes, 1);
         assert!(index.backlinks(Path::new("Plan.md")).is_empty());

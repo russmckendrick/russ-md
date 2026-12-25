@@ -12,6 +12,8 @@ What has changed on `main` since the last release. A change that a user of the a
 - **Save from Your Browser…** gives you a bookmark that sends the page you are on, with its title and any words you have selected. Nothing is saved until you press Save. It is in Settings → Links and at the foot of the box that adds a link.
 - The card of a web page or a video in a note has **Save to Links**.
 - Links and notes share tags. A tag lists both, and renaming or removing one changes both.
+- `⌘K` finds links by title and opens them, and a search for a tag with `⇧⌘F` lists the links that have it.
+- An AI assistant with access to your notes can find and read your links, each with its address. A collection can be made private.
 - **Settings → Links** has where collections go, the ways of saving a link, cards or list, and the name of the folder links are kept in. Each link is a plain markdown file in that folder.
 - The address of a YouTube or Vimeo video, or of any web page, typed or pasted on a line of its own in the capture panel or the quick entry box becomes a card in the note once the entry is saved. The panel closes straight away and does not wait for the site.
 

@@ -839,7 +839,7 @@ impl Workspace {
 // ----- Small pieces ----------------------------------------------------------------------
 
 /// How many notes and links there are, without the kind of which there are none.
-fn notes_and_links(notes: usize, links: usize) -> String {
+pub(super) fn notes_and_links(notes: usize, links: usize) -> String {
     let (n, l) = (
         counted(notes, "note", "notes"),
         counted(links, "link", "links"),

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use russmd_core::dates::{self, Date};
 use russmd_core::folders::Folders;
 use russmd_core::index::Limits;
-use russmd_core::library::{self, Folder, Note};
+use russmd_core::library::{self, Folder, Note, SavedLink};
 use russmd_core::reading::{self, LinkTarget};
 use russmd_core::{daily, links, note, passage, text};
 use serde::Deserialize;
@@ -81,25 +81,30 @@ pub fn search_notes(vault: &mut Vault, given: Value, _who: &str) -> Outcome {
         .map(|given| date(given, "until"))
         .transpose()?;
 
-    let results = open.index.search(
-        &asked.query,
-        Limits {
-            notes: usize::MAX,
-            lines: SEARCH_LINES,
-        },
-    );
-    let matching: Vec<Value> = results
-        .found
+    let limits = || Limits {
+        notes: usize::MAX,
+        lines: SEARCH_LINES,
+    };
+    let notes = open.index.search(&asked.query, limits()).found;
+    // The saved web pages come after the notes, each with the address it is of.
+    let links = open.index.search_links(&asked.query, limits()).found;
+    let matching: Vec<Value> = notes
         .into_iter()
+        .chain(links)
         .filter_map(|found| {
-            let listed = open.library.note_at(&found.rel)?;
             if folder
                 .as_deref()
                 .is_some_and(|folder| !found.rel.starts_with(folder))
             {
                 return None;
             }
-            let day = day_of(listed);
+            let (mut entry, day) = match open.library.note_at(&found.rel) {
+                Some(note) => (note_entry(note), day_of(note)),
+                None => {
+                    let link = open.library.link_at(&found.rel)?;
+                    (link_entry(link), link.when().map(|when| when.date))
+                }
+            };
             if since.is_some_and(|since| day.is_none_or(|day| day < since))
                 || until.is_some_and(|until| day.is_none_or(|day| day > until))
             {
@@ -110,7 +115,6 @@ pub fn search_notes(vault: &mut Vault, given: Value, _who: &str) -> Outcome {
                 .iter()
                 .map(|line| json!({"line": line.number, "text": line.text}))
                 .collect();
-            let mut entry = note_entry(listed);
             entry["lines"] = json!(lines);
             if found.more > 0 {
                 entry["more_lines"] = json!(found.more);
@@ -145,6 +149,20 @@ fn note_entry(note: &Note) -> Value {
     });
     if let Some(when) = dates::local(note.modified) {
         entry["modified"] = json!(time_text(when));
+    }
+    entry
+}
+
+/// A saved web page as a list shows it. That it is one, and not something the user wrote,
+/// is said by its address.
+fn link_entry(link: &SavedLink) -> Value {
+    let mut entry = json!({
+        "path": shown(&link.rel),
+        "title": link.page.title,
+        "link": link.page.address,
+    });
+    if let Some(when) = link.when() {
+        entry["saved"] = json!(time_text(when));
     }
     entry
 }
@@ -208,9 +226,11 @@ pub fn read_note(vault: &mut Vault, given: Value, _who: &str) -> Outcome {
         .note(&asked.path)
         .map_err(|why| refused(&asked.path, why))?;
     let contents = library::read_note(&reached.path).map_err(|problem| problem.to_string())?;
+    let link = open.library.link_at(&reached.rel);
     reply_with_text(
         &reached.rel,
         &contents,
+        link.map(|link| link.page.address.as_str()),
         asked.heading.as_deref(),
         asked.from_line,
         asked.to_line,
@@ -222,6 +242,7 @@ pub fn read_note(vault: &mut Vault, given: Value, _who: &str) -> Outcome {
 fn reply_with_text(
     rel: &Path,
     contents: &str,
+    link: Option<&str>,
     heading: Option<&str>,
     from_line: Option<usize>,
     to_line: Option<usize>,
@@ -300,6 +321,9 @@ fn reply_with_text(
         "version": passage::version(contents),
         "lines": total,
     });
+    if let Some(link) = link {
+        about["link"] = json!(link);
+    }
     if total > 0 {
         about["from_line"] = json!(first);
         about["to_line"] = json!(shown_to);
@@ -365,28 +389,45 @@ pub fn list_notes(vault: &mut Vault, given: Value, _who: &str) -> Outcome {
         }
     };
     let top = Path::new("");
-    let mut notes: Vec<&Note> = open
+    let listed_in = |rel: &Path| {
+        let holder = rel.parent().unwrap_or(top);
+        match (&folder, recursive) {
+            (Some(folder), true) => rel.starts_with(folder),
+            (Some(folder), false) => holder == folder,
+            (None, true) => true,
+            (None, false) => holder == top,
+        }
+    };
+    let notes = open
         .library
         .notes
         .iter()
-        .filter(|note| {
-            let holder = note.rel.parent().unwrap_or(top);
-            match (&folder, recursive) {
-                (Some(folder), true) => note.rel.starts_with(folder),
-                (Some(folder), false) => holder == folder,
-                (None, true) => true,
-                (None, false) => holder == top,
-            }
-        })
+        .filter(|note| listed_in(&note.rel));
+    let mut listed: Vec<(&str, Value)> = notes
+        .map(|note| (note.title.as_str(), note_entry(note)))
         .collect();
-    // A scan lists the newest edit first already.
-    if by_title {
-        notes.sort_by_key(|note| note.title.to_lowercase());
+    // Saved web pages are listed only when their folder is what was asked for: every note
+    // is not to be every page somebody kept.
+    if folder
+        .as_deref()
+        .is_some_and(|folder| folder.starts_with(&open.links_folder))
+    {
+        let links = open
+            .library
+            .links
+            .iter()
+            .filter(|link| listed_in(&link.rel));
+        listed.extend(links.map(|link| (link.page.title.as_str(), link_entry(link))));
     }
-    let page = page(notes, asked.cursor.as_deref(), asked.limit, 50, 200)?;
+    // A scan lists the newest edit first already, and the last link saved.
+    if by_title {
+        listed.sort_by_key(|(title, _)| title.to_lowercase());
+    }
+    let listed = listed.into_iter().map(|(_, entry)| entry).collect();
+    let page = page(listed, asked.cursor.as_deref(), asked.limit, 50, 200)?;
     let mut reply = json!({
         "total": page.total,
-        "notes": page.items.into_iter().map(note_entry).collect::<Vec<_>>(),
+        "notes": page.items,
     });
     if let Some(next) = page.next {
         reply["next_cursor"] = json!(next);
@@ -433,7 +474,7 @@ pub fn list_folders(vault: &mut Vault, given: Value, _who: &str) -> Outcome {
             .filter(|note| note.rel.parent().unwrap_or(top) == folder)
             .count()
     };
-    let listed: Vec<Value> = folders
+    let mut listed: Vec<Value> = folders
         .iter()
         .map(|folder| {
             let mut listed = json!({"path": shown(folder), "notes": directly_in(folder)});
@@ -444,6 +485,31 @@ pub fn list_folders(vault: &mut Vault, given: Value, _who: &str) -> Outcome {
             listed
         })
         .collect();
+    // The links folder and its collections, if there is anything in them, after the notes'.
+    if !open.library.links.is_empty() || !open.library.collections.is_empty() {
+        let mut collections = vec![PathBuf::from(&open.links_folder)];
+        flatten(&open.library.collections, &mut collections);
+        for collection in collections {
+            let links = &open.library.links;
+            let count = links
+                .iter()
+                .filter(|link| link.folder() == collection)
+                .count();
+            // One that holds ordinary notes as well is listed already.
+            let path = shown(&collection);
+            match listed.iter_mut().find(|had| had["path"] == json!(path)) {
+                Some(had) => had["links"] = json!(count),
+                None => {
+                    let mut entry = json!({"path": path, "links": count});
+                    let details = said.get(&open.named, &collection);
+                    if let Some(about) = details.and_then(|said| said.description.as_ref()) {
+                        entry["description"] = json!(about);
+                    }
+                    listed.push(entry);
+                }
+            }
+        }
+    }
     let page = page(listed, asked.cursor.as_deref(), asked.limit, 200, 500)?;
     let mut reply = json!({
         "total": page.total,
@@ -485,9 +551,13 @@ pub fn list_tags(vault: &mut Vault, given: Value, _who: &str) -> Outcome {
         .index
         .tags()
         .iter()
-        // One that only saved web pages have is not a note's.
-        .filter(|tag| tag.notes > 0)
-        .map(|tag| json!({"tag": format!("#{}", tag.name), "notes": tag.notes}))
+        .map(|tag| {
+            let mut listed = json!({"tag": format!("#{}", tag.name), "notes": tag.notes});
+            if tag.links > 0 {
+                listed["links"] = json!(tag.links);
+            }
+            listed
+        })
         .collect();
     let page = page(listed, asked.cursor.as_deref(), asked.limit, 200, 500)?;
     let mut reply = json!({
@@ -559,7 +629,7 @@ pub fn get_daily_note(vault: &mut Vault, given: Value, _who: &str) -> Outcome {
             })));
         }
         let contents = library::read_note(&place.path).map_err(|problem| problem.to_string())?;
-        return reply_with_text(&place.rel, &contents, None, None, None, TEXT_LIMIT);
+        return reply_with_text(&place.rel, &contents, None, None, None, None, TEXT_LIMIT);
     };
 
     let last = date(until, "until")?;
@@ -1010,7 +1080,7 @@ mod tests {
     #[test]
     fn a_long_note_comes_in_parts() {
         let long: String = (1..=100).map(|n| format!("Line {n:03}\n")).collect();
-        let reply = reply_with_text(Path::new("Long.md"), &long, None, None, None, 95);
+        let reply = reply_with_text(Path::new("Long.md"), &long, None, None, None, None, 95);
         let reply = reply.unwrap_or_else(|why| panic!("{why}"));
         let about: Value = serde_json::from_str(&reply.blocks[0]).unwrap_or_default();
         // Nine bytes a line: ten lines fit in 95.
@@ -1019,7 +1089,7 @@ mod tests {
         assert_eq!(about["next_from_line"], 11);
         assert_eq!(about["lines"], 100);
 
-        let rest = reply_with_text(Path::new("Long.md"), &long, None, Some(95), None, 95);
+        let rest = reply_with_text(Path::new("Long.md"), &long, None, None, Some(95), None, 95);
         let rest = rest.unwrap_or_else(|why| panic!("{why}"));
         let about: Value = serde_json::from_str(&rest.blocks[0]).unwrap_or_default();
         assert_eq!(rest.blocks[1].lines().count(), 6);
@@ -1027,7 +1097,7 @@ mod tests {
 
         // One line longer than the limit is cut, not left out.
         let wide = "é".repeat(200);
-        let cut = reply_with_text(Path::new("Wide.md"), &wide, None, None, None, 95);
+        let cut = reply_with_text(Path::new("Wide.md"), &wide, None, None, None, None, 95);
         let cut = cut.unwrap_or_else(|why| panic!("{why}"));
         assert_eq!(cut.blocks[1].len(), 94);
     }
