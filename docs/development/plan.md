@@ -1418,6 +1418,12 @@ These are clean pages in one typeface. A photo of a page, handwriting and other 
 
 **How it looks.** A line from a file is under its note with the others. It has a small document or picture icon, the file's name and, in a PDF, the page: "lease.pdf, page 3". A click opens the note scrolled to the file and marks its card. The app hands a PDF to macOS to open and cannot say at which page, so the page is there to be read. Find in note does not look in files. This is to be drawn in both themes before part 22b is built, and then goes in the design document.
 
+It was drawn on 25 December 2026, in [`mockups/file-search.html`](mockups/file-search.html), and waits for the user to agree it. The drawing asks one thing and adds two:
+
+- To choose: the file named once on a row of its own with its lines and their pages under it, which is recommended, or the icon, the words and the file's name on one line as this section first had it. The list is 280 wide, and on one line the name takes about a third of that.
+- Added: while files are still being read and nothing has been found, the results say "No notes contain “x” so far".
+- Added: a second row in the setting's group, "Files read", with how many there are and the space their text takes.
+
 **A setting.** Settings → General → Search: "Search the text in PDFs and images", on to begin with, captioned "Read on this Mac. Nothing is sent anywhere".
 
 **Assistants, and a way round private folders.** `assets/` is one folder for every note, so a file a private note shows is beside the rest. If search went by the notes an assistant may see, there would be a way in: at Read and add, an assistant could write a note of its own that shows `assets/2026/12/lease.pdf`, and then search it for words. So for assistants a file's text is used only when all of these hold:

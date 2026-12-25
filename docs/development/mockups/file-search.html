@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en" data-dark="0" data-lines="under" data-scene="found">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Russ.MD mockup: text in PDFs and pictures</title>
+<style>
+/* The window, its columns and the colours are those of the app as it is. A theme sets nine
+   colours and everything else is derived from them, as in paper-glass.html. */
+:root{
+  --bg:#fcfbf8; --panel:#ece4d8; --fg:#26221e; --muted:#6d655a; --accent:#2f5aa8;
+  --deep:color-mix(in srgb,var(--panel) 70%,transparent);
+  --light:color-mix(in srgb,color-mix(in srgb,var(--panel) 40%,var(--bg)) 70%,transparent);
+  --line:color-mix(in srgb,var(--fg) 10%,transparent);
+  --ink2:color-mix(in srgb,var(--fg) 76%,var(--bg));
+  --sel:color-mix(in srgb,var(--fg) 8%,transparent);
+  --hover:color-mix(in srgb,var(--fg) 4%,transparent);
+  --field:color-mix(in srgb,var(--fg) 7%,transparent);
+  --ring:0 0 0 1.5px color-mix(in srgb,var(--fg) 30%,transparent);
+  --code:color-mix(in srgb,var(--panel) 50%,var(--bg));
+  --capbg:color-mix(in srgb,var(--bg) 82%,transparent);
+  --lift:var(--bg);
+  --desk:linear-gradient(135deg,#d8bfa0,#dcc6da 48%,#abbddc);
+  --shadow:0 32px 80px rgba(0,0,0,.28),0 0 0 .5px rgba(0,0,0,.2);
+  --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;
+  --serif:ui-serif,"New York","Iowan Old Style",Georgia,serif;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+}
+html[data-dark="1"]{color-scheme:dark;
+  --bg:#211f1d; --panel:#161412; --fg:#ebe5dd; --muted:#978e83; --accent:#8fb0f0;
+  --lift:color-mix(in srgb,var(--fg) 16%,var(--bg));
+  --desk:linear-gradient(135deg,#3a2e1f,#35243a 48%,#2b3850);
+  --shadow:0 32px 80px rgba(0,0,0,.62),0 0 0 .5px rgba(255,255,255,.16)}
+*{box-sizing:border-box;margin:0;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--fg) 22%,transparent) transparent}
+body{font:13px/1.4 var(--sans);background:var(--desk) fixed;color:var(--fg);min-height:100vh;display:flex;flex-direction:column;align-items:center;gap:18px;padding:18px 20px 36px;-webkit-font-smoothing:antialiased}
+button{all:unset;box-sizing:border-box;cursor:default}
+.ic{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.ic.f{stroke-width:1.9}
+
+/* The bar over the drawing and the words under it are not part of the app. */
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;width:100%;max-width:1200px}
+.bar b{font-size:14px;margin-right:auto}
+.ctl{display:inline-flex;align-items:center;background:var(--capbg);border-radius:8px;padding:2px}
+.ctl small{font-size:12px;color:var(--ink2);margin:0 4px 0 8px}
+.ctl button{padding:4px 11px;border-radius:6px;font-size:12px;cursor:pointer}
+.ctl button.on{background:var(--lift);box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.bar button:focus-visible{outline:2px solid var(--fg);outline-offset:1px}
+.off{opacity:.4;pointer-events:none}
+.about{max-width:1200px;width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:24px;font-size:13px;line-height:1.55;padding:18px 22px;border-radius:14px;background:var(--capbg)}
+.about h3{font:600 15px/1.3 var(--serif);margin-bottom:6px}
+.about ul{padding-left:16px}
+.about li{margin-bottom:4px}
+html.embed .bar,html.embed .about{display:none}
+html.embed body{padding:24px}
+
+.stage{width:1200px;height:760px;position:relative;flex:none}
+.win{position:absolute;inset:0;border-radius:14px;overflow:hidden;box-shadow:var(--shadow);display:grid;grid-template-columns:198px 280px 1fr;background:linear-gradient(90deg,var(--deep) 198px,var(--light) 198px);-webkit-backdrop-filter:blur(44px) saturate(1.7);backdrop-filter:blur(44px) saturate(1.7)}
+
+.side{padding:16px 8px 12px 12px;display:flex;flex-direction:column;gap:2px}
+.lights{display:flex;gap:8px;align-items:center}
+.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.18)}
+.lights i:nth-child(2){background:#febc2e}
+.lights i:nth-child(3){background:#28c840}
+.side .lights{padding:2px 4px 22px}
+.lights .gear{display:grid;place-items:center;width:28px;height:28px;margin:-8px 0 -8px auto;border-radius:7px;color:var(--ink2)}
+.row{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:7px;font-size:13px;line-height:18px}
+.row .ic{color:var(--ink2)}
+.row .n{margin-left:auto;color:var(--muted);font-size:11px}
+.row.sub{padding-left:24px}
+.row.foot{margin-top:auto}
+.label{display:flex;gap:6px;align-items:center;font-size:12px;font-weight:600;color:var(--ink2);margin-top:12px;padding:4px 8px}
+.label .ic{width:10px;height:10px;transform:rotate(90deg)}
+
+/* The note list's column while a search is on. */
+.list{padding:12px 8px 0;display:flex;flex-direction:column;min-height:0;min-width:0}
+.top{display:flex;align-items:center;gap:6px;padding:0 4px 8px}
+.search{flex:1;min-width:0;display:flex;align-items:center;gap:6px;height:28px;padding:0 5px 0 9px;border-radius:8px;background:var(--field);color:var(--muted);box-shadow:var(--ring)}
+.search input{all:unset;flex:1;min-width:0;font-size:12.5px;color:var(--fg);caret-color:var(--accent)}
+.search button,.tool{width:18px;height:18px;border-radius:5px;display:grid;place-items:center;flex:none}
+.search button .ic{width:11px;height:11px}
+.search button:hover,.tool:hover{background:var(--sel)}
+.tool{width:28px;height:28px;border-radius:7px;color:var(--ink2)}
+.found{flex:1;min-height:0;overflow:auto;margin:0 -8px;padding:0 8px 8px}
+.hit{position:relative;display:flex;flex-direction:column;gap:1px;padding:7px 4px 9px}
+.hit:not(:last-child)::after{content:"";position:absolute;left:12px;right:12px;bottom:0;height:1px;background:var(--line)}
+.title,.said{border-radius:7px;width:100%}
+.title{display:flex;align-items:baseline;gap:8px;padding:3px 8px;font:600 14.5px/1.3 var(--serif)}
+.title span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.title small{flex:none;max-width:96px;font:400 11px/1.3 var(--sans);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.said{display:flex;align-items:baseline;gap:8px;padding:2px 8px;font-size:12.5px;line-height:1.45;color:var(--ink2)}
+.said span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.said b,.said mark{font-weight:600;color:var(--fg);background:none}
+.said small,.more{font-size:11px;color:var(--muted)}
+.more{padding:2px 8px 0}
+.title:hover,.said:hover{background:var(--hover)}
+.title.on,.said.on{background:var(--sel)}
+/* Under its file: the file is named once, and what it says stands under it. */
+.file{display:flex;align-items:center;gap:5px;padding:4px 8px 1px;font-size:11px;line-height:1.4;color:var(--muted)}
+.file .ic,.said .ic{width:12px;height:12px}
+.file span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.from{padding-left:25px}
+/* On one line: the file's icon first and its name at the end. */
+.said .ic{align-self:center;margin-right:-3px;color:var(--muted)}
+.said small{flex:none;max-width:104px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.say{padding:24px 12px;text-align:center;font-size:12.5px;color:var(--muted)}
+.say p + p{margin-top:4px}
+.reading{flex:none;margin:0 -8px;padding:8px 20px 10px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+
+.sheet{margin:10px 10px 10px 2px;background:var(--bg);border-radius:12px;box-shadow:0 0 0 .5px var(--line),0 2px 4px rgba(0,0,0,.05),0 8px 26px rgba(0,0,0,.11);display:flex;flex-direction:column;overflow:hidden;min-width:0}
+.head{height:48px;flex:none;display:flex;align-items:center;gap:8px;padding:0 16px 0 28px;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--ink2)}
+.seg{flex:none;display:inline-flex;background:var(--field);border-radius:8px;padding:2px;margin-left:auto}
+.seg i{font-style:normal;padding:3px 13px;border-radius:6px;font-size:12px;color:var(--ink2)}
+.seg i.on{background:var(--lift);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.16)}
+.doc{flex:1;overflow:auto;padding:28px 62px 60px;font-size:16px;line-height:1.72;scroll-behavior:smooth}
+.doc h1{font:700 32px/1.18 var(--serif);letter-spacing:-.012em;margin-bottom:8px}
+.doc p{margin-bottom:14px}
+.doc p mark{background:color-mix(in srgb,var(--accent) 12%,transparent);color:inherit;border-radius:3px}
+.card{width:440px;max-width:100%;border-radius:10px;border:1px solid var(--line);margin:18px 0 22px;overflow:hidden;font-size:14px;line-height:1.4}
+.card .art{height:300px;background:var(--code);display:grid;place-items:center;border-bottom:1px solid var(--line)}
+.page{width:196px;height:277px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.18),0 6px 18px rgba(0,0,0,.12);padding:22px 20px;color:#333;font:600 8px/1.4 var(--serif)}
+.page i{display:block;height:2.5px;border-radius:2px;background:#bbb;margin-top:6px}
+.card .info{display:flex;align-items:center;gap:12px;height:62px;padding:0 14px}
+.card .info .ic{width:26px;height:26px;stroke-width:1.5;color:var(--ink2)}
+.card .info div{min-width:0;flex:1}
+.card .info b{display:block;font-weight:600}
+.card .info small{font-size:12.5px;color:var(--muted)}
+.btn{display:inline-flex;align-items:center;height:26px;padding:0 11px;border-radius:6px;background:var(--field);font-size:12.5px;font-weight:500}
+.photo{display:block;width:100%;max-width:560px;border-radius:8px;margin:18px 0 22px}
+.at{outline:2px solid color-mix(in srgb,var(--accent) 55%,transparent);outline-offset:4px}
+
+/* Settings: a solid window of its own, 720 by 620. */
+.prefs{position:absolute;left:240px;top:70px;width:720px;height:620px;border-radius:12px;background:var(--bg);box-shadow:var(--shadow);display:none;grid-template:38px 1fr/190px 1fr;overflow:hidden}
+.prefs .strip{grid-column:1/-1;display:flex;align-items:center;padding:0 13px;border-bottom:1px solid var(--line);position:relative}
+.prefs .strip b{position:absolute;inset:0;display:grid;place-items:center;font-weight:600;color:var(--ink2);pointer-events:none}
+.panes{border-right:1px solid var(--line);padding:10px 8px;display:flex;flex-direction:column;gap:2px}
+.panes .row{border-radius:6px;padding:5px 8px}
+.panes .row.on{background:var(--sel)}
+.pane{overflow:auto;padding:0 22px 26px}
+.pane h2{font-size:15px;font-weight:600;padding:14px 0 11px;border-bottom:1px solid var(--line);margin-bottom:18px}
+.group h3{font-size:12px;font-weight:600;color:var(--ink2);margin:0 0 7px}
+.group{margin-bottom:24px}
+.box{background:var(--field);border-radius:8px;padding:14px;display:flex;flex-direction:column;gap:14px}
+.set{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.set p{font-size:12px;line-height:1.45;color:var(--ink2);margin-top:2px}
+.sw{width:36px;height:20px;border-radius:10px;background:color-mix(in srgb,var(--fg) 18%,transparent);flex:none;position:relative;transition:background .14s}
+.sw::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:transform .14s}
+.sw[aria-checked=true]{background:var(--ink2)}
+html[data-dark="1"] .sw[aria-checked=true]::after{background:var(--bg)}
+.sw[aria-checked=true]::after{transform:translateX(16px)}
+.sw:focus-visible,.title:focus-visible,.said:focus-visible{box-shadow:var(--ring)}
+.input{width:150px;height:28px;border-radius:7px;background:var(--field);padding:0 9px;display:flex;align-items:center;font-size:12.5px}
+html[data-scene=settings] .prefs{display:grid}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-cal" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="11" rx="2.5"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></symbol>
+<symbol id="i-set" viewBox="0 0 16 16"><path d="M2 5h5.8M11.8 5H14M2 11h2.2M8.2 11H14"/><circle cx="9.8" cy="5" r="2"/><circle cx="6.2" cy="11" r="2"/></symbol>
+<symbol id="i-all" viewBox="0 0 16 16"><rect x="3" y="2" width="10" height="12" rx="2"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3"/></symbol>
+<symbol id="i-in" viewBox="0 0 16 16"><path d="M2 9.5l2-6h8l2 6v3a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12.5z"/><path d="M2 9.5h3.5a2.5 2.5 0 0 0 5 0H14"/></symbol>
+<symbol id="i-fo" viewBox="0 0 16 16"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.5 1.5h4.5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/></symbol>
+<symbol id="i-se" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></symbol>
+<symbol id="i-ch" viewBox="0 0 16 16"><path d="M6 3.5l4.5 4.5L6 12.5"/></symbol>
+<symbol id="i-todo" viewBox="0 0 16 16"><rect x="2" y="2.5" width="4.5" height="4.5" rx="1.2"/><path d="M3.1 4.8l.9.9 1.5-1.7"/><rect x="2" y="9" width="4.5" height="4.5" rx="1.2"/><path d="M9 4.75h5M9 11.25h5"/></symbol>
+<symbol id="i-link" viewBox="0 0 16 16"><path d="M6.7 9.3a2.9 2.9 0 0 0 4.2.1l2-2a2.9 2.9 0 0 0-4.1-4.1l-.9.9"/><path d="M9.3 6.7a2.9 2.9 0 0 0-4.2-.1l-2 2a2.9 2.9 0 0 0 4.1 4.1l.9-.9"/></symbol>
+<symbol id="i-ex" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><circle cx="3" cy="3.5" r="1.3"/><circle cx="13" cy="4" r="1.3"/><circle cx="3.5" cy="13" r="1.3"/><path d="M4 4.4l2.3 2.1M11.9 4.8L9.8 6.6M4.4 12l2-2.4"/></symbol>
+<symbol id="i-bin" viewBox="0 0 16 16"><path d="M2.5 4.5h11M6 4.5V3.2a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.3M3.9 4.5l.7 8.5a1.5 1.5 0 0 0 1.5 1.4h3.8a1.5 1.5 0 0 0 1.5-1.4l.7-8.5M6.7 7.2v4.3M9.3 7.2v4.3"/></symbol>
+<symbol id="i-x" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></symbol>
+<symbol id="i-keep" viewBox="0 0 16 16"><path d="M4.300 2.300h7.400a1 1 0 0 1 1 1v10.400L8 10.900l-4.700 2.800V3.300a1 1 0 0 1 1-1z"/></symbol>
+<symbol id="i-new" viewBox="0 0 16 16"><path d="M8 2.8H4.4a1.8 1.8 0 0 0-1.8 1.8v7a1.8 1.8 0 0 0 1.8 1.8h7a1.8 1.8 0 0 0 1.8-1.8V8"/><path d="m6.3 9.7.5-2.3 5.3-5.3a1.27 1.27 0 0 1 1.8 1.8L8.6 9.2z"/></symbol>
+<symbol id="i-more" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M5.3 8h.01M8 8h.01M10.7 8h.01"/></symbol>
+<symbol id="i-pic" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5"/><circle cx="5.75" cy="6.5" r="1"/><path d="M2.5 11.5l3.5-3 2.5 2 2-1.5 3 2.5"/></symbol>
+<symbol id="i-pdf" viewBox="0 0 24 24"><path d="M14 2.75H7A2.25 2.25 0 0 0 4.75 5v14A2.25 2.25 0 0 0 7 21.25h10A2.25 2.25 0 0 0 19.25 19V8Z"/><path d="M14 2.75V8h5.25M8.25 12h7.5M8.25 14.75h7.5M8.25 17.5h4.5"/></symbol>
+</svg>
+
+<div class="bar">
+  <b>Text in PDFs and pictures</b>
+  <span class="ctl" data-of="dark"><small>Theme</small><button data-v="0">Paper Light</button><button data-v="1">Paper Dark</button></span>
+  <span class="ctl" data-of="lines"><small>A line from a file</small><button data-v="under">Under its file</button><button data-v="one">On one line</button></span>
+  <span class="ctl" data-of="scene"><small>Show</small><button data-v="found">Results</button><button data-v="reading">Still reading</button><button data-v="none">Nothing yet</button><button data-v="settings">Settings</button></span>
+</div>
+
+<div class="stage">
+  <div class="win">
+    <nav class="side" aria-label="Sidebar">
+      <div class="lights"><i></i><i></i><i></i><button class="gear" aria-label="Settings" id="gear"><svg class="ic"><use href="#i-set"/></svg></button></div>
+      <div class="row"><svg class="ic"><use href="#i-cal"/></svg>Today</div>
+      <div class="row"><svg class="ic"><use href="#i-all"/></svg>All notes<span class="n">64</span></div>
+      <div class="row"><svg class="ic"><use href="#i-in"/></svg>Inbox<span class="n">1</span></div>
+      <div class="row"><svg class="ic"><use href="#i-todo"/></svg>Todo<span class="n">3</span></div>
+      <div class="row"><svg class="ic"><use href="#i-link"/></svg>Links</div>
+      <div class="row"><svg class="ic"><use href="#i-ex"/></svg>Explore</div>
+      <div class="label"><svg class="ic"><use href="#i-ch"/></svg>Folders</div>
+      <div class="row sub"><svg class="ic"><use href="#i-fo"/></svg>Daily</div>
+      <div class="row sub"><svg class="ic"><use href="#i-fo"/></svg>Home</div>
+      <div class="row sub"><svg class="ic"><use href="#i-fo"/></svg>Work</div>
+      <div class="row foot"><svg class="ic"><use href="#i-bin"/></svg>Trash</div>
+    </nav>
+    <section class="list" aria-label="Search results">
+      <div class="top">
+        <div class="search"><svg class="ic"><use href="#i-se"/></svg><input id="q" aria-label="Search every note" placeholder="Search every note" spellcheck="false"><button aria-label="Keep this search"><svg class="ic"><use href="#i-keep"/></svg></button><button id="clear" aria-label="End the search"><svg class="ic"><use href="#i-x"/></svg></button></div>
+        <button class="tool" aria-label="New note"><svg class="ic"><use href="#i-new"/></svg></button>
+      </div>
+      <div class="found" id="found"></div>
+      <div class="reading" id="reading" role="status"></div>
+    </section>
+    <main class="sheet">
+      <div class="head"><span id="crumb"></span><span class="seg" aria-hidden="true"><i>Source</i><i>Inline</i><i class="on">Read</i></span><svg class="ic"><use href="#i-more"/></svg></div>
+      <article class="doc" id="doc"></article>
+    </main>
+  </div>
+  <section class="prefs" aria-label="Settings">
+    <div class="strip"><span class="lights"><i></i><i></i><i></i></span><b>Settings</b></div>
+    <div class="panes" id="panes"></div>
+    <div class="pane"><h2>General</h2>
+      <div class="group"><h3>When Russ.MD opens</h3><div class="box">
+        <div class="set"><div>Open at login<p>Starts Russ.MD when you log in, so capture is ready from the start</p></div><span class="sw" aria-checked="true"></span></div>
+        <div class="set"><div>Reopen the last note<p>When this is off, Russ.MD opens on today’s note, making it if there is none yet</p></div><span class="sw"></span></div></div></div>
+      <div class="group"><h3>Daily notes</h3><div class="box">
+        <div class="set"><div>Folder name<p>Daily notes are read from this folder and made in it: today’s is Daily/2026-12-25.md</p></div><span class="input">Daily</span></div></div></div>
+      <div class="group"><h3>Search</h3><div class="box">
+        <div class="set"><div>Search the text in PDFs and images<p>Read on this Mac. Nothing is sent anywhere</p></div><button class="sw" role="switch" id="sw" aria-label="Search the text in PDFs and images" aria-checked="true"></button></div>
+        <div class="set"><div>Files read<p id="read"></p></div></div></div></div>
+      <div class="group"><h3>History</h3><div class="box">
+        <div class="set"><div>Keep earlier versions of notes<p>Copies of a note from before each change, on this Mac only. Note info shows them under History</p></div><span class="sw" aria-checked="true"></span></div></div></div>
+    </div>
+  </section>
+</div>
+
+<div class="about">
+  <div><h3>What is new</h3><ul>
+    <li>A note is found by the words in the PDFs and pictures it shows, as well as its own. Type in the field: it searches these five notes and their files.</li>
+    <li>A click on a line from a file opens the note at that file and puts a ring round it. The app cannot open a PDF at a page, so the page is there to read.</li>
+    <li>Everything else in the results is as it is today.</li></ul></div>
+  <div><h3>To choose: a line from a file</h3><ul>
+    <li><strong>Under its file</strong>, recommended. The file is named once, and each line keeps nearly the whole width of a narrow column.</li>
+    <li><strong>On one line.</strong> Shorter by a row for each file, but the file’s name takes a third of the width, and long names are cut.</li></ul></div>
+  <div><h3>To judge</h3><ul>
+    <li>The count at the foot is there only while files are still being read, and only during a search.</li>
+    <li>With nothing found and files unread, it says so, and does not claim there is nothing.</li>
+    <li>In Settings, turning the switch off deletes the text that was kept. “Files read” is an addition: the plan has only the switch.</li>
+    <li>The plain circles in the Settings list stand for icons the app already has.</li></ul></div>
+</div>
+
+<script>
+const page=(n,...t)=>({n,t});
+const N=[
+{t:'Boiler service',f:'Home',x:['The engineer comes once a year, in October.','The label is on the inside of the door.'],
+ files:[{k:'pic',name:'boiler-label.heic',art:'label',p:[page(0,'Boiler model HB-24, serial 0047 3119','Fitted March 2019')]}]},
+{t:'Flat 4, Quarry Road',f:'Home',x:['The lease runs to June 2028 and the agent holds the deposit.','Ask who pays for the boiler before winter.'],
+ files:[{k:'pdf',name:'lease.pdf',d:'PDF, 1.2 MB, 12 pages',title:'Tenancy agreement',p:[page(3,'The landlord will have the boiler serviced once a year'),page(7,'not to move or alter the boiler, pipes or wiring'),page(9,'Rent is due on the first day of each month'),page(11,'a boiler that fails is to be repaired within three days')]}]},
+{t:'Monday 2 November 2026',f:'Daily',x:['Rang about the boiler. They can come on Thursday.','Lunch with Sam.'],files:[]},
+{t:'Kitchen plans',f:'Home',x:['The photo is from Saturday, when we stood in there with a tape measure.'],
+ files:[{k:'pic',name:'whiteboard.jpg',art:'board',p:[page(0,'Move boiler to utility room?','Sink under window')]}]},
+{t:'Insurance',f:'Home',x:['Renew in March. The policy is below.'],
+ files:[{k:'pdf',name:'home-insurance-schedule-2026.pdf',d:'PDF, 340 KB, 8 pages',title:'Schedule of cover',p:[page(5,'Cover includes the boiler and central heating'),page(6,'Excess of £100 for each claim')]}]}];
+const root=document.documentElement,$=id=>document.getElementById(id);
+const S={at:3,hits:[],on:true},v=n=>root.dataset[n];
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const words=()=>$('q').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+const has=(s,w)=>s.toLowerCase().includes(w);
+function mark(s,ws){if(!ws.length)return esc(s);
+  const re=new RegExp('('+ws.map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')','gi');
+  return s.split(re).map((p,i)=>i%2?`<mark>${esc(p)}</mark>`:esc(p)).join('')}
+// Long lines are shown from a little before the match, as the app does.
+function near(s,ws){const at=Math.min(...ws.map(w=>s.toLowerCase().indexOf(w)).filter(i=>i>=0));return at>22?'…'+s.slice(s.lastIndexOf(' ',at-12)+1):s}
+const read=f=>S.on&&(v('scene')!=='reading'&&v('scene')!=='none'||f.name==='lease.pdf'&&v('scene')==='reading');
+function search(ws){
+  const out=[];
+  for(const n of N){
+    const files=n.files.filter(read),all=[n.t,...n.x,...files.flatMap(f=>f.p.flatMap(p=>p.t))];
+    if(!ws.length||!ws.every(w=>all.some(s=>has(s,w))))continue;
+    const any=s=>ws.some(w=>has(s,w)),lines=n.x.filter(any).map(s=>({s}));
+    for(const f of files)for(const p of f.p)for(const s of p.t)if(any(s))lines.push({s,f,n:p.n});
+    const own=[n.t,...n.x];
+    out.push({n,rank:ws.every(w=>has(n.t,w))?0:ws.every(w=>own.some(s=>has(s,w)))?1:2,lines:lines.slice(0,3),more:Math.max(0,lines.length-3)});
+  }
+  return out.sort((a,b)=>a.rank-b.rank);
+}
+const icon=f=>`<svg class="ic${f.k==='pdf'?' f':''}"><use href="#i-${f.k}"/></svg>`;
+function draw(){
+  for(const c of document.querySelectorAll('.ctl'))for(const b of c.children)if(b.dataset.v){const on=v(c.dataset.of)===b.dataset.v;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)}
+  document.querySelector('[data-of=lines]').classList.toggle('off',['none','settings'].includes(v('scene')));
+  const ws=words(),R=search(ws),one=v('lines')==='one';S.hits=[];
+  const hit=(n,l)=>{S.hits.push({n,l});return S.hits.length-1},on=i=>i===S.at?' on':'';
+  S.at=Math.max(0,Math.min(S.at,R.reduce((a,r)=>a+Math.max(1,r.lines.length),0)-1));
+  const unread=S.on&&['reading','none'].includes(v('scene'));
+  $('found').innerHTML=!ws.length?'<div class="say"><p>Type to search every note</p></div>'
+    :!R.length?`<div class="say"><p>No notes contain “${esc($('q').value.trim())}”${unread?' so far':''}</p></div>`
+    :R.map(r=>{let last=null,h='';
+      const t=r.lines.length?null:hit(r.n,null);
+      h+=`<button class="title${t!==null?on(t):''}" data-hit="${t??S.hits.length}"><span>${esc(r.n.t)}</span><small>${r.n.f}</small></button>`;
+      for(const l of r.lines){const i=hit(r.n,l),text=`<span>${mark(near(l.s,ws),ws)}</span>`;
+        if(!l.f)h+=`<button class="said${on(i)}" data-hit="${i}">${text}</button>`;
+        else if(one)h+=`<button class="said${on(i)}" data-hit="${i}" title="${l.f.name}${l.n?', page '+l.n:''}">${icon(l.f)}${text}<small>${l.f.name}${l.n?', '+l.n:''}</small></button>`;
+        else{if(last!==l.f)h+=`<div class="file">${icon(l.f)}<span>${l.f.name}</span></div>`;last=l.f;
+          h+=`<button class="said from${on(i)}" data-hit="${i}">${text}${l.n?`<small>page ${l.n}</small>`:''}</button>`}}
+      if(r.more)h+=`<div class="more">${r.more} more line${r.more>1?'s':''}</div>`;
+      return `<div class="hit">${h}</div>`}).join('');
+  $('reading').hidden=!unread||!ws.length;$('reading').style.display=$('reading').hidden?'none':'';
+  $('reading').textContent=v('scene')==='none'?'Reading files… 0 of 340':'Reading files… 12 of 340';
+  $('sw').setAttribute('aria-checked',S.on);
+  $('read').textContent=S.on?'340 of 340. Their text takes 1.4 MB on this Mac':'None. The text that was kept has been deleted';
+  sheet(ws);
+}
+const label=`<svg class="photo" id="shot" viewBox="0 0 560 300" role="img" aria-label="A photo of the label on a boiler"><rect width="560" height="300" fill="#8c9296"/><g transform="rotate(-2 280 150)"><rect x="70" y="46" width="420" height="208" rx="8" fill="#f2f0ea"/><g fill="#333" font-family="Helvetica Neue,sans-serif"><text x="96" y="92" font-size="24" font-weight="700">Boiler model HB-24</text><text x="96" y="130" font-size="18">Serial 0047 3119</text><text x="96" y="158" font-size="18">Fitted March 2019</text></g><g fill="#333">${[3,1,2,1,4,1,2,3,1,1,3,2,1,4,1,2,1,3,2,1].reduce((a,w,i)=>[a[0]+`<rect x="${a[1]}" y="182" width="${w*2}" height="44"/>`,a[1]+w*2+5],['',96])[0]}</g></g></svg>`;
+const board=`<svg class="photo" id="shot" viewBox="0 0 560 320" role="img" aria-label="A photo of a whiteboard"><rect width="560" height="320" fill="#b9b4aa"/><rect x="26" y="22" width="508" height="276" rx="6" fill="#f8f8f5" stroke="#8b8b88" stroke-width="5"/><g font-family="Bradley Hand,Marker Felt,cursive" font-size="28"><text x="60" y="82" fill="#26498c">Move boiler to utility room?</text><text x="60" y="258" fill="#a8382c">Sink under window</text></g><g fill="none" stroke="#333" stroke-width="3"><path d="M62 112h196v104H62zM258 142h110v74H258M62 160h38v56"/><path d="M322 180c40-34 74-30 106-8m-14-12 15 12-18 6" stroke="#26498c"/></g></svg>`;
+function sheet(ws){
+  const h=S.hits[S.at],n=h?h.n:N[1],l=h&&h.l;
+  $('crumb').textContent=n.f+' / '+n.t;
+  const f=n.files[0],ring=l&&l.f?' at':'';
+  const file=!f?'':f.k==='pdf'?`<div class="card${ring}" id="shot"><div class="art"><div class="page">${f.title}${[92,100,96,60,0,100,94,98,88,40,0,100,97,90,70,0,95,100,52].map(w=>`<i style="width:${w}%"></i>`).join('')}</div></div><div class="info">${icon(f)}<div><b>${f.name}</b><small>${f.d}</small></div><span class="btn">Open</span></div></div>`
+    :(f.art==='label'?label:board).replace('class="photo"',`class="photo${ring}"`);
+  $('doc').innerHTML=`<h1>${esc(n.t)}</h1>`+n.x.map(s=>`<p>${l&&!l.f&&l.s===s?mark(s,ws):esc(s)}</p>`).join('')+file;
+}
+// "Nothing yet" needs a word that is only in a file, since the notes have been read.
+function set(k,x){if(k==='scene'){if(x==='none')$('q').value='serviced';else if(v('scene')==='none'||!$('q').value)$('q').value='boiler'}
+  root.dataset[k]=x;draw()}
+document.addEventListener('click',e=>{
+  let b=e.target.closest('.ctl button');if(b){set(b.parentNode.dataset.of,b.dataset.v);return}
+  if(b=e.target.closest('[data-hit]')){S.at=+b.dataset.hit;draw();$('q').focus({preventScroll:true});return}
+  if(e.target.closest('#sw')){S.on=!S.on;draw();return}
+  if(e.target.closest('#gear')){set('scene','settings');return}
+  if(e.target.closest('#clear')){$('q').value='';draw();$('q').focus()}
+});
+$('q').addEventListener('input',()=>{S.at=0;draw()});
+$('q').addEventListener('keydown',e=>{const d={ArrowDown:1,ArrowUp:-1}[e.key];if(d){e.preventDefault();S.at=Math.max(0,Math.min(S.hits.length-1,S.at+d));draw();document.querySelector('.found .on')?.scrollIntoView({block:'nearest'})}
+  if(e.key==='Escape'){$('q').value='';draw()}});
+$('panes').innerHTML=[['set','General'],['','Appearance'],['all','Editor'],['','Shortcuts'],['','Quick add'],['todo','Todos'],['link','Links'],['','Templates'],['fo','Notes folder'],['','Terminal'],['','AI access']].map(([i,t],k)=>`<div class="row${k?'':' on'}"><svg class="ic">${i?`<use href="#i-${i}"/>`:'<circle cx="8" cy="8" r="5.5"/>'}</svg>${t}</div>`).join('');
+// A view can be linked to: #dark=1&lines=one&scene=reading&q=lease&at=2&embed
+const p=new URLSearchParams(location.hash.slice(1));
+for(const k of ['dark','lines','scene'])if(p.has(k))root.dataset[k]=p.get(k);
+if(p.has('embed'))root.classList.add('embed');
+if(p.has('at'))S.at=+p.get('at');
+$('q').value=p.get('q')||(v('scene')==='none'?'serviced':'boiler');
+draw();
+</script>
+</body>
+</html>
