@@ -13,7 +13,7 @@ use gpui_kit::{
 };
 use russmd_core::dates::{self, Date};
 
-use super::{RowStyle, Workspace, icon};
+use super::{Workspace, icon};
 use crate::actions::{
     CloseCalendar, NextMonth, OpenSettings, PreviousMonth, ShowDay, ShowThisMonth, ToggleCalendar,
 };
@@ -136,30 +136,34 @@ impl Workspace {
         }
     }
 
+    /// The Settings button at the top of the sidebar, level with the traffic lights and
+    /// in line with the right-hand edge of the rows (decision 55 of the plan).
+    pub(super) fn render_settings_button(&self, palette: &Palette) -> impl IntoElement + use<> {
+        let hover = palette.hover;
+        div()
+            .id("settings-button")
+            .role(Role::Button)
+            .aria_label("Settings")
+            .absolute()
+            .top(px(11.))
+            .right(px(8.))
+            .size(px(28.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(7.))
+            .hover(move |style| style.bg(hover))
+            .child(icon(Icon::Settings, 16., palette.secondary))
+            .tooltip(tip::keyed("Settings", OpenSettings))
+            .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenSettings), cx))
+    }
+
     /// The foot of the sidebar, fixed below the folder tree.
     pub(super) fn render_foot(
         &self,
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let settings_row = div()
-            .id("settings-row")
-            .role(Role::Button)
-            .aria_label("Settings")
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(px(8.))
-            .px(px(8.))
-            .py(px(6.))
-            .rounded(px(7.))
-            .text_size(px(13.))
-            .text_color(palette.fg)
-            .map_selected(false, palette)
-            .child(icon(Icon::Settings, 16., palette.secondary))
-            .child("Settings")
-            .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenSettings), cx));
-
         div()
             .flex_none()
             .flex()
@@ -169,7 +173,6 @@ impl Workspace {
             .pt(px(8.))
             .children(super::updating::render_update_row(palette, cx))
             .child(self.render_trash_row(palette, cx))
-            .child(settings_row)
     }
 
     /// The chevron at the end of the Today row, a button of its own.

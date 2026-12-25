@@ -18,14 +18,14 @@ Russ.MD is a notebook on a pane of glass. The window itself is frosted and lets 
 
 ## 3. Window anatomy
 
-Reference size 1200 × 760 points. These are the defaults. The sidebar and the note list are each resized by dragging their right-hand edge, and the sheet takes what is left: the sidebar from 180 to 340 points, the note list from 220 to 460, and the sheet never less than 440. Nothing is drawn for a divider. The pointer becomes the column-resize pointer within 4 points of an edge, as in Finder and Notes, and the hairline between the sidebar and the note list is the only line there is, as before. A double click on an edge puts the column back to its default width.
+Reference size 1200 × 760 points. These are the defaults. The sidebar and the note list are each resized by dragging their right-hand edge, and the sheet takes what is left: the sidebar from 180 to 340 points, the note list from 220 to 460, and the sheet never less than 440. Nothing is drawn for a divider. The pointer becomes the column-resize pointer within 4 points of an edge, as in Finder and Notes, and the change of tone between the sidebar and the note list is all that marks that edge (a hairline until 25 December 2026). A double click on an edge puts the column back to its default width.
 
 ```mermaid
 flowchart LR
     subgraph window["Window: glass, 1200 × 760 at reference size"]
         direction LR
-        sidebar["Sidebar<br/>198 wide<br/><br/>Traffic lights<br/>Today, All notes, Inbox<br/>Folder tree<br/><br/>Trash<br/>Settings"]
-        list["Note list<br/>280 wide<br/><br/>Search field and new-note button<br/>Notes, with hairlines between"]
+        sidebar["Sidebar<br/>198 wide<br/><br/>Traffic lights and Settings<br/>Today, All notes, Inbox<br/>Folder tree<br/><br/>Trash"]
+        list["Note list<br/>280 wide<br/><br/>Name, search and new note<br/>Notes, with hairlines between"]
         subgraph sheet["Sheet: solid, inset 10 from the window, radius 12"]
             direction TB
             strip["Note header<br/>50 high"]
@@ -38,14 +38,14 @@ flowchart LR
 
 | Part | Size | Notes |
 |------|------|-------|
-| Sidebar | 198 wide; padding 16 top, 8 right, 12 bottom, 12 left | Traffic lights sit at the top, inset 4 from the padding. No title bar. |
-| Note list | 280 wide; padding 12 vertical, 8 horizontal | Separated from the sidebar by a single hairline. |
+| Sidebar | 198 wide; padding 16 top, 8 right, 12 bottom, 12 left | Traffic lights sit at the top, inset 4 from the padding, with the Settings button at the right, level with them. No title bar. |
+| Note list | 280 wide; padding 12 vertical, 8 horizontal | A lighter tone of glass than the sidebar, with no line between them. Increase Contrast adds a hairline. |
 | Sheet | Fills the rest; margin 10 top, right and bottom, 2 on the left | Corner radius 12. |
 | Note header | 50 high, across the top of the sheet | Hairline below it. |
 | Note column | Maximum 640 wide by default, centred; padding 30 top, 48 sides, 60 bottom | Use full width removes the maximum while retaining the page padding (section 6.1). |
 | Window corner radius | 14 in the mockup | In the app, macOS sets this. |
 
-Collapsing: the sidebar and the note list each slide away. With both hidden the sheet keeps its 10-point inset on all sides, so the glass still frames it. The traffic lights stay where they are, so whatever is then under them makes room: with the sidebar hidden the note list starts 28 points lower, with no hairline at its left; in focus mode the header starts 56 points further in.
+Collapsing: the sidebar and the note list each slide away. With the note list hidden the sheet's left margin is 10 as well, so the glass frames it evenly. The traffic lights stay where they are, so whatever is then under them makes room: with the sidebar hidden the note list starts 28 points lower; in focus mode the header starts 56 points further in.
 
 **A note's own window.** Added on 22 December 2026. 720 × 720, at least 420 × 320, opened 28 right and down of the main window's corner, and each further one 28 more. It is the sheet on the glass with 10 all round, as in focus mode, with the traffic lights at 22, 28. While a note has a window, the main window's sheet says "This note is open in its own window" in 13-point `muted`, centred, with a Show Window button 12 below it: 13-point weight 500 `fg` on the field tint, radius 7.
 
@@ -55,7 +55,7 @@ There are three, and only three.
 
 | Surface | What it is | Used for |
 |---------|------------|----------|
-| **Glass** | The window background: the theme's panel colour at 70% opacity by default, a value the user can change in Settings (sections 5.2 and 7.10), over a blurred, saturated view of whatever is behind the window (blur radius 44, saturation 1.7 in the mockup; the macOS blurred window material in the app) | Sidebar, note list, the gaps around the sheet |
+| **Glass** | The window background, in two tones: the theme's panel colour under the sidebar, and 40% of it mixed with 60% of the background colour under everything else. Both are at 70% opacity by default, a value the user can change in Settings (sections 5.2 and 7.10), over a blurred, saturated view of whatever is behind the window (blur radius 44, saturation 1.7 in the mockup; the macOS blurred window material in the app) | Sidebar, note list, the gaps around the sheet |
 | **Sheet** | The theme's background colour, fully opaque, with a hairline edge and a soft shadow (`0 2 4` at 5% black and `0 8 26` at 11% black) | The note, and nothing else |
 | **Tint** | A translucent wash over glass | Selected and hovered rows, input fields, the capture panel |
 
@@ -64,8 +64,8 @@ Tints in use:
 | Tint | Value | Where |
 |------|-------|-------|
 | Selection | Text colour at 8% | Selected sidebar row; selected note in dark themes |
-| Selected note (light themes) | Background colour at 38%, with a hairline inset edge and no shadow | The selected note in the list. It is deliberately quieter than the sheet. |
-| Field | Text colour at 7% | Search field, buttons, the edit/read switch track |
+| Selected note (light themes) | Text colour at 5%, with a hairline inset edge and no shadow | The selected note in the list. It is deliberately quiet. It was the background colour at 38% until 25 December 2026, when the list's glass became too near to the sheet for that to show. |
+| Field | Text colour at 7% | The search field while a search is on, buttons, the edit/read switch track |
 | Hairline | Text colour at 10% | Dividers, the edge of the sheet, the rule beside read-view headings |
 | Capture panel | Background colour at 82% over blur | The floating capture panel |
 
@@ -78,7 +78,7 @@ A theme supplies these nine colours.
 | Token | Role |
 |-------|------|
 | `bg` | The sheet. Also the text colour on accent-filled marks. |
-| `panel` | The glass tint and, mixed with `bg`, code blocks. |
+| `panel` | The sidebar's glass and, mixed with `bg`, the rest of the glass and code blocks. |
 | `fg` | Text. |
 | `muted` | Tertiary text: dates, counts, markdown marks, placeholders. |
 | `accent` | The single accent. |
@@ -90,7 +90,8 @@ The app computes the rest. A theme cannot override them.
 
 | Derived | Formula |
 |---------|---------|
-| Glass | `panel` at 70% opacity by default |
+| Sidebar glass | `panel` at 70% opacity by default |
+| Glass | 40% `panel` mixed with 60% `bg`, at the same opacity. The note list, the gaps round the sheet, Explore and a note's own window. It lies between two colours the theme's text is already read on |
 | Secondary text | 76% `fg` mixed with 24% `bg`. It was 64% until 22 December 2026 (section 13) |
 | Hairline | `fg` at 10% |
 | Selection | `fg` at 8% |
@@ -119,6 +120,7 @@ flowchart LR
         accent["accent"]
     end
     subgraph derived["The app derives"]
+        side["Sidebar glass"]
         glass["Glass"]
         code["Code block background"]
         cap["Capture panel"]
@@ -129,7 +131,9 @@ flowchart LR
         wash["Accent wash"]
         under["Link underline"]
     end
+    panel --> side
     panel --> glass
+    bg --> glass
     panel --> code
     bg --> code
     bg --> cap
@@ -364,9 +368,10 @@ Checked against the code in milestone 8, row by row, with sections 6.2 and 6.3: 
 - Folder rows carry a 10-point chevron, rotated 90° when open. Child folders are indented to 30.
 - Selected row: selection tint, weight 600, icon in the accent. All other icons are secondary text colour.
 - Icons are 16-point line icons, 1.4 stroke, round caps and joins, no fills.
-- The foot (decisions 30 and 32 of the plan). Two rows are fixed at the bottom of the sidebar, below the folder tree and at least 8 points clear of it: Trash, and last of all Settings. A Calendar row above them went on 22 December 2026, when the calendar moved under Today (section 7.12). They are built as the other rows are, 2 apart. The Settings row is an icon of two sliders (a gear until 22 December 2026, when the user found it "meh": its teeth ran together at 16 points) and the word "Settings", with nothing at the right; a click opens the Settings window, the same action as `⌘,`. The Settings row is never drawn selected, and its icon stays neutral. The folder tree scrolls in the space above the foot, and the foot does not scroll with it. Asked for by the user on 20 December 2026: "move the calendar to the bottom on the side rather then where we have it - also add a settings button at the very bottom below the calendar".
-- The Trash row (decision 32 of the plan), above Settings, and the Trash it opens. Asked for by the user on 20 December 2026: "Let the user manually delete the trash and have a trash section (with icon) between the calendar and settings on the side bar".
-  - The row is built as the others are: a bin icon (a lid with a handle over a body that narrows to its foot, with two upright strokes inside, the same line icon), the word "Trash" and, at the right, how many items it holds, in `muted` 11-point type as a folder's count, with nothing when it is empty. Unlike the Settings row it is drawn selected while its list is shown, as Inbox is, icon in the accent. A note or a folder dragged over it takes a folder row's drop look, the selection tint with the drop ring. Its right-click menu holds Empty Trash.
+- Settings (decision 55 of the plan) is a 28-square button at the top right of the sidebar, level with the traffic lights and 8 from the edge: an icon of two sliders in the secondary colour, radius 7, with the hover tint and nothing behind it at rest. A click opens the Settings window, the same action as `⌘,`. With the sidebar hidden it goes too, and `⌘,` and the menu remain. From 20 to 25 December 2026 it was the last row of the foot (decision 30).
+- The foot (decision 32 of the plan). Trash is fixed at the bottom of the sidebar, below the folder tree and at least 8 points clear of it, with the update row above it when there is an update. The folder tree scrolls in the space above the foot, and the foot does not scroll with it. A Calendar row there went on 22 December 2026, when the calendar moved under Today (section 7.12).
+- The Trash row (decision 32 of the plan) and the Trash it opens. Asked for by the user on 20 December 2026: "Let the user manually delete the trash and have a trash section (with icon) between the calendar and settings on the side bar".
+  - The row is built as the others are: a bin icon (a lid with a handle over a body that narrows to its foot, with two upright strokes inside, the same line icon), the word "Trash" and, at the right, how many items it holds, in `muted` 11-point type as a folder's count, with nothing when it is empty. It is drawn selected while its list is shown, as Inbox is, icon in the accent. A note or a folder dragged over it takes a folder row's drop look, the selection tint with the drop ring. Its right-click menu holds Empty Trash.
   - Its list takes the note list's column. The header reads "Trash", with an Empty button at the right while it holds anything. The rows are built as note rows are, latest first, with the meta line "Today, 14:32 · Work": when it was deleted and the folder it was in. A folder's row has the folder icon before its name and "3 notes" where a snippet would be. With nothing in it the column says "The Trash is empty" in `muted`, where the list's other empty states sit.
   - An item on the sheet has a bar under the header, 20 to each side and 10 above and below, with a hairline under it: the bin icon in `secondary`; "This note is in the Trash" (or folder) in 13-point `fg`, semibold, over "Deleted today, 14:32 from Work" in 12-point `secondary`; and at the right Put Back and Delete Now, 26 points high on the field tint, radius 6, 12.5-point medium `fg`, with the selection tint on hover. Under the bar a note is drawn as the read view draws it, images and diagrams included, and cannot be changed, so the edit/read switch is not drawn. A folder is drawn as its icon, its name and how many notes it holds, centred on the sheet.
 - "Tags" label, under the folder tree, as the "Folders" label is: 20 above, 6 below. It is there only when some note has a tag. Tag rows are built as folder rows are, with a `#` icon (two upright strokes leaning right and two across, the same line icon) in place of the folder, the tag's name and, at the right, how many notes have it, in `muted` 11-point type. A nested tag is a row under its parent, indented as a child folder is, and the parent has the chevron (section 7.13).
@@ -374,7 +379,7 @@ Checked against the code in milestone 8, row by row, with sections 6.2 and 6.3: 
 
 ### 7.2 Note list
 
-- Header: a search field (28 high, radius 8, field tint, placeholder "Search", `⌘K` hint at the right), a sort button and a new-note button (each 28 square, radius 8, field tint, with a line icon in secondary text colour). The sort button, three lines that grow shorter, was added on 22 December 2026. It opens a native menu with a tick by the order in force, and is not there beside the Todo page or the Trash.
+- Header (decision 55 of the plan): the name of what the list is of, at 14 points semibold in `fg`, with a 10-point chevron in `muted` after it; then a search button and a new-note button, each 28 square with a line icon in the secondary colour, a pen on a sheet for the new note. The name is a button 28 high that opens the menu of the list's order under it, a native menu with a tick by the order in force. All three have radius 7, the hover tint and nothing behind them at rest. The name is Daily notes, All notes, Inbox, Todo, the folder's name or the tag with its hash, and is cut short when the list is narrow. The Todo page's name has no chevron, since its list has no order to choose. The Trash has its name in the same place, with Empty at the right. Until 25 December 2026 the header was a search field, a sort button and a `+` button, all on the field tint.
 - Rows are padded 10 top, 12 sides, 11 bottom, radius 10: title, snippet 3 below, date 6 below that.
 - Rows are separated by a straight hairline inset 12 from each side. The hairline is dropped directly above and below the selected row.
 - Selected row: the selected-note tint from section 4. No shadow and no accent.
@@ -397,17 +402,17 @@ Checked against the code in milestone 8, row by row, with sections 6.2 and 6.3: 
 - Search results (section 7.9) have no pinned group.
 - No accent, and no colour that is not already in the list.
 
-As built in milestone 5, the search field has two states.
+The header has two states.
 
-- At rest it is the field above, and a click on it opens the jump-to palette, which is what its `⌘K` hint promises.
-- While a search is on (`⌘⇧F`) it is the same box with the text being typed at 12.5 points in `fg`, the focus ring of section 8, and at its right, in place of the hint, a close button 18 square with radius 5 and a cross in `muted`.
+- At rest it is as above. The search button opens the jump-to palette, and its tooltip shows `⌘K`.
+- While a search is on (`⌘⇧F`) a field takes the place of the name and the search button: 28 high, radius 8, on the field tint, with the text being typed at 12.5 points in `fg`, the focus ring of section 8, and at its right a close button 18 square with radius 5 and a cross in `muted`.
 - The results take the list's place (section 7.9). The new-note button stays where it is.
 
 ### 7.3 Note header
 
 The header is 50 points high. On a daily note, a semibold date sits between two muted 13-point chevrons with 24-point hit areas. They move one day at a time. A click on the date reveals that month in the sidebar. The date drops its weekday when the sheet is narrow. The accessible name always includes the full date.
 
-Other notes show their path in the secondary colour, truncated as needed. Each folder in it is a button that shows the folder, with radius 5 and the hover tint, and the slashes are in `muted`. At the far right, after the switch, is a 28-point button with three dots in a ring, which opens the note's menu with the exports added. Both were added on 22 December 2026. Before it is a button of the same size with an arrow rising out of a box, which opens the Share menu; it is left out when the header is narrower than 620. The switch stays on the right. This replaces the week at the user’s request on 21 December 2026.
+Other notes show their path in the secondary colour, truncated as needed. Each folder in it is a button that shows the folder, with radius 5 and the hover tint, and the slashes are in `muted`. At the far right, after the switch, is a 28-point button with three dots in a ring, which opens the note's menu with the exports added. Both were added on 22 December 2026. Share and Show Note Info are in that menu, and have been since 25 December 2026, when their own buttons beside it went (decision 55 of the plan). The switch stays on the right. This replaces the week at the user’s request on 21 December 2026.
 
 On the Todo page the header holds the summary at the left, where a note's path would be, and Show completed at the right in place of the switch. With no note selected, or something in the Trash on the sheet, there is no switch, since there is nothing to switch.
 
@@ -747,7 +752,7 @@ For assistive tools the row is a button labelled with its words and what is at t
 
 ### 7.16 Tooltips
 
-Added on 22 December 2026. A control that shows no words, and the note switch, says what it does in a tooltip when the pointer rests on it: the new-note button, the arrows and the date in the header, the calendar's arrows, the buttons of the find and image bars, the close button of search and the formatting bar. Where a key does the same, the key follows in `muted`. The tooltip is GPUI Kit's own, in the theme's colours: the sheet colour with a hairline edge and a small shadow. It repeats the control's accessible name and never holds something that is nowhere else.
+Added on 22 December 2026. A control that shows no words, and the note switch, says what it does in a tooltip when the pointer rests on it: the Settings, search and new-note buttons, the name of the list, the arrows and the date in the header, the calendar's arrows, the buttons of the find and image bars, the close button of search and the formatting bar. Where a key does the same, the key follows in `muted`. The tooltip is GPUI Kit's own, in the theme's colours: the sheet colour with a hairline edge and a small shadow. It repeats the control's accessible name and never holds something that is nowhere else.
 
 ### 7.17 Callouts in a note
 
@@ -970,6 +975,7 @@ Built in milestone 6 with the read view's own look, and redesigned on 22 Decembe
 - The second pass, the same day, added the sort button and the orders, several notes selected at once, the title typed in the row, the path whose folders can be clicked and the button for the note's menu (sections 7.2 and 7.3). While it was being built the user asked for the daily notes to be kept in date order and then for month dividers in that list. The mockup shows none of these.
 - The third pass, the same day, added the Share button (section 7.3) and notes in windows of their own (section 3), which changed the fourth principle from "One window" to one main window. The user had agreed to separate windows as part of that pass.
 - The Explore page (section 7.22), the same day. The user was shown three mockups of ways to see the links between notes and chose the constellation. The zoom, the folders that filter and the small version in note info came from their using it as it was built. The mockup in this folder shows the small version and not the page.
+- On 25 December 2026 the user showed Bear's window and asked for "two glass for the side bars" and its less cluttered layout, was shown [a drawing](mockups/window-chrome.html), and answered: "Build all of it", with "Two glass tones, new list header, Settings at the top, one sheet menu" (the plan, decision 55; sections 3, 4, 5.2, 7.1, 7.2 and 7.3). The drawing first had the sidebar darker than `panel`. That took Paper Light's `muted` text to 4.0:1 on it, under the 4.5:1 it is held to, so the sidebar kept `panel` and the rest of the glass was made lighter instead.
 
 ## 14. Mark and app icon
 

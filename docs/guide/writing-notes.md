@@ -4,7 +4,7 @@ A note is a markdown file. You type, and it is saved. This page covers making no
 
 ## Making a note
 
-Press `⌘N`, choose **File → New Note**, or click the `+` button at the top of the note list.
+Press `⌘N`, choose **File → New Note**, or click the button with a pen at the top of the note list.
 
 The new note goes in the folder you are looking at. If you are looking at **Today**, **All notes** or **Inbox**, it goes in `Inbox`. It starts with a heading mark, `# `, ready for a title.
 
@@ -242,7 +242,7 @@ An assistant that lists your folders is given their descriptions, but not those 
 
 ## Moving notes and folders
 
-Drag a note onto a folder in the sidebar. Or right-click it in the note list and choose **Move To**, then the folder. **Notes Folder** puts it back at the top. The button with three dots above the open note has the same menu, with the two exports added.
+Drag a note onto a folder in the sidebar. Or right-click it in the note list and choose **Move To**, then the folder. **Notes Folder** puts it back at the top. The button with three dots above the open note has the same menu, with note info, earlier versions, printing and the two exports added.
 
 Drag a folder onto another folder to put it inside. Drop it on the **FOLDERS** label to put it at the top. **Move To** on a folder's menu does the same. Everything in the folder goes with it. A folder cannot go into itself or a folder inside it.
 
@@ -272,7 +272,7 @@ The sheet then says how many are selected. Dragging any of them, right-clicking 
 
 ## The order of the list
 
-Click the button beside **+** above the note list, or choose **View → Sort Notes By**. The list can go by **Date Edited**, **Date Created** or **Name**, either way round. Each folder remembers its own order, and so do **All notes** and each tag. A folder you have not sorted goes by the last edit, newest first. A folder you rename or move keeps its order. The date in each row is the date created when that is the order, and otherwise the date of the last edit.
+Click the name at the top of the note list, or choose **View → Sort Notes By**. The list can go by **Date Edited**, **Date Created** or **Name**, either way round. Each folder remembers its own order, and so do **All notes** and each tag. A folder you have not sorted goes by the last edit, newest first. A folder you rename or move keeps its order. The date in each row is the date created when that is the order, and otherwise the date of the last edit.
 
 - **Daily notes** go by their own dates, newest first, however recently each was edited, with a divider for each month. This is the list under **Today** and under the daily folder. The same button offers only **Newest First** and **Oldest First** here. Anything in that folder that is not a daily note comes at the end.
 - The list beside the **Todo** page and the **Trash** keep orders of their own.
@@ -294,7 +294,7 @@ Russ.MD has a Trash of its own. What you delete goes there, not to the macOS Tra
 
 Images and other files go with the note. One in `assets/` that the note shows goes to the Trash with it, unless another note mentions it, in which case it stays. If some note has not been downloaded yet, every one stays, because the app cannot tell whether that note shows it.
 
-Click **Trash**, above **Settings** at the foot of the sidebar, to see what is in it, the latest first. Its count is beside it. Click an item to read it, with its images. It cannot be changed while it is in the Trash. Above it are two buttons:
+Click **Trash** at the foot of the sidebar, to see what is in it, the latest first. Its count is beside it. Click an item to read it, with its images. It cannot be changed while it is in the Trash. Above it are two buttons:
 
 - **Put Back** moves it back to the folder it came from, with its images. If a note of that name is there now, it comes back with a number after its name, and the app tells you.
 - **Delete Now** deletes it. The app asks first, because this cannot be undone.

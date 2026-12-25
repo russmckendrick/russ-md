@@ -31,6 +31,7 @@ mod info;
 mod inline;
 mod keyboard;
 mod linking;
+mod list_header;
 mod organise;
 mod palette;
 mod picking;
@@ -78,10 +79,10 @@ use russmd_core::watch::{self, FolderWatcher};
 
 use self::keyboard::Focused;
 use crate::actions::{
-    CancelName, ExtendSelection, FindInNote, MoveFolder, MoveNotes, NewNote, NewTableRow,
-    NextTableCell, OpenNote, OpenNoteInWindow, PreviousTableCell, SearchNotes, SetNoteMode,
-    ShowAllNotes, ShowFolder, ShowInbox, ShowSortMenu, ShowTag, ShowToday, ToggleFolder,
-    ToggleFoldersSection, ToggleNoteSelected, ToggleTag, ToggleTagsSection,
+    CancelName, ExtendSelection, FindInNote, MoveFolder, MoveNotes, NewTableRow, NextTableCell,
+    OpenNote, OpenNoteInWindow, PreviousTableCell, SearchNotes, SetNoteMode, ShowAllNotes,
+    ShowFolder, ShowInbox, ShowTag, ShowToday, ToggleFolder, ToggleFoldersSection,
+    ToggleNoteSelected, ToggleTag, ToggleTagsSection,
 };
 use crate::assets::Icon;
 use crate::callout::Callout;
@@ -1361,8 +1362,10 @@ impl Workspace {
             .pr(px(8.))
             .pb(px(12.))
             .pl(px(12.))
-            // The traffic lights sit here; macOS draws them.
+            .relative()
+            // The traffic lights sit here, which macOS draws, and Settings beside them.
             .child(div().h(px(36.)).flex_none())
+            .child(self.render_settings_button(palette))
             .child(rows)
             // The foot stays where it is; the rows above scroll in what is left.
             .child(self.render_foot(palette, cx))
@@ -1674,59 +1677,6 @@ impl Workspace {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let header = div()
-            .flex()
-            .flex_none()
-            .gap(px(8.))
-            .px(px(4.))
-            .pb(px(10.))
-            .child(self.render_search_field(palette, window, cx))
-            // The Todo view's list is in the order of its page, and the Trash in its own.
-            .children(
-                (!matches!(
-                    self.selection,
-                    Selection::Todo | Selection::Trash | Selection::Explore
-                ))
-                .then(|| {
-                    let pressed = palette.pressed;
-                    div()
-                        .id("sort-notes")
-                        .role(Role::Button)
-                        .aria_label("Sort notes")
-                        .size(px(28.))
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(px(8.))
-                        .bg(palette.field)
-                        .hover(move |style| style.bg(pressed))
-                        .child(icon(Icon::Sort, 16., palette.secondary))
-                        .tooltip(tip::plain("Sort notes"))
-                        .on_click(|_, window, cx| {
-                            window.dispatch_action(Box::new(ShowSortMenu), cx)
-                        })
-                }),
-            )
-            .child({
-                let pressed = palette.pressed;
-                div()
-                    .id("new-note")
-                    .role(Role::Button)
-                    .aria_label("New note")
-                    .size(px(28.))
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(8.))
-                    .bg(palette.field)
-                    .hover(move |style| style.bg(pressed))
-                    .child(icon(Icon::Plus, 16., palette.secondary))
-                    .tooltip(tip::keyed("New note", NewNote))
-                    .on_click(|_, window, cx| window.dispatch_action(NewNote.boxed_clone(), cx))
-            });
-
         if self.selection == Selection::Trash {
             return self
                 .render_trash_list(frame, palette, window, cx)
@@ -1757,6 +1707,7 @@ impl Workspace {
             .into_any_element()
         };
 
+        let header = self.render_list_header(palette, window, cx);
         let list = column(&self.columns.list, "Notes", window);
         // In a field in the list these are the field's.
         let list = if self.can_pick(window) {
@@ -1770,10 +1721,8 @@ impl Workspace {
             .h_full()
             .flex()
             .flex_col()
-            // The hairline is between the sidebar and the list: with no sidebar the list
-            // is at the window's edge and has none.
             .border_color(palette.hairline)
-            .border_l(px(if frame.sidebar_shown { 1. } else { 0. }))
+            .border_l(px(frame.rule_beside_list(palette)))
             .px(px(8.))
             .py(px(12.))
             // With no sidebar the traffic lights are over the list, and it starts below.
@@ -2076,8 +2025,6 @@ impl Workspace {
                     ))
                 .then(|| self.render_mode_switch(palette, window, cx, compact)),
             )
-            .children(note.then(|| self.render_info_button(palette)))
-            .children((note && !compact).then(|| self.render_share_button(palette)))
             .children(note.then(|| self.render_more_button(palette)))
     }
 
@@ -2698,21 +2645,31 @@ impl Render for Workspace {
                 let palette =
                     palette.for_column(in_front, Self::rings(&self.columns.sidebar, window));
                 let sidebar = self.render_sidebar(frame.sidebar_width(), &palette, window, cx);
-                frame.sidebar(sidebar.into_any_element())
+                frame.sidebar(sidebar.into_any_element(), &palette)
             }))
-            .children(frame.draws_list().then(|| {
-                let palette = palette.for_column(in_front, Self::rings(&self.columns.list, window));
-                let list = self.render_list(&frame, &palette, window, cx);
-                frame.list(list.into_any_element())
-            }))
-            .map(|root| {
-                if self.exploring() {
-                    root.child(self.render_explore(&frame, &palette, window, cx))
-                } else {
-                    root.child(frame.sheet_inset())
-                        .child(self.render_sheet(&frame, &palette, window, cx))
-                }
-            })
+            .child(
+                // The rest of the window is one pane of the lighter glass.
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .flex()
+                    .bg(palette.glass)
+                    .children(frame.draws_list().then(|| {
+                        let palette =
+                            palette.for_column(in_front, Self::rings(&self.columns.list, window));
+                        let list = self.render_list(&frame, &palette, window, cx);
+                        frame.list(list.into_any_element())
+                    }))
+                    .map(|rest| {
+                        if self.exploring() {
+                            rest.child(self.render_explore(&frame, &palette, window, cx))
+                        } else {
+                            rest.child(frame.sheet_inset())
+                                .child(self.render_sheet(&frame, &palette, window, cx))
+                        }
+                    }),
+            )
             .children(self.render_dividers(&frame))
             .children(self.render_calendar(&palette, cx))
             .children(self.render_info(&palette, window, cx))

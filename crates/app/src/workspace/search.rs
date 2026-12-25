@@ -1,6 +1,6 @@
 //! Searching the text of every note (`⌘⇧F`; the plan, section 3.7).
 //!
-//! The search field in the note list's header becomes a field to type in, and the list
+//! A field to type in takes the place of the name in the note list's header, and the list
 //! under it shows what was found: each note's title and its matching lines, with what
 //! matched in weight 600 (the design document, section 7.9). The search itself is
 //! `core::index`, run off the main thread over the text the index already holds, so
@@ -22,7 +22,7 @@ use super::finding::Jump;
 use super::keyboard::Focused;
 use super::{Mode, RowStyle, Workspace, icon};
 use crate::actions::{
-    CloseSearch, NextSearchResult, OpenPalette, OpenSearchResult, PreviousSearchResult, SearchNotes,
+    CloseSearch, NextSearchResult, OpenSearchResult, PreviousSearchResult, SearchNotes,
 };
 use crate::assets::Icon;
 use crate::theme::{Palette, SERIF};
@@ -342,10 +342,10 @@ impl Workspace {
 
     // ----- Drawing ---------------------------------------------------------------------
 
-    /// The search field in the note list's header. At rest it is the mockup's: a field
-    /// that opens the palette. While a search is on, it is the field being typed in.
+    /// The search field, which has the note list's header to itself while a search is on.
     pub(super) fn render_search_field(
         &self,
+        search: &NoteSearch,
         palette: &Palette,
         window: &Window,
         cx: &gpui_kit::App,
@@ -362,17 +362,6 @@ impl Workspace {
             .bg(palette.field)
             .text_color(palette.muted)
             .text_size(px(12.5));
-        let Some(search) = &self.search else {
-            return field
-                .id("search-field")
-                .role(Role::Button)
-                .aria_label("Search")
-                .child(icon(Icon::Search, 16., palette.muted))
-                .child("Search")
-                .child(div().ml_auto().text_size(px(11.)).child("⌘K"))
-                .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenPalette), cx))
-                .into_any_element();
-        };
         let focused = search.focus_handle(cx).is_focused(window);
         let hover = palette.hover;
         field

@@ -4,8 +4,8 @@
 //!
 //! What is remembered, and how the columns share a narrow window, is `core::layout`. The
 //! dividers are GPUI Kit's resize handles with nothing drawn in them: the band, the
-//! cursor and the drag are the Kit's, and the hairline between the sidebar and the note
-//! list is the note list's own edge, as it always was.
+//! cursor and the drag are the Kit's, and the sidebar is told from the note list by the
+//! tone of its glass.
 
 use std::rc::Rc;
 
@@ -21,6 +21,7 @@ use super::Workspace;
 use crate::actions::{CancelName, CloseSearch, ToggleFocusMode, ToggleNoteList, ToggleSidebar};
 use crate::layout;
 use crate::motion;
+use crate::theme::Palette;
 
 /// How long a column takes to slide away or back (the design document, section 9).
 /// The design document, section 9, in milliseconds.
@@ -29,8 +30,9 @@ const SLIDE: u64 = 180;
 const LIGHTS_ABOVE_LIST: f32 = 28.;
 /// The room the traffic lights need at the left of the note header in focus mode.
 const LIGHTS_BESIDE_STRIP: f32 = 56.;
-/// What is added to the sheet's left margin in focus mode, to make its inset 10 all round.
-const FOCUS_INSET: f32 = 8.;
+/// What is added to the sheet's left margin with no note list beside it, to make its inset
+/// 10 all round.
+const LONE_INSET: f32 = 8.;
 
 /// The sidebar's edge is being dragged.
 #[derive(Clone)]
@@ -82,7 +84,7 @@ fn shape(layout: &Layout, window_width: f32) -> Shape {
             LIGHTS_ABOVE_LIST
         },
         beside_strip: if focus { LIGHTS_BESIDE_STRIP } else { 0. },
-        sheet_inset: if focus { FOCUS_INSET } else { 0. },
+        sheet_inset: if layout.list { 0. } else { LONE_INSET },
     }
 }
 
@@ -167,20 +169,37 @@ impl Frame {
         }
     }
 
-    /// The sidebar, at its width or on its way there.
-    pub fn sidebar(&self, content: AnyElement) -> AnyElement {
-        self.sliding_width(
-            "slide-sidebar",
-            |shape| shape.columns.sidebar,
-            Some(content),
-        )
+    /// The sidebar on its glass, at its width or on its way there.
+    pub fn sidebar(&self, content: AnyElement, palette: &Palette) -> AnyElement {
+        let glazed = div()
+            .h_full()
+            .flex_none()
+            .bg(palette.sidebar_glass)
+            .child(content)
+            .into_any_element();
+        self.sliding_width("slide-sidebar", |shape| shape.columns.sidebar, Some(glazed))
+    }
+
+    /// How wide the line between the sidebar and the note list is. The two tones of glass
+    /// part them, and there is none; Increase Contrast asks for one.
+    pub fn rule_beside_list(&self, palette: &Palette) -> f32 {
+        if self.sidebar_shown && palette.increase_contrast {
+            1.
+        } else {
+            0.
+        }
+    }
+
+    /// Where the note list's header is, from the window's top left corner.
+    pub fn list_header(&self) -> (f32, f32) {
+        (self.now.columns.sidebar, self.now.above_list)
     }
 
     pub fn list(&self, content: AnyElement) -> AnyElement {
         self.sliding_width("slide-list", |shape| shape.columns.list, Some(content))
     }
 
-    /// The extra margin at the sheet's left in focus mode.
+    /// The extra margin at the sheet's left with no note list beside it.
     pub fn sheet_inset(&self) -> AnyElement {
         self.sliding_width("slide-inset", |shape| shape.sheet_inset, None)
     }

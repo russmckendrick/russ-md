@@ -172,17 +172,16 @@ html[data-dark="1"] .list article.on{background:var(--sel)}
 .page{flex:1;overflow:auto;padding:30px 48px 60px}
 .page>div{max-width:640px;margin:0 auto}
 
-/* A proposal of 25 December 2026, not decided. data-chrome=now is the window as the app has it. */
+/* The proposal of 25 December 2026, agreed and built the same day. data-chrome=now is the window as it was before.
+   The tones are the ones built: a sidebar darker than the panel colour made quiet text too faint. */
 .list .place,html[data-chrome=new] .side .foot [data-prefs],html[data-chrome=new] .list header .old,html[data-chrome=new] .note-head .old,.side .gear{display:none}
 .note-head .act{all:unset;width:28px;height:28px;border-radius:7px;display:grid;place-items:center;color:var(--ink2);cursor:pointer}
 .note-head .act:hover{background:var(--field)}
 .note-head .act .ic{width:16px;height:16px}
 html[data-chrome=new]{
-  --deep:color-mix(in srgb,color-mix(in srgb,var(--panel) 93%,var(--fg)) 78%,transparent);
-  --light:color-mix(in srgb,color-mix(in srgb,var(--panel) 45%,var(--bg)) 78%,transparent)}
-html[data-chrome=new][data-dark="1"]{
-  --deep:color-mix(in srgb,color-mix(in srgb,var(--panel) 88%,#000) 78%,transparent);
-  --light:color-mix(in srgb,color-mix(in srgb,var(--panel) 55%,var(--bg)) 78%,transparent)}
+  --deep:color-mix(in srgb,var(--panel) 70%,transparent);
+  --light:color-mix(in srgb,color-mix(in srgb,var(--panel) 40%,var(--bg)) 70%,transparent)}
+html[data-chrome=new][data-dark="0"] .list article.on{background:color-mix(in srgb,var(--fg) 5%,transparent)}
 html[data-chrome=new] .win{background:linear-gradient(90deg,var(--deep) 198px,var(--light) 198px)}
 html[data-chrome=new] .list{border-left:0}
 html[data-chrome=new] .side .lights{align-items:center}

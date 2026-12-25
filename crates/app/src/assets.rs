@@ -29,6 +29,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "search",
     "play",
     "plus",
+    "compose",
     "chevron-right",
     "chevron-left",
     "chevron-down",
@@ -45,8 +46,6 @@ const ICONS: &[(&str, &[u8])] = icons![
     "todo",
     "update",
     "more",
-    "sort",
-    "share",
     "keyboard",
     "spark",
     "explore",
@@ -100,6 +99,8 @@ pub enum Icon {
     Folder,
     Search,
     Plus,
+    /// A pen on a sheet: the button for a new note.
+    Compose,
     ChevronRight,
     ChevronLeft,
     ChevronDown,
@@ -109,7 +110,7 @@ pub enum Icon {
     Error,
     Close,
     Image,
-    /// Two sliders: the Settings row under it, and the General pane.
+    /// Two sliders: the Settings button beside the window buttons, and the General pane.
     Settings,
     /// A cloud: beside the date of a note that has not been downloaded.
     Cloud,
@@ -123,10 +124,6 @@ pub enum Icon {
     Update,
     /// Three dots in a circle: the button for a note's menu.
     More,
-    /// Lines that grow shorter: the button for the order of the list.
-    Sort,
-    /// An arrow up out of a box, as macOS draws it: the Share button.
-    Share,
     /// A keyboard: the Shortcuts pane in Settings.
     Keyboard,
     /// A four-pointed star: what an AI assistant did to a note.
@@ -151,6 +148,7 @@ impl Icon {
             Icon::Search => "icons/search.svg",
             Icon::Play => "icons/play.svg",
             Icon::Plus => "icons/plus.svg",
+            Icon::Compose => "icons/compose.svg",
             Icon::ChevronRight => "icons/chevron-right.svg",
             Icon::ChevronLeft => "icons/chevron-left.svg",
             Icon::ChevronDown => "icons/chevron-down.svg",
@@ -167,8 +165,6 @@ impl Icon {
             Icon::Todo => "icons/todo.svg",
             Icon::Update => "icons/update.svg",
             Icon::More => "icons/more.svg",
-            Icon::Sort => "icons/sort.svg",
-            Icon::Share => "icons/share.svg",
             Icon::Keyboard => "icons/keyboard.svg",
             Icon::Spark => "icons/spark.svg",
             Icon::Explore => "icons/explore.svg",
@@ -256,6 +252,7 @@ mod tests {
             Icon::Search,
             Icon::Play,
             Icon::Plus,
+            Icon::Compose,
             Icon::ChevronRight,
             Icon::ChevronLeft,
             Icon::ChevronDown,

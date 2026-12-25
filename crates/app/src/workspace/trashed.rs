@@ -585,7 +585,7 @@ impl Workspace {
                     .flex_1()
                     .min_w_0()
                     .pl(px(8.))
-                    .text_size(px(13.))
+                    .text_size(px(14.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(palette.fg)
                     .child("Trash"),
@@ -654,7 +654,7 @@ impl Workspace {
             .flex()
             .flex_col()
             .border_color(palette.hairline)
-            .border_l(px(if frame.sidebar_shown { 1. } else { 0. }))
+            .border_l(px(frame.rule_beside_list(palette)))
             .px(px(8.))
             .py(px(12.))
             .child(frame.above_list())

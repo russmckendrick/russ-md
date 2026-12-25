@@ -11,8 +11,8 @@ use russmd_core::library::{INBOX_FOLDER, Note};
 
 use super::{Workspace, icon};
 use crate::actions::{
-    ExportHtml, ExportPdf, PrintNote, ShareOpenNote, ShowFolder, ShowHistory, ShowInbox,
-    ShowNoteMenu,
+    ExportHtml, ExportPdf, PrintNote, ShowFolder, ShowHistory, ShowInbox, ShowNoteMenu,
+    ToggleNoteInfo,
 };
 use crate::assets::Icon;
 use crate::menus::{self, Entry};
@@ -81,26 +81,6 @@ impl Workspace {
         )
     }
 
-    /// The button that opens the system's Share menu, before the last one.
-    pub(super) fn render_share_button(&self, palette: &Palette) -> impl IntoElement + use<> {
-        let hover = palette.hover;
-        div()
-            .id("share-note")
-            .role(Role::Button)
-            .aria_label("Share")
-            .ml(px(4.))
-            .size(px(28.))
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(7.))
-            .hover(move |style| style.bg(hover))
-            .child(icon(Icon::Share, 16., palette.secondary))
-            .tooltip(tip::plain("Share"))
-            .on_click(|_, window, cx| window.dispatch_action(Box::new(ShareOpenNote), cx))
-    }
-
     /// The button at the end of the strip.
     pub(super) fn render_more_button(&self, palette: &Palette) -> impl IntoElement + use<> {
         let hover = palette.hover;
@@ -134,9 +114,15 @@ impl Workspace {
         let mut entries = self.note_menu(&[open], cx);
         // Before Move to Trash, which stays the last.
         let last = entries.len().saturating_sub(1);
+        let info = if self.info_is_open() {
+            "Hide Note Info"
+        } else {
+            "Show Note Info"
+        };
         entries.splice(
             last..last,
             [
+                Entry::item(info, ToggleNoteInfo),
                 Entry::item("Show Earlier Versions", ShowHistory),
                 Entry::Separator,
                 Entry::item("Print…", PrintNote),

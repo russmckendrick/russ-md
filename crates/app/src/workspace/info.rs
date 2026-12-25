@@ -1026,29 +1026,6 @@ impl Workspace {
 
     // ----- Drawing it ------------------------------------------------------------------
 
-    /// The button on the strip above the note.
-    pub(super) fn render_info_button(&self, palette: &Palette) -> impl IntoElement + use<> {
-        let hover = palette.hover;
-        let open = self.info_is_open();
-        div()
-            .id("note-info")
-            .role(Role::Button)
-            .aria_label("Note info")
-            .aria_selected(open)
-            .ml(px(4.))
-            .size(px(28.))
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(7.))
-            .when(open, |button| button.bg(palette.selection))
-            .hover(move |style| style.bg(hover))
-            .child(icon(Icon::Info, 16., palette.secondary))
-            .tooltip(tip::keyed("Note info", ToggleNoteInfo))
-            .on_click(|_, window, cx| window.dispatch_action(Box::new(ToggleNoteInfo), cx))
-    }
-
     pub(super) fn render_info(
         &mut self,
         palette: &Palette,

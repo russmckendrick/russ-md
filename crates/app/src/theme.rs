@@ -96,9 +96,12 @@ pub struct Palette {
     pub accent: Hsla,
     /// Secondary text.
     pub secondary: Hsla,
-    /// The window's own background, over the blurred desktop.
+    /// The window's own background, over the blurred desktop: the note list's, and what
+    /// shows round the sheet.
     pub glass: Hsla,
-    /// The glass tint with nothing behind it, for the theme previews in Settings.
+    /// The sidebar's background, a tone deeper.
+    pub sidebar_glass: Hsla,
+    /// The sidebar's tint with nothing behind it, for the theme previews in Settings.
     pub panel: Hsla,
     /// Whether macOS Reduce Transparency has made the glass solid.
     pub reduce_transparency: bool,
@@ -202,6 +205,7 @@ impl Palette {
             accent: solid(theme.accent),
             secondary: solid(derived.secondary),
             glass: translucent(derived.glass),
+            sidebar_glass: translucent(derived.sidebar_glass),
             panel: solid(theme.panel),
             reduce_transparency: false,
             increase_contrast: contrast.increased(),
@@ -444,7 +448,8 @@ pub fn apply(
     cx: &mut App,
 ) {
     let mut palette = Palette::at(theme, contrast);
-    palette.glass = translucent(theme.panel.alpha(glass));
+    palette.glass = translucent(theme.list_panel().alpha(glass));
+    palette.sidebar_glass = translucent(theme.panel.alpha(glass));
     palette.reduce_transparency = reduce_transparency;
     if reduce_transparency {
         palette.capture_panel = palette.bg;
@@ -500,11 +505,13 @@ pub fn apply(
     cx.refresh_windows();
 }
 
-/// Paints the window itself with the glass tint. GPUI Kit's root view would otherwise
-/// fill the window with the opaque background colour and hide the blur.
+/// Leaves the window itself unpainted, for the views in it to paint with their glass: the
+/// sidebar's is another tone than the rest, and one glass over another would be more solid
+/// than either. GPUI Kit's root view would otherwise fill the window with the opaque
+/// background colour and hide the blur.
 pub fn tint_window(window: &mut Window, cx: &mut App) {
     use gpui_kit::Styled as _;
-    let glass = Palette::global(cx).glass;
+    let glass = Palette::global(cx).glass.opacity(0.);
     // The root is not there yet while the window is still being built.
     if let Some(Some(root)) = window.root::<Root>() {
         root.update(cx, |root, cx| {

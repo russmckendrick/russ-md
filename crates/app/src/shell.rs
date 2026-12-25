@@ -40,7 +40,7 @@ impl Shell {
                     theme::refresh_if_system_changed(cx);
                 }
             }),
-            // The glass tint is the window's own, so it is repainted when the theme changes.
+            // Applying a theme gives GPUI Kit's root view its background back.
             cx.observe_global_in::<Palette>(window, |_, window, cx| {
                 theme::tint_window(window, cx);
             }),
@@ -87,14 +87,18 @@ impl Shell {
 }
 
 impl Render for Shell {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .size_full()
             // The main window alone goes full screen, so the action is answered here and
             // the View menu's item is dimmed when another window is in front.
             .on_action(|_: &ToggleFullScreen, window, _| window.toggle_fullscreen())
             .child(match &self.screen {
-                Screen::FirstRun(view) => view.clone().into_any_element(),
+                Screen::FirstRun(view) => div()
+                    .size_full()
+                    .bg(Palette::global(cx).glass)
+                    .child(view.clone())
+                    .into_any_element(),
                 Screen::Workspace { view, .. } => view.clone().into_any_element(),
             })
     }

@@ -50,7 +50,7 @@ An image that sits alone in its paragraph, and is a file in your notes folder, s
 
 ## Sharing
 
-Click the button with an arrow above the note, or choose **File → Share…**, to open the macOS Share menu for the note's file. What it offers, such as AirDrop, Mail and Messages, is set in System Settings. Right-click a note in the list and choose **Share…** to share that note, or every selected one.
+Click the button with three dots above the note and choose **Share…**, or choose **File → Share…**, to open the macOS Share menu for the note's file. What it offers, such as AirDrop, Mail and Messages, is set in System Settings. Right-click a note in the list and choose **Share…** to share that note, or every selected one.
 
 You can also drag a note, several selected notes or a folder out of the window. Drop them in Finder, a mail message or anything else that takes files. They get a copy, and your notes stay where they are.
 

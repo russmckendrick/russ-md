@@ -194,6 +194,9 @@ pub struct StatusTint {
 /// the one derived value a user can change, in Settings.
 pub const DEFAULT_GLASS_OPACITY: f32 = 0.70;
 
+/// How much of the note list's glass is `panel`; the rest is `bg`.
+const LIST_GLASS: f32 = 0.40;
+
 /// Where a theme comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Origin {
@@ -257,7 +260,7 @@ Settings, and it is listed under Appearance with the others. Its file name, with
 }
 
 bg        the sheet a note is written on
-panel     the glass behind it: the sidebar and the note list
+panel     the glass behind it: the sidebar, and mixed with bg the note list
 fg        text
 muted     dates, counts, markdown marks, placeholders
 accent    the caret, links, ticked boxes, today
@@ -574,7 +577,8 @@ pub struct ThemeTokens {
     pub appearance: Appearance,
     /// The sheet. Also the text colour on accent-filled marks.
     pub bg: Rgb,
-    /// The glass tint and, mixed with `bg`, code blocks.
+    /// The sidebar's glass and, mixed with `bg`, the glass of everything else and code
+    /// blocks.
     pub panel: Rgb,
     /// Text.
     pub fg: Rgb,
@@ -623,6 +627,13 @@ impl ThemeTokens {
         }
     }
 
+    /// The colour of the glass under the note list and round the sheet: a step from the
+    /// sidebar's `panel` towards the sheet. It lies between two colours a theme's text is
+    /// already read on, so no theme's quiet text is harder to read on it than on both.
+    pub fn list_panel(&self) -> Rgb {
+        self.panel.mix(self.bg, LIST_GLASS)
+    }
+
     /// The colours the app computes from the nine. A theme cannot override them.
     pub fn derived(&self) -> Derived {
         self.derived_at(Contrast::Standard)
@@ -637,7 +648,8 @@ impl ThemeTokens {
         let hairline = self.fg.alpha(contrast.hairline());
         let selection = self.fg.alpha(0.08 * tints);
         Derived {
-            glass: self.panel.alpha(DEFAULT_GLASS_OPACITY),
+            glass: self.list_panel().alpha(DEFAULT_GLASS_OPACITY),
+            sidebar_glass: self.panel.alpha(DEFAULT_GLASS_OPACITY),
             secondary: match contrast {
                 Contrast::Standard => self.fg.mix(self.bg, 0.76),
                 Contrast::Increased => self.fg,
@@ -654,7 +666,8 @@ impl ThemeTokens {
             text_selection: self.accent.alpha(0.22),
             capture_panel: self.bg.alpha(0.82),
             selected_note: match self.appearance {
-                Appearance::Light => self.bg.alpha(0.38 * tints),
+                // The list is too near to the sheet for paper to show on it.
+                Appearance::Light => self.fg.alpha(0.05 * tints),
                 Appearance::Dark => selection,
             },
             selected_note_edge: match self.appearance {
@@ -673,8 +686,10 @@ impl ThemeTokens {
 /// The derived colours (the design document, sections 4, 5.2 and 8).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Derived {
-    /// The window background: `panel` at 64% over the blurred desktop.
+    /// The window background: 40% `panel` with 60% `bg`, at 70% over the blurred desktop.
     pub glass: Rgba,
+    /// The sidebar's background, a tone deeper: `panel` at 70%.
+    pub sidebar_glass: Rgba,
     /// Secondary text: 76% `fg` mixed with 24% `bg`.
     pub secondary: Rgb,
     /// Dividers and the edge of the sheet: `fg` at 10%.
@@ -699,8 +714,8 @@ pub struct Derived {
     pub text_selection: Rgba,
     /// The capture panel: `bg` at 82% over blur.
     pub capture_panel: Rgba,
-    /// The selected note in the list: `bg` at 38% in light themes, the selection tint in
-    /// dark ones. Deliberately quieter than the sheet.
+    /// The selected note in the list: `fg` at 5% in light themes, where it has an edge as
+    /// well, and the selection tint in dark ones. Deliberately quiet.
     pub selected_note: Rgba,
     /// The hairline inset edge of the selected note, in light themes only.
     pub selected_note_edge: Option<Rgba>,
@@ -764,7 +779,7 @@ mod tests {
             ThemeTokens::paper_dark(Accent::default()),
         ] {
             let secondary = theme.derived().secondary;
-            for behind in [theme.bg, theme.panel] {
+            for behind in [theme.bg, theme.panel, theme.list_panel()] {
                 let muted = contrast(theme.muted, behind);
                 assert!(muted >= 4.5, "{}: {muted:.2}", theme.name);
                 // The two stay apart.
@@ -811,7 +826,10 @@ mod tests {
     fn derived_colours_follow_the_formulas() {
         let theme = ThemeTokens::paper_light(Accent::default());
         let derived = theme.derived();
-        assert_eq!(derived.glass, theme.panel.alpha(0.70));
+        assert_eq!(derived.sidebar_glass, theme.panel.alpha(0.70));
+        // 40% #ece4d8 over 60% #fcfbf8.
+        assert_eq!(theme.list_panel().to_string(), "#f6f2eb");
+        assert_eq!(derived.glass, theme.list_panel().alpha(0.70));
         assert_eq!(derived.hairline, theme.fg.alpha(0.10));
         assert_eq!(derived.selection, theme.fg.alpha(0.08));
         assert_eq!(derived.field, theme.fg.alpha(0.07));
@@ -823,11 +841,12 @@ mod tests {
     }
 
     #[test]
-    fn the_selected_note_is_paper_in_light_themes_and_a_tint_in_dark_ones() {
-        let light = ThemeTokens::paper_light(Accent::default()).derived();
+    fn the_selected_note_is_a_tint_with_an_edge_in_light_themes_only() {
+        let light_theme = ThemeTokens::paper_light(Accent::default());
+        let light = light_theme.derived();
         let dark_theme = ThemeTokens::paper_dark(Accent::default());
         let dark = dark_theme.derived();
-        assert_eq!(light.selected_note.alpha, 0.38);
+        assert_eq!(light.selected_note, light_theme.fg.alpha(0.05));
         assert!(light.selected_note_edge.is_some());
         assert_eq!(dark.selected_note, dark_theme.fg.alpha(0.08));
         assert!(dark.selected_note_edge.is_none());
@@ -1142,7 +1161,7 @@ mod tests {
             // The selected note follows: its tint doubles and its edge is a hairline.
             match theme.appearance {
                 Appearance::Light => {
-                    assert_eq!(more.selected_note, theme.bg.alpha(0.76));
+                    assert_eq!(more.selected_note, theme.fg.alpha(0.10));
                     assert_eq!(more.selected_note_edge, Some(more.hairline));
                 }
                 Appearance::Dark => {
@@ -1152,6 +1171,7 @@ mod tests {
             }
             // Nothing else moves.
             assert_eq!(more.glass, usual.glass);
+            assert_eq!(more.sidebar_glass, usual.sidebar_glass);
             assert_eq!(more.code_background, usual.code_background);
             assert_eq!(more.text_selection, usual.text_selection);
             assert_eq!(more.link_underline, usual.link_underline);

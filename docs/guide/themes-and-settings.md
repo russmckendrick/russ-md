@@ -4,7 +4,7 @@ Settings is a window of its own with eight panes. Every change applies at once, 
 
 ## Opening Settings
 
-Press `⌘,`, choose **Russ.MD → Settings…**, or click **Settings** at the foot of the sidebar. Pressing `⌘,` again brings the open window forward. Close it with `⌘W`.
+Press `⌘,`, choose **Russ.MD → Settings…**, or click the button with two sliders at the top of the sidebar. Pressing `⌘,` again brings the open window forward. Close it with `⌘W`.
 
 The panes are **General**, **Appearance**, **Editor**, **Shortcuts**, **Quick add**, **Notes folder**, **Terminal** and **AI access**. [AI assistants](ai-assistants.md) covers the last. [Daily notes and capture](daily-notes-and-capture.md) covers **Shortcuts**, **Quick add** and most of **General**.
 
@@ -78,7 +78,7 @@ To add a theme, save a file ending in `.json` in that folder, and go back to Set
 | Colour | Used for |
 |--------|----------|
 | `bg` | The page a note is written on |
-| `panel` | The glass behind it: the sidebar and the note list |
+| `panel` | The glass behind it: the sidebar, and mixed with `bg` the note list |
 | `fg` | Text |
 | `muted` | Dates, counts, markdown marks and placeholders |
 | `accent` | The caret, links, ticked boxes and today |

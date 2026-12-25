@@ -96,7 +96,7 @@ The sidebar is on the left.
 - **Folders** is the tree of folders in your notes folder, as they are on disk, apart from `assets`, where images are kept. Click a folder to list its notes. Folders that hold other folders have an arrow to open them.
 - **Tags** starts closed. The app remembers whether you left Folders and Tags open. Tags lists the tags your notes use. It is under the folders, and it is there only when at least one note has a tag. Click a tag to list its notes. See [Tags](finding-and-linking.md#tags).
 
-At the foot of the sidebar are two more rows. **Trash** lists the notes and folders you have deleted, so you can put them back or delete them for good. See [The Trash](writing-notes.md#the-trash). **Settings** opens the Settings window.
+At the foot of the sidebar, **Trash** lists the notes and folders you have deleted, so you can put them back or delete them for good. See [The Trash](writing-notes.md#the-trash). The button at the top of the sidebar, beside the window buttons, opens the Settings window.
 
 ### The note list
 
@@ -104,7 +104,7 @@ Click **Folders** or **Tags** to open or close the section. Choosing a tag in a 
 
 The note list is in the middle. It shows the notes in whatever the sidebar has selected, the most recently edited first. Each shows its title, the start of its text and a date. A note that a sync service has not downloaded yet has a cloud beside its date.
 
-At the top are a **Search** field, which shows `⌘K`, and a `+` button that makes a new note. A click on the field opens the command palette. [Finding and linking](finding-and-linking.md) says how search works.
+At the top is the name of what the list shows, such as **All notes** or a folder. Click it to choose the [order of the list](writing-notes.md#the-order-of-the-list). Beside it are a search button, which opens the command palette as `⌘K` does, and a button that makes a new note. [Finding and linking](finding-and-linking.md) says how search works.
 
 Notes you pin move to the top, under a **PINNED** label, with the rest under **NOTES**. With nothing pinned the list has no labels.
 
@@ -113,7 +113,7 @@ Notes you pin move to the top, under a **PINNED** label, with the rest under **N
 The note is on the right, on a solid page.
 
 - A daily note shows its date between arrows for the previous and next day. Click the date to open that month in the sidebar. Other notes show their path.
-- Beside it is where the open note is, such as `Daily / 2026-12-20`, and the **Source**, **Inline** and **Read** switch. The path is hidden when space is tight.
+- Beside it is where the open note is, such as `Daily / 2026-12-20`, and the **Source**, **Inline** and **Read** switch. The path is hidden when space is tight. The button with three dots at the end opens the note's menu, with **Share…**, **Show Note Info** and the exports.
 - Below is the note. Messages about the note, such as a conflict or a finished export, appear above it with a button where there is something to do.
 
 ### Showing and hiding columns

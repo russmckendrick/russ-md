@@ -18,13 +18,13 @@ Clicking outside the panel also closes it. Up to eight notes are shown.
 
 A command is the same command its menu item and its key run. Its key is shown beside it. The palette has a command for most things in the menus, such as **New Note**, **Go to Today**, **Search All Notes…**, **Export as PDF…** and **Quick Capture**.
 
-A click on the **Search** field at the top of the note list opens the palette too.
+The search button at the top of the note list opens the palette too.
 
 Once you have typed something, the palette also has a **Tags** group of up to eight tags that match, each with the number of notes that have it. If what you typed starts with `#`, the tags come first. Choose one to list its notes in the note list. See [Tags](#tags).
 
 ## Search every note
 
-Press `⇧⌘F`, or choose **Edit → Search All Notes…**. The field at the top of the note list becomes a search field that says **Search all notes**, and the list below it shows the results.
+Press `⇧⌘F`, or choose **Edit → Search All Notes…**. A search field that says **Search all notes** takes the place of the name at the top of the note list, and the list below it shows the results.
 
 - A note matches when it holds every word you typed, in its text or its title, in any order and in any case. Put words in double quotes to keep them together.
 - A word that starts with `#`, such as `#work`, is read as a tag. It matches only the notes that have that tag, or a tag nested under it, in their text or their front matter, and not a note that only has the word. Use it with other words to narrow the search. See [Tags](#tags).
@@ -54,7 +54,7 @@ Every match in the note is marked as you type, in any case, in the edit view and
 
 ## Note info
 
-Press `⇧⌘I`, or click the button to the left of Share, to open a panel in the bottom right corner of the window. The same key or button hides it. It has four tabs:
+Press `⇧⌘I`, or click the button with three dots above the note and choose **Show Note Info**, to open a panel in the bottom right corner of the window. The same key hides it, and so does **Hide Note Info** in the menu. It has four tabs:
 
 - **Contents** lists the headings. Click one to go to it. Beside them is a map of the note, with a frame round the part you can see. Click the map to go to a place, or drag to move through the note.
 - **Stats** has the number of words, characters, sections and links, how long the note takes to read, and how many of its tasks are done.

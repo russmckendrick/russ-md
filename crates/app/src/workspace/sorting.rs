@@ -65,6 +65,11 @@ impl Workspace {
         })
     }
 
+    /// Whether the list has an order that can be chosen, if only its direction.
+    pub(super) fn can_order(&self) -> bool {
+        self.list_key().is_some()
+    }
+
     /// Whether what the list is in order of can be chosen, and not only the direction.
     pub(super) fn can_sort(&self) -> bool {
         self.list_key().is_some() && !self.lists_days()
@@ -136,14 +141,15 @@ impl Workspace {
         entries
     }
 
-    /// Opens the Sort menu under the button that asks for it.
+    /// Opens the Sort menu under the list's name, which asks for it.
     pub(super) fn show_sort_menu(
         &mut self,
         _: &ShowSortMenu,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let below = window.mouse_position() + point(px(0.), px(12.));
+        let (left, top) = self.frame(window, cx).list_header();
+        let below = point(px(left + 12.), px(top + 42.));
         menus::show(self.sort_menu(cx), below, window, cx);
     }
 

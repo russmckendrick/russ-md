@@ -11,7 +11,8 @@
   --k:#8f3f8c; --f:#2f5aa8; --t:#9a5f14; --s:#3c7a45;
 
   --win:var(--bg);
-  --glass:color-mix(in srgb,var(--panel) 70%,transparent);
+  --side:color-mix(in srgb,var(--panel) 70%,transparent);
+  --glass:color-mix(in srgb,color-mix(in srgb,var(--panel) 40%,var(--bg)) 70%,transparent);   /* a step nearer the sheet */
   --line:color-mix(in srgb,var(--fg) 10%,transparent);
   --ink:var(--fg);
   --ink2:color-mix(in srgb,var(--fg) 76%,var(--bg));
@@ -98,7 +99,7 @@ html[data-tag=on] .side a[data-tagrow].pick{background:var(--sel);font-weight:60
 html[data-tag=on] .side a[data-tagrow].pick .ic{color:var(--accent)}
 
 /* window: the whole window is glass; only the note is solid */
-.win{position:absolute;inset:0;border-radius:14px;overflow:hidden;box-shadow:var(--shadow);display:grid;grid-template-columns:198px 280px 1fr;background:var(--glass);-webkit-backdrop-filter:blur(44px) saturate(1.7);backdrop-filter:blur(44px) saturate(1.7)}
+.win{position:absolute;inset:0;border-radius:14px;overflow:hidden;box-shadow:var(--shadow);display:grid;grid-template-columns:198px 280px 1fr;background:linear-gradient(90deg,var(--side) 198px,var(--glass) 198px);-webkit-backdrop-filter:blur(44px) saturate(1.7);backdrop-filter:blur(44px) saturate(1.7)}
 
 .side{padding:16px 8px 12px 12px;display:flex;flex-direction:column;gap:2px}
 .side .lights{padding:2px 4px 22px}
@@ -148,7 +149,7 @@ html[data-tag=on] .side a[data-tagrow].pick .ic{color:var(--accent)}
 .new{all:unset;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;color:var(--ink2);background:var(--field);cursor:pointer}
 .list article{padding:10px 12px 11px;border-radius:10px;position:relative}
 .list article::after{content:"";position:absolute;left:12px;right:12px;bottom:0;height:1px;background:var(--line)}
-.list article.on{background:color-mix(in srgb,var(--bg) 38%,transparent);box-shadow:inset 0 0 0 .5px var(--line)}
+.list article.on{background:color-mix(in srgb,var(--fg) 5%,transparent);box-shadow:inset 0 0 0 .5px var(--line)}
 html[data-dark="1"] .list article.on{background:var(--sel)}
 .list article.on::after,.list article:has(+ .on)::after{display:none}
 .list h4{font:600 14.5px/1.3 var(--serif);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -171,6 +172,17 @@ html[data-dark="1"] .list article.on{background:var(--sel)}
 .seg button.on{background:var(--win);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.16)}
 .page{flex:1;overflow:auto;padding:30px 48px 60px}
 .page>div{max-width:640px;margin:0 auto}
+/* the quieter chrome of 25 December 2026: Settings by the window buttons, the list's name in place of its search field */
+.side .lights{align-items:center}
+.side .gear{all:unset;display:grid;place-items:center;width:28px;height:28px;margin:-8px 0 -8px auto;border-radius:7px;color:var(--ink2);cursor:pointer}
+.side .gear:hover,.list .place:hover,.list header .new:hover,.note-head .act:hover{background:var(--field)}
+.list{border-left:0}
+.list header{align-items:center;gap:2px;padding:0 4px 8px}
+.list .place{all:unset;display:flex;align-items:center;gap:5px;height:28px;padding:0 8px;margin-right:auto;border-radius:7px;font-size:14px;font-weight:600;cursor:pointer}
+.list .place .ic{width:10px;height:10px;color:var(--ink3);transform:rotate(90deg)}
+.list header .new{background:none}
+.note-head .act{all:unset;width:28px;height:28px;border-radius:7px;display:grid;place-items:center;color:var(--ink2);cursor:pointer}
+.note-head .act .ic{width:16px;height:16px}
 
 .src{font-size:15.5px;line-height:1.75}
 .src p{min-height:1.75em;white-space:pre-wrap}
@@ -318,7 +330,7 @@ html[data-capture=on] .cap{display:flex}
 <div class="stage" id="stage">
   <div class="win">
     <aside class="side">
-      <div class="lights"><i></i><i></i><i></i></div>
+      <div class="lights"><i></i><i></i><i></i><button class="gear" data-prefs title="Settings ⌘,"><svg class="ic"><use href="#i-set"/></svg></button></div>
       <a><svg class="ic"><use href="#i-cal"/></svg>Today<button data-cal title="Show calendar"><svg class="ic"><use href="#i-ch"/></svg></button></a>
         <div class="cal">
           <header><b>December 2026</b><button class="nav back" title="Previous month"><svg class="ic"><use href="#i-ch"/></svg></button><button class="nav" title="Next month"><svg class="ic"><use href="#i-ch"/></svg></button></header>
@@ -341,14 +353,15 @@ html[data-capture=on] .cap{display:flex}
       <a data-tagrow class="sub"><svg class="ic"><use href="#i-tag"/></svg>clients<span class="n">3</span></a>
       </details>
       <div class="foot">
-        <a data-prefs title="Open Settings"><svg class="ic"><use href="#i-set"/></svg>Settings</a>
+        <a><svg class="ic" viewBox="0 0 16 16"><path d="M2.8 4.3h10.4M6 4.3V2.8h4v1.5M4 4.3l.6 8.9h6.8l.6-8.9M6.8 6.8v4M9.2 6.8v4"/></svg>Trash</a>
       </div>
     </aside>
 
     <section class="list">
       <header>
-        <div class="search"><svg class="ic"><use href="#i-se"/></svg>Search<kbd>⌘K</kbd></div>
-        <button class="new" title="New note"><svg class="ic"><use href="#i-pl"/></svg></button>
+        <button class="place" title="Sort notes">All notes<svg class="ic"><use href="#i-ch"/></svg></button>
+        <button class="new" title="Search ⌘K"><svg class="ic"><use href="#i-se"/></svg></button>
+        <button class="new" title="New note ⌘N"><svg class="ic" viewBox="0 0 16 16"><path d="M8 2.8H4.4a1.8 1.8 0 0 0-1.8 1.8v7a1.8 1.8 0 0 0 1.8 1.8h7a1.8 1.8 0 0 0 1.8-1.8V8"/><path d="m6.3 9.7.5-2.3 5.3-5.3a1.27 1.27 0 0 1 1.8 1.8L8.6 9.2z"/></svg></button>
       </header>
       <h6 class="all">Pinned</h6>
       <article class="all"><h4>Reading list</h4><p>Three books to get through before the end of January, and two that can wait.</p><time>Yesterday</time></article>
@@ -368,6 +381,7 @@ html[data-capture=on] .cap{display:flex}
         <button class="date" title="Show in calendar">Saturday 19 December 2026</button>
         <button class="nav" data-step="1" title="Next day"><svg class="ic"><use href="#i-ch"/></svg></button>
         <div class="seg"><button data-set="mode" data-val="edit">Source</button><button data-set="mode" data-val="inline">Inline</button><button data-set="mode" data-val="read">Read</button></div>
+        <button class="act" title="More"><svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M5.300 8h.1M8 8h.1M10.700 8h.1"/></svg></button>
       </header>
       <div class="page">
         <div class="src">
@@ -440,7 +454,7 @@ html[data-capture=on] .cap{display:flex}
 </div>
 
 <div class="about">
-  <div><h3>The design</h3>Three columns and serif titles, with day arrows on daily notes. The whole window is frosted glass, the folders and note list sit on it, and only the note is a solid sheet. The selected note in the list is a soft, translucent tint of the same paper, so it reads as picked out without competing with the sheet.</div>
+  <div><h3>The design</h3>Three columns and serif titles, with day arrows on daily notes. The whole window is frosted glass, a tone deeper under the sidebar, the folders and note list sit on it, and only the note is a solid sheet. The selected note in the list is a soft, translucent tint, so it reads as picked out without competing with the sheet.</div>
   <div><h3>The Paper theme</h3><ul><li>Row selection and hover are a neutral warm grey, not a tint of the accent; selected text and find matches in the note are a wash of the accent</li><li>The accent appears on the caret, links, ticked boxes, today in the sidebar calendar, the selected sidebar icon, and as a wash behind selected text and find matches in the note</li><li>Dates, counts and icons are neutral</li><li>All seven accents in the bar above are choices in Settings; ink blue is the default</li></ul></div>
   <div><h3>Things to judge</h3><ul><li>A #tag in a note is a chip, in neutral colours; a click on it, or on its row under Tags, lists its notes. "Tag #design" in the bar above shows that</li><li>The accent swatches only apply to Paper Light and Paper Dark; the IDE themes bring their own</li><li>The glass picks up whatever is behind the window, so it will look different over your wallpaper</li><li>The date on a daily note reveals the month in the sidebar</li></ul></div>
 </div>
