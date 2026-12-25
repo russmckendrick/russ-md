@@ -48,11 +48,17 @@ small { margin:14px 0 0; color:light-dark(#595859,#d1d6e1) }
   }
 }
 /* Behind the top of the page, from its very top: scenes in one place, of which one is
-   showing. The page goes under whatever a phone has at its sides, and the words do not. */
+   showing. The page goes under whatever a phone has at its sides, and the words do not.
+   --strip is the width of Safari's buttons beside the page on a closed iPhone Duo, which
+   scenes.js finds. Safari shows the page there only if it is that much wider. */
 .landing {
-  --left:env(safe-area-inset-left,0px); --right:env(safe-area-inset-right,0px); --vw:calc((100vw - var(--left) - var(--right)) / 100);
+  --left:env(safe-area-inset-left,0px); --right:calc(env(safe-area-inset-right,0px) + var(--strip,0px)); --vw:calc((100vw - var(--left) - env(safe-area-inset-right,0px)) / 100);
+  width:calc(100% + var(--strip,0px));
   position:relative; isolation:isolate; padding:env(safe-area-inset-top,0px) var(--right) 0 var(--left);
 }
+/* The part under the buttons is only to be seen, so the page does not move sideways. */
+.beside { overflow-x:hidden }
+.beside:not(.zoomed),.beside:not(.zoomed) .landing { touch-action:pan-y pinch-zoom }
 .install { margin-inline:calc(var(--left) * -1) calc(var(--right) * -1) }
 .keep { padding-inline:var(--left) var(--right) }
 /* --ground is where the picture of the app begins, and the horizon is a little below it. */
