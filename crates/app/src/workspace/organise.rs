@@ -424,7 +424,7 @@ impl Workspace {
         {
             self.selection = Selection::Folder(selected);
         }
-        self.links_follow(from, to);
+        self.links_follow(from, to, cx);
         self.expanded = self
             .expanded
             .drain()

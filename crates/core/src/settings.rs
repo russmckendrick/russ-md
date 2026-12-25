@@ -230,13 +230,16 @@ pub enum QuickEntryDestination {
     Todo,
     /// A new note in Inbox.
     Inbox,
+    /// A web page in Links.
+    Link,
 }
 
 impl QuickEntryDestination {
-    pub const ALL: [QuickEntryDestination; 3] = [
+    pub const ALL: [QuickEntryDestination; 4] = [
         QuickEntryDestination::Today,
         QuickEntryDestination::Todo,
         QuickEntryDestination::Inbox,
+        QuickEntryDestination::Link,
     ];
 
     /// How the destination is written in the settings file.
@@ -245,6 +248,7 @@ impl QuickEntryDestination {
             QuickEntryDestination::Today => "today",
             QuickEntryDestination::Todo => "todo",
             QuickEntryDestination::Inbox => "inbox",
+            QuickEntryDestination::Link => "link",
         }
     }
 
@@ -254,6 +258,7 @@ impl QuickEntryDestination {
             QuickEntryDestination::Today => "Today’s note",
             QuickEntryDestination::Todo => "Todo",
             QuickEntryDestination::Inbox => "Inbox",
+            QuickEntryDestination::Link => "Link",
         }
     }
 
@@ -273,6 +278,8 @@ pub const TODAY_HOTKEY_DEFAULT: &str = "ctrl+alt+t";
 /// The system-wide shortcut that opens the quick add box for a todo (the plan, section
 /// 3.14).
 pub const TODO_HOTKEY_DEFAULT: &str = "ctrl+alt+a";
+/// The system-wide shortcut that opens the box that saves a link (the plan, section 3.31).
+pub const LINK_HOTKEY_DEFAULT: &str = "ctrl+alt+l";
 /// The assistant's folder, until the setting names another (the plan, section 3.10).
 pub const AI_FOLDER_DEFAULT: &str = "AI";
 
@@ -285,10 +292,12 @@ pub enum Hotkey {
     Today,
     /// Opens the quick add box for a todo over whatever app is in front.
     Todo,
+    /// Opens the box that saves a link over whatever app is in front.
+    Link,
 }
 
 impl Hotkey {
-    pub const ALL: [Hotkey; 3] = [Hotkey::Capture, Hotkey::Today, Hotkey::Todo];
+    pub const ALL: [Hotkey; 4] = [Hotkey::Capture, Hotkey::Today, Hotkey::Todo, Hotkey::Link];
 
     /// The shortcut a new settings file starts with.
     pub fn default_shortcut(self) -> &'static str {
@@ -296,6 +305,7 @@ impl Hotkey {
             Hotkey::Capture => CAPTURE_HOTKEY_DEFAULT,
             Hotkey::Today => TODAY_HOTKEY_DEFAULT,
             Hotkey::Todo => TODO_HOTKEY_DEFAULT,
+            Hotkey::Link => LINK_HOTKEY_DEFAULT,
         }
     }
 
@@ -305,6 +315,7 @@ impl Hotkey {
             Hotkey::Capture => "Quick capture",
             Hotkey::Today => "Show today’s note",
             Hotkey::Todo => "Add a todo",
+            Hotkey::Link => "Save a link",
         }
     }
 }
@@ -385,6 +396,8 @@ pub struct Settings {
     /// The system-wide shortcut that opens the quick add box for a todo, in the same
     /// form.
     pub todo_hotkey: String,
+    /// The same for the box that saves a link.
+    pub link_hotkey: String,
     /// Whether the app's icon is in the menu bar (the plan, decision 27).
     pub menu_bar_icon: bool,
     /// Where the menu bar's quick entry box saves to when it opens. Read it with
@@ -476,6 +489,7 @@ impl Default for Settings {
             capture_hotkey: CAPTURE_HOTKEY_DEFAULT.to_owned(),
             today_hotkey: TODAY_HOTKEY_DEFAULT.to_owned(),
             todo_hotkey: TODO_HOTKEY_DEFAULT.to_owned(),
+            link_hotkey: LINK_HOTKEY_DEFAULT.to_owned(),
             menu_bar_icon: true,
             quick_entry_destination: QuickEntryDestination::default().id().to_owned(),
             open_after_quick_entry: false,
@@ -628,6 +642,7 @@ impl Settings {
             Hotkey::Capture => &self.capture_hotkey,
             Hotkey::Today => &self.today_hotkey,
             Hotkey::Todo => &self.todo_hotkey,
+            Hotkey::Link => &self.link_hotkey,
         }
     }
 
@@ -649,6 +664,7 @@ impl Settings {
             Hotkey::Capture => self.capture_hotkey = written,
             Hotkey::Today => self.today_hotkey = written,
             Hotkey::Todo => self.todo_hotkey = written,
+            Hotkey::Link => self.link_hotkey = written,
         }
     }
 
@@ -1109,7 +1125,7 @@ mod tests {
         );
         assert_eq!(
             QuickEntryDestination::ALL.map(QuickEntryDestination::label),
-            ["Today’s note", "Todo", "Inbox"]
+            ["Today’s note", "Todo", "Inbox", "Link"]
         );
         settings.set_quick_entry_destination(QuickEntryDestination::Todo);
         assert_eq!(settings.quick_entry_destination, "todo");
@@ -1272,6 +1288,7 @@ mod tests {
         assert_eq!(shown(Hotkey::Capture).as_deref(), Some("⌃⌥Space"));
         assert_eq!(shown(Hotkey::Today).as_deref(), Some("⌃⌥T"));
         assert_eq!(shown(Hotkey::Todo).as_deref(), Some("⌃⌥A"));
+        assert_eq!(shown(Hotkey::Link).as_deref(), Some("⌃⌥L"));
         assert!(settings.hotkey_is_default(Hotkey::Capture));
         assert!(settings.hotkey_is_default(Hotkey::Today));
         assert!(settings.hotkey_is_default(Hotkey::Todo));

@@ -8,8 +8,11 @@ What has changed on `main` since the last release. A change that a user of the a
 - Links are shown as cards or as a list, sorted by date saved, title or site, and `⌘F` searches them. `space` shows the details of one, where you can change its title, tags, description and collection and write a note of your own.
 - **Collections** are groups of links. They are along the top of the page, or in the sidebar in place of Folders if you prefer. Give one an icon, a colour and a description, drag links and other collections on to it, and move it to the Trash with its links. `⌘Z` brings it all back.
 - Drag the slider above the cards to make them larger or smaller.
+- Save a link from any app with `⌃⌥L`, which opens a box with the address you copied. Change the shortcut in Settings → Shortcuts. **Link** is also a choice in the menu bar box.
+- **Save from Your Browser…** gives you a bookmark that sends the page you are on, with its title and any words you have selected. Nothing is saved until you press Save. It is in Settings → Links and at the foot of the box that adds a link.
+- The card of a web page or a video in a note has **Save to Links**.
 - Links and notes share tags. A tag lists both, and renaming or removing one changes both.
-- **Settings → Links** has where collections go, cards or list, and the name of the folder links are kept in. Each link is a plain markdown file in that folder.
+- **Settings → Links** has where collections go, the ways of saving a link, cards or list, and the name of the folder links are kept in. Each link is a plain markdown file in that folder.
 - The address of a YouTube or Vimeo video, or of any web page, typed or pasted on a line of its own in the capture panel or the quick entry box becomes a card in the note once the entry is saved. The panel closes straight away and does not wait for the site.
 
 ## Changed

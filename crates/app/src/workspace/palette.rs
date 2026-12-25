@@ -24,7 +24,7 @@ use russmd_core::shortcut;
 
 use super::{Workspace, icon};
 use crate::actions::{
-    self, ClosePalette, CustomiseShownFolder, OpenNote, OpenPalette, RemoveShownTag,
+    self, AddLink, ClosePalette, CustomiseShownFolder, OpenNote, OpenPalette, RemoveShownTag,
     RenameShownTag, SetNoteSort, ShowTag, ToggleCapture, ToggleTodoCapture,
 };
 use crate::assets::Icon;
@@ -107,6 +107,7 @@ impl Workspace {
         let settings = &Session::global(cx).settings;
         let capture = settings.hotkey(Hotkey::Capture).map(|keys| keys.glyphs());
         let todo = settings.hotkey(Hotkey::Todo).map(|keys| keys.glyphs());
+        let link = settings.hotkey(Hotkey::Link).map(|keys| keys.glyphs());
         let sorts = self.can_sort();
         let folder = self.shown_folder().is_some();
         let tag = self.shown_tag().is_some();
@@ -124,6 +125,8 @@ impl Workspace {
                     capture.clone()
                 } else if action.partial_eq(&ToggleTodoCapture) {
                     todo.clone()
+                } else if action.partial_eq(&AddLink) {
+                    link.clone()
                 } else {
                     keys_for(action.as_ref(), &from, window)
                         .or_else(|| keys_for(action.as_ref(), &self.focus, window))

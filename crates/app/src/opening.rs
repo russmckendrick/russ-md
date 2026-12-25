@@ -15,6 +15,7 @@ use crate::capture::{self, Form};
 use crate::main_window;
 use crate::notices::{self, Answer, Level};
 use crate::session::Session;
+use crate::workspace::Start;
 
 /// Hears what macOS asks for. It may ask before the app has finished starting, so what it
 /// says waits in a channel until [`init`] reads it.
@@ -44,6 +45,20 @@ pub fn answer(addresses: Vec<String>, cx: &mut App) {
             Some(Asked::File(path)) => paths.push(path),
             Some(Asked::Capture(words)) => capture::with_words(Form::Panel, words, cx),
             Some(Asked::AddTodo(words)) => capture::with_words(Form::Todo, words, cx),
+            Some(Asked::SaveLink {
+                address,
+                title,
+                words,
+            }) => {
+                let page = Start {
+                    address,
+                    title,
+                    words,
+                    sent: true,
+                    ..Start::default()
+                };
+                capture::link::with_page(page, cx);
+            }
             Some(asked) => {
                 main_window::show_and(cx, move |workspace, window, cx| {
                     workspace.answer(asked, window, cx);

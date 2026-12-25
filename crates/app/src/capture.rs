@@ -31,6 +31,8 @@
 //! does not wait for the site. The card takes the address's place in the note when the
 //! site has answered.
 
+pub mod link;
+
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -48,6 +50,7 @@ use gpui_kit::{
     },
     div, ease_out_quint, point, px, relative, size,
 };
+use russmd_core::link as saved_link;
 use russmd_core::theme::Status;
 use russmd_core::{clip, daily, draft, images, library, links, markdown, todo};
 
@@ -56,6 +59,7 @@ use crate::actions::{
     SaveTodoCapture, SetOpenAfterSaving, SetQuickEntryDestination,
 };
 use crate::document::{self, NewNote, Outcome};
+use crate::keeping::{self, Then};
 use crate::main_window;
 use crate::menus::{self, Entry};
 use crate::motion;
@@ -73,6 +77,8 @@ pub const KEY_CONTEXT: &str = "CapturePanel";
 pub const BOX_KEY_CONTEXT: &str = "QuickEntry";
 /// The key context of the quick add box for a todo.
 pub const TODO_KEY_CONTEXT: &str = "TodoCapture";
+/// The key context of the panel that saves a link.
+pub const LINK_KEY_CONTEXT: &str = "LinkCapture";
 
 /// Which of the two capture surfaces a window is. They are one view: the box is the
 /// panel in a smaller form, with a title and two options added.
@@ -84,6 +90,9 @@ pub enum Form {
     Box,
     /// The quick add box for a todo, where the panel goes.
     Todo,
+    /// The box that saves a link, where the panel goes. It is a view of its own, in
+    /// [`link`], and has only its window in common with the others.
+    Link,
 }
 
 /// The design document, section 7.8: the panel's measures, then the box's.
@@ -91,14 +100,15 @@ impl Form {
     fn width(self) -> f32 {
         match self {
             Form::Panel => 580.,
-            Form::Box => 460.,
+            Form::Box => 520.,
             Form::Todo => 520.,
+            Form::Link => workspace::BOX_WIDTH,
         }
     }
 
     fn text_size(self) -> f32 {
         match self {
-            Form::Panel | Form::Todo => 19.,
+            Form::Panel | Form::Todo | Form::Link => 19.,
             Form::Box => 17.,
         }
     }
@@ -108,7 +118,7 @@ impl Form {
         match self {
             Form::Panel => (26., 22.),
             Form::Box => (20., 14.),
-            Form::Todo => (26., 18.),
+            Form::Todo | Form::Link => (26., 18.),
         }
     }
 
@@ -118,7 +128,7 @@ impl Form {
             Form::Panel => (2, 12),
             Form::Box => (3, 10),
             // The box's text area is not shown: it has a line of its own.
-            Form::Todo => (1, 1),
+            Form::Todo | Form::Link => (1, 1),
         }
     }
 
@@ -127,7 +137,7 @@ impl Form {
         match self {
             Form::Panel => 104.,
             Form::Box => 105.,
-            Form::Todo => TODO_LINE_HEIGHT,
+            Form::Todo | Form::Link => TODO_LINE_HEIGHT,
         }
     }
 
@@ -139,6 +149,7 @@ impl Form {
             Form::Panel => "Quick capture",
             Form::Box => "Quick entry",
             Form::Todo => "Add a todo",
+            Form::Link => "Add a link",
         }
     }
 
@@ -146,6 +157,7 @@ impl Form {
     fn opening_height(self) -> f32 {
         match self {
             Form::Panel | Form::Todo => self.least_text_height() + FOOTER_HEIGHT,
+            Form::Link => 340.,
             Form::Box => TITLE_HEIGHT + self.least_text_height() + OPTIONS_HEIGHT + FOOTER_HEIGHT,
         }
     }
@@ -155,6 +167,7 @@ impl Form {
             Form::Panel => KEY_CONTEXT,
             Form::Box => BOX_KEY_CONTEXT,
             Form::Todo => TODO_KEY_CONTEXT,
+            Form::Link => LINK_KEY_CONTEXT,
         }
     }
 }
@@ -309,6 +322,7 @@ pub fn init(cx: &mut App) {
         // The quick add box saves with `↩` in its line, which the line reports.
         KeyBinding::new("cmd-enter", SaveTodoCapture, Some(TODO_KEY_CONTEXT)),
         KeyBinding::new("escape", CloseCapture, Some(TODO_KEY_CONTEXT)),
+        KeyBinding::new("escape", CloseCapture, Some(LINK_KEY_CONTEXT)),
     ]);
 }
 
@@ -341,6 +355,11 @@ pub fn toggle_todo(cx: &mut App) {
     toggle_form(Form::Todo, cx);
 }
 
+/// How long until a panel that was told to close has gone.
+fn faded_out() -> Duration {
+    motion::lasting(DISAPPEAR) + Duration::from_millis(40)
+}
+
 fn toggle_form(form: Form, cx: &mut App) {
     cx.defer(move |cx| {
         let Some(window) = open_panel(cx) else {
@@ -363,9 +382,7 @@ fn toggle_form(form: Form, cx: &mut App) {
             // The other of the two was open. This one takes its place once that has
             // faded out, with the same text in it.
             cx.spawn(async move |cx| {
-                cx.background_executor()
-                    .timer(motion::lasting(DISAPPEAR) + Duration::from_millis(40))
-                    .await;
+                cx.background_executor().timer(faded_out()).await;
                 cx.update(|cx| {
                     if open_panel(cx).is_none() {
                         open(form, cx);
@@ -390,15 +407,13 @@ pub fn with_words(form: Form, words: String, cx: &mut App) {
         }
         cx.spawn(async move |cx| {
             if showing.is_some() {
-                cx.background_executor()
-                    .timer(motion::lasting(DISAPPEAR) + Duration::from_millis(40))
-                    .await;
+                cx.background_executor().timer(faded_out()).await;
             }
             cx.update(|cx| {
                 let draft = cx.default_global::<Draft>();
                 let (kept, between) = match form {
                     Form::Todo => (draft.todo.trim_end(), " "),
-                    Form::Panel | Form::Box => (draft.text.trim_end(), "\n\n"),
+                    Form::Panel | Form::Box | Form::Link => (draft.text.trim_end(), "\n\n"),
                 };
                 let words = words.trim_end();
                 let whole = match (kept.is_empty(), words.is_empty()) {
@@ -411,7 +426,7 @@ pub fn with_words(form: Form, words: String, cx: &mut App) {
                 if let Some(whole) = whole {
                     match form {
                         Form::Todo => Draft::keep_todo(whole, cx),
-                        Form::Panel | Form::Box => Draft::keep(whole, cx),
+                        Form::Panel | Form::Box | Form::Link => Draft::keep(whole, cx),
                     }
                 }
                 if open_panel(cx).is_none() {
@@ -433,7 +448,7 @@ fn place(form: Form, cx: &App) -> (Option<DisplayId>, gpui_kit::Point<gpui_kit::
     let primary = primary.map(|display| display.id());
     match form {
         // On the main display, in its upper third and centred across it.
-        Form::Panel | Form::Todo => (
+        Form::Panel | Form::Todo | Form::Link => (
             primary,
             point(
                 screen.origin.x + (screen.size.width - px(form.width())) / 2.,
@@ -493,10 +508,26 @@ fn open(form: Form, cx: &mut App) {
         display_id: display,
         ..Default::default()
     };
-    let opened = gpui_kit::open_window(options, cx, move |window, cx| {
-        window.defer(cx, tint);
-        cx.new(|cx| CaptureView::new(form, window, cx))
-    });
+    if form == Form::Link {
+        let opened = gpui_kit::open_window(options, cx, |window, cx| {
+            window.defer(cx, tint);
+            cx.new(|cx| link::LinkPanel::new(window, cx))
+        });
+        is_opening(opened, form, cx);
+    } else {
+        let opened = gpui_kit::open_window(options, cx, move |window, cx| {
+            window.defer(cx, tint);
+            cx.new(|cx| CaptureView::new(form, window, cx))
+        });
+        is_opening(opened, form, cx);
+    }
+}
+
+fn is_opening<V: 'static>(
+    opened: Task<gpui_kit::Result<(AnyWindowHandle, Entity<V>)>>,
+    form: Form,
+    cx: &mut App,
+) {
     cx.spawn(async move |cx| {
         let opened = opened.await;
         cx.update(|cx| {
@@ -534,6 +565,15 @@ enum To {
     Inbox,
     /// The Todo section of today's note.
     Todo,
+    /// A link of its own, in Links.
+    Link,
+}
+
+impl To {
+    /// Whether what is saved there has a title. An entry in today's note has none.
+    fn has_title(self) -> bool {
+        matches!(self, To::Inbox | To::Link)
+    }
 }
 
 impl From<Destination> for To {
@@ -542,6 +582,7 @@ impl From<Destination> for To {
             Destination::Today => To::Today,
             Destination::Todo => To::Todo,
             Destination::Inbox => To::Inbox,
+            Destination::Link => To::Link,
         }
     }
 }
@@ -578,6 +619,7 @@ impl CaptureView {
             Form::Panel => To::Today,
             Form::Box => To::from(settings.quick_entry_destination()),
             Form::Todo => To::Todo,
+            Form::Link => To::Link,
         };
         let open_after = settings.open_after_quick_entry;
         let title = (form == Form::Box).then(|| {
@@ -587,7 +629,7 @@ impl CaptureView {
                     .placeholder("Title")
                     .default_value(kept);
                 // A title has no place in today's note or its todos.
-                title.set_disabled(to != To::Inbox, cx);
+                title.set_disabled(!to.has_title(), cx);
                 title
             })
         });
@@ -688,6 +730,7 @@ impl CaptureView {
                 Form::Panel => window.dispatch_action(Box::new(CaptureToToday), cx),
                 Form::Box => window.dispatch_action(Box::new(SaveQuickEntry), cx),
                 Form::Todo => window.dispatch_action(Box::new(SaveTodoCapture), cx),
+                Form::Link => {}
             },
             InputEvent::PressEnter { .. } | InputEvent::Focus | InputEvent::Blur => {}
         }
@@ -789,7 +832,7 @@ impl CaptureView {
         cx: &mut Context<Self>,
     ) {
         self.to = To::from(action.to);
-        let unused = self.to != To::Inbox;
+        let unused = !self.to.has_title();
         if let Some(title) = &self.title {
             title.update(cx, |title, cx| title.set_disabled(unused, cx));
         }
@@ -820,7 +863,7 @@ impl CaptureView {
         };
         // The title goes with a note of its own, and only the box has one.
         let title = match (&self.title, to) {
-            (Some(title), To::Inbox) => Some(title.read(cx).value().to_string()),
+            (Some(title), To::Inbox | To::Link) => Some(title.read(cx).value().to_string()),
             _ => None,
         };
         let nothing = match (&title, to) {
@@ -845,7 +888,7 @@ impl CaptureView {
         // An item in the Todo section has no line that is only an address.
         let cards = match to {
             To::Today | To::Inbox => clip::captured(&typed),
-            To::Todo => Vec::new(),
+            To::Todo | To::Link => Vec::new(),
         };
         let folder = root.clone();
         // Pasted images were linked from the top of the notes folder. The link is made
@@ -862,6 +905,14 @@ impl CaptureView {
                     cx,
                 ))
             }
+            To::Link => match self.link_typed(title.unwrap_or_default(), &typed, cx) {
+                Ok(saved) => Wait::Link(saved),
+                Err(problem) => {
+                    self.problem = Some(problem);
+                    cx.notify();
+                    return;
+                }
+            },
             To::Today | To::Todo => {
                 let session = Session::global(cx);
                 let when = session.clock.now();
@@ -881,7 +932,9 @@ impl CaptureView {
                     Ok(note) => {
                         // Saved: the box is empty the next time it opens.
                         this.forget_typed(cx);
-                        if let Some(note) = &note {
+                        if let Some(note) = &note
+                            && to != To::Link
+                        {
                             make_cards(folder, note.clone(), cards, cx);
                         }
                         if this.form == Form::Box {
@@ -900,11 +953,35 @@ impl CaptureView {
         .detach();
     }
 
+    /// Saves the address in what was typed to Links, with the other words as its note.
+    fn link_typed(
+        &self,
+        title: String,
+        typed: &str,
+        cx: &mut App,
+    ) -> Result<Task<Result<PathBuf, SharedString>>, SharedString> {
+        let Some((address, words)) = saved_link::from_words(typed) else {
+            return Err("Type or paste the address of a web page".into());
+        };
+        if keeping::Kept::at(&address, cx).is_some() {
+            return Err("That page is in Links already".into());
+        }
+        let new = saved_link::New {
+            address,
+            title,
+            words,
+            ..saved_link::New::default()
+        };
+        let folder = Session::global(cx).settings.places().links.into();
+        Ok(keeping::save(new, folder, Then::Ask, cx))
+    }
+
     /// Empties what this form keeps of what was typed: the quick add box its line, the
     /// others the text they share.
     fn forget_typed(&self, cx: &mut App) {
         match self.form {
             Form::Todo => Draft::keep_todo(String::new(), cx),
+            Form::Link => {}
             Form::Panel | Form::Box => Draft::keep(String::new(), cx),
         }
     }
@@ -1118,6 +1195,8 @@ enum Wait {
     Today(async_channel::Receiver<Outcome>, PathBuf),
     /// A new note in Inbox, named when it is made.
     Inbox(async_channel::Receiver<NewNote>),
+    /// A new link, named when it is made.
+    Link(Task<Result<PathBuf, SharedString>>),
 }
 
 impl Wait {
@@ -1131,6 +1210,7 @@ impl Wait {
                 Ok(Err(problem)) => Err(problem),
                 Err(_) => lost(),
             },
+            Wait::Link(saved) => saved.await.map(Some),
             Wait::Inbox(saved) => saved.recv().await.unwrap_or_else(|_| lost()),
         }
     }
@@ -1141,7 +1221,8 @@ fn show_saved(to: To, note: Option<PathBuf>, cx: &mut App) {
     main_window::show_and(cx, move |workspace, window, cx| match (to, note) {
         (To::Today | To::Todo, _) => workspace.bring_up_today(window, cx),
         (To::Inbox, Some(note)) => workspace.show_saved_note(note, window, cx),
-        (To::Inbox, None) => {}
+        (To::Link, Some(link)) => workspace.show_saved_link(link, window, cx),
+        (To::Inbox | To::Link, None) => {}
     });
 }
 
@@ -1305,7 +1386,7 @@ impl Render for CaptureView {
         });
 
         // The box's title, above the text and divided from it by a hairline.
-        let unused = self.to != To::Inbox;
+        let unused = !self.to.has_title();
         let title = self.title.as_ref().map(|title| {
             div()
                 .h(px(TITLE_HEIGHT))
@@ -1417,6 +1498,8 @@ impl Render for CaptureView {
                 (Form::Box, To::Inbox) => footer.child(hint("⌘↩", "Save to Inbox")),
                 (Form::Box, To::Today) => footer.child(hint("⌘↩", "Add to today")),
                 (Form::Box, To::Todo) => footer.child(hint("⌘↩", "Add to today’s todos")),
+                (Form::Box, To::Link) => footer.child(hint("⌘↩", "Save to Links")),
+                (Form::Link, _) => footer,
                 (Form::Todo, _) => footer.child(hint("↩", "Add to today’s todos")),
             },
         };
@@ -1474,7 +1557,7 @@ impl Render for CaptureView {
                 .on_action(cx.listener(Self::save_quick_entry))
                 .on_action(cx.listener(Self::set_destination))
                 .on_action(cx.listener(Self::set_open_after)),
-            Form::Todo => root.on_action(cx.listener(Self::save_todo)),
+            Form::Todo | Form::Link => root.on_action(cx.listener(Self::save_todo)),
         };
         #[cfg(feature = "driver")]
         let root = root

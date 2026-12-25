@@ -31,8 +31,9 @@ use crate::actions::{
     SetListReversed, SetNoteSort, ShareOpenNote, ShowAbout, ShowAllApps, ShowDayInCalendar,
     ShowExplore, ShowHistory, ShowLinks, ShowMainWindow, ShowToday, ShowTodo, TidyTable,
     ToggleBold, ToggleCapture, ToggleCode, ToggleEditRead, ToggleFocusMode, ToggleFullWidth,
-    ToggleItalic, ToggleNoteInfo, ToggleNoteList, TogglePinOpenNote, ToggleSidebar,
-    ToggleStrikethrough, ToggleTaskAtCaret, ToggleTodoCapture, TrashOpenNote, ZoomWindow,
+    ToggleItalic, ToggleLinkCapture, ToggleNoteInfo, ToggleNoteList, TogglePinOpenNote,
+    ToggleSidebar, ToggleStrikethrough, ToggleTaskAtCaret, ToggleTodoCapture, TrashOpenNote,
+    ZoomWindow,
 };
 use crate::layout;
 use crate::main_window;
@@ -109,6 +110,7 @@ pub fn set_dock_menu(cx: &App) {
         MenuItem::separator(),
         MenuItem::action("Quick Capture", ToggleCapture),
         MenuItem::action("Add a Todo…", ToggleTodoCapture),
+        MenuItem::action("Save a Link…", ToggleLinkCapture),
     ]);
 }
 

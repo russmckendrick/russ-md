@@ -500,6 +500,29 @@ pub fn address(typed: &str) -> Result<String> {
     Ok(whole)
 }
 
+/// The address in what was typed, and the rest of the words, which are the user's note. An
+/// address written whole is taken wherever it is; one without its `https://` only when it
+/// is what the text begins with.
+pub fn from_words(typed: &str) -> Option<(String, String)> {
+    let mut words = typed
+        .split_whitespace()
+        .map(|word| word.trim_matches(['<', '>']));
+    let word = words
+        .clone()
+        .find(|word| word.starts_with("https://") || word.starts_with("http://"))
+        .or_else(|| words.next())?;
+    let found = address(word).ok()?;
+    let (before, after) = typed.split_once(word)?;
+    let before = before.trim_end_matches('<').trim();
+    let after = after.trim_start_matches('>').trim();
+    let between = match (before.is_empty() || after.is_empty(), typed.contains('\n')) {
+        (true, _) => "",
+        (false, true) => "\n",
+        (false, false) => " ",
+    };
+    Some((found, format!("{before}{between}{after}")))
+}
+
 /// What is the same for two addresses of one page: without `http` or `https`, `www.`, a
 /// `/` at the end, and a place in the page after `#`. An app that keeps where it is after
 /// `#/` has a page for each, so that stays.
@@ -859,6 +882,29 @@ mod tests {
         New {
             address: address.to_owned(),
             ..New::default()
+        }
+    }
+
+    #[test]
+    fn an_address_is_found_in_what_was_typed() {
+        let found = |typed: &str| from_words(typed);
+        let is = |address: &str, words: &str| Some((address.to_owned(), words.to_owned()));
+        assert_eq!(found("example.com"), is("https://example.com", ""));
+        assert_eq!(
+            found("https://example.com/a\nRead this again"),
+            is("https://example.com/a", "Read this again")
+        );
+        assert_eq!(
+            found("From Sam: <https://example.com/a> for the shop"),
+            is("https://example.com/a", "From Sam: for the shop")
+        );
+        assert_eq!(
+            found("One\nhttp://example.com\nTwo"),
+            is("http://example.com", "One\nTwo")
+        );
+        // A name in a sentence is not an address that was given.
+        for typed in ["", "  ", "Call Sam", "See example.com", "e.g. this"] {
+            assert_eq!(found(typed), None, "{typed}");
         }
     }
 

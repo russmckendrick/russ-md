@@ -27,6 +27,7 @@ mod hotkeys;
 mod import_window;
 #[cfg(feature = "driver")]
 mod inline_proof;
+mod keeping;
 mod layout;
 mod login_item;
 mod main_window;

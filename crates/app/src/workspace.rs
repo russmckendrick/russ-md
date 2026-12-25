@@ -112,7 +112,10 @@ pub use info::INFO_CONTEXT;
 pub use info::past::{COMPARISON_CONTEXT, VERSION_CONTEXT};
 pub use keyboard::{COLUMN_CONTEXT, SHEET_CONTEXT};
 pub use reading::DIAGRAM_CONTEXT;
-pub use saved::{ADD_LINK_CONTEXT, LINKS_CONTEXT, LINKS_KEYS};
+pub use saved::{
+    ADD_LINK_CONTEXT, Asks, BOX_WIDTH, LINKS_CONTEXT, LINKS_KEYS, LinkBox, Shelf, Start,
+    copied_address,
+};
 pub use search::SEARCH_FIELD_KEYS;
 pub use sorting::{directions, reversed};
 pub use tagging::TAG_PANEL_CONTEXT;
@@ -545,6 +548,7 @@ impl Workspace {
         let read_extensions = reader::extensions(&Diagrams::painter(cx), &note_folder);
         let focus = cx.focus_handle();
         focus.focus(window, cx);
+        let pages = crate::keeping::Pages::global(cx);
         let subscriptions = vec![
             cx.subscribe_in(&editor, window, Self::on_editor_event),
             cx.observe_in(&editor, window, Self::on_editor_moved),
@@ -586,6 +590,14 @@ impl Workspace {
             cx.observe_global_in::<Session>(window, |this, window, cx| {
                 this.refresh_links(window, cx);
             }),
+            // A page that was asked has said what it is.
+            cx.subscribe_in(
+                &pages,
+                window,
+                |this, _, answered: &crate::keeping::Answered, window, cx| {
+                    this.page_answered(answered, window, cx);
+                },
+            ),
             // Another order was chosen for the list.
             cx.observe_global::<Session>(Self::order_may_have_changed),
             // The daily folder was named otherwise in Settings.
@@ -2590,8 +2602,7 @@ impl Workspace {
             .on_action(cx.listener(Self::add_link))
             .on_action(cx.listener(Self::add_link_to))
             .on_action(cx.listener(Self::paste_link))
-            .on_action(cx.listener(Self::save_link))
-            .on_action(cx.listener(Self::close_add_link))
+            .on_action(cx.listener(Self::show_bookmark))
             .on_action(cx.listener(Self::search_links))
             .on_action(cx.listener(Self::close_link_search))
             .on_action(cx.listener(Self::show_link_sort_menu))
@@ -2607,8 +2618,6 @@ impl Workspace {
             .on_action(cx.listener(Self::trash_chosen_link))
             .on_action(cx.listener(Self::fetch_link_again))
             .on_action(cx.listener(Self::show_link_collections))
-            .on_action(cx.listener(Self::show_new_link_collections))
-            .on_action(cx.listener(Self::set_new_link_folder))
             .on_action(cx.listener(Self::remove_link_tag))
             .on_action(cx.listener(Self::explore_note))
             .on_action(cx.listener(Self::explore_open_note))
@@ -2814,7 +2823,7 @@ impl Render for Workspace {
             .children(self.render_info(&palette, window, cx))
             .children(self.render_folder_panel(&palette, window, cx))
             .children(self.render_tag_panel(&palette, cx))
-            .children(self.render_add_link(&palette, window, cx))
+            .children(self.render_add_link(&palette, cx))
             .children(self.render_zoom(&palette, cx))
             .children(self.render_palette(&palette, cx))
     }

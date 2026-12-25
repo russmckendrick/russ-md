@@ -495,16 +495,14 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Takes a tag from the link being added, or from the one whose details are shown.
+    /// Takes a tag from the link whose details are shown.
     pub(in crate::workspace) fn remove_link_tag(
         &mut self,
         action: &RemoveLinkTag,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(adding) = &mut self.saved.adding {
-            adding.tags.remove(&action.tag);
-        } else if let Some(details) = &mut self.saved.details
+        if let Some(details) = &mut self.saved.details
             && details.tags.remove(&action.tag)
         {
             self.keep_link_details(window, cx);

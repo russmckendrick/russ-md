@@ -319,6 +319,10 @@ actions!(
         SaveLink,
         /// Put the box away, saving nothing: `esc`.
         CloseAddLink,
+        /// Show how a link is saved from a browser, with a bookmark.
+        ShowBookmark,
+        /// Put that bookmark on the clipboard.
+        CopyBookmark,
         /// Look for links on the page, and stop looking.
         SearchLinks,
         CloseLinkSearch,
@@ -370,6 +374,9 @@ actions!(
         /// Open the quick add box for a todo over whatever app is in front, or close it:
         /// what the quick add shortcut does.
         ToggleTodoCapture,
+        /// Open the box that saves a link over whatever app is in front, or close it: what
+        /// its shortcut does.
+        ToggleLinkCapture,
         /// Add what is in the quick add box to the Todo section of today's note, and
         /// close the box.
         SaveTodoCapture,
@@ -1225,6 +1232,25 @@ pub struct OpenClip {
     pub whole_card: bool,
 }
 
+/// Save the page that a card in a note is of to Links, from what the card says.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SaveCard {
+    pub address: SharedString,
+    pub title: SharedString,
+    /// The words the link has as its own title.
+    pub by: SharedString,
+    /// The card's picture, by its full path.
+    pub picture: Option<PathBuf>,
+}
+
+/// Show a saved link on the Links page. The path is inside the notes folder.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ShowKeptLink {
+    pub link: PathBuf,
+}
+
 /// Open the page of a saved link in the browser. The path is inside the notes folder.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
@@ -1507,6 +1533,7 @@ pub fn register(cx: &mut App) {
     // shortcuts send the first two; they are handled here because there may be no window.
     cx.on_action(|_: &ToggleCapture, cx| capture::toggle(cx));
     cx.on_action(|_: &ToggleTodoCapture, cx| capture::toggle_todo(cx));
+    cx.on_action(|_: &ToggleLinkCapture, cx| capture::link::toggle(cx));
     cx.on_action(|action: &SetShowDoneTodos, cx| {
         let on = action.on;
         Session::change(cx, |session| session.settings.show_done_todos = on);
@@ -1526,6 +1553,45 @@ pub fn register(cx: &mut App) {
     cx.on_action(|_: &AddLink, cx| {
         main_window::show_and(cx, |workspace, window, cx| {
             workspace.add_link(&AddLink, window, cx);
+        });
+    });
+    // From Settings, whose window has no page of links.
+    cx.on_action(|_: &ShowBookmark, cx| {
+        main_window::show_and(cx, |workspace, window, cx| {
+            workspace.show_bookmark(&ShowBookmark, window, cx);
+        });
+    });
+    // From a card in a note, which may have a window of its own.
+    cx.on_action(|action: &SaveCard, cx| {
+        let new = link::New {
+            address: action.address.to_string(),
+            title: action.title.to_string(),
+            by: action.by.to_string(),
+            picture: action.picture.clone(),
+            ..link::New::default()
+        };
+        let folder = Session::global(cx).settings.places().links.into();
+        let saved = crate::keeping::save(new, folder, crate::keeping::Then::Leave, cx);
+        cx.spawn(async move |cx| {
+            if let Err(why) = saved.await {
+                cx.update(|cx| {
+                    crate::notices::alert(
+                        crate::notices::Level::Warning,
+                        "The link could not be saved",
+                        why,
+                        &[],
+                        cx,
+                        |_, _| {},
+                    );
+                });
+            }
+        })
+        .detach();
+    });
+    cx.on_action(|action: &ShowKeptLink, cx| {
+        let link = action.link.clone();
+        main_window::show_and(cx, move |workspace, window, cx| {
+            workspace.show_saved_link(link, window, cx);
         });
     });
     // How the links are shown, and which folder they are in (the plan, section 3.31).
@@ -2009,6 +2075,7 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Show Todo", Box::new(ShowTodo)),
         ("Show Links", Box::new(ShowLinks)),
         ("Add a Link…", Box::new(AddLink)),
+        ("Save from Your Browser…", Box::new(ShowBookmark)),
         ("Explore Notes", Box::new(ShowExplore)),
         ("Explore Links of Note", Box::new(ExploreOpenNote)),
         ("Add a Todo…", Box::new(ToggleTodoCapture)),
@@ -2206,6 +2273,7 @@ pub fn register_for_driver(cx: &mut App) {
         KeyBinding::new("ctrl-alt-space", ToggleCapture, None),
         KeyBinding::new("ctrl-alt-t", BringUpToday, None),
         KeyBinding::new("ctrl-alt-a", ToggleTodoCapture, None),
+        KeyBinding::new("ctrl-alt-l", ToggleLinkCapture, None),
         KeyBinding::new("ctrl-alt-shift-w", CloseWindowThenCapture, None),
         KeyBinding::new("ctrl-alt-shift-q", ToggleQuickEntry, None),
         KeyBinding::new("ctrl-alt-shift-m", PressMenuBarIcon, None),

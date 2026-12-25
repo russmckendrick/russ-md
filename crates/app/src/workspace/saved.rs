@@ -36,7 +36,8 @@ use russmd_core::link::{self, Change, Place, SortBy};
 use russmd_core::settings::{Collections, LINK_CARD_DEFAULT, LINK_CARD_MAX, LINK_CARD_MIN};
 use russmd_core::{Result, library};
 
-use self::adding::{Adding, Answer};
+use self::adding::Adding;
+pub use self::adding::{Asks, LinkBox, Shelf, Start, WIDTH as BOX_WIDTH, copied_address};
 use self::details::Details;
 use self::pictures::Pictures;
 use super::filing::{Job, followed};
@@ -55,6 +56,7 @@ use crate::actions::{
 };
 use crate::assets::Icon;
 use crate::document::InFlight;
+use crate::keeping::Kept;
 use crate::menus::{self, Entry};
 use crate::session::Session;
 use crate::settings_window::{button, counted};
@@ -112,12 +114,8 @@ pub(super) struct Saved {
     tag_list: ListState,
     details: Option<Details>,
     adding: Option<Adding>,
-    /// What pages have said that a link may yet be made of, by address, and the links that
-    /// wait for an answer.
-    answers: HashMap<String, Answer>,
+    /// The links that wait for what their pages say, by the address that was asked.
     awaiting: Vec<(String, PathBuf)>,
-    /// How many links are being made now.
-    creating: usize,
     pictures: Pictures,
     /// The changes to come, in order.
     edits: VecDeque<Edit>,
@@ -197,9 +195,7 @@ impl Saved {
             tag_list: ListState::new(0, ListAlignment::Top, px(400.)),
             details: None,
             adding: None,
-            answers: HashMap::new(),
             awaiting: Vec::new(),
-            creating: 0,
             pictures: Pictures::new(size.least >= LARGE_CARD),
             edits: VecDeque::new(),
             editing: false,
@@ -299,6 +295,41 @@ fn first_letter(title: &str) -> SharedString {
         .map(|letter| letter.to_uppercase().to_string())
         .unwrap_or_default()
         .into()
+}
+
+/// A menu's items for the places a link can be in: none of the collections, and each of
+/// them. The one it is in has a tick, or is left out.
+fn collection_entries(
+    collections: &[Folder],
+    top: &Path,
+    here: &Path,
+    ticked: bool,
+    go: &dyn Fn(PathBuf) -> Box<dyn Action>,
+) -> Vec<Entry> {
+    fn list<'a>(folders: &'a [Folder], depth: usize, into: &mut Vec<(&'a Folder, usize)>) {
+        for folder in folders {
+            into.push((folder, depth));
+            list(&folder.children, depth + 1, into);
+        }
+    }
+    let mut folders = Vec::new();
+    list(collections, 0, &mut folders);
+    [("Unsorted".to_owned(), top.to_path_buf())]
+        .into_iter()
+        .chain(folders.into_iter().map(|(folder, depth)| {
+            (
+                format!("{}{}", "    ".repeat(depth), folder.name),
+                folder.rel.clone(),
+            )
+        }))
+        .filter(|(_, rel)| ticked || rel != here)
+        .map(|(label, rel)| Entry::Item {
+            label: label.into(),
+            ticked: ticked && rel == here,
+            action: go(rel),
+            disabled: false,
+        })
+        .collect()
 }
 
 /// The title of a card or a part of the page, in the note title's type.
@@ -452,6 +483,10 @@ impl Workspace {
                 *self.saved.counts.entry(folder.to_path_buf()).or_default() += 1;
             }
         }
+        self.refresh_add_link(window, cx);
+        if !self.alone {
+            Kept::set(&self.library.links, cx);
+        }
         if !matches!(self.selection, Selection::Links(_)) {
             return;
         }
@@ -560,7 +595,7 @@ impl Workspace {
     // ----- What follows a link or a collection -----------------------------------------
 
     /// A link, a collection or a folder with some in it has a new path.
-    pub(super) fn links_follow(&mut self, from: &Path, to: &Path) {
+    pub(super) fn links_follow(&mut self, from: &Path, to: &Path, cx: &mut Context<Self>) {
         let follow = |path: &mut PathBuf| {
             if let Some(now) = followed(path, from, to) {
                 *path = now;
@@ -581,7 +616,7 @@ impl Workspace {
             follow(&mut details.link);
         }
         if let Some(adding) = &mut saved.adding {
-            follow(&mut adding.folder);
+            adding.view.update(cx, |view, _| view.follow(follow));
         }
     }
 
@@ -683,7 +718,7 @@ impl Workspace {
         self.saved.writing = None;
         match made {
             Ok(Some(now)) if now != link => {
-                self.links_follow(link, &now);
+                self.links_follow(link, &now, cx);
                 self.filing.follow(link, &now);
             }
             Ok(_) => {}
@@ -970,31 +1005,8 @@ impl Workspace {
         ticked: bool,
         go: &dyn Fn(PathBuf) -> Box<dyn Action>,
     ) -> Vec<Entry> {
-        fn list<'a>(folders: &'a [Folder], depth: usize, into: &mut Vec<(&'a Folder, usize)>) {
-            for folder in folders {
-                into.push((folder, depth));
-                list(&folder.children, depth + 1, into);
-            }
-        }
-        let mut folders = Vec::new();
-        list(&self.library.collections, 0, &mut folders);
-        let top = PathBuf::from(&self.links_folder);
-        [("Unsorted".to_owned(), top)]
-            .into_iter()
-            .chain(folders.into_iter().map(|(folder, depth)| {
-                (
-                    format!("{}{}", "    ".repeat(depth), folder.name),
-                    folder.rel.clone(),
-                )
-            }))
-            .filter(|(_, rel)| ticked || rel != here)
-            .map(|(label, rel)| Entry::Item {
-                label: label.into(),
-                ticked: ticked && rel == here,
-                action: go(rel),
-                disabled: false,
-            })
-            .collect()
+        let top = Path::new(&self.links_folder);
+        collection_entries(&self.library.collections, top, here, ticked, go)
     }
 
     fn link_menu(&self, link: &SavedLink) -> Vec<Entry> {

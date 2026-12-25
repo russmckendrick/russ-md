@@ -1334,7 +1334,7 @@ impl Workspace {
                         self.moved_to(to.clone(), cx);
                     }
                     self.placeholder_follows(from, to, cx);
-                    self.links_follow(from, to);
+                    self.links_follow(from, to, cx);
                     notes.push((from.clone(), to.clone()));
                 }
                 Change::Trashed {

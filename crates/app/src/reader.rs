@@ -50,10 +50,12 @@ use russmd_core::reading::{self, END_OF_NOTE, ImageTarget, MERMAID, TAG_SCHEME};
 use russmd_core::theme::ThemeTokens;
 
 use crate::actions::{
-    CopyCode, EditCode, EnlargeDiagram, OpenClip, OpenFile, OpenLink, SaveDiagram, SaveImage,
+    CopyCode, EditCode, EnlargeDiagram, OpenClip, OpenFile, OpenLink, SaveCard, SaveDiagram,
+    SaveImage, ShowKeptLink,
 };
 use crate::assets::{Icon, callout_icon, file_icon};
 use crate::film::{self, Stills};
+use crate::keeping::Kept;
 use crate::preview::Looks;
 use crate::theme::{MONO, NoteType, Palette, SANS, SERIF};
 
@@ -693,6 +695,8 @@ pub(super) struct ImageBlock {
     pub(super) alt: SharedString,
     /// It is the card of a video or a page on the web, with a link to it.
     pub(super) clip: Option<clip::Card>,
+    /// The words that link has as its title, which the card was read from.
+    pub(super) by: SharedString,
 }
 
 struct ImagePlugin {
@@ -735,6 +739,10 @@ impl MarkdownPlugin for ImagePlugin {
             address: address.into(),
             alt: alt.clone().into(),
             clip,
+            by: match paragraph.children.as_slice() {
+                [Node::Link(link)] => link.title.clone().unwrap_or_default().into(),
+                _ => SharedString::default(),
+            },
         };
         Some(MarkdownNode::new(self.name().to_owned(), block).text(alt))
     }
@@ -751,7 +759,7 @@ impl MarkdownPlugin for ImagePlugin {
             .and_then(|address| self.folder.file(address));
         if let Some(clip) = &block.clip {
             let (wide, card) = if clip.is_video {
-                (FILE_CARD_WIDTH, clip_card(block, clip, path, palette))
+                (FILE_CARD_WIDTH, clip_card(block, clip, path, palette, cx))
             } else {
                 (PAGE_CARD_WIDTH, page_card(block, clip, path, window, cx))
             };
@@ -935,6 +943,7 @@ fn file_card(
         detail.into(),
         label,
         open,
+        None,
         palette,
     )
 }
@@ -946,7 +955,9 @@ fn clip_card(
     clip: &clip::Card,
     picture: Option<PathBuf>,
     palette: &Palette,
+    cx: &App,
 ) -> AnyElement {
+    let keep = keep_button(block, clip, picture.clone(), palette, cx);
     let name = if block.alt.trim().is_empty() {
         SharedString::from(clip.address.clone())
     } else {
@@ -975,6 +986,7 @@ fn clip_card(
         clip.detail.clone().into(),
         "Open",
         open,
+        Some(keep),
         palette,
     )
 }
@@ -1005,6 +1017,13 @@ fn page_card(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
+    let keep = keep_button(
+        block,
+        clip,
+        picture.clone(),
+        &Palette::global(cx).clone(),
+        cx,
+    );
     let picture = picture.map(|path| {
         let source = Resource::Path(Arc::from(path));
         let loaded = window.use_asset::<ImgResourceLoader>(&source, cx);
@@ -1107,7 +1126,14 @@ fn page_card(
                                 .text_color(palette.muted)
                                 .child(detail),
                         )
-                        .child(card_button(block.at, "Open", &name, press, palette)),
+                        .child(
+                            div()
+                                .flex()
+                                .flex_none()
+                                .gap(px(6.))
+                                .child(keep)
+                                .child(card_button(block.at, "Open", &name, press, palette)),
+                        ),
                 ),
         )
         .into_any_element()
@@ -1166,6 +1192,7 @@ fn card(
     detail: SharedString,
     label: &'static str,
     open: impl Fn(bool, &mut Window, &mut App) + Clone + 'static,
+    beside: Option<AnyElement>,
     palette: &Palette,
 ) -> AnyElement {
     let press = open.clone();
@@ -1217,8 +1244,59 @@ fn card(
                                 .child(detail),
                         ),
                 )
+                .children(beside)
                 .child(card_button(at, label, &name, press, palette)),
         )
+        .into_any_element()
+}
+
+/// Save to Links, or In Links once the page is there, beside Open.
+fn keep_button(
+    block: &ImageBlock,
+    clip: &clip::Card,
+    picture: Option<PathBuf>,
+    palette: &Palette,
+    cx: &App,
+) -> AnyElement {
+    let kept = Kept::at(&clip.address, cx);
+    let label = if kept.is_some() {
+        "In Links"
+    } else {
+        "Save to Links"
+    };
+    let action: Box<dyn gpui_kit::Action> = match &kept {
+        Some(link) => Box::new(ShowKeptLink { link: link.clone() }),
+        None => Box::new(SaveCard {
+            address: clip.address.clone().into(),
+            title: block.alt.clone(),
+            by: block.by.clone(),
+            picture,
+        }),
+    };
+    let (fg, hover, pressed) = (palette.fg, palette.hover, palette.pressed);
+    div()
+        .id(("keep-clip", block.at))
+        .role(Role::Button)
+        .aria_label(SharedString::from(format!("{label}: {}", block.alt)))
+        .flex_none()
+        .px(px(10.))
+        .py(px(4.))
+        .rounded(px(7.))
+        .when_else(
+            kept.is_some(),
+            |button| button.text_color(palette.muted),
+            |button| button.bg(palette.field).text_color(palette.secondary),
+        )
+        .text_size(px(12.5))
+        .line_height(px(18.))
+        .hover(move |button| button.bg(hover).text_color(fg))
+        .active(move |button| button.bg(pressed))
+        .child(label)
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_click(move |_, window, cx| {
+            cx.stop_propagation();
+            window.dispatch_action(action.boxed_clone(), cx);
+        })
         .into_any_element()
 }
 

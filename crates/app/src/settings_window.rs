@@ -53,8 +53,8 @@ use crate::actions::{
     SetDefaultQuickEntryDestination, SetExportInCurrentTheme, SetFolderPrivate, SetFollowSystem,
     SetGlass, SetHistoryKeptFor, SetHotkey, SetKeepHistory, SetLaunchAtLogin, SetLineWidth,
     SetLinksAsList, SetLinksFolder, SetMenuBarIcon, SetNoteFont, SetOpenAfterQuickEntry,
-    SetReopenLastNote, SetSpellChecking, SetTerminalFollowsApp, SetTextSize, SetTheme, ShowNote,
-    ToggleFullWidth,
+    SetReopenLastNote, SetSpellChecking, SetTerminalFollowsApp, SetTextSize, SetTheme,
+    ShowBookmark, ShowNote, ToggleFullWidth,
 };
 use crate::ai_access::{self, AiAccess, Client, Pending, Said, Step};
 use crate::assets::Icon;
@@ -1028,6 +1028,7 @@ impl Render for SettingsView {
             .icon(pane_icon(Icon::Links))
             .resettable(false)
             .group(group("On the Links page".into(), links_page))
+            .group(group("Saving links".into(), links_saving))
             .group(group("Where links are kept".into(), links_kept));
         let notes_folder = SettingPage::new("Notes folder")
             .icon(IconName::Folder)
@@ -1850,6 +1851,41 @@ fn links_page(model: &Model) -> AnyElement {
         .into_any_element()
 }
 
+/// The ways of saving a link from another app.
+fn links_saving(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let shortcut = model
+        .hotkeys
+        .iter()
+        .find(|row| row.hotkey == Hotkey::Link)
+        .and_then(|row| row.keys.clone());
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(14.))
+        .child(setting_row(
+            "From a browser",
+            "A bookmark that sends the page you are on",
+            button(
+                "show-bookmark",
+                "Save from Your Browser…",
+                Some(Box::new(ShowBookmark)),
+                palette,
+            ),
+            palette,
+        ))
+        .child(setting_row(
+            "From any app",
+            "Opens a box with the address you copied. Change it in Shortcuts",
+            div()
+                .text_size(px(13.))
+                .text_color(palette.secondary)
+                .child(shortcut.unwrap_or_else(|| "Off".into())),
+            palette,
+        ))
+        .into_any_element()
+}
+
 /// The folder saved links are in. A new name moves nothing, and that is said before one is
 /// typed.
 fn links_kept(model: &Model) -> AnyElement {
@@ -2087,6 +2123,7 @@ fn hotkey_purpose(hotkey: Hotkey) -> &'static str {
         Hotkey::Capture => "Opens the capture panel over any app",
         Hotkey::Today => "Brings up today’s note, ready to type",
         Hotkey::Todo => "Opens a box that adds a todo to today’s note",
+        Hotkey::Link => "Opens a box with the address you copied, over any app",
     }
 }
 

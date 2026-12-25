@@ -73,11 +73,6 @@ impl Pictures {
         None
     }
 
-    /// The picture at `path`, if it happens to have been read.
-    pub(super) fn peek(&self, path: &Path) -> Option<Arc<RenderImage>> {
-        self.held.get(path)?.picture.clone()
-    }
-
     /// Whether the picture at `path` was looked for and is not to be had.
     pub(super) fn is_missing(&self, path: &Path) -> bool {
         self.held

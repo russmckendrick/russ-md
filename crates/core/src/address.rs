@@ -14,9 +14,11 @@
 //! | `russmd://search?text=budget` | Searches all notes |
 //! | `russmd://capture?text=Call%20Sam` | Opens the capture panel with the words in it |
 //! | `russmd://add-todo?text=Call%20Sam` | Opens the box that adds a todo, the same way |
+//! | `russmd://save-link?url=…&title=…&note=…` | Opens the box that saves a web page to Links |
 
 use std::path::{Path, PathBuf};
 
+use crate::link;
 use crate::reading::percent_bytes;
 
 pub const SCHEME: &str = "russmd";
@@ -24,6 +26,13 @@ pub const SCHEME: &str = "russmd";
 /// The most text an address can bring, in bytes. macOS passes longer ones on, and the
 /// boxes the words go in are for notes and not for files.
 const LONGEST: usize = 64 * 1024;
+
+/// The bookmark that sends the page a browser is on, with its title and what is selected
+/// on it. It only opens an address of the app's, so nothing is saved until the user says.
+/// What is selected is cut, because browsers refuse an address that is very long.
+pub const BOOKMARK: &str = "javascript:(()=>{const e=encodeURIComponent;\
+    location.href='russmd://save-link?url='+e(location.href)+'&title='+e(document.title)\
+    +'&note='+e([...String(getSelection())].slice(0,4000).join(''))})()";
 
 /// What the app was asked for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,6 +44,13 @@ pub enum Asked {
     Search(String),
     Capture(String),
     AddTodo(String),
+    /// A web page to put in the box that saves one: its address, its title, and the words
+    /// that were selected on it.
+    SaveLink {
+        address: String,
+        title: String,
+        words: String,
+    },
     /// A file, by its full path: opened from Finder or with Open With.
     File(PathBuf),
 }
@@ -88,6 +104,16 @@ pub fn read(address: &str) -> Option<Asked> {
         "search" => Some(Asked::Search(one_line(value("text")))),
         "capture" => Some(Asked::Capture(value("text"))),
         "add-todo" => Some(Asked::AddTodo(one_line(value("text")))),
+        "save-link" => {
+            let page = value("url");
+            // A browser always sends it whole, so nothing is made of half of one.
+            let whole = page.split_once("://").is_some();
+            Some(Asked::SaveLink {
+                address: link::address(&page).ok().filter(|_| whole)?,
+                title: one_line(value("title")),
+                words: value("note").trim().to_owned(),
+            })
+        }
         _ => None,
     }
 }
@@ -146,6 +172,45 @@ mod tests {
             read("russmd://add-todo?text=Call%0ASam"),
             Some(Asked::AddTodo("Call Sam".into()))
         );
+    }
+
+    #[test]
+    fn a_page_a_browser_sends_is_read() {
+        assert_eq!(
+            read(
+                "russmd://save-link?url=https%3A%2F%2Fexample.com%2Fa%3Fb%3D1%26c%3D2%23d\
+                 &title=One%0ATwo&note=Some%20words%0A"
+            ),
+            Some(Asked::SaveLink {
+                address: "https://example.com/a?b=1&c=2#d".into(),
+                title: "One Two".into(),
+                words: "Some words".into(),
+            })
+        );
+        for page in [
+            "",
+            "example.com",
+            "file%3A%2F%2F%2Fetc%2Fhosts",
+            "javascript%3Aalert(1)",
+            "javascript%3A%2F%2Falert(1)",
+            "russmd%3A%2F%2Ftoday",
+        ] {
+            assert_eq!(
+                read(&format!("russmd://save-link?url={page}")),
+                None,
+                "{page}"
+            );
+        }
+    }
+
+    /// What the bookmark runs is what `read` reads.
+    #[test]
+    fn the_bookmark_sends_what_is_read() {
+        assert!(BOOKMARK.starts_with("javascript:"));
+        assert!(BOOKMARK.contains("'russmd://save-link?url='"));
+        assert!(BOOKMARK.contains("'&title='") && BOOKMARK.contains("'&note='"));
+        // A browser may decode these when the bookmark is pasted.
+        assert!(!BOOKMARK.contains(['%', '\n', '"']));
     }
 
     #[test]

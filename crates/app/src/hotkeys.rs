@@ -19,7 +19,7 @@ use gpui_kit::{App, Global, SharedString};
 use russmd_core::settings::Hotkey;
 use russmd_core::shortcut::Shortcut;
 
-use crate::actions::{BringUpToday, ToggleCapture, ToggleTodoCapture};
+use crate::actions::{BringUpToday, ToggleCapture, ToggleLinkCapture, ToggleTodoCapture};
 use crate::session::Session;
 
 /// A shortcut that could not be taken, and why.
@@ -192,6 +192,7 @@ fn press(id: u32, cx: &mut App) {
         Hotkey::Capture => cx.dispatch_action(&ToggleCapture),
         Hotkey::Today => cx.dispatch_action(&BringUpToday),
         Hotkey::Todo => cx.dispatch_action(&ToggleTodoCapture),
+        Hotkey::Link => cx.dispatch_action(&ToggleLinkCapture),
     }
 }
 
