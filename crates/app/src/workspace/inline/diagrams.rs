@@ -33,7 +33,7 @@ use crate::actions::{
 };
 use crate::assets::Icon;
 use crate::menus::{self, Entry};
-use crate::reader::{self, DiagramBlock, Diagrams};
+use crate::reader::{self, DiagramBlock, Diagrams, MathsBlock};
 use crate::theme::{MONO, NoteType, Palette};
 use crate::tip;
 use crate::workspace::icon;
@@ -115,6 +115,14 @@ const DETAILS_WIDTH: f32 = 260.;
 pub(super) fn diagram(node: &BlockNode) -> Option<&DiagramBlock> {
     match node {
         BlockNode::Custom { node, .. } => node.data::<DiagramBlock>(),
+        _ => None,
+    }
+}
+
+/// The formula a part is, whether or not it draws.
+pub(super) fn maths(node: &BlockNode) -> Option<&MathsBlock> {
+    match node {
+        BlockNode::Custom { node, .. } => node.data::<MathsBlock>(),
         _ => None,
     }
 }
@@ -1129,7 +1137,8 @@ impl InlineEditor {
         })
     }
 
-    /// The drawing under a part's source, for a part that is a diagram showing it.
+    /// The drawing under a part's source, for a part that is a diagram or a formula showing
+    /// it.
     pub(super) fn preview(
         &mut self,
         ix: usize,
@@ -1137,9 +1146,12 @@ impl InlineEditor {
         note_type: &NoteType,
     ) -> Option<AnyElement> {
         let part = self.parsed.as_ref()?.parts.get(ix)?;
-        let block = diagram(&part.node)?;
+        let drawn = match maths(&part.node) {
+            Some(block) => block.drawn(palette, note_type),
+            None => diagram(&part.node)?.drawn.clone(),
+        };
         let at = part.content.start;
-        let error = match &block.drawn {
+        let error = match &drawn {
             Ok(drawn) => {
                 self.preview = Some(Preview {
                     at,

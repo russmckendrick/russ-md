@@ -1,10 +1,11 @@
 //! The read view's parts: how the rendered note is styled, and the blocks it draws itself.
 //!
 //! The view is GPUI Kit's `TextView` (the plan, section 5.2). This module gives it the
-//! design's type scale and colours (the design document, sections 6.2 and 7.5 to 7.7), four
-//! block plugins for what the Kit does not draw as the design asks, and one inline plugin:
+//! design's type scale and colours (the design document, sections 6.2 and 7.5 to 7.7), and
+//! plugins for what the Kit does not draw as the design asks:
 //!
 //! - a Mermaid code block becomes its diagram, or its source with the error beneath;
+//! - a formula is drawn, in a line of text or by itself;
 //! - an image alone in its paragraph is drawn with Save in its corner;
 //! - a second-level heading is followed by a hairline that fills the rest of its line;
 //! - the marker `core` puts after the note becomes the space below it;
@@ -47,6 +48,7 @@ use russmd_core::callout::Callout;
 use russmd_core::clip;
 use russmd_core::diagram::{Cache, DiagramTheme};
 use russmd_core::marker;
+use russmd_core::maths::{self, Formula, Ink, MATHS};
 use russmd_core::reading::{self, END_OF_NOTE, ImageTarget, MERMAID, TAG_SCHEME};
 use russmd_core::theme::ThemeTokens;
 
@@ -403,6 +405,7 @@ pub struct Diagrams {
     tokens: Option<ThemeTokens>,
     theme: Option<DiagramTheme>,
     cache: Arc<Cache>,
+    maths: Arc<maths::Cache>,
 }
 
 impl Global for Diagrams {}
@@ -423,14 +426,15 @@ impl Diagrams {
                 None
             }
         };
-        let cache = cx
+        let (cache, maths) = cx
             .try_global::<Diagrams>()
-            .map(|diagrams| diagrams.cache.clone())
+            .map(|diagrams| (diagrams.cache.clone(), diagrams.maths.clone()))
             .unwrap_or_default();
         cx.set_global(Diagrams {
             tokens: Some(tokens.clone()),
             theme,
             cache,
+            maths,
         });
     }
 
@@ -442,15 +446,19 @@ impl Diagrams {
             cache: diagrams
                 .map(|diagrams| diagrams.cache.clone())
                 .unwrap_or_default(),
+            maths: diagrams
+                .map(|diagrams| diagrams.maths.clone())
+                .unwrap_or_default(),
         }
     }
 }
 
-/// Draws diagrams in one theme, keeping what it draws. Cheap to copy and safe to send.
+/// Draws diagrams in one theme, and formulas in any, keeping what it draws. Cheap to copy and safe to send.
 #[derive(Clone)]
 pub struct Painter {
     theme: Option<DiagramTheme>,
     cache: Arc<Cache>,
+    maths: Arc<maths::Cache>,
 }
 
 impl Painter {
@@ -532,6 +540,40 @@ pub(super) fn diagram_preview(
                     .when(error.is_some(), |picture| picture.opacity(0.4)),
             )
         })
+}
+
+/// The source of what could not be drawn as a code block, with what the parser said beneath
+/// it.
+fn unread(source: &str, error: &SharedString, palette: &Palette, note_type: &NoteType) -> Div {
+    div()
+        .w_full()
+        .pt(px(16. - BLOCK_GAP))
+        .child(
+            div()
+                .w_full()
+                .px(px(16.))
+                .py(px(14.))
+                .rounded(px(10.))
+                .bg(palette.code_background)
+                .font_family(MONO)
+                .text_size(note_type.scaled(13.5))
+                .line_height(relative(1.65))
+                .text_color(palette.fg)
+                .children(source.lines().map(|line| {
+                    // An empty line still takes a line's height.
+                    div()
+                        .min_h(note_type.scaled(13.5) * 1.65)
+                        .child(SharedString::from(line.to_owned()))
+                })),
+        )
+        .child(
+            div()
+                .pt(px(6.))
+                .text_size(note_type.scaled(13.))
+                .line_height(relative(1.4))
+                .text_color(palette.muted)
+                .child(error.clone()),
+        )
 }
 
 impl MarkdownPlugin for DiagramPlugin {
@@ -638,37 +680,177 @@ impl MarkdownPlugin for DiagramPlugin {
                             }),
                     )
             }
-            // The source as a code block, with what the parser said beneath it.
-            Err(error) => div()
-                .w_full()
-                .pt(px(16. - BLOCK_GAP))
-                .child(
-                    div()
-                        .w_full()
-                        .px(px(16.))
-                        .py(px(14.))
-                        .rounded(px(10.))
-                        .bg(palette.code_background)
-                        .font_family(MONO)
-                        .text_size(note_type.scaled(13.5))
-                        .line_height(relative(1.65))
-                        .text_color(palette.fg)
-                        .children(block.source.lines().map(|line| {
-                            // An empty line still takes a line's height.
-                            div()
-                                .min_h(note_type.scaled(13.5) * 1.65)
-                                .child(SharedString::from(line.to_owned()))
-                        })),
-                )
-                .child(
-                    div()
-                        .pt(px(6.))
-                        .text_size(note_type.scaled(13.))
-                        .line_height(relative(1.4))
-                        .text_color(palette.muted)
-                        .child(error.clone()),
-                ),
+            Err(error) => unread(&block.source, error, palette, &note_type),
         }
+    }
+}
+
+// ----- Formulas ----------------------------------------------------------------------------
+
+/// The space above and below a formula that stands by itself, besides the gap every block
+/// has.
+const MATHS_AROUND: f32 = 6.;
+/// The room a drawing has round it, which the words either side do not need.
+const MATHS_ROOM: f32 = 2.;
+
+/// A formula that has been read, in the notation it is written in (the plan, section 3.33).
+pub(super) struct MathsBlock {
+    source: SharedString,
+    read: Arc<Result<Formula, String>>,
+}
+
+impl MathsBlock {
+    /// The drawing of it at the size of the note's text, or why there is none.
+    pub(super) fn drawn(
+        &self,
+        palette: &Palette,
+        note_type: &NoteType,
+    ) -> Result<Picture, SharedString> {
+        match &*self.read {
+            Ok(formula) => Ok(formula_picture(formula, px(note_type.size), palette.fg).0),
+            Err(error) => Err(error.clone().into()),
+        }
+    }
+}
+
+/// A formula drawn for text of `size` in `colour`, and how far below its top the line of
+/// that text runs.
+fn formula_picture(formula: &Formula, size: Pixels, colour: Hsla) -> (Picture, Pixels) {
+    let ink = colour.to_rgb();
+    let byte = |part: f32| (part * 255.).round() as u8;
+    let ink = russmd_core::colour::Rgb {
+        r: byte(ink.r),
+        g: byte(ink.g),
+        b: byte(ink.b),
+    };
+    let drawing = formula.draw(f32::from(size) * maths::SCALE, Ink::Colour(ink));
+    let picture = Picture {
+        image: Arc::new(Image::from_bytes(
+            ImageFormat::Svg,
+            drawing.svg.into_bytes(),
+        )),
+        width: drawing.width,
+        height: drawing.height,
+    };
+    (picture, px(drawing.baseline))
+}
+
+/// A formula by itself: between lines of `$$`, or in a paragraph of its own between two of
+/// them, or in a fenced block marked `math`.
+struct MathsPlugin {
+    cache: Arc<maths::Cache>,
+}
+
+impl MarkdownPlugin for MathsPlugin {
+    fn is_block(&self) -> bool {
+        true
+    }
+
+    fn name(&self) -> &str {
+        "russmd-maths"
+    }
+
+    fn parse(&self, node: &Node, cx: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
+        let notation = match node {
+            Node::Math(math) => &math.value,
+            Node::Code(code) if code.lang.as_deref() == Some(MATHS) => &code.value,
+            Node::Paragraph(paragraph) => match paragraph.children.as_slice() {
+                [only @ Node::InlineMath(math)]
+                    if cx.node_source(only)?.starts_with("$$") && !math.value.trim().is_empty() =>
+                {
+                    &math.value
+                }
+                _ => return None,
+            },
+            _ => return None,
+        };
+        let block = MathsBlock {
+            source: notation.clone().into(),
+            read: self.cache.get(notation.trim(), true),
+        };
+        Some(MarkdownNode::new(self.name().to_owned(), block).text(notation.clone()))
+    }
+
+    fn render(&self, node: &MarkdownNode, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let palette = Palette::global(cx);
+        let note_type = NoteType::global(cx);
+        let Some(block) = node.data::<MathsBlock>() else {
+            return div();
+        };
+        match block.drawn(palette, &note_type) {
+            // Centred, and never wider than the column.
+            Ok(picture) => div()
+                .w_full()
+                .py(px(MATHS_AROUND))
+                .flex()
+                .justify_center()
+                .child(
+                    div()
+                        .id("formula")
+                        .role(Role::Image)
+                        .aria_label(block.source.clone())
+                        .w(px(picture.width))
+                        .max_w_full()
+                        .child(
+                            img(ImageSource::Image(picture.image.clone()))
+                                .w_full()
+                                .aspect_ratio(picture.width / picture.height),
+                        ),
+                ),
+            Err(error) => unread(&block.source, &error, palette, &note_type),
+        }
+    }
+}
+
+/// A formula in a line of text. One that cannot be read is left as it is written.
+struct FormulaPlugin {
+    cache: Arc<maths::Cache>,
+}
+
+impl MarkdownPlugin for FormulaPlugin {
+    fn name(&self) -> &str {
+        "russmd-formula"
+    }
+
+    fn parse(&self, node: &Node, cx: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
+        let Node::InlineMath(math) = node else {
+            return None;
+        };
+        let position = node.position()?;
+        let range = position.start.offset..position.end.offset;
+        let written = cx.node_source(node)?;
+        if !maths::is_formula(cx.source(), range) {
+            return None;
+        }
+        let read = self.cache.get(math.value.trim(), written.starts_with("$$"));
+        read.is_ok()
+            .then(|| MarkdownNode::new(self.name().to_owned(), read).text(written.to_owned()))
+    }
+
+    fn render_inline(
+        &self,
+        node: &MarkdownNode,
+        context: &InlineRenderContext,
+        _: &mut Window,
+        _: &mut App,
+    ) -> Option<InlineElement> {
+        let read = node.data::<Arc<Result<Formula, String>>>()?;
+        let formula = read.as_ref().as_ref().ok()?;
+        let colour = context.text_style().color;
+        let (picture, baseline) = formula_picture(formula, context.font_size(), colour);
+        let element = div()
+            .relative()
+            .w(px(picture.width - MATHS_ROOM * 2.))
+            .h(px(picture.height))
+            .child(
+                img(ImageSource::Image(picture.image))
+                    .absolute()
+                    .top_0()
+                    .left(px(-MATHS_ROOM))
+                    .w(px(picture.width))
+                    .h(px(picture.height)),
+            );
+        Some(InlineElement::new(element).with_baseline(baseline))
     }
 }
 
@@ -1909,6 +2091,12 @@ pub fn extensions(painter: &Painter, folder: &NoteFolder, marker: Hsla) -> Markd
             painter: painter.clone(),
             folder: folder.clone(),
         })
+        .plugin(MathsPlugin {
+            cache: painter.maths.clone(),
+        })
+        .plugin(FormulaPlugin {
+            cache: painter.maths.clone(),
+        })
         .plugin(HeadingPlugin)
         .plugin(EndPlugin)
         .plugin(TagPlugin)
@@ -1931,7 +2119,7 @@ pub(super) fn image_extensions() -> MarkdownExtensions {
         })
 }
 
-/// The part of [`extensions`] that draws diagrams, for tests with no window.
+/// The part of [`extensions`] that draws diagrams and formulas, for tests with no window.
 #[cfg(test)]
 pub(super) fn diagram_extensions() -> Result<MarkdownExtensions, String> {
     use russmd_core::theme::Accent;
@@ -1939,11 +2127,18 @@ pub(super) fn diagram_extensions() -> Result<MarkdownExtensions, String> {
     let painter = Painter {
         theme: Some(DiagramTheme::new(&tokens, DIAGRAM_FONT)?),
         cache: Arc::default(),
+        maths: Arc::default(),
     };
-    Ok(MarkdownExtensions::default().plugin(DiagramPlugin {
-        painter,
-        folder: NoteFolder::default(),
-    }))
+    let cache = painter.maths.clone();
+    Ok(MarkdownExtensions::default()
+        .plugin(DiagramPlugin {
+            painter,
+            folder: NoteFolder::default(),
+        })
+        .plugin(MathsPlugin {
+            cache: cache.clone(),
+        })
+        .plugin(FormulaPlugin { cache }))
 }
 
 /// The read view's type scale and colours (the design document, section 6.2).

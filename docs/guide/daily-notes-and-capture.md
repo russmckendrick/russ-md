@@ -82,6 +82,13 @@ Russ.MD reminds you with macOS notifications:
 - Once a day, at 09:00, one notification lists what is due that day and says how much is overdue. Nothing is said on a day with nothing due.
 - A todo with a time has a notification of its own then. **Mark as Done** on it ticks the todo.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/todos-dark.png">
+    <img src="../images/todos-light.png" alt="The Todos pane in Settings, with the switch for reminders and what can be written in a todo">
+  </picture>
+</p>
+
 A click on a reminder opens the Todo page. **Settings → Todos** turns reminders off, changes the time of the daily one and has **Try It**, which gives you one to look at. macOS asks once whether Russ.MD may send notifications. If you said no, change it in System Settings → Notifications.
 
 Reminders come only while Russ.MD is running. It goes on running with its window closed, as the menu bar icon shows. If you quit it, what you missed that day is said when you next open it, and what was due on an earlier day is counted as overdue.

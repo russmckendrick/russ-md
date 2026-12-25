@@ -449,6 +449,8 @@ A diagram under the pointer has Save in its top right corner in the read view. I
 - In the source style the diagram stays as its source, styled like any other fenced code. In the inline style it is edited where it is drawn (section 6.3).
 - Clicking a diagram in the read view, or **Larger** in its bar in the inline style, opens it larger in an overlay; `Esc` closes it. As built in milestone 3: the pointer is a hand over a diagram. The overlay covers the whole window with the scrim (section 5.2). The diagram is on a panel in `bg` with the sheet's shadow, radius 12 and 24 of padding, centred, at the largest size that leaves 40 around the panel, and never more than three times the size it has in the note. A click anywhere closes it as well as `Esc`. Nothing behind it can be clicked while it is open.
 
+**Formulas** (decision 62 of the plan, 25 December 2026) are drawn in `fg`, or in the colour of the text round them, at 1.1 times its size, with KaTeX's letters. One in a line of text sits on its baseline. One by itself is centred in the note column, never wider than it, with 6 above and below besides the gap every block has. One that cannot be read is shown as a diagram that cannot is. In the inline style, one by itself that is being edited is as fenced code, with the drawing 12 under it.
+
 ### 7.8 Capture panel
 
 - 580 wide, placed in the upper third of the screen, radius 18.

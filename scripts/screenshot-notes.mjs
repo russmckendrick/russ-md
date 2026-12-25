@@ -129,9 +129,29 @@ export function writePlans(dest) {
     return 'due:' + [day.getFullYear(), day.getMonth() + 1, day.getDate()].map(n => String(n).padStart(2, '0')).join('-');
   };
   const files = {
-    'Projects/Launch checklist': `# Launch checklist\n\n- [ ] Tell customers what changes ${on(0)}\n- [ ] Rehearse the way back ${on(3)}\n- [ ] Thank the suppliers\n`,
-    'Projects/Project kickoff': `# Project kickoff\n\n- [ ] Send the migration plan round ${on(-2)}\n- [ ] Book the room ${on(6)}\n`,
+    'Projects/Launch checklist': `# Launch checklist\n\n- [ ] Tell customers what changes ${on(0)} at:15:30\n- [ ] Rehearse the way back ${on(3)}\n- [ ] Thank the suppliers\n`,
+    'Projects/Project kickoff': `# Project kickoff\n\n- [ ] Send the migration plan round ${on(-2)}\n- [ ] Write the weekly update ${on(1)} every:week\n- [ ] Book the room ${on(6)}\n`,
     'Work/Budget 2027': `# Budget 2027\n\n- [ ] Compare the hosting quotes ${on(0)}\n- [ ] Ask Sam about training\n`,
+    'Tides': String.raw`# How tall is the tide
+
+The sea rises and falls about twice a day. At a time $t$ its height is near enough
+
+$$
+h(t) = h_0 + \sum_{k=1}^{n} A_k \cos\left(\frac{2\pi t}{T_k} + \varphi_k\right)
+$$
+
+where $h_0$ is the mean level and each $A_k$ is the size of one of the moon's or the sun's pulls. The largest has a period of $T_1 \approx 12.42$ hours.
+
+## Between high and low
+
+Sailors use a rule instead of the sum: of the whole range, the water moves
+
+| Hour | 1 | 2 | 3 | 4 | 5 | 6 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Share | $\frac{1}{12}$ | $\frac{2}{12}$ | $\frac{3}{12}$ | $\frac{3}{12}$ | $\frac{2}{12}$ | $\frac{1}{12}$ |
+
+The tables cost $5 at the harbour office, or $8 with the chart.
+`,
     'Templates/Day': '# {{day}}\n\n## Three things\n\n- [ ] \n- [ ] \n- [ ] \n\n## Notes\n',
     'Templates/Interview': '# {{title}}\n\n{{day}}\n\n## What they do\n\n- \n\n## What gets in the way\n\n- \n\n## Next\n\n- [ ] \n',
     'Templates/Meeting': '# {{title}}\n\n{{day}}, {{time}}\n\n## Who was there\n\n- \n\n## Notes\n\n## Actions\n\n- [ ] \n',

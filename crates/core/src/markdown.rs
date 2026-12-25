@@ -14,7 +14,7 @@ use std::ops::Range;
 
 use crate::callout::Callout;
 use crate::marker;
-use crate::{due, repeat};
+use crate::{due, maths, repeat};
 
 /// How a stretch of the source is drawn. A stretch may be several at once: a done task
 /// inside a heading is bold, muted and struck through.
@@ -85,6 +85,9 @@ impl Scan {
             || old[..start] != new[..start]
             || old[previous..] != new[end..]
             || Fence::open(line).is_some()
+            // A block of maths begins or ends with a line like this.
+            || line.trim_start().starts_with("$$")
+            || old[start..previous].trim_start().starts_with("$$")
             || (start == 0 && line.trim_end() == "---")
             || (self.front_matter == 0 && old.split('\n').next()?.trim_end() == "---")
         {
@@ -240,10 +243,20 @@ fn mark(flags: &mut [u16], range: Range<usize>, flag: u16) {
     }
 }
 
-/// An open code fence: its character and how many of them.
+/// An open fence: its character and how many of them. One of `$` is round a formula.
 struct Fence {
     character: u8,
     length: usize,
+}
+
+/// Whether a line opens or closes a formula that stands by itself: `$$`, alone but for what
+/// follows an opening one.
+fn is_maths_fence(line: &str) -> bool {
+    let trimmed = line.trim_start_matches(' ');
+    line.len() - trimmed.len() <= 3
+        && trimmed
+            .strip_prefix("$$")
+            .is_some_and(|rest| !rest.contains('$'))
 }
 
 impl Fence {
@@ -253,6 +266,12 @@ impl Fence {
             return None;
         }
         let character = *trimmed.as_bytes().first()?;
+        if is_maths_fence(line) {
+            return Some(Fence {
+                character: b'$',
+                length: 2,
+            });
+        }
         if character != b'`' && character != b'~' {
             return None;
         }
@@ -415,6 +434,15 @@ fn scan_inline(line: &str, from: usize, base: usize, flags: &mut [u16], tags: bo
                     None => at += ticks,
                 }
             }
+            b'$' => match maths::at(line, at) {
+                Some((whole, inside)) => {
+                    mark(flags, base + whole.start..base + inside.start, MUTED | SKIP);
+                    mark(flags, base + inside.start..base + inside.end, SKIP);
+                    mark(flags, base + inside.end..base + whole.end, MUTED | SKIP);
+                    at = whole.end;
+                }
+                None => at += 1,
+            },
             b'[' if bytes.get(at + 1) == Some(&b'[') => match line[at + 2..].find("]]") {
                 Some(length) if length > 0 && !line[at + 2..at + 2 + length].contains('[') => {
                     let inner = at + 2..at + 2 + length;
@@ -982,6 +1010,19 @@ mod tests {
         );
         assert_eq!(prose("a < b and c > d"), "a < b and c > d");
         assert_eq!(prose("show https"), "show https");
+    }
+
+    #[test]
+    fn a_formula_is_not_prose_and_holds_no_emphasis() {
+        let text = "So $a_1 * b_2 * c_3$ it is, for $5 and $6.";
+        assert_eq!(prose(text), without(text, &["$a_1 * b_2 * c_3$"]));
+        assert_eq!(styled(text), ["m:$", "m:$"]);
+        let block = "Before\n\n$$\na_1 * b *\n$$\n\nafter *all*";
+        assert_eq!(styled(block), ["m:$$", "m:$$", "m:*", "i:all", "m:*"]);
+        assert_eq!(scan(block).literal_lines(), vec![2..5]);
+        // Taking a mark away is not an edit inside one line.
+        let was = scan("$$\nx\n$$\n");
+        assert!(was.rescan_line("$$\nx\n$$\n", "$\nx\n$$\n", 1).is_none());
     }
 
     #[test]

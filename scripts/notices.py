@@ -66,6 +66,7 @@ PREFERRED = ["MIT", "Apache-2.0", "Zlib", "BSD-3-Clause", "BSD-2-Clause", "ISC",
 STANDARD = ("MIT", "Apache-2.0")
 
 LICENCE_FILE = re.compile(r"^(licen[cs]e|copying|notice|copyright|unlicense)", re.IGNORECASE)
+FONT_LICENCE_FILE = re.compile(r"^(ofl|font_notice|licen[cs]e)", re.IGNORECASE)
 
 
 def fail(message):
@@ -212,6 +213,12 @@ def published_texts(package):
         path = os.path.join(folder, name)
         if os.path.isfile(path):
             found.append((name, read(path)))
+    # Fonts that come inside a crate have a licence of their own, beside them.
+    fonts = os.path.join(folder, "fonts")
+    if os.path.isdir(fonts):
+        for name in sorted(os.listdir(fonts)):
+            if FONT_LICENCE_FILE.match(name):
+                found.append((f"fonts/{name}", read(os.path.join(fonts, name))))
     named = package.get("license_file")
     if named:
         path = os.path.normpath(os.path.join(folder, named))

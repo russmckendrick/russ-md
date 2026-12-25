@@ -1053,7 +1053,7 @@ mod tests {
             .iter()
             .find(|found| found.rel == Path::new("Work/Project kickoff.md"))
             .unwrap();
-        assert_eq!(kickoff.title_ranges, []);
+        assert!(kickoff.title_ranges.is_empty());
         assert_eq!(kickoff.lines[0].number, 5);
         assert_eq!(kickoff.lines[0].text, "- Budget review");
         assert_eq!(kickoff.lines[0].ranges, [2..8]);

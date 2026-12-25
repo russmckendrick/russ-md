@@ -117,6 +117,13 @@ fn left_out(page: &Page) -> Vec<String> {
             "diagrams could not be drawn and show their source",
         ));
     }
+    if page.failed_maths > 0 {
+        parts.push(phrase(
+            page.failed_maths,
+            "formula could not be read and is as it is written",
+            "formulas could not be read and are as they are written",
+        ));
+    }
     parts
 }
 
@@ -735,6 +742,7 @@ mod tests {
             html: String::new(),
             diagrams: 2,
             failed_diagrams: 0,
+            failed_maths: 0,
             images: 1,
             missing_images: Vec::new(),
             remote_images: Vec::new(),

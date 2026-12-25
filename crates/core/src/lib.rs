@@ -84,6 +84,7 @@ pub mod locations;
 pub mod login;
 pub mod markdown;
 pub mod marker;
+pub mod maths;
 pub mod note;
 pub mod overview;
 pub mod page;

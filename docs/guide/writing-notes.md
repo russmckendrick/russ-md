@@ -161,6 +161,29 @@ Type `#` and a name anywhere in a note's text to tag it: `#reading`, or `#work/c
 
 A `#` followed by a number is not a tag, but a colour such as `#fff` is. Put a colour in code, `` `#fff` ``, to keep it as text.
 
+## Maths
+
+Write a formula between dollar signs, in the notation of LaTeX: `$A = \pi r^2$`. For one that stands by itself, put `$$` on the lines before and after it:
+
+```markdown
+$$
+x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}
+$$
+```
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/maths-dark.png">
+    <img src="../images/maths-light.png" alt="A note about tides in the Read view, with formulas in the text, in a table and by themselves">
+  </picture>
+</p>
+
+The Inline and Read views draw it, and so do web pages and PDFs. In Inline, click it to change it. A formula by itself is drawn under its text as you type. A fenced block marked `math` works too.
+
+Dollar signs in ordinary text are left alone, so "it costs $5 and $10" needs nothing special. If a price comes before a formula in the same paragraph, write it as `\$5`. A formula with a mistake in it is shown as you wrote it. One by itself has the reason under it.
+
+Most of what KaTeX supports works: fractions, roots, sums, integrals, matrices, aligned equations, Greek letters and chemistry with `\ce{H2O}`. A formula in a second-level heading is not drawn.
+
 ## Diagrams
 
 A diagram is [Mermaid](https://mermaid.js.org/) text in a fenced block marked `mermaid`. **Format → Insert Diagram** puts a small one in the note to start from: a flowchart, a sequence, state, class or entity relationship diagram, or a mind map.

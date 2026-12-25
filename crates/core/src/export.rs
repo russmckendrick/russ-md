@@ -39,7 +39,7 @@ use crate::links;
 use crate::reading::{self, ImageTarget, LinkTarget, MERMAID};
 use crate::theme::{Accent, Appearance, Contrast, MARKER, ThemeTokens};
 use crate::vault;
-use crate::{emoji, marker, tags};
+use crate::{emoji, marker, maths, tags};
 
 /// The width of the text, as in the app.
 pub const MEASURE: u32 = 640;
@@ -49,6 +49,9 @@ pub const MEASURE: u32 = 640;
 /// On wider paper the lines are a little longer.
 pub const PRINT_SCALE: f32 = 0.78;
 
+/// The size a formula is drawn at before it is given one against the text round it.
+#[cfg(feature = "maths")]
+const MATHS_SIZE: f32 = 32.;
 /// The font diagrams are labelled in: the one the read view uses, so that a diagram is
 /// laid out the same in both.
 const DIAGRAM_FONT: &str = "Helvetica Neue";
@@ -142,6 +145,8 @@ pub struct Page {
     pub diagrams: usize,
     /// How many could not be drawn. Each shows its source and the reason, as in the app.
     pub failed_diagrams: usize,
+    /// How many formulas could not be read. They are in the page as they are written.
+    pub failed_maths: usize,
     /// How many images are carried in the page.
     pub images: usize,
     /// The images that are not: the address of each as the note wrote it. A file that is
@@ -181,6 +186,7 @@ pub fn html(note: &str, options: &Options) -> Page {
         html,
         diagrams: writer.diagrams,
         failed_diagrams: writer.failed_diagrams,
+        failed_maths: writer.failed_maths,
         images: writer.images,
         missing_images: writer.missing_images,
         remote_images: writer.remote_images,
@@ -360,6 +366,9 @@ p.picture { margin: 20px 0; text-align: center; line-height: 0; }
 p.caption { margin: -10px 0 20px; text-align: center; font-size: 13px; line-height: 1.5; color: var(--muted); }
 figure.diagram { margin: 22px 0; text-align: center; }
 figure.diagram svg { max-width: 100%; height: auto; }
+.math svg { margin: 0 -0.06em; overflow: visible; }
+.math.display { display: block; margin: 6px 0; text-align: center; }
+.math.display svg { max-width: 100%; }
 .diagram-error { color: var(--muted); font-size: 13px; margin: 6px 0; }
 .file { padding: 2px 8px 3px 6px; border-radius: 6px; background: var(--tint); font-size: 0.9em; color: var(--secondary); overflow-wrap: anywhere; }
 .file .page, .file small, .file .shot, .file .says { display: none; }
@@ -477,6 +486,7 @@ struct Writer<'a> {
     diagram_theme: Option<DiagramTheme>,
     diagrams: usize,
     failed_diagrams: usize,
+    failed_maths: usize,
     images: usize,
     missing_images: Vec<String>,
     remote_images: Vec<String>,
@@ -527,6 +537,7 @@ impl<'a> Writer<'a> {
             diagram_theme: None,
             diagrams: 0,
             failed_diagrams: 0,
+            failed_maths: 0,
             images: 0,
             missing_images: Vec::new(),
             remote_images: Vec::new(),
@@ -582,21 +593,15 @@ impl<'a> Writer<'a> {
                         let _ = write!(self.out, "<code>{}</code>", escape(&code));
                     }
                 }
-                Event::InlineMath(math) => {
+                Event::InlineMath(math) | Event::DisplayMath(math) => {
                     self.said(&math);
-                    if self.in_image() {
-                        self.out.push_str(&escape(&math));
+                    let written = &note[range.clone()];
+                    if self.in_image() || !maths::is_formula(note, range) {
+                        // A price, or an image's alternative text: as it is written.
+                        self.out.push_str(&escape(written));
                     } else {
-                        let _ = write!(self.out, "<code class=\"math\">{}</code>", escape(&math));
+                        self.maths(&math, written.starts_with("$$"), written);
                     }
-                }
-                Event::DisplayMath(math) => {
-                    self.lead = None;
-                    let _ = writeln!(
-                        self.out,
-                        "<pre class=\"math\"><code>{}</code></pre>",
-                        escape(math.trim_matches('\n'))
-                    );
                 }
                 Event::Html(html) | Event::InlineHtml(html) => {
                     if !self.in_image() {
@@ -1154,6 +1159,12 @@ impl<'a> Writer<'a> {
         let Some((language, code)) = self.code.take() else {
             return;
         };
+        if language.eq_ignore_ascii_case(maths::MATHS) {
+            self.out.push_str("<p>");
+            self.maths(&code, true, &code);
+            self.out.push_str("</p>\n");
+            return;
+        }
         if language.eq_ignore_ascii_case(MERMAID) {
             self.diagram(&code);
             return;
@@ -1198,6 +1209,40 @@ impl<'a> Writer<'a> {
             self.out.push_str("</figure>\n");
         }
         self.keep_with_lead();
+    }
+
+    /// A formula, drawn in the colour of the text round it, or as it is written if it cannot
+    /// be read. One that is `displayed` has a line to itself.
+    fn maths(&mut self, notation: &str, displayed: bool, written: &str) {
+        #[cfg(feature = "maths")]
+        if let Ok(formula) = maths::Formula::read(notation.trim(), displayed) {
+            self.formula(&formula, notation, displayed);
+            return;
+        }
+        #[cfg(not(feature = "maths"))]
+        let _ = (notation, displayed);
+        self.failed_maths += 1;
+        let _ = write!(self.out, "<code>{}</code>", escape(written.trim()));
+    }
+
+    #[cfg(feature = "maths")]
+    fn formula(&mut self, formula: &maths::Formula, notation: &str, displayed: bool) {
+        let drawing = formula.draw(MATHS_SIZE, maths::Ink::Current);
+        let ems = |points: f32| points / MATHS_SIZE * maths::SCALE;
+        let svg = drawing.svg.replacen(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\"",
+            &format!(
+                "<svg role=\"img\" aria-label=\"{}\" style=\"width:{:.3}em;height:{:.3}em;\
+                 vertical-align:{:.3}em\"",
+                escape(notation.trim()),
+                ems(drawing.width),
+                ems(drawing.height),
+                ems(drawing.baseline - drawing.height),
+            ),
+            1,
+        );
+        let class = if displayed { "math display" } else { "math" };
+        let _ = write!(self.out, "<span class=\"{class}\">{svg}</span>");
     }
 
     fn diagram(&mut self, source: &str) {
@@ -2120,10 +2165,27 @@ mod tests {
 
     #[test]
     fn a_quotation_a_rule_and_maths() {
-        let written = body("> Quoted\n\n---\n\nInline $x^2$ maths.\n");
+        let written = body("> Quoted\n\n---\n\nInline $x^2$ maths for $5 and $10.\n");
         assert!(written.contains("<blockquote>\n<p>Quoted</p>\n</blockquote>"));
         assert!(written.contains("<hr>"));
-        assert!(written.contains("<code class=\"math\">x^2</code>"));
+        assert!(
+            written.contains("<p>Inline <span class=\"math\"><svg role=\"img\" aria-label=\"x^2\"")
+        );
+        assert!(written.contains("currentColor") && written.contains("maths for $5 and $10.</p>"));
+        // By itself, three ways of writing it.
+        for note in ["$$\nx < y\n$$\n", "$$x < y$$\n", "```math\nx < y\n```\n"] {
+            let written = body(note);
+            assert!(
+                written.starts_with("<p><span class=\"math display\"><svg")
+                    && written.contains("aria-label=\"x &lt; y\""),
+                "{written}"
+            );
+        }
+        // One that cannot be read is left as it is written.
+        assert_eq!(
+            body("Bad $\\nosuch$.\n"),
+            "<p>Bad <code>$\\nosuch$</code>.</p>\n"
+        );
     }
 
     #[test]

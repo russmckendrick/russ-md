@@ -61,12 +61,14 @@ const sets = [
     saved: ['wait 1200', ...open('Show Links'), 'wait 1500'],
     reading: ['key space', 'wait 500', 'key secondary-e', 'wait 1200'],
   } },
-  { notes: plans, last: 'Daily/' + day + '.md', shots: {
+  { notes: plans, last: 'Tides.md', shots: {
     todo: ['wait 1200', ...open('Show Todo'), 'wait 600'],
+    maths: [...open('How tall is the tide'), ...read_view, 'wait 400'],
   } },
   // Settings, at the size it has in the app.
   { notes: plans, last: 'Daily/' + day + '.md', size: '720x620', settings: {daily_template: 'Day.md'}, shots: {
     templates: ['wait 1200', 'key secondary-,', 'wait 900', 'target Settings', 'click label:Templates', 'wait 900'],
+    todos: ['click label:Todos', 'wait 600'],
   } },
 ];
 

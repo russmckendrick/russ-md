@@ -9,11 +9,21 @@ authors.workspace = true
 publish.workspace = true
 
 [features]
-default = ["all-diagrams"]
+default = ["all-diagrams", "maths"]
 # Every kind of diagram, with merman's default features, as the app and the export draw
 # them (the plan, decision 20). `crates/web` leaves this off: a browser downloads only what
 # draws the kinds that can be edited.
 all-diagrams = ["merman/default"]
+# Drawing formulas (the plan, decision 62). `crates/web` leaves it off with the rest: the
+# fonts alone are half a megabyte.
+maths = [
+    "dep:ratex-font",
+    "dep:ratex-katex-fonts",
+    "dep:ratex-layout",
+    "dep:ratex-parser",
+    "dep:ratex-types",
+    "dep:ttf-parser",
+]
 
 # This crate never depends on GPUI or Tokio (AGENTS.md).
 [dependencies]
@@ -25,6 +35,12 @@ markdown.workspace = true
 pulldown-cmark.workspace = true
 # Its default features come with `all-diagrams`, above.
 merman.workspace = true
+ratex-font = { workspace = true, optional = true }
+ratex-katex-fonts = { workspace = true, optional = true }
+ratex-layout = { workspace = true, optional = true }
+ratex-parser = { workspace = true, optional = true }
+ratex-types = { workspace = true, optional = true }
+ttf-parser = { workspace = true, optional = true }
 emojis.workspace = true
 unicode-segmentation.workspace = true
 sha2.workspace = true

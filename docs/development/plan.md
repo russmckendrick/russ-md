@@ -4,7 +4,7 @@ Status: milestones 0 (foundations and spikes) and 1 (folder and shell) are finis
 
 Russ.MD is a native macOS app for writing and reading markdown notes kept as plain files in a folder you choose. The model is Bear, cut down: open it, type, and the note is saved. It is built in Rust on [GPUI](https://gpui.rs/), the GPU-accelerated UI framework behind Zed.
 
-Companion documents: the [design document](design.md) says how the app looks, [`spikes.md`](spikes.md) records what milestone 0 found, [`release.md`](release.md) says how the app is bundled, checked and signed, and [`AGENTS.md`](../../AGENTS.md) holds the working rules for whoever is building it.
+Companion documents: the [design document](design.md) says how the app looks, [`search-by-meaning.md`](search-by-meaning.md) weighs a feature that is not built, [`spikes.md`](spikes.md) records what milestone 0 found, [`release.md`](release.md) says how the app is bundled, checked and signed, and [`AGENTS.md`](../../AGENTS.md) holds the working rules for whoever is building it.
 
 ## 1. What we are building
 
@@ -90,6 +90,8 @@ Companion documents: the [design document](design.md) says how the app looks, [`
 | 59 | Templates | Asked for in the same message. A template is a note in a folder, not a thing of the app's own, so it can be written and read like any other. The daily note's layout can be one. The user added: "The templates should have their own dedicated section in the settings menu", and of the first pane, a list and a table: "Settings for the templates look terrible". So each is drawn there as a small page. Section 3.32. |
 | 60 | Five small gaps | The same message. Find and replace in a note (section 3.8), tags offered after `#` (3.13), the text of saved pages searched from Links and found in while reading (3.31), a Help menu (3.9), and tools for an assistant to add a todo and save a link (3.10). |
 | 61 | Reminders and repeating todos | On 25 December 2026, offered what was left of the road map, the user answered "Done 1 > 4", the first of which was reminders and repeats, and added: "Do forget to use the native notifications we already have setup", corrected to "Don't even". So a reminder is one of the app's own notifications (section 3.15), and nothing runs when the app does not. How often a todo comes round, and its time, are written in its line, as its day is. Section 3.14. |
+| 62 | Maths | The second of the four in "Done 1 > 4". Formulas are written in LaTeX's notation between dollar signs, as GitHub, Obsidian and Pandoc have it, and drawn by RaTeX, an MIT port of KaTeX in Rust, with KaTeX's fonts (SIL Open Font License) inside the app. The drawing is made by our own code, because RaTeX's looks through the system's fonts each time. `crates/web` has none of it. Section 3.33. |
+| 63 | Search by meaning | The third. Written up and not built: [search-by-meaning.md](search-by-meaning.md) has the models, their sizes and licences, what macOS's own can do, and what it means for privacy. It recommends a test before anything is built. |
 
 ## 3. How it behaves
 
@@ -471,7 +473,7 @@ A path is always written from the top of the notes folder, with `/` between its 
 - **An instructions note**, `AI/Instructions.md`. Its text is handed to every assistant when it connects. This is where the user says, in their own words, how the notes are organised and how they want them used: what belongs in the daily note, what should be remembered, what to leave alone. The app creates it with sensible starting text when AI access is turned on and the note is not there, and never replaces one that is. No tool can change it, at any level: `append_to_note`, `replace_text`, `set_task` and `move_note` all refuse it, and `create_note` and `move_note` cannot put another note in its place. It is the user's voice to every assistant that connects, and an assistant that could write to it could tell every later one what to do. The server hands over at most 16 KiB of it.
 - **Entries are signed.** An entry an assistant adds to the daily note is headed with the time and the assistant's name, for example `## 14:32 · Claude`, so it is always clear who wrote what.
 
-**Search quality.** The first version uses the same ranked keyword search as the app, which is fast, needs nothing downloaded and is predictable. Search by meaning (finding a note about "holiday plans" from a question about "the trip in June") needs an embedding model on the Mac. It is planned as a later addition, chosen once there is real use to judge it against.
+**Search quality.** The first version uses the same ranked keyword search as the app, which is fast, needs nothing downloaded and is predictable. Search by meaning (finding a note about "holiday plans" from a question about "the trip in June") needs an embedding model on the Mac. It is planned as a later addition, chosen once there is real use to judge it against. The choices are written up in [search-by-meaning.md](search-by-meaning.md) (decision 63).
 
 **Safety.** These are requirements, not aspirations:
 
@@ -1276,6 +1278,26 @@ Decision 59, built 25 December 2026. A template is a note that others begin as a
 - **Settings → Templates** draws each template as a small page with the start of what it says, and a click opens it. Under Ready to add are four the app has written, Meeting, Project, Weekly review and Book notes: a click writes one into the folder, and it is the user's from then on. A folder gets nothing from the app until then. Daily notes has the choice of layout, and New Template from Russ.MD’s own, which writes the app's own layout as a template and chooses it. The words are listed with what each would be now, and a click copies one. The folder's name follows the rules of the daily folder's.
 - **Left out:** a folder whose new notes always begin from a template, words the user makes up, and a template for a saved link.
 
+### 3.33 Maths
+
+Decision 62, built 25 December 2026.
+
+```markdown
+The area is $\pi r^2$.
+
+$$
+x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}
+$$
+```
+
+- **What is one.** `$…$` in a line of text; `$$…$$` in a paragraph of its own, or on lines of its own round the formula; and a fenced block marked `math`, as on GitHub. A dollar sign is a mark only if it is against the formula on the inside and against no letter or digit on the outside, so "$5 and $10" and `$HOME/$USER` are text. The rule is `core::maths::at`, and the editor's colours, the views and the exports all keep to it.
+- **Where it is drawn.** In Inline and Read, in lists, tables, quotations and callouts, and in the web page and the PDF. It is the colour and size of the text round it, sitting on its line. In Inline, a formula shows its source with the paragraph it is in when the caret comes to it; one by itself shows its source as code does, with the drawing under it as it is typed.
+- **In Source** its marks are muted, nothing in it is taken for emphasis or a tag, and its spelling is not checked.
+- **One that cannot be read** is left as it is written in a line of text. By itself it is shown as code with the reason under it, as a diagram is, and an export says how many there were.
+- **How.** `ratex-parser` and `ratex-layout` read a formula and place its parts, with limits on depth and on macros that expand for ever; a formula over 20,000 characters is not read, and a panic in them is caught. `core::maths` writes the SVG, with the letters as outlines, so that no font is needed to show it. A formula takes a fraction of a millisecond, and is read once however often it is shown.
+- **Left out:** a formula in a second-level heading, which is shown as written, because the app draws those itself; selecting part of a formula; numbering equations and referring to them; and drawing in the terminal, which shows the source.
+- A formula later in a paragraph than a price can be missed, because the parser pairs the price's dollar sign with the formula's. `\$5` avoids it.
+
 ## 4. Look and feel
 
 "Modern and slick" is a requirement, so it gets its own acceptance list:
@@ -1359,6 +1381,7 @@ Versions were checked on crates.io on 19 December 2026. Section 11 lists the sou
 | The command and the terminal version | `clap` 4.6.10, `clap_complete` 4.6.12 and `ratatui` 0.30.2 over `crossterm` 0.29.0 | MIT or Apache-2.0, and MIT for the last two. For `crates/cli` alone, pinned exactly. `ratatui` has its default features off and its `crossterm` backend and layout cache on. Notes are read with `pulldown-cmark`, as `core` reads them. No Tokio: one thread reads and writes, and one draws. The crates the three programs are built from went from 540 to 587, all of them under licences on the list. |
 | Another program's configuration | `serde_json` 1.0.157, already in use, with its `preserve_order` feature turned on in milestone 7 | MIT or Apache-2.0. With the feature, a JSON object keeps its keys in the order they were read, so that Claude Desktop's configuration file is written back with its entries where they were (section 5.7). It uses `indexmap`, which was already in the lock file. The settings file is unaffected: it is written from a struct. |
 | Adding an image by its address | `NSURLSession`, through `objc2-foundation` 0.3.2, with `block2` 0.6.2 and `objc2` 0.6.5 | Zlib, Apache-2.0 or MIT (`objc2-foundation`), MIT (`block2`, `objc2`). Built in milestone 6. All three were already direct dependencies or in the lock file; `core` gained `objc2` and `block2` as direct dependencies for macOS, pinned at the locked versions, and no crate arrived. The system's loader was chosen over an HTTP crate such as `ureq` or `reqwest` because it adds nothing to the tree, uses the certificates and proxies macOS is set up with, and keeps Tokio out of `core`. The session is an ephemeral one. |
+| Maths | `ratex-parser`, `ratex-layout`, `ratex-types`, `ratex-font` and `ratex-katex-fonts` 0.1.16, and `ttf-parser` 0.25.1 | MIT, and MIT or Apache-2.0 for the last; the fonts are under the SIL Open Font License 1.1, whose text is in the third-party notices. Behind `core`'s `maths` feature, which `crates/web` leaves off |
 | HTML export | A writer of our own in `core::export`, over `pulldown-cmark` | Built in milestone 6, with no new dependency. The page has to carry its images and diagrams inside it, turn links to notes into text and colour code with the app's highlighter, so it is written directly from the parser's events and not with the parser's own HTML output. The highlighter is the app's (GPUI Kit's Tree-sitter one), handed to `core` behind a small trait so that `core` still does not depend on GPUI. |
 | PDF export | The exported HTML printed to a file by an off-screen `WKWebView`, through `objc2-web-kit` 0.3.2; then CoreGraphics for the paper colour | `objc2-web-kit` is Zlib, Apache-2.0 or MIT, and is the one crate milestone 6 added to the lock file. It is pinned exactly, with its default features off and only the web view, its configuration and its print operation turned on. WebKit, AppKit and CoreGraphics are part of macOS; nothing here needs Xcode. As built: the page is loaded with JavaScript off, and the view's print operation (`printOperationWithPrintInfo:`) is run with the save-to-file disposition and no panels, which is what cuts the note into pages of the paper's size; WebKit's "make a PDF of this view" gives one page as tall as the note. WebKit paints nothing in a printed page's margins, so `core::paper` then makes the finished file from the printed one: each page filled with the sheet colour from edge to edge, the printed page drawn over it, and the links written again. That step calls CoreGraphics and CoreFoundation directly, through declarations of our own, so it adds no crate. WebKit lays a printed page out at the paper's width whatever scale the print settings ask for, so the scale that fits the measure to the paper is in the page's own print style sheet. |
 | A still from a video | macOS's own AVFoundation, through `objc2-av-foundation` and `objc2-core-media` 0.3.2 | Zlib, Apache-2.0 or MIT, from the same project as `objc2-app-kit`, pinned exactly, with only what makes a still turned on. They brought `objc2-core-audio` and `objc2-core-audio-types` into the lock file, under the same licences. Added on 23 December 2026 (decision 49) |
@@ -1689,7 +1712,7 @@ Each milestone leaves something that runs. Sizes are relative (S, M, L), not dat
 | 16 | **The command and the terminal** (built 24 December 2026, asked for by the user that day; decision 52; section 3.30; notes below the table) | M | `russmd` adds to the notes and reads them from a shell, and with nothing after it opens a version of the app that runs in a terminal. |
 | 17 | **Links** (built 25 December 2026, asked for by the user that day; decision 56; section 3.31; its parts are below the table) | L | A Links row and page of saved web pages, each a markdown file; collections that can be made, named, given an icon, nested and removed, shown along the top or in the sidebar; details edited in fields; links added by a paste, the `+`, `⌃⌥L`, the menu bar box, a bookmark in a browser and Save to Links on a card in a note; tags shared with notes; links kept out of every list of notes. |
 | 18 | **Due dates, templates and small gaps** (built 25 December 2026, asked for by the user that day; decisions 58 to 60; notes below the table) | M | A day on a todo, and the Todo page in order of days; notes and daily notes made from templates, with a pane in Settings; find and replace; tags offered; saved pages searched; a Help menu; two tools for assistants. |
-| 19 | **Reminders and repeating todos** (built 25 December 2026, asked for by the user that day; decision 61; notes below the table) | M | A time and a repeat on a todo, reminders in the app's notifications and a Todos pane. |
+| 19 | **Reminders, repeating todos and maths** (built 25 December 2026, asked for by the user that day; decisions 61 to 63; notes below the table) | M | A time and a repeat on a todo, reminders in the app's notifications and a Todos pane; formulas drawn in Inline, Read and exports. Search by meaning written up, not built. |
 
 What is left of milestones 8 to 10 is gathered on one page, with the user's steps to release, the decisions that are the user's and the checks only a person can make: [milestones-8-and-9.md](milestones-8-and-9.md), written on 19 December 2026 at the user's request and kept to what is left. It decides nothing; this plan is the authority.
 
@@ -2769,11 +2792,13 @@ Left, and why:
 - Checked with a `driver` build against the sample folder, reading the files on disk and the screenshots, in Paper Light and Paper Dark: the grid drawn with the caret in a cell; typing, `←` from the start of a cell into the one before, `↑` into the row above, `→` past the last cell, a `|` typed and written `\|`; `⇥` from the last cell adding a row, `↩` for a new row and out of the table from an empty one; `↑` from the paragraph below into the last row; a click on a cell and `↓` into the cell below; a space typed at the end of a cell staying there; a selection in a cell with the formatting bar; Insert Column Right from the palette; Move Row Down and Align Centre from the right-click menu, with the column drawn centred while it was edited; and `⌫` at the start of a cell and `⌦` at the end of one changing nothing.
 - Not checked: typing in a cell with a real input method, such as Japanese, and a writing tool on a table. Neither can be driven.
 
-**Milestone 19 as built: reminders and repeating todos.** Asked for by the user on 25 December 2026 (decision 61) and built that day. What is built is in sections 3.12, 3.14 and 3.15.
+**Milestone 19 as built: reminders, repeating todos and maths.** Asked for by the user on 25 December 2026 (decisions 61 to 63) and built that day. What is built is in sections 3.12, 3.14, 3.15 and 3.33.
 
 Checked with tests in `core`, `mcp` and `cli`, and with the driver at a set time (`--now`) on a sample folder: the day's reminder and one at its time, with the main window open and closed, as they are printed to standard error; Mark as Done, with `RUSSMD_DRIVER_NOTIFICATION`; a repeating todo ticked on the Todo page, in Inline, in Read and with `⌘L`, and undone; `every:` offered; and the Todos pane, in Paper Light and Paper Dark.
 
-**Not checked:** a real notification on screen, its button and a click on it, and macOS asking about them, which need the signed app.
+Maths was checked with tests in `core` and `app`, and by eye in Paper Light and Paper Dark: formulas in text, a list, a done todo, a table and a quotation, one by itself, two that are wrong, one being edited in Inline, and the PDF. The web page was exported and its structure tested.
+
+**Not checked:** a real notification on screen, its button and a click on it, and macOS asking about them, which need the signed app; and VoiceOver on a formula.
 
 **Milestone 18 as built: due dates, templates and small gaps.** Asked for by the user on 25 December 2026 (decisions 58 to 60) and built that day. What is built is in sections 3.8, 3.9, 3.10, 3.13, 3.14, 3.31 and 3.32.
 

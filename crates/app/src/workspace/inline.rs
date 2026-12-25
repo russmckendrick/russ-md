@@ -1591,6 +1591,8 @@ fn parts(
             _ if diagrams::diagram(&node).is_some_and(|diagram| diagram.drawn.is_ok()) => {
                 Kind::Diagram
             }
+            // A formula's markdown is shown as code is.
+            _ if diagrams::maths(&node).is_some() => Kind::Code,
             // A diagram that does not draw is fenced code.
             BlockNode::Custom { .. }
                 if text[content.clone()].starts_with("```")
@@ -4325,6 +4327,34 @@ mod tests {
             }
             assert_eq!(from, text.len());
         }
+    }
+
+    #[test]
+    fn a_formula_by_itself_is_a_part_and_one_in_a_line_is_a_mark_in_it() -> Result<(), String> {
+        let ext = Arc::new(reader::diagram_extensions()?);
+        let text = "Area $x^2$ for $5 and $10\n\n$$\nx^2\n$$\n\n$$y$$\n\n$$\n\\nosuch\n$$";
+        let parsed = Parsed::new(text.to_owned().into(), &ext);
+        let of = |kind: Kind| -> Vec<&str> {
+            parsed
+                .parts
+                .iter()
+                .filter(|part| part.kind == kind)
+                .map(|part| text[part.content.clone()].trim_end())
+                .collect()
+        };
+        assert_eq!(of(Kind::Code), ["$$\nx^2\n$$", "$$y$$", "$$\n\\nosuch\n$$"]);
+        let BlockNode::Paragraph(first) = &parsed.parts[0].node else {
+            return Err("the first part is not a paragraph".to_owned());
+        };
+        assert_eq!(
+            drawn_of(first).0,
+            format!("Area {} for $5 and $10", inline::ATOM)
+        );
+        // A caret after the drawing is after the formula in the note.
+        let leaf = &parsed.parts[0].leaves[0];
+        let after = "Area ".len() + inline::ATOM.len_utf8();
+        assert_eq!(leaf.align.to_source(after), "Area $x^2$".len());
+        Ok(())
     }
 
     #[test]

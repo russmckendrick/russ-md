@@ -13,7 +13,7 @@ This guide is for someone who has the app and wants to know how to use it. It sa
 
 ## What you can do
 
-- Write notes that save themselves, and read them back rendered, with tables, highlighted code and diagrams.
+- Write notes that save themselves, and read them back rendered, with tables, highlighted code, formulas and diagrams.
 - Keep a daily note and add to it from any app, using a shortcut or an icon in the menu bar.
 - Give a todo a day, and start notes from templates of your own.
 - Add an entry, tick a todo or search from a terminal, or use the whole app in one.

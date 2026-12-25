@@ -18,6 +18,7 @@ Choose **Source**, **Inline** or **Read** at the top of the note. Press `⌘E` o
 - Headings, lists, block quotes, tables, links, footnotes and images.
 - Code in fenced blocks, with syntax highlighting. Each block has a title bar with the name of its language, **Copy** and **Edit**. **Copy** puts the code on the clipboard, and then reads **Copied**. **Edit** goes to the block in the edit view, with the caret at the start of its code.
 - Tasks, with boxes you can click to tick or clear. The click rewrites `[ ]` to `[x]` in the note.
+- Formulas between dollar signs. See [Maths](writing-notes.md#maths).
 - Diagrams, drawn from Mermaid code. See below.
 - Tags, each drawn as a small rounded label, a chip. A click on a chip lists the notes that have that tag.
 - Front matter, if the note has any, as one row of its tags as chips above the title. Nothing else in the front matter is shown.
@@ -64,7 +65,7 @@ Choose **File → Export as Web Page…** or **File → Export as PDF…**. Neit
 
 The open note is exported as it stands in the editor, saved or not. The macOS save panel asks where to put it. The first time it starts in Downloads, and after that in the folder you last exported to while the app stays open. The file is named after the note's file.
 
-When it is done, a macOS notification says where the file is, with a **Show in Finder** button. If anything was left out, it also says what, such as an image that could not be read or a diagram that could not be drawn. An export that fails is explained in an alert.
+When it is done, a macOS notification says where the file is, with a **Show in Finder** button. If anything was left out, it also says what, such as an image that could not be read, or a diagram or a formula that could not be drawn. An export that fails is explained in an alert.
 
 ### A web page
 

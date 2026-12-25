@@ -274,7 +274,10 @@ mod tests {
         let lines = ["one 🦀".to_owned(), "two".to_owned()];
         // Across a line end, inside the crab, past the end, and empty.
         let found = [(4, 5), (5, 1), (40, 2), (0, 0)];
-        assert_eq!(share_out(&lines, &found), [vec![], vec![]]);
+        assert_eq!(
+            share_out(&lines, &found),
+            vec![Vec::<Range<usize>>::new(); 2]
+        );
         assert!(share_out(&[], &[(0, 1)]).is_empty());
 
         let mut cache = Cache::default();

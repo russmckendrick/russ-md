@@ -39,6 +39,16 @@ markdown = "=1.0.0"
 # is renamed: it gives the byte range of every link and keeps out of code and front matter.
 # MIT. Already locked at this version through merman, with the same features off.
 pulldown-cmark = { version = "=0.13.6", default-features = false }
+# Formulas (the plan, decision 62): reading LaTeX's notation and laying it out as KaTeX does,
+# with KaTeX's fonts. MIT, and the fonts are under the SIL Open Font License 1.1.
+# `ratex-svg` is not used: it looks through the system's fonts for every drawing.
+ratex-font = "=0.1.16"
+ratex-katex-fonts = "=0.1.16"
+ratex-layout = "=0.1.16"
+ratex-parser = "=0.1.16"
+ratex-types = "=0.1.16"
+# The outlines of those fonts' letters. MIT or Apache-2.0. Already locked at this version.
+ttf-parser = "=0.25.1"
 # The types GPUI Kit's editor speaks to whatever offers it completions and somewhere to go
 # from a word: the list of notes after `[[`, and following a wiki link with a ⌘-click.
 # MIT. Already locked at this version by GPUI Kit, which re-exports only one of its types.
