@@ -2,6 +2,7 @@
 #[path = "../src/code_tokens.rs"]
 mod code_tokens;
 
+use russmd_core::embed::Embeds;
 use russmd_core::export;
 use russmd_core::theme::{Accent, ThemeTokens};
 use std::{collections::BTreeMap, io, path::Path};
@@ -25,6 +26,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     title: file,
                     changed: None,
                     highlighter: &highlighter,
+                    embeds: Embeds::default(),
                     previews: &export::Plain,
                     on_paper: false,
                 },

@@ -63,6 +63,7 @@ pub mod deleted;
 pub mod diagram;
 pub mod draft;
 pub mod due;
+pub mod embed;
 pub mod emoji;
 pub mod error;
 pub mod explore;

@@ -1,9 +1,11 @@
 //! What each command does.
 
 use std::io::{BufRead, IsTerminal, Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use russmd_core::address;
+use russmd_core::embed::{self, Embeds};
 use russmd_core::index::{Index, Limits};
 use russmd_core::todo::{Group, Item};
 
@@ -73,11 +75,11 @@ pub fn run(command: Command, notes: &Notes, output: Output) -> Result<Ended, Str
             if !notes.root.join(&rel).exists() {
                 return Err("there is no note for today yet: russmd add makes it".to_owned());
             }
-            said(print::note(&notes.read(&rel)?, output))
+            shown_note(&rel, notes, output)
         }
         Command::Show { note } => {
             let rel = find(&note.join(" "), notes)?;
-            said(print::note(&notes.read(&rel)?, output))
+            shown_note(&rel, notes, output)
         }
         Command::Search { words, most, json } => {
             let limits = Limits {
@@ -126,6 +128,18 @@ pub fn open_in_app(address: &str) -> Result<(), String> {
             clean(String::from_utf8_lossy(&said.stderr).trim())
         ))
     }
+}
+
+/// A note, with the notes it shows drawn in it when it is drawn. Only for those are the
+/// rest of the notes read.
+fn shown_note(rel: &Path, notes: &Notes, output: Output) -> Result<Ended, String> {
+    let text = notes.read(rel)?;
+    let embeds = if output.terminal && embed::may_show(&text) {
+        Embeds::new(Arc::new(notes.scan(&Index::default())?.index), rel)
+    } else {
+        Embeds::default()
+    };
+    said(print::note(&text, &embeds, output))
 }
 
 fn wrote(what: &str, rel: Option<PathBuf>) -> Result<Ended, String> {

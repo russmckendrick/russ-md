@@ -25,6 +25,7 @@ use std::path::{Component, Path, PathBuf};
 use markdown::ParseOptions;
 use markdown::mdast::Node;
 
+use crate::embed::{self, EMBED, Embeds};
 use crate::links::{self, Parts};
 use crate::{emoji, passage, tags};
 
@@ -157,6 +158,12 @@ impl ReadSource {
 /// Builds the read view's text from a note. This parses the whole note, so it is called
 /// off the main thread.
 pub fn prepare(note: &str) -> ReadSource {
+    prepare_with(note, &Embeds::default())
+}
+
+/// As [`prepare`], with the notes that this one shows (`core::embed`), each as a quotation
+/// that begins with the marker of the card it is drawn in.
+pub fn prepare_with(note: &str, embeds: &Embeds) -> ReadSource {
     // One separator puts the marker on a fresh line. A second would now
     // create a visible blank row the writer never typed.
     let end = format!("\n```{END_OF_NOTE}\n```\n");
@@ -191,7 +198,26 @@ pub fn prepare(note: &str) -> ReadSource {
         pieces.push((range.start..range.start, STRIKE.to_owned()));
         pieces.push((range.end..range.end, STRIKE.to_owned()));
     }
+    let mut shown_diagrams = Vec::new();
+    let shown = embeds.find(note);
+    let is_shown = |at: usize| {
+        let after = shown.partition_point(|shown| shown.range.start <= at);
+        after > 0 && at < shown[after - 1].range.end
+    };
+    for shown in &shown {
+        let mut read = prepare(&shown.text);
+        // Without the end of the note, which is not the end of this one.
+        if let Some(body) = read.text.strip_suffix(&end) {
+            read.text.truncate(body.len());
+        }
+        shown_diagrams.extend(read.diagrams);
+        let card = embed::quoted(&format!("[!{EMBED}]\n{}", read.text));
+        pieces.push((shown.range.clone(), card));
+    }
     for link in links::find(note) {
+        if is_shown(link.range.start) {
+            continue;
+        }
         // Not where this parser, which is the view's, has code, a link or anything else
         // that is not running text. The two parsers agree almost everywhere; where they
         // do not, the link is left as written.
@@ -210,10 +236,11 @@ pub fn prepare(note: &str) -> ReadSource {
         pieces.push((front, front_matter_row(note)));
     }
     for tag in tags::find(note) {
-        let in_text = !found
-            .opaque
-            .iter()
-            .any(|opaque| opaque.start < tag.range.end && tag.range.start < opaque.end);
+        let in_text = !is_shown(tag.range.start)
+            && !found
+                .opaque
+                .iter()
+                .any(|opaque| opaque.start < tag.range.end && tag.range.start < opaque.end);
         if in_text {
             pieces.push((tag.range, tag_link(&tag.name)));
         }
@@ -222,6 +249,9 @@ pub fn prepare(note: &str) -> ReadSource {
     for text in &found.texts {
         let written = note.get(text.clone()).unwrap_or_default();
         for (range, emoji) in emoji::find(written) {
+            if is_shown(text.start + range.start) {
+                continue;
+            }
             pieces.push((
                 text.start + range.start..text.start + range.end,
                 emoji.to_owned(),
@@ -260,7 +290,7 @@ pub fn prepare(note: &str) -> ReadSource {
         changed,
         longer,
         note_len: note.len(),
-        diagrams: found.diagrams,
+        diagrams: found.diagrams.into_iter().chain(shown_diagrams).collect(),
     }
 }
 
@@ -1233,5 +1263,26 @@ mod tests {
         );
         assert_eq!(image_target(note, "../../secret.png"), ImageTarget::Other);
         assert_eq!(image_target(note, ""), ImageTarget::Other);
+    }
+
+    #[test]
+    fn a_note_it_shows_is_one_piece_that_stands_for_the_link() {
+        let index = crate::index::Index::of_texts([(
+            "B.md",
+            "# B\n\nSome #tag :smile:\n\n- [x] done\n\n```mermaid\nflowchart LR\n```\n",
+        )]);
+        let embeds = Embeds::new(std::sync::Arc::new(index), Path::new("A.md"));
+        let note = "Before\n\n![[B]]\n\nAfter #x\n";
+        let read = prepare_with(note, &embeds);
+        let card = "> [!russmd-embed]\n> [B](russmd-wikilink:B)\n>\n> Some [#tag](russmd-tag:tag) \u{1f604}\n>\n> - [x] ~~done~~\n>\n> ```mermaid\n> flowchart LR\n> ```";
+        assert!(read.text().contains(card), "{}", read.text());
+        assert_eq!(read.text().matches(END_OF_NOTE).count(), 1);
+        assert_eq!(read.diagrams(), ["flowchart LR"]);
+        let at = |text: &str| read.text().find(text).map(|at| read.to_note(at));
+        assert_eq!(at("done"), Some(8));
+        assert_eq!(at("After"), note.find("After"));
+        assert_eq!(read.from_note(8), 8);
+        // With nothing to show it is the link it was.
+        assert_eq!(prepare(note).text().matches("russmd-wikilink").count(), 1);
     }
 }

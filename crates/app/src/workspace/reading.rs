@@ -164,6 +164,8 @@ pub(super) struct ReadCopy {
     blocks: Vec<usize>,
     /// The diagram theme it was drawn in.
     theme: u64,
+    /// What the notes it shows said ([`russmd_core::embed::Embeds::stamp`]).
+    shows: u64,
 }
 
 /// A diagram shown larger, over the window.
@@ -212,11 +214,11 @@ impl Workspace {
         let text = self.text.clone();
         let painter = Diagrams::painter(cx);
         let theme = painter.key();
-        if self
-            .read
-            .as_ref()
-            .is_some_and(|read| read.note == note && read.text == text && read.theme == theme)
-        {
+        let embeds = self.embeds();
+        let shows = embeds.stamp(&text);
+        if self.read.as_ref().is_some_and(|read| {
+            read.note == note && read.text == text && read.theme == theme && read.shows == shows
+        }) {
             self.anchor_read();
             if self.read_show != Show::Reader {
                 self.show_reader(cx);
@@ -236,7 +238,7 @@ impl Workspace {
             let text = text.clone();
             let painter = painter.clone();
             async move {
-                let source = reading::prepare(&text);
+                let source = reading::prepare_with(&text, &embeds);
                 for diagram in source.diagrams() {
                     painter.draw(diagram);
                 }
@@ -271,6 +273,7 @@ impl Workspace {
                     source,
                     blocks,
                     theme,
+                    shows,
                 });
                 // The place the inline view had, as the switch was thrown, is this note's.
                 this.anchor_read();

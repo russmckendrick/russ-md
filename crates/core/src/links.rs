@@ -1040,6 +1040,85 @@ fn address_edits(
     edits
 }
 
+/// `text`, which is part of the note at `rel`, as the note at `host` needs it to be shown
+/// there: its links and pictures lead where they did. Three things that would be taken for
+/// the host's own are changed too: a note it shows is a link to that note, a footnote is
+/// its mark as written, and a callout is a quotation that begins with its name.
+pub fn read_from(text: &str, rel: &Path, host: &Path, names: &Names) -> String {
+    let mut edits: Vec<(Range<usize>, String)> = Vec::new();
+    for link in find(text) {
+        if link.embed {
+            edits.push((link.range.start..link.range.start + 1, String::new()));
+        }
+        let target = &text[link.target.clone()];
+        let to = if target.is_empty() {
+            Some(rel)
+        } else {
+            names.resolve(rel, target)
+        };
+        if let Some(to) = to
+            && (target.is_empty() || names.resolve(host, target) != Some(to))
+        {
+            let target = names.target_for(host, to, true, false);
+            edits.push((link.target, target));
+        }
+    }
+    if rel.parent() != host.parent() {
+        for address in addresses(text) {
+            let written = &text[address.range.clone()];
+            let cut = written.find(['#', '?']).unwrap_or(written.len());
+            let (path, rest) = written.split_at(cut);
+            let plain = unescaped(path);
+            // One from the top of the notes folder is the same from anywhere.
+            if plain.is_empty()
+                || crate::reading::scheme(&plain).is_some()
+                || plain.starts_with('/')
+                || plain.contains('\\')
+            {
+                continue;
+            }
+            if let Some(file) = crate::reading::resolve(rel, &plain) {
+                let address_now = write_address(host, &file, address.angled) + rest;
+                edits.push((address.range, address_now));
+            }
+        }
+    }
+    let options = options() | Options::ENABLE_GFM;
+    for (event, range) in Parser::new_ext(text, options).into_offset_iter() {
+        match event {
+            Event::FootnoteReference(_) | Event::Start(Tag::FootnoteDefinition(_)) => {
+                edits.push((range.start..range.start, "\\".to_owned()));
+            }
+            Event::Start(Tag::BlockQuote(Some(_))) => {
+                let marker = text[range.clone()]
+                    .find("[!")
+                    .and_then(|open| Some((open, text[range.start + open..].find(']')?)));
+                if let Some((open, length)) = marker {
+                    let marker = range.start + open..range.start + open + length + 1;
+                    if let Some(kind) = crate::callout::Callout::from_marker(&text[marker.clone()])
+                    {
+                        edits.push((marker, format!("**{}:**", kind.label())));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    edits.sort_by_key(|(range, _)| (range.start, range.end));
+    let mut out = String::with_capacity(text.len() + 64);
+    let mut copied = 0;
+    for (range, with) in edits {
+        if range.start < copied {
+            continue;
+        }
+        out.push_str(&text[copied..range.start]);
+        out.push_str(&with);
+        copied = range.end;
+    }
+    out.push_str(&text[copied..]);
+    out
+}
+
 /// The address that names the file at `to` from the note at `from`, as it is written
 /// between `<` and `>`, where spaces stay, or bare, where they are `%20`.
 fn write_address(from: &Path, to: &Path, angled: bool) -> String {

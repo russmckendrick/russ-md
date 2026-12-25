@@ -47,6 +47,7 @@ use russmd_core::attachment::{self, Shown, shown};
 use russmd_core::callout::Callout;
 use russmd_core::clip;
 use russmd_core::diagram::{Cache, DiagramTheme};
+use russmd_core::embed::EMBED;
 use russmd_core::marker;
 use russmd_core::maths::{self, Formula, Ink, MATHS};
 use russmd_core::reading::{self, END_OF_NOTE, ImageTarget, MERMAID, TAG_SCHEME};
@@ -2219,6 +2220,21 @@ fn callout_card(callout: Callout, cx: &mut App) -> Div {
         )
 }
 
+/// The card a note shown inside another is in (the design document, section 7.26): a
+/// hairline round it, and no wash, so that what is in it reads as the note's own text does.
+fn embed_card(cx: &mut App) -> Div {
+    let palette = Palette::global(cx);
+    div()
+        .mt(px(CALLOUT_AROUND))
+        .mb(px(CALLOUT_AROUND))
+        .px(px(16.))
+        .pt(px(12.))
+        .pb(px(14. - BLOCK_GAP))
+        .rounded(px(10.))
+        .border_1()
+        .border_color(palette.hairline)
+}
+
 /// The markdown the view understands beyond the Kit's own: front matter, and the three
 /// blocks above. `painter` draws the diagrams; a different theme means a new parse.
 /// `marker` is the ink of a highlight, [`Palette::marker`].
@@ -2230,6 +2246,7 @@ pub fn extensions(painter: &Painter, folder: &NoteFolder, marker: Hsla) -> Markd
                 extensions.block_surface(callout.name(), move |_, cx| callout_card(callout, cx))
             });
     callouts
+        .block_surface(EMBED, |_, cx| embed_card(cx))
         .frontmatter()
         .preserve_line_breaks()
         .highlight_marks(marker)

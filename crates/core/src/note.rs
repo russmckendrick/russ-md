@@ -358,8 +358,10 @@ fn words(piece: &str) -> String {
     let mut out = String::with_capacity(piece.len());
     let mut remaining = piece;
     while let Some(character) = remaining.chars().next() {
-        // Wiki links: [[Target]] and [[Target|shown text]].
-        if let Some(after) = remaining.strip_prefix("[[")
+        // Wiki links: [[Target]] and [[Target|shown text]], and ![[Target]] for a note shown.
+        if let Some(after) = remaining
+            .strip_prefix("[[")
+            .or_else(|| remaining.strip_prefix("![["))
             && let Some(end) = after.find("]]")
         {
             let inner = &after[..end];
@@ -744,5 +746,11 @@ mod tests {
         assert_eq!(back("# Newer\n", Some("# New"), Some("# Old")), None);
         assert_eq!(back("", Some("# New"), Some("# Old")), None);
         assert_eq!(back("", None, Some("# New")).as_deref(), Some("# New\n"));
+    }
+
+    #[test]
+    fn a_note_shown_in_the_note_is_named_in_the_snippet() {
+        let summary = summarise("# Week\n\nWhat there is:\n\n![[Plan|The plan]]\n", "Week");
+        assert_eq!(summary.snippet, "What there is: The plan");
     }
 }

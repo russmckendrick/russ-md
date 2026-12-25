@@ -19,6 +19,7 @@ use std::time::Duration;
 use gpui_kit::{AppContext, ClipboardItem, Context, Window};
 use russmd_core::colour::Rgb;
 use russmd_core::dates::{self, Date};
+use russmd_core::embed::Embeds;
 use russmd_core::export::{self, Highlighter, Options, Page};
 use russmd_core::theme::ThemeTokens;
 use russmd_core::{Error, emoji, fs, locations, note, paper};
@@ -136,6 +137,7 @@ fn changed_on(path: &Path) -> Option<Date> {
 /// The note as a web page that stands alone, or the page a PDF or a printer is given.
 fn page_of(
     text: &str,
+    embeds: Embeds,
     tokens: &ThemeTokens,
     root: &Path,
     rel: &Path,
@@ -156,6 +158,7 @@ fn page_of(
             title,
             changed: changed_on(&root.join(rel)),
             highlighter,
+            embeds,
             previews: &crate::preview::System,
             on_paper,
         },
@@ -201,11 +204,11 @@ impl Workspace {
         // The page is the paper's own white, or the text would stand on a tinted patch.
         tokens.bg = Rgb::WHITE;
         let root = self.root.clone();
+        let embeds = Embeds::new(self.index.clone(), &rel);
         self.printing = true;
-        let page =
-            cx.background_spawn(
-                async move { page_of(&text, &tokens, &root, &rel, &title, true).html },
-            );
+        let page = cx.background_spawn(async move {
+            page_of(&text, embeds, &tokens, &root, &rel, &title, true).html
+        });
         cx.spawn_in(window, async move |this, cx| {
             let page = page.await;
             // The driver cannot answer the system's panel, so a run stops before it.
@@ -540,6 +543,7 @@ impl Workspace {
             text,
             title,
         } = export;
+        let embeds = Embeds::new(self.index.clone(), &rel);
         let destination = path.clone();
         let page_title = title.clone();
         self.run_alone(
@@ -556,7 +560,15 @@ impl Workspace {
                         ),
                     });
                 }
-                let mut page = page_of(&text, &tokens, &root, &rel, &page_title, kind == Kind::Pdf);
+                let mut page = page_of(
+                    &text,
+                    embeds,
+                    &tokens,
+                    &root,
+                    &rel,
+                    &page_title,
+                    kind == Kind::Pdf,
+                );
                 match kind {
                     Kind::Html => {
                         fs::write_atomic(&destination, page.html.as_bytes())?;

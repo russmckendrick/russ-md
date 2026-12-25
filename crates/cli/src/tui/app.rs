@@ -8,10 +8,12 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use russmd_core::dates::Date;
+use russmd_core::embed::{self, Embeds};
 use russmd_core::index::{Limits, Line as FoundLine};
 use russmd_core::library::{Folder, INBOX_FOLDER, Note, SavedLink};
 use russmd_core::settings::KeptSearch;
@@ -533,12 +535,19 @@ impl App {
             .as_ref()
             .is_some_and(|kept| kept.rel == rel && kept.width == width && kept.scan == self.scan);
         if !current {
-            let text = self.found.as_ref()?.index.text(rel)?;
+            let index = &self.found.as_ref()?.index;
+            let text = index.text(rel)?;
+            // The index is copied for them, so only for a note that may show another.
+            let embeds = if embed::may_show(text) {
+                Embeds::new(Arc::new(index.clone()), rel)
+            } else {
+                Embeds::default()
+            };
             self.kept = Some(Kept {
                 rel: rel.to_path_buf(),
                 width,
                 scan: self.scan,
-                lines: render::render(text, width, &self.look),
+                lines: render::render_with(text, &embeds, width, &self.look),
             });
         }
         self.kept.as_ref().map(|kept| kept.lines.as_slice())

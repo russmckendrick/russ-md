@@ -5,6 +5,7 @@ use std::fmt::Write;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use russmd_core::due::{self, When};
+use russmd_core::embed::Embeds;
 use russmd_core::index::Results;
 use russmd_core::repeat::Every;
 use russmd_core::todo::{Group, Item};
@@ -83,12 +84,12 @@ impl Output {
 }
 
 /// A note: drawn for a person, and as its file holds it for anything else.
-pub fn note(text: &str, output: Output) -> String {
+pub fn note(text: &str, embeds: &Embeds, output: Output) -> String {
     if !output.terminal {
         return text.to_owned();
     }
     let mut out = String::new();
-    for drawn in render::render(text, output.width.min(COLUMN), &output.look()) {
+    for drawn in render::render_with(text, embeds, output.width.min(COLUMN), &output.look()) {
         output.line(&mut out, &drawn.line);
     }
     out

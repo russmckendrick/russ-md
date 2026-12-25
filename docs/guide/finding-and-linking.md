@@ -313,6 +313,20 @@ The note opens in the view you were using, at the heading if the link names one.
 
 Following a link to a note that is not there makes it. It is made beside the note the link is in. From a daily note it is made in `Inbox`, because the daily folder holds only the days. A name with folders is made in those folders, from the top of your notes folder. The new note holds its title as a heading, opens in the edit view, and is ready to type in. Following a date that has no note makes that day's daily note. A link that cannot name a file makes nothing, and a message says **This link cannot name a note**.
 
+### Showing a note inside another
+
+Put `!` before a link and give it a line of its own, and the note is shown there:
+
+```markdown
+![[Project kickoff]]
+```
+
+In Inline and Read it is a card with the note's title and its text, pictures and all. Click the title to open the note, which is also where you change it or tick a todo in it. The card changes when the note does. In Inline, click anywhere else in the card to change the link.
+
+`![[Project kickoff#Agenda]]` shows only what is under that heading, and `![[Project kickoff|What was agreed]]` puts your own words in place of the title. Leave an empty line above and below.
+
+A long note is cut short, with a link to the rest. If the note it shows has notes shown in it, those are links. Exported pages and PDFs have the text written out, so look at what a note shows before you share it.
+
 ### When something is renamed or moved
 
 When you rename or move a note, or a folder, in the app, every wiki link that pointed at it is rewritten in the same step, in every note, so it still works. Only the name is replaced. A heading and shown text stay as you wrote them, and a link written with folders keeps them.

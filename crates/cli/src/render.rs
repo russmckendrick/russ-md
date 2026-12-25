@@ -10,6 +10,7 @@ use pulldown_cmark::{
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use russmd_core::callout::Callout;
+use russmd_core::embed::{self, Embeds};
 use russmd_core::{emoji, marker, tags};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
@@ -123,6 +124,16 @@ pub fn render(note: &str, width: usize, look: &Look) -> Vec<Drawn> {
         drawn.at += shift;
     }
     renderer.out
+}
+
+/// As [`render`], with the notes that `note` shows drawn in it.
+pub fn render_with(note: &str, embeds: &Embeds, width: usize, look: &Look) -> Vec<Drawn> {
+    let whole = embed::expand(note, embeds);
+    let mut lines = render(&whole.text, width, look);
+    for line in &mut lines {
+        line.at = whole.to_note(line.at);
+    }
+    lines
 }
 
 /// What a line is as plain text, for a test or a terminal with no styles.

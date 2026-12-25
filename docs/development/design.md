@@ -913,6 +913,10 @@ Added on 25 December 2026 (decision 56 of the plan, section 3.31). The page, its
 - **With nothing saved** the page says "Nothing saved yet" at 20 points in the serif, with how to add a link under it, and two buttons.
 - The accent is only where section 5.5 has it: the caret, the address in the details, and the icon of the selected row when it has no colour of its own.
 
+### 7.26 A note inside a note
+
+Added on 25 December 2026 (the plan, decision 67 and section 3.7). It is a card with a hairline border, radius 10 and no wash of its own, 16 to each side, 12 above and 14 below, with the space around it that a callout has. The first line is the note's title as a link, in the link colour. Under it the text is set as the note's own is, second-level headings with their rule included. In an exported page the title is weight 600 and is not a link.
+
 ## 8. States
 
 | State | Treatment |

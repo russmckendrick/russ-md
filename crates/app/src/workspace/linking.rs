@@ -22,6 +22,7 @@ use lsp_types::{
 };
 use russmd_core::callout::{self, Callout};
 use russmd_core::dates::{self, Date};
+use russmd_core::embed::{self, Embeds};
 use russmd_core::history::{self, By};
 use russmd_core::index::Index;
 use russmd_core::library::Library;
@@ -454,9 +455,23 @@ impl Workspace {
         let tags = &self.tags;
         self.expanded_tags
             .retain(|key| tags.iter().any(|tag| &tag.key == key));
+        // The open note may show another, which may say something else now.
+        if embed::may_show(&self.text) {
+            self.refresh_read(cx);
+            self.inline
+                .update(cx, |inline, cx| inline.embeds_changed(cx));
+        }
         // A search typed before the notes were read, or while they were changing.
         self.search_again(window, cx);
         cx.notify();
+    }
+
+    /// The notes that can be shown in the open one.
+    pub(super) fn embeds(&self) -> Embeds {
+        match &self.open {
+            Some(note) => Embeds::new(self.index.clone(), note),
+            None => Embeds::default(),
+        }
     }
 
     /// The names of the notes there are, for finding what a link points at.

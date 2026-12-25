@@ -56,6 +56,7 @@ use gpui_kit::{
     px, relative, size,
 };
 use lsp_types::CompletionItem;
+use russmd_core::embed::{self, Embeds};
 use russmd_core::inline::{self, Alignment};
 use russmd_core::markdown::{self, Scan};
 use russmd_core::passage;
@@ -161,6 +162,8 @@ pub(super) struct Parsed {
     text: SharedString,
     parts: Vec<Part>,
     targets: HashMap<SharedString, usize>,
+    /// What the notes this one shows said when it was read ([`Embeds::stamp`]).
+    shows: u64,
 }
 
 pub(super) const LARGE_NOTE: usize = 32 * 1024;
@@ -174,11 +177,21 @@ pub(super) fn difference(old: &str, new: &str) -> Option<usize> {
 }
 
 impl Parsed {
-    pub(super) fn new(text: SharedString, extensions: &Arc<MarkdownExtensions>) -> Self {
+    #[cfg(test)]
+    fn new(text: SharedString, extensions: &Arc<MarkdownExtensions>) -> Self {
+        Self::with(text, extensions, &Embeds::default())
+    }
+
+    pub(super) fn with(
+        text: SharedString,
+        extensions: &Arc<MarkdownExtensions>,
+        embeds: &Embeds,
+    ) -> Self {
         let tables = table::TableIndex::new(&text);
         let mut targets = HashMap::new();
-        let parts = parts(&text, extensions, &mut targets, &tables, 1);
+        let parts = parts(&text, extensions, embeds, &mut targets, &tables, 1);
         Self {
+            shows: embeds.stamp(&text),
             tables,
             text,
             parts,
@@ -235,6 +248,8 @@ impl Parsed {
         let mut blocks = parts(
             &body,
             extensions,
+            // A list has none: one that is shown is a block of its own.
+            &Embeds::default(),
             &mut HashMap::new(),
             &table::TableIndex::new(&body),
             part.leaves[0].key - 1,
@@ -673,6 +688,8 @@ pub struct InlineEditor {
     linked: Rc<Linked>,
     tick: Option<(usize, super::reading::TickAnimation)>,
     parsed: Option<Parsed>,
+    /// A note that this one shows may have changed since `parsed` was made.
+    embeds_changed: bool,
     frame: Rc<RefCell<Frame>>,
     scroll: ScrollHandle,
     refresh: Option<Task<()>>,
@@ -742,6 +759,7 @@ impl InlineEditor {
             workspace,
             linked,
             parsed: None,
+            embeds_changed: false,
             frame: Rc::default(),
             scroll: ScrollHandle::new(),
             refresh: None,
@@ -842,6 +860,12 @@ impl InlineEditor {
         cx.notify();
     }
 
+    /// The notes have been read again, and one that this one shows may say something else.
+    pub(super) fn embeds_changed(&mut self, cx: &mut Context<Self>) {
+        self.embeds_changed = true;
+        cx.notify();
+    }
+
     pub(super) fn install(&mut self, parsed: Parsed) {
         self.refresh = None;
         self.measured = None;
@@ -853,13 +877,19 @@ impl InlineEditor {
         &mut self,
         text: &SharedString,
         extensions: &Arc<MarkdownExtensions>,
+        embeds: &Embeds,
         cx: &mut Context<Self>,
     ) {
-        if self
-            .parsed
-            .as_ref()
-            .is_some_and(|parsed| parsed.text == *text)
+        if let Some(parsed) = &self.parsed
+            && parsed.text == *text
         {
+            // The notes it shows are looked at only when one of them may have changed.
+            let stale = std::mem::take(&mut self.embeds_changed) && {
+                embed::may_show(text) && parsed.shows != embeds.stamp(text)
+            };
+            if stale {
+                self.install(Parsed::with(text.clone(), extensions, embeds));
+            }
             return;
         }
         let flipped = self.seen.and_then(|_| self.parsed.as_ref()?.flipped(text));
@@ -876,7 +906,7 @@ impl InlineEditor {
             {
                 return;
             }
-            self.install(Parsed::new(text.clone(), extensions));
+            self.install(Parsed::with(text.clone(), extensions, embeds));
             return;
         }
         if text.len() >= LARGE_NOTE
@@ -887,6 +917,7 @@ impl InlineEditor {
             // never install a result over a newer revision.
             if self.refresh.is_none() {
                 let extensions = extensions.clone();
+                let embeds = embeds.clone();
                 self.refresh = Some(cx.spawn(async move |this, cx| {
                     loop {
                         cx.background_executor()
@@ -895,9 +926,9 @@ impl InlineEditor {
                         let Ok(text) = this.read_with(cx, |view, _| view.text()) else {
                             return;
                         };
-                        let ext = extensions.clone();
+                        let (ext, embeds) = (extensions.clone(), embeds.clone());
                         let exact = cx
-                            .background_spawn(async move { Parsed::new(text, &ext) })
+                            .background_spawn(async move { Parsed::with(text, &ext, &embeds) })
                             .await;
                         let again = this.update(cx, |view, cx| {
                             if view.text() != exact.text {
@@ -918,7 +949,7 @@ impl InlineEditor {
             }
             return;
         }
-        self.install(Parsed::new(text.clone(), extensions));
+        self.install(Parsed::with(text.clone(), extensions, embeds));
     }
 
     fn text(&self) -> SharedString {
@@ -1481,6 +1512,7 @@ impl Place<'_> {
 fn parts(
     text: &SharedString,
     extensions: &Arc<MarkdownExtensions>,
+    embeds: &Embeds,
     targets: &mut HashMap<SharedString, usize>,
     tables: &table::TableIndex,
     mut next_key: u64,
@@ -1489,7 +1521,7 @@ fn parts(
         next_key += 1;
         next_key
     };
-    let read = reading::prepare(text);
+    let read = reading::prepare_with(text, embeds);
     let body = passage::front_matter(text).map_or(0, |front| front.end);
     let from = Some(read.from_note(body))
         .filter(|from| read.text().is_char_boundary(*from))
@@ -2249,6 +2281,7 @@ impl Render for InlineEditor {
         // What the workspace knows of the note: its styles, its misspelt words, what
         // Find has found, and where its images are.
         struct Known {
+            embeds: Embeds,
             extensions: Arc<MarkdownExtensions>,
             scan: Option<Rc<Scan>>,
             misspelt: Vec<Range<usize>>,
@@ -2268,6 +2301,7 @@ impl Render for InlineEditor {
                     workspace.note_folder.set(&workspace.root, &doc.rel);
                 }
                 Known {
+                    embeds: workspace.embeds(),
                     extensions: Arc::new(workspace.read_extensions.clone()),
                     scan: current.then(|| workspace.scan.clone()),
                     misspelt: if current {
@@ -2310,7 +2344,7 @@ impl Render for InlineEditor {
             .parsed
             .as_ref()
             .is_some_and(|parsed| parsed.text.len() < text.len());
-        self.parse(&text, &known.extensions, cx);
+        self.parse(&text, &known.extensions, &known.embeds, cx);
         // An image or a file the caret has come to is selected whole, and stays drawn,
         // unless its markdown is what is being typed.
         if known.editing && composing.is_none() {
@@ -4164,6 +4198,7 @@ mod tests {
         let blocks = parts(
             &text,
             &Arc::new(MarkdownExtensions::default()),
+            &Embeds::default(),
             &mut HashMap::new(),
             &tables,
             1,

@@ -188,13 +188,14 @@ impl Workspace {
         let fetched = matches!(self.sheet, SheetState::Fetching);
         let extensions = (Session::global(cx).settings.editor_style() == EditorStyle::Inline)
             .then(|| std::sync::Arc::new(self.read_extensions.clone()));
+        let embeds = self.embeds();
         let read = cx.background_spawn(async move {
             written.await;
             super::cloud::read(&path).map(|contents| {
                 let (text, format) = text::decode(&contents);
                 let parsed = extensions
                     .filter(|_| text.len() >= super::inline::LARGE_NOTE)
-                    .map(|ext| super::inline::Parsed::new(text.clone().into(), &ext));
+                    .map(|ext| super::inline::Parsed::with(text.clone().into(), &ext, &embeds));
                 (contents, text, format, parsed)
             })
         });

@@ -33,6 +33,7 @@ use crate::attachment::{self, Extent, Shown};
 use crate::callout::Callout;
 use crate::clip;
 use crate::diagram::{self, DiagramTheme};
+use crate::embed::{self, Embeds};
 use crate::flipbook;
 use crate::images::Kind;
 use crate::links;
@@ -112,6 +113,8 @@ pub struct Options<'a> {
     /// The day the note was last changed, which is shown above it.
     pub changed: Option<Date>,
     pub highlighter: &'a dyn Highlighter,
+    /// The notes that can be shown in this one. Each is written out in the page.
+    pub embeds: Embeds,
     /// Draws a file macOS has to read: a PDF, or a photo the app cannot show itself.
     pub previews: &'a dyn Previews,
     /// Whether it is for a PDF or a printer. An animated drawing is then carried as its
@@ -159,8 +162,11 @@ pub struct Page {
 /// Writes the note as a web page. Reads the note's images from the disk, so it is called
 /// off the main thread.
 pub fn html(note: &str, options: &Options) -> Page {
+    let note = note.strip_prefix('\u{feff}').unwrap_or(note);
+    let note = embed::expand(note, &options.embeds);
     let mut writer = Writer::new(options);
-    writer.write(note);
+    writer.shown = note.quotes.iter().map(|(quote, _)| quote.start).collect();
+    writer.write(&note.text);
     let body = writer.finish();
     let mut html = String::with_capacity(body.len() + 8192);
     let scheme = match options.tokens.appearance {
@@ -180,7 +186,7 @@ pub fn html(note: &str, options: &Options) -> Page {
         escape(&emoji::shown(options.title)),
         style_sheet(options.tokens),
         contents(&writer.sections),
-        about(note, options),
+        about(&note.text, options),
     );
     Page {
         html,
@@ -330,6 +336,9 @@ li.task.done .label { color: var(--muted); text-decoration: line-through; }
 blockquote { margin: 20px 0; padding: 2px 0 2px 20px; border-left: 3px solid var(--line); color: var(--secondary); font-family: ui-serif, "New York", "Iowan Old Style", Georgia, serif; font-size: 17px; line-height: 1.62; }
 blockquote > :first-child, .callout > .title + * { margin-top: 0; }
 blockquote > :last-child, .callout > :last-child { margin-bottom: 0; }
+.embed { margin: 18px 0; padding: 14px 20px 16px; border: 1px solid var(--line); border-radius: 10px; }
+.embed > :first-child { margin-top: 0; font-weight: 600; }
+.embed > :last-child { margin-bottom: 0; }
 .callout { margin: 18px 0; padding: 13px 18px 15px; border: 1px solid var(--edge); border-radius: 10px; background: var(--wash); }
 .callout.note { --mark: var(--note); --wash: var(--note-wash); --edge: var(--note-edge); }
 .callout.tip { --mark: var(--tip); --wash: var(--tip-wash); --edge: var(--tip-edge); }
@@ -457,6 +466,8 @@ struct Writer<'a> {
     ids: HashMap<String, usize>,
     /// The second-level headings: the id of each and what it says.
     sections: Vec<(String, String)>,
+    /// Where in the text each note that this one shows begins.
+    shown: Vec<usize>,
     /// The quotations being written: whether each is a callout.
     quotes: Vec<bool>,
     /// What leads in to the block that comes next, to be kept on one printed page with
@@ -532,6 +543,7 @@ impl<'a> Writer<'a> {
             alignments: Vec::new(),
             cell: 0,
             footnote_numbers: HashMap::new(),
+            shown: Vec::new(),
             footnotes: Vec::new(),
             parked: None,
             diagram_theme: None,
@@ -581,6 +593,13 @@ impl<'a> Writer<'a> {
                 continue;
             }
             match event {
+                Event::Start(Tag::BlockQuote(None)) if self.shown.contains(&range.start) => {
+                    self.close_label();
+                    self.lead = None;
+                    // It ends as a callout does.
+                    self.quotes.push(true);
+                    self.out.push_str("<div class=\"embed\">\n");
+                }
                 Event::Start(tag) => self.start(tag),
                 Event::End(tag) => self.end(tag),
                 Event::Text(text) => self.text(&text),
@@ -901,8 +920,8 @@ impl<'a> Writer<'a> {
                 ..
             } => {
                 if matches!(link_type, LinkType::WikiLink { .. }) {
-                    // `![[Note]]` asks for a note to be shown in place, which no view
-                    // does yet. It is written as the link it would otherwise be.
+                    // `![[Note]]` asks for a note to be shown in place. One that can be has
+                    // been written out by now, and this one is the link it otherwise is.
                     self.held.push(Held::WikiLink {
                         at: self.out.len(),
                         shown: links::parts(&dest_url).shown(),
@@ -1730,6 +1749,7 @@ mod tests {
                 title: "A note",
                 changed: None,
                 highlighter: &Plain,
+                embeds: Embeds::default(),
                 previews: &Plain,
                 on_paper: false,
             },
@@ -2005,6 +2025,7 @@ mod tests {
                 title: "T",
                 changed: None,
                 highlighter: &Words,
+                embeds: Embeds::default(),
                 previews: &Plain,
                 on_paper: false,
             },
@@ -2146,6 +2167,7 @@ mod tests {
             title: "T",
             changed: Some(jiff::civil::date(2026, 12, 22)),
             highlighter: &Plain,
+            embeds: Embeds::default(),
             previews: &Plain,
             on_paper: false,
         };
@@ -2212,6 +2234,7 @@ mod tests {
                 title: "T",
                 changed: None,
                 highlighter: &Plain,
+                embeds: Embeds::default(),
                 previews: &Drawn,
                 on_paper: false,
             },
@@ -2255,6 +2278,7 @@ mod tests {
                 title: "T",
                 changed: None,
                 highlighter: &Plain,
+                embeds: Embeds::default(),
                 previews: &Plain,
                 on_paper: false,
             },
@@ -2297,6 +2321,7 @@ mod tests {
                 title: "Note",
                 changed: None,
                 highlighter: &Plain,
+                embeds: Embeds::default(),
                 previews: &Plain,
                 on_paper,
             };
@@ -2324,5 +2349,30 @@ mod tests {
         assert_eq!(slug("  Café — menu  "), "café-menu");
         assert_eq!(slug("snake_case name"), "snake_case-name");
         assert_eq!(slug("!!!"), "");
+    }
+
+    #[test]
+    fn a_note_it_shows_is_written_out_in_a_frame() {
+        let index = crate::index::Index::of_texts([(
+            "B.md",
+            "# The plan\n\nSome **words** and [[A]].\n\n> Said\n",
+        )]);
+        let tokens = ThemeTokens::paper_light(Accent::default());
+        let page = html(
+            "Before\n\n![[B]]\n\n> A quotation\n",
+            &Options {
+                tokens: &tokens,
+                root: Path::new(""),
+                rel: Path::new("A.md"),
+                title: "A",
+                changed: None,
+                highlighter: &Plain,
+                embeds: Embeds::new(std::sync::Arc::new(index), Path::new("A.md")),
+                previews: &Plain,
+                on_paper: false,
+            },
+        );
+        let wanted = "<div class=\"embed\">\n<p>The plan</p>\n<p>Some <strong>words</strong> and A.</p>\n<blockquote>\n<p>Said</p>\n</blockquote>\n</div>\n<blockquote>\n<p>A quotation</p>";
+        assert!(page.html.contains(wanted), "{}", page.html);
     }
 }
