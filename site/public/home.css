@@ -27,7 +27,7 @@ small { margin:14px 0 0; color:light-dark(#595859,#d1d6e1) }
 }
 .coast::after {
   content:""; position:absolute; inset:0; filter:var(--land);
-  background:url(/coast.svg) center/100% 100%;
+  background:url(/coast.svg) center/100% 100% no-repeat;
 }
 :root[data-theme=dark] .stage { --night:brightness(.55) }
 :root[data-theme=dark] .beam { opacity:.8 }
@@ -110,7 +110,7 @@ small { margin:14px 0 0; color:light-dark(#595859,#d1d6e1) }
 .curtain:nth-child(1) { --a:light-dark(#8fe6c4,#1fa577); --b:light-dark(#9fdce6,#157f78); left:-8% }
 .curtain:nth-child(2) { --a:light-dark(#a5ead0,#1a8a66); --b:light-dark(#c3b8f5,#5546b4); left:26%; opacity:.5 }
 .curtain:nth-child(3) { --a:light-dark(#96e8d2,#1f927a); --b:light-dark(#dcb6f2,#6f3fa6); left:52% }
-.land { inset:0; background:url(/coast.svg) center/100% 100% }
+.land { inset:0; background:url(/coast.svg) center/100% 100% no-repeat }
 .land { filter:var(--night,none) }
 
 .marks { background:linear-gradient(light-dark(#eef3fd,#141a2b),light-dark(#d6e2fa,#1c2a4d) 60%,light-dark(#c8d3f3,#2b2b55)) }
