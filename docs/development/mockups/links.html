@@ -1,0 +1,769 @@
+<!doctype html>
+<html lang="en" data-dark="0" data-view="grid" data-where="side" data-click="open" data-panel="off">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Russ.MD mockup: Links, a proposal</title>
+<style>
+/* A theme sets nine colours; everything else is derived from them, as in paper-glass.html. */
+:root{
+  --bg:#fcfbf8; --panel:#ece4d8; --fg:#26221e; --muted:#6d655a; --accent:#2f5aa8;
+  --k:#8f3f8c; --f:#2f5aa8; --t:#9a5f14; --s:#3c7a45;
+  --deep:color-mix(in srgb,var(--panel) 70%,transparent);
+  --light:color-mix(in srgb,color-mix(in srgb,var(--panel) 40%,var(--bg)) 70%,transparent);
+  --line:color-mix(in srgb,var(--fg) 10%,transparent);
+  --ink:var(--fg);
+  --ink2:color-mix(in srgb,var(--fg) 76%,var(--bg));
+  --ink3:var(--muted);
+  --sel:color-mix(in srgb,var(--fg) 8%,transparent);
+  --hover:color-mix(in srgb,var(--fg) 4%,transparent);
+  --field:color-mix(in srgb,var(--fg) 7%,transparent);
+  --press:color-mix(in srgb,var(--fg) 14%,transparent);
+  --ring:0 0 0 1.5px color-mix(in srgb,var(--fg) 30%,transparent);
+  --code:color-mix(in srgb,var(--panel) 50%,var(--bg));
+  --capbg:color-mix(in srgb,var(--bg) 82%,transparent);
+  --desk:linear-gradient(135deg,color-mix(in srgb,var(--t) 40%,#fff),color-mix(in srgb,var(--k) 28%,#fff) 48%,color-mix(in srgb,var(--f) 40%,#fff));
+  --shadow:0 32px 80px rgba(0,0,0,.28),0 0 0 .5px rgba(0,0,0,.2);
+  --paper:0 0 0 .5px var(--line),0 1px 2px rgba(0,0,0,.05),0 4px 14px rgba(0,0,0,.06);
+  --float:0 10px 34px rgba(0,0,0,.2),0 0 0 .5px var(--line);
+  --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;
+  --serif:ui-serif,"New York","Iowan Old Style",Georgia,serif;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+}
+html[data-dark="1"]{color-scheme:dark;--lift:16%;
+  --desk:linear-gradient(135deg,color-mix(in srgb,var(--t) 26%,#000),color-mix(in srgb,var(--k) 24%,#000) 48%,color-mix(in srgb,var(--f) 32%,#000));
+  --shadow:0 32px 80px rgba(0,0,0,.62),0 0 0 .5px rgba(255,255,255,.16);
+  --paper:0 0 0 .5px var(--line),0 1px 2px rgba(0,0,0,.2),0 4px 14px rgba(0,0,0,.2);
+}
+*{box-sizing:border-box;margin:0}
+body{font:13px/1.4 var(--sans);background:var(--desk) fixed;color:var(--ink);min-height:100vh;display:flex;flex-direction:column;align-items:center;gap:18px;padding:18px 20px 36px;-webkit-font-smoothing:antialiased}
+button{all:unset;box-sizing:border-box;cursor:default}
+input,textarea,select{font:inherit;color:inherit;caret-color:var(--accent)}
+::placeholder{color:var(--ink3);opacity:1}
+::selection{background:color-mix(in srgb,var(--accent) 22%,transparent)}
+.ic{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.ic.l{stroke-width:2}
+
+/* The bar over the drawing and the words under it are not part of the app. */
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;width:100%;max-width:1200px}
+.bar b{font-size:14px;margin-right:auto}
+.bar select{font:12px var(--sans);color:var(--ink);background:var(--capbg);border:0;border-radius:8px;padding:5px 8px}
+.ctl{display:inline-flex;align-items:center;background:var(--capbg);border-radius:8px;padding:2px}
+.ctl small{font-size:12px;color:var(--ink2);margin:0 4px 0 8px}
+.ctl button{padding:4px 11px;border-radius:6px;font-size:12px;cursor:pointer}
+.ctl button.on{background:color-mix(in srgb,var(--fg) var(--lift,0%),var(--bg));box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.bar button:focus-visible,.bar select:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+.sw{gap:7px;padding:5px 9px}
+.sw small{margin:0 2px 0 0}
+.sw button{padding:0;width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.25)}
+.sw button.on{box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--ink)}
+.sw.off{opacity:.35;pointer-events:none}
+.about{max-width:1200px;width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:24px;font-size:13px;line-height:1.55;padding:18px 22px;border-radius:14px;background:var(--capbg)}
+.about h3{font:600 15px/1.3 var(--serif);margin-bottom:6px}
+.about ul{padding-left:16px}
+.about li{margin-bottom:4px}
+.about code{font:12px var(--mono)}
+html.embed .bar,html.embed .about{display:none}
+html.embed body{padding:0;display:block}
+
+.stage{width:1200px;height:760px;position:relative;flex:none}
+.win{position:absolute;inset:0;border-radius:14px;overflow:hidden;box-shadow:var(--shadow);display:grid;grid-template-columns:198px 1fr;background:linear-gradient(90deg,var(--deep) 198px,var(--light) 198px);-webkit-backdrop-filter:blur(44px) saturate(1.7);backdrop-filter:blur(44px) saturate(1.7)}
+
+/* Sidebar */
+.side{padding:16px 8px 12px 12px;display:flex;flex-direction:column;gap:2px;min-height:0}
+.lights{display:flex;gap:8px;align-items:center;padding:2px 4px 22px}
+.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.18)}
+.lights i:nth-child(2){background:#febc2e}
+.lights i:nth-child(3){background:#28c840}
+.lights button{display:grid;place-items:center;width:28px;height:28px;margin:-8px 0 -8px auto;border-radius:7px;color:var(--ink2)}
+.lights button:hover{background:var(--field)}
+.row{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;border-radius:7px;font-size:13px;line-height:18px;flex:none}
+.row .ic{color:var(--ink2)}
+.row .ic.c{color:var(--c)}
+.row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .n{margin-left:auto;color:var(--ink3);font-size:11px;font-weight:400;font-variant-numeric:tabular-nums}
+.row:hover{background:var(--hover)}
+.row.on{background:var(--sel);font-weight:600}
+.row.on .ic:not(.c){color:var(--accent)}
+.row:focus-visible,.row.drop{box-shadow:var(--ring)}
+.row.drop{background:var(--sel)}
+.rows{overflow:auto;min-height:0;flex:1;display:flex;flex-direction:column;gap:2px;margin:0 -8px 0 -12px;padding:0 8px 8px 12px;scrollbar-width:none}
+.label{display:flex;gap:6px;align-items:center;font-size:12px;font-weight:600;color:var(--ink2);margin-top:12px;padding:4px 8px;border-radius:7px;flex:none}
+.label .ic{width:10px;height:10px;transition:transform .14s}
+.label[aria-expanded=true] .ic{transform:rotate(90deg)}
+.label .add{margin-left:auto;width:20px;height:20px;margin-top:-2px;margin-bottom:-2px;border-radius:5px;display:grid;place-items:center;opacity:0}
+.label:hover .add,.label .add:focus-visible{opacity:1}
+.label .add:hover{background:var(--sel)}
+.foot{padding-top:8px}
+
+/* The page: on the glass, as Explore is. The links on it are paper. */
+.links{display:flex;min-width:0;min-height:0;position:relative}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.head{height:52px;flex:none;display:flex;align-items:center;gap:4px;padding:6px 16px 0 14px}
+.place{display:flex;align-items:center;gap:5px;height:28px;padding:0 8px;border-radius:7px;font-size:14px;font-weight:600;white-space:nowrap}
+.place .ic{width:10px;height:10px;color:var(--ink3);transform:rotate(90deg)}
+.place:hover,.tool:hover{background:var(--field)}
+.count{color:var(--ink3);font-size:12px;margin-right:auto;white-space:nowrap}
+.tool{width:28px;height:28px;border-radius:7px;display:grid;place-items:center;color:var(--ink2);flex:none}
+.tool:active{background:var(--press)}
+.tool:focus-visible,.place:focus-visible,.seg button:focus-visible,.btn:focus-visible,.pill:focus-visible{box-shadow:var(--ring)}
+.search{display:none;align-items:center;gap:6px;width:240px;height:28px;padding:0 5px 0 9px;border-radius:8px;background:var(--field);color:var(--ink3);box-shadow:var(--ring)}
+.search input{all:unset;flex:1;min-width:0;font-size:12.5px;color:var(--ink);caret-color:var(--accent)}
+.search button{width:18px;height:18px;border-radius:5px;display:grid;place-items:center}
+.search button:hover{background:var(--sel)}
+.search button .ic{width:10px;height:10px}
+.searching .search{display:flex}
+.searching [data-do=search]{display:none}
+.seg{flex:none;display:inline-flex;background:var(--field);border-radius:8px;padding:2px;margin:0 4px}
+.seg button{width:30px;height:24px;border-radius:6px;color:var(--ink2);display:grid;place-items:center}
+.seg button .ic{width:14px;height:14px}
+.seg button.on{background:var(--bg);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.16)}
+.pills{display:none;gap:4px;padding:2px 20px 10px;flex-wrap:wrap}
+html[data-where=top] .pills{display:flex}
+.pill{display:flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:7px;font-size:12.5px;color:var(--ink2)}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--c,var(--ink3))}
+.pill .n{color:var(--ink3);font-size:11px}
+.pill:hover{background:var(--hover)}
+.pill.on{background:var(--sel);color:var(--ink);font-weight:600}
+.pill.drop{box-shadow:var(--ring)}
+.about-place{padding:0 22px 10px;font-size:12.5px;color:var(--ink2)}
+.about-place:empty{display:none}
+.scroll,.fields,.nlist .in,.npage{scrollbar-width:thin;scrollbar-color:var(--press) transparent}
+.scroll{flex:1;overflow:auto;padding:4px 20px 24px;outline:none}
+.chip{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:6px;background:var(--field);color:var(--ink2);font-size:11.5px;white-space:nowrap}
+.chip:hover{background:var(--press)}
+.chip:focus-visible{box-shadow:var(--ring)}
+.chip i{font-style:normal;color:var(--ink3)}
+
+/* Cards. Every one is the same size, so that a long page is cheap to draw. */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:16px}
+.card{position:relative;height:222px;border-radius:12px;background:var(--bg);box-shadow:var(--paper);overflow:hidden;display:flex;flex-direction:column;transition:box-shadow .12s}
+.card .hit{position:absolute;inset:0;border-radius:12px;z-index:1}
+.card .art{height:118px;flex:none;overflow:hidden;background:var(--code);border-bottom:1px solid var(--line)}
+.card .art svg,.thumb svg,.pic svg,.found svg{display:block;width:100%;height:100%}
+.card .body{padding:9px 12px 10px;display:flex;flex-direction:column;flex:1;min-height:0}
+.card h4,.item h4{font:600 14.5px/1.3 var(--serif)}
+.card h4{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card p{font-size:12.5px;line-height:1.45;color:var(--ink2);margin-top:4px;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.card .has-art p{-webkit-line-clamp:2}
+.card .has-art h4.long + p{-webkit-line-clamp:1}
+.card.bare .body{padding-top:14px}
+.card.bare h4{font-size:17px;-webkit-line-clamp:3}
+.host{margin-top:auto;padding-top:6px;display:flex;align-items:center;gap:6px;font-size:11px;color:var(--ink3);white-space:nowrap}
+.host span{overflow:hidden;text-overflow:ellipsis}
+.host time{margin-left:auto}
+.host i{width:7px;height:7px;border-radius:50%;background:var(--c);flex:none}
+.card:hover{box-shadow:0 0 0 .5px var(--line),0 2px 4px rgba(0,0,0,.07),0 8px 22px rgba(0,0,0,.12)}
+.card.sel{box-shadow:0 0 0 2px color-mix(in srgb,var(--fg) 45%,transparent),0 4px 14px rgba(0,0,0,.08)}
+.keys .card.at,.keys .item.at{box-shadow:0 0 0 2px color-mix(in srgb,var(--fg) 45%,transparent)}
+.acts{position:absolute;right:8px;top:8px;z-index:2;display:flex;gap:2px;padding:2px;border-radius:8px;background:var(--bg);box-shadow:0 2px 8px rgba(0,0,0,.18),0 0 0 .5px var(--line);opacity:0;transition:opacity .1s}
+.acts button{width:26px;height:24px;border-radius:6px;display:grid;place-items:center;color:var(--ink2)}
+.acts button:hover{background:var(--field);color:var(--ink)}
+.acts button:focus-visible{box-shadow:var(--ring)}
+.acts .ic{width:14px;height:14px}
+.card:hover .acts,.item:hover .acts,.acts:focus-within,.keys .at .acts{opacity:1}
+.fresh{animation:arrive .32s cubic-bezier(.2,.8,.3,1)}
+@keyframes arrive{from{opacity:0;transform:translateY(-10px) scale(.97)}}
+
+/* The compact list */
+.items{display:flex;flex-direction:column}
+.item{position:relative;display:grid;grid-template-columns:66px minmax(0,1fr) auto 62px;align-items:center;gap:14px;height:60px;padding:0 12px 0 9px;border-radius:10px}
+.item::after{content:"";position:absolute;left:12px;right:12px;bottom:0;height:1px;background:var(--line)}
+.item .hit{position:absolute;inset:0;border-radius:10px}
+.item:hover{background:var(--hover)}
+.item.sel{background:var(--sel)}
+.item.sel::after,.item:has(+ .sel)::after{display:none}
+.thumb{width:66px;height:42px;border-radius:6px;overflow:hidden;background:var(--code);box-shadow:0 0 0 .5px var(--line);display:grid;place-items:center;font:600 18px/1 var(--serif);color:var(--ink3)}
+.item h4{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item p{font-size:12px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:1px}
+.item p b{font-weight:400;color:var(--ink3)}
+.item .chips{display:flex;gap:4px;z-index:2}
+.item time{font-size:11px;color:var(--ink3);text-align:right}
+.item .acts{top:16px;right:10px}
+html[data-panel=on] .item .chips{display:none}
+html[data-panel=on] .item{grid-template-columns:66px minmax(0,1fr) 62px}
+
+.none{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;color:var(--ink3);padding-bottom:60px}
+.none h2{font:600 20px/1.3 var(--serif);color:var(--ink2)}
+.none p{max-width:380px;line-height:1.55}
+.none .btn{margin-top:8px}
+
+/* The details of one link: ordinary fields on a sheet, and never the editor */
+.sheet{width:0;flex:none;overflow:hidden;transition:width .18s ease-out}
+html[data-panel=on] .sheet{width:330px}
+.sheet-in{width:320px;height:calc(100% - 20px);margin:10px 10px 10px 0;background:var(--bg);border-radius:12px;box-shadow:0 0 0 .5px var(--line),0 2px 4px rgba(0,0,0,.05),0 8px 26px rgba(0,0,0,.11);display:flex;flex-direction:column;overflow:hidden}
+.sheet header{display:flex;align-items:center;gap:2px;height:44px;flex:none;padding:0 8px 0 16px;border-bottom:1px solid var(--line);font-weight:600}
+.sheet header span{margin-right:auto}
+.fields{flex:1;overflow:auto;padding:14px 16px 16px}
+.pic{height:151px;border-radius:9px;overflow:hidden;box-shadow:0 0 0 .5px var(--line);margin-bottom:12px}
+.title{all:unset;box-sizing:border-box;display:block;width:calc(100% + 12px);margin:0 -6px;padding:3px 6px;border-radius:6px;font:600 18px/1.28 var(--serif);field-sizing:content;overflow-wrap:anywhere;white-space:pre-wrap}
+.title:hover,.f:hover{background:var(--field)}
+.title:focus{background:var(--field);box-shadow:var(--ring)}
+.addr{display:block;margin:4px 0 0;font-size:12px;color:var(--accent);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--accent) 35%,transparent);text-underline-offset:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.lab{display:block;font-size:12px;font-weight:600;color:var(--ink2);margin:14px 0 5px}
+.f{all:unset;box-sizing:border-box;display:block;width:100%;min-height:30px;padding:6px 9px;border-radius:8px;background:var(--field);font-size:13px;line-height:18px;caret-color:var(--accent);color:var(--ink)}
+textarea.f{field-sizing:content;white-space:pre-wrap;overflow-wrap:anywhere;max-height:150px;overflow:auto}
+textarea.f.tall{min-height:56px}
+.f:focus,.f:focus-within{box-shadow:var(--ring)}
+.pick{position:relative}
+.pick .ic{position:absolute;right:9px;top:10px;width:10px;height:10px;transform:rotate(90deg);color:var(--ink3);pointer-events:none}
+.pick select{padding-right:26px}
+.pick option{color:var(--fg);background:var(--bg)}
+.tags{display:flex;flex-wrap:wrap;gap:4px;padding:5px 6px}
+.tags input{all:unset;flex:1;min-width:60px;height:20px;font-size:12.5px;padding-left:3px;caret-color:var(--accent)}
+.tags .x{margin-left:3px;width:14px;height:14px;border-radius:4px;display:grid;place-items:center;color:var(--ink3)}
+.tags .x:hover{background:var(--press);color:var(--ink)}
+.tags .x .ic{width:8px;height:8px}
+.when{margin-top:14px;font-size:11px;color:var(--ink3)}
+.sheet footer{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line);flex:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:26px;padding:0 11px;border-radius:6px;background:var(--field);font-size:12.5px;font-weight:500;white-space:nowrap}
+.btn:hover{background:var(--sel)}
+.btn:active{background:var(--press)}
+.btn[disabled]{opacity:.4;pointer-events:none}
+.btn .ic{width:13px;height:13px}
+.sheet footer .btn:first-child{margin-right:auto}
+
+/* A tag's page has its notes after its links */
+.group{font-size:11px;font-weight:600;color:var(--ink3);letter-spacing:.05em;text-transform:uppercase;padding:2px 2px 8px}
+.grid + .group,.items + .group{padding-top:24px}
+.nrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;width:100%;padding:10px 12px;border-radius:10px;position:relative}
+.nrow::after{content:"";position:absolute;left:12px;right:12px;bottom:0;height:1px;background:var(--line)}
+.nrow:hover{background:var(--hover)}
+.nrow:focus-visible{box-shadow:var(--ring)}
+.nrow b{font:600 14.5px/1.3 var(--serif)}
+.nrow time{font-size:11px;color:var(--ink3);align-self:center}
+.nrow span{grid-column:1/-1;font-size:12.5px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* A note, to show a web page's card in it (plan, section 3.29) with the way into Links */
+.notes{display:none;grid-template-columns:280px 1fr;min-width:0;min-height:0}
+.win.innote .links{display:none}
+.win.innote .notes{display:grid}
+.nlist{display:flex;flex-direction:column;min-height:0}
+.nlist .in{overflow:auto;padding:0 8px 10px}
+.nlist h6{font-size:11px;font-weight:600;color:var(--ink3);letter-spacing:.05em;text-transform:uppercase;padding:4px 12px 2px}
+.nlist .in > * + h6{padding-top:14px}
+.nrow.on{background:color-mix(in srgb,var(--fg) 5%,transparent)}
+html[data-dark="1"] .nrow.on{background:var(--sel)}
+.nlist .nrow{display:block}
+.nlist .nrow b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nlist .nrow span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;line-height:1.45;margin-top:3px}
+.nlist .nrow time{display:block;margin-top:6px}
+.nlist .lrow{display:flex;align-items:center;gap:10px;padding:8px 12px}
+.nlist .lrow .thumb{width:46px;height:30px;font-size:14px;flex:none}
+.nlist .lrow div:last-child{min-width:0}
+.nlist .lrow span{display:block;white-space:nowrap;font-size:11.5px;color:var(--ink3);margin:0}
+.nsheet{margin:10px 10px 10px 2px;background:var(--bg);border-radius:12px;box-shadow:0 0 0 .5px var(--line),0 2px 4px rgba(0,0,0,.05),0 8px 26px rgba(0,0,0,.11);display:flex;flex-direction:column;overflow:hidden;min-width:0}
+.nsheet header{height:50px;flex:none;display:flex;align-items:center;padding:0 16px 0 20px;border-bottom:1px solid var(--line);font-weight:600}
+.nsheet header .seg{margin-left:auto}
+.nsheet .seg button{width:auto;padding:0 13px;font-size:12px}
+.npage{flex:1;overflow:auto;padding:30px 48px 60px;font-size:16px;line-height:1.72}
+.npage > div{max-width:640px;margin:0 auto}
+.npage h1{font:700 32px/1.18 var(--serif);margin-bottom:4px}
+.npage h2{font:600 19px/1.3 var(--serif);margin:30px 0 6px;display:flex;align-items:center;gap:12px}
+.npage h2::after{content:"";flex:1;height:1px;background:var(--line)}
+.npage p{margin:6px 0}
+.npage .chip{font-size:14px;height:auto;line-height:1.6}
+.web{display:flex;max-width:560px;height:128px;margin:14px 0;border-radius:10px;box-shadow:0 0 0 1px var(--line);overflow:hidden;font-size:12.5px;line-height:1.45}
+.web .wa{width:43%;flex:none;background:var(--code);border-right:1px solid var(--line)}
+.web .wa svg{display:block;width:100%;height:100%}
+.web .wt{flex:1;min-width:0;padding:10px 10px 10px 14px;display:flex;flex-direction:column}
+.web h4{font:600 14px/1.35 var(--sans);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.web .wt > div:nth-child(2){color:var(--ink2);margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.web .wf{margin-top:auto;display:flex;align-items:center;gap:6px;color:var(--ink3)}
+.web .wf span{margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.web .btn.done{background:none;color:var(--ink3);padding:0 6px}
+.web .btn.done:hover{color:var(--ink)}
+
+/* The bookmark for a browser */
+.how{padding:18px 20px 0}
+.how h2{font:600 17px/1.3 var(--serif)}
+.how p{margin-top:6px;color:var(--ink2);line-height:1.5}
+.how ol{padding-left:18px;margin-top:12px;color:var(--ink2);line-height:1.5}
+.how li{margin-bottom:5px}
+.browser{margin-top:14px;border-radius:10px;overflow:hidden;box-shadow:0 0 0 1px var(--line);background:var(--code)}
+.browser .b1{display:flex;align-items:center;gap:10px;padding:9px 12px 7px}
+.browser .b1 .lights{padding:0;gap:6px}
+.browser .b1 .lights i{width:9px;height:9px}
+.browser .b1 div:last-child{flex:1;height:24px;border-radius:7px;background:var(--bg);font-size:12px;line-height:24px;text-align:center;color:var(--ink3)}
+.browser .b2{display:flex;gap:4px;padding:0 10px 8px;font-size:12px;color:var(--ink3);align-items:center}
+.browser .b2 span{padding:0 8px}
+.browser .b2 button{display:flex;align-items:center;gap:5px;height:24px;padding:0 9px;border-radius:6px;background:var(--bg);color:var(--ink);font-weight:500;box-shadow:0 0 0 .5px var(--line)}
+.browser .b2 button:hover{background:var(--sel)}
+.browser .b2 button:focus-visible{box-shadow:var(--ring)}
+.browser .b2 .ic{width:12px;height:12px}
+.how pre{margin-top:12px;padding:9px 12px;border-radius:8px;background:var(--code);font:11px/1.55 var(--mono);color:var(--ink2);white-space:pre-wrap;overflow-wrap:anywhere}
+.from{display:flex;align-items:center;gap:6px;padding:14px 24px 0;font-size:11.5px;color:var(--ink3)}
+.from .ic{width:12px;height:12px}
+.from + .url{padding-top:6px}
+.box footer .quiet{margin-right:auto;color:var(--ink2);border-radius:5px;padding:3px 5px;margin-left:-5px}
+.box footer .quiet:hover{background:var(--field)}
+
+/* Adding one */
+.scrim{position:absolute;inset:0;display:none;justify-content:center;align-items:flex-start;padding-top:104px;background:rgba(0,0,0,.16);z-index:6}
+.scrim.on{display:flex}
+.box{width:540px;border-radius:18px;background:color-mix(in srgb,var(--bg) 94%,transparent);-webkit-backdrop-filter:blur(44px) saturate(1.7);backdrop-filter:blur(44px) saturate(1.7);box-shadow:0 26px 76px rgba(0,0,0,.34),0 0 0 .5px var(--line);animation:rise .12s ease-out}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}}
+.url{all:unset;box-sizing:border-box;width:100%;padding:20px 24px 14px;font:19px/1.4 var(--serif);caret-color:var(--accent)}
+.found{display:flex;gap:14px;height:108px;margin:0 16px;padding:10px;border-radius:12px;background:var(--bg);box-shadow:0 0 0 .5px var(--line)}
+.found .fa{width:158px;height:88px;border-radius:7px;overflow:hidden;background:var(--code);flex:none;display:grid;place-items:center;font:600 30px/1 var(--serif);color:var(--ink3)}
+.found .ft{min-width:0;flex:1;display:flex;flex-direction:column}
+.found h4{font:600 15px/1.3 var(--serif);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.found p{font-size:12.5px;line-height:1.45;color:var(--ink2);margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.found small{margin-top:auto;font-size:11px;color:var(--ink3)}
+.found.quiet{align-items:center;justify-content:center;background:none;color:var(--ink3);box-shadow:inset 0 0 0 1px var(--line)}
+.sk{background:var(--field);border-radius:5px;animation:wait 1.1s ease-in-out infinite alternate}
+@keyframes wait{to{opacity:.45}}
+.two{display:grid;grid-template-columns:200px 1fr;gap:10px;padding:0 16px}
+.two .lab,.box .lab{margin-top:12px}
+.wide{padding:0 16px}
+.box footer{display:flex;align-items:center;gap:8px;margin-top:16px;padding:10px 16px;border-top:1px solid var(--line);font-size:11.5px;color:var(--ink3)}
+.box footer span{margin-right:auto}
+
+.menu{position:absolute;z-index:7;min-width:178px;padding:5px;border-radius:10px;background:var(--bg);box-shadow:var(--float)}
+.menu button{display:flex;align-items:center;gap:6px;width:100%;height:24px;padding:0 10px 0 6px;border-radius:5px;font-size:13px}
+.menu button:hover,.menu button:focus-visible{background:var(--sel)}
+.menu button::before{content:"";width:14px;flex:none;text-align:center;font-size:11px}
+.menu button.on::before{content:"✓"}
+.menu hr{border:0;height:1px;background:var(--line);margin:5px 8px}
+.toast{position:absolute;left:50%;bottom:22px;z-index:8;display:flex;align-items:center;gap:10px;min-height:34px;padding:4px 14px;border-radius:10px;background:var(--bg);box-shadow:var(--float);font-size:12.5px;transform:translate(-50%,8px);opacity:0;pointer-events:none;transition:opacity .14s,transform .14s;white-space:nowrap}
+.toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.toast .btn{margin-right:-8px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-cal" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="11" rx="2.5"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></symbol>
+<symbol id="i-set" viewBox="0 0 16 16"><path d="M2 5h5.8M11.8 5H14M2 11h2.2M8.2 11H14"/><circle cx="9.8" cy="5" r="2"/><circle cx="6.2" cy="11" r="2"/></symbol>
+<symbol id="i-all" viewBox="0 0 16 16"><rect x="3" y="2" width="10" height="12" rx="2"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3"/></symbol>
+<symbol id="i-in" viewBox="0 0 16 16"><path d="M2 9.5l2-6h8l2 6v3a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12.5z"/><path d="M2 9.5h3.5a2.5 2.5 0 0 0 5 0H14"/></symbol>
+<symbol id="i-fo" viewBox="0 0 16 16"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.5 1.5h4.5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/></symbol>
+<symbol id="i-se" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></symbol>
+<symbol id="i-pl" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+<symbol id="i-ch" viewBox="0 0 16 16"><path d="M6 3.5l4.5 4.5L6 12.5"/></symbol>
+<symbol id="i-tag" viewBox="0 0 16 16"><path d="M6.4 2.5L5.2 13.5M10.8 2.5L9.6 13.5M3 6h10.5M2.5 10h10.5"/></symbol>
+<!-- Lucide (ISC), for the collections' icons -->
+<symbol id="l-code" viewBox="0 0 24 24"><path d="m16 18 6-6-6-6" /> <path d="m8 6-6 6 6 6" /></symbol>
+<symbol id="l-palette" viewBox="0 0 24 24"><path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z" /> <circle cx="13.5" cy="6.5" r=".5" fill="currentColor" /> <circle cx="17.5" cy="10.5" r=".5" fill="currentColor" /> <circle cx="6.5" cy="12.5" r=".5" fill="currentColor" /> <circle cx="8.5" cy="7.5" r=".5" fill="currentColor" /></symbol>
+<symbol id="l-server" viewBox="0 0 24 24"><rect width="20" height="8" x="2" y="2" rx="2" ry="2" /> <rect width="20" height="8" x="2" y="14" rx="2" ry="2" /> <line x1="6" x2="6.01" y1="6" y2="6" /> <line x1="6" x2="6.01" y1="18" y2="18" /></symbol>
+<symbol id="l-book-open" viewBox="0 0 24 24"><path d="M12 5v16" /> <path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z" /></symbol>
+<symbol id="l-utensils" viewBox="0 0 24 24"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2" /> <path d="M7 2v20" /> <path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7" /></symbol>
+<symbol id="l-plane" viewBox="0 0 24 24"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z" /></symbol>
+<symbol id="l-briefcase" viewBox="0 0 24 24"><path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" /> <rect width="20" height="14" x="2" y="6" rx="2" /></symbol>
+<symbol id="i-todo" viewBox="0 0 16 16"><rect x="2" y="2.500" width="4" height="4" rx="1"/><rect x="2" y="9.500" width="4" height="4" rx="1"/><path d="M8.500 4.500H14M8.500 11.500H14M3.200 4.500l.7.700 1.100-1.300"/></symbol>
+<symbol id="i-exp" viewBox="0 0 16 16"><circle cx="7" cy="8.500" r="1.900"/><circle cx="13" cy="3.500" r="1.300"/><circle cx="2.800" cy="3.800" r="1.300"/><circle cx="3" cy="13" r="1.300"/><circle cx="13" cy="12" r="1.300"/><path d="M8.500 7.300 12 4.400M5.600 7.100 3.800 4.800M5.600 9.900 3.900 12M8.800 9.200l3 2.200"/></symbol>
+<symbol id="i-lnk" viewBox="0 0 16 16"><path d="M6.700 9.300a2.900 2.900 0 0 0 4.200.1l2-2a2.900 2.900 0 0 0-4.100-4.100l-.9.900"/><path d="M9.300 6.700a2.900 2.900 0 0 0-4.200-.1l-2 2a2.900 2.900 0 0 0 4.100 4.100l.9-.9"/></symbol>
+<symbol id="i-bin" viewBox="0 0 16 16"><path d="M2.800 4.300h10.400M6 4.300V2.800h4v1.500M4 4.300l.6 8.900h6.800l.6-8.900M6.800 6.800v4M9.200 6.800v4"/></symbol>
+<symbol id="i-grid" viewBox="0 0 16 16"><rect x="2.500" y="2.500" width="4.500" height="4.500" rx="1"/><rect x="9" y="2.500" width="4.500" height="4.500" rx="1"/><rect x="2.500" y="9" width="4.500" height="4.500" rx="1"/><rect x="9" y="9" width="4.500" height="4.500" rx="1"/></symbol>
+<symbol id="i-rows" viewBox="0 0 16 16"><path d="M2.500 4h11M2.500 8h11M2.500 12h11"/></symbol>
+<symbol id="i-x" viewBox="0 0 16 16"><path d="M3.500 3.500l9 9M12.500 3.500l-9 9"/></symbol>
+<symbol id="i-inf" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 7.300v3.500M8 5.100v.1"/></symbol>
+<symbol id="i-cp" viewBox="0 0 16 16"><rect x="5.500" y="5.500" width="8" height="8" rx="1.800"/><path d="M10.500 5.500V4A1.500 1.500 0 0 0 9 2.500H4A1.500 1.500 0 0 0 2.500 4v5A1.500 1.500 0 0 0 4 10.500h1.500"/></symbol>
+<symbol id="i-out" viewBox="0 0 16 16"><path d="M6 3.500H4A1.500 1.500 0 0 0 2.500 5v7A1.500 1.500 0 0 0 4 13.500h7a1.500 1.500 0 0 0 1.500-1.500v-2M9 2.500h4.500V7M13.300 2.700 7.500 8.500"/></symbol>
+</defs></svg>
+
+<div class="bar">
+  <b>Russ.MD · Links</b>
+  <span class="ctl sw" id="sw"><small>Accent</small></span>
+  <select id="theme" aria-label="Theme" autocomplete="off"></select>
+  <span class="ctl"><small>Collections</small><button data-set="where" data-val="side">In the sidebar</button><button data-set="where" data-val="top">Along the top</button></span>
+  <span class="ctl"><small>A click</small><button data-set="click" data-val="open">Opens the page</button><button data-set="click" data-val="details">Shows details</button></span>
+  <span class="ctl"><button id="first" aria-pressed="false">First time</button></span>
+</div>
+
+<div class="stage" id="stage"><div class="win" id="win">
+  <aside class="side" aria-label="Sidebar">
+    <div class="lights"><i></i><i></i><i></i><button title="Settings  ⌘," aria-label="Settings"><svg class="ic"><use href="#i-set"/></svg></button></div>
+    <button class="row"><svg class="ic"><use href="#i-cal"/></svg><span>Today</span></button>
+    <button class="row" id="notesrow" data-note="day"><svg class="ic"><use href="#i-all"/></svg><span>All notes</span><span class="n">128</span></button>
+    <button class="row"><svg class="ic"><use href="#i-in"/></svg><span>Inbox</span><span class="n">3</span></button>
+    <button class="row"><svg class="ic"><use href="#i-todo"/></svg><span>Todo</span><span class="n">12</span></button>
+    <button class="row" id="linksrow" data-go="all"><svg class="ic"><use href="#i-lnk"/></svg><span>Links</span><span class="n"></span></button>
+    <button class="row"><svg class="ic"><use href="#i-exp"/></svg><span>Explore</span></button>
+    <div class="rows" id="rows"></div>
+    <div class="foot"><button class="row"><svg class="ic"><use href="#i-bin"/></svg><span>Trash</span><span class="n" id="binned"></span></button></div>
+  </aside>
+
+  <main class="links">
+    <div class="main">
+      <div class="head" id="head">
+        <button class="place" id="place" aria-haspopup="menu" title="Sort links"><span></span><svg class="ic"><use href="#i-ch"/></svg></button>
+        <span class="count" id="count" aria-live="polite"></span>
+        <label class="search"><svg class="ic" style="width:13px;height:13px"><use href="#i-se"/></svg><input id="q" placeholder="Search links" aria-label="Search links" autocomplete="off" spellcheck="false"><button data-do="unsearch" aria-label="Close search"><svg class="ic"><use href="#i-x"/></svg></button></label>
+        <button class="tool" data-do="search" title="Search links  /" aria-label="Search links"><svg class="ic"><use href="#i-se"/></svg></button>
+        <span class="seg" role="group" aria-label="View"><button data-set="view" data-val="grid" title="Cards" aria-label="Cards"><svg class="ic"><use href="#i-grid"/></svg></button><button data-set="view" data-val="list" title="List" aria-label="List"><svg class="ic"><use href="#i-rows"/></svg></button></span>
+        <button class="tool" data-do="add" title="Add a link  ⌘N" aria-label="Add a link"><svg class="ic"><use href="#i-pl"/></svg></button>
+      </div>
+      <div class="pills" id="pills"></div>
+      <div class="about-place" id="said"></div>
+      <div class="scroll" id="scroll" tabindex="0" aria-label="Links"></div>
+    </div>
+    <aside class="sheet" id="sheet" aria-label="Link details"></aside>
+  </main>
+
+  <section class="notes" aria-label="Notes">
+    <div class="nlist"><div class="head"><button class="place" id="nplace"><span></span><svg class="ic"><use href="#i-ch"/></svg></button><span class="count"></span><button class="tool" aria-label="Search"><svg class="ic"><use href="#i-se"/></svg></button><button class="tool" aria-label="New note"><svg class="ic"><use href="#i-pl"/></svg></button></div><div class="in" id="nin"></div></div>
+    <div class="nsheet" id="nsheet"></div>
+  </section>
+
+  <div class="scrim" id="scrim"></div>
+  <div class="toast" id="toast" role="status"></div>
+</div></div>
+
+<div class="about">
+  <div><h3>What this is</h3>A drawing for the Links section. Nothing here is built, and nothing is fetched. The pictures are stand-ins: in the app each is the picture the page gives for itself, saved with the link. Links has the whole width, as Explore does, and the editor appears nowhere in it.</div>
+  <div><h3>What to try</h3><ul>
+    <li>Point at a card for its details and copy buttons, or drag it on to a collection</li>
+    <li>Add a link with <b>+</b>. Then add <code>gpui.rs</code>, which is there already</li>
+    <li>In the same box, <b>Save from your browser</b>, and then the bookmark in the picture of a browser</li>
+    <li>Go to <b>All notes</b>, and <b>Save to Links</b> on the first card in the note</li>
+    <li>Click the tag <b>reference</b>, here and again from All notes</li>
+    <li>Arrow keys move, <code>↩</code> opens, <code>space</code> shows details, <code>/</code> searches</li></ul></div>
+  <div><h3>What to judge</h3><ul>
+    <li><b>Where collections go.</b> In the sidebar they take the place of Folders while Links is open, and Folders comes back with any other row. Along the top, the sidebar never changes</li>
+    <li><b>What a click does.</b> Opening the page is one step. Showing details first is safer, and a double click then opens</li>
+    <li><b>Shared tags.</b> A tag counts links and notes together. The side you are on comes first</li>
+    <li><b>Cards with no picture</b> set the page’s words larger, with no made-up image</li></ul></div>
+</div>
+
+<script>
+// name, dark?, bg, panel, fg, muted, accent, keyword, function, type, string
+const DEF='own-light';
+const T={
+'own-light':['Paper Light',0,'#fcfbf8','#ece4d8','#26221e','#6d655a','#2f5aa8','#8f3f8c','#2f5aa8','#9a5f14','#3c7a45'],
+'own-dark':['Paper Dark',1,'#211f1d','#161412','#ebe5dd','#978e83','#8fb0f0','#dd98d4','#8fb4ee','#dfb074','#93cc98'],
+'dracula':['Dracula',1,'#282a36','#21222c','#f8f8f2','#6272a4','#bd93f9','#ff79c6','#50fa7b','#8be9fd','#f1fa8c'],
+'nord':['Nord',1,'#2e3440','#272c36','#d8dee9','#616e88','#88c0d0','#81a1c1','#88c0d0','#8fbcbb','#a3be8c'],
+'tokyo-night':['Tokyo Night',1,'#1a1b26','#16161e','#c0caf5','#565f89','#7aa2f7','#bb9af7','#7aa2f7','#2ac3de','#9ece6a'],
+'one-dark':['One Dark',1,'#282c34','#21252b','#abb2bf','#5c6370','#61afef','#c678dd','#61afef','#e5c07b','#98c379'],
+'catppuccin-mocha':['Catppuccin Mocha',1,'#1e1e2e','#181825','#cdd6f4','#6c7086','#cba6f7','#cba6f7','#89b4fa','#f9e2af','#a6e3a1'],
+'gruvbox-dark':['Gruvbox Dark',1,'#282828','#1d2021','#ebdbb2','#928374','#fe8019','#fb4934','#8ec07c','#fabd2f','#b8bb26'],
+'solarized-dark':['Solarized Dark',1,'#002b36','#073642','#93a1a1','#586e75','#268bd2','#859900','#268bd2','#b58900','#2aa198'],
+'monokai':['Monokai',1,'#272822','#1e1f1c','#f8f8f2','#75715e','#a6e22e','#f92672','#a6e22e','#66d9ef','#e6db74'],
+'github-dark':['GitHub Dark',1,'#0d1117','#161b22','#e6edf3','#7d8590','#2f81f7','#ff7b72','#d2a8ff','#ffa657','#a5d6ff'],
+'github-light':['GitHub Light',0,'#ffffff','#f6f8fa','#1f2328','#8c959f','#0969da','#cf222e','#8250df','#953800','#0a3069'],
+'solarized-light':['Solarized Light',0,'#fdf6e3','#eee8d5','#586e75','#93a1a1','#268bd2','#859900','#268bd2','#b58900','#2aa198'],
+'catppuccin-latte':['Catppuccin Latte',0,'#eff1f5','#e6e9ef','#4c4f69','#9ca0b0','#8839ef','#8839ef','#1e66f5','#df8e1d','#40a02b'],
+'gruvbox-light':['Gruvbox Light',0,'#fbf1c7','#f2e5bc','#3c3836','#928374','#af3a03','#9d0006','#427b58','#b57614','#79740e']
+};
+// accent options for the Paper themes: name, light value, dark value
+const ACC={
+ink:['Ink blue','#2f5aa8','#8fb0f0'],
+petrol:['Petrol','#1c6e78','#6fc7cf'],
+forest:['Forest','#2f6f4f','#86c9a3'],
+ochre:['Ochre','#a8690f','#e3b262'],
+plum:['Plum','#7b4a94','#c9a2e0'],
+graphite:['Graphite (no colour)','#3d3833','#d9d2c8'],
+red:['Red (the original)','#c4432e','#f0705a']
+};
+const K=['bg','panel','fg','muted','accent','k','f','t','s'];
+const r=document.documentElement,$=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ic=(id,c='')=>`<svg class="ic ${c}" aria-hidden="true"><use href="#${id}"/></svg>`;
+
+// Collections are folders inside Links/, so they have a folder's icon, colour and description.
+const C=[
+  {id:'rust',name:'Rust and GPUI',icon:'l-code',c:'ochre',said:'Reference for building Russ.MD, and things to borrow from'},
+  {id:'design',name:'Design',icon:'l-palette',c:'plum',said:'Type, colour and interfaces worth looking at twice'},
+  {id:'lab',name:'Home lab',icon:'l-server',c:'petrol',said:'The rack, the network and what runs on it'},
+  {id:'read',name:'To read',icon:'l-book-open',c:'forest',said:'Long pieces for a quiet hour'},
+  {id:'food',name:'Cooking',icon:'l-utensils',c:'red',said:''},
+  {id:'travel',name:'Travel',icon:'l-plane',c:'ink',said:''}];
+const D=(m,d)=>new Date(2026,m-1,d).getTime(),NOW=D(12,25);
+let L=[
+  {t:'GPUI',u:'https://gpui.rs',c:'rust',g:['rust','gpui'],d:'A fast, productive UI framework for Rust from the creators of Zed.',w:D(12,25),a:['title','#15171c','#e9e4da','gpui']},
+  {t:'Practical Typography',u:'https://practicaltypography.com',c:'design',g:['type','reference'],d:'Matthew Butterick’s book on setting text well, free to read on the web.',w:D(12,24),a:['type','#f3ead9','#8d2f22']},
+  {t:'Local-first software: you own your data, in spite of the cloud',u:'https://www.inkandswitch.com/local-first/',c:'read',g:['files','sync'],d:'Seven ideals for software that keeps the primary copy of your work on your own device.',w:D(12,23),a:['orbit','#e8e2f4','#4f3f8a'],n:'The argument for plain files, made better than I make it. Quote this in the About page.'},
+  {t:'Appropriate uses for SQLite',u:'https://sqlite.org/whentouse.html',c:'read',g:['files','reference'],d:'Where SQLite works well, where a client and server database is the better choice, and how to tell which you have. SQLite does not compete with client/server databases. SQLite competes with fopen().',w:D(12,22)},
+  {t:'Home Assistant',u:'https://www.home-assistant.io',c:'lab',g:['homelab','self-hosted'],d:'Open source home automation that puts local control and privacy first.',w:D(12,21),a:['bars','#d9eef3','#17718a']},
+  {t:'Lucide icons',u:'https://lucide.dev',c:'design',g:['icons','reference'],d:'A community-made set of consistent line icons.',w:D(12,20),a:['icons','#fbe9e6','#b8443a']},
+  {t:'The Rust Programming Language',u:'https://doc.rust-lang.org/book/',c:'rust',g:['rust','reference'],d:'The book. An introduction to Rust, from installing it to building a web server with threads.',w:D(12,19),a:['code','#2b2622','#e0a35a']},
+  {t:'Model Context Protocol',u:'https://modelcontextprotocol.io',c:'rust',g:['ai','reference'],d:'An open standard for connecting AI applications to the systems where data lives.',w:D(12,18),a:['net','#10231d','#7fd0a8']},
+  {t:'No-knead bread',u:'https://cooking.nytimes.com/recipes/11376-no-knead-bread',c:'food',g:['bread'],d:'Four ingredients, a heavy pot and a long wait.',w:D(12,17),a:['plate','#f0d9b5','#8a4b1c'],n:'18 hours is better than 12. Use the smaller pot.'},
+  {t:'CommonMark Spec',u:'https://spec.commonmark.org',c:'rust',g:['markdown','reference'],d:'A strongly defined, highly compatible specification of Markdown, with hundreds of examples that show exactly how each part should be read.',w:D(12,15)},
+  {t:'Tailscale docs',u:'https://tailscale.com/kb',c:'lab',g:['homelab','network'],d:'How to set up a private network between your own devices.',w:D(12,14),a:['dots','#efece7','#2c2a28']},
+  {t:'Contrast Checker',u:'https://webaim.org/resources/contrastchecker/',c:'design',g:['colour','accessibility'],d:'Check a text colour against its background, with the ratio and which levels it passes.',w:D(12,12),a:['split','#1d3557','#f4f1de']},
+  {t:'Caledonian Sleeper',u:'https://www.sleeper.scot',c:'travel',g:['trains'],d:'Overnight trains between London and the Highlands.',w:D(12,10),a:['hills','#f5c9a0','#263a5e']},
+  {t:'Teach Yourself Programming in Ten Years',u:'https://norvig.com/21-days.html',c:'read',g:['essay'],d:'Peter Norvig on why everyone is in such a rush, and what to do in its place.',w:D(12,8)},
+  {t:'Mermaid',u:'https://mermaid.js.org',c:'rust',g:['diagrams','markdown'],d:'Diagrams and charts made from text that reads like markdown.',w:D(12,6),a:['flow','#fde8f0','#b0336d']},
+  {t:'Homebrew',u:'https://brew.sh',c:'',g:['mac'],d:'The missing package manager for macOS, or Linux.',w:D(12,4),a:['title','#2e2a24','#f2b84b','brew']}
+].map((l,i)=>({id:i+1,n:'',...l}));
+const DAY='Friday 25 December 2026';
+const NOTES=[
+  {id:'day',t:DAY,s:'09:15 Reading for the Links section. File over app says it best.',w:'Today, 14:32',g:['files']},
+  {id:'n1',t:'Read view typography',s:'Sizes, line heights and what Butterick says about both.',w:'Yesterday',g:['type','reference']},
+  {id:'n2',t:'Markdown edge cases',s:'Where our parser and the CommonMark examples part company.',w:'Tuesday',g:['markdown','reference']},
+  {id:'n3',t:'Home network',s:'VLAN plan for the office, and what to do about the garage access point.',w:'12 December',g:['homelab','network']},
+  {id:'n4',t:'GPUI notes',s:'What is worth remembering about entities, and what bit me.',w:'9 December',g:['rust','gpui']}];
+const WEB=[
+  {t:'File over app',u:'https://stephango.com/file-over-app',d:'An essay on making things that last longer than the software they were made with.',a:['title','#ece6f6','#49357f','file']},
+  {t:'GPUI',u:'https://gpui.rs',d:'A fast, productive UI framework for Rust from the creators of Zed.',a:['title','#15171c','#e9e4da','gpui']}];
+const MARK="javascript:(()=>{const e=encodeURIComponent;location.href='russmd://save-link?url='+e(location.href)+'&title='+e(document.title)+'&note='+e(getSelection())})()";
+const NEW={'ghostty.org':{t:'Ghostty',d:'A fast, feature-rich and cross-platform terminal emulator that uses platform-native UI and GPU acceleration.',a:['code','#1a1b2e','#8fa3ff'],g:['terminal','mac']}};
+const S={scene:'links',place:'all',tag:'',q:'',sort:'w',up:false,sel:0,at:0,first:false,open:{coll:true,tags:true},bin:0,fresh:0};
+
+const host=u=>{try{return new URL(/^[a-z]+:/i.test(u)?u:'https://'+u).hostname.replace(/^www\./,'')}catch{return ''}};
+const same=u=>{try{const x=new URL(/^[a-z]+:/i.test(u)?u:'https://'+u);return x.hostname.replace(/^www\./,'')+x.pathname.replace(/\/$/,'')+x.search}catch{return u}};
+const coll=id=>C.find(c=>c.id===id);
+const tint=c=>`--c:${ACC[c][r.dataset.dark==='1'?2:1]}`;
+const when=w=>{const n=Math.round((NOW-w)/864e5),d=new Date(w);return n<1?'Today':n<2?'Yesterday':n<7?d.toLocaleDateString('en-GB',{weekday:'long'}):d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})};
+
+// Stand-ins for the pictures pages give of themselves. They are content, so they keep their own colours in every theme.
+function art(a,id){
+  const [m,b,f,x]=a,o=(s)=>`<svg viewBox="0 0 382 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="382" height="200" fill="${b}"/>${s}</svg>`;
+  let s='',i;
+  if(m==='title')s=`<text x="191" y="122" text-anchor="middle" font-family="ui-serif,'New York',Georgia,serif" font-weight="700" font-size="76" fill="${f}">${x}</text><path d="M120 146h142" stroke="${f}" stroke-width="3" opacity=".4"/>`;
+  if(m==='type')s=`<text x="30" y="168" font-family="ui-serif,'New York',Georgia,serif" font-size="186" fill="${f}">Aa</text><g stroke="${f}" opacity=".3"><path d="M0 168h382M0 81h382M0 42h382"/></g><text x="282" y="160" font-family="ui-serif,Georgia,serif" font-style="italic" font-size="92" fill="${f}" opacity=".55">g</text>`;
+  if(m==='orbit'){for(i=0;i<5;i++)s+=`<circle cx="191" cy="100" r="${26+i*30}" fill="none" stroke="${f}" stroke-width="1.5" opacity="${.7-i*.12}"/>`;s+=`<circle cx="191" cy="100" r="17" fill="${f}"/>`;[[247,100],[128,38],[108,135],[290,37],[262,190],[62,70]].forEach(([x,y],i)=>s+=`<circle cx="${x}" cy="${y}" r="${9-i%3*2}" fill="${f}" opacity="${.9-i*.1}"/>`)}
+  if(m==='bars'){[60,96,74,130,112,150,92,120,68].forEach((h,i)=>s+=`<rect x="${32+i*36}" y="${174-h}" width="24" height="${h}" rx="7" fill="${f}" opacity="${.35+i%4*.18}"/>`)}
+  if(m==='icons'){const p=['M-9 0h18M0-9v18','M-9 7 0-9 9 7z','M-9-6h18v12h-18z','M-8 8 8-8M-8-8 8 8','M0-10a10 10 0 1 0 .1 0','M-9 4 -2 9 9-7'];for(i=0;i<18;i++)s+=`<path transform="translate(${56+i%6*54} ${46+(i/6|0)*54}) scale(1.35)" d="${p[(i*5+(i/6|0))%6]}" fill="none" stroke="${f}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="${i%6===4?1:.6}"/>`}
+  if(m==='code'){s=`<rect x="46" y="30" width="290" height="190" rx="12" fill="#fff" opacity=".07"/><g fill="${f}"><circle cx="66" cy="50" r="4.500"/><circle cx="82" cy="50" r="4.500" opacity=".6"/><circle cx="98" cy="50" r="4.500" opacity=".3"/>`;[[0,40,90],[18,64,40],[18,110,50],[36,52,76],[18,30,0],[0,14,0]].forEach(([n,p,q],i)=>s+=`<rect x="${66+n}" y="${76+i*20}" width="${p}" height="7" rx="3.500"/>${q?`<rect x="${76+n+p}" y="${76+i*20}" width="${q}" height="7" rx="3.500" opacity=".4"/>`:''}`);s+='</g>'}
+  if(m==='net'){const n=[[191,100],[80,52],[96,150],[300,48],[312,142],[191,28],[196,176],[36,104],[350,96]];n.slice(1).forEach(([x,y],i)=>s+=`<path d="M191 100 Q${(191+x)/2} ${y} ${x} ${y}" fill="none" stroke="${f}" stroke-width="1.8" opacity=".45"/>`);n.forEach(([x,y],i)=>s+=`<circle cx="${x}" cy="${y}" r="${i?8:19}" fill="${f}" opacity="${i?.8:1}"/>`)}
+  if(m==='plate')s=`<ellipse cx="191" cy="112" rx="142" ry="84" fill="${f}" opacity=".18"/><ellipse cx="191" cy="100" rx="116" ry="68" fill="${f}"/><g fill="none" stroke="${b}" stroke-width="7" stroke-linecap="round" opacity=".8"><path d="M122 84q22-26 52-30M150 122q32-42 80-58M210 142q34-22 52-54"/></g>`;
+  if(m==='dots'){for(i=0;i<9;i++)s+=`<circle cx="${137+i%3*54}" cy="${46+(i/3|0)*54}" r="17" fill="${f}" opacity="${[3,4,5,7].includes(i)?1:.22}"/>`}
+  if(m==='split')s=`<rect x="191" width="191" height="200" fill="${f}"/><text x="95" y="126" text-anchor="middle" font-family="ui-serif,Georgia,serif" font-weight="700" font-size="74" fill="${f}">Aa</text><text x="286" y="126" text-anchor="middle" font-family="ui-serif,Georgia,serif" font-weight="700" font-size="74" fill="${b}">Aa</text>`;
+  if(m==='hills')s=`<circle cx="278" cy="66" r="26" fill="#fff" opacity=".75"/><path d="M0 130 70 72l54 44 62-66 78 74 50-32 68 50v60H0z" fill="${f}" opacity=".35"/><path d="M0 160 90 112l80 40 92-54 120 58v50H0z" fill="${f}" opacity=".65"/><path d="M0 182q190-34 382 0v20H0z" fill="${f}"/>`;
+  if(m==='flow')s=`<g fill="none" stroke="${f}" stroke-width="2.500"><path d="M130 100h38M232 82l40-28M232 118l40 28"/></g><g fill="${f}"><rect x="42" y="76" width="88" height="48" rx="10"/><path d="M200 62 238 100 200 138 162 100z" opacity=".55"/><rect x="272" y="30" width="78" height="44" rx="22" opacity=".8"/><rect x="272" y="126" width="78" height="44" rx="10" opacity=".8"/></g>`;
+  return o(s);
+}
+
+function shown(){
+  if(S.first)return [];
+  const q=S.q.trim().toLowerCase();
+  return L.filter(l=>(S.place==='all'||l.c===(S.place==='none'?'':S.place))&&(!S.tag||l.g.includes(S.tag))&&(!q||[l.t,l.d,l.u,l.n,...l.g].join(' ').toLowerCase().includes(q)))
+    .sort((a,b)=>{const n=S.sort==='w'?b.w-a.w||b.id-a.id:S.sort==='t'?a.t.localeCompare(b.t):host(a.u).localeCompare(host(b.u));return S.up?-n:n});
+}
+const n=id=>S.first?0:L.filter(l=>l.c===id).length;
+function side(){
+  const inn=S.scene==='note',top=r.dataset.where==='top'||inn,keep=document.activeElement?.dataset?.go;
+  const lab=(k,name,add)=>`<div class="label" role="button" tabindex="0" data-open="${k}" aria-expanded="${S.open[k]}">${ic('i-ch')}${name}${add?`<button class="add" data-do="newcoll" title="New collection" aria-label="New collection">${ic('i-pl')}</button>`:''}</div>`;
+  let h='';
+  if(top){
+    h=lab('coll','Folders')+(S.open.coll?[['Daily'],['Personal'],['Reading','l-book-open'],['Work','l-briefcase']].map(([t,i])=>`<button class="row">${ic(i||'i-fo',i?'l':'')}<span>${t}</span></button>`).join(''):'');
+  }
+  else{
+    h=lab('coll','Collections',1);
+    if(S.open.coll&&!S.first)h+=C.map(c=>`<button class="row ${S.place===c.id?'on':''}" data-go="${c.id}" data-drop="${c.id}">${ic(c.icon,'l c').replace('<svg',`<svg style="${tint(c.c)}"`)}<span>${esc(c.name)}</span><span class="n">${n(c.id)||''}</span></button>`).join('')+`<button class="row ${S.place==='none'?'on':''}" data-go="none" data-drop="">${ic('i-in')}<span>Unsorted</span><span class="n">${n('')||''}</span></button>`;
+  }
+  {
+    const g={};[...(S.first?[]:L),...NOTES].forEach(l=>l.g.forEach(t=>g[t]=(g[t]||0)+1));
+    const names=Object.keys(g).sort();
+    if(names.length){h+=lab('tags','Tags');if(S.open.tags)h+=names.map(t=>`<button class="row ${S.tag===t?'on':''}" data-tag="${esc(t)}">${ic('i-tag')}<span>${esc(t)}</span><span class="n">${g[t]}</span></button>`).join('');}
+  }
+  const y=$('rows').scrollTop;$('rows').innerHTML=h;$('rows').scrollTop=y;if(S.tag)document.querySelector('#rows .on')?.scrollIntoView({block:'nearest'});
+  $('pills').innerHTML=S.first?'':[{id:'all',name:'All'},...C,{id:'none',name:'Unsorted'}].map(c=>`<button class="pill ${S.place===c.id?'on':''}" data-go="${c.id}" ${c.id==='all'?'':`data-drop="${c.id==='none'?'':c.id}"`} ${c.c?`style="${tint(c.c)}"`:''}>${c.id==='all'?'':'<i></i>'}${esc(c.name)}</button>`).join('');
+  const lr=$('linksrow');lr.classList.toggle('on',!inn&&!S.tag&&(top||S.place==='all'));$('notesrow').classList.toggle('on',inn&&!S.tag);$('win').classList.toggle('innote',inn);lr.querySelector('.n').textContent=S.first?'':L.length;
+  $('binned').textContent=S.bin||'';
+  if(keep)document.querySelector(`#rows [data-go="${keep}"],#pills [data-go="${keep}"]`)?.focus();
+}
+const acts=`<div class="acts"><button data-do="copy" title="Copy address" aria-label="Copy address">${ic('i-cp')}</button><button data-do="details" title="Details  space" aria-label="Details">${ic('i-inf')}</button></div>`;
+function page(){
+  if(S.scene==='note')return notes();
+  const v=shown(),c=coll(S.place),h=$('scroll'),tn=S.tag&&!S.q?NOTES.filter(n=>n.g.includes(S.tag)):[];
+  $('place').firstChild.textContent=S.tag?'#'+S.tag+(c?' in '+c.name:''):c?c.name:S.place==='none'?'Unsorted':'Links';
+  $('count').textContent=S.first?'':(v.length===1?'1 link':v.length+' links')+(tn.length?tn.length===1?', 1 note':`, ${tn.length} notes`:'');
+  $('said').textContent=c&&!S.tag&&!S.first?c.said:'';
+  if(S.at>=v.length)S.at=Math.max(0,v.length-1);
+  if(!v.length&&tn.length){h.innerHTML='<h3 class="group">Notes</h3>'+tn.map(nrow).join('');return}
+  if(!v.length){
+    h.innerHTML=S.first?`<div class="none"><h2>Nothing saved yet</h2><p>Paste an address here, or press ⌃⌥L in any app to save the one you have just copied. Russ.MD asks the page for its title and picture once, when you save it.</p><div style="display:flex;gap:8px"><button class="btn" data-do="add">Add a link</button><button class="btn" data-do="how">Save from your browser…</button></div></div>`
+      :S.q?`<div class="none"><p>No links match “${esc(S.q)}”${S.place!=='all'||S.tag?' here':''}</p>${S.place!=='all'||S.tag?'<button class="btn" data-do="everywhere">Search every link</button>':''}</div>`
+      :`<div class="none"><p>Nothing in ${esc(c?c.name:'Unsorted')} yet. Drag a link here, or add one.</p><button class="btn" data-do="add">Add a link</button></div>`;
+    return;
+  }
+  const cls=(l,i)=>`${l.id===S.sel&&r.dataset.panel==='on'?'sel':''} ${i===S.at?'at':''} ${l.id===S.fresh?'fresh':''}`;
+  const hit=l=>`<button class="hit" tabindex="-1" aria-label="${esc((r.dataset.click==='open'?'Open ':'Details of ')+l.t)}"></button>`;
+  const spot=l=>l.c&&S.place!==l.c?`<i style="${tint(coll(l.c).c)}" title="${esc(coll(l.c).name)}"></i>`:'';
+  h.innerHTML=(tn.length?'<h3 class="group">Links</h3>':'')+(r.dataset.view==='grid'
+    ?`<div class="grid">${v.map((l,i)=>`<article class="card ${l.a?'':'bare'} ${cls(l,i)}" data-id="${l.id}" draggable="true">${l.a?`<div class="art">${art(l.a)}</div>`:''}<div class="body ${l.a?'has-art':''}"><h4>${esc(l.t)}</h4><p>${esc(l.d)}</p><div class="host">${spot(l)}<span>${esc(host(l.u))}</span><time>${when(l.w)}</time></div></div>${hit(l)}${acts}</article>`).join('')}</div>`
+    :`<div class="items">${v.map((l,i)=>`<article class="item ${cls(l,i)}" data-id="${l.id}" draggable="true"><div class="thumb">${l.a?art(l.a):esc(l.t[0]||'')}</div><div style="min-width:0"><h4>${esc(l.t)}</h4><p><b>${esc(host(l.u))}</b>${l.d?' · '+esc(l.d):''}</p></div>${hit(l)}<div class="chips">${l.g.slice(0,2).map(t=>`<button class="chip" tabindex="-1" data-tag="${esc(t)}"><i>#</i>${esc(t)}</button>`).join('')}</div><time>${when(l.w)}</time>${acts}</article>`).join('')}</div>`)+(tn.length?'<h3 class="group">Notes</h3>'+tn.map(nrow).join(''):'');
+  S.fresh=0;
+  h.querySelectorAll('.has-art h4').forEach(e=>e.classList.toggle('long',e.offsetHeight>26));
+}
+const nrow=n=>`<button class="nrow ${S.scene==='note'&&!S.tag&&n.id==='day'?'on':''}" data-note="${n.id}"><b>${esc(n.t)}</b><time>${n.w}</time><span>${esc(n.s)}</span></button>`;
+const nrow2=n=>`<button class="nrow ${n.id==='day'?'on':''}" data-note="${n.id}"><b>${esc(n.t)}</b><span>${esc(n.s)}</span><time>${n.w}</time></button>`;
+// The other side: the note list and a daily note with two cards in it
+function notes(){
+  const ns=S.tag?NOTES.filter(n=>n.g.includes(S.tag)):NOTES,ls=S.tag?L.filter(l=>l.g.includes(S.tag)):[];
+  $('nplace').firstChild.textContent=S.tag?'#'+S.tag:'All notes';
+  $('nin').innerHTML=(ls.length&&ns.length?'<h6>Notes</h6>':'')+ns.map(nrow2).join('')+(ls.length?'<h6>Links</h6>'+ls.map(l=>`<button class="nrow lrow" data-openlink="${l.id}" title="Open ${esc(l.u)}"><div class="thumb">${l.a?art(l.a):esc(l.t[0]||'')}</div><div><b>${esc(l.t)}</b><span>${esc(host(l.u))}</span></div></button>`).join(''):'');
+  const web=(w,i)=>{const had=L.find(l=>same(l.u)===same(w.u));return `<div class="web"><div class="wa">${art(w.a)}</div><div class="wt"><h4>${esc(w.t)}</h4><div>${esc(w.d)}</div><div class="wf"><span>${esc(host(w.u))}</span>${had?`<button class="btn done" data-find="${had.id}" title="Show it in Links">In Links</button>`:`<button class="btn" data-keep="${i}">Save to Links</button>`}<button class="btn" data-web="${i}">Open</button></div></div></div>`};
+  const y=$('nsheet').querySelector('.npage')?.scrollTop||0;
+  $('nsheet').innerHTML=`<header>${DAY}<span class="seg"><button>Source</button><button>Inline</button><button class="on">Read</button></span></header><div class="npage"><div><h1>${DAY}</h1><h2>09:15</h2><p>Reading for the Links section. This says it best. <span class="chip"><i>#</i>files</span></p>${web(WEB[0],0)}<h2>11:40</h2><p>The framework’s own page, for the About window:</p>${web(WEB[1],1)}</div></div>`;
+  $('nsheet').querySelector('.npage').scrollTop=y;
+}
+const opts=v=>`<option value="">Unsorted</option>`+C.map(c=>`<option value="${c.id}" ${c.id===v?'selected':''}>${esc(c.name)}</option>`).join('');
+const chips=g=>g.map(t=>`<span class="chip"><i>#</i>${esc(t)}<button class="x" data-untag="${esc(t)}" aria-label="Remove ${esc(t)}">${ic('i-x')}</button></span>`).join('');
+function details(){
+  const l=L.find(l=>l.id===S.sel);if(!l){r.dataset.panel='off';return}
+  $('sheet').innerHTML=`<div class="sheet-in"><header><span>Details</span><button class="tool" data-do="copy" title="Copy address" aria-label="Copy address">${ic('i-cp')}</button><button class="tool" data-do="close" title="Close  esc" aria-label="Close details">${ic('i-x')}</button></header>
+  <div class="fields">${l.a?`<div class="pic">${art(l.a)}</div>`:''}
+    <textarea class="title" data-f="t" rows="1" aria-label="Title" spellcheck="false">${esc(l.t)}</textarea>
+    <button class="addr" data-do="open" title="${esc(l.u)}">${esc(l.u.replace(/^https?:\/\/(www\.)?/,'').replace(/\/$/,''))}</button>
+    <label class="lab" for="f-n">Your note</label><textarea class="f tall" id="f-n" data-f="n" rows="1" placeholder="Why you kept it">${esc(l.n)}</textarea>
+    <label class="lab" for="f-c">Collection</label><div class="pick"><select class="f" id="f-c" data-f="c">${opts(l.c)}</select>${ic('i-ch')}</div>
+    <label class="lab" for="f-g">Tags</label><div class="f tags">${chips(l.g)}<input id="f-g" data-addtag placeholder="Add a tag" autocomplete="off" spellcheck="false"></div>
+    <label class="lab" for="f-d">Description</label><textarea class="f" id="f-d" data-f="d" rows="1" placeholder="None given by the page">${esc(l.d)}</textarea>
+    <p class="when">Saved ${new Date(l.w).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})}</p></div>
+  <footer><button class="btn" data-do="bin" aria-label="Move to Trash" title="Move to Trash">${ic('i-bin')}</button><button class="btn" data-do="refetch" title="Ask the page again for its title and picture">Fetch again</button><button class="btn" data-do="open">Open${ic('i-out')}</button></footer></div>`;
+}
+function all(){side();page()}
+function show(id){S.sel=id;S.at=Math.max(0,shown().findIndex(l=>l.id===id));r.dataset.panel='on';details();page();place()}
+function shut(){r.dataset.panel='off';page();$('scroll').focus({preventScroll:true})}
+function place(){document.querySelector('#scroll [data-id].at')?.scrollIntoView({block:'nearest'})}
+let undo=null,tt;
+function say(t,back){$('toast').innerHTML=esc(t)+(back?'<button class="btn" data-do="undo">Undo</button>':'');undo=back||null;$('toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('toast').classList.remove('on'),back?6000:2200)}
+const go=l=>say('Opens '+host(l.u)+' in your browser');
+function move(l,to){const was=l.c;if(was===to)return;l.c=to;all();if(r.dataset.panel==='on')details();say('Moved to '+(to?coll(to).name:'Unsorted'),()=>{l.c=was;all();if(r.dataset.panel==='on')details()})}
+
+// Adding a link. The app would ask the page; the drawing knows one page it does not already have.
+let draft=null,ft;
+function add(u='https://ghostty.org',from){
+  draft={u,from,g:[],c:coll(S.place)?S.place:'',f:null};
+  $('scrim').classList.add('on');
+  $('scrim').innerHTML=`<div class="box" role="dialog" aria-label="Add a link">${from?`<div class="from">${ic('i-out')}From your browser</div>`:''}<input class="url" id="a-u" value="${esc(u)}" placeholder="Paste an address" aria-label="Address" autocomplete="off" spellcheck="false"><div id="a-f"></div>
+  <div class="two"><div><label class="lab" for="a-c">Collection</label><div class="pick"><select class="f" id="a-c">${opts(draft.c)}</select>${ic('i-ch')}</div></div><div><label class="lab" for="a-g">Tags</label><div class="f tags" id="a-t"></div></div></div>
+  <div class="wide"><label class="lab" for="a-n">Your note</label><textarea class="f" id="a-n" rows="1" placeholder="Why you kept it">${esc(from?.n||'')}</textarea></div>
+  <footer>${from?'':'<button class="quiet" data-do="how">Save from your browser…</button>'}<span id="a-s"></span><button class="btn" data-do="cancel">Cancel</button><button class="btn" id="a-ok" data-do="save">Save ↩</button></footer></div>`;
+  dtags();ask();if(from)$('a-c').focus();else{$('a-u').focus();$('a-u').select()}
+}
+// The bookmark. A web page can open a russmd:// address, so this one only fills the box, as the others do (plan, 3.17).
+function how(){
+  clearTimeout(ft);$('scrim').classList.add('on');
+  $('scrim').innerHTML=`<div class="box" role="dialog" aria-label="Save from your browser"><div class="how"><h2>Save from your browser</h2><p>A bookmark that sends the page you are on to Russ.MD, with its title. Words you have selected come along as your note. Nothing is saved until you say so.</p>
+  <div class="browser"><div class="b1"><div class="lights"><i></i><i></i><i></i></div><div>ghostty.org</div></div><div class="b2"><span>News</span><span>Mail</span><button data-do="mark" title="Try it">${ic('i-lnk')}Save to Russ.MD</button><span>Recipes</span></div></div>
+  <ol><li>Copy the bookmark</li><li>Add a bookmark in your browser, and paste it as the address</li><li>Click it on any page you want to keep</li></ol><pre>${esc(MARK)}</pre></div>
+  <footer><span></span><button class="btn" data-do="cancel">Close</button><button class="btn" id="a-ok" data-do="copymark">Copy the bookmark</button></footer></div>`;
+  $('a-ok').focus();
+}
+function dtags(focus){$('a-t').innerHTML=chips(draft.g)+'<input id="a-g" data-addtag placeholder="Add a tag" autocomplete="off" spellcheck="false">';if(focus)$('a-g').focus()}
+function ask(){
+  clearTimeout(ft);const u=$('a-u').value.trim(),h=host(u),box=$('a-f'),ok=$('a-ok');draft.u=u;draft.f=null;ok.textContent='Save ↩';ok.dataset.do='save';$('a-s').textContent='';
+  if(!h||!h.includes('.')){box.innerHTML=`<div class="found quiet">${u?'That is not a web address yet':'The page’s title and picture appear here'}</div>`;ok.setAttribute('disabled','');return}
+  ok.removeAttribute('disabled');
+  const old=!S.first&&L.find(l=>same(l.u)===same(u));
+  if(old){draft.old=old.id;box.innerHTML=found(old,`Already saved ${when(old.w)==='Today'?'today':when(old.w)==='Yesterday'?'yesterday':'on '+new Date(old.w).toLocaleDateString('en-GB',{day:'numeric',month:'long'})}, in ${old.c?coll(old.c).name:'Unsorted'}`);ok.textContent='Show it ↩';ok.dataset.do='showold';return}
+  box.innerHTML='<div class="found"><div class="fa sk"></div><div class="ft"><div class="sk" style="width:46%;height:16px"></div><div class="sk" style="width:94%;height:11px;margin-top:12px"></div><div class="sk" style="width:72%;height:11px;margin-top:8px"></div></div></div>';
+  $('a-s').textContent='Asking '+h+'…';
+  ft=setTimeout(()=>{const k=(NEW[h]||draft.from)&&{d:'',...NEW[h],...(draft.from?{t:draft.from.t}:{})};draft.f=k||{t:h,d:''};box.innerHTML=found({u,...draft.f},k?h:'This page gives no title. You can write one after saving');$('a-s').textContent='';},1100);
+}
+const found=(l,s)=>`<div class="found"><div class="fa">${l.a?art(l.a):esc((l.t[0]||'').toUpperCase())}</div><div class="ft"><h4>${esc(l.t)}</h4><p>${esc(l.d)}</p><small>${esc(s)}</small></div></div>`;
+function save(){
+  const h=host(draft.u),k={d:'',...NEW[h],t:draft.from?.t||NEW[h]?.t||h},l={id:Math.max(0,...L.map(l=>l.id))+1,u:/^[a-z]+:/i.test(draft.u)?draft.u:'https://'+draft.u,t:k.t,d:k.d,a:k.a,g:draft.g,c:$('a-c').value,n:$('a-n').value.trim(),w:NOW};
+  if(S.first){S.first=false;L=[];$('first').classList.remove('on');$('first').setAttribute('aria-pressed','false')}
+  S.scene='links';L.push(l);S.fresh=l.id;cancel();
+  if(!shown().includes(l)){S.place='all';S.tag='';clearq()}
+  S.at=shown().indexOf(l);all();place();say('Saved to '+(l.c?coll(l.c).name:'Unsorted'));
+}
+function cancel(){clearTimeout(ft);$('scrim').classList.remove('on');$('scrim').innerHTML='';$('scroll').focus({preventScroll:true})}
+function clearq(){S.q='';$('q').value='';$('head').classList.remove('searching')}
+function menu(){
+  const old=document.querySelector('.menu');if(old){old.remove();return}
+  const m=document.createElement('div');m.className='menu';m.setAttribute('role','menu');m.style.cssText='left:212px;top:42px';
+  const way=S.sort==='w'?['Newest first','Oldest first']:['A to Z','Z to A'];
+  m.innerHTML=[['w','Date saved'],['t','Title'],['h','Site']].map(([k,t])=>`<button role="menuitemradio" aria-checked="${S.sort===k}" class="${S.sort===k?'on':''}" data-sort="${k}">${t}</button>`).join('')+'<hr>'+way.map((t,i)=>`<button role="menuitemradio" aria-checked="${S.up===!!i}" class="${S.up===!!i?'on':''}" data-up="${i}">${t}</button>`).join('');
+  $('win').append(m);
+}
+
+function theme(id){
+  if(!T[id])id=DEF;cur=id;const own=id.startsWith('own'),dark=T[id][1];
+  K.forEach((k,i)=>r.style.setProperty('--'+k,T[id][i+2]));
+  if(own)r.style.setProperty('--accent',ACC[acc][dark?2:1]);
+  r.dataset.dark=dark;sel.value=id;sw.classList.toggle('off',!own);
+  sw.querySelectorAll('button').forEach(b=>{b.style.background=ACC[b.dataset.acc][dark?2:1];b.classList.toggle('on',b.dataset.acc===acc)});
+  all();
+}
+function set(k,v){r.dataset[k]=v;document.querySelectorAll(`[data-set="${k}"]`).forEach(b=>{b.classList.toggle('on',b.dataset.val===v);b.setAttribute('aria-pressed',b.dataset.val===v)})}
+const stage=$('stage'),sel=$('theme'),sw=$('sw');let cur=DEF,acc='ink';
+const G={'Paper':[],'Dark themes':[],'Light themes':[]};
+for(const id in T)(id.startsWith('own')?G['Paper']:T[id][1]?G['Dark themes']:G['Light themes']).push(id);
+for(const g in G){const o=document.createElement('optgroup');o.label=g;G[g].forEach(id=>o.append(new Option(T[id][0],id)));sel.append(o)}
+for(const a in ACC){const b=document.createElement('button');b.dataset.acc=a;b.title=ACC[a][0];b.setAttribute('aria-label',ACC[a][0]);sw.append(b)}
+function fit(){stage.style.zoom=Math.min(1,(innerWidth-(r.classList.contains('embed')?0:40))/1200)}
+// #theme=own-dark,accent=plum,view=list,where=top,click=details,place=design,sel=3,first,add,embed
+function fromHash(){
+  const h=location.hash.slice(1).split(','),v=k=>h.find(x=>x.startsWith(k+'='))?.slice(k.length+1);
+  r.classList.toggle('embed',h.includes('embed'));if(ACC[v('accent')])acc=v('accent');
+  set('view',v('view')==='list'?'list':'grid');set('where',v('where')==='top'?'top':'side');set('click',v('click')==='details'?'details':'open');
+  S.place=coll(v('place'))||v('place')==='none'?v('place'):'all';S.scene='links';S.tag='';r.dataset.panel='off';S.first=h.includes('first');$('first').classList.toggle('on',S.first);
+  theme(v('theme')||DEF);fit();if(v('sel'))show(+v('sel'));if(h.includes('add'))add();if(h.includes('how'))how();if(h.includes('browser'))mark();if(h.includes('note')){S.scene='note';all()}if(v('tag')){S.tag=v('tag');all()}
+}
+const mark=()=>add('https://ghostty.org/docs',{t:'Ghostty Docs',n:'Zero configuration'});
+sel.onchange=()=>theme(sel.value);
+fromHash();addEventListener('hashchange',fromHash);addEventListener('resize',fit);
+
+const one=e=>L.find(l=>l.id===+e.target.closest('[data-id]')?.dataset.id)||L.find(l=>l.id===S.sel);
+document.addEventListener('click',e=>{
+  $('win').classList.toggle('keys',e.detail===0);
+  const q=s=>e.target.closest(s);let x;
+  if(!q('.menu')&&!q('#place'))document.querySelector('.menu')?.remove();
+  if(x=q('[data-acc]')){acc=x.dataset.acc;theme(cur);return}
+  if(x=q('[data-set]')){set(x.dataset.set,x.dataset.val);all();return}
+  if(q('#first')){S.scene='links';S.first=!S.first;$('first').classList.toggle('on',S.first);$('first').setAttribute('aria-pressed',S.first);S.place='all';S.tag='';clearq();r.dataset.panel='off';all();return}
+  if(q('#place')){menu();return}
+  if(x=q('[data-sort]')){S.sort=x.dataset.sort;S.up=false;x.parentElement.remove();page();return}
+  if(x=q('[data-up]')){S.up=x.dataset.up==='1';x.parentElement.remove();page();return}
+  if(x=q('[data-untag]')){const t=x.dataset.untag;if(q('.box')){draft.g=draft.g.filter(g=>g!==t);dtags(1)}else{const l=one(e);l.g=l.g.filter(g=>g!==t);all();details()}return}
+  if(x=q('[data-do]')){
+    const l=one(e);
+    ({add:()=>add(),how,mark,copymark:()=>{cancel();say('Bookmark copied')},newcoll:()=>say('A new collection is named here, as a folder is'),search:()=>{$('head').classList.add('searching');$('q').focus()},unsearch:()=>{clearq();page()},everywhere:()=>{S.place='all';S.tag='';all()},
+      copy:()=>say('Address copied'),details:()=>S.sel===l.id&&r.dataset.panel==='on'?shut():show(l.id),close:shut,open:()=>go(l),refetch:()=>say('Asks '+host(l.u)+' again for its title and picture'),
+      bin:()=>{const i=L.indexOf(l);L.splice(i,1);S.bin++;r.dataset.panel='off';all();say('Moved to Trash',()=>{L.splice(i,0,l);S.bin--;all()})},
+      undo:()=>{undo&&undo();$('toast').classList.remove('on')},cancel,save,showold:()=>{const id=draft.old;cancel();S.place='all';S.tag='';clearq();side();show(id)}})[x.dataset.do]?.();
+    return;
+  }
+  if(x=q('[data-note]')){if(x.dataset.note==='day'){S.scene='note';S.tag='';r.dataset.panel='off';all()}else say('Opens the note. Only today’s is in this drawing');return}
+  if(x=q('[data-openlink]')){go(L.find(l=>l.id===+x.dataset.openlink));return}
+  if(x=q('[data-web]')){go(WEB[x.dataset.web]);return}
+  if(x=q('[data-find]')){const id=+x.dataset.find;S.scene='links';S.place='all';S.tag='';clearq();side();show(id);return}
+  if(x=q('[data-keep]')){const w=WEB[x.dataset.keep],l={id:Math.max(0,...L.map(l=>l.id))+1,g:[],c:'',n:'',w:NOW,...w};if(S.first){S.first=false;L=[];$('first').classList.remove('on')}L.push(l);all();say('Saved to Unsorted',()=>{L=L.filter(o=>o!==l);all()});return}
+  if(x=q('[data-tag]')){S.tag=S.tag===x.dataset.tag?'':x.dataset.tag;S.place='all';clearq();S.at=0;all();$('scroll').scrollTop=0;return}
+  if(x=q('[data-go]')){S.scene='links';S.place=x.dataset.go;S.tag='';S.at=0;all();$('scroll').scrollTop=0;return}
+  if(x=q('[data-open]')){S.open[x.dataset.open]=!S.open[x.dataset.open];side();return}
+  if(x=q('[data-id]')){const l=one(e);if(r.dataset.click==='open')go(l);else if(e.detail<2)show(l.id);return}
+  if(e.target.id==='scrim'){cancel();return}
+  if(q('.side .row'))say(q('.row').querySelector('span').textContent+' is not in this drawing');
+});
+document.addEventListener('dblclick',e=>{if(e.target.closest('.hit')&&r.dataset.click!=='open')go(one(e))});
+document.addEventListener('input',e=>{
+  const f=e.target.dataset.f;
+  if(e.target.id==='a-u')return ask();
+  if(e.target.id==='q'){S.q=e.target.value;S.at=0;return page()}
+  if(!f)return;const l=L.find(l=>l.id===S.sel);
+  if(f==='c')move(l,e.target.value);else{l[f]=e.target.value.replace(f==='t'?/\n/g:/$^/,' ');page()}
+});
+function addtag(i){
+  const t=i.value.trim().replace(/^#/,'').replace(/[^\p{L}\p{N}_\-/]+/gu,'-').replace(/^-+|-+$/g,'').toLowerCase();i.value='';if(!t)return false;
+  if(i.id==='a-g'){if(!draft.g.includes(t))draft.g.push(t);dtags(1)}
+  else{const l=L.find(l=>l.id===S.sel);if(!l.g.includes(t))l.g.push(t);all();details();$('f-g').focus()}
+  return true;
+}
+document.addEventListener('keydown',e=>{
+  const a=document.activeElement,typing=a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName),box=$('scrim').classList.contains('on');
+  if(e.key==='Escape'){
+    if(document.querySelector('.menu'))document.querySelector('.menu').remove();else if(box)cancel();else if(a===$('q')){clearq();page();$('scroll').focus()}else if(r.dataset.panel==='on')shut();return}
+  if(a?.dataset.addtag!==undefined&&(e.key==='Enter'||e.key===','||e.key===' ')){if(a.value.trim()||e.key!=='Enter'){e.preventDefault();addtag(a);return}}
+  if(a?.dataset.addtag!==undefined&&e.key==='Backspace'&&!a.value){const last=a.parentElement.querySelectorAll('[data-untag]');last[last.length-1]?.click();$(box?'a-g':'f-g')?.focus();return}
+  if(box){if(e.key==='Enter'&&a.tagName!=='BUTTON'&&!(a.tagName==='TEXTAREA'&&e.shiftKey)){e.preventDefault();if(!$('a-ok').hasAttribute('disabled'))$('a-ok').click()}return}
+  if(a?.dataset.f==='t'&&e.key==='Enter'){e.preventDefault();a.blur();return}
+  if(a?.dataset.open&&(e.key==='Enter'||e.key===' ')){e.preventDefault();a.click();return}
+  if(typing||e.metaKey||e.ctrlKey||e.altKey)return;
+  if(e.key==='/'&&S.scene==='links'){e.preventDefault();document.querySelector('[data-do=search]').click();return}
+  if(S.scene==='note'||(a!==$('scroll')&&a!==document.body))return;
+  const v=shown();if(!v.length)return;
+  const cols=r.dataset.view==='grid'?getComputedStyle(document.querySelector('.grid')).gridTemplateColumns.split(' ').length:1;
+  const d={ArrowLeft:-1,ArrowRight:1,ArrowUp:-cols,ArrowDown:cols}[e.key];
+  if(d){e.preventDefault();$('win').classList.add('keys');const to=S.at+d;if(to>=0&&to<v.length)S.at=to;if(r.dataset.panel==='on'){S.sel=v[S.at].id;details()}page();place()}
+  if(e.key==='Enter')go(v[S.at]);
+  if(e.key===' '){e.preventDefault();$('win').classList.add('keys');r.dataset.panel==='on'?shut():show(v[S.at].id)}
+});
+document.addEventListener('paste',e=>{
+  if(/INPUT|TEXTAREA/.test(document.activeElement?.tagName))return;const t=e.clipboardData.getData('text').trim();if(host(t).includes('.')&&!/\s/.test(t))add(t)});
+let held=0;
+document.addEventListener('dragstart',e=>{const c=e.target.closest?.('[data-id]');if(c){held=+c.dataset.id;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',one(e).u)}});
+const over=e=>held&&e.target.closest?.('[data-drop]');
+document.addEventListener('dragover',e=>{document.querySelectorAll('.drop').forEach(d=>d.classList.remove('drop'));const d=over(e);if(d){e.preventDefault();d.classList.add('drop')}});
+document.addEventListener('drop',e=>{const d=over(e);if(d){e.preventDefault();move(L.find(l=>l.id===held),d.dataset.drop)}});
+document.addEventListener('dragend',()=>{held=0;document.querySelectorAll('.drop').forEach(d=>d.classList.remove('drop'))});
+</script>
+</body>
+</html>
