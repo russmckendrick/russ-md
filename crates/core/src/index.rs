@@ -17,6 +17,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use jiff::civil::Date;
+
+use crate::dates;
 use crate::library::{self, Library, Places};
 use crate::links::{self, Names, Renames};
 use crate::note;
@@ -87,6 +90,8 @@ pub struct Limits {
     pub notes: usize,
     /// The most matching lines shown for each note.
     pub lines: usize,
+    /// The day it is, for `changed:week`. `None` is the day the computer has.
+    pub today: Option<Date>,
 }
 
 impl Default for Limits {
@@ -94,6 +99,7 @@ impl Default for Limits {
         Self {
             notes: 200,
             lines: 3,
+            today: None,
         }
     }
 }
@@ -526,10 +532,28 @@ impl Index {
         typed: &str,
         limits: Limits,
     ) -> Results {
-        let words = typed_words(typed);
+        let mut words = typed_words(typed);
         if words.is_empty() {
             return Results::default();
         }
+        let today = limits.today.unwrap_or_else(dates::today);
+        let mut within: Vec<(Date, Date)> = Vec::new();
+        words.retain(|word| match changed_within(word, today) {
+            Some(days) => {
+                within.push(days);
+                false
+            }
+            None => true,
+        });
+        let within = &within;
+        let entries = entries.filter(move |entry| {
+            within.is_empty()
+                || dates::local(entry.modified).is_some_and(|when| {
+                    within
+                        .iter()
+                        .all(|(first, last)| (*first..=*last).contains(&when.date))
+                })
+        });
         let (tag_words, mut text_words): (Vec<Word>, Vec<Word>) = words
             .into_iter()
             .partition(|word| tags::searched(&word.text).is_some());
@@ -875,6 +899,35 @@ pub(crate) fn occurrences(text: &str, typed: &str) -> Vec<Range<usize>> {
         .collect()
 }
 
+/// The word that asks when a note was last changed.
+const CHANGED: &str = "changed:";
+
+/// The first and the last day a word such as `changed:week` asks for: `today`, `yesterday`, a
+/// `week`, a `month` or a `year` up to today, a day as `2026-12-25`, or a month as `2026-12`.
+/// Anything else is a word like any other.
+fn changed_within(word: &Word, today: Date) -> Option<(Date, Date)> {
+    let asked = word.text.strip_prefix(CHANGED).filter(|_| !word.quoted)?;
+    let back = |days: i64| Some((dates::add_days(today, -days), today));
+    match asked {
+        "today" => back(0),
+        "yesterday" => {
+            let day = dates::add_days(today, -1);
+            Some((day, day))
+        }
+        "week" => back(6),
+        "month" => back(29),
+        "year" => back(364),
+        day => match dates::parse_daily_stem(day) {
+            Some(day) => Some((day, day)),
+            None => {
+                let first = dates::parse_daily_stem(&format!("{day}-01"))?;
+                let next = dates::add_months(first, 1);
+                Some((first, dates::add_days(next, -1)))
+            }
+        },
+    }
+}
+
 /// The words of a search. A part in double quotes is one word.
 fn typed_words(typed: &str) -> Vec<Word> {
     let mut words: Vec<Word> = Vec::new();
@@ -1013,6 +1066,60 @@ fn shown(text: &str, number: usize, line: Range<usize>, hits: &[Range<usize>]) -
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn notes_are_found_by_when_they_were_changed() {
+        let today = jiff::civil::date(2026, 12, 25);
+        let at = |days: i64| {
+            let day = dates::add_days(today, -days).at(12, 0, 0, 0);
+            jiff::tz::TimeZone::system()
+                .to_zoned_datetime(day)
+                .ok()
+                .and_then(|when| u64::try_from(when.timestamp().as_second()).ok())
+                .map(|seconds| SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(seconds))
+                .unwrap_or(SystemTime::UNIX_EPOCH)
+        };
+        let entries = [
+            ("Now", 0, "Budget #work"),
+            ("Day", 1, "Budget"),
+            ("Six", 6, "Plans #work"),
+            ("Seven", 7, "Budget #work"),
+            ("Old", 40, "changed:never #work"),
+        ];
+        let index = Index {
+            entries: entries
+                .iter()
+                .map(|(title, days, text)| {
+                    let rel = PathBuf::from(format!("{title}.md"));
+                    Arc::new(Entry::new(&rel, title, at(*days), (*text).to_owned()))
+                })
+                .collect(),
+            ..Index::default()
+        };
+        let limits = Limits {
+            today: Some(today),
+            ..Limits::default()
+        };
+        for (typed, wanted) in [
+            ("changed:today", "Now"),
+            ("changed:yesterday", "Day"),
+            ("changed:week", "Now Day Six"),
+            ("#work changed:week", "Now Six"),
+            ("budget CHANGED:week", "Now Day"),
+            ("budgte changed:week", "Now Day"),
+            ("changed:month", "Now Day Six Seven"),
+            ("changed:year", "Now Day Six Seven Old"),
+            ("changed:2026-12-19", "Six"),
+            ("changed:2026-11", "Old"),
+            // Not a time, so it is a word; and in quotes it is one whatever it says.
+            ("changed:never", "Old"),
+            ("\"changed:week\"", ""),
+        ] {
+            let found = index.search(typed, limits).found;
+            let titles: Vec<&str> = found.iter().map(|note| note.title.as_str()).collect();
+            assert_eq!(titles.join(" "), wanted, "{typed}");
+        }
+    }
 
     #[test]
     fn the_texts_of_every_other_note() {
@@ -1442,7 +1549,14 @@ mod tests {
     fn the_limits_cut_the_notes_and_the_lines_and_say_how_many_more() {
         let text = "# Many\n\none match\ntwo match\nthree match\nfour match\n";
         let index = Index::of_texts([("A.md", text), ("B.md", text), ("C.md", text)]);
-        let results = index.search("match", Limits { notes: 2, lines: 3 });
+        let results = index.search(
+            "match",
+            Limits {
+                notes: 2,
+                lines: 3,
+                today: None,
+            },
+        );
         assert_eq!(results.notes, 3);
         assert_eq!(results.found.len(), 2);
         assert_eq!(results.found[0].lines.len(), 3);

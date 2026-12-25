@@ -48,7 +48,7 @@ For `new`, a `-` after the title reads the text the same way: `pbpaste | russmd 
 |---------|--------------|
 | `russmd today` | Shows today's note |
 | `russmd show Project kickoff` | Shows a note, by its name or its path in the notes folder |
-| `russmd search budget` | Searches every note, as the app does. `russmd search '#work budget'` keeps to a tag |
+| `russmd search budget` | Searches every note, as the app does. `russmd search '#work budget'` keeps to a tag, and `russmd search changed:week` to [notes changed lately](finding-and-linking.md#by-when-a-note-was-changed) |
 | `russmd open Project kickoff` | Shows the note in the app. With no name, shows today's |
 
 In a terminal a note is drawn, with its headings, boxes, tables and links. Images and diagrams are named, not drawn. Sent to a file or another command, a note is exactly the text in its file.
@@ -74,6 +74,7 @@ Type `russmd` with nothing after it. It has three pages:
 | `e` | Edit the note |
 | `o` | Open the note in the app |
 | `c` | On Todo, show the completed ones |
+| `s` | On Notes, go to the next [search you have kept](finding-and-linking.md#keeping-a-search) in the app, and after the last to every note |
 | `?` | Show every key |
 | `q` | Quit |
 

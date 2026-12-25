@@ -111,7 +111,8 @@ pub enum Command {
     },
     /// Search the text of every note
     Search {
-        /// Words the note holds; #tag for notes with a tag, "two words" for a phrase
+        /// Words the note holds; #tag for notes with a tag, "two words" for a phrase,
+        /// changed:week for notes changed lately
         #[arg(required = true)]
         words: Vec<String>,
         /// The most notes to list

@@ -19,6 +19,10 @@ use russmd_core::emoji;
 use russmd_core::index::{Found, Limits, Results};
 use russmd_core::tags;
 
+mod kept;
+pub use kept::KEEP_SEARCH_CONTEXT;
+pub(super) use kept::KeepSearchPanel;
+
 use super::finding::Jump;
 use super::keyboard::Focused;
 use super::{Mode, RowStyle, Workspace, icon};
@@ -63,6 +67,10 @@ pub(super) struct NoteSearch {
 impl NoteSearch {
     fn focus_handle(&self, cx: &gpui_kit::App) -> FocusHandle {
         self.input.focus_handle(cx)
+    }
+
+    pub(super) fn is_for_something(&self) -> bool {
+        !self.typed.trim().is_empty()
     }
 
     fn hit(&self, index: usize) -> Option<(&Found, Option<&russmd_core::index::Line>)> {
@@ -165,6 +173,7 @@ impl Workspace {
                 self.focus.focus(window, cx);
             }
         }
+        self.leave_kept_search(cx);
         // The match a result led to is no longer marked.
         self.landed = None;
         self.draw_marks(cx);
@@ -191,6 +200,10 @@ impl Workspace {
         search.typed = typed.clone();
         search.job += 1;
         let job = search.job;
+        self.leave_kept_search(cx);
+        let Some(search) = self.search.as_mut() else {
+            return;
+        };
         if typed.trim().is_empty() {
             search.results = None;
             search.hits.clear();
@@ -205,15 +218,19 @@ impl Workspace {
             return;
         }
         let index = self.index.clone();
+        let limits = Limits {
+            today: Some(self.today),
+            ..Limits::default()
+        };
         let found = cx.background_spawn(async move {
-            let mut results = index.search(&typed, Limits::default());
+            let mut results = index.search(&typed, limits);
             // A tag is on saved web pages too, and those with it come after the notes. Any
             // other search is of notes: the Links page has its own.
             if typed
                 .split_whitespace()
                 .any(|word| tags::searched(word).is_some())
             {
-                let links = index.search_links(&typed, Limits::default()).found;
+                let links = index.search_links(&typed, limits).found;
                 results.found.extend(links.into_iter().map(|link| Found {
                     lines: Vec::new(),
                     more: 0,
@@ -412,6 +429,7 @@ impl Workspace {
                         .text_size(px(12.5)),
                 ),
             )
+            .children(self.render_keep_button(&search.typed, palette, cx))
             .child(
                 div()
                     .id("search-close")

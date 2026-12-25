@@ -84,6 +84,7 @@ pub fn search_notes(vault: &mut Vault, given: Value, _who: &str) -> Outcome {
     let limits = || Limits {
         notes: usize::MAX,
         lines: SEARCH_LINES,
+        today: None,
     };
     let mut notes = open.index.search(&asked.query, limits());
     // The saved web pages come after the notes, each with the address it is of.

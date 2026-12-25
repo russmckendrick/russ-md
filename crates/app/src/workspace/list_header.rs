@@ -55,6 +55,7 @@ impl Workspace {
             Selection::Inbox => "Inbox".into(),
             Selection::Folder(folder) => folder_name(folder),
             Selection::Tag(key) => format!("#{}", self.tag_written(key)).into(),
+            Selection::Search(_) => "All notes".into(),
             Selection::Trash => "Trash".into(),
             Selection::Todo => "Todo".into(),
             Selection::Explore => "Explore".into(),

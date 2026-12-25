@@ -85,7 +85,7 @@ use crate::actions::{
     CancelName, ExtendSelection, FindInNote, MoveFolder, MoveNotes, NewTableRow, NextTableCell,
     OpenNote, OpenNoteInWindow, PreviousTableCell, SearchNotes, SetNoteMode, ShowAllNotes,
     ShowFolder, ShowInbox, ShowTag, ShowToday, ToggleFolder, ToggleFoldersSection,
-    ToggleNoteSelected, ToggleTag, ToggleTagsSection,
+    ToggleNoteSelected, ToggleSearchesSection, ToggleTag, ToggleTagsSection,
 };
 use crate::assets::Icon;
 use crate::callout::Callout;
@@ -117,7 +117,7 @@ pub use saved::{
     ADD_LINK_CONTEXT, Asks, BOX_WIDTH, LINKS_CONTEXT, LINKS_KEYS, LinkBox, PAGE_CONTEXT, PAGE_KEYS,
     Shelf, Start, copied_address,
 };
-pub use search::SEARCH_FIELD_KEYS;
+pub use search::{KEEP_SEARCH_CONTEXT, SEARCH_FIELD_KEYS};
 pub use sorting::{directions, reversed};
 pub use tagging::{ADD_TAG_CONTEXT, ADD_TAG_KEYS, TAG_PANEL_CONTEXT};
 
@@ -194,6 +194,8 @@ enum Selection {
     Folder(PathBuf),
     /// A tag, by its key (decision 31).
     Tag(String),
+    /// A search that is kept, by its words (decision 67).
+    Search(String),
     /// What is in the app's Trash (the plan, section 3.5).
     Trash,
     /// Every checkbox item in the notes (the plan, section 3.14).
@@ -212,6 +214,7 @@ impl Selection {
             Selection::Today => Scope::Folder(PathBuf::from(daily)),
             Selection::AllNotes
             | Selection::Tag(_)
+            | Selection::Search(_)
             | Selection::Trash
             | Selection::Todo
             | Selection::Explore
@@ -412,6 +415,7 @@ pub struct Workspace {
     folder_panel: Option<customise::FolderPanel>,
     tag_panel: Option<tagging::TagPanel>,
     add_tag: Option<tagging::AddTagPanel>,
+    keep_search: Option<search::KeepSearchPanel>,
     /// A column that was hidden or shown and has not finished sliding.
     slide: Option<columns::Slide>,
     /// Captures for the open note, which is still being read.
@@ -781,6 +785,7 @@ impl Workspace {
             folder_panel: None,
             tag_panel: None,
             add_tag: None,
+            keep_search: None,
             info: if alone {
                 None
             } else {
@@ -1274,6 +1279,12 @@ impl Workspace {
             }
             _ => {}
         }
+        // A kept search goes with what it found, and leaves the field to nothing else.
+        let kept = |selection: &Selection| matches!(selection, Selection::Search(_));
+        if kept(&self.selection) && !kept(&selection) {
+            self.search = None;
+            self.landed = None;
+        }
         self.selection = selection;
         self.refresh_list(None, cx);
         if !matches!(self.selection, Selection::Links(_)) {
@@ -1521,6 +1532,20 @@ impl Workspace {
                 section = self.folder_row(section, folder, depth, id, palette, &weak, cx);
             }
             rows = rows.child(reveal_rows("folder-rows", section));
+        }
+        let searches = &Session::global(cx).settings.searches;
+        if !searches.is_empty() {
+            rows = rows.child(section_heading(
+                "Searches",
+                layout.searches_closed,
+                Box::new(ToggleSearchesSection),
+                palette,
+            ));
+            if !layout.searches_closed {
+                above += searches.len();
+                let section = self.render_kept_searches(searches, palette);
+                rows = rows.child(reveal_rows("search-rows", section));
+            }
         }
         if !self.tags.is_empty() {
             rows = rows.child(section_heading(
@@ -2740,6 +2765,12 @@ impl Workspace {
                 crate::layout::change(cx, |layout| layout.folders_closed = !layout.folders_closed);
                 cx.notify();
             }))
+            .on_action(cx.listener(|_, _: &ToggleSearchesSection, _, cx| {
+                crate::layout::change(cx, |layout| {
+                    layout.searches_closed = !layout.searches_closed;
+                });
+                cx.notify();
+            }))
             .on_action(cx.listener(|_, _: &ToggleTagsSection, _, cx| {
                 crate::layout::change(cx, |layout| layout.tags_closed = !layout.tags_closed);
                 cx.notify();
@@ -2832,6 +2863,12 @@ impl Workspace {
             .on_action(cx.listener(Self::close_palette))
             .on_action(cx.listener(Self::search_notes))
             .on_action(cx.listener(Self::close_search))
+            .on_action(cx.listener(Self::show_search))
+            .on_action(cx.listener(Self::keep_search))
+            .on_action(cx.listener(Self::rename_search))
+            .on_action(cx.listener(Self::save_search))
+            .on_action(cx.listener(Self::remove_search))
+            .on_action(cx.listener(Self::close_keep_search))
             .on_action(cx.listener(Self::next_search_result))
             .on_action(cx.listener(Self::previous_search_result))
             .on_action(cx.listener(Self::open_search_result))
@@ -2936,6 +2973,7 @@ impl Render for Workspace {
             .children(self.render_folder_panel(&palette, window, cx))
             .children(self.render_tag_panel(&palette, cx))
             .children(self.render_add_tag(&palette, cx))
+            .children(self.render_keep_search(&palette, cx))
             .children(self.render_add_link(&palette, cx))
             .children(self.render_zoom(&palette, cx))
             .children(self.render_palette(&palette, cx))

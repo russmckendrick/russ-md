@@ -40,6 +40,23 @@ If you search the moment the app opens, it may say **Reading the notes…** whil
 
 A note that a sync service has not downloaded yet is found by its name only, until you have opened it.
 
+### By when a note was changed
+
+`changed:week` keeps to the notes changed in the last seven days. It can stand alone or go with other words and tags: `#work changed:week`.
+
+| Type | For notes last changed |
+|------|------------------------|
+| `changed:today`, `changed:yesterday` | On that day |
+| `changed:week`, `changed:month`, `changed:year` | In the last 7, 30 or 365 days |
+| `changed:2026-12-19` | On that date |
+| `changed:2026-12` | In that month |
+
+### Keeping a search
+
+Click the bookmark in the search field to keep what you typed, and give it a name. It goes in the sidebar under **Searches**, and in the palette as **Search:** and its name. Choosing it searches again, so it always shows what matches now.
+
+Right-click a search in the sidebar to rename or remove it. Clicking the bookmark again removes it too. Searches are kept in the app's settings, not in your notes folder.
+
 ## Find in the open note
 
 Press `⌘F`, or choose **Edit → Find in Note…**. A small bar opens at the top right of the note, with a field that says **Find in note**.

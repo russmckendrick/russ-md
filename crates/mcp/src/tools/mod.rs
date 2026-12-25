@@ -83,7 +83,9 @@ pub fn all() -> &'static [Spec] {
                           invoices finds invoice. A word that is in no note is taken for a \
                           misspelling, and \"instead\" says what was searched for in its place. \
                           A word written as a tag, #work, matches only the notes with \
-                          that tag or one nested under it, such as #work/clients. Notes whose \
+                          that tag or one nested under it, such as #work/clients. \
+                          changed:today, changed:week, changed:month or changed:2026-12 \
+                          matches only the notes changed then. Notes whose \
                           title matches come first, then the most recently changed. Returns \
                           paths, titles and the matching lines, a page at a time. Can be limited \
                           to a folder and to a range of dates. Web pages the user has saved to \

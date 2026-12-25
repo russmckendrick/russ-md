@@ -9,6 +9,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use russmd_core::dates::Date;
 use russmd_core::index::{Limits, Line as FoundLine};
 use russmd_core::library::Note;
+use russmd_core::settings::KeptSearch;
 use russmd_core::todo::{Group, Item};
 use russmd_core::{address, daily, library};
 
@@ -161,6 +162,8 @@ pub struct App {
 
     pub query: Input,
     pub searching: bool,
+    /// The searches kept in the app's sidebar.
+    pub searches: Vec<KeptSearch>,
     pub hits: Vec<Hit>,
     pub matched: usize,
     /// What was searched for in place of a word with a slip in it.
@@ -196,6 +199,7 @@ impl App {
             just_ticked: Vec::new(),
             query: Input::default(),
             searching: false,
+            searches: Vec::new(),
             hits: Vec::new(),
             matched: 0,
             instead: Vec::new(),
@@ -546,6 +550,7 @@ impl App {
                 self.just_ticked.clear();
                 self.list_todos();
             }
+            (Page::Notes, KeyCode::Char('s')) => self.next_kept_search(),
             (Page::Notes, KeyCode::Esc) if !self.query.is_empty() => {
                 self.query = Input::default();
                 self.searched_anew();
@@ -556,6 +561,31 @@ impl App {
             _ => {}
         }
         None
+    }
+
+    /// The kept search that is on show, by its place among them.
+    pub fn kept_search(&self) -> Option<usize> {
+        let typed = self.query.text();
+        self.searches
+            .iter()
+            .position(|search| search.words == typed.trim())
+    }
+
+    /// Goes to the next search kept in the app, and after the last to every note.
+    fn next_kept_search(&mut self) {
+        if self.searches.is_empty() {
+            self.say(
+                "No searches are kept. Keep one in Russ.MD and it is here too".to_owned(),
+                false,
+            );
+            return;
+        }
+        let next = self.kept_search().map_or(0, |at| at + 1);
+        self.query = Input::default();
+        if let Some(search) = self.searches.get(next) {
+            self.query.insert(&search.words.replace(['\n', '\r'], " "));
+        }
+        self.searched_anew();
     }
 
     fn typing_key(&mut self, key: KeyEvent) -> Option<Ask> {

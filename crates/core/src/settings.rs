@@ -362,6 +362,15 @@ pub struct ListOrder {
 /// When the day's reminder of todos is given unless Settings says otherwise.
 const MORNING: due::Time = (9, 0);
 
+/// A search that is kept.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct KeptSearch {
+    pub name: String,
+    /// What is typed in the search field for it. No two have the same.
+    pub words: String,
+}
+
 /// Everything the app remembers between launches.
 ///
 /// The file is plain JSON with one object, so that the MCP server can read the notes
@@ -482,6 +491,8 @@ pub struct Settings {
     /// The order chosen for each list of notes, by [`ListKey`]. A list that is not here is
     /// in the usual order (the plan, section 3.1).
     pub list_orders: BTreeMap<String, ListOrder>,
+    /// The searches that are kept, in the order they were (the plan, section 3.8).
+    pub searches: Vec<KeptSearch>,
     /// Whether the app looks for a new release by itself: when it opens and once a day
     /// after that (the plan, section 10). Choosing Check for Updates does it whatever this
     /// is.
@@ -544,6 +555,7 @@ impl Default for Settings {
             todos_as_calendar: false,
             todos_by_week: false,
             list_orders: BTreeMap::new(),
+            searches: Vec::new(),
             check_for_updates: true,
             keep_history: true,
             history_for: KeptFor::default().id().to_owned(),
@@ -746,6 +758,36 @@ impl Settings {
             morning: self.reminder_time(),
             ahead: self.todo_reminder_ahead.min(24 * 60),
         }
+    }
+
+    /// The kept search that looks for these words.
+    pub fn kept_search(&self, words: &str) -> Option<&KeptSearch> {
+        self.searches.iter().find(|search| search.words == words)
+    }
+
+    /// Keeps a search, or gives one that is kept another name. With no name it has its words
+    /// for one.
+    pub fn keep_search(&mut self, name: &str, words: &str) {
+        let words = words.trim();
+        if words.is_empty() {
+            return;
+        }
+        let name = match name.trim() {
+            "" => words,
+            name => name,
+        };
+        let search = KeptSearch {
+            name: name.to_owned(),
+            words: words.to_owned(),
+        };
+        match self.searches.iter_mut().find(|kept| kept.words == words) {
+            Some(kept) => *kept = search,
+            None => self.searches.push(search),
+        }
+    }
+
+    pub fn drop_search(&mut self, words: &str) {
+        self.searches.retain(|search| search.words != words);
     }
 
     pub fn quick_entry_destination(&self) -> QuickEntryDestination {
@@ -1388,6 +1430,30 @@ mod tests {
         fs::write(dir.path().join(FILE_NAME), r#"{"accent": "plum"}"#)
             .map_err(|e| Error::io("write", dir.path(), e))?;
         assert_eq!(Settings::load(dir.path())?.glass_opacity, GLASS_DEFAULT);
+        Ok(())
+    }
+
+    #[test]
+    fn a_search_is_kept_once_and_can_be_renamed() -> Result<()> {
+        let mut settings = Settings::default();
+        settings.keep_search("", " #work changed:week ");
+        settings.keep_search("Bills", "invoice");
+        settings.keep_search("  Work lately ", "#work changed:week");
+        settings.keep_search("Nothing", "  ");
+        let seen: Vec<_> = settings
+            .searches
+            .iter()
+            .map(|search| (search.name.as_str(), search.words.as_str()))
+            .collect();
+        assert_eq!(
+            seen,
+            [("Work lately", "#work changed:week"), ("Bills", "invoice")]
+        );
+        settings.drop_search("invoice");
+        assert!(settings.kept_search("invoice").is_none());
+        let dir = tempfile::tempdir().map_err(|e| Error::io("create", Path::new(""), e))?;
+        settings.save(dir.path())?;
+        assert_eq!(Settings::load(dir.path())?.searches, settings.searches);
         Ok(())
     }
 

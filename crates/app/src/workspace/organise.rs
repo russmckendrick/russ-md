@@ -67,6 +67,7 @@ impl Workspace {
             | Selection::AllNotes
             | Selection::Inbox
             | Selection::Tag(_)
+            | Selection::Search(_)
             | Selection::Trash
             | Selection::Todo
             | Selection::Explore

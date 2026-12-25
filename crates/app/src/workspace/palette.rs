@@ -25,9 +25,9 @@ use russmd_core::template;
 
 use super::{Workspace, icon};
 use crate::actions::{
-    self, AddLink, ClosePalette, CustomiseShownFolder, NewFromTemplate, OpenNote, OpenPalette,
-    OpenSavedLink, RemoveShownTag, RenameShownTag, SetNoteSort, ShowTag, ToggleCapture,
-    ToggleTodoCapture,
+    self, AddLink, ClosePalette, CustomiseShownFolder, KeepSearch, NewFromTemplate, OpenNote,
+    OpenPalette, OpenSavedLink, RemoveShownTag, RenameShownTag, SetNoteSort, ShowSearch, ShowTag,
+    ToggleCapture, ToggleTodoCapture,
 };
 use crate::assets::Icon;
 use crate::motion;
@@ -123,11 +123,26 @@ impl Workspace {
                 };
                 (label.into(), action.boxed_clone())
             });
+        let searches = settings.searches.iter().map(|search| {
+            let action = ShowSearch {
+                words: search.words.clone().into(),
+            };
+            (
+                SharedString::from(format!("Search: {}", search.name)),
+                action.boxed_clone(),
+            )
+        });
+        let searching = self
+            .search
+            .as_ref()
+            .is_some_and(|search| search.is_for_something());
         let commands = actions::palette_commands()
             .into_iter()
             .map(|(label, action)| (SharedString::from(label), action))
             .chain(templates)
+            .chain(searches)
             .filter(|(_, action)| sorts || !action.as_any().is::<SetNoteSort>())
+            .filter(|(_, action)| searching || !action.as_any().is::<KeepSearch>())
             .filter(|(_, action)| folder || !action.as_any().is::<CustomiseShownFolder>())
             .filter(|(_, action)| {
                 let action = action.as_any();

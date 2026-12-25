@@ -58,6 +58,8 @@ const ICONS: &[(&str, &[u8])] = icons![
     "highlight",
     "template",
     "repeat",
+    "keep",
+    "kept",
 ];
 
 /// The asset path of the icon of a callout in a note. The drawings are in `core`, which
@@ -159,6 +161,9 @@ pub enum Icon {
     Template,
     /// Two arrows going round: a todo that comes round again.
     Repeat,
+    /// A bookmark, and one filled in: keep a search, and one that is kept.
+    Keep,
+    Kept,
 }
 
 impl Icon {
@@ -201,6 +206,8 @@ impl Icon {
             Icon::Highlight => "icons/highlight.svg",
             Icon::Template => "icons/template.svg",
             Icon::Repeat => "icons/repeat.svg",
+            Icon::Keep => "icons/keep.svg",
+            Icon::Kept => "icons/kept.svg",
         }
     }
 }

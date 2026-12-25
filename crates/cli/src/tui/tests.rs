@@ -357,3 +357,25 @@ fn another_theme_is_drawn_at_once() {
     assert!(screen.contains("Some text"), "{screen}");
     assert_ne!(sheet(&run), light);
 }
+
+#[test]
+fn s_goes_through_the_searches_kept_in_the_app() {
+    let mut run = Run::new(100, 24, &sample());
+    run.keys("3s");
+    assert!(run.screen().contains("No searches are kept"));
+    let mut settings = Settings::default();
+    settings.keep_search("Money", "budget changed:year");
+    settings.keep_search("", "wrapped");
+    run.app.searches = settings.searches;
+    run.app.said = None;
+    run.keys("s");
+    // It goes by its name, and finds what its words do.
+    let screen = run.screen();
+    assert!(screen.contains("/ Money"), "{screen}");
+    assert_eq!(run.app.matched, 1);
+    run.keys("s");
+    assert!(run.screen().contains("/ wrapped"));
+    assert_eq!(run.app.hits[0].rel, Path::new("Daily/2026-12-20.md"));
+    run.keys("s");
+    assert_eq!(run.app.matched, 3);
+}

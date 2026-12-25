@@ -440,6 +440,13 @@ actions!(
         ToggleEditRead,
         ToggleFoldersSection,
         ToggleTagsSection,
+        /// Open or close the sidebar's section of kept searches.
+        ToggleSearchesSection,
+        /// Keep what is searched for in the sidebar: opens the sheet where it is named.
+        KeepSearch,
+        /// Keep it under the name in that sheet, or close the sheet.
+        SaveSearch,
+        CloseKeepSearch,
         /// Leave the misspelt word the context menu was opened on alone, in this note,
         /// until the app quits.
         IgnoreSpelling,
@@ -1360,6 +1367,27 @@ pub struct SetGlass {
     pub percent: u8,
 }
 
+/// Search for what a kept search looks for.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ShowSearch {
+    pub words: SharedString,
+}
+
+/// Give a kept search another name, in a sheet.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct RenameSearch {
+    pub words: SharedString,
+}
+
+/// Keep a search no more.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct RemoveSearch {
+    pub words: SharedString,
+}
+
 /// Say whether an import from Bear makes folders from the notes' tags, or one of links
 /// makes collections from their folders.
 #[derive(Clone, Debug, PartialEq, Action)]
@@ -2041,6 +2069,12 @@ pub fn register(cx: &mut App) {
         KeyBinding::new("enter", SaveFolder, Some(workspace::FOLDER_PANEL_CONTEXT)),
         KeyBinding::new("escape", CloseTagPanel, Some(workspace::TAG_PANEL_CONTEXT)),
         KeyBinding::new("enter", ChangeTag, Some(workspace::TAG_PANEL_CONTEXT)),
+        KeyBinding::new(
+            "escape",
+            CloseKeepSearch,
+            Some(workspace::KEEP_SEARCH_CONTEXT),
+        ),
+        KeyBinding::new("enter", SaveSearch, Some(workspace::KEEP_SEARCH_CONTEXT)),
         KeyBinding::new("escape", CloseAddTag, Some(workspace::ADD_TAG_CONTEXT)),
         KeyBinding::new("enter", SaveNewTag, Some(workspace::ADD_TAG_CONTEXT)),
         KeyBinding::new("down", NextTagChoice, Some(workspace::ADD_TAG_KEYS)),
@@ -2335,7 +2369,9 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ),
         ("Read Note", Box::new(SetNoteMode { editor: None })),
         ("Show or Hide Folders", Box::new(ToggleFoldersSection)),
+        ("Show or Hide Searches", Box::new(ToggleSearchesSection)),
         ("Show or Hide Tags", Box::new(ToggleTagsSection)),
+        ("Keep This Search…", Box::new(KeepSearch)),
         ("Make Text Bigger", Box::new(IncreaseTextSize)),
         ("Make Text Smaller", Box::new(DecreaseTextSize)),
         ("Actual Size", Box::new(ResetTextSize)),

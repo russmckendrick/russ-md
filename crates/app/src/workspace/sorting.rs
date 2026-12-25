@@ -57,7 +57,7 @@ impl Workspace {
     fn list_key(&self) -> Option<ListKey> {
         Some(match &self.selection {
             Selection::Today => ListKey::folder(Path::new(&self.daily_folder)),
-            Selection::AllNotes => ListKey::all(),
+            Selection::AllNotes | Selection::Search(_) => ListKey::all(),
             Selection::Inbox => ListKey::folder(Path::new(INBOX_FOLDER)),
             Selection::Folder(folder) => ListKey::folder(folder),
             Selection::Tag(key) => ListKey::tag(key),

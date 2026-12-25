@@ -55,6 +55,7 @@ const KEYS: [(&str, &[(&str, &str)]); 5] = [
         "A note",
         &[
             ("/", "Search every note"),
+            ("s", "The next search kept in Russ.MD"),
             ("↩, esc", "Open and close"),
             ("e", "Edit in $EDITOR"),
             ("o", "Open in Russ.MD"),
@@ -222,6 +223,7 @@ fn foot(app: &App, frame: &mut Frame<'_>, area: Rect) {
             ],
             Page::Notes => &[
                 ("/", "search"),
+                ("s", "kept"),
                 ("↩", "read"),
                 ("n", "new"),
                 ("e", "edit"),
@@ -475,7 +477,10 @@ fn notes(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     } else if app.query.is_empty() {
         spans.push(Span::styled("Search", look.muted));
     } else {
-        spans.push(Span::raw(clean(&app.query.text())));
+        // A kept search goes by its name.
+        let name = app.kept_search().and_then(|at| app.searches.get(at));
+        let shown = name.map_or_else(|| app.query.text(), |search| search.name.clone());
+        spans.push(Span::raw(clean(&shown)));
     }
     put(frame, field, Line::from(spans));
     put(

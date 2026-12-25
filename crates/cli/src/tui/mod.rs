@@ -55,6 +55,7 @@ pub fn run(notes: Notes) -> Result<(), String> {
         notes.settings.show_done_todos,
     );
     app.templates = notes.settings.templates_folder().to_owned();
+    app.searches = notes.settings.searches.clone();
     let (jobs, todo) = mpsc::channel();
     let (tell, told) = mpsc::channel();
     // Without a watcher the notes are still read when something is written from here.
@@ -123,7 +124,7 @@ fn main_loop(
     told: &Receiver<Told>,
 ) -> io::Result<()> {
     let mut stale = true;
-    let mut theme = ThemeWatch::new(&notes.data_dir);
+    let mut settings = SettingsWatch::new(&notes.data_dir);
     loop {
         if stale {
             terminal.draw(|frame| draw::draw(app, frame))?;
@@ -171,31 +172,32 @@ fn main_loop(
             stale = true;
         }
         stale |= app.tick(notes.clock.today());
-        if let Some(look) = theme.changed() {
-            app.restyle(look);
+        if let Some(settings) = settings.changed() {
+            app.restyle(Look::of_settings(&settings, &notes.data_dir));
+            app.searches = settings.searches;
             stale = true;
         }
     }
 }
 
-/// Watches for another theme chosen in Settings.
-struct ThemeWatch {
+/// Watches for the settings being saved: another theme, or another search kept.
+struct SettingsWatch {
     data_dir: PathBuf,
     looked: Instant,
     saved: Option<SystemTime>,
 }
 
-impl ThemeWatch {
-    fn new(data_dir: &Path) -> ThemeWatch {
-        ThemeWatch {
+impl SettingsWatch {
+    fn new(data_dir: &Path) -> SettingsWatch {
+        SettingsWatch {
             data_dir: data_dir.to_path_buf(),
             looked: Instant::now(),
             saved: saved(data_dir),
         }
     }
 
-    /// The colours to use, once the settings have been saved again.
-    fn changed(&mut self) -> Option<Look> {
+    /// The settings, once they have been saved again.
+    fn changed(&mut self) -> Option<Settings> {
         if self.looked.elapsed() < LOOK_EVERY {
             return None;
         }
@@ -205,8 +207,7 @@ impl ThemeWatch {
             return None;
         }
         self.saved = saved;
-        let settings = Settings::load(&self.data_dir).ok()?;
-        Some(Look::of_settings(&settings, &self.data_dir))
+        Settings::load(&self.data_dir).ok()
     }
 }
 

@@ -15,10 +15,11 @@ use super::{Mode, Selection, SheetState, TREE_ROW, Workspace, pinning};
 use crate::actions::{
     CloseRow, FocusNextColumn, FocusNote, FocusNoteList, FocusPreviousColumn, FocusSidebar,
     OpenNote, OpenRow, SelectFirstRow, SelectLastRow, SelectNextRow, SelectPreviousRow,
-    ShowAllNotes, ShowCollection, ShowExplore, ShowFolder, ShowInbox, ShowTag, ShowToday, ShowTodo,
-    ShowTrash, ShowTrashed, ToggleFolder, ToggleTag,
+    ShowAllNotes, ShowCollection, ShowExplore, ShowFolder, ShowInbox, ShowSearch, ShowTag,
+    ShowToday, ShowTodo, ShowTrash, ShowTrashed, ToggleFolder, ToggleTag,
 };
 use crate::layout;
+use crate::session::Session;
 use crate::theme::Palette;
 use russmd_core::library::Folder;
 use russmd_core::link::Place;
@@ -415,6 +416,13 @@ impl Workspace {
                 add(Selection::Folder(folder.rel.clone()), &mut top);
             }
         }
+        let searches = &Session::global(cx).settings.searches;
+        if !searches.is_empty() && !shown.searches_closed {
+            top += HEADING;
+            for search in searches {
+                add(Selection::Search(search.words.clone()), &mut top);
+            }
+        }
         if !self.tags.is_empty() && !shown.tags_closed {
             top += HEADING;
             for (_, tag) in self.visible_tags() {
@@ -484,6 +492,9 @@ impl Workspace {
             Selection::Trash => Box::new(ShowTrash),
             Selection::Folder(folder) => Box::new(ShowFolder { folder }),
             Selection::Tag(tag) => Box::new(ShowTag { tag: tag.into() }),
+            Selection::Search(words) => Box::new(ShowSearch {
+                words: words.into(),
+            }),
         };
         window.dispatch_action(action, cx);
     }
