@@ -120,7 +120,10 @@ export function writeNotes(dest) {
   }
 }
 
-// Todos with days, and templates, for the Todo page and Settings → Templates.
+// Two headings of The garden year, folded, as the app keeps them (crates/core/src/folds.rs).
+export const folds = {'Ideas/The garden year.md': ['Autumn', 'Spring', 'Winter'].map(text => ({level: 2, text}))};
+
+// Todos with days, templates, a note that shows others and one with headings to fold, for the Todo page and Settings → Templates.
 export function writePlans(dest) {
   writeNotes(dest);
   const on = days => {
@@ -131,7 +134,10 @@ export function writePlans(dest) {
   const files = {
     'Projects/Launch checklist': `# Launch checklist\n\n- [ ] Tell customers what changes ${on(0)} at:15:30\n- [ ] Rehearse the way back ${on(3)}\n- [ ] Thank the suppliers\n`,
     'Projects/Project kickoff': `# Project kickoff\n\n- [ ] Send the migration plan round ${on(-2)}\n- [ ] Write the weekly update ${on(1)} every:week\n- [ ] Book the room ${on(6)}\n`,
-    'Work/Budget 2027': `# Budget 2027\n\n- [ ] Compare the hosting quotes ${on(0)}\n- [ ] Ask Sam about training\n`,
+    'Work/Budget 2027': `# Budget 2027\n\n- [ ] Compare the hosting quotes ${on(0)}\n- [ ] Ask Sam about training\n\n## Where it goes\n\n| | This year | Next |\n|---|---:|---:|\n| Hosting | 4,200 | 2,900 |\n| Training | 1,500 | 1,500 |\n`,
+    'Projects/Friday update': `# Friday update\n\nThe move is on time. This is the list for the night itself:\n\n![[The last hour]]\n\nHosting is still the easy saving:\n\n![[Budget 2027#Where it goes]]\n`,
+    'Projects/The last hour': `# The last hour\n\nClose the shop at **22:00**, then work down this list. Priya reads and Sam answers.\n\n- [x] Rehearse it twice\n- [ ] Copy the orders\n- [ ] Move the address\n`,
+    'Ideas/The garden year': `# The garden year\n\nWhat wants doing, and when.\n\n## Spring\n\nDig the beds over before the first warm week.\n\n- [x] Order the seeds\n- [ ] Turn the compost\n\n### Tools\n\nSharpen the spade.\n\n## Summer\n\nWater in the evening, never at noon. The beans need it most.\n\n- [ ] Tie in the sweet peas\n- [ ] Pick the courgettes while they are small\n\n### Holidays\n\nAsk next door about the tomatoes.\n\n## Autumn\n\nLeaves go on the heap.\n\n## Winter\n\nNothing much. Read about tulips.\n`,
     'Tides': String.raw`# How tall is the tide
 
 The sea rises and falls about twice a day. At a time $t$ its height is near enough
@@ -157,7 +163,13 @@ The tables cost $5 at the harbour office, or $8 with the chart.
     'Templates/Meeting': '# {{title}}\n\n{{day}}, {{time}}\n\n## Who was there\n\n- \n\n## Notes\n\n## Actions\n\n- [ ] \n',
   };
   mkdirSync(dest + '/Templates', {recursive:true});
-  for (const [path, text] of Object.entries(files)) writeFileSync(dest + '/' + path + '.md', text);
+  // In the order above, an hour apart, and the templates long before the rest.
+  Object.entries(files).forEach(([path, text], i) => {
+    const file = dest + '/' + path + '.md';
+    writeFileSync(file, text);
+    const when = new Date(Date.now() - (path.startsWith('Templates/') ? 200 * 24 + i : i) * 3600000);
+    utimesSync(file, when, when);
+  });
 }
 
 // The saved pages of the Links screenshot. The sites are made up, and so are their pictures.

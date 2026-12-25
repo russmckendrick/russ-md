@@ -30,7 +30,9 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 - `⌘B`, `⌘I` and `⌘L` make text bold, italic or a task. Misspelt words are underlined by the macOS spelling checker.
 - An image or any other file pasted into a note, or dropped on it from the Finder, is saved into the folder's `assets/`, filed by year and month, and linked from the note. A PDF is shown as a card with its first page.
 - In the Inline view, flowcharts, sequence, state, class and entity relationship diagrams and mind maps are edited where they are drawn, and kept in the note as Mermaid text.
-- Callouts and emoji are written as on GitHub: `> [!TIP]` and `:tada:`.
+- Callouts and emoji are written as on GitHub: `> [!TIP]` and `:tada:`. A formula goes between dollar signs, in LaTeX's notation, and is drawn.
+- A note in the `Templates` folder is the start of others, and can be the layout of each new daily note.
+- A heading can be folded to put away what is under it.
 - **File → Import from Bear…** brings in a backup or an export from Bear.
 
 **Reading**
@@ -44,14 +46,32 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 - `⌃⌥Space` in any app opens a small capture panel. What you type is added to today's note under the time, or saved as a new note in `Inbox`.
 - An icon in the menu bar opens a quick entry box that does the same. The app keeps running when its window is closed, so both keep working.
 
+- Todo gathers the open todos of every note. Give one a day, a time or a repeat, such as `due:friday at:15:30 every:week`, and macOS reminds you of it. The page can be a list or a calendar.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/todo-dark.png">
+    <img src="docs/images/todo-light.png" alt="The Todo page, with what is overdue, due today and coming up above the other todos">
+  </picture>
+</p>
+
 **In a terminal**
 
 - `russmd add` and `russmd todo` add to today's note, `russmd todos` and `russmd done` list and tick, and `russmd search` searches. They take piped text and can write JSON.
-- `russmd` on its own opens Today, Todo and Notes in the terminal, in Paper Dark or the theme you choose for it in Settings → Terminal.
+- `russmd` on its own opens the sidebar, the list and the note in the terminal, in Paper Dark or the theme you choose for it in Settings → Terminal.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/terminal-dark.png">
+    <img src="docs/images/terminal-light.png" alt="The terminal version, with the sidebar, the daily notes and today's note side by side">
+  </picture>
+</p>
 
 **Finding and linking**
 
 - `⌘K` jumps to any note by its title or runs any command. `⇧⌘F` searches the text of every note, and `⌘F` finds within the open one.
+- A search can be kept in the sidebar under a name of its own.
+- `![[A note]]` on a line of its own shows that note there.
 - `[[Wiki links]]` connect notes. Typing `[[` offers the notes there are, and renaming or moving a note updates every link that points to it.
 - Notes can be tagged as in Bear. A `#tag` in a note, a nested `#work/clients`, or a tag in its front matter lists the note under that tag in the sidebar. A tag is drawn as a chip that lists its notes when clicked, and a note's front matter is drawn as a row of its tags. `#tag` in the search finds the notes with that tag.
 - Links keeps web pages as cards with a picture and a description, in collections. Save one with `⌃⌥L` in any app, with a bookmark in your browser, or from a card in a note. Each is a markdown file, and links share tags with your notes.

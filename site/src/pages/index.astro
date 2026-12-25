@@ -12,6 +12,7 @@ const {version} = latest;
 const views = [
   ['callouts', 'Writing', 'Write in Markdown, edit one paragraph at a time in Inline, or switch to Read for the finished page.', 'writing-notes'],
   ['today', 'Today', 'Capture a thought from any app with <span class="press"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>Space</kbd></span>. Russ.MD adds it to today’s note under the time.', 'daily-notes-and-capture'],
+  ['todo', 'Todo', 'See what is overdue, due today and coming up, from every note. Give a todo a day and a time, and your Mac reminds you.', 'daily-notes-and-capture#todos'],
   ['saved', 'Links', 'Keep web pages beside your notes, sorted into collections. Open one to read it without a connection.', 'saving-links'],
   ['explore', 'Explore', 'Link notes with double brackets. Explore draws a map you can follow from one idea to the next.', 'finding-and-linking#explore'],
   ['editing', 'Diagrams', 'Select a shape and change its label. The drawing and the Mermaid text in your note stay in sync.', 'writing-notes'],
@@ -105,9 +106,15 @@ const views = [
 	<a class="more" href="/guide/daily-notes-and-capture">Daily notes and capture ›</a>
       </article>
       <article>
-	<div class="shell"><code>russmd todo Check the tide</code></div>
+	<div class="shell">
+	  <picture>
+	    <source media="(prefers-color-scheme: dark)" srcset="/images/terminal-dark.png" />
+	    <img src="/images/terminal-light.png" width="1557" height="930" alt="Russ.MD in a terminal, with the sidebar, the list of notes and today’s note" loading="lazy" />
+	  </picture>
+	  <code>russmd todo Check the tide</code>
+	</div>
 	<h3>From the terminal</h3>
-	<p>Add a thought from the command line or run <code>russmd</code> to open your notebook in the terminal. It works with the Mac app closed.</p>
+	<p>Add a thought from the command line, or run <code>russmd</code> for the sidebar, the list and the note in your terminal. It works with the Mac app closed.</p>
 	<a class="more" href="/guide/from-a-terminal">Meet the command ›</a>
       </article>
     </div>

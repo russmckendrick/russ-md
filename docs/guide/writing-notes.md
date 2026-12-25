@@ -83,6 +83,13 @@ In Inline and Read you can fold a heading to put away what is under it. Rest the
 
 `⌥⌘[` folds the heading you are writing under. Press it again to fold the one above that. `⌥⌘]` opens the heading the caret is on. **View → Headings** has both, with **Fold All** and **Unfold All**.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/folding-dark.png">
+    <img src="../images/folding-light.png" alt="A note with three headings folded, each with an arrow beside it, and one open">
+  </picture>
+</p>
+
 Folding changes nothing in the note. Finding a word, following a link to a heading or moving the caret into the text opens the heading again. What you fold is remembered on this Mac. Source always shows the whole note, and so do exported pages and PDFs.
 
 ## Formatting

@@ -57,6 +57,13 @@ Click the bookmark in the search field to keep what you typed, and give it a nam
 
 Right-click a search in the sidebar to rename or remove it. Clicking the bookmark again removes it too. Searches are kept in the app's settings, not in your notes folder.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/search-dark.png">
+    <img src="../images/search-light.png" alt="Three kept searches in the sidebar, with one of them open and the notes it finds in the list">
+  </picture>
+</p>
+
 ## Find in the open note
 
 Press `⌘F`, or choose **Edit → Find in Note…**. A small bar opens at the top right of the note, with a field that says **Find in note**.
@@ -324,6 +331,13 @@ Put `!` before a link and give it a line of its own, and the note is shown there
 In Inline and Read it is a card with the note's title and its text, pictures and all. Click the title to open the note, which is also where you change it or tick a todo in it. The card changes when the note does. In Inline, click anywhere else in the card to change the link.
 
 `![[Project kickoff#Agenda]]` shows only what is under that heading, and `![[Project kickoff|What was agreed]]` puts your own words in place of the title. Leave an empty line above and below.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/embed-dark.png">
+    <img src="../images/embed-light.png" alt="A note that shows another note and one section of a third, each in a card under its title">
+  </picture>
+</p>
 
 A long note is cut short, with a link to the rest. If the note it shows has notes shown in it, those are links. Exported pages and PDFs have the text written out, so look at what a note shows before you share it.
 

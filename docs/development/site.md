@@ -2,7 +2,7 @@
 
 russ.md is a home page with a Mac download, a Homebrew command and links to the guide, releases and repository, a short page about the app at `/about` and tools for working with markdown at `/tools`. The download points to the Apple silicon disk image for the release shown on the page.
 
-Astro builds the pages in `site/src/pages/` with the assets in `site/public/`. The page and the notes follow the system appearance by default. The appearance button cycles through System, Light and Dark. The choice follows the reader across pages in the same tab. The home page shows six views of the Mac app using the guide screenshots, with Writing first. The preview and its full-size link follow the chosen appearance. The coastal drawing in `site/public/coast.svg` sits over a sky drawn in `home.css`, so the sun and moon stay round at any width.
+Astro builds the pages in `site/src/pages/` with the assets in `site/public/`. The page and the notes follow the system appearance by default. The appearance button cycles through System, Light and Dark. The choice follows the reader across pages in the same tab. The home page shows seven views of the Mac app using the guide screenshots, with Writing first. The preview and its full-size link follow the chosen appearance. The coastal drawing in `site/public/coast.svg` sits over a sky drawn in `home.css`, so the sun and moon stay round at any width.
 
 The sample notebook at `/#notebook` lives in `site/src/Notebook.astro`. The notebook starts in Graphite. The animated flowchart, waving robot, note map and two links of a chain beside the cover open the Mermaid example, AI instructions, Explore and Links directly. The notebook is drawn in CSS with a grain texture and SVG details. Each sheet has a note and navigation on its front and ruled paper on the back. The whole sheet turns at the spine.
 
@@ -91,7 +91,7 @@ Run `node scripts/screenshots.mjs` on this Mac after visible app changes and bef
 
 The debug driver opens the current app in Paper Light and Paper Dark against a fresh sample folder under `target/`. It uses isolated settings and client configuration, disables global hotkeys and captures only the app window. The glass is opaque because the driver cannot capture the desktop blur.
 
-There are sixteen screens, each in light and dark:
+There are nineteen screens, each in light and dark:
 
 | Files | What to look for |
 |---|---|
@@ -108,10 +108,13 @@ There are sixteen screens, each in light and dark:
 | `reading` | A saved page in the reader, with a highlight and the details beside it |
 | `todo` | Overdue, Due today and Upcoming above the rest, with a date in the warning colour only when it has passed, a time on one and the repeat icon on another |
 | `maths` | Formulas in the text and by themselves, drawn on the line, and the two prices as text |
+| `embed` | A note that shows another and one section of a third, each in a card, one with a list and one with a table |
+| `folding` | Spring, Autumn and Winter folded with an arrow, and Summer open |
+| `search` | Three kept searches in the sidebar, the second open, with its notes in the list |
 | `todos` | Settings → Todos: the reminders and what can be written |
 | `templates` | Settings → Templates: three templates drawn as small pages, the first marked For daily notes |
 
-The first two use `scripts/sample-notes.sh`. The rest use the linked notes in `scripts/screenshot-notes.mjs`. The five sets of screens run side by side, each in light and dark, so it takes about half a minute after the build.
+The first two use `scripts/sample-notes.sh`. The rest use the linked notes in `scripts/screenshot-notes.mjs`. The seven sets of screens run side by side, each in light and dark, so it takes about half a minute after the build.
 
 Check all of them in `target/screenshots/`. After checking, refresh the copies used on GitHub before committing and pushing the change.
 
@@ -119,6 +122,8 @@ Check all of them in `target/screenshots/`. After checking, refresh the copies u
 cp target/screenshots/*.png docs/images/
 git add docs/images/
 ```
+
+`terminal-light.png` and `terminal-dark.png`, the terminal version, are not made by the script. They were made on 25 December 2026 with [terminal-svg](https://github.com/russmckendrick/terminal-svg): `russmd` recorded at 130 by 36 on the notes of `writePlans`, with `terminal_theme` set to each paper theme, and a still of the first screen written with a theme file of the same paper and ink, `--margin 0 --no-shadow --scale 1.4`. Make them again when that version looks different.
 
 ## Publishing
 

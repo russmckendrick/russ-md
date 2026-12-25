@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, uti
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { collections, folders, writeHistory, writeLinks, writeNotes, writePlans } from './screenshot-notes.mjs';
+import { collections, folders, folds, writeHistory, writeLinks, writeNotes, writePlans } from './screenshot-notes.mjs';
 
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 execFileSync('cargo', ['build', '--locked', '-p', 'russmd-app', '--features', 'driver'], {stdio:'inherit'});
@@ -66,6 +66,15 @@ const sets = [
     calendar: [...open('Show Todos as a Calendar'), 'wait 600'],
     maths: [...open('How tall is the tide'), ...read_view, 'wait 400'],
   } },
+  { notes: plans, last: 'Ideas/The garden year.md', shots: {
+    embed: ['wait 1200', ...open('Friday update'), ...read_view, 'wait 500'],
+    folding: [...open('The garden year'), 'wait 300'],
+  } },
+  { notes: linked, last: 'Projects/Project kickoff.md', settings: {searches: [
+    {name: 'Changed this week', words: 'changed:week'}, {name: 'Suppliers', words: 'suppliers'}, {name: 'The checklist', words: 'checklist'},
+  ]}, shots: {
+    search: ['wait 1200', ...open('Project kickoff'), ...read_view, ...open('Search: Suppliers'), 'wait 400'],
+  } },
   // Settings, at the size it has in the app.
   { notes: plans, last: 'Daily/' + day + '.md', size: '720x620', settings: {daily_template: 'Day.md'}, shots: {
     templates: ['wait 1200', 'key secondary-,', 'wait 900', 'target Settings', 'click label:Templates', 'wait 900'],
@@ -83,6 +92,7 @@ async function capture(mode, set) {
   if (set > 0) {
     writeFileSync(data + '/folders.json', JSON.stringify({roots: {[resolve(notes)]: {folders: {...folders, ...(notes === kept && collections)}}}}));
     writeHistory(data, resolve(notes));
+    if (notes === plans) writeFileSync(data + '/folds.json', JSON.stringify({folders: {[resolve(notes)]: folds}}));
   }
   const commands = Object.entries(shots).flatMap(([name, steps]) =>
     [...steps, 'frame 3', 'screenshot ' + data + '/' + name + '.png']);

@@ -61,6 +61,13 @@ In a terminal a note is drawn, with its headings, boxes, tables and links. Image
 
 Type `russmd` with nothing after it. It has the app's three columns:
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/terminal-dark.png">
+    <img src="../images/terminal-light.png" alt="The terminal version, with the sidebar, the daily notes and today's note side by side">
+  </picture>
+</p>
+
 - **The sidebar** has Today, All notes, Inbox, Todo and Links, then your folders, the [searches you have kept](finding-and-linking.md#keeping-a-search) and your tags. Moving to one lists what is in it.
 - **The list** has the notes, the days, the links or the todos. `space` ticks a todo. It stays on the page until you leave, so you can clear it again.
 - **The note** beside it is the one chosen in the list.

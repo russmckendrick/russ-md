@@ -332,7 +332,9 @@ kbd { --cap:light-dark(#fffefb,#4a4f5c); --side:light-dark(#b9bfcd,#1d212b) }
   font-size:.82em; line-height:1.35; letter-spacing:0; vertical-align:.06em; color:var(--ink);
   background:linear-gradient(light-dark(#f1f2f6,#3a3f4b),var(--cap)); box-shadow:inset 0 1px light-dark(#fff,#ffffff30),0 0 0 1px light-dark(#1b2b4a24,#0006),0 2.5px var(--side),0 4px 7px #14264a2e;
 }
-.shell { background:#202534; color:#fff; font-size:clamp(12px,1.1vw,16px) }
+.shell { position:relative; overflow:hidden; background:light-dark(#d8dfec,#202534); color:#fff; font-size:clamp(12px,1.1vw,15px) }
+.shell img { position:absolute; top:22px; left:22px; width:max(118%,560px); height:auto; border-radius:9px; box-shadow:0 14px 40px #14264a40 }
+.shell code { position:absolute; bottom:16px; left:50%; translate:-50% 0; white-space:nowrap; padding:8px 15px; border-radius:20px; background:#202534; box-shadow:0 6px 16px #14264a50 }
 .shell code::before { content:"$ "; color:#a3c9ff }
 .shell code::after { content:""; display:inline-block; width:.55em; height:1.15em; vertical-align:middle; background:#a3c9ff; margin-left:.3em }
 h3 { font:bold 29px/1.12 var(--serif); letter-spacing:-.03em }
@@ -501,7 +503,7 @@ h3 { font:bold 29px/1.12 var(--serif); letter-spacing:-.03em }
   .coast::before { width:10vw }
   .switcher::before { inset-block:4px }
   .switcher { margin-bottom:16px; max-width:98%; padding:4px; gap:0 }
-  .switcher button { font-size:clamp(11px,3.2 * var(--vw),15px); padding:9px calc(2 * var(--vw)) }
+  .switcher button { font-size:clamp(10px,3.1 * var(--vw),15px); padding:9px calc(1.35 * var(--vw)) }
   .window { width:92% }
   figcaption { margin-top:36px; font-size:16px }
   .spread { padding-inline:0 }
