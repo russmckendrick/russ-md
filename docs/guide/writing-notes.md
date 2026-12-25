@@ -57,7 +57,7 @@ You format by typing markdown, or with keys.
 
 **Format** also has **Strikethrough**, **Code** and **Link**, with no key. **Strikethrough** puts `~~` round the selection and **Code** puts backticks round it. **Link** makes the selected words a link's text, `[words]()`, with the caret where the address goes. If you select an address, it makes that the link's address instead.
 
-With nothing selected, `⌘B`, `⌘I` and `⇧⌘H` write an empty pair with the caret in the middle. Press the key again there and the pair goes. Press it at the end of emphasised words and the caret steps over the closing mark. Each press is one step for undo. None of them does anything in the read view, in a fenced code block or in the front matter.
+With nothing selected, `⌘B`, `⌘I` and `⇧⌘H` write an empty pair with the caret in the middle. Press the key again there and the pair goes. On an empty line right under a paragraph, the highlight has a selected space in the middle, because `====` there would make the paragraph a heading. What you type takes the place of the space. Press the key at the end of emphasised words and the caret steps over the closing mark. Each press is one step for undo. None of them does anything in the read view, in a fenced code block or in the front matter.
 
 ### Tasks
 

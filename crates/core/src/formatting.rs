@@ -345,6 +345,26 @@ fn is_open(line_before: &str, kind: Emphasis) -> bool {
     marks % 2 == 1
 }
 
+/// Whether an empty pair at `at` would be more than two marks with nothing between them.
+/// On a line of its own, `====` makes a heading of the paragraph above it, and `~~~~`
+/// makes code of everything below.
+fn is_read_as_more(text: &str, line: &Line, at: usize, kind: Emphasis) -> bool {
+    let is_blank = |line: &str| trimmed_len(line) <= prefix(line).text;
+    let own = prefix(line.text);
+    if !is_blank(line.text) || at < line.start + own.text {
+        return false;
+    }
+    match kind {
+        Emphasis::Highlight => {
+            let above = text[..line.start].strip_suffix('\n');
+            let above = above.and_then(|above| above.rsplit('\n').next());
+            own.marker == own.lead && above.is_some_and(|above| !is_blank(above))
+        }
+        Emphasis::Strike => own.task.is_none(),
+        Emphasis::Bold | Emphasis::Italic | Emphasis::Code => false,
+    }
+}
+
 /// `⌘B` and `⌘I`: makes the selection bold or italic, or takes that away if it is so
 /// already.
 ///
@@ -357,6 +377,8 @@ fn is_open(line_before: &str, kind: Emphasis) -> bool {
 /// With only a caret, an empty pair is written with the caret in the middle. Pressed
 /// again there it takes the pair away, and pressed at the end of emphasised words it
 /// steps over the closing mark, so the key turns the emphasis on and off as it is typed.
+/// Where an empty pair would be read as something else, it has a space in it that is
+/// selected, so that what is typed takes its place.
 ///
 /// `None` if there is nothing to change: the selection is blank, or is in a code block.
 pub fn toggle_emphasis(
@@ -396,10 +418,28 @@ pub fn toggle_emphasis(
                 select: at + after..at + after,
             });
         }
+        let space = if is_read_as_more(text, line, at, kind) {
+            " "
+        } else {
+            ""
+        };
         return Some(Change {
             range: at..at,
-            with: format!("{mark}{mark}"),
-            select: at + size..at + size,
+            with: format!("{mark}{space}{mark}"),
+            select: at + size..at + size + space.len(),
+        });
+    }
+    // The space of an empty pair is still selected: take the pair away.
+    let pair = selection.start.saturating_sub(size)..selection.end + size;
+    let spaced = matches!(kind, Emphasis::Highlight | Emphasis::Strike);
+    if spaced
+        && !lines.iter().any(|line| in_code(line, code_blocks))
+        && text.get(pair.clone()) == Some(format!("{mark} {mark}").as_str())
+    {
+        return Some(Change {
+            range: pair.clone(),
+            with: String::new(),
+            select: pair.start..pair.start,
         });
     }
 
@@ -849,6 +889,57 @@ mod tests {
         assert_eq!(bold("a |**big** cat"), "a **|****big** cat");
         assert_eq!(bold("|"), "**|**");
         assert_eq!(italic("end|"), "end*|*");
+    }
+
+    #[test]
+    fn an_empty_pair_on_a_line_of_its_own_changes_nothing_round_it() {
+        use pulldown_cmark::{Event, Options, Parser, Tag};
+        let highlight = |text: &str| {
+            let (text, selection) = marked(text);
+            applied(
+                &text,
+                toggle_emphasis(&text, selection, Emphasis::Highlight, &[]),
+            )
+        };
+        // Under a paragraph, where four equals signs would make it a heading.
+        assert_eq!(highlight("above\n|"), "above\n==‹ ›==");
+        assert_eq!(
+            highlight("above\r\n|\r\nbelow"),
+            "above\r\n==‹ ›==\r\nbelow"
+        );
+        assert_eq!(highlight("> above\n> |"), "> above\n> ==‹ ›==");
+        assert_eq!(highlight("- above\n  |"), "- above\n  ==‹ ›==");
+        // Pressed again with nothing typed: the pair goes, and its space with it.
+        assert_eq!(highlight("above\n==‹ ›=="), "above\n|");
+        // Pressed after typing: the caret steps over the closing mark.
+        assert_eq!(highlight("above\n==big|=="), "above\n==big==|");
+        // Nothing to make a heading of.
+        assert_eq!(highlight("|"), "==|==");
+        assert_eq!(highlight("above\n\n|"), "above\n\n==|==");
+        assert_eq!(highlight("above\n- |"), "above\n- ==|==");
+        assert_eq!(highlight("above\nbeside |"), "above\nbeside ==|==");
+        // Four tildes would begin a block of code, whatever is above them.
+        assert_eq!(strike("|\nbelow"), "~~‹ ›~~\nbelow");
+        assert_eq!(strike("- |"), "- ~~‹ ›~~");
+        assert_eq!(strike("- [ ] |"), "- [ ] ~~|~~");
+        assert_eq!(strike("~~‹ ›~~\nbelow"), "|\nbelow");
+
+        // In code, and for the marks that never have a space, it is only a space.
+        let block = 0..3;
+        let code = std::slice::from_ref(&block);
+        assert_eq!(
+            toggle_emphasis("```\n== ==\n```", 6..7, Emphasis::Highlight, code),
+            None
+        );
+        assert_eq!(toggle_emphasis("* * *", 1..2, Emphasis::Italic, &[]), None);
+
+        for written in [highlight("above\n|\nbelow"), strike("above\n|\nbelow")] {
+            let written = written.replace(['‹', '›', '|'], "");
+            let more = Parser::new_ext(&written, Options::all()).any(|event| {
+                matches!(event, Event::Start(Tag::Heading { .. } | Tag::CodeBlock(_)))
+            });
+            assert!(!more, "{written}");
+        }
     }
 
     #[test]

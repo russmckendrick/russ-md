@@ -12,4 +12,5 @@ Nothing yet.
 
 ## Fixed
 
-Nothing yet.
+- Highlight (`⇧⌘H`) on an empty line under a paragraph no longer turns that paragraph into a heading, and Strikethrough on an empty line no longer turns what follows into code. There the marks are written with a space between them, already selected, so what you type takes its place.
+- Highlights in a saved page change colour with the theme while the page is open. They kept the old theme's colour until the page was opened again.

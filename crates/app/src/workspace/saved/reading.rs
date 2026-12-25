@@ -9,7 +9,7 @@ use std::ops::Range;
 use std::path::PathBuf;
 
 use gpui_kit::{
-    AnyElement, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
+    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
     MouseButton, MouseDownEvent, ParentElement, Role, ScrollEvent, SharedString,
     StatefulInteractiveElement, Styled, Subscription, Window,
     base::TextSelection,
@@ -58,6 +58,14 @@ pub(super) struct Reading {
     /// A passage to go to when it is drawn.
     go_to: Option<SharedString>,
     _drawn: Subscription,
+}
+
+fn page_extensions(cx: &App) -> MarkdownExtensions {
+    reader::extensions(
+        &Diagrams::painter(cx),
+        &NoteFolder::default(),
+        Palette::global(cx).marker(),
+    )
 }
 
 /// What is said when there is nothing to read.
@@ -151,11 +159,7 @@ impl Workspace {
         self.saved.reading = Some(Reading {
             link: link.rel,
             view,
-            extensions: reader::extensions(
-                &Diagrams::painter(cx),
-                &NoteFolder::default(),
-                Palette::global(cx).marker(),
-            ),
+            extensions: page_extensions(cx),
             drawn: None,
             text: None,
             asking: false,
@@ -318,6 +322,16 @@ impl Workspace {
         }
     }
 
+    /// The theme is another one: the page and its marks are drawn in its colours.
+    pub(in crate::workspace) fn restyle_page(&mut self, cx: &mut Context<Self>) {
+        let extensions = page_extensions(cx);
+        if let Some(reading) = &mut self.saved.reading {
+            reading.extensions = extensions;
+            reading.marked = None;
+            self.draw_highlights(cx);
+        }
+    }
+
     // ----- What is marked --------------------------------------------------------------
 
     /// Finds each passage in the text and washes it with the marker's ink.
@@ -366,7 +380,7 @@ impl Workspace {
     }
 
     /// The selection, as a place in what the view shows.
-    fn passage(&self, cx: &gpui_kit::App) -> Option<Range<usize>> {
+    fn passage(&self, cx: &App) -> Option<Range<usize>> {
         let view = self.saved.reading.as_ref()?.view.read(cx);
         let rendered = view.rendered_text();
         let at = rendered.range_for_source(view.selected_source_range()?)?;
@@ -432,7 +446,7 @@ impl Workspace {
         self.edit_link(action.link.clone(), What::Change(change), window, cx);
     }
 
-    fn page_menu(&self, cx: &gpui_kit::App) -> Vec<Entry> {
+    fn page_menu(&self, cx: &App) -> Vec<Entry> {
         let Some(reading) = &self.saved.reading else {
             return Vec::new();
         };

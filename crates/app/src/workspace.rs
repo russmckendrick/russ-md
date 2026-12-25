@@ -578,7 +578,10 @@ impl Workspace {
                 cx.notify();
             }),
             // The decorations hold colours, so they are made again when the theme changes.
-            cx.observe_global_in::<Palette>(window, |this, _, cx| this.restyle(cx)),
+            cx.observe_global_in::<Palette>(window, |this, _, cx| {
+                this.restyle(cx);
+                this.restyle_page(cx);
+            }),
             // The checker has answered, a word was learned or ignored, or spell checking
             // was switched in Settings.
             cx.observe_global_in::<Spelling>(window, Self::respell),
