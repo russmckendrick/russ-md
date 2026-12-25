@@ -251,7 +251,8 @@ impl Workspace {
                 }
                 let moved = this.read.as_ref().is_none_or(|read| read.note != note);
                 this.note_folder.set(&this.root, &note);
-                this.read_extensions = reader::extensions(&painter, &this.note_folder);
+                this.read_extensions =
+                    reader::extensions(&painter, &this.note_folder, Palette::global(cx).marker());
                 this.reader.update(cx, |reader, cx| {
                     reader.set_text(source.text(), cx);
                     if moved {

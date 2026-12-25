@@ -39,7 +39,7 @@ Inline and Read keep single line breaks in prose. One blank line between blocks 
 In the inline style:
 
 - A link is a link. Click it to follow it, and rest the pointer on it for a moment to see where it goes, with an **Edit** button.
-- Double-click and drag to select whole words, or triple-click and drag to select lines. A bar above the selection offers bold, italic, strikethrough, code, link and task. Press Escape to hide the bar and keep the selection.
+- Double-click and drag to select whole words, or triple-click and drag to select lines. A bar above the selection offers bold, italic, strikethrough, highlight, code, link and task. Press Escape to hide the bar and keep the selection.
 - An image or a file on a line of its own stays drawn when you click it. [Changing an image or a file](#changing-an-image-or-a-file) says what you can do with it.
 
 The keys for writing work the same in both styles.
@@ -52,11 +52,12 @@ You format by typing markdown, or with keys.
 |-------|--------------|
 | `⌘B` | Bold: puts `**` round the selection, or takes it off |
 | `⌘I` | Italic: puts `*` round the selection, or takes it off |
+| `⇧⌘H` | Highlight: puts `==` round the selection, or takes it off |
 | `⌘L` | Makes the line a task, ticks it, or opens it again |
 
 **Format** also has **Strikethrough**, **Code** and **Link**, with no key. **Strikethrough** puts `~~` round the selection and **Code** puts backticks round it. **Link** makes the selected words a link's text, `[words]()`, with the caret where the address goes. If you select an address, it makes that the link's address instead.
 
-With nothing selected, `⌘B` and `⌘I` write an empty pair with the caret in the middle. Press the key again there and the pair goes. Press it at the end of emphasised words and the caret steps over the closing mark. Each press is one step for undo. None of them does anything in the read view, in a fenced code block or in the front matter.
+With nothing selected, `⌘B`, `⌘I` and `⇧⌘H` write an empty pair with the caret in the middle. Press the key again there and the pair goes. Press it at the end of emphasised words and the caret steps over the closing mark. Each press is one step for undo. None of them does anything in the read view, in a fenced code block or in the front matter.
 
 ### Tasks
 
@@ -91,6 +92,8 @@ The table keys and commands work in a table at the left edge or in a list. A tab
 ### What markdown works
 
 Russ.MD reads CommonMark with the GitHub extensions: headings, lists, block quotes, links, images, tables, task lists, strikethrough, footnotes and fenced code. A fenced block marked `mermaid` is drawn as a diagram. See [Diagrams](#diagrams).
+
+It also reads highlights, which are written `==like this==`. Obsidian, Bear, Typora and iA Writer use the same marks. An app that does not know them shows the equals signs. Put them right against the words, as with `**`. Text such as `x==1 and y==2` is left as it is.
 
 ### Callouts
 

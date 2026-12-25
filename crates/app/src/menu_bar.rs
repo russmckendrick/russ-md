@@ -31,9 +31,9 @@ use crate::actions::{
     SetListReversed, SetNoteSort, ShareOpenNote, ShowAbout, ShowAllApps, ShowDayInCalendar,
     ShowExplore, ShowHistory, ShowLinks, ShowMainWindow, ShowToday, ShowTodo, TidyTable,
     ToggleBold, ToggleCapture, ToggleCode, ToggleEditRead, ToggleFocusMode, ToggleFullWidth,
-    ToggleItalic, ToggleLinkCapture, ToggleNoteInfo, ToggleNoteList, TogglePinOpenNote,
-    ToggleSidebar, ToggleStrikethrough, ToggleTaskAtCaret, ToggleTodoCapture, TrashOpenNote,
-    ZoomWindow,
+    ToggleHighlight, ToggleItalic, ToggleLinkCapture, ToggleNoteInfo, ToggleNoteList,
+    TogglePinOpenNote, ToggleSidebar, ToggleStrikethrough, ToggleTaskAtCaret, ToggleTodoCapture,
+    TrashOpenNote, ZoomWindow,
 };
 use crate::layout;
 use crate::main_window;
@@ -294,6 +294,7 @@ fn menus(shown: Shown) -> Vec<Menu> {
             items: vec![
                 MenuItem::action("Bold", ToggleBold),
                 MenuItem::action("Italic", ToggleItalic),
+                MenuItem::action("Highlight", ToggleHighlight),
                 MenuItem::action("Strikethrough", ToggleStrikethrough),
                 MenuItem::action("Code", ToggleCode),
                 MenuItem::action("Link", MakeLink),

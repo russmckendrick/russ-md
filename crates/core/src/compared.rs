@@ -10,7 +10,7 @@ use std::ops::Range;
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 
 use crate::compare::{Comparison, Kind, Line};
-use crate::{links, markdown, text};
+use crate::{links, markdown, marker, text};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shape {
@@ -35,6 +35,7 @@ pub struct Look {
     pub bold: bool,
     pub italic: bool,
     pub strike: bool,
+    pub highlight: bool,
     pub link: bool,
     pub code: bool,
 }
@@ -286,7 +287,8 @@ fn pieces(body: &str, start: usize) -> Option<Vec<Piece>> {
     let mut pieces: Vec<Piece> = Vec::new();
     let mut look = Look::default();
     let mut outer = Vec::new();
-    for (event, range) in Parser::new_ext(body, links::options()).into_offset_iter() {
+    let parser = Parser::new_ext(body, links::options()).into_offset_iter();
+    for (event, range) in marker::events(body, parser) {
         let mut push = |range: Range<usize>, text: String, look| {
             pieces.push(Piece {
                 source: start + range.start..start + range.end,
@@ -313,6 +315,9 @@ fn pieces(body: &str, start: usize) -> Option<Vec<Piece>> {
                 let inside = body[range.clone()].find(&*code).map(|at| range.start + at);
                 let range = inside.map_or(range, |at| at..at + code.len());
                 push(range, code.into_string(), Look { code: true, ..look });
+            }
+            Event::InlineHtml(html) if marker::tag(&html).is_some() => {
+                look.highlight = marker::tag(&html) == Some(true);
             }
             Event::InlineHtml(_)
             | Event::InlineMath(_)
@@ -425,6 +430,9 @@ mod tests {
         assert!(looks[2].0 == "not" && looks[2].1.italic);
         assert!(looks[3].0 == "here" && looks[3].1.code);
         assert!(looks[4].0 == "there" && looks[4].1.strike);
+        let line = one("a ==b== c");
+        assert_eq!(line.text, "a b c");
+        assert!(line.looks.len() == 1 && line.looks[0].0 == (2..3) && line.looks[0].1.highlight);
     }
 
     #[test]

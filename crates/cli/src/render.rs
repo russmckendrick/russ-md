@@ -10,7 +10,7 @@ use pulldown_cmark::{
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use russmd_core::callout::Callout;
-use russmd_core::{emoji, tags};
+use russmd_core::{emoji, marker, tags};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
@@ -68,6 +68,8 @@ struct Renderer<'a> {
     html: Option<(String, usize)>,
     /// How many links and images the text is inside.
     linked: usize,
+    /// Between the marks of a highlight.
+    highlighted: bool,
     images: Vec<(String, usize)>,
     tags: Vec<Range<usize>>,
 }
@@ -101,14 +103,14 @@ pub fn render(note: &str, width: usize, look: &Look) -> Vec<Drawn> {
         code: None,
         html: None,
         linked: 0,
+        highlighted: false,
         images: Vec::new(),
         tags: tags::find(body).into_iter().map(|tag| tag.range).collect(),
     };
     renderer.front_matter(body);
     let mut in_front_matter = false;
-    for (event, range) in
-        TextMergeWithOffset::new(Parser::new_ext(body, options()).into_offset_iter())
-    {
+    let events = marker::events(body, Parser::new_ext(body, options()).into_offset_iter());
+    for (event, range) in TextMergeWithOffset::new(events.into_iter()) {
         match event {
             Event::Start(Tag::MetadataBlock(_)) => in_front_matter = true,
             Event::End(TagEnd::MetadataBlock(_)) => in_front_matter = false,
@@ -199,6 +201,8 @@ impl Renderer<'_> {
             Event::InlineHtml(html) => {
                 if html.to_ascii_lowercase().starts_with("<br") {
                     self.push("\n", self.style(), range.start);
+                } else if let Some(opens) = marker::tag(&html) {
+                    self.highlighted = opens;
                 }
             }
             Event::FootnoteReference(name) => {
@@ -332,10 +336,12 @@ impl Renderer<'_> {
     fn end(&mut self, tag: TagEnd) {
         match tag {
             TagEnd::Paragraph => {
+                self.highlighted = false;
                 self.flush();
                 self.gap = true;
             }
             TagEnd::Heading(level) => {
+                self.highlighted = false;
                 self.styles.pop();
                 self.flush();
                 // The title stands apart; what is under any other heading is close to it.
@@ -378,6 +384,7 @@ impl Renderer<'_> {
                 self.styles.pop();
             }
             TagEnd::TableCell => {
+                self.highlighted = false;
                 let cell = std::mem::take(&mut self.line);
                 if let Some(row) = self.table.as_mut().and_then(|table| table.rows.last_mut()) {
                     row.push(cell);
@@ -420,7 +427,12 @@ impl Renderer<'_> {
     // ----- Text ------------------------------------------------------------------------------
 
     fn style(&self) -> Style {
-        self.styles.last().copied().unwrap_or(self.look.text)
+        let style = self.styles.last().copied().unwrap_or(self.look.text);
+        if self.highlighted {
+            style.patch(self.look.highlight)
+        } else {
+            style
+        }
     }
 
     fn with(&mut self, modifier: Modifier) {
@@ -769,6 +781,25 @@ mod tests {
                 "Call with Sam. See the plan. #work",
             ]
         );
+    }
+
+    #[test]
+    fn a_highlight_is_drawn_without_its_marks() {
+        let look = Look::plain();
+        let lines = render(
+            "A ==b **c**== d x==1 y==2\n\nAfter <mark>e\n\nf\n",
+            60,
+            &look,
+        );
+        assert_eq!(plain(&lines), ["A b c d x==1 y==2", "", "After e", "", "f"]);
+        let inked = |line: usize| -> String {
+            let marked = lines[line].line.spans.iter();
+            marked
+                .filter(|span| span.style.add_modifier.contains(Modifier::REVERSED))
+                .map(|span| &*span.content)
+                .collect()
+        };
+        assert_eq!((inked(0).as_str(), inked(4).as_str()), ("b c", ""));
     }
 
     #[test]

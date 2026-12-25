@@ -67,7 +67,11 @@ impl Trashed {
         let data_dir = Session::global(cx).data_dir.clone();
         let view = cx.new(|cx| TextViewState::markdown("", cx));
         let folder = NoteFolder::default();
-        let extensions = reader::extensions(&Diagrams::painter(cx), &folder);
+        let extensions = reader::extensions(
+            &Diagrams::painter(cx),
+            &folder,
+            Palette::global(cx).marker(),
+        );
         Trashed {
             bin: Trash::new(&data_dir),
             entries: Arc::default(),
@@ -498,7 +502,11 @@ impl Workspace {
                 this.trashed
                     .folder
                     .set_with(&entry.files, &entry.rel, Some(&root));
-                this.trashed.extensions = reader::extensions(&painter, &this.trashed.folder);
+                this.trashed.extensions = reader::extensions(
+                    &painter,
+                    &this.trashed.folder,
+                    Palette::global(cx).marker(),
+                );
                 this.trashed.view.update(cx, |view, cx| {
                     view.set_text(source.text(), cx);
                     view.list_state().scroll_to(ListOffset {

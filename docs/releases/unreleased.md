@@ -4,6 +4,7 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## New
 
+- **Highlight** words in any note with `⇧⌘H`, or type `==like this==`. They are highlighted in all three views, in exports and in the terminal. Highlight is also in the Format menu and on the bar above a selection.
 - **Links** is a section of its own for web pages you want to keep, under Todo in the sidebar. Press `⌘V` on the page, or click `+`, to save an address with its title, picture and description. A click on a card opens the page in your browser.
 - Links are shown as cards or as a list, sorted by date saved, title or site, and `⌘F` searches them. `space` shows the details of one, where you can change its title, tags, description and collection and write a note of your own.
 - **Collections** are groups of links. They are along the top of the page, or in the sidebar in place of Folders if you prefer. Give one an icon, a colour and a description, drag links and other collections on to it, and move it to the Trash with its links. `⌘Z` brings it all back.
@@ -26,6 +27,7 @@ What has changed on `main` since the last release. A change that a user of the a
 - Settings has moved from the foot of the sidebar to the top, beside the window buttons.
 - **Share…** and **Show Note Info** are in the menu of the button with three dots above the note, and no longer have buttons of their own.
 - In light themes the selected note in the list is a little darker than the notes round it, not lighter.
+- An import from Bear keeps `==highlights==` as they are. Highlights that an earlier import wrote as `<mark>` look the same as new ones.
 
 ## Fixed
 

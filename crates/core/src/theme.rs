@@ -137,6 +137,9 @@ impl Status {
     }
 }
 
+/// How strong a highlight's ink is over the sheet. The ink is ochre in every theme.
+pub const MARKER: f32 = 0.30;
+
 /// How much contrast macOS asks for: its Increase Contrast setting (System Settings →
 /// Accessibility → Display), which the design document's section 10 answers with
 /// stronger hairlines, stronger tints and secondary text in the text colour.

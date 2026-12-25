@@ -251,6 +251,7 @@ pub struct MarkdownExtensions {
     enable_mdx: bool,
     enable_frontmatter: bool,
     pub(crate) preserve_lines: bool,
+    pub(crate) highlight_marks: Option<gpui::Rgba>,
     disable_raw_html: bool,
     block_parsers: Vec<Arc<MarkdownBlockParserFn>>,
     block_renderers: HashMap<SharedString, Arc<MarkdownBlockRenderFn>>,
@@ -274,6 +275,13 @@ impl MarkdownExtensions {
     /// Keep soft line breaks and give blank lines between blocks their own rows.
     pub fn preserve_line_breaks(mut self) -> Self {
         self.preserve_lines = true;
+        self.bump_revision();
+        self
+    }
+
+    /// Read `==words==` as highlighted, over `color`, which `<mark>` then takes as well.
+    pub fn highlight_marks(mut self, color: impl Into<gpui::Rgba>) -> Self {
+        self.highlight_marks = Some(color.into());
         self.bump_revision();
         self
     }
@@ -436,6 +444,7 @@ impl MarkdownExtensions {
             && self.enable_mdx == other.enable_mdx
             && self.enable_frontmatter == other.enable_frontmatter
             && self.preserve_lines == other.preserve_lines
+            && self.highlight_marks == other.highlight_marks
             && self.disable_raw_html == other.disable_raw_html
             && self.block_parsers.len() == other.block_parsers.len()
             && self.block_renderers.len() == other.block_renderers.len()

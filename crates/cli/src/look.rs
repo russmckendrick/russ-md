@@ -9,7 +9,7 @@ use ratatui::style::{Color, Modifier, Style};
 use russmd_core::callout::Callout;
 use russmd_core::colour::{Rgb, Rgba};
 use russmd_core::settings::Settings;
-use russmd_core::theme::{self, Appearance, ThemeTokens, Themes};
+use russmd_core::theme::{self, Accent, Appearance, MARKER, ThemeTokens, Themes};
 
 /// How many colours the terminal has.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,6 +29,8 @@ pub struct Look {
     pub link: Style,
     pub tag: Style,
     pub code: Style,
+    /// Behind words the user has highlighted.
+    pub highlight: Style,
     /// A code block, and whether it is filled to the edge of the column.
     pub block: Style,
     pub filled: bool,
@@ -142,6 +144,7 @@ impl Look {
             tag: ink(derived.secondary).bg(laid(derived.field)),
             // The code background is too near the sheet to be seen behind one word.
             code: ink(tokens.fg).bg(laid(derived.field)),
+            highlight: Style::new().bg(laid(Accent::Ochre.colour(tokens.appearance).alpha(MARKER))),
             block: ink(tokens.fg).bg(depth.colour(derived.code_background)),
             filled: true,
             ticked: ink(tokens.accent),
@@ -165,6 +168,7 @@ impl Look {
             link: ink(Color::Blue).add_modifier(Modifier::UNDERLINED),
             tag: ink(Color::Magenta),
             code: ink(Color::Cyan),
+            highlight: Style::new().fg(Color::Black).bg(Color::Yellow),
             block: ink(Color::Cyan),
             ticked: ink(Color::Blue),
             done: ink(Color::DarkGray).add_modifier(Modifier::CROSSED_OUT),
@@ -194,6 +198,7 @@ impl Look {
             link: plain.add_modifier(Modifier::UNDERLINED),
             tag: plain,
             code: plain,
+            highlight: plain.add_modifier(Modifier::REVERSED),
             block: plain,
             filled: false,
             ticked: plain,

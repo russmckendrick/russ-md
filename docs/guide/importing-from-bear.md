@@ -29,11 +29,10 @@ The notes go in a new folder called `Bear`. If you already have one, the folder 
 
 ## What changes in the notes
 
-Most of a note is the same markdown in both apps. These are rewritten:
+Most of a note is the same markdown in both apps, `==highlights==` included. These are rewritten:
 
 | In Bear | In Russ.MD |
 |---------|------------|
-| `==highlight==` | `<mark>highlight</mark>` |
 | `~underline~` | `<u>underline</u>` |
 | `#two words#` | `#two-words` |
 | `[[Note/Heading]]` | `[[Note#Heading]]` |

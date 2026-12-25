@@ -42,6 +42,7 @@ These are the keys you start with. You can change any of them in **Settings → 
 | `⌘⌫` | Move the open note to the Trash. This works only when the caret is not in the note's text. See below | **File → Move to Trash** |
 | `⌘B` | Bold | **Format → Bold** |
 | `⌘I` | Italic | **Format → Italic** |
+| `⇧⌘H` | Highlight | **Format → Highlight** |
 | `⌘L` | Make the line a task, tick it, or open it again | **Format → Toggle Task** |
 
 `⌘⌫` has a second job inside the text of a note: it deletes back to the start of the line, as in any macOS text field. The editor's own keys come first. To use `⌘⌫` for the Trash, click the sidebar or the note list first, or use the menu.

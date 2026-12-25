@@ -1793,7 +1793,8 @@ fn highlight(look: Look, marked: Option<gpui_kit::Hsla>, palette: &Palette) -> H
         font_style: look.italic.then_some(FontStyle::Italic),
         background_color: marked
             .filter(|_| look.marked)
-            .or(look.code.then_some(palette.code_background)),
+            .or(look.code.then_some(palette.code_background))
+            .or_else(|| look.highlight.then(|| palette.marker())),
         underline: look.link.then(|| UnderlineStyle {
             thickness: px(1.),
             color: Some(palette.accent.opacity(0.35)),

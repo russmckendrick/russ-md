@@ -3175,7 +3175,8 @@ pub(crate) fn mark_highlight(mark: &TextMark, node_cx: &NodeContext, cx: &App) -
         // highlight stays readable in a dark theme.
         // A transparent mark leaves the underlying surface unchanged. Keep
         // its inherited foreground, including on custom-colored surfaces.
-        if color.a > 0.0 {
+        // So does a wash the text shows through, which is a tint of the surface.
+        if color.a >= 1.0 {
             highlight.color = Some(mark_text_color(color, cx.theme().tokens.colors.background));
         }
     }

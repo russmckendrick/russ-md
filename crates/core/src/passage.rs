@@ -11,7 +11,7 @@ use std::ops::Range;
 use pulldown_cmark::{Event, HeadingLevel, Parser, Tag, TagEnd};
 
 use crate::daily;
-use crate::links;
+use crate::{links, marker};
 
 /// A token for a file's contents: the same contents always give the same token, and a
 /// change gives another. `read_note` hands it out and `replace_text` asks for it back, so
@@ -94,7 +94,7 @@ pub fn headings(text: &str) -> Vec<Heading> {
                     let line = text[range.clone()].trim_end_matches(['\n', '\r']);
                     found.push(Heading {
                         level,
-                        text: said.trim().to_owned(),
+                        text: marker::without(said.trim()),
                         range: range.start..range.start + line.len(),
                         line: line_at(range.start),
                     });

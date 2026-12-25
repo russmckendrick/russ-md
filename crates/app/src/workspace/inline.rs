@@ -69,11 +69,13 @@ use crate::actions::{
     AddToDiagram, ChooseInDiagram, DescribeImage, EditCode, EditDiagramDetails, EditDiagramLabel,
     EditDiagramSource, EditImageMarkdown, MakeLink, MoveDiagramPartDown, MoveDiagramPartUp,
     NewTableRow, NextTableCell, OpenClip, OpenFile, OpenLink, PreviousTableCell, RemoveDiagramPart,
-    ReverseDiagramLine, ToggleBold, ToggleCode, ToggleItalic, ToggleStrikethrough,
+    ReverseDiagramLine, ToggleBold, ToggleCode, ToggleHighlight, ToggleItalic, ToggleStrikethrough,
     ToggleTaskAtCaret,
 };
+use crate::assets::Icon;
 use crate::theme::{MONO, NoteType, Palette, SANS, SERIF};
 use crate::tip;
+use crate::workspace::icon;
 use crate::{menus, motion, reader};
 
 const CARET_WIDTH: f32 = 1.5;
@@ -1923,6 +1925,14 @@ fn formatting_bar(palette: &Palette, cx: &mut Context<InlineEditor>) -> AnyEleme
             .child("S"),
         )
         .child(
+            button(
+                "inline-format-highlight",
+                "Highlight",
+                Box::new(ToggleHighlight),
+            )
+            .child(icon(Icon::Highlight, 14., palette.fg)),
+        )
+        .child(
             button("inline-format-code", "Code", Box::new(ToggleCode))
                 .font_family(MONO)
                 .text_size(px(11.))
@@ -2059,20 +2069,21 @@ fn code_corner(at: usize, code: &Code, palette: &Palette, cx: &App) -> AnyElemen
         .into_any_element()
 }
 
-/// A block as its markdown: one leaf holding `shown`.
+/// A block as its markdown: one leaf holding `shown`. `marker` is a highlight's ink.
 fn raw_node(
     kind: Kind,
     shown: &str,
     key: u64,
     composing: Option<Range<usize>>,
     styled: &[(Range<usize>, markdown::Style)],
+    marker: Hsla,
     separator: bool,
 ) -> BlockNode {
     if matches!(kind, Kind::Code | Kind::Diagram | Kind::FrontMatter) {
         let code = CodeBlock::from_code(shown.to_owned(), None::<SharedString>);
         return BlockNode::CodeBlock(code.with_leaf_key(key));
     }
-    let paragraph = raw_paragraph(shown, key, composing, styled);
+    let paragraph = raw_paragraph(shown, key, composing, styled, marker);
     match kind {
         Kind::Heading(level) => BlockNode::Heading {
             level,
@@ -2102,6 +2113,7 @@ fn raw_paragraph(
     key: u64,
     composing: Option<Range<usize>>,
     styled: &[(Range<usize>, markdown::Style)],
+    marker: Hsla,
 ) -> Paragraph {
     let sound = |range: &Range<usize>| {
         range.start < range.end
@@ -2138,6 +2150,7 @@ fn raw_paragraph(
                 italic: style.italic,
                 strikethrough: style.strike,
                 code: style.code && !style.muted,
+                highlight: (style.highlight && !style.muted).then_some(marker),
                 underline,
                 ..TextMark::default()
             };
@@ -2699,6 +2712,7 @@ impl Render for InlineEditor {
                             key,
                             composing_in(cell),
                             &styled,
+                            palette.marker(),
                         ));
                         if caret.is_none() && cell.start <= head && head <= cell.end {
                             caret = Some((
@@ -2761,6 +2775,7 @@ impl Render for InlineEditor {
                     part.raw_key,
                     composing,
                     &styled,
+                    palette.marker(),
                     separates(&text, range),
                 )
             }));
@@ -4164,6 +4179,80 @@ mod tests {
             checked += 1;
         }
         assert_eq!(checked, 2);
+    }
+
+    fn paragraph_of(node: &BlockNode) -> Option<&Paragraph> {
+        match node {
+            BlockNode::Paragraph(paragraph) => Some(paragraph),
+            BlockNode::Root { children, .. }
+            | BlockNode::Blockquote { children, .. }
+            | BlockNode::List { children, .. }
+            | BlockNode::ListItem { children, .. } => children.iter().find_map(paragraph_of),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn the_views_pair_the_marks_of_a_highlight_as_the_rest_of_the_app_does() {
+        let ext = Arc::new(
+            gpui_kit::base::text::MarkdownExtensions::default()
+                .preserve_line_breaks()
+                .highlight_marks(gpui_kit::black().opacity(0.3)),
+        );
+        for (text, wanted) in russmd_core::marker::CASES {
+            // In a list and a quotation the text is somewhere else in the note.
+            for before in ["", "> ", "Above\n\n- "] {
+                let note = format!("{before}{text}");
+                let parsed = Parsed::new(note.clone().into(), &ext);
+                let part = parsed.parts.last();
+                let Some(paragraph) = part.and_then(|part| paragraph_of(&part.node)) else {
+                    panic!("no text in {note}");
+                };
+                let mut shown = String::new();
+                let mut inside = false;
+                let mut from = 0;
+                for node in paragraph.children() {
+                    for (at, character) in node.text().char_indices() {
+                        let here = node
+                            .mark_runs()
+                            .iter()
+                            .any(|(range, mark)| range.contains(&at) && mark.highlight.is_some());
+                        if here != inside {
+                            shown.push(if here { '[' } else { ']' });
+                            inside = here;
+                        }
+                        shown.push(character);
+                    }
+                    for (visible, source, linear) in node.markdown_segments() {
+                        assert!(source.start >= from, "{note}");
+                        from = source.start;
+                        if linear {
+                            assert_eq!(&node.text()[visible], &note[source], "{note}");
+                        }
+                    }
+                }
+                if inside {
+                    shown.push(']');
+                }
+                // One highlight in another is drawn as one.
+                let mut depth = 0;
+                let wanted: String = wanted
+                    .chars()
+                    .filter(|c| match c {
+                        '[' => {
+                            depth += 1;
+                            depth == 1
+                        }
+                        ']' => {
+                            depth -= 1;
+                            depth == 0
+                        }
+                        _ => true,
+                    })
+                    .collect();
+                assert_eq!(shown, wanted, "{note}");
+            }
+        }
     }
 
     #[test]

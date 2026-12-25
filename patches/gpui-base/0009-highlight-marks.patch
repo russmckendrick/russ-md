@@ -1,0 +1,251 @@
+Read `==words==` as highlighted text, as `<mark>` is, when a view asks for it and gives the colour. Keep the text colour over a highlight that can be seen through.
+
+--- a/src/text/format/markdown.rs
++++ b/src/text/format/markdown.rs
+@@ -1785,6 +1785,192 @@ fn split_image_lines(source: &str, root: &mut Node) {
+     root.children = out;
+ }
+ 
++/// Turns the pairs of `==` in the text of `node`'s children into `<mark>` tags, which are
++/// paired and drawn as any others. Both marks of a pair are children of one node. A mark
++/// opens before anything but white space and closes after anything but white space, as `~~`
++/// does; a pair with white space inside and a letter or digit against each outer side is
++/// left alone, since it is more likely code, as in `x==1 and y==2`.
++fn mark_highlights(source: &str, node: &mut Node, color: gpui::Rgba) {
++    struct Run {
++        child: usize,
++        /// Where it is in the text's value and in the source.
++        value: usize,
++        at: usize,
++        opens: bool,
++        closes: bool,
++        after_word: bool,
++        before_word: bool,
++    }
++
++    /// Each stretch of `=`: where it is, how long, and whether its first is escaped.
++    fn stretches(text: &str, escapes: bool) -> Vec<(usize, usize, bool)> {
++        let bytes = text.as_bytes();
++        let mut found: Vec<(usize, usize, bool)> = Vec::new();
++        let mut joined = false;
++        let mut at = 0;
++        while at < bytes.len() {
++            let escaped = escapes && bytes[at] == b'\\' && bytes.get(at + 1) == Some(&b'=');
++            if escaped || bytes[at] == b'=' {
++                match found.last_mut() {
++                    Some((_, length, any)) if joined => {
++                        *length += 1;
++                        *any |= escaped;
++                    }
++                    _ => found.push((at, 1, escaped)),
++                }
++                joined = true;
++                at += 1 + usize::from(escaped);
++            } else {
++                joined = false;
++                // Any other escaped character, a backslash among them.
++                at += if escapes && bytes[at] == b'\\' { 2 } else { 1 };
++            }
++        }
++        found
++    }
++
++    fn advance(from: &Point, over: &str) -> Point {
++        let lines = over.bytes().filter(|byte| *byte == b'\n').count();
++        let column = match over.rfind('\n') {
++            Some(last) => over.len() - last,
++            None => from.column + over.len(),
++        };
++        Point::new(from.line + lines, column, from.offset + over.len())
++    }
++
++    let Some(children) = node.children_mut() else {
++        return;
++    };
++    let hex = {
++        let byte = |part: f32| (part.clamp(0., 1.) * 255.).round() as u8;
++        let (r, g, b, a) = (byte(color.r), byte(color.g), byte(color.b), byte(color.a));
++        format!("<mark color=\"#{r:02x}{g:02x}{b:02x}{a:02x}\">")
++    };
++    let mut runs: Vec<Run> = Vec::new();
++    for (child, node) in children.iter_mut().enumerate() {
++        match node {
++            Node::Html(html) if html.value.eq_ignore_ascii_case("<mark>") => {
++                html.value.clone_from(&hex);
++            }
++            Node::Text(text) if text.value.contains("==") => {
++                let Some(position) = &text.position else {
++                    continue;
++                };
++                let start = position.start.offset;
++                let Some(written) = source.get(start..position.end.offset) else {
++                    continue;
++                };
++                let values = stretches(&text.value, false);
++                let places = stretches(written, true);
++                // An entity can stand for the character, and then they do not line up.
++                if values.len() != places.len()
++                    || values.iter().zip(&places).any(|(a, b)| a.1 != b.1)
++                {
++                    continue;
++                }
++                for ((value, length, _), (at, _, escaped)) in values.into_iter().zip(places) {
++                    if length != 2 || escaped {
++                        continue;
++                    }
++                    let at = start + at;
++                    // The text can begin just after the backslash that escapes it.
++                    let slashes = source[..at].bytes().rev().take_while(|b| *b == b'\\');
++                    if slashes.count() % 2 == 1 {
++                        continue;
++                    }
++                    let before = source[..at].chars().next_back();
++                    let after = source[at + 2..].chars().next();
++                    let space = |c: Option<char>| c.is_none_or(char::is_whitespace);
++                    let word = |c: Option<char>| c.is_some_and(|c| c.is_ascii_alphanumeric());
++                    runs.push(Run {
++                        child,
++                        value,
++                        at,
++                        opens: !space(after),
++                        closes: !space(before),
++                        after_word: word(before),
++                        before_word: word(after),
++                    });
++                }
++            }
++            node => mark_highlights(source, node, color),
++        }
++    }
++
++    // (child, place in its value, whether it opens)
++    let mut tags: Vec<(usize, usize, bool)> = Vec::new();
++    let mut open: Vec<&Run> = Vec::new();
++    for run in &runs {
++        let opener = run
++            .closes
++            .then(|| {
++                open.iter().rposition(|open| {
++                    let inside = &source[open.at + 2..run.at];
++                    !(open.after_word && run.before_word && inside.contains(char::is_whitespace))
++                })
++            })
++            .flatten();
++        if let Some(ix) = opener {
++            tags.push((open[ix].child, open[ix].value, true));
++            tags.push((run.child, run.value, false));
++            open.truncate(ix);
++        } else if run.opens {
++            open.push(run);
++        }
++    }
++    if tags.is_empty() {
++        return;
++    }
++    tags.sort_unstable();
++    let mut tags = tags.into_iter().peekable();
++    let places: HashMap<(usize, usize), usize> = runs
++        .iter()
++        .map(|run| ((run.child, run.value), run.at))
++        .collect();
++    let mut out = Vec::with_capacity(children.len() + 4);
++    for (child, node) in std::mem::take(children).into_iter().enumerate() {
++        let text = match node {
++            Node::Text(text) if tags.peek().is_some_and(|(at, ..)| *at == child) => text,
++            node => {
++                out.push(node);
++                continue;
++            }
++        };
++        let Some(position) = text.position else {
++            continue;
++        };
++        let mut from = 0;
++        let mut start = position.start;
++        let mut push = |value: &str, start: &Point, end: Point, tag: Option<bool>| {
++            let position = Some(Position {
++                start: start.clone(),
++                end,
++            });
++            match tag {
++                Some(opens) => out.push(Node::Html(mdast::Html {
++                    value: if opens { hex.clone() } else { "</mark>".into() },
++                    position,
++                })),
++                None if value.is_empty() => {}
++                None => out.push(Node::Text(mdast::Text {
++                    value: value.to_owned(),
++                    position,
++                })),
++            }
++        };
++        while let Some((_, value, opens)) = tags.next_if(|(at, ..)| *at == child) {
++            let at = places[&(child, value)];
++            let before = advance(&start, &source[start.offset..at]);
++            push(&text.value[from..value], &start, before.clone(), None);
++            start = advance(&before, "==");
++            push("", &before, start.clone(), Some(opens));
++            from = value + 2;
++        }
++        push(&text.value[from..], &start, position.end, None);
++    }
++    *children = out;
++}
++
+ fn ast_to_document(source: &str, mut root: mdast::Node, cx: &mut NodeContext) -> ParsedDocument {
+     let mut definitions = BTreeMap::new();
+     collect_definitions(&root, &mut definitions);
+@@ -1795,6 +1981,9 @@ fn ast_to_document(source: &str, mut root: mdast::Node, cx: &mut NodeContext) ->
+         split_image_lines(source, &mut root);
+         keep_blank_lines(source, &mut root);
+     }
++    if let Some(color) = cx.markdown_extensions.highlight_marks {
++        mark_highlights(source, &mut root, color);
++    }
+     let mut footnote_definitions = Vec::new();
+     take_footnote_definitions(&mut root, &mut footnote_definitions);
+     let defines_footnotes = !footnote_definitions.is_empty();
+--- a/src/text/markdown_ext.rs
++++ b/src/text/markdown_ext.rs
+@@ -251,6 +251,7 @@ pub struct MarkdownExtensions {
+     enable_mdx: bool,
+     enable_frontmatter: bool,
+     pub(crate) preserve_lines: bool,
++    pub(crate) highlight_marks: Option<gpui::Rgba>,
+     disable_raw_html: bool,
+     block_parsers: Vec<Arc<MarkdownBlockParserFn>>,
+     block_renderers: HashMap<SharedString, Arc<MarkdownBlockRenderFn>>,
+@@ -278,6 +279,13 @@ impl MarkdownExtensions {
+         self
+     }
+ 
++    /// Read `==words==` as highlighted, over `color`, which `<mark>` then takes as well.
++    pub fn highlight_marks(mut self, color: impl Into<gpui::Rgba>) -> Self {
++        self.highlight_marks = Some(color.into());
++        self.bump_revision();
++        self
++    }
++
+     /// Enable YAML frontmatter parsing.
+     ///
+     /// Frontmatter is disabled by default because it is not part of CommonMark
+@@ -436,6 +444,7 @@ impl MarkdownExtensions {
+             && self.enable_mdx == other.enable_mdx
+             && self.enable_frontmatter == other.enable_frontmatter
+             && self.preserve_lines == other.preserve_lines
++            && self.highlight_marks == other.highlight_marks
+             && self.disable_raw_html == other.disable_raw_html
+             && self.block_parsers.len() == other.block_parsers.len()
+             && self.block_renderers.len() == other.block_renderers.len()
+--- a/src/text/node.rs
++++ b/src/text/node.rs
+@@ -3175,7 +3175,8 @@ pub(crate) fn mark_highlight(mark: &TextMark, node_cx: &NodeContext, cx: &App) -
+         // highlight stays readable in a dark theme.
+         // A transparent mark leaves the underlying surface unchanged. Keep
+         // its inherited foreground, including on custom-colored surfaces.
+-        if color.a > 0.0 {
++        // So does a wash the text shows through, which is a tint of the surface.
++        if color.a >= 1.0 {
+             highlight.color = Some(mark_text_color(color, cx.theme().tokens.colors.background));
+         }
+     }

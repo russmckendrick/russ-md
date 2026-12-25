@@ -13,7 +13,7 @@ use gpui_kit::{
 use russmd_core::callout::Callout;
 use russmd_core::colour;
 use russmd_core::settings::NoteFont;
-use russmd_core::theme::{Accent, Appearance, Contrast, Status, ThemeTokens};
+use russmd_core::theme::{Accent, Appearance, Contrast, MARKER, Status, ThemeTokens};
 
 use crate::reader::Diagrams;
 use crate::session::Session;
@@ -270,6 +270,11 @@ impl Palette {
             .iter()
             .position(|other| *other == colour)
             .map_or(self.secondary, |index| self.folder_colours[index])
+    }
+
+    /// The ink behind highlighted words.
+    pub fn marker(&self) -> Hsla {
+        self.folder_colour(Accent::Ochre).opacity(MARKER)
     }
 
     /// The colours of a callout in a note.

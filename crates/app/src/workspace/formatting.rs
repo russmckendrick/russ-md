@@ -1,5 +1,5 @@
 //! The editor's formatting: `⌘L` for a task, `⌘B` for bold and `⌘I` for italic (the
-//! plan, sections 3.7 and 3.9), and strikethrough, code and a link, which are in the
+//! plan, sections 3.7 and 3.9), `⇧⌘H` for a highlight, and strikethrough, code and a link, which are in the
 //! Format menu and the inline style's bar. What each does to the source is worked out in
 //! `russmd_core::formatting`; here it is put into the editor as one step for undo.
 //!
@@ -22,8 +22,8 @@ use crate::actions::{
     DeleteTableColumn, DeleteTableRow, InsertCallout, InsertDiagram, InsertTable,
     InsertTableColumnLeft, InsertTableColumnRight, InsertTableRowAbove, InsertTableRowBelow,
     MakeLink, MoveTableColumnLeft, MoveTableColumnRight, MoveTableRowDown, MoveTableRowUp,
-    NewTableRow, NextTableCell, PreviousTableCell, TidyTable, ToggleBold, ToggleCode, ToggleItalic,
-    ToggleStrikethrough, ToggleTaskAtCaret,
+    NewTableRow, NextTableCell, PreviousTableCell, TidyTable, ToggleBold, ToggleCode,
+    ToggleHighlight, ToggleItalic, ToggleStrikethrough, ToggleTaskAtCaret,
 };
 
 /// Declares the handler of each table action, which does its command.
@@ -115,6 +115,17 @@ impl Workspace {
     ) {
         self.format(window, cx, |text, selection, literal| {
             formatting::toggle_emphasis(text, selection, Emphasis::Code, literal)
+        });
+    }
+
+    pub(super) fn toggle_highlight(
+        &mut self,
+        _: &ToggleHighlight,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.format(window, cx, |text, selection, literal| {
+            formatting::toggle_emphasis(text, selection, Emphasis::Highlight, literal)
         });
     }
 

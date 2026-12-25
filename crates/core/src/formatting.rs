@@ -1,6 +1,6 @@
 //! What the editor's formatting does to the source: `⌘L` for a task, `⌘B` for bold and
-//! `⌘I` for italic (the plan, sections 3.7 and 3.9), and strikethrough, code and a link,
-//! which have no keys and are in the Format menu and the inline style's formatting bar.
+//! `⌘I` for italic (the plan, sections 3.7 and 3.9), `⇧⌘H` for a highlight, and
+//! strikethrough, code and a link, which have no keys and are in the Format menu and the inline style's formatting bar.
 //!
 //! Each function is given the note's text and the selection and returns one change: the
 //! stretch to replace, what replaces it, and where the selection is afterwards. One
@@ -9,6 +9,8 @@
 //! Lines inside a fenced code block are left alone: a `- [ ]` or a `**` there is code.
 
 use std::ops::Range;
+
+use crate::marker;
 
 /// One replacement in a note, and the selection to leave behind.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -32,6 +34,8 @@ pub enum Emphasis {
     Strike,
     /// `` `code` ``
     Code,
+    /// `==highlighted==`
+    Highlight,
 }
 
 impl Emphasis {
@@ -41,6 +45,7 @@ impl Emphasis {
             Emphasis::Italic => "*",
             Emphasis::Strike => "~~",
             Emphasis::Code => "`",
+            Emphasis::Highlight => marker::MARK,
         }
     }
 
@@ -50,16 +55,19 @@ impl Emphasis {
             Emphasis::Bold | Emphasis::Italic => b'*',
             Emphasis::Strike => b'~',
             Emphasis::Code => b'`',
+            Emphasis::Highlight => b'=',
         }
     }
 
     /// Whether a run of `stars` of its sign holds this emphasis: two or three asterisks
-    /// for bold, one or three for italic, two tildes or more, one backtick or more.
+    /// for bold, one or three for italic, two tildes or more, one backtick or more, and
+    /// two equals signs.
     fn in_run(self, stars: usize) -> bool {
         match self {
             Emphasis::Bold | Emphasis::Strike => stars >= 2,
             Emphasis::Italic => stars % 2 == 1,
             Emphasis::Code => stars >= 1,
+            Emphasis::Highlight => stars == 2,
         }
     }
 }
@@ -614,6 +622,22 @@ mod tests {
     fn linked(text: &str) -> String {
         let (text, selection) = marked(text);
         applied(&text, link(&text, selection, &[]))
+    }
+
+    #[test]
+    fn a_selection_is_highlighted_and_not() {
+        let toggled = |text: &str, selection: Range<usize>| {
+            let Some(change) = toggle_emphasis(text, selection, Emphasis::Highlight, &[]) else {
+                panic!("nothing to change in {text}");
+            };
+            let mut out = text.to_owned();
+            out.replace_range(change.range, &change.with);
+            (out, change.select)
+        };
+        assert_eq!(toggled("one two", 4..7), ("one ==two==".into(), 6..9));
+        assert_eq!(toggled("one ==two==", 6..9), ("one two".into(), 4..7));
+        assert_eq!(toggled("- [ ] a\n- b", 0..11).0, "- [ ] ==a==\n- ==b==");
+        assert_eq!(toggled("a ", 2..2), ("a ====".into(), 4..4));
     }
 
     #[test]

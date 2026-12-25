@@ -77,7 +77,11 @@ fn highlight(style: markdown::Style, palette: &Palette) -> HighlightStyle {
         },
         font_weight: style.bold.then_some(FontWeight::BOLD),
         font_style: style.italic.then_some(FontStyle::Italic),
-        background_color: style.code.then_some(palette.code_background),
+        background_color: if style.code {
+            Some(palette.code_background)
+        } else {
+            style.highlight.then(|| palette.marker())
+        },
         strikethrough: style.strike.then_some(StrikethroughStyle {
             thickness: px(1.),
             color: None,

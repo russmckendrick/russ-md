@@ -39,9 +39,6 @@ use crate::workspace::{Workspace, columns, icon};
 pub const PAGE_CONTEXT: &str = "SavedPage";
 pub const PAGE_KEYS: &str = "SavedPage && !Input";
 
-/// How strong the marker's ink is over the paper.
-const INK: f32 = 0.30;
-
 pub(super) struct Reading {
     pub(super) link: PathBuf,
     view: Entity<TextViewState>,
@@ -154,7 +151,11 @@ impl Workspace {
         self.saved.reading = Some(Reading {
             link: link.rel,
             view,
-            extensions: reader::extensions(&Diagrams::painter(cx), &NoteFolder::default()),
+            extensions: reader::extensions(
+                &Diagrams::painter(cx),
+                &NoteFolder::default(),
+                Palette::global(cx).marker(),
+            ),
             drawn: None,
             text: None,
             asking: false,
@@ -341,8 +342,7 @@ impl Workspace {
             .iter()
             .filter_map(|words| Some((places.find(words)?, words.clone())))
             .collect();
-        let palette = Palette::global(cx);
-        let ink = palette.folder_colour(Accent::Ochre).opacity(INK);
+        let ink = Palette::global(cx).marker();
         let washes: Vec<RangeHighlight> = reading
             .marks
             .iter()

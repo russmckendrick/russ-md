@@ -37,9 +37,9 @@ use crate::flipbook;
 use crate::images::Kind;
 use crate::links;
 use crate::reading::{self, ImageTarget, LinkTarget, MERMAID};
-use crate::theme::{Accent, Appearance, Contrast, ThemeTokens};
+use crate::theme::{Accent, Appearance, Contrast, MARKER, ThemeTokens};
 use crate::vault;
-use crate::{emoji, tags};
+use crate::{emoji, marker, tags};
 
 /// The width of the text, as in the app.
 pub const MEASURE: u32 = 640;
@@ -267,7 +267,7 @@ fn style_sheet(tokens: &ThemeTokens) -> String {
         panel = tokens.panel,
         near = translucent(derived.sheet_shadow_near),
         far = translucent(derived.sheet_shadow_far),
-        highlight = translucent(Accent::Ochre.colour(tokens.appearance).alpha(0.24)),
+        highlight = translucent(Accent::Ochre.colour(tokens.appearance).alpha(MARKER)),
         fg = tokens.fg,
         secondary = derived.secondary,
         muted = tokens.muted,
@@ -541,7 +541,8 @@ impl<'a> Writer<'a> {
         // in several pieces. One that follows a backslash is kept apart from what is
         // before it, since the character it begins with is not a mark.
         let mut waiting: Vec<(String, bool)> = Vec::new();
-        for (event, range) in Parser::new_ext(note, options).into_offset_iter() {
+        let parser = Parser::new_ext(note, options).into_offset_iter();
+        for (event, range) in marker::events(note, parser) {
             if let Event::Text(piece) = &event
                 && !self.in_metadata
                 && self.code.is_none()
@@ -1849,6 +1850,13 @@ mod tests {
         assert!(written.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
         assert!(written.contains("&lt;div onclick=&quot;x()&quot;&gt;block&lt;/div&gt;"));
         assert!(written.contains("<code>&lt;b&gt;</code>"));
+    }
+
+    #[test]
+    fn a_highlight_is_marked() {
+        let written = body("## A ==b==\n\n- [x] ==c **d**== `==e==` x==1 y==2\n");
+        assert!(written.contains("A <mark>b</mark></h2>"), "{written}");
+        assert!(written.contains("<mark>c <strong>d</strong></mark> <code>==e==</code> x==1 y==2"));
     }
 
     #[test]

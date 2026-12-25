@@ -46,6 +46,7 @@ use russmd_core::attachment::{self, Shown, shown};
 use russmd_core::callout::Callout;
 use russmd_core::clip;
 use russmd_core::diagram::{Cache, DiagramTheme};
+use russmd_core::marker;
 use russmd_core::reading::{self, END_OF_NOTE, ImageTarget, MERMAID, TAG_SCHEME};
 use russmd_core::theme::ThemeTokens;
 
@@ -1467,6 +1468,7 @@ enum Mark {
     Emphasis,
     Strike,
     Code,
+    Highlight,
 }
 
 impl HeadingLine {
@@ -1487,6 +1489,27 @@ impl HeadingLine {
         normal
             .clone()
             .with_heading(move |level| normal.heading(level).pt(top).pb(px(BLOCK_GAP)))
+    }
+
+    /// Text side by side, some of it perhaps between the tags of a highlight.
+    fn push_all(&mut self, nodes: &[Node]) {
+        let mut open = None;
+        for node in nodes {
+            let tag = match node {
+                Node::Html(html) => marker::tag(&html.value),
+                _ => None,
+            };
+            match tag {
+                Some(true) => open = Some(self.text.len()),
+                Some(false) => {
+                    let range = open.take().unwrap_or(self.text.len())..self.text.len();
+                    if !range.is_empty() {
+                        self.marks.push((range, Mark::Highlight));
+                    }
+                }
+                None => self.push(node),
+            }
+        }
     }
 
     fn push(&mut self, node: &Node) {
@@ -1522,9 +1545,7 @@ impl HeadingLine {
         if !matches!(node, Node::InlineCode(_))
             && let Some(children) = node.children()
         {
-            for child in children {
-                self.push(child);
-            }
+            self.push_all(children);
         }
         let range = start..self.text.len();
         if range.is_empty() {
@@ -1561,9 +1582,7 @@ impl MarkdownPlugin for HeadingPlugin {
             at: place(cx, heading.position.as_ref().map(|at| at.start.offset)),
             ..HeadingLine::default()
         };
-        for child in &heading.children {
-            line.push(child);
-        }
+        line.push_all(&heading.children);
         line.first = cx.offset() == 0
             && heading.position.as_ref().is_some_and(|position| {
                 cx.source()
@@ -1601,6 +1620,10 @@ impl MarkdownPlugin for HeadingPlugin {
                     },
                     Mark::Code => HighlightStyle {
                         background_color: Some(palette.code_background),
+                        ..Default::default()
+                    },
+                    Mark::Highlight => HighlightStyle {
+                        background_color: Some(palette.marker()),
                         ..Default::default()
                     },
                 };
@@ -1870,7 +1893,8 @@ fn callout_card(callout: Callout, cx: &mut App) -> Div {
 
 /// The markdown the view understands beyond the Kit's own: front matter, and the three
 /// blocks above. `painter` draws the diagrams; a different theme means a new parse.
-pub fn extensions(painter: &Painter, folder: &NoteFolder) -> MarkdownExtensions {
+/// `marker` is the ink of a highlight, [`Palette::marker`].
+pub fn extensions(painter: &Painter, folder: &NoteFolder, marker: Hsla) -> MarkdownExtensions {
     let callouts =
         Callout::ALL
             .into_iter()
@@ -1880,6 +1904,7 @@ pub fn extensions(painter: &Painter, folder: &NoteFolder) -> MarkdownExtensions 
     callouts
         .frontmatter()
         .preserve_line_breaks()
+        .highlight_marks(marker)
         .plugin(DiagramPlugin {
             painter: painter.clone(),
             folder: folder.clone(),

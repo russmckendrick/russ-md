@@ -173,6 +173,8 @@ actions!(
         ToggleBold,
         /// Make the selection italic, or take the italic away.
         ToggleItalic,
+        /// Highlight the selection, or take that away.
+        ToggleHighlight,
         /// Strike the selection through, or take that away.
         ToggleStrikethrough,
         /// Make the selection code, or words again.
@@ -1839,6 +1841,7 @@ pub fn register(cx: &mut App) {
         KeyBinding::new("cmd-l", ToggleTaskAtCaret, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-b", ToggleBold, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-i", ToggleItalic, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new("cmd-shift-h", ToggleHighlight, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-p", PrintNote, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-\\", ToggleSidebar, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new(
@@ -2090,6 +2093,7 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Toggle Full Width", Box::new(ToggleFullWidth)),
         ("Bold", Box::new(ToggleBold)),
         ("Italic", Box::new(ToggleItalic)),
+        ("Highlight", Box::new(ToggleHighlight)),
         ("Strikethrough", Box::new(ToggleStrikethrough)),
         ("Code", Box::new(ToggleCode)),
         ("Link", Box::new(MakeLink)),

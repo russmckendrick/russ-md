@@ -545,7 +545,11 @@ impl Workspace {
         // the task that was ticked (`reading::Tick`).
         let reader = cx.new(|cx| TextViewState::markdown("", cx).hit_testable(true));
         let note_folder = reader::NoteFolder::default();
-        let read_extensions = reader::extensions(&Diagrams::painter(cx), &note_folder);
+        let read_extensions = reader::extensions(
+            &Diagrams::painter(cx),
+            &note_folder,
+            Palette::global(cx).marker(),
+        );
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         let pages = crate::keeping::Pages::global(cx);
@@ -2503,6 +2507,7 @@ impl Workspace {
             .on_action(cx.listener(Self::toggle_italic))
             .on_action(cx.listener(Self::toggle_strikethrough))
             .on_action(cx.listener(Self::toggle_code))
+            .on_action(cx.listener(Self::toggle_highlight))
             .on_action(cx.listener(Self::make_link))
             .on_action(cx.listener(Self::insert_table))
             .on_action(cx.listener(Self::convert_to_table))

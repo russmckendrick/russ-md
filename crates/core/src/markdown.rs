@@ -13,6 +13,7 @@
 use std::ops::Range;
 
 use crate::callout::Callout;
+use crate::marker;
 
 /// How a stretch of the source is drawn. A stretch may be several at once: a done task
 /// inside a heading is bold, muted and struck through.
@@ -32,6 +33,8 @@ pub struct Style {
     pub code: bool,
     /// A tag (decision 31): the secondary colour.
     pub tag: bool,
+    /// Text between `==`: the marker's ink behind it.
+    pub highlight: bool,
 }
 
 /// A stretch of the source with one style, as a range of bytes.
@@ -55,16 +58,17 @@ pub struct Scan {
     prose: Vec<bool>,
 }
 
-const MUTED: u8 = 1;
-const BOLD: u8 = 1 << 1;
-const ITALIC: u8 = 1 << 2;
-const STRIKE: u8 = 1 << 3;
-const LINK: u8 = 1 << 4;
-const CODE: u8 = 1 << 5;
+const MUTED: u16 = 1;
+const BOLD: u16 = 1 << 1;
+const ITALIC: u16 = 1 << 2;
+const STRIKE: u16 = 1 << 3;
+const LINK: u16 = 1 << 4;
+const CODE: u16 = 1 << 5;
 /// Not prose: spelling is not checked here.
-const SKIP: u8 = 1 << 6;
-const TAG: u8 = 1 << 7;
-const STYLES: u8 = MUTED | BOLD | ITALIC | STRIKE | LINK | CODE | TAG;
+const SKIP: u16 = 1 << 6;
+const TAG: u16 = 1 << 7;
+const HIGHLIGHT: u16 = 1 << 8;
+const STYLES: u16 = MUTED | BOLD | ITALIC | STRIKE | LINK | CODE | TAG | HIGHLIGHT;
 
 impl Scan {
     /// Reuse the rest of the scan for an edit contained in one ordinary line.
@@ -144,7 +148,7 @@ impl Scan {
 
 /// Scans a note's text. The text has `\n` line ends, as the editor holds it.
 pub fn scan(text: &str) -> Scan {
-    let mut flags = vec![0u8; text.len()];
+    let mut flags = vec![0u16; text.len()];
     let mut code_blocks = Vec::new();
 
     let mut lines = Vec::new();
@@ -214,6 +218,7 @@ pub fn scan(text: &str) -> Scan {
                     link: style & LINK != 0,
                     code: style & CODE != 0,
                     tag: style & TAG != 0,
+                    highlight: style & HIGHLIGHT != 0,
                 },
             });
         }
@@ -228,7 +233,7 @@ pub fn scan(text: &str) -> Scan {
     }
 }
 
-fn mark(flags: &mut [u8], range: Range<usize>, flag: u8) {
+fn mark(flags: &mut [u16], range: Range<usize>, flag: u16) {
     for slot in &mut flags[range] {
         *slot |= flag;
     }
@@ -274,7 +279,7 @@ impl Fence {
 }
 
 /// One line outside front matter and fenced code. `base` is where it starts in the text.
-fn scan_line(line: &str, base: usize, flags: &mut [u8]) {
+fn scan_line(line: &str, base: usize, flags: &mut [u16]) {
     let bytes = line.as_bytes();
     let mut at = bytes.iter().take_while(|byte| **byte == b' ').count();
     let indent = at;
@@ -374,11 +379,12 @@ fn list_mark(rest: &str) -> Option<usize> {
 
 /// The marks inside a line, from byte `from`: code, links, wiki links, URLs, tags and
 /// emphasis. `tags` is false inside a link's text, where a tag is not one.
-fn scan_inline(line: &str, from: usize, base: usize, flags: &mut [u8], tags: bool) {
+fn scan_inline(line: &str, from: usize, base: usize, flags: &mut [u16], tags: bool) {
     let bytes = line.as_bytes();
     // Emphasis is paired after everything else on the line is known, so that a `*` inside
     // code or a URL is never taken for a mark.
     let mut delimiters: Vec<Delimiter> = Vec::new();
+    let mut markers = Vec::new();
     let mut at = from;
     while at < bytes.len() {
         match bytes[at] {
@@ -453,6 +459,11 @@ fn scan_inline(line: &str, from: usize, base: usize, flags: &mut [u8], tags: boo
                     None => at += 1,
                 }
             }
+            b'=' => {
+                let (length, run) = marker::run(line, at);
+                markers.extend(run);
+                at += length;
+            }
             b'*' | b'_' | b'~' => {
                 let character = bytes[at];
                 let run = bytes[at..]
@@ -485,6 +496,13 @@ fn scan_inline(line: &str, from: usize, base: usize, flags: &mut [u8], tags: boo
         }
     }
     pair_emphasis(&mut delimiters, base, flags);
+    for (open, close) in marker::pairs(line, &markers) {
+        let inside = open + marker::MARK.len();
+        mark(flags, base + open..base + inside, MUTED | SKIP);
+        mark(flags, base + inside..base + close, HIGHLIGHT);
+        let end = close + marker::MARK.len();
+        mark(flags, base + close..base + end, MUTED | SKIP);
+    }
 }
 
 /// Where the run of `ticks` backticks that closes inline code starts, looking from `from`.
@@ -592,7 +610,7 @@ struct Delimiter {
 
 /// Pairs emphasis marks: each closing run with the nearest opening run before it of the
 /// same character. Two of a kind are bold (or struck through, for `~~`), one is italic.
-fn pair_emphasis(delimiters: &mut [Delimiter], base: usize, flags: &mut [u8]) {
+fn pair_emphasis(delimiters: &mut [Delimiter], base: usize, flags: &mut [u16]) {
     for closer in 0..delimiters.len() {
         while delimiters[closer].closes && delimiters[closer].run > 0 {
             let character = delimiters[closer].character;
@@ -657,6 +675,7 @@ mod tests {
                     (style.bold, 'b'),
                     (style.italic, 'i'),
                     (style.strike, 's'),
+                    (style.highlight, 'h'),
                     (style.link, 'l'),
                     (style.code, 'c'),
                     (style.tag, 't'),
@@ -685,6 +704,22 @@ mod tests {
             from = at + part.len();
         }
         result
+    }
+
+    #[test]
+    fn words_between_two_equals_signs_are_highlighted() {
+        assert_eq!(
+            styled("a ==b *c*== d"),
+            ["m:==", "h:b ", "mh:*", "ih:c", "mh:*", "m:=="]
+        );
+        assert_eq!(styled("## ==a=="), ["mb:## ==", "bh:a", "mb:=="]);
+        assert!(
+            styled("`==a==` x==1 and y==2 ===a===")[1..]
+                .iter()
+                .all(|span| !span.contains('h'))
+        );
+        let found = scan("==helo==");
+        assert!(!found.is_prose(1) && found.is_prose(2) && !found.is_prose(6));
     }
 
     #[test]

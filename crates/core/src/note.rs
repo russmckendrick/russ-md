@@ -7,7 +7,7 @@
 use std::ops::Range;
 
 use crate::callout::Callout;
-use crate::emoji;
+use crate::{emoji, marker};
 
 /// A note's title and the start of its text.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -349,7 +349,7 @@ fn clean(line: &str) -> String {
     }
 
     // Underscores mark emphasis only in pairs around a word; leave single ones alone.
-    let out = words(rest).replace("__", "");
+    let out = words(&marker::without(rest)).replace("__", "");
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -451,6 +451,7 @@ mod tests {
             plain_line("a <mark>b</mark> <u>c</u> <x> 1 < 2"),
             "a b c <x> 1 < 2"
         );
+        assert_eq!(plain_line("- [ ] a ==b *c*== x==1 y==2"), "a b c x==1 y==2");
     }
 
     #[test]

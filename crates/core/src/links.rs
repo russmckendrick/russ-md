@@ -29,7 +29,7 @@ use pulldown_cmark::{Event, LinkType, Options, Parser, Tag, TagEnd};
 use crate::dates::{self, Date};
 use crate::library::Library;
 use crate::vault::{self, Saved};
-use crate::{Error, Result, daily, note};
+use crate::{Error, Result, daily, marker, note};
 
 /// How many times a rewrite is tried again when something else writes the note between
 /// reading it and writing it. Each try reads the note afresh, so nothing is overwritten.
@@ -254,7 +254,7 @@ pub fn heading(text: &str, wanted: &str) -> Option<Range<usize>> {
             }
             Event::End(TagEnd::Heading(_)) => {
                 if let Some((range, said)) = inside.take()
-                    && fold(&said) == wanted
+                    && fold(&marker::without(&said)) == wanted
                 {
                     let line = body[range.clone()].trim_end_matches(['\n', '\r']);
                     return Some(range.start + shift..range.start + shift + line.len());

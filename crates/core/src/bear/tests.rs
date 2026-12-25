@@ -152,7 +152,7 @@ fn a_backup_is_brought_in() {
     );
     assert_eq!(
         set.read("Bear/travel/two-words/Trip.md"),
-        "# Trip\n#travel/two-words\n![](../../../assets/2024/03/photo%201.png)\n[Tickets](../../../assets/2024/03/tickets.pdf)\n<mark>Pack</mark> [[Budget 2027#Food]] and [[Budget 2027|this]]\n![](assets/gone.png)\n"
+        "# Trip\n#travel/two-words\n![](../../../assets/2024/03/photo%201.png)\n[Tickets](../../../assets/2024/03/tickets.pdf)\n==Pack== [[Budget 2027#Food]] and [[Budget 2027|this]]\n![](assets/gone.png)\n"
     );
     // The link leads to the note that is not archived.
     let names = Names::new(tree(&set.root).iter().filter(|rel| rel.ends_with(".md")));

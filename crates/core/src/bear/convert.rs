@@ -4,7 +4,7 @@
 //!
 //! | Bear | Here |
 //! |------|------|
-//! | `==highlight==` | `<mark>highlight</mark>` |
+//! | `==highlight==` | the same, unless Russ.MD would not read it as one: then `<mark>highlight</mark>` |
 //! | `~underline~` | `<u>underline</u>` |
 //! | `#two words#` | `#two-words` |
 //! | `#a.b` | `#a-b` |
@@ -23,7 +23,7 @@ use std::ops::Range;
 
 use pulldown_cmark::{Event, Parser, Tag};
 
-use crate::{links, tags};
+use crate::{links, marker, tags};
 
 /// A file that a note shows or links to, once it has a place in the notes folder.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -209,9 +209,17 @@ impl Converter<'_> {
             Some(close)
                 if run(close) == length && !spaced(self.text[start..close].chars().next_back()) =>
             {
-                self.out.push_str(&format!("<{name}>"));
-                self.run(start..close);
-                self.out.push_str(&format!("</{name}>"));
+                let after = self.text[close + length..].chars().next();
+                let before = self.text[..at].chars().next_back();
+                if mark == b'=' && marker::holds(before, &self.text[start..close], after) {
+                    self.out.push_str(marker::MARK);
+                    self.run(start..close);
+                    self.out.push_str(marker::MARK);
+                } else {
+                    self.out.push_str(&format!("<{name}>"));
+                    self.run(start..close);
+                    self.out.push_str(&format!("</{name}>"));
+                }
                 close + length - at
             }
             _ => self.copy(at, length),
@@ -620,8 +628,8 @@ mod tests {
 
     #[test]
     fn highlights_and_underlines_become_elements() {
-        check("a ==b *c*== d", "a <mark>b *c*</mark> d");
-        check("==~both~==", "<mark><u>both</u></mark>");
+        check("a ==b *c*== d", "a ==b *c*== d");
+        check("==~both~==", "==<u>both</u>==");
         check("**B~U~**", "**B<u>U</u>**");
         unchanged("if a == b or c == d");
         unchanged("Look in ~/notes and ~/drafts");
@@ -635,7 +643,7 @@ mod tests {
     fn a_callouts_own_title_goes_under_its_mark() {
         check(
             "> [!TIP] Trams ==x==\n> Buy\n",
-            "> [!TIP]\n> **Trams <mark>x</mark>**\n> Buy\n",
+            "> [!TIP]\n> **Trams ==x==**\n> Buy\n",
         );
         check("> [!note] A\r\n> b", "> [!note]\r\n> **A**\r\n> b");
         unchanged("> [!TIP]\n> Buy");
@@ -664,7 +672,7 @@ mod tests {
         unchanged("`==a== #b c# [[Kickoff/x]]`");
         unchanged("```\n==a==\n#b c#\n![](assets/a.png)\n```\n");
         unchanged("    ==a==\n");
-        check("==a `==` b==", "<mark>a `==` b</mark>");
+        check("==a `==` b==", "==a `==` b==");
     }
 
     #[test]
