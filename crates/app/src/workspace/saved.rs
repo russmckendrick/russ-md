@@ -9,6 +9,7 @@
 //! `reading` the page that is read here.
 
 mod adding;
+mod checking;
 mod details;
 mod pictures;
 mod reading;
@@ -36,10 +37,12 @@ use russmd_core::history::{self, By};
 use russmd_core::library::{Folder, SavedLink};
 use russmd_core::link::{self, Change, Place, SortBy};
 use russmd_core::settings::{Collections, LINK_CARD_DEFAULT, LINK_CARD_MAX, LINK_CARD_MIN};
-use russmd_core::{Result, article, library};
+use russmd_core::theme::Status;
+use russmd_core::{Result, article, library, reach};
 
 use self::adding::Adding;
 pub use self::adding::{Asks, LinkBox, Shelf, Start, WIDTH as BOX_WIDTH, copied_address};
+use self::checking::Checking;
 use self::details::Details;
 use self::pictures::Pictures;
 use self::reading::Reading;
@@ -52,12 +55,12 @@ use super::{
     can_move_folder, columns, files_to_drag, icon, icon_at, nav_row, section_heading,
 };
 use crate::actions::{
-    AddLink, AddLinkTo, CancelName, CloseLinkSearch, CopyLinkAddress, CustomiseFolder, LinkAbove,
-    LinkBelow, LinkLeft, LinkRight, MoveFolder, MoveNotes, NewCollection, OpenChosenLink, OpenClip,
-    OpenSavedLink, ReadSavedLink, RenameFolder, RevealInFinder, SearchLinks, SetLinkCardSize,
-    SetLinkSort, SetLinksAsList, SetLinksReversed, ShowCollection, ShowLinkDetails,
-    ShowLinkSortMenu, ShowLinks, ToggleFolder, ToggleFoldersSection, TrashChosenLink, TrashFolder,
-    TrashNotes,
+    AddLink, AddLinkTo, CancelName, CheckLink, CheckLinks, CloseLinkSearch, CopyLinkAddress,
+    CustomiseFolder, LinkAbove, LinkBelow, LinkLeft, LinkRight, MoveFolder, MoveNotes,
+    NewCollection, OpenChosenLink, OpenClip, OpenSavedLink, ReadSavedLink, RenameFolder,
+    RevealInFinder, SearchLinks, SetLinkCardSize, SetLinkSort, SetLinksAsList, SetLinksReversed,
+    ShowCollection, ShowLinkDetails, ShowLinkSortMenu, ShowLinks, StopCheckingLinks, ToggleFolder,
+    ToggleFoldersSection, TrashChosenLink, TrashFolder, TrashNotes,
 };
 use crate::assets::Icon;
 use crate::document::InFlight;
@@ -120,6 +123,7 @@ pub(super) struct Saved {
     details: Option<Details>,
     /// The page that is being read, in the place of the cards.
     reading: Option<Reading>,
+    checking: Checking,
     adding: Option<Adding>,
     /// The links that wait for what their pages say, by the address that was asked.
     awaiting: Vec<(String, PathBuf)>,
@@ -166,6 +170,7 @@ struct Writing {
 
 impl Saved {
     pub(super) fn new(cx: &mut Context<Workspace>) -> Self {
+        Self::begin_checks(cx);
         let size = CardSize::of(cx);
         let slider = cx.new(|_| {
             SliderState::new()
@@ -202,6 +207,7 @@ impl Saved {
             tag_list: ListState::new(0, ListAlignment::Top, px(400.)),
             details: None,
             reading: None,
+            checking: Checking::default(),
             adding: None,
             awaiting: Vec::new(),
             pictures: Pictures::new(size.least >= LARGE_CARD),
@@ -252,6 +258,7 @@ pub(super) fn place_name(place: &Place) -> SharedString {
         Place::Unsorted => "Unsorted".into(),
         Place::Collection(folder) => folder_name(folder),
         Place::Tag(key) => format!("#{key}").into(),
+        Place::Dead => "Dead links".into(),
     }
 }
 
@@ -432,6 +439,7 @@ impl Workspace {
         open.into_iter()
             .map(|(folder, _)| Place::Collection(folder.rel.clone()))
             .chain([Place::Unsorted])
+            .chain((self.dead_links() > 0).then_some(Place::Dead))
             .collect()
     }
 
@@ -462,6 +470,7 @@ impl Workspace {
             self.saved.at = None;
             self.saved.at_row = 0;
             self.saved.scroll.scroll_to_item(0, ScrollStrategy::Top);
+            self.saved.checking.said = None;
         }
         if !there {
             self.day = None;
@@ -511,6 +520,9 @@ impl Workspace {
             && settled
             && self.collection(&folder).is_none()
         {
+            self.selection = Selection::Links(Place::All);
+        }
+        if self.links_place() == Place::Dead && settled && self.dead_links() == 0 {
             self.selection = Selection::Links(Place::All);
         }
         self.list_links(cx);
@@ -568,6 +580,15 @@ impl Workspace {
                     .get(*at)
                     .is_some_and(|link| tagged.contains(&link.rel))
             });
+        }
+        if self.links_place() == Place::Dead {
+            let links = &self.library.links;
+            let mut shown = std::mem::take(&mut self.saved.shown);
+            shown.retain(|at| {
+                let link = links.get(*at);
+                link.is_some_and(|link| self.saved.dead(link).is_some())
+            });
+            self.saved.shown = shown;
         }
         self.saved.tag_notes = self.notes_with_tag(!self.saved.typed(cx).trim().is_empty());
     }
@@ -922,6 +943,11 @@ impl Workspace {
                 link: None,
             },
         ));
+        entries.push(if self.saved.is_checking() {
+            Entry::item("Stop Checking Links", StopCheckingLinks)
+        } else {
+            Entry::item("Check for Dead Links", CheckLinks)
+        });
         let (left, top) = self.frame(window, cx).list_header();
         menus::show(entries, point(px(left + 12.), px(top + 42.)), window, cx);
     }
@@ -1070,6 +1096,13 @@ impl Workspace {
                 CopyLinkAddress {
                     address: link.page.address.clone().into(),
                 },
+            ));
+        }
+        let may_check = !link.cloud && reach::may_be_checked(&link.page.address);
+        if may_check && !self.saved.is_checking() {
+            entries.push(Entry::item(
+                "Check Whether It Is Dead",
+                CheckLink { link: link_at() },
             ));
         }
         entries.extend([
@@ -1229,7 +1262,23 @@ impl Workspace {
             .accepts_links(top.clone(), palette)
             .accepts_collections(top, palette),
         );
-        (section.into_any_element(), count)
+        let dead = self.dead_links();
+        if dead > 0 {
+            section = section.child(
+                nav_row(
+                    "dead-links-row",
+                    Icon::Warning,
+                    "Dead links",
+                    Some(dead),
+                    self.selection == Selection::Links(Place::Dead),
+                    Box::new(ShowCollection { place: Place::Dead }),
+                    palette,
+                )
+                .h(px(TREE_ROW))
+                .pl(px(23.)),
+            );
+        }
+        (section.into_any_element(), count + usize::from(dead > 0))
     }
 
     /// How many links are in no collection.
@@ -1560,7 +1609,10 @@ impl Workspace {
                     .truncate()
                     .text_size(px(12.))
                     .text_color(palette.muted)
-                    .child(count),
+                    .map(|row| match self.render_checking(palette) {
+                        Some(checking) => row.flex().child(checking),
+                        None => row.child(count),
+                    }),
             )
             .child(search)
             .children((!as_list && !self.saved.shown.is_empty()).then(|| {
@@ -1638,6 +1690,17 @@ impl Workspace {
                         window.dispatch_action(Box::new(new), cx);
                     }),
             );
+        let dead = self.dead_links();
+        if dead > 0 {
+            top = top.child(self.pill(
+                "links-dead".into(),
+                format!("Dead links {dead}").into(),
+                Place::Dead,
+                place == Place::Dead,
+                Some(palette.status(Status::Warning).mark),
+                palette,
+            ));
+        }
         let mut rows = div()
             .flex()
             .flex_none()
@@ -2024,7 +2087,7 @@ impl Workspace {
                         .text_color(palette.muted)
                         .children(self.spot(link, palette, cx))
                         .child(div().flex_1().min_w_0().truncate().child(said_from(link)))
-                        .child(div().flex_none().child(Self::day_of(link, today))),
+                        .child(self.day_or_dead(link, today, palette).flex_none()),
                 ),
         )
         .child(
@@ -2129,7 +2192,7 @@ impl Workspace {
                     .text_right()
                     .text_size(px(11.))
                     .text_color(palette.muted)
-                    .child(Self::day_of(&link, today)),
+                    .child(self.day_or_dead(&link, today, palette)),
             )
             .child(
                 self.link_buttons(row, &link, on, palette)

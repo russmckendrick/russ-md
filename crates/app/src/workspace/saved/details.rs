@@ -687,6 +687,11 @@ impl Workspace {
                     .tooltip(tip::words(address))
                     .on_click(open(link.clone())),
             )
+            .children(
+                self.library
+                    .link_at(&link)
+                    .and_then(|link| self.render_dead(link, palette)),
+            )
             .child(label("Your note", palette))
             .child(text_field(
                 &details.words,

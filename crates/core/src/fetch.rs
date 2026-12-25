@@ -61,6 +61,21 @@ pub struct Fetched {
     pub address: String,
 }
 
+/// How a server answered, without what it answered.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Reached {
+    Answered {
+        status: i64,
+        /// Where the answer came from, which is another address when the asker was sent on.
+        address: String,
+    },
+    /// There is no server of that name.
+    NoSite,
+    /// This Mac is not connected to anything.
+    Offline,
+    Failed,
+}
+
 /// The address the user typed, if it is one an image can be fetched from: `http` or
 /// `https`, with a host. White space around it is dropped.
 pub fn address(typed: &str) -> Result<String> {
@@ -165,6 +180,19 @@ pub fn image(address: &str) -> Result<Fetched> {
     })
 }
 
+/// Asks `address` and stops as soon as the server begins to answer. Blocks, so it is called
+/// off the main thread.
+#[cfg(target_os = "macos")]
+pub(crate) fn reach(address: &str, limits: Limits) -> Reached {
+    system::reach(address, limits)
+}
+
+/// Only the macOS loader is known.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn reach(_: &str, _: Limits) -> Reached {
+    Reached::Failed
+}
+
 /// Only the macOS loader is known.
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn get(
@@ -189,15 +217,30 @@ mod system {
     use block2::RcBlock;
     use objc2::rc::Retained;
     use objc2_foundation::{
-        NSData, NSError, NSHTTPURLResponse, NSString, NSURL, NSURLRequestCachePolicy,
-        NSURLResponse, NSURLSession, NSURLSessionConfiguration,
+        NSData, NSError, NSHTTPURLResponse, NSString, NSURL, NSURLErrorCannotFindHost,
+        NSURLErrorDataNotAllowed, NSURLErrorDomain, NSURLErrorNotConnectedToInternet,
+        NSURLRequestCachePolicy, NSURLResponse, NSURLSession, NSURLSessionConfiguration,
+        NSURLSessionDataTask,
     };
 
-    use super::{Fetched, Limits, name_in};
+    use super::{Fetched, Limits, Reached, name_in};
     use crate::{Error, Result};
 
     /// What the loader's callback hands back to the thread that is waiting.
-    type Outcome = std::result::Result<Answer, String>;
+    type Outcome = std::result::Result<Answer, Failure>;
+
+    /// What went wrong, and which of the loader's own errors it was.
+    struct Failure {
+        detail: String,
+        code: Option<isize>,
+    }
+
+    fn told(detail: &str) -> Failure {
+        Failure {
+            detail: detail.to_owned(),
+            code: None,
+        }
+    }
 
     struct Answer {
         bytes: Vec<u8>,
@@ -206,17 +249,28 @@ mod system {
         address: Option<String>,
     }
 
-    pub(super) fn fetch(
-        address: &str,
-        limits: Limits,
-        progress: &mut dyn FnMut(u64, Option<u64>),
-    ) -> Result<Fetched> {
-        let failed = |detail: String| Error::Fetch {
-            address: address.to_owned(),
-            detail,
-        };
-        let url = NSURL::URLWithString(&NSString::from_str(address))
-            .ok_or_else(|| failed("the address cannot be read".to_owned()))?;
+    /// A fetch that has begun.
+    struct Begun {
+        session: Retained<NSURLSession>,
+        task: Retained<NSURLSessionDataTask>,
+        receiver: mpsc::Receiver<Outcome>,
+    }
+
+    fn status_of(response: &NSURLResponse) -> Option<i64> {
+        // SAFETY: the pointer is of a live reference, and retaining it gives another.
+        unsafe { Retained::retain(std::ptr::from_ref(response).cast_mut()) }
+            .and_then(|response| response.downcast::<NSHTTPURLResponse>().ok())
+            .map(|response| response.statusCode() as i64)
+    }
+
+    fn address_of(response: &NSURLResponse) -> Option<String> {
+        let url = response.URL()?;
+        Some(url.absoluteString()?.to_string())
+    }
+
+    /// `None` if the address cannot be read.
+    fn begin(address: &str, limits: Limits) -> Option<Begun> {
+        let url = NSURL::URLWithString(&NSString::from_str(address))?;
 
         let configuration = NSURLSessionConfiguration::ephemeralSessionConfiguration();
         configuration.setTimeoutIntervalForRequest(limits.quiet);
@@ -234,23 +288,19 @@ mod system {
                 // needed is copied out before the block returns.
                 let outcome = unsafe {
                     if let Some(error) = error.as_ref() {
-                        Err(error.localizedDescription().to_string())
+                        let ours = error.domain().isEqualToString(NSURLErrorDomain);
+                        Err(Failure {
+                            detail: error.localizedDescription().to_string(),
+                            code: ours.then(|| error.code()),
+                        })
                     } else {
                         let bytes = data.as_ref().map(NSData::to_vec).unwrap_or_default();
                         let response = response.as_ref();
-                        let status = response
-                            .and_then(|response| {
-                                Retained::retain(std::ptr::from_ref(response).cast_mut())
-                            })
-                            .and_then(|response| response.downcast::<NSHTTPURLResponse>().ok())
-                            .map(|response| response.statusCode() as i64);
+                        let status = response.and_then(status_of);
                         let name = response
                             .and_then(NSURLResponse::suggestedFilename)
                             .map(|name| name.to_string());
-                        let address = response
-                            .and_then(NSURLResponse::URL)
-                            .and_then(|url| url.absoluteString())
-                            .map(|address| address.to_string());
+                        let address = response.and_then(address_of);
                         Ok(Answer {
                             bytes,
                             status,
@@ -267,6 +317,73 @@ mod system {
         // any thread, so it is sendable as the loader requires.
         let task = unsafe { session.dataTaskWithURL_completionHandler(&url, &done) };
         task.resume();
+        Some(Begun {
+            session,
+            task,
+            receiver,
+        })
+    }
+
+    pub(super) fn reach(address: &str, limits: Limits) -> Reached {
+        let Some(begun) = begin(address, limits) else {
+            return Reached::Failed;
+        };
+        let started = Instant::now();
+        let reached = loop {
+            let answered = |status, at: Option<String>| Reached::Answered {
+                status,
+                address: at.unwrap_or_else(|| address.to_owned()),
+            };
+            match begun.receiver.recv_timeout(Duration::from_millis(50)) {
+                Ok(Ok(answer)) => {
+                    break answer
+                        .status
+                        .map_or(Reached::Failed, |status| answered(status, answer.address));
+                }
+                Ok(Err(failure)) => {
+                    break match failure.code {
+                        Some(code) if code == NSURLErrorCannotFindHost => Reached::NoSite,
+                        Some(code)
+                            if code == NSURLErrorNotConnectedToInternet
+                                || code == NSURLErrorDataNotAllowed =>
+                        {
+                            Reached::Offline
+                        }
+                        _ => Reached::Failed,
+                    };
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => break Reached::Failed,
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+            }
+            // The head of the answer is here before the rest of it, and is all that is asked.
+            if let Some(response) = begun.task.response()
+                && let Some(status) = status_of(&response)
+            {
+                break answered(status, address_of(&response));
+            }
+            if started.elapsed() > Duration::from_secs_f64(limits.total + 10.0) {
+                break Reached::Failed;
+            }
+        };
+        begun.task.cancel();
+        begun.session.finishTasksAndInvalidate();
+        reached
+    }
+
+    pub(super) fn fetch(
+        address: &str,
+        limits: Limits,
+        progress: &mut dyn FnMut(u64, Option<u64>),
+    ) -> Result<Fetched> {
+        let failed = |detail: String| Error::Fetch {
+            address: address.to_owned(),
+            detail,
+        };
+        let Begun {
+            session,
+            task,
+            receiver,
+        } = begin(address, limits).ok_or_else(|| failed("the address cannot be read".into()))?;
 
         let started = Instant::now();
         let outcome = loop {
@@ -274,7 +391,7 @@ mod system {
                 Ok(outcome) => break outcome,
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
                 Err(mpsc::RecvTimeoutError::Disconnected) => {
-                    break Err("the fetch ended without an answer".to_owned());
+                    break Err(told("the fetch ended without an answer"));
                 }
             }
             let received = u64::try_from(task.countOfBytesReceived()).unwrap_or(0);
@@ -285,15 +402,15 @@ mod system {
             progress(received, expected);
             if received > limits.bytes || expected.is_some_and(|expected| expected > limits.bytes) {
                 task.cancel();
-                break Err(format!(
+                break Err(told(&format!(
                     "it is larger than {} MB, the most that is fetched",
                     limits.bytes / (1024 * 1024)
-                ));
+                )));
             }
             // The loader has its own time limits; this one is in case it never answers.
             if started.elapsed() > Duration::from_secs_f64(limits.total + 10.0) {
                 task.cancel();
-                break Err("the server took too long to answer".to_owned());
+                break Err(told("the server took too long to answer"));
             }
         };
         session.finishTasksAndInvalidate();
@@ -303,7 +420,7 @@ mod system {
             status,
             name: suggested,
             address: answered,
-        } = outcome.map_err(failed)?;
+        } = outcome.map_err(|failure| failed(failure.detail))?;
         if let Some(status) = status
             && !(200..300).contains(&status)
         {
@@ -390,6 +507,23 @@ pub(crate) mod tests {
         ] {
             assert!(address(refused).is_err(), "{refused}");
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn only_the_head_of_an_answer_is_waited_for() {
+        let limits = Limits {
+            bytes: 10,
+            quiet: 5.0,
+            total: 5.0,
+        };
+        let (address, asked) = serve("404 Not Found", "", vec![b'x'; 5000]);
+        let reached = reach(&address, limits);
+        assert!(matches!(reached, Reached::Answered { status: 404, .. }));
+        assert!(asked.join().unwrap().starts_with("GET / "));
+        assert_eq!(reach("http://no such", limits), Reached::Failed);
+        // Nobody is listening there.
+        assert_eq!(reach("http://127.0.0.1:1/", limits), Reached::Failed);
     }
 
     #[test]

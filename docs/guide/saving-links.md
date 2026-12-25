@@ -88,6 +88,20 @@ Collections are along the top of the page. To have them in the sidebar, where Fo
 
 The buttons at the top of the page sort the links and switch between cards and a list. The slider makes the cards larger or smaller.
 
+## Finding dead links
+
+Click the name at the top of the page and choose **Check for Dead Links**, or find it with `⌘K`. Russ.MD asks each site whether your page is still there. It only does this when you ask. To check one link, right-click it and choose **Check Whether It Is Dead**.
+
+A link is dead when:
+
+- the site says there is no such page
+- the site no longer exists
+- the address now leads to the site's front page.
+
+Dead links are marked and listed under **Dead links**, beside your collections. Nothing is removed. If the text of the page was saved, you can still read it. The details of a dead link say what was found, and **Check Again** asks once more.
+
+Some sites do not say, because they are down, need a sign-in or turn the app away. Those links are counted but not marked. Addresses on your own network, and ones that seem to hold a key or a password, are not checked.
+
 ## How links are kept
 
 Each link is a small markdown file in the `Links` folder of your notes folder, and a collection is a folder inside it. Pictures are in `assets/`, as they are for notes. This is a whole link:

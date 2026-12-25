@@ -330,6 +330,10 @@ actions!(
         CloseLinkSearch,
         /// Open the menu that says what the links are in order of.
         ShowLinkSortMenu,
+        /// Ask each saved address whether its page is still there.
+        CheckLinks,
+        /// Stop asking.
+        StopCheckingLinks,
         /// Go to the link that way.
         LinkLeft,
         LinkRight,
@@ -1277,6 +1281,13 @@ pub struct ReadSavedLink {
     pub passage: Option<SharedString>,
 }
 
+/// Ask one saved address whether its page is still there.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct CheckLink {
+    pub link: PathBuf,
+}
+
 /// Mark a passage of a saved page no more.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
@@ -2145,6 +2156,7 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Show Links", Box::new(ShowLinks)),
         ("Add a Link…", Box::new(AddLink)),
         ("Save from Your Browser…", Box::new(ShowBookmark)),
+        ("Check for Dead Links", Box::new(CheckLinks)),
         ("Explore Notes", Box::new(ShowExplore)),
         ("Explore Links of Note", Box::new(ExploreOpenNote)),
         ("Add a Todo…", Box::new(ToggleTodoCapture)),

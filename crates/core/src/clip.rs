@@ -219,7 +219,7 @@ impl Link {
     }
 
     /// Where the site says what the video is.
-    fn about(&self) -> String {
+    pub(crate) fn about(&self) -> String {
         // An id has nothing in it that a query would have to have written another way,
         // but for the `/` in one of Vimeo's.
         let id = self.id.replace('/', "%2F");

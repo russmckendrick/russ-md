@@ -773,13 +773,15 @@ pub enum Place {
     Collection(PathBuf),
     /// Those with a tag, by its key, or with one nested under it.
     Tag(String),
+    /// Those whose pages have gone, which [`crate::reach`] knows and not the link.
+    Dead,
 }
 
 impl Place {
     /// Whether a link is one of them. `folder` is the links folder.
     pub fn holds(&self, link: &SavedLink, folder: &Path) -> bool {
         match self {
-            Place::All => true,
+            Place::All | Place::Dead => true,
             Place::Unsorted => link.folder() == folder,
             Place::Collection(collection) => link.rel.starts_with(collection),
             Place::Tag(key) => link.page.has_tag(key),
