@@ -202,4 +202,4 @@ If macOS will not give a shortcut to the app, because another app has it or a se
 
 ## Opening at login
 
-So that capture is ready from the start, **Settings → General → When Russ.MD opens → Open at login** starts the app when you log in. This has not yet been tried for real, because it needs the installed app. It is unavailable in a copy that macOS runs from a temporary place, such as a disk image or Downloads, and the row says so. If macOS is waiting for you to allow it, the row says so and a **Login Items…** button opens the right place in System Settings.
+So that capture is ready from the start, **Settings → General → When Russ.MD opens → Open at login** starts the app when you log in. It is unavailable in a copy that macOS runs from a temporary place, such as a disk image or Downloads, and the row says so. If macOS is waiting for you to allow it, the row says so and a **Login Items…** button opens the right place in System Settings.

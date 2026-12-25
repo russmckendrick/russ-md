@@ -100,8 +100,6 @@ Under **Settings → Appearance → Your own themes**, a file the app could not 
 - **macOS is waiting for you to allow this in System Settings → General → Login Items** means macOS wants your approval. Click **Login Items…**.
 - **macOS did not make the change** is followed by macOS's own reason.
 
-Opening at login has not yet been tried for real.
-
 ## An assistant cannot see my notes
 
 Check each of these in **Settings → AI access**:

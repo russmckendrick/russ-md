@@ -12,7 +12,7 @@ The panes are **General**, **Appearance**, **Editor**, **Shortcuts**, **Quick ad
 
 **When Russ.MD opens** has two switches:
 
-- **Open at login** starts the app when you log in, so capture is ready from the start. macOS keeps the list of what opens at login, so the switch shows what macOS says. It is unavailable unless this is the installed app. Opening at login has not yet been tried for real, because it needs the installed app.
+- **Open at login** starts the app when you log in, so capture is ready from the start. macOS keeps the list of what opens at login, so the switch shows what macOS says. It is unavailable unless this is the installed app.
 - **Reopen the last note** is off to begin with. Off, the app opens on today's note, making it if there is none yet. On, it opens on the note you were last using.
 
 **Daily notes** has **Folder name**, the folder the daily notes live in. See [Daily notes and capture](daily-notes-and-capture.md#settings-for-daily-notes).

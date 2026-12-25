@@ -177,11 +177,9 @@ In the capture panel, `⌘↩` adds the text to today's note, `⌥⌘↩` saves 
 
 Russ.MD works as described above, and the format check, clippy and the tests pass. Some parts have so far been tried only in tests or with stand-ins:
 
-- AI access through the Claude Code connection, with scripted clients only. The Claude Desktop connection has been tried with the installed app.
-- Notes not yet downloaded by a sync service, with stand-in files.
-- Opening at login, which needs the installed app.
 - The inline style with an input method or a writing tool such as LanguageTool. Typing in it is also slow in a very long note.
-- VoiceOver, and the menus as they appear on screen.
+- VoiceOver on formulas, on the calendar of todos and when editing a diagram.
+- The bookmark that saves a page to Links, in Safari and Chrome.
 
 The [development plan](docs/development/plan.md) has the whole picture: what is built, what has been checked, and what comes next.
 

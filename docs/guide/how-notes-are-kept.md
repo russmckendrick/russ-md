@@ -83,7 +83,7 @@ A sync service may list a note without having downloaded it. Such a note is show
 
 Opening it fetches it. The note says **Downloading this note from the cloud…** while it waits, and says why if it fails.
 
-This was built from Apple's documentation and has been tried only with stand-in files. It has not yet been run against a real sync service.
+This has been tried with iCloud Drive. It has not been tried with other sync services.
 
 ## What the app keeps elsewhere
 

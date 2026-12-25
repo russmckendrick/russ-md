@@ -5,7 +5,7 @@ Russ.MD can open your notes to AI assistants such as Claude Desktop and Claude C
 AI access is off until you turn it on. Russ.MD does not call an AI model itself and needs no API key. It makes your notes available to the assistants you already use.
 
 > [!NOTE]
-> AI access has been tried with the installed app at the **Read and add** level, through the **Claude Desktop** connection: an assistant in the Claude app read, searched and added to the notes, and was refused every path outside the notes folder. The **Claude Code** connection, and the other levels, have so far been tried only with scripted clients that speak to it as an assistant would. The Connect buttons show you every change before they make it.
+> AI access has been tried with the installed app through the **Claude Desktop** and **Claude Code** connections. At **Read and add** an assistant in the Claude app read, searched and added to the notes, and was refused every path outside the notes folder. At **Full editing** one replaced text and ticked a task. The **Read only** level has so far been tried only with scripted clients that speak to it as an assistant would. The Connect buttons show you every change before they make it.
 
 ## How it works
 
