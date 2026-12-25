@@ -76,7 +76,7 @@ pub fn can_draw() -> bool {
 
 fn can(value: impl Fn(&str) -> Option<String>) -> bool {
     // A program between us and the terminal draws the page itself, and takes the codes out.
-    let between = ["TMUX", "STY", "ZELLIJ", "HERDR_ENV"];
+    let between = ["TMUX", "STY", "ZELLIJ"];
     if between.iter().any(|name| value(name).is_some()) {
         return false;
     }

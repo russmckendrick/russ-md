@@ -2861,7 +2861,7 @@ Left, and why:
 - Images are read with ImageIO, so every kind macOS knows is drawn. That code moved from the app to `core::picture`, which both use. SVG files and diagrams are painted with `resvg`, at the version GPUI already brings, and no other file or image named in a drawing is read. All of it is on a thread of its own, and until a picture is there its name is shown.
 - A file is read again only when it has changed. No more than about 48 pictures are held, and all are taken out of the terminal at the end and while `$EDITOR` has it.
 - An image on the web is named, as the app does not fetch one either. PDFs and videos are named too, and a formula is its source.
-- Whether a terminal can is read from `TERM` and `TERM_PROGRAM`. The protocol has a question for whether pictures can be drawn, but not for the placeholders, which some terminals that answer yes would show as they are. Inside `tmux`, `screen`, Zellij and Herdr pictures are named. With `NO_COLOR` they are too.
+- Whether a terminal can is read from `TERM` and `TERM_PROGRAM`. The protocol has a question for whether pictures can be drawn, but not for the placeholders, which some terminals that answer yes would show as they are. Inside `tmux`, `screen` and Zellij pictures are named. With `NO_COLOR` they are too.
 
 Checked with tests in `cli`, and by looking at Ghostty 1.4.0 with a drawing, a photo, a diagram and a saved page in a note, in Paper Light and Paper Dark: scrolling, the list of keys over the pictures, `p`, another day and back, `$EDITOR` and back, and the note alone.
 
