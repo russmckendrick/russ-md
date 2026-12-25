@@ -23,7 +23,7 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## Changed
 
-- **The terminal version has three columns**, as the app has: a sidebar with your folders, tags, kept searches and links, the list, and the note. `←` and `→` go between them, so the daily notes before and after are now `[` and `]`.
+- **The terminal version has three columns**, as the app has: a sidebar with your folders, tags, kept searches and links, the list, and the note. `←` and `→` go between them, so the daily notes before and after are now `[` and `]`. `b`, `v` and `z` hide the sidebar, the list or both, and **Settings → Terminal** sets what it opens with.
 - Quick capture opens on the screen your pointer is on, and not always on the main one.
 - **Search is more forgiving.** `invoices` finds "invoice", and a word with a slip in it, `budgte`, finds the nearest word in your notes and says so. Put a word in double quotes to look for exactly that. The same goes for `russmd search` and AI assistants.
 

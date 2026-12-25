@@ -506,6 +506,9 @@ pub struct Settings {
     pub terminal_follows_app: bool,
     /// Its theme when it is not. Read it with [`Settings::terminal_theme_in_use`].
     pub terminal_theme: String,
+    /// Which of its columns are on show beside the note when it opens.
+    pub terminal_sidebar: bool,
+    pub terminal_list: bool,
 }
 
 impl Default for Settings {
@@ -561,6 +564,8 @@ impl Default for Settings {
             history_for: KeptFor::default().id().to_owned(),
             terminal_follows_app: false,
             terminal_theme: theme::PAPER_DARK.to_owned(),
+            terminal_sidebar: true,
+            terminal_list: true,
         }
     }
 }

@@ -81,9 +81,12 @@ In a narrower window the list and the note take turns, and in a very narrow one 
 | `o` | Open the note in the app, or a link in your browser |
 | `c` | On Todo, show the completed ones |
 | `s` | Go to the next search you have kept, and after the last to every note |
-| `b` | Hide the sidebar, or bring it back |
+| `b`, `v` | Hide the sidebar or the list, or bring it back. A hidden one is still there while you are in it |
+| `z` | Leave only the note, or bring both back |
 | `?` | Show every key |
 | `q` | Quit |
+
+To have it open without the sidebar or the list, turn them off in **Settings → Terminal**.
 
 It is in Paper Dark until you choose another theme in **Settings → Terminal**. Every theme the app has is there, your own included, and **Use the app’s theme** keeps the two the same. A change shows at once in a terminal that is open. If the app follows macOS between light and dark, the terminal takes that up when it is next opened.
 

@@ -35,7 +35,8 @@ const KEYS: [(&str, &[(&str, &str)]); 5] = [
             ("1 2 3 4", "Today, Todo, All notes, Links"),
             ("/", "Search"),
             ("s", "The next search kept in Russ.MD"),
-            ("b", "Show or hide the sidebar"),
+            ("b, v", "Show or hide the sidebar, the list"),
+            ("z", "The note alone, and back"),
             ("q", "Quit"),
         ],
     ),
@@ -92,10 +93,11 @@ impl Columns {
                 note: only(Column::Note),
             };
         }
-        let sidebar = app.sidebar.then(|| part(0, SIDEBAR));
-        let from = if app.sidebar { SIDEBAR + 1 } else { 0 };
+        let has_sidebar = app.sidebar || app.column == Column::Sidebar;
+        let sidebar = has_sidebar.then(|| part(0, SIDEBAR));
+        let from = if has_sidebar { SIDEBAR + 1 } else { 0 };
         let rest = area.width - from;
-        if rest < WIDE {
+        if rest < WIDE || !app.list {
             // With the keyboard in the sidebar it is what the place is for: a page to read
             // for today, and otherwise a list.
             let reads = match app.column {

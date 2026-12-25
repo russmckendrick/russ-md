@@ -151,7 +151,9 @@ Changing the folder never moves or copies notes. The notes in the old folder sta
 
 **The russmd command** says whether a terminal can find the command, and installs or removes it. Homebrew installs it for you.
 
-**Theme** is for the version of the app that runs in a terminal. It starts in Paper Dark. Choose any theme, or turn on **Use the app’s theme**. See [From a terminal](from-a-terminal.md).
+**Columns** says whether the version of the app that runs in a terminal opens with its sidebar and its list on show.
+
+**Theme** is for that version too. It starts in Paper Dark. Choose any theme, or turn on **Use the app’s theme**. See [From a terminal](from-a-terminal.md).
 
 ## Accessibility
 

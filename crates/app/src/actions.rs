@@ -1337,6 +1337,20 @@ pub struct SetTerminalFollowsApp {
     pub on: bool,
 }
 
+/// Show the sidebar beside the note in the terminal version, or not.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetTerminalSidebar {
+    pub on: bool,
+}
+
+/// Show the list beside the note in the terminal version, or not.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetTerminalList {
+    pub on: bool,
+}
+
 /// Choose a theme: the one theme, the one for light or for dark when following macOS, or
 /// the terminal version's.
 #[derive(Clone, Debug, PartialEq, Action)]
@@ -1615,6 +1629,14 @@ pub fn register(cx: &mut App) {
                 session.theme_override = None;
             }
         });
+    });
+    cx.on_action(|action: &SetTerminalSidebar, cx| {
+        let on = action.on;
+        Session::change(cx, |session| session.settings.terminal_sidebar = on);
+    });
+    cx.on_action(|action: &SetTerminalList, cx| {
+        let on = action.on;
+        Session::change(cx, |session| session.settings.terminal_list = on);
     });
     cx.on_action(|action: &SetTerminalFollowsApp, cx| {
         let on = action.on;

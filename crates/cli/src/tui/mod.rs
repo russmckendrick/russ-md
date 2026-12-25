@@ -56,6 +56,8 @@ pub fn run(notes: Notes) -> Result<(), String> {
     );
     app.templates = notes.settings.templates_folder().to_owned();
     app.searches = notes.settings.searches.clone();
+    app.sidebar = notes.settings.terminal_sidebar;
+    app.list = notes.settings.terminal_list;
     let (jobs, todo) = mpsc::channel();
     let (tell, told) = mpsc::channel();
     // Without a watcher the notes are still read when something is written from here.
@@ -125,6 +127,7 @@ fn main_loop(
 ) -> io::Result<()> {
     let mut stale = true;
     let mut settings = SettingsWatch::new(&notes.data_dir);
+    let mut columns = (app.sidebar, app.list);
     loop {
         if stale {
             terminal.draw(|frame| draw::draw(app, frame))?;
@@ -174,6 +177,12 @@ fn main_loop(
         stale |= app.tick(notes.clock.today());
         if let Some(settings) = settings.changed() {
             app.restyle(Look::of_settings(&settings, &notes.data_dir));
+            // What b and v did here stays, until it is this that is changed in Settings.
+            let chosen = (settings.terminal_sidebar, settings.terminal_list);
+            if chosen != columns {
+                columns = chosen;
+                (app.sidebar, app.list) = chosen;
+            }
             app.keep_searches(settings.searches);
             stale = true;
         }

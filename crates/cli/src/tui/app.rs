@@ -170,8 +170,10 @@ pub struct App {
     pub today: Date,
     pub place: Place,
     pub column: Column,
-    /// Whether the sidebar is on show, where there is room for it.
+    /// Whether the sidebar and the list are on show, where there is room for them. One that
+    /// is not is there while it has the keyboard.
     pub sidebar: bool,
+    pub list: bool,
     /// The folders and tags whose rows are open.
     open: HashSet<Place>,
     pub side_top: usize,
@@ -220,6 +222,7 @@ impl App {
             place: Place::Today,
             column: Column::Note,
             sidebar: true,
+            list: true,
             open: HashSet::new(),
             side_top: 0,
             found: None,
@@ -881,9 +884,16 @@ impl App {
             KeyCode::BackTab => self.turn(2),
             KeyCode::Char('b') => {
                 self.sidebar = !self.sidebar;
-                if !self.sidebar && self.column == Column::Sidebar {
-                    self.column = Column::List;
-                }
+                self.leave_hidden();
+            }
+            KeyCode::Char('v') => {
+                self.list = !self.list;
+                self.leave_hidden();
+            }
+            KeyCode::Char('z') => {
+                let alone = !self.sidebar && !self.list;
+                (self.sidebar, self.list) = (alone, alone);
+                self.leave_hidden();
             }
             KeyCode::Char('a') => self.typing = Some((To::Entry, Input::default())),
             KeyCode::Char('t') => self.typing = Some((To::Todo, Input::default())),
@@ -943,7 +953,7 @@ impl App {
                 };
                 self.go(place, Column::List);
             }
-            (Column::List, Left | Char('h')) if self.sidebar => self.column = Column::Sidebar,
+            (Column::List, Left | Char('h')) => self.column = Column::Sidebar,
 
             (Column::Note, Esc | Backspace | Left | Char('h')) => self.column = Column::List,
             (Column::Note, Char(' ')) => self.scroll_note(self.whole_note()),
@@ -1041,14 +1051,19 @@ impl App {
         (self.whole() / 2).max(1)
     }
 
-    /// Goes round the columns there are.
+    /// The keyboard goes on from a column that has just been hidden.
+    fn leave_hidden(&mut self) {
+        if self.column == Column::Sidebar && !self.sidebar {
+            self.column = Column::List;
+        }
+        if self.column == Column::List && !self.list && self.shown.is_some() {
+            self.column = Column::Note;
+        }
+    }
+
+    /// Goes round the columns.
     fn turn(&mut self, by: usize) {
         let columns = [Column::Sidebar, Column::List, Column::Note];
-        let columns = if self.sidebar {
-            &columns[..]
-        } else {
-            &columns[1..]
-        };
         let at = columns.iter().position(|&column| column == self.column);
         let by = if by == 1 { 1 } else { columns.len() - 1 };
         self.column = columns[(at.unwrap_or(0) + by) % columns.len()];

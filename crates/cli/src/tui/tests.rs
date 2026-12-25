@@ -288,7 +288,7 @@ fn every_page_is_drawn_at_any_size() {
     ] {
         run.terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         for keys in [
-            "1", "2", "G", "g", "3", "G", "hG", "4", "3b", "b", "/item", "?",
+            "1", "2", "G", "g", "3", "G", "hG", "4", "3b", "b", "v", "vz", "z", "/item", "?",
         ] {
             run.keys(keys);
             run.screen();
@@ -442,11 +442,29 @@ fn the_three_columns_are_side_by_side_and_the_keyboard_goes_between_them() {
     assert_eq!(run.app.column, Column::Sidebar);
     run.press(KeyCode::BackTab);
     assert_eq!(run.app.column, Column::Note);
-    // With no sidebar there are two.
+    // One that is hidden is there while it has the keyboard.
     run.keys("b");
-    assert!(!run.screen().contains("Russ.MD"));
-    run.press(KeyCode::Tab);
-    assert_eq!(run.app.column, Column::List);
+    assert!(!run.screen().contains("Folders"));
+    run.keys("hh");
+    assert!(run.screen().contains("Folders"));
+    run.keys("l");
+    assert!(!run.screen().contains("Folders"));
+    run.keys("v");
+    let screen = run.screen();
+    assert_eq!(run.app.column, Column::Note);
+    assert!(!screen.contains("1 note"), "{screen}");
+    run.keys("h");
+    assert!(run.screen().contains("1 note"));
+    // And back to all three, then the note alone.
+    run.keys("bv");
+    let screen = run.screen();
+    assert!(screen.contains("Folders") && screen.contains("1 note"));
+    run.keys("z");
+    let screen = run.screen();
+    assert!(!screen.contains("Folders") && !screen.contains("1 note"));
+    assert!(screen.contains("A shed."), "{screen}");
+    run.keys("z");
+    assert!(run.screen().contains("Folders"));
 }
 
 #[test]

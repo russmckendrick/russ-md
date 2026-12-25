@@ -618,9 +618,10 @@ Source and Inline moved to the note switch on 21 December 2026. The Editor pane 
 - The group ends with a caption: nothing of the app's is stored in the notes folder.
 - If a folder cannot be used or the settings cannot be saved, the reason is shown as plain 12-point text at the foot of the notes folder group. There is no alert.
 
-**Terminal pane.** Added on 24 December 2026, between Notes folder and AI access, with the square terminal icon. It is not in the mockup. Two groups.
+**Terminal pane.** Added on 24 December 2026, between Notes folder and AI access, with the square terminal icon. It is not in the mockup. Three groups, the second since 25 December 2026.
 
 - "The russmd command". One setting row, "Use your notes from a terminal". Its caption says where things stand, and the button at the right does what can be done: Install… when there is no command, captioned "Puts the command in /usr/local/bin, where every terminal looks. macOS asks for your password"; Remove… when the app installed it; and no button when Homebrew did. In a copy that cannot install it the button is unavailable and the caption says why, as for Open at login. A name already taken, and the reason a change was not made, are in the warning mark colour. Under the row, four examples in a code box.
+- "Columns". Two setting rows with the neutral switch, both on by default: "Show the sidebar", captioned "Press b in the terminal to show or hide it for now", and "Show the list", captioned "Press v to show or hide it for now, and z for the note alone".
 - "Theme". A setting row, "Use the app’s theme", with the neutral switch, off by default. While it is off, the previews of the theme picker follow, every theme in one set. A caption says that the commands print in the terminal's own colours.
 
 **AI access pane.** Added in milestone 7, last in the list, with a robot icon. It is not in the mockup. It has six groups and is taller than the window, so it scrolls. Like the rest of the window it is neutral: there is no accent in it, and its only colour is the warning mark colour, on what needs attention.

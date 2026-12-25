@@ -63,8 +63,8 @@ use crate::actions::{
     SetGlass, SetHistoryKeptFor, SetHotkey, SetKeepHistory, SetKeepPageText, SetLaunchAtLogin,
     SetLineWidth, SetLinksAsList, SetLinksFolder, SetMenuBarIcon, SetNoteFont,
     SetOpenAfterQuickEntry, SetReminderAhead, SetReminderTime, SetReopenLastNote, SetSpellChecking,
-    SetTemplatesFolder, SetTerminalFollowsApp, SetTextSize, SetTheme, SetTodoReminders,
-    ShowBookmark, ShowNote, ToggleFullWidth, TryReminder,
+    SetTemplatesFolder, SetTerminalFollowsApp, SetTerminalList, SetTerminalSidebar, SetTextSize,
+    SetTheme, SetTodoReminders, ShowBookmark, ShowNote, ToggleFullWidth, TryReminder,
 };
 use crate::ai_access::{self, AiAccess, Client, Pending, Said, Step};
 use crate::assets::Icon;
@@ -811,6 +811,8 @@ impl SettingsView {
                 .into(),
             terminal: TerminalModel {
                 follows_app: session.settings.terminal_follows_app,
+                sidebar: session.settings.terminal_sidebar,
+                list: session.settings.terminal_list,
                 theme: session
                     .settings
                     .terminal_theme_in_use(&session.themes, system)
@@ -1024,6 +1026,8 @@ struct UpdatesModel {
 /// What the Terminal pane shows.
 struct TerminalModel {
     follows_app: bool,
+    sidebar: bool,
+    list: bool,
     theme: SharedString,
     command: Found,
     /// The command is being installed or removed.
@@ -1173,6 +1177,7 @@ impl Render for SettingsView {
             .icon(IconName::SquareTerminal)
             .resettable(false)
             .group(group("The russmd command".into(), terminal_command))
+            .group(group("Columns".into(), terminal_columns))
             .group(group("Theme".into(), terminal_theme));
         let ai_access = SettingPage::new("AI access")
             .icon(IconName::Bot)
@@ -3051,10 +3056,46 @@ fn terminal_command(model: &Model) -> AnyElement {
         ))
         .child(code_box(
             "terminal-examples",
-            "russmd                          Today, Todo and Notes\n\
+            "russmd                          your notes, todos and links\n\
              russmd add Spoke to Dana        an entry in today’s note\n\
              russmd todo Call the plumber    a todo for today\n\
              russmd --help                   everything it can do",
+            palette,
+        ))
+        .into_any_element()
+}
+
+/// Which columns the terminal version opens with.
+fn terminal_columns(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let sidebar = Switch::new("terminal-sidebar")
+        .accessibility_label("Show the sidebar in the terminal")
+        .checked(model.terminal.sidebar)
+        .color(palette.secondary)
+        .on_click(|on, window, cx| {
+            window.dispatch_action(Box::new(SetTerminalSidebar { on: *on }), cx);
+        });
+    let list = Switch::new("terminal-list")
+        .accessibility_label("Show the list in the terminal")
+        .checked(model.terminal.list)
+        .color(palette.secondary)
+        .on_click(|on, window, cx| {
+            window.dispatch_action(Box::new(SetTerminalList { on: *on }), cx);
+        });
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(14.))
+        .child(setting_row(
+            "Show the sidebar",
+            "Press b in the terminal to show or hide it for now",
+            sidebar,
+            palette,
+        ))
+        .child(setting_row(
+            "Show the list",
+            "Press v to show or hide it for now, and z for the note alone",
+            list,
             palette,
         ))
         .into_any_element()
