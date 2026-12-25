@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::access::AccessLevel;
+use crate::due;
 use crate::library::{Order, SortBy};
 use crate::shortcut::Shortcut;
 use crate::theme::{self, Accent, Appearance, ThemeInfo, Themes};
@@ -358,6 +359,9 @@ pub struct ListOrder {
     reversed: bool,
 }
 
+/// When the day's reminder of todos is given unless Settings says otherwise.
+const MORNING: due::Time = (9, 0);
+
 /// Everything the app remembers between launches.
 ///
 /// The file is plain JSON with one object, so that the MCP server can read the notes
@@ -463,6 +467,11 @@ pub struct Settings {
     /// Whether the Todo view shows the items that are done as well as the open ones
     /// (the plan, section 3.14).
     pub show_done_todos: bool,
+    /// Whether todos that are due are said in notifications ([`crate::remind`]).
+    pub todo_reminders: bool,
+    /// When the day's reminder is given, as `09:00`. Read it with
+    /// [`Settings::reminder_time`].
+    pub todo_reminder_time: String,
     /// The order chosen for each list of notes, by [`ListKey`]. A list that is not here is
     /// in the usual order (the plan, section 3.1).
     pub list_orders: BTreeMap<String, ListOrder>,
@@ -522,6 +531,8 @@ impl Default for Settings {
             reopen_last_note: false,
             editor_style: EditorStyle::default().id().to_owned(),
             show_done_todos: false,
+            todo_reminders: true,
+            todo_reminder_time: due::clock(MORNING),
             list_orders: BTreeMap::new(),
             check_for_updates: true,
             keep_history: true,
@@ -713,6 +724,11 @@ impl Settings {
     /// How a note is edited. A setting that names neither style, which only a
     /// hand-edited file can hold, gives the source editor, and the file is left as it
     /// is.
+    /// When the day's reminder of todos is given.
+    pub fn reminder_time(&self) -> due::Time {
+        due::read_time(&self.todo_reminder_time).unwrap_or(MORNING)
+    }
+
     pub fn quick_entry_destination(&self) -> QuickEntryDestination {
         QuickEntryDestination::from_id(&self.quick_entry_destination).unwrap_or_default()
     }
@@ -1369,6 +1385,13 @@ mod tests {
         assert!(settings.hotkey_is_default(Hotkey::Todo));
         // The Todo view hides what is done until it is asked to show it.
         assert!(!settings.show_done_todos);
+        assert!(settings.todo_reminders);
+        assert_eq!(settings.reminder_time(), (9, 0));
+        let odd = Settings {
+            todo_reminder_time: "dawn".into(),
+            ..Settings::default()
+        };
+        assert_eq!(odd.reminder_time(), (9, 0));
     }
 
     #[test]

@@ -197,8 +197,8 @@ pub fn todo_to_file(
 pub enum TodoChange {
     /// Tick it, or clear it.
     Done(bool),
-    /// Give it a day it is due, or take the one it has away.
-    Due(Option<russmd_core::dates::Date>),
+    /// Change the day it is due, or how often it comes round.
+    Plan(russmd_core::todo::Plan),
 }
 
 /// Changes an item in a note that is not open, off the main thread. The item is found by
@@ -219,14 +219,15 @@ pub fn change_todo_in_file(
             return outcome;
         }
     };
+    let today = Session::global(cx).clock.today();
     let history = versions::of(&root, cx);
     let before = InFlight::settled(&path, cx);
     let write = InFlight::begin(path.clone(), cx);
     cx.background_spawn(async move {
         before.await;
         let done = history::writing(&history, By::You, || match change {
-            TodoChange::Done(done) => todo::set(&path, &text, line, done).map(|_| ()),
-            TodoChange::Due(due) => todo::set_due(&path, &text, line, due).map(|_| ()),
+            TodoChange::Done(done) => todo::set(&path, &text, line, done, today).map(|_| ()),
+            TodoChange::Plan(plan) => todo::set_plan(&path, &text, line, plan, today).map(|_| ()),
         })
         .map_err(|error| {
             eprintln!("russmd: {error}");

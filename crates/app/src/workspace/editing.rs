@@ -22,7 +22,7 @@ use russmd_core::dates::{self, LocalTime};
 use russmd_core::history::{self, By, History};
 use russmd_core::settings::EditorStyle;
 use russmd_core::vault::{self, Saved};
-use russmd_core::{Error, library, markdown, note, passage, spelling, text};
+use russmd_core::{Error, library, markdown, note, passage, repeat, spelling, text};
 
 use russmd_core::theme::Status;
 
@@ -1329,6 +1329,19 @@ impl Workspace {
         let Some(flip) = russmd_core::reading::flip_task(&text, marker) else {
             return;
         };
+        let today = Session::global(cx).clock.today();
+        let after = format!(
+            "{}{}{}",
+            &text[..flip.range.start],
+            flip.with,
+            &text[flip.range.end..]
+        );
+        // One that comes round again is followed by its next, in the same step of undo.
+        if let Some((whole, _)) = repeat::follow(&text, &after, today) {
+            self.edit_to(&text, &whole, window, cx);
+            self.save(window, cx);
+            return;
+        }
         self.editor.update(cx, |editor, cx| {
             let selection = editor.selected_range();
             editor.set_selected_range(flip.range.clone(), cx);

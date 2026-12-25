@@ -38,7 +38,7 @@ For `new`, a `-` after the title reads the text the same way: `pbpaste | russmd 
 
 ## Todos
 
-`russmd todos` lists what is still to do, by note, with today's first. `--today` keeps to today's note and `--all` lists the completed ones too. The day a todo is due comes after it.
+`russmd todos` lists what is still to do, by note, with today's first. `--today` keeps to today's note and `--all` lists the completed ones too. The day a todo is due comes after it, with its time and how often it repeats. Completing a [repeating todo](daily-notes-and-capture.md#repeating-todos) writes the next one, as it does in the app.
 
 `russmd done plumber` ticks the todo with that word in it. Give more words if several have it. If more than one todo matches, it shows them and asks which. In a script, where there is nobody to ask, it changes nothing. `russmd done --undo plumber` clears it again.
 

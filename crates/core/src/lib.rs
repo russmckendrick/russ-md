@@ -93,6 +93,8 @@ pub mod pins;
 pub mod rank;
 pub mod reach;
 pub mod reading;
+pub mod remind;
+pub mod repeat;
 pub mod resume;
 pub mod retag;
 pub mod settings;

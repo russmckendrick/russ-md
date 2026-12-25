@@ -31,7 +31,7 @@ This guide is for someone who has the app and wants to know how to use it. It sa
 | [Getting started](getting-started.md) | What you need, installing, choosing your notes folder, and the parts of the window |
 | [Writing notes](writing-notes.md) | New notes, templates, titles and file names, formatting, tasks, images, folders, pinning and the Trash |
 | [Reading and exporting](reading-and-exporting.md) | The read view, diagrams, sharing, printing, and exporting a web page or a PDF |
-| [Daily notes and capture](daily-notes-and-capture.md) | Today's note, todos and due dates, the capture panel and the menu bar quick entry box |
+| [Daily notes and capture](daily-notes-and-capture.md) | Today's note, todos, due dates and reminders, the capture panel and the menu bar quick entry box |
 | [Finding and linking](finding-and-linking.md) | The command palette, search, find in a note, tags and wiki links |
 | [Saving links](saving-links.md) | Keeping web pages in Links: saving them, collections, tags and searching |
 | [Links and other apps](links-and-other-apps.md) | Opening files from Finder, the Dock, Spotlight, `russmd://` links and Shortcuts |

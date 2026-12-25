@@ -21,7 +21,6 @@
 //!
 //! Nothing here reads a clock: the date is an argument.
 
-use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use jiff::civil::Date;
@@ -29,6 +28,7 @@ use jiff::civil::Date;
 use crate::due::When;
 use crate::library::{self, Library, Places};
 use crate::passage::{self, Task};
+use crate::repeat::{self, Every, Followed};
 use crate::vault::{self, Saved};
 use crate::{Error, Result, daily, due, note, template, text};
 
@@ -295,13 +295,17 @@ pub fn add(
 
 /// Ticks or clears the item on `line` of the note at `path` whose text is `wanted`, as
 /// [`passage::set_task`] does, and writes the note if it still holds what was read. An
-/// item that is already as asked is left alone. Says whether the note was changed.
-pub fn set(path: &Path, wanted: &str, line: usize, done: bool) -> Result<bool> {
+/// item that is already as asked is left alone. One that comes round again is followed by its
+/// next ([`repeat::follow`]). Says whether the note was changed.
+pub fn set(path: &Path, wanted: &str, line: usize, done: bool, today: Date) -> Result<bool> {
     for _ in 0..TRIES {
         let contents = library::read_note(path)?;
         let (whole, format) = text::decode(&contents);
         let changed = match passage::set_task(&whole, wanted, Some(line), done) {
-            Ok(changed) => changed,
+            Ok(changed) => match repeat::follow(&whole, &changed, today) {
+                Some((followed, _)) => followed,
+                None => changed,
+            },
             Err(passage::NoTask::Already) => return Ok(false),
             Err(passage::NoTask::NotFound | passage::NoTask::Several(_)) => {
                 return Err(Error::io(
@@ -323,15 +327,35 @@ pub fn set(path: &Path, wanted: &str, line: usize, done: bool) -> Result<bool> {
     ))
 }
 
-/// What to change in `whole`, a note's text with plain line endings, so that the item on
-/// `line` that says `wanted` is due on another day, or on none. `None` when it says so
-/// already; an error when the item is no longer there.
-pub fn due_change(
+/// What to change about when an item is due.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Plan {
+    /// The day it is due, or none.
+    Due(Option<Date>),
+    /// How often it comes round, or only once.
+    Repeat(Option<Every>),
+}
+
+impl Plan {
+    /// An item's text with the change made. `None` when it says so already.
+    pub fn applied(self, text: &str, today: Date) -> Option<String> {
+        match self {
+            Plan::Due(due) => due::with(text, due),
+            Plan::Repeat(every) => repeat::with(text, every, today),
+        }
+    }
+}
+
+/// `whole`, a note's text with plain line endings, with the change made to the item on `line`
+/// that says `wanted`. `None` when it says so already; an error when the item is no longer
+/// there.
+pub fn planned(
     whole: &str,
     wanted: &str,
     line: usize,
-    due: Option<Date>,
-) -> std::result::Result<Option<(Range<usize>, String)>, passage::NoTask> {
+    plan: Plan,
+    today: Date,
+) -> std::result::Result<Option<String>, passage::NoTask> {
     let task = passage::tasks(whole)
         .into_iter()
         .find(|task| task.line == line && task.text == wanted.trim())
@@ -339,23 +363,22 @@ pub fn due_change(
     // The text is the rest of the box's line without the white space round it.
     let after = task.marker.end;
     let start = after + whole[after..].find(task.text.as_str()).unwrap_or_default();
-    Ok(due::change(&task.text, due).map(|(range, mut new)| {
+    Ok(plan.applied(&task.text, today).map(|new| {
         // A box with nothing after it needs the space that makes it one.
-        if start == after {
-            new.insert(0, ' ');
-        }
-        (start + range.start..start + range.end, new)
+        let space = if start == after { " " } else { "" };
+        let end = start + task.text.len();
+        format!("{}{space}{new}{}", &whole[..start], &whole[end..])
     }))
 }
 
-/// Gives the item on `line` of the note at `path` another day it is due, or none, as
-/// [`set`] ticks one. Says whether the note was changed.
-pub fn set_due(path: &Path, wanted: &str, line: usize, due: Option<Date>) -> Result<bool> {
+/// Changes when the item on `line` of the note at `path` is due, as [`set`] ticks one. Says
+/// whether the note was changed.
+pub fn set_plan(path: &Path, wanted: &str, line: usize, plan: Plan, today: Date) -> Result<bool> {
     for _ in 0..TRIES {
         let contents = library::read_note(path)?;
         let (whole, format) = text::decode(&contents);
-        let (range, new) = match due_change(&whole, wanted, line, due) {
-            Ok(Some(change)) => change,
+        let changed = match planned(&whole, wanted, line, plan, today) {
+            Ok(Some(changed)) => changed,
             Ok(None) => return Ok(false),
             Err(_) => {
                 return Err(Error::io(
@@ -365,7 +388,6 @@ pub fn set_due(path: &Path, wanted: &str, line: usize, due: Option<Date>) -> Res
                 ));
             }
         };
-        let changed = format!("{}{new}{}", &whole[..range.start], &whole[range.end..]);
         match vault::save_note(path, &text::encode(&changed, format), Some(&contents))? {
             Saved::Written => return Ok(true),
             Saved::Changed { .. } => {}
@@ -391,17 +413,37 @@ pub struct Item {
     pub shown: String,
     /// The day it is due, if it says one ([`crate::due`]).
     pub due: Option<Date>,
+    /// The time on that day, if it says one.
+    pub time: Option<due::Time>,
+    /// How often it comes round, if it does ([`crate::repeat`]).
+    pub every: Option<Every>,
 }
 
 impl Item {
     pub fn of(task: &Task) -> Self {
+        Item::saying(task.line, task.done, task.text.clone())
+    }
+
+    /// The item on `line` that says `text`.
+    pub fn saying(line: usize, done: bool, text: String) -> Self {
         Item {
-            line: task.line,
-            done: task.done,
-            text: task.text.clone(),
-            shown: note::plain_line(&due::without(&task.text)),
-            due: due::date(&task.text),
+            line,
+            done,
+            shown: note::plain_line(&due::without(&text)),
+            due: due::date(&text),
+            time: due::time(&text),
+            every: repeat::every(&text),
+            text,
         }
+    }
+
+    /// When it is due, as it is shown: `Today`, `Monday 15:30`.
+    pub fn due_label(&self, today: Date) -> Option<String> {
+        let label = due::label(self.due?, today);
+        Some(match self.time {
+            Some(time) => format!("{label} {}", due::clock(time)),
+            None => label,
+        })
     }
 }
 
@@ -419,6 +461,44 @@ impl Group {
     /// How many of its items are not done.
     pub fn open(&self) -> usize {
         self.items.iter().filter(|item| !item.done).count()
+    }
+
+    /// Ticks or clears the item at `place`, with what [`repeat::follow`] will do to the note
+    /// done to the list as well, so that it is right until the note is read again. Says what
+    /// that was, with the line it was on in the list.
+    pub fn tick(&mut self, place: usize, done: bool, today: Date) -> Option<Followed> {
+        let item = self.items.get(place)?;
+        // The item and the one above it are all that is looked at, as two lines of a note.
+        let above = place.checked_sub(1).and_then(|above| self.items.get(above));
+        let above = above.filter(|above| above.line + 1 == item.line);
+        let mark = |done: bool| if done { "[x]" } else { "[ ]" };
+        let note = |done: bool| {
+            let above = above.map_or_else(String::new, |above| {
+                format!("- {} {}\n", mark(above.done), above.text)
+            });
+            format!("{above}- {} {}\n", mark(done), item.text)
+        };
+        let followed = repeat::follow(&note(!done), &note(done), today);
+        let line = item.line;
+        self.items[place].done = done;
+        match followed.and_then(|(_, mut done)| done.pop()) {
+            Some(Followed::Added { text, .. }) => {
+                for item in self.items.iter_mut().filter(|item| item.line >= line) {
+                    item.line += 1;
+                }
+                self.items
+                    .insert(place, Item::saying(line, false, text.clone()));
+                Some(Followed::Added { line, text })
+            }
+            Some(Followed::Removed { .. }) => {
+                self.items.remove(place - 1);
+                for item in self.items.iter_mut().filter(|item| item.line >= line) {
+                    item.line -= 1;
+                }
+                Some(Followed::Removed { line: line - 1 })
+            }
+            None => None,
+        }
     }
 }
 
@@ -459,6 +539,9 @@ pub fn gather<'a>(
     days
 }
 
+/// An item's place: its group's in the list of them, and its own in that group.
+type Place = (usize, usize);
+
 /// The items that say when they are due and that `listed` picks out, which is those still to
 /// do: the soonest first, each as the place of its group in `groups` and its place in that
 /// group. Those due on one day stay in the order their notes have.
@@ -466,23 +549,24 @@ pub fn dated(
     groups: &[Group],
     today: Date,
     listed: impl Fn(&Group, &Item) -> bool,
-) -> Vec<(When, Vec<(usize, usize)>)> {
-    let mut found: Vec<(Date, (usize, usize))> = Vec::new();
+) -> Vec<(When, Vec<Place>)> {
+    // Those with a time come in the order of their times, before those with none.
+    let mut found: Vec<(Date, due::Time, Place)> = Vec::new();
     for (at, group) in groups.iter().enumerate() {
         for (number, item) in group.items.iter().enumerate() {
             if let Some(due) = item.due.filter(|_| listed(group, item)) {
-                found.push((due, (at, number)));
+                found.push((due, item.time.unwrap_or((24, 0)), (at, number)));
             }
         }
     }
-    found.sort_by_key(|(due, _)| *due);
+    found.sort_by_key(|(due, time, _)| (*due, *time));
     When::ALL
         .into_iter()
         .map(|when| {
             let items = found
                 .iter()
-                .filter(|(due, _)| When::of(*due, today) == when)
-                .map(|(_, at)| *at)
+                .filter(|(due, _, _)| When::of(*due, today) == when)
+                .map(|(_, _, at)| *at)
                 .collect::<Vec<_>>();
             (when, items)
         })
@@ -716,21 +800,21 @@ mod tests {
         let root = folder();
         let path = root.path().join("Plan.md");
         fs::write(&path, "# Plan\r\n\r\n- [ ] One\r\n- [ ] Two\r\n").unwrap();
-        assert!(set(&path, "Two", 4, true)?);
+        assert!(set(&path, "Two", 4, true, date(2026, 12, 25))?);
         assert_eq!(
             fs::read_to_string(&path).unwrap(),
             "# Plan\r\n\r\n- [ ] One\r\n- [x] Two\r\n"
         );
         // Already ticked: nothing is written.
-        assert!(!set(&path, "Two", 4, true)?);
-        assert!(set(&path, "Two", 4, false)?);
+        assert!(!set(&path, "Two", 4, true, date(2026, 12, 25))?);
+        assert!(set(&path, "Two", 4, false, date(2026, 12, 25))?);
         assert_eq!(
             fs::read_to_string(&path).unwrap(),
             "# Plan\r\n\r\n- [ ] One\r\n- [ ] Two\r\n"
         );
         // An item that has changed since it was listed is not ticked.
-        assert!(set(&path, "Three", 4, true).is_err());
-        assert!(set(&path, "Two", 3, true).is_err());
+        assert!(set(&path, "Three", 4, true, date(2026, 12, 25)).is_err());
+        assert!(set(&path, "Two", 3, true, date(2026, 12, 25)).is_err());
         Ok(())
     }
 
@@ -806,20 +890,33 @@ mod tests {
         let path = root.path().join("Plan.md");
         fs::write(&path, "# Plan\r\n\r\n- [ ]  One  \r\n- [x] One\r\n").unwrap();
         let read = || fs::read_to_string(&path).unwrap();
-        assert!(set_due(&path, "One", 3, Some(date(2027, 1, 4)))?);
+        assert!(set_plan(
+            &path,
+            "One",
+            3,
+            Plan::Due(Some(date(2027, 1, 4))),
+            date(2026, 12, 25)
+        )?);
         assert_eq!(
             read(),
             "# Plan\r\n\r\n- [ ]  One due:2027-01-04  \r\n- [x] One\r\n"
         );
         // The same day again writes nothing, and a stale line is refused.
-        assert!(!set_due(
+        assert!(!set_plan(
             &path,
             "One due:2027-01-04",
             3,
-            Some(date(2027, 1, 4))
+            Plan::Due(Some(date(2027, 1, 4))),
+            date(2026, 12, 25)
         )?);
-        assert!(set_due(&path, "One", 3, None).is_err());
-        assert!(set_due(&path, "One due:2027-01-04", 3, None)?);
+        assert!(set_plan(&path, "One", 3, Plan::Due(None), date(2026, 12, 25)).is_err());
+        assert!(set_plan(
+            &path,
+            "One due:2027-01-04",
+            3,
+            Plan::Due(None),
+            date(2026, 12, 25)
+        )?);
         assert_eq!(read(), "# Plan\r\n\r\n- [ ]  One  \r\n- [x] One\r\n");
         Ok(())
     }
@@ -852,5 +949,95 @@ mod tests {
         );
         assert_eq!(groups[0].items[0].shown, "a");
         assert!(dated(&[group("C", "- [ ] g\n")], date(2026, 12, 25), |_, _| true).is_empty());
+    }
+
+    #[test]
+    fn ticking_one_that_comes_round_writes_its_next() -> Result<()> {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Home.md");
+        let today = date(2026, 12, 25);
+        // Front matter, a byte order mark and Windows line endings stay as they are.
+        let note = "\u{feff}---\r\na: 1\r\n---\r\n- [ ] Bins due:2026-12-25 every:week\r\n";
+        fs::write(&path, note).unwrap();
+        assert!(set(
+            &path,
+            "Bins due:2026-12-25 every:week",
+            4,
+            true,
+            today
+        )?);
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            "\u{feff}---\r\na: 1\r\n---\r\n- [ ] Bins due:2027-01-01 every:week\r\n- [x] Bins due:2026-12-25 every:week\r\n"
+        );
+        assert!(set(
+            &path,
+            "Bins due:2026-12-25 every:week",
+            5,
+            false,
+            today
+        )?);
+        assert_eq!(fs::read_to_string(&path).unwrap(), note);
+
+        let every = Plan::Repeat(Every::read("month"));
+        assert!(set_plan(
+            &path,
+            "Bins due:2026-12-25 every:week",
+            4,
+            every,
+            today
+        )?);
+        assert!(
+            fs::read_to_string(&path)
+                .unwrap()
+                .contains("every:month\r\n")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_list_is_ticked_as_its_note_is() {
+        let today = date(2026, 12, 25);
+        let note = "- [ ] One\n- [ ] Bins due:2026-12-25 every:week\n- [ ] Three\n";
+        let items =
+            |note: &str| -> Vec<Item> { passage::tasks(note).iter().map(Item::of).collect() };
+        let mut group = Group {
+            rel: "Home.md".into(),
+            title: "Home".into(),
+            daily: None,
+            items: items(note),
+        };
+        group.tick(1, true, today);
+        let ticked = note.replace("[ ] Bins", "[x] Bins");
+        let (ticked, _) = repeat::follow(note, &ticked, today).unwrap();
+        assert_eq!(group.items, items(&ticked));
+        group.tick(2, false, today);
+        assert_eq!(group.items, items(note));
+        group.tick(0, true, today);
+        assert!(group.items[0].done && group.items.len() == 3);
+    }
+
+    #[test]
+    fn on_one_day_those_with_a_time_come_first_in_its_order() {
+        let items = [
+            "- [ ] No time due:2026-12-25",
+            "- [ ] Late due:2026-12-25 at:16:00",
+            "- [ ] Early due:2026-12-25 at:09:00",
+        ];
+        let group = Group {
+            rel: "Day.md".into(),
+            title: "Day".into(),
+            daily: None,
+            items: passage::tasks(&items.join("\n"))
+                .iter()
+                .map(Item::of)
+                .collect(),
+        };
+        assert_eq!(
+            group.items[1].due_label(date(2026, 12, 25)).as_deref(),
+            Some("Today 16:00")
+        );
+        let found = dated(&[group], date(2026, 12, 25), |_, _| true);
+        assert_eq!(found, [(When::Today, vec![(0, 2), (0, 1), (0, 0)])]);
     }
 }

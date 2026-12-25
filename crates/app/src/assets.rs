@@ -57,6 +57,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "read",
     "highlight",
     "template",
+    "repeat",
 ];
 
 /// The asset path of the icon of a callout in a note. The drawings are in `core`, which
@@ -156,6 +157,8 @@ pub enum Icon {
     Highlight,
     /// A page with its parts marked out: the Templates pane in Settings.
     Template,
+    /// Two arrows going round: a todo that comes round again.
+    Repeat,
 }
 
 impl Icon {
@@ -197,6 +200,7 @@ impl Icon {
             Icon::Read => "icons/read.svg",
             Icon::Highlight => "icons/highlight.svg",
             Icon::Template => "icons/template.svg",
+            Icon::Repeat => "icons/repeat.svg",
         }
     }
 }
@@ -295,6 +299,7 @@ mod tests {
             Icon::Links,
             Icon::Highlight,
             Icon::Template,
+            Icon::Repeat,
         ] {
             let loaded = Assets.load(icon.path()).ok().flatten();
             assert!(

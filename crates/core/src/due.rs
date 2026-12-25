@@ -15,18 +15,23 @@
 //! word is turned into the date as it is saved, because it would mean another day tomorrow.
 //! A word in a note that was written by hand is left alone, and is not a date.
 //!
+//! A time can stand beside it, `at:15:30`, which is when the reminder of it comes
+//! ([`crate::remind`]). [`crate::repeat`] has the third mark, for one that comes round.
+//!
 //! Nothing here reads a clock: today is an argument.
 
 use std::ops::Range;
 
 use jiff::civil::Date;
 
-use crate::dates;
+use crate::{dates, repeat};
 
 /// What stands before the date.
 const MARK: &str = "due:";
 /// The same as Obsidian's Tasks plugin writes it.
 const TASKS_MARK: &str = "📅";
+/// What stands before the time.
+const TIME_MARK: &str = "at:";
 
 /// A date in a todo's text.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -87,9 +92,121 @@ pub fn find(text: &str) -> Option<Found> {
 
 /// What follows `due:` in a word, whatever the case it is in.
 fn after_mark(word: &str) -> Option<&str> {
-    word.get(..MARK.len())
-        .filter(|mark| mark.eq_ignore_ascii_case(MARK))
-        .map(|_| &word[MARK.len()..])
+    after(word, MARK)
+}
+
+fn after<'a>(word: &'a str, mark: &str) -> Option<&'a str> {
+    word.get(..mark.len())
+        .filter(|start| start.eq_ignore_ascii_case(mark))
+        .map(|_| &word[mark.len()..])
+}
+
+/// The words of `text` that begin with `mark` and are not in inline code: where each is, and
+/// what follows the mark without the punctuation of a sentence.
+pub(crate) fn marked<'a>(
+    text: &'a str,
+    mark: &'static str,
+) -> impl Iterator<Item = (Range<usize>, &'a str)> {
+    words(text).filter_map(move |(range, word)| {
+        let said = after(word, mark)?.trim_end_matches([',', '.', ';', ')']);
+        text[..range.start]
+            .matches('`')
+            .count()
+            .is_multiple_of(2)
+            .then_some((range, said))
+    })
+}
+
+/// A time of day, as hours and minutes.
+pub type Time = (i8, i8);
+
+/// Reads a time: `15:30`, `9:05`, and as it may be typed, `3pm`, `3:30pm` or `15`.
+pub fn read_time(word: &str) -> Option<Time> {
+    let word = word.to_lowercase();
+    let (clock, half) = match (word.strip_suffix("am"), word.strip_suffix("pm")) {
+        (Some(clock), _) => (clock, Some(0)),
+        (_, Some(clock)) => (clock, Some(12)),
+        _ => (word.as_str(), None),
+    };
+    let (hour, minute) = clock.split_once(':').unwrap_or((clock, "00"));
+    let digits = |part: &str, most: usize| {
+        (1..=most).contains(&part.len()) && part.bytes().all(|byte| byte.is_ascii_digit())
+    };
+    if !digits(hour, 2) || minute.len() != 2 || !digits(minute, 2) {
+        return None;
+    }
+    let (hour, minute): (i8, i8) = (hour.parse().ok()?, minute.parse().ok()?);
+    let hour = match half {
+        Some(half) if (1..=12).contains(&hour) => hour % 12 + half,
+        Some(_) => return None,
+        None => hour,
+    };
+    (hour < 24 && minute < 60).then_some((hour, minute))
+}
+
+/// How a time is shown and written: `09:05`.
+pub fn clock((hour, minute): Time) -> String {
+    format!("{hour:02}:{minute:02}")
+}
+
+fn find_time(text: &str) -> Option<(Range<usize>, Time)> {
+    marked(text, TIME_MARK).find_map(|(range, word)| {
+        // Written whole in a note. `at:3` in a sentence is not to be taken for one.
+        let time = read_time(word).filter(|_| word.contains(':'))?;
+        Some((
+            range.start..range.start + TIME_MARK.len() + word.len(),
+            time,
+        ))
+    })
+}
+
+/// The time of day the todo that says `text` is due, if it says one and a day with it.
+pub fn time(text: &str) -> Option<Time> {
+    date(text)?;
+    find_time(text).map(|(_, time)| time)
+}
+
+/// `text` without what is at `range`, and without the gap that would leave.
+pub(crate) fn cut(text: &str, range: Range<usize>) -> String {
+    // It goes with the space before it, or after it when it comes first.
+    let before = text[..range.start].trim_end_matches(' ');
+    let after = &text[range.end..];
+    if before.is_empty() {
+        after.trim_start_matches(' ').to_owned()
+    } else {
+        format!("{before}{after}")
+    }
+}
+
+/// `text` with `date` written at `at`, or at its end.
+pub(crate) fn insert_day(text: &str, date: Date, at: Option<usize>) -> String {
+    match at {
+        Some(at) => format!("{}{} {}", &text[..at], written(date), &text[at..]),
+        None => with_day(text, date).unwrap_or_else(|| text.to_owned()),
+    }
+}
+
+/// `text` due on `date`. `None` when it is already.
+pub(crate) fn with_day(text: &str, date: Date) -> Option<String> {
+    change(text, Some(date))
+        .map(|(range, new)| format!("{}{new}{}", &text[..range.start], &text[range.end..]))
+}
+
+/// `text` without its day, and with everything else it says.
+pub(crate) fn without_day(text: &str) -> String {
+    match change(text, None) {
+        Some((range, _)) => cut(text, range),
+        None => text.to_owned(),
+    }
+}
+
+/// A todo's text made due on another day, or on none. Without a day the time and how often
+/// it comes round go too, since both hang from it. `None` when it says so already.
+pub fn with(text: &str, due: Option<Date>) -> Option<String> {
+    match due {
+        Some(date) => with_day(text, date),
+        None => Some(without(text)).filter(|bare| bare != text),
+    }
 }
 
 /// The day the todo that says `text` is due.
@@ -104,23 +221,12 @@ pub fn written(date: Date) -> String {
 
 /// What to change in a todo's text so that it is due on another day, or on none: a place in
 /// the text and what goes there. `None` when it says so already. Nothing else is touched.
-pub fn change(text: &str, due: Option<Date>) -> Option<(Range<usize>, String)> {
+fn change(text: &str, due: Option<Date>) -> Option<(Range<usize>, String)> {
     match (find(text), due) {
         (Some(found), Some(date)) => {
             (found.date != date).then(|| (found.day, dates::daily_stem(date)))
         }
-        (Some(found), None) => {
-            // It goes with the space before it, or after it when it comes first.
-            let mut range = found.range;
-            let before = text[..range.start].trim_end_matches(' ').len();
-            if before > 0 {
-                range.start = before;
-            } else {
-                let after = &text[range.end..];
-                range.end += after.len() - after.trim_start_matches(' ').len();
-            }
-            Some((range, String::new()))
-        }
+        (Some(found), None) => Some((found.range, String::new())),
         (None, Some(date)) => {
             let end = text.trim_end().len();
             let space = if end == 0 { "" } else { " " };
@@ -130,12 +236,21 @@ pub fn change(text: &str, due: Option<Date>) -> Option<(Range<usize>, String)> {
     }
 }
 
-/// A todo's text without the date, for showing where the date is shown beside it.
+/// A todo's text without the day, the time and how often it comes round, for showing where
+/// those are shown beside it.
 pub fn without(text: &str) -> String {
-    match change(text, None) {
-        Some((range, _)) => format!("{}{}", &text[..range.start], &text[range.end..]),
-        None => text.to_owned(),
+    let mut bare = text.to_owned();
+    // The time first: it is one only beside a day.
+    if time(&bare).is_some()
+        && let Some((range, _)) = find_time(&bare)
+    {
+        bare = cut(&bare, range);
     }
+    bare = without_day(&bare);
+    if let Some((range, _)) = repeat::find(&bare) {
+        bare = cut(&bare, range);
+    }
+    bare
 }
 
 /// The day a word typed after `due:` means: a date, `today`, `tomorrow`, `next-week`, which
@@ -160,38 +275,73 @@ pub fn day(word: &str, today: Date) -> Option<Date> {
         })
 }
 
-/// What was typed for a todo, with a day given as a word after `due:` turned into its date.
+/// What was typed for a todo, a line for each, with a day given as a word after `due:` turned
+/// into its date and a time after `at:` into hours and minutes. One that has a time or comes
+/// round, and no day, is given its first.
 pub fn settle(typed: &str, today: Date) -> String {
-    let mut settled = String::with_capacity(typed.len());
-    let mut copied = 0;
-    for (range, word) in words(typed) {
-        let Some(name) = after_mark(word) else {
-            continue;
-        };
-        if typed[..range.start].matches('`').count() % 2 == 1 {
-            continue;
-        }
-        let name = name.trim_end_matches([',', '.', ';', ')']);
-        if dates::parse_daily_stem(name).is_some() {
-            continue;
-        }
-        if let Some(date) = day(name, today) {
-            settled.push_str(&typed[copied..range.start]);
-            settled.push_str(&written(date));
-            copied = range.start + MARK.len() + name.len();
+    let lines: Vec<String> = typed
+        .split('\n')
+        .map(|line| settle_line(line, today))
+        .collect();
+    lines.join("\n")
+}
+
+fn settle_line(typed: &str, today: Date) -> String {
+    let mut line = typed.to_owned();
+    // From the end, so that the places before stay right.
+    let said: Vec<_> = marked(typed, MARK).collect();
+    for (range, word) in said.into_iter().rev() {
+        if dates::parse_daily_stem(word).is_none()
+            && let Some(date) = day(word, today)
+        {
+            line.replace_range(
+                range.start..range.start + MARK.len() + word.len(),
+                &written(date),
+            );
         }
     }
-    settled.push_str(&typed[copied..]);
-    settled
+    let timed: Vec<_> = marked(&line, TIME_MARK)
+        .filter_map(|(range, word)| {
+            let time = read_time(word)?;
+            Some((
+                range.start..range.start + TIME_MARK.len() + word.len(),
+                time,
+            ))
+        })
+        .collect();
+    for (range, time) in timed.iter().rev() {
+        line.replace_range(range.clone(), &format!("{TIME_MARK}{}", clock(*time)));
+    }
+    if date(&line).is_none() {
+        let repeat = repeat::find(&line);
+        let first = repeat
+            .as_ref()
+            .map_or(today, |(_, every)| every.first(today));
+        let time = find_time(&line).map(|(range, _)| range.start);
+        let at = repeat
+            .map(|(range, _)| range.start)
+            .into_iter()
+            .chain(time)
+            .min();
+        if at.is_some() {
+            line = insert_day(&line, first, at);
+        }
+    }
+    line
 }
 
 /// Where the day being typed after `due:` starts in `before`, the caret's line up to the
 /// caret, when the line is a todo's. Nothing is offered once the date is whole.
 pub fn typing(before: &str) -> Option<usize> {
+    typing_after(before, MARK).filter(|at| dates::parse_daily_stem(&before[*at..]).is_none())
+}
+
+/// Where what is being typed after `mark` starts in `before`, when the line is a todo's.
+pub(crate) fn typing_after(before: &str, mark: &str) -> Option<usize> {
     let word = before
         .rfind(char::is_whitespace)
         .map(|space| space + before[space..].chars().next().map_or(0, char::len_utf8))?;
-    let typed = after_mark(&before[word..])?;
+    after(&before[word..], mark)?;
     let line = before.trim_start_matches([' ', '\t', '>']);
     let rest = ["- ", "* ", "+ "]
         .iter()
@@ -208,7 +358,7 @@ pub fn typing(before: &str) -> Option<usize> {
         .iter()
         .any(|marker| rest.starts_with(marker));
     let in_code = before[..word].matches('`').count() % 2 == 1;
-    (is_todo && !in_code && dates::parse_daily_stem(typed).is_none()).then_some(word + MARK.len())
+    (is_todo && !in_code).then_some(word + mark.len())
 }
 
 /// The days offered where one is chosen, each with what it is called: today, tomorrow and
@@ -380,6 +530,59 @@ mod tests {
             "Call",
         ] {
             assert_eq!(settle(same, today()), same);
+        }
+    }
+
+    #[test]
+    fn a_time_is_read_with_its_day() {
+        for (typed, time) in [
+            ("15:30", (15, 30)),
+            ("9:05", (9, 5)),
+            ("3pm", (15, 0)),
+            ("12am", (0, 0)),
+            ("12:15PM", (12, 15)),
+            ("15", (15, 0)),
+        ] {
+            assert_eq!(read_time(typed), Some(time), "{typed}");
+        }
+        for not in ["", "24:00", "9:5", "13pm", "0am", "noon", "1:60", "+1:00"] {
+            assert_eq!(read_time(not), None, "{not}");
+        }
+        assert_eq!(time("Call due:2026-12-28 at:15:30."), Some((15, 30)));
+        assert_eq!(time("Call at:15:30"), None);
+        assert_eq!(time("Call due:2026-12-28 at:15"), None);
+        assert_eq!(
+            without("Call Sam due:2026-12-28 at:15:30 every:week #work"),
+            "Call Sam #work"
+        );
+        assert_eq!(without("Look at:15:30"), "Look at:15:30");
+        assert_eq!(
+            with("Call due:2026-12-28 at:15:30 every:week", None).as_deref(),
+            Some("Call")
+        );
+        assert_eq!(
+            with("Call due:2026-12-28 at:15:30", Some(today())).as_deref(),
+            Some("Call due:2026-12-25 at:15:30")
+        );
+    }
+
+    #[test]
+    fn a_time_or_a_repeat_with_no_day_is_given_its_first() {
+        for (typed, settled) in [
+            ("Call at:3pm", "Call due:2026-12-25 at:15:00"),
+            ("Call due:mon at:9:30am", "Call due:2026-12-28 at:09:30"),
+            ("Bins every:week", "Bins due:2026-12-25 every:week"),
+            (
+                "Bins every:monday at:8",
+                "Bins due:2026-12-28 every:monday at:08:00",
+            ),
+            (
+                "One\nBins every:friday\n",
+                "One\nBins due:2026-12-25 every:friday\n",
+            ),
+            ("Look at:home", "Look at:home"),
+        ] {
+            assert_eq!(settle(typed, today()), settled);
         }
     }
 

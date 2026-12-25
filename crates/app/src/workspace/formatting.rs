@@ -13,6 +13,7 @@ use std::ops::Range;
 use gpui_kit::{App, ClipboardItem, Context, Focusable, Window};
 use russmd_core::callout;
 use russmd_core::formatting::{self, Change, Emphasis};
+use russmd_core::repeat;
 use russmd_core::sketch;
 use russmd_core::table::{self, Align, Command};
 
@@ -25,6 +26,7 @@ use crate::actions::{
     NewTableRow, NextTableCell, PreviousTableCell, TidyTable, ToggleBold, ToggleCode,
     ToggleHighlight, ToggleItalic, ToggleStrikethrough, ToggleTaskAtCaret,
 };
+use crate::session::Session;
 
 /// Declares the handler of each table action, which does its command.
 macro_rules! table_actions {
@@ -71,7 +73,10 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.format(window, cx, formatting::toggle_task);
+        let today = Session::global(cx).clock.today();
+        self.format(window, cx, |text, selection, literal| {
+            repeat::toggle_task(text, selection, literal, today)
+        });
     }
 
     pub(super) fn toggle_bold(

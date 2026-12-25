@@ -23,6 +23,7 @@ use russmd_core::sketch::Family;
 use russmd_core::theme::Accent;
 
 use crate::ai_access::{self, Client};
+use crate::reminders;
 use crate::session::Session;
 use crate::workspace;
 use crate::{about_window, capture, hotkeys, import_window, main_window, settings_window, updates};
@@ -267,6 +268,8 @@ actions!(
         ShowUpdate,
         /// Open the website, russ.md, in the browser.
         OpenWebsite,
+        /// Give a reminder now, to see one.
+        TryReminder,
         /// Open the guide on the website.
         OpenGuide,
         /// Open the guide's page of keyboard shortcuts.
@@ -962,6 +965,30 @@ pub struct SetTodoDue {
     pub due: Option<russmd_core::dates::Date>,
 }
 
+/// Say how often an item of the Todo view comes round, or that it does not.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetTodoRepeat {
+    pub note: PathBuf,
+    pub line: usize,
+    pub text: SharedString,
+    pub every: Option<russmd_core::repeat::Every>,
+}
+
+/// Remind the user of todos that are due, or do not: the Todos pane in Settings.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetTodoReminders {
+    pub on: bool,
+}
+
+/// When the day's reminder is given.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetReminderTime {
+    pub time: russmd_core::due::Time,
+}
+
 /// Show the items that are done in the Todo view, or hide them.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
@@ -1652,6 +1679,15 @@ pub fn register(cx: &mut App) {
         let on = action.on;
         Session::change(cx, |session| session.settings.show_done_todos = on);
     });
+    cx.on_action(|action: &SetTodoReminders, cx| {
+        let on = action.on;
+        Session::change(cx, |session| session.settings.todo_reminders = on);
+    });
+    cx.on_action(|action: &SetReminderTime, cx| {
+        let time = russmd_core::due::clock(action.time);
+        Session::change(cx, |session| session.settings.todo_reminder_time = time);
+    });
+    cx.on_action(|_: &TryReminder, cx| reminders::try_one(cx));
     // From the menu bar while the main window is closed. With the main window in front
     // its workspace answers first.
     cx.on_action(|_: &ShowTodo, cx| {

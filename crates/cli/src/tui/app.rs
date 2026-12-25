@@ -682,6 +682,18 @@ impl App {
         item.done = done;
         let rel = rel.clone();
         self.just_ticked.push((rel.clone(), listed.text.clone()));
+        // The next of one that comes round is written above it, which moves the rest of the
+        // note's down. They may be ticked too before the note is read again.
+        if done && listed.every.is_some() {
+            for row in &mut self.rows {
+                if let Row::Item { rel: note, item } = row
+                    && *note == rel
+                    && item.line >= listed.line
+                {
+                    item.line += 1;
+                }
+            }
+        }
         Some(Ask::Tick {
             rel,
             item: listed,

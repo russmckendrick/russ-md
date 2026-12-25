@@ -7,7 +7,7 @@ use std::path::Path;
 use russmd_core::access::Kind;
 use russmd_core::activity::Change;
 use russmd_core::vault::{self as notes, Saved};
-use russmd_core::{daily, due, library, link, note, passage, tags, text, todo};
+use russmd_core::{daily, due, library, link, note, passage, repeat, tags, text, todo};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -104,7 +104,7 @@ pub fn todo_schema() -> Value {
         "properties": {
             "text": {
                 "type": "string",
-                "description": "What is to be done, on one line, without a checkbox.",
+                "description": "What is to be done, on one line, without a checkbox. It may end with a time, at:15:30, which reminds the user then, and with how often it comes round, such as every:day, every:weekday, every:friday, every:2-weeks or every:month.",
             },
             "due": {
                 "type": "string",
@@ -134,8 +134,8 @@ pub fn add_todo(vault: &mut Vault, given: Value, who: &str) -> Outcome {
                  \"tomorrow\" or the name of a day."
             )
         })?;
-        if let Some((range, new)) = due::change(&line, Some(day)) {
-            line.replace_range(range, &new);
+        if let Some(changed) = due::with(&line, Some(day)) {
+            line = changed;
         }
     }
     let Some(text) = todo::items(&line).into_iter().next() else {
@@ -157,6 +157,8 @@ pub fn add_todo(vault: &mut Vault, given: Value, who: &str) -> Outcome {
         "path": given,
         "task": text,
         "due": due::date(&text).map(|date| date.to_string()),
+        "at": due::time(&text).map(due::clock),
+        "every": repeat::every(&text).map(repeat::Every::label),
         "made_the_note": made,
     });
     if let Some(warning) = warning {
@@ -464,7 +466,7 @@ pub fn append_to_note(vault: &mut Vault, given: Value, who: &str) -> Outcome {
 /// is read again and the change made again. Returns the version of what was saved.
 pub(super) fn change_note(
     path: &Path,
-    change: impl Fn(&str) -> Result<String, String>,
+    mut change: impl FnMut(&str) -> Result<String, String>,
 ) -> Result<String, String> {
     for _ in 0..TRIES {
         let contents = library::read_note(path).map_err(|problem| problem.to_string())?;
@@ -562,6 +564,12 @@ mod tests {
         let listed = sample.ask("list_tasks", json!({"path": "Daily/2026-12-19.md"}))?;
         assert_eq!(listed["tasks"][0]["due"], "2026-12-20");
         assert_eq!(activity::recent(&sample.data, 10)?.len(), 2);
+
+        // A time and how often are in the text, and a day is found for them.
+        let again = sample.ask("add_todo", json!({"text": "Bins at:8am every:monday"}))?;
+        assert_eq!(again["task"], "Bins due:2026-12-21 at:08:00 every:monday");
+        assert_eq!(again["at"], "08:00");
+        assert_eq!(again["every"], "Every Monday");
 
         for (given, why) in [
             (json!({"text": " "}), "empty"),

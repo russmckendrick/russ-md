@@ -2691,6 +2691,7 @@ impl Workspace {
             .on_action(cx.listener(Self::add_todo))
             .on_action(cx.listener(Self::set_todo))
             .on_action(cx.listener(Self::set_todo_due))
+            .on_action(cx.listener(Self::set_todo_repeat))
             .on_action(cx.listener(Self::toggle_tag))
             .on_action(cx.listener(|_, _: &ToggleFoldersSection, _, cx| {
                 crate::layout::change(cx, |layout| layout.folders_closed = !layout.folders_closed);

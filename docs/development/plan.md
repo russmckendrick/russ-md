@@ -86,9 +86,10 @@ Companion documents: the [design document](design.md) says how the app looks, [`
 | 55 | Quieter window chrome | On 25 December 2026 the user showed Bear's window: "think we should adjust our slightly with two glass for the side bars and adopt its layout - its a little less cluttered than ours". Shown a drawing, they answered: "Build all of it", "Two glass tones, new list header, Settings at the top, one sheet menu". The sidebar's glass is a tone deeper than the rest and the hairline beside it went. The note list is headed by the name of what it shows, which opens the order menu, with buttons for search and a new note. Settings moved from the foot of the sidebar to beside the window buttons, which replaces the place decision 30 gave it. Info and Share are in the menu of the button with three dots. The design document, sections 4, 7.1, 7.2 and 7.3. |
 | 56 | Links | On 25 December 2026 the user asked: "New feature time - Links !!! can you create a the ability to have a links directory - think https://raindrop.io this should be its own decicated section and step away from the markdown editing". Asked five questions, they agreed that each link is one markdown file and that links and notes share their tags; asked for a bookmark for the browser ("can we have a javascript bookmarklet?") and for "Save to Links" on a card in a note; and had nothing to import. Shown a drawing with a choice of layouts, they answered: "Sidebar, click opens": collections take the place of Folders in the sidebar while Links is on show, and a click on a card opens the page. They added: "Also - add "Collections"", "groups of links etc etc", and: "Add a config option for where collections go please" and "Default to top". So collections are along the top of the page unless the setting puts them in the sidebar. A saved link is fetched for once, as a pasted one is (decisions 50 and 51). Section 3.31, and the design document, section 7.25. |
 | 57 | Highlights | On 25 December 2026, while highlights in saved pages were being built, the user asked: "Also - add highlights to normal markdown etc we can have that across the app - come up with a standard markdown code for it please". CommonMark has none. `==words==` was chosen, because Obsidian, Typora, iA Writer, Bear and Pandoc read it already, so a note keeps its meaning outside the app. See section 3.7. |
-| 58 | Due dates in todos | On 25 December 2026 the user asked: "Review the road map - anything more we can add at the moment?" Offered small gaps, due dates and templates, they answered: "2 and 3 plus Small gaps please  - no need to show me just crack on". A day is written in the todo's own line as `due:2026-12-28`, because a note must go on meaning the same in any other app, and it can be typed as a word. There are no reminders and no repeating todos. Section 3.14. |
+| 58 | Due dates in todos | On 25 December 2026 the user asked: "Review the road map - anything more we can add at the moment?" Offered small gaps, due dates and templates, they answered: "2 and 3 plus Small gaps please  - no need to show me just crack on". A day is written in the todo's own line as `due:2026-12-28`, because a note must go on meaning the same in any other app, and it can be typed as a word. Reminders and repeats followed (decision 61). Section 3.14. |
 | 59 | Templates | Asked for in the same message. A template is a note in a folder, not a thing of the app's own, so it can be written and read like any other. The daily note's layout can be one. The user added: "The templates should have their own dedicated section in the settings menu", and of the first pane, a list and a table: "Settings for the templates look terrible". So each is drawn there as a small page. Section 3.32. |
 | 60 | Five small gaps | The same message. Find and replace in a note (section 3.8), tags offered after `#` (3.13), the text of saved pages searched from Links and found in while reading (3.31), a Help menu (3.9), and tools for an assistant to add a todo and save a link (3.10). |
+| 61 | Reminders and repeating todos | On 25 December 2026, offered what was left of the road map, the user answered "Done 1 > 4", the first of which was reminders and repeats, and added: "Do forget to use the native notifications we already have setup", corrected to "Don't even". So a reminder is one of the app's own notifications (section 3.15), and nothing runs when the app does not. How often a todo comes round, and its time, are written in its line, as its day is. Section 3.14. |
 
 ## 3. How it behaves
 
@@ -524,7 +525,7 @@ flowchart LR
 
 Settings is a window of its own, opened with `⌘,` or from the app menu (Russ.MD → Settings…) and closed with `⌘W`. The Settings button at the top of the sidebar opens it too (decisions 30 and 55). Asking for it again brings the open one forward. Every change is applied at once to every open window and written at once to the settings file; nothing needs a restart and there is no Apply button (decision 24).
 
-Ten panes are built. A pane is added when the thing it controls exists, so the window never shows an empty one.
+Eleven panes are built. A pane is added when the thing it controls exists, so the window never shows an empty one.
 
 **General**
 
@@ -717,11 +718,43 @@ The write follows the capture's rule of one writer per file (section 3.3): if to
 - [ ] Call the plumber due:2026-12-28
 ```
 
-- **The form** is the one todo.txt uses. The one the Tasks plugin for Obsidian writes, `📅 2026-12-28`, is read as well and stays as it is when its day is changed. Nothing is stored anywhere else, and no other mark is read: no priority, no start, no time of day.
+- **The form** is the one todo.txt uses. The one the Tasks plugin for Obsidian writes, `📅 2026-12-28`, is read as well and stays as it is when its day is changed. Nothing is stored anywhere else, and no priority or start is read.
 - **Words.** Where a todo is added, in the Todo page's field, the box, the menu bar, `russmd todo` or an assistant's tool, `due:today`, `due:tomorrow`, `due:next-week` (its Monday) and the names of the days, whole or in three letters, become the date as it is saved. A day's name is the next one after today. In a note the days are offered after `due:` and the date is written; a word left there is left alone, because the app does not change what somebody typed.
 - **The Todo page** puts Overdue, Due today and Upcoming first, by day and then in the page's order, each todo with its note's name under it. A todo shown there is not shown again under its note. A done one goes back to its note. Upcoming has every later day, not a week.
 - **Changing it.** A click on the day, or on a calendar that comes up beside a todo that has none, opens a native menu: today and the seven days after it, and No Due Date. It writes that one line, by the path that ticking uses, and undoes the same way.
-- **Left out:** reminders and notifications, repeating todos, a time of day, and a view of the days ahead as a calendar.
+- **Left out:** a view of the days ahead as a calendar.
+
+**Times and repeats** (decision 61, built 25 December 2026; `core::due`, `core::repeat`).
+
+```markdown
+- [ ] Water the plants due:2026-12-25 at:08:00 every:friday
+```
+
+- **A time** is `at:` and a time with a colon, and counts only beside a day. `at:3pm` is saved as `at:15:00` where a todo is added, and one given a time and no day is given today. On one day, those with a time come first, in its order.
+- **How often** is `every:` and `day`, `weekday`, `week`, `month`, `year`, the name of a day, or a number and one of those, `2-weeks`. They are offered after `every:` in a note. One given no day where it is added is given its first.
+- **Ticking one** writes the next above it, with the same text and sub-items left where they are, in the same save and the same step of undo. Its day is the first after the one it had that has not passed; months are counted from the day it had, so one on the 31st that was missed for two months is still on the 31st. One whose next is in February is written on the 28th, and goes on from there. Unticking takes the next away if it is still as it was written. `repeat::follow` does both from the note's text before and after, and every way of ticking goes through it: the Todo page, Inline, Read, `⌘L`, `russmd done`, the terminal app and `set_task`. A box ticked by typing the `x` writes nothing: the app does not change what somebody types.
+- The marks are not checked for spelling.
+
+**Reminders** (decision 61; `core::remind` says what and when, `app::reminders` says it).
+
+- **The day's** is given once a day at the time in Settings, 09:00 by default, if anything is due that day or overdue. **One with a time** has its own then, with Mark as Done.
+- They are the app's own notifications (section 3.15). A click shows the Todo page. One is withdrawn when its todo is ticked.
+- **Only while the app is running.** It runs with its window closed. The main window's todos are used while it is open; while it is closed the folder is read every five minutes, off the main thread. What was missed while it was quit is said when it opens, on the same day; an earlier day's is overdue and in the day's. Nothing is handed to macOS to be said later, because a todo can change in another app before then.
+- What has been said that day is in `reminders.json` with the app's data, never in the notes folder.
+- Left out: a reminder before the time, and putting one off.
+
+```mermaid
+flowchart TD
+    notes["Notes folder"] --> window["Main window's index"]
+    notes --> own["Read every five minutes<br/>while the window is closed"]
+    window --> todos["Todos with a day"]
+    own --> todos
+    todos --> look["Look at the clock<br/>every ten seconds"]
+    look --> due{"Due and not yet said?"}
+    due -->|"yes"| post["Notification"]
+    post --> done["Mark as Done ticks it in its note"]
+    done --> notes
+```
 
 **For assistants.** The MCP server already had `list_tasks` and `set_task` (section 3.10). A daily note it makes has the Todo section too, since the app and the server make it from the same code. `add_todo` was added on 25 December 2026.
 
@@ -743,6 +776,7 @@ Decision 34. Releases are a signed and notarised disk image on a GitHub Release 
 - **An install that failed** is said in an alert, with Try Again and Open Release Page.
 - **"Russ.MD is up to date"** and a look that failed are said in an alert, and only when Check for Updates was chosen. A look the app made by itself that failed is not said.
 - macOS shows an app's notifications only when it runs from its bundle and the user has allowed them; it asks the first time one is posted. A development build is not in a bundle: there the row is all there is for a release found by itself, and what a notification would say about an export is said in an alert.
+- The same notifications carry reminders of todos (section 3.14).
 - Settings → General has an Updates group with the switch, the version and where things stand, and the buttons (section 3.12).
 
 ### 3.16 Tables
@@ -1655,6 +1689,7 @@ Each milestone leaves something that runs. Sizes are relative (S, M, L), not dat
 | 16 | **The command and the terminal** (built 24 December 2026, asked for by the user that day; decision 52; section 3.30; notes below the table) | M | `russmd` adds to the notes and reads them from a shell, and with nothing after it opens a version of the app that runs in a terminal. |
 | 17 | **Links** (built 25 December 2026, asked for by the user that day; decision 56; section 3.31; its parts are below the table) | L | A Links row and page of saved web pages, each a markdown file; collections that can be made, named, given an icon, nested and removed, shown along the top or in the sidebar; details edited in fields; links added by a paste, the `+`, `⌃⌥L`, the menu bar box, a bookmark in a browser and Save to Links on a card in a note; tags shared with notes; links kept out of every list of notes. |
 | 18 | **Due dates, templates and small gaps** (built 25 December 2026, asked for by the user that day; decisions 58 to 60; notes below the table) | M | A day on a todo, and the Todo page in order of days; notes and daily notes made from templates, with a pane in Settings; find and replace; tags offered; saved pages searched; a Help menu; two tools for assistants. |
+| 19 | **Reminders and repeating todos** (built 25 December 2026, asked for by the user that day; decision 61; notes below the table) | M | A time and a repeat on a todo, reminders in the app's notifications and a Todos pane. |
 
 What is left of milestones 8 to 10 is gathered on one page, with the user's steps to release, the decisions that are the user's and the checks only a person can make: [milestones-8-and-9.md](milestones-8-and-9.md), written on 19 December 2026 at the user's request and kept to what is left. It decides nothing; this plan is the authority.
 
@@ -2733,6 +2768,12 @@ Left, and why:
 - In `app/src/workspace/inline.rs` a table is a kind of part of its own. While the caret or the selection is in it, it is drawn as the Kit's `Table`, one keyed paragraph per cell, each showing the note's text of that cell; otherwise it is drawn as the read view draws it, with its cells keyed from its markdown. Finding the caret's place, a click, `↑` and `↓`, the start and end of a row and where an input method's list goes all ask the cell under the caret, as they ask the one leaf of a block that shows its markdown.
 - Checked with a `driver` build against the sample folder, reading the files on disk and the screenshots, in Paper Light and Paper Dark: the grid drawn with the caret in a cell; typing, `←` from the start of a cell into the one before, `↑` into the row above, `→` past the last cell, a `|` typed and written `\|`; `⇥` from the last cell adding a row, `↩` for a new row and out of the table from an empty one; `↑` from the paragraph below into the last row; a click on a cell and `↓` into the cell below; a space typed at the end of a cell staying there; a selection in a cell with the formatting bar; Insert Column Right from the palette; Move Row Down and Align Centre from the right-click menu, with the column drawn centred while it was edited; and `⌫` at the start of a cell and `⌦` at the end of one changing nothing.
 - Not checked: typing in a cell with a real input method, such as Japanese, and a writing tool on a table. Neither can be driven.
+
+**Milestone 19 as built: reminders and repeating todos.** Asked for by the user on 25 December 2026 (decision 61) and built that day. What is built is in sections 3.12, 3.14 and 3.15.
+
+Checked with tests in `core`, `mcp` and `cli`, and with the driver at a set time (`--now`) on a sample folder: the day's reminder and one at its time, with the main window open and closed, as they are printed to standard error; Mark as Done, with `RUSSMD_DRIVER_NOTIFICATION`; a repeating todo ticked on the Todo page, in Inline, in Read and with `⌘L`, and undone; `every:` offered; and the Todos pane, in Paper Light and Paper Dark.
+
+**Not checked:** a real notification on screen, its button and a click on it, and macOS asking about them, which need the signed app.
 
 **Milestone 18 as built: due dates, templates and small gaps.** Asked for by the user on 25 December 2026 (decisions 58 to 60) and built that day. What is built is in sections 3.8, 3.9, 3.10, 3.13, 3.14, 3.31 and 3.32.
 

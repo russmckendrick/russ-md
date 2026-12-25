@@ -19,6 +19,7 @@ use gpui_kit::{
     canvas, div, ease_out_quint, fill, img, point, px,
 };
 use russmd_core::reading::{self, LinkTarget, ReadSource};
+use russmd_core::repeat;
 use russmd_core::theme::Status;
 
 use super::finding::Jump;
@@ -29,6 +30,7 @@ use crate::actions::{
 };
 use crate::motion;
 use crate::reader::{self, Diagrams};
+use crate::session::Session;
 use crate::theme::{NoteType, Palette};
 
 /// The key context of the enlarged diagram, where `Esc` puts it away.
@@ -392,6 +394,19 @@ impl Workspace {
         let Some(flip) = reading::flip_task(&text, marker) else {
             return;
         };
+        let today = Session::global(cx).clock.today();
+        let after = format!(
+            "{}{}{}",
+            &text[..flip.range.start],
+            flip.with,
+            &text[flip.range.end..]
+        );
+        // One that comes round again is followed by its next, in the same step of undo.
+        if let Some((whole, _)) = repeat::follow(&text, &after, today) {
+            self.edit_to(&text, &whole, window, cx);
+            self.save(window, cx);
+            return;
+        }
         self.draw_tick(action.end, flip.with == "x", cx);
         self.editor.update(cx, |editor, cx| {
             let selection = editor.selected_range();

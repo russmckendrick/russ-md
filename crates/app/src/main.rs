@@ -41,6 +41,7 @@ mod pdf;
 mod pins;
 mod preview;
 mod reader;
+mod reminders;
 mod session;
 mod settings_window;
 mod sharing;
@@ -284,6 +285,7 @@ fn main() -> ExitCode {
         updates::init(cx);
         update_notices::init(cx);
         notices::init(cx);
+        reminders::init(cx);
         #[cfg(feature = "driver")]
         {
             menus::register(cx);

@@ -14,6 +14,7 @@ use std::ops::Range;
 
 use crate::callout::Callout;
 use crate::marker;
+use crate::{due, repeat};
 
 /// How a stretch of the source is drawn. A stretch may be several at once: a done task
 /// inside a heading is bold, muted and struck through.
@@ -323,7 +324,7 @@ fn scan_line(line: &str, base: usize, flags: &mut [u16]) {
     }
 
     // A list item, and a task box after it.
-    let mut done = false;
+    let (mut done, mut task) = (false, false);
     if let Some(length) = list_mark(rest) {
         let mut end = at + length;
         let after = &line[end..];
@@ -335,6 +336,7 @@ fn scan_line(line: &str, base: usize, flags: &mut [u16]) {
             && (boxed.len() == 3 || boxed[3] == b' ')
         {
             done = boxed[1] != b' ';
+            task = true;
             end += (boxed.len()).min(4);
         }
         mark(flags, base + at..base + end, MUTED | SKIP);
@@ -343,6 +345,15 @@ fn scan_line(line: &str, base: usize, flags: &mut [u16]) {
 
     if done {
         mark(flags, base + at..base + line.len(), MUTED | STRIKE);
+    }
+    // When a todo is due, and how often it comes round, are for the app to read.
+    if task {
+        let text = &line[at..];
+        let due = due::find(text).map(|found| found.range);
+        let every = repeat::find(text).map(|(range, _)| range);
+        for range in due.into_iter().chain(every) {
+            mark(flags, base + at + range.start..base + at + range.end, SKIP);
+        }
     }
     scan_inline(line, at, base, flags, true);
 }
@@ -971,6 +982,14 @@ mod tests {
         );
         assert_eq!(prose("a < b and c > d"), "a < b and c > d");
         assert_eq!(prose("show https"), "show https");
+    }
+
+    #[test]
+    fn when_a_todo_is_due_is_not_prose() {
+        let text = "- [ ] Bins due:2026-12-25 every:friday";
+        assert_eq!(prose(text).trim(), "Bins");
+        // Only a todo is due.
+        assert_eq!(prose("Bins every:friday"), "Bins every:friday");
     }
 
     #[test]

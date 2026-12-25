@@ -36,6 +36,7 @@ use russmd_core::clients::{self, Server, State};
 use russmd_core::command::Link;
 use russmd_core::daily;
 use russmd_core::dates::LocalTime;
+use russmd_core::due;
 use russmd_core::locations::{self, Location};
 use russmd_core::login::LoginItem;
 use russmd_core::settings::{
@@ -60,8 +61,9 @@ use crate::actions::{
     SetDefaultQuickEntryDestination, SetExportInCurrentTheme, SetFolderPrivate, SetFollowSystem,
     SetGlass, SetHistoryKeptFor, SetHotkey, SetKeepHistory, SetKeepPageText, SetLaunchAtLogin,
     SetLineWidth, SetLinksAsList, SetLinksFolder, SetMenuBarIcon, SetNoteFont,
-    SetOpenAfterQuickEntry, SetReopenLastNote, SetSpellChecking, SetTemplatesFolder,
-    SetTerminalFollowsApp, SetTextSize, SetTheme, ShowBookmark, ShowNote, ToggleFullWidth,
+    SetOpenAfterQuickEntry, SetReminderTime, SetReopenLastNote, SetSpellChecking,
+    SetTemplatesFolder, SetTerminalFollowsApp, SetTextSize, SetTheme, SetTodoReminders,
+    ShowBookmark, ShowNote, ToggleFullWidth, TryReminder,
 };
 use crate::ai_access::{self, AiAccess, Client, Pending, Said, Step};
 use crate::assets::Icon;
@@ -875,6 +877,8 @@ impl SettingsView {
             menu_bar_icon: session.settings.menu_bar_icon,
             quick_entry_destination: session.settings.quick_entry_destination(),
             open_after_quick_entry: session.settings.open_after_quick_entry,
+            todo_reminders: session.settings.todo_reminders,
+            reminder_time: session.settings.reminder_time(),
             hotkeys: Hotkey::ALL
                 .into_iter()
                 .map(|hotkey| HotkeyRow {
@@ -986,6 +990,8 @@ struct Model {
     /// what it saved.
     quick_entry_destination: QuickEntryDestination,
     open_after_quick_entry: bool,
+    todo_reminders: bool,
+    reminder_time: due::Time,
     hotkeys: Vec<HotkeyRow>,
     /// Whether this run takes the system-wide shortcuts at all.
     hotkeys_in_use: bool,
@@ -1128,6 +1134,11 @@ impl Render for SettingsView {
             .icon(IconName::Plus)
             .resettable(false)
             .group(group("When the quick entry box opens".into(), quick_add));
+        let todos = SettingPage::new("Todos")
+            .icon(pane_icon(Icon::Todo))
+            .resettable(false)
+            .group(group("Reminders".into(), todo_reminders))
+            .group(group("What to write".into(), todo_words));
         let links = SettingPage::new("Links")
             .icon(pane_icon(Icon::Links))
             .resettable(false)
@@ -1210,6 +1221,7 @@ impl Render for SettingsView {
                         .page(editor)
                         .page(shortcuts)
                         .page(quick_add)
+                        .page(todos)
                         .page(links)
                         .page(templates)
                         .page(notes_folder)
@@ -2296,36 +2308,8 @@ fn templates_daily(model: &Model) -> AnyElement {
 /// The words a template can have in it, each with what it would be now. A click copies one.
 fn templates_words(model: &Model) -> AnyElement {
     let palette = &model.palette;
-    let words = template::WORDS.map(|word| {
-        let hover = palette.hover;
-        let example = template::example(word, model.now);
-        div()
-            .id(word)
-            .role(Role::Button)
-            .aria_label(format!("Copy {word}: {example}"))
-            .tooltip(tip::plain("Copy"))
-            .w(relative(0.5))
-            .px(px(6.))
-            .py(px(4.))
-            .rounded(px(7.))
-            .cursor_pointer()
-            .hover(move |style| style.bg(hover))
-            .flex()
-            .flex_col()
-            .items_start()
-            .gap(px(3.))
-            .child(
-                div()
-                    .px(px(5.))
-                    .rounded(px(4.))
-                    .bg(palette.bg)
-                    .font_family(MONO)
-                    .text_size(px(11.5))
-                    .child(word),
-            )
-            .child(caption(example, palette).pl(px(5.)))
-            .on_click(move |_, _, cx| copy_word(word, cx))
-    });
+    let words =
+        template::WORDS.map(|word| copied_word(word, template::example(word, model.now), palette));
     div()
         .flex()
         .flex_col()
@@ -2336,6 +2320,37 @@ fn templates_words(model: &Model) -> AnyElement {
         ))
         .child(div().flex().flex_wrap().mx(px(-6.)).children(words))
         .into_any_element()
+}
+
+/// A word that can be written, with what it does under it. A click copies it.
+fn copied_word(word: &'static str, about: String, palette: &Palette) -> Stateful<Div> {
+    let hover = palette.hover;
+    div()
+        .id(word)
+        .role(Role::Button)
+        .aria_label(format!("Copy {word}: {about}"))
+        .tooltip(tip::plain("Copy"))
+        .w(relative(0.5))
+        .px(px(6.))
+        .py(px(4.))
+        .rounded(px(7.))
+        .cursor_pointer()
+        .hover(move |style| style.bg(hover))
+        .flex()
+        .flex_col()
+        .items_start()
+        .gap(px(3.))
+        .child(
+            div()
+                .px(px(5.))
+                .rounded(px(4.))
+                .bg(palette.bg)
+                .font_family(MONO)
+                .text_size(px(11.5))
+                .child(word),
+        )
+        .child(caption(about, palette).pl(px(5.)))
+        .on_click(move |_, _, cx| copy_word(word, cx))
 }
 
 fn copy_word(word: &str, cx: &mut App) {
@@ -2561,6 +2576,104 @@ fn quick_add(model: &Model) -> AnyElement {
             open_after,
             palette,
         ))
+        .into_any_element()
+}
+
+/// Whether todos that are due are said, and when the day's are.
+fn todo_reminders(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let on = Switch::new("todo-reminders")
+        .accessibility_label("Remind me of todos that are due")
+        .checked(model.todo_reminders)
+        .color(palette.secondary)
+        .on_click(|on, window, cx| {
+            window.dispatch_action(Box::new(SetTodoReminders { on: *on }), cx);
+        });
+    let now = model.reminder_time;
+    let time = button_labelled("reminder-time", due::clock(now).into(), None, palette)
+        .aria_label(format!("The day’s todos at {}", due::clock(now)))
+        .text_color(palette.fg)
+        .cursor_pointer()
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .child(svg_icon(Icon::ChevronDown, 10., palette.secondary))
+        .on_click(move |event, window, cx| {
+            let mut times: Vec<due::Time> = (6..=12)
+                .flat_map(|hour| [(hour, 0), (hour, 30)])
+                .chain([(17, 0), (18, 0), (20, 0)])
+                .collect();
+            // One written in the settings file by hand is kept in the list.
+            if !times.contains(&now) {
+                times.push(now);
+                times.sort_unstable();
+            }
+            let entries = times
+                .into_iter()
+                .map(|time| Entry::ticked(due::clock(time), time == now, SetReminderTime { time }))
+                .collect();
+            menus::show(entries, event.position(), window, cx);
+        });
+    let try_one = button(
+        "try-reminder",
+        "Try It",
+        Some(Box::new(TryReminder)),
+        palette,
+    );
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(14.))
+        .child(setting_row(
+            "Remind me of todos that are due",
+            "In a notification, while the app is running. macOS asks once whether it may",
+            on,
+            palette,
+        ))
+        .children(model.todo_reminders.then(|| {
+            setting_row(
+                "The day’s todos at",
+                "One reminder for everything due that day and overdue. A todo with a time has \
+                 one of its own, then",
+                time,
+                palette,
+            )
+        }))
+        .children(model.todo_reminders.then(|| {
+            setting_row(
+                "See a reminder",
+                "If nothing appears, look in System Settings → Notifications",
+                try_one,
+                palette,
+            )
+        }))
+        .into_any_element()
+}
+
+/// What can be written in a todo to say when it is due. A click copies one.
+fn todo_words(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let words = [
+        ("due:friday", "The day it is due"),
+        ("at:15:30", "A time, with a reminder then"),
+        ("every:week", "Again each time it is done"),
+        ("every:2-months", "And so on, for days to years"),
+    ];
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(8.))
+        .child(caption(
+            "Write these at the end of a todo. Click one to copy it",
+            palette,
+        ))
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .mx(px(-6.))
+                .children(words.map(|(word, about)| copied_word(word, about.to_owned(), palette))),
+        )
         .into_any_element()
 }
 

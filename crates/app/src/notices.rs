@@ -5,7 +5,8 @@
 //!
 //! - A **notification**, in macOS's Notification Centre, for what happened while the user
 //!   was doing something else: a release the app found by itself, an update that has
-//!   finished installing, an export that is written. It may carry a button.
+//!   finished installing, an export that is written, a todo that is due
+//!   ([`crate::reminders`]). It may carry a button.
 //! - An **alert**, the system's sheet on the window in front, for the answer to something
 //!   the user has just asked for: Check for Updates, an export that could not be made,
 //!   a note put back under a new name.
@@ -22,7 +23,8 @@
 //! A build with the `driver` feature prints every notification and alert to standard
 //! error as it is made, since the driver cannot see either, and with
 //! `RUSSMD_DRIVER_ALERT` set to a button's number answers an alert with that button
-//! without showing it.
+//! without showing it. `RUSSMD_DRIVER_NOTIFICATION` set to a button's id presses that
+//! button on every notification that has it.
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -35,6 +37,7 @@ use crate::actions::{
     CopyUpgradeCommand, InstallUpdate, RestartToUpdate, RevealInFinder, ShowMainWindow,
 };
 use crate::main_window;
+use crate::reminders;
 
 /// A button on a notification, by what it does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,13 +47,16 @@ pub enum Button {
     Restart,
     /// Shows in Finder the file named by the notification's tag.
     ShowInFinder,
+    /// Ticks the todo a reminder is of.
+    MarkAsDone,
 }
 
-const BUTTONS: [Button; 4] = [
+const BUTTONS: [Button; 5] = [
     Button::InstallUpdate,
     Button::CopyCommand,
     Button::Restart,
     Button::ShowInFinder,
+    Button::MarkAsDone,
 ];
 
 impl Button {
@@ -60,6 +66,7 @@ impl Button {
             Button::CopyCommand => "copy-command",
             Button::Restart => "restart",
             Button::ShowInFinder => "show-in-finder",
+            Button::MarkAsDone => "mark-as-done",
         }
     }
 
@@ -69,6 +76,7 @@ impl Button {
             Button::CopyCommand => "Copy Command",
             Button::Restart => "Restart",
             Button::ShowInFinder => "Show in Finder",
+            Button::MarkAsDone => "Mark as Done",
         }
     }
 
@@ -99,7 +107,11 @@ pub fn init(cx: &mut App) {
 /// What a click on a notification, or on one of its buttons, does: the button's named
 /// action, or, for a click on the notification itself, the main window brought forward.
 fn answered(tag: &str, button: Option<&str>, cx: &mut App) {
-    match button.and_then(Button::from_id) {
+    let button = button.and_then(Button::from_id);
+    if reminders::answered(tag, button, cx) {
+        return;
+    }
+    match button {
         Some(Button::InstallUpdate) => cx.dispatch_action(&InstallUpdate),
         Some(Button::CopyCommand) => cx.dispatch_action(&CopyUpgradeCommand),
         Some(Button::Restart) => cx.dispatch_action(&RestartToUpdate),
@@ -110,7 +122,7 @@ fn answered(tag: &str, button: Option<&str>, cx: &mut App) {
                 });
             }
         }
-        None => cx.dispatch_action(&ShowMainWindow),
+        Some(Button::MarkAsDone) | None => cx.dispatch_action(&ShowMainWindow),
     }
 }
 
@@ -155,6 +167,15 @@ pub fn post(
             .collect::<Vec<_>>()
             .join(", ")
     );
+    #[cfg(feature = "driver")]
+    if let Some(id) = std::env::var("RUSSMD_DRIVER_NOTIFICATION")
+        .ok()
+        .filter(|id| buttons.iter().any(|button| button.id() == id))
+    {
+        let tag = tag.clone();
+        cx.spawn(async move |cx| cx.update(|cx| answered(&tag, Some(&id), cx)))
+            .detach();
+    }
     if !in_bundle() {
         return false;
     }

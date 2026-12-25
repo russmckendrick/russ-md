@@ -8,6 +8,7 @@ use russmd_core::access::Kind;
 use russmd_core::activity::Change;
 use russmd_core::history::{self, By};
 use russmd_core::links::{self, Names, Renames};
+use russmd_core::repeat::{self, Followed};
 use russmd_core::vault::{self as notes, Saved};
 use russmd_core::{library, note, passage, text};
 use serde::Deserialize;
@@ -173,6 +174,7 @@ pub fn task_schema() -> Value {
 
 pub fn set_task(vault: &mut Vault, given: Value, who: &str) -> Outcome {
     let asked: SetTask = arguments(given)?;
+    let today = vault.options.clock.today();
     let open = vault.open()?;
     let reached = open
         .guard
@@ -180,8 +182,10 @@ pub fn set_task(vault: &mut Vault, given: Value, who: &str) -> Outcome {
         .map_err(|why| refused(&asked.path, why))?;
     not_instructions(open, &reached.rel)?;
     let name = shown(&reached.rel);
+    let mut next = None;
     let version = change_note(&reached.path, |whole| {
-        passage::set_task(whole, &asked.task, asked.line, asked.done).map_err(|why| match why {
+        let ticked = passage::set_task(whole, &asked.task, asked.line, asked.done);
+        let ticked = ticked.map_err(|why| match why {
             passage::NoTask::NotFound => format!(
                 "\"{name}\" has no task \"{}\"{}. Nothing was changed; list_tasks shows what \
                  is there.",
@@ -203,6 +207,17 @@ pub fn set_task(vault: &mut Vault, given: Value, who: &str) -> Outcome {
                 "That task is already {}. Nothing was changed.",
                 if asked.done { "ticked" } else { "unticked" }
             ),
+        })?;
+        // One that comes round again is followed by its next, as it is in the app.
+        Ok(match repeat::follow(whole, &ticked, today) {
+            Some((followed, done)) => {
+                next = done.into_iter().find_map(|followed| match followed {
+                    Followed::Added { text, .. } => Some(text),
+                    Followed::Removed { .. } => None,
+                });
+                followed
+            }
+            None => ticked,
         })
     })?;
     vault.changed();
@@ -212,6 +227,9 @@ pub fn set_task(vault: &mut Vault, given: Value, who: &str) -> Outcome {
         "done": asked.done,
         "version": version,
     });
+    if let Some(next) = next {
+        reply["next"] = json!(next);
+    }
     if let Some(warning) = record(vault, who, Change::TaskSet, &reached.rel, None) {
         reply["warning"] = json!(warning);
     }
@@ -517,6 +535,31 @@ mod tests {
                 .read(path)?
                 .contains("\r\n\r\n- [ ] Ask Sam and Priya\r\n")
         );
+        Ok(())
+    }
+
+    #[test]
+    fn a_task_that_comes_round_is_followed_by_its_next() -> Test {
+        let mut sample = Sample::new(AccessLevel::Full)?;
+        let note = "# Home\n\n- [ ] Bins due:2026-12-19 every:week\n";
+        std::fs::write(sample.root.join("Home.md"), note)?;
+        let task = "Bins due:2026-12-19 every:week";
+        let ticked = sample.ask(
+            "set_task",
+            json!({"path": "Home.md", "task": task, "done": true}),
+        )?;
+        assert_eq!(ticked["next"], "Bins due:2026-12-26 every:week");
+        assert!(
+            sample
+                .read("Home.md")?
+                .contains("- [x] Bins due:2026-12-19")
+        );
+        let cleared = sample.ask(
+            "set_task",
+            json!({"path": "Home.md", "task": task, "done": false}),
+        )?;
+        assert!(cleared["next"].is_null());
+        assert_eq!(sample.read("Home.md")?, note);
         Ok(())
     }
 

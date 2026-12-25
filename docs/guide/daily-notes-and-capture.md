@@ -73,7 +73,40 @@ The note keeps the date, so `Call Sam due:friday` is saved as `- [ ] Call Sam du
 
 On the Todo page, **Overdue**, **Due today** and **Upcoming** come first, soonest at the top, and todos with no day are under their notes as before. Click a todo's day to change it or take it off. For one with no day, point at it and click the calendar. **Upcoming** is everything after today, however far off.
 
-Russ.MD does not remind you when a todo is due, and a todo cannot repeat.
+### Times and reminders
+
+Add `at:` and a time to a todo that has a day: `Call the landlord due:friday at:15:30`, or `at:3pm`. A todo with a time and no day is given today.
+
+Russ.MD reminds you with macOS notifications:
+
+- Once a day, at 09:00, one notification lists what is due that day and says how much is overdue. Nothing is said on a day with nothing due.
+- A todo with a time has a notification of its own then. **Mark as Done** on it ticks the todo.
+
+A click on a reminder opens the Todo page. **Settings → Todos** turns reminders off, changes the time of the daily one and has **Try It**, which gives you one to look at. macOS asks once whether Russ.MD may send notifications. If you said no, change it in System Settings → Notifications.
+
+Reminders come only while Russ.MD is running. It goes on running with its window closed, as the menu bar icon shows. If you quit it, what you missed that day is said when you next open it, and what was due on an earlier day is counted as overdue.
+
+### Repeating todos
+
+Add `every:` and how often:
+
+| Type | It comes round |
+|------|----------------|
+| `every:day` or `every:weekday` | Each day, or Monday to Friday |
+| `every:friday` | Each Friday |
+| `every:week`, `every:month` or `every:year` | On the same day of the next |
+| `every:2-weeks` or `every:3-months` | After that many |
+
+When you tick a repeating todo, Russ.MD writes the next one on the line above, with its new day, and leaves the ticked one as a record:
+
+```markdown
+- [ ] Water the plants due:2027-01-01 every:friday
+- [x] Water the plants due:2026-12-25 every:friday
+```
+
+If you are late, the next day is the first one that has not passed. If you untick the todo, the one that was written goes away again, as long as you have not changed it. You can also click a todo's day on the Todo page and choose **Repeat**, or **Never** to stop it.
+
+This happens when a todo is ticked in Russ.MD, in the terminal or by an assistant. Ticking it in another app does not write the next one.
 
 ## The capture panel
 

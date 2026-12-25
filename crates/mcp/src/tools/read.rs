@@ -7,7 +7,7 @@ use russmd_core::folders::Folders;
 use russmd_core::index::Limits;
 use russmd_core::library::{self, Folder, Note, SavedLink};
 use russmd_core::reading::{self, LinkTarget};
-use russmd_core::{daily, due, links, note, passage, text};
+use russmd_core::{daily, due, links, note, passage, repeat, text};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -857,6 +857,8 @@ pub fn list_tasks(vault: &mut Vault, given: Value, _who: &str) -> Outcome {
                     "done": task.done,
                     "task": task.text,
                     "due": due::date(&task.text).map(|date| date.to_string()),
+                    "at": due::time(&task.text).map(due::clock),
+                    "every": repeat::every(&task.text).map(repeat::Every::label),
                 }));
             }
         }

@@ -29,7 +29,7 @@ use russmd_core::link::Place;
 use russmd_core::links::{self, Names, Renames, Rewritten};
 use russmd_core::markdown::Scan;
 use russmd_core::theme::Status;
-use russmd_core::{due, emoji, rank, reading, tags};
+use russmd_core::{due, emoji, rank, reading, repeat, tags};
 
 use super::finding::Jump;
 use super::{Mode, Selection, SheetState, Workspace};
@@ -238,6 +238,12 @@ fn others(
                 let written = dates::daily_stem(date);
                 item(name, Some(written.clone()), at, written)
             })
+            .collect();
+    }
+    if let Some(at) = repeat::typing(before) {
+        return repeat::offer(&before[at..])
+            .into_iter()
+            .map(|(written, label)| item(label, Some(written.clone()), at, written))
             .collect();
     }
     if let Some(at) = tags::typing(before) {

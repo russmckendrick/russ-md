@@ -102,7 +102,7 @@ impl Notes {
     pub fn tick(&self, rel: &Path, item: &Item, done: bool) -> Result<(), String> {
         let path = vault::resolve(&self.root, rel).map_err(|problem| problem.to_string())?;
         history::writing(&self.history, By::You, || {
-            todo::set(&path, &item.text, item.line, done)
+            todo::set(&path, &item.text, item.line, done, self.clock.today())
         })
         .map(|_| ())
         .map_err(|problem| {
@@ -230,13 +230,7 @@ mod tests {
 
     #[test]
     fn an_item_is_found_by_words_in_any_order_and_case() {
-        let item = Item {
-            line: 1,
-            done: false,
-            text: "Call the **Plumber** back".to_owned(),
-            shown: "Call the Plumber back".to_owned(),
-            due: None,
-        };
+        let item = Item::saying(1, false, "Call the **Plumber** back".to_owned());
         assert!(holds(&item, &words("plumber CALL")));
         assert!(!holds(&item, &words("plumber tomorrow")));
     }

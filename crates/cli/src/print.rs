@@ -6,6 +6,7 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use russmd_core::due::{self, When};
 use russmd_core::index::Results;
+use russmd_core::repeat::Every;
 use russmd_core::todo::{Group, Item};
 use serde_json::{Value, json};
 
@@ -122,8 +123,11 @@ pub fn item(item: &Item, today: russmd_core::dates::Date, look: &Look) -> Line<'
                 When::Overdue => ("overdue, ", look.strong),
                 When::Today | When::Upcoming => ("due ", look.muted),
             };
-            let label = due::label(date, today);
-            spans.push(Span::styled(format!("  {words}{label}"), style));
+            let label = item.due_label(today).unwrap_or_default();
+            let every = item.every.map_or_else(String::new, |every| {
+                format!(", {}", every.label().to_lowercase())
+            });
+            spans.push(Span::styled(format!("  {words}{label}{every}"), style));
         }
         Line::from(spans)
     }
@@ -169,6 +173,8 @@ pub fn todos_json(groups: &[Group]) -> String {
                     "done": item.done,
                     "text": item.text,
                     "due": item.due.map(|date| date.to_string()),
+                    "at": item.time.map(due::clock),
+                    "every": item.every.map(Every::label),
                 })
             })
         })

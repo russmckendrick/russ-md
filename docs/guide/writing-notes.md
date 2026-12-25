@@ -92,7 +92,7 @@ With nothing selected, `⌘B`, `⌘I` and `⇧⌘H` write an empty pair with the
 
 ### Tasks
 
-A task is a line that begins `- [ ]`, or `- [x]` when it is done. `⌘L` on a line that is not a task makes it an open one. On an open task it ticks it, and on a ticked one it opens it again. With several lines selected, lines that are not tasks are made tasks first. When all are tasks they are all ticked, and when all are ticked they are all opened. A task can have [a day it is due](daily-notes-and-capture.md#due-dates).
+A task is a line that begins `- [ ]`, or `- [x]` when it is done. `⌘L` on a line that is not a task makes it an open one. On an open task it ticks it, and on a ticked one it opens it again. With several lines selected, lines that are not tasks are made tasks first. When all are tasks they are all ticked, and when all are ticked they are all opened. A task can have [a day it is due](daily-notes-and-capture.md#due-dates), and can [repeat](daily-notes-and-capture.md#repeating-todos).
 
 In Inline and Read, click a task’s box to complete it. The task stays in the note with its text struck through. Click again to reopen it and the tick draws backwards.
 

@@ -26,11 +26,14 @@ use gpui_kit::{
 use russmd_core::dates::Date;
 use russmd_core::due::{self, When};
 use russmd_core::emoji;
+use russmd_core::repeat::{self, Every, Followed};
 use russmd_core::theme::Status;
-use russmd_core::todo::{self, Group, Item};
+use russmd_core::todo::{self, Group, Item, Plan};
 
 use super::{Selection, SheetState, Workspace, daily::Waiting, icon, nav_row};
-use crate::actions::{AddTodo, OpenNote, SetShowDoneTodos, SetTodo, SetTodoDue, ShowTodo};
+use crate::actions::{
+    AddTodo, OpenNote, SetShowDoneTodos, SetTodo, SetTodoDue, SetTodoRepeat, ShowTodo,
+};
 use crate::assets::Icon;
 use crate::document::{self, TodoChange};
 use crate::menus::{self, Entry};
@@ -197,6 +200,7 @@ impl Workspace {
     /// brought up to date if it is showing them.
     pub(super) fn todos_from_index(&mut self, cx: &mut Context<Self>) {
         self.todos.groups = Arc::new(self.index.todos(&self.library, self.places()));
+        crate::reminders::read(self.root.clone(), self.todos.groups.clone(), cx);
         if self.selection == Selection::Todo {
             let library = self.library.clone();
             self.refresh_list(Some(&library), cx);
@@ -289,34 +293,45 @@ impl Workspace {
 
     /// Ticks an item, or clears it: in the editor when its note is the one open here,
     /// and in its file otherwise.
-    pub(super) fn set_todo(
-        &mut self,
-        action: &SetTodo,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn set_todo(&mut self, action: &SetTodo, window: &mut Window, cx: &mut Context<Self>) {
         // Shown as asked at once. The next reading of the folder says what the note holds.
         self.todos
             .completing
             .retain(|c| !c.matches(&action.note, action.line, &action.text));
+        let today = self.today;
         let groups = Arc::make_mut(&mut self.todos.groups);
-        if let Some(item) = groups
+        let found = groups
             .iter_mut()
             .filter(|group| group.rel == action.note)
-            .flat_map(|group| group.items.iter_mut())
-            .find(|item| item.line == action.line && item.text == action.text.as_ref())
+            .find_map(|group| {
+                let place = group.items.iter().position(|item| {
+                    item.line == action.line && item.text == action.text.as_ref()
+                })?;
+                Some((group, place))
+            });
+        if let Some((group, place)) = found
+            && group.items[place].done != action.done
         {
-            if action.done != item.done {
-                self.todos.completing.push(Completion {
-                    task: action.clone(),
-                    start: None,
-                    progress: 0.,
-                    still: motion::still(),
-                    row_height: Rc::default(),
-                    heading_height: Rc::default(),
-                });
+            self.todos.completing.push(Completion {
+                task: action.clone(),
+                start: None,
+                progress: 0.,
+                still: motion::still(),
+                row_height: Rc::default(),
+                heading_height: Rc::default(),
+            });
+            // The next of one that comes round is written above it, and moves the rest.
+            let followed = group.tick(place, action.done, today);
+            for c in &mut self.todos.completing {
+                if c.task.note != action.note {
+                    continue;
+                }
+                match followed {
+                    Some(Followed::Added { line, .. }) if c.task.line >= line => c.task.line += 1,
+                    Some(Followed::Removed { line }) if c.task.line > line => c.task.line -= 1,
+                    _ => {}
+                }
             }
-            item.done = action.done;
         }
         cx.notify();
         if self.doc.as_ref().is_some_and(|doc| doc.rel == action.note)
@@ -336,37 +351,55 @@ impl Workspace {
         self.say_if_not_changed(written, window, cx);
     }
 
-    /// Gives an item another day it is due, or none: in the editor when its note is the one
-    /// open here, and in its file otherwise.
     pub(super) fn set_todo_due(
         &mut self,
         action: &SetTodoDue,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let plan = Plan::Due(action.due);
+        self.plan_todo(&action.note, action.line, &action.text, plan, window, cx);
+    }
+
+    pub(super) fn set_todo_repeat(
+        &mut self,
+        action: &SetTodoRepeat,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let plan = Plan::Repeat(action.every);
+        self.plan_todo(&action.note, action.line, &action.text, plan, window, cx);
+    }
+
+    /// Changes when an item is due: in the editor when its note is the one open here, and in
+    /// its file otherwise.
+    fn plan_todo(
+        &mut self,
+        note: &Path,
+        line: usize,
+        text: &str,
+        plan: Plan,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let today = self.today;
         // Shown as asked at once, as a tick is.
         let groups = Arc::make_mut(&mut self.todos.groups);
         if let Some(item) = groups
             .iter_mut()
-            .filter(|group| group.rel == action.note)
+            .filter(|group| group.rel == note)
             .flat_map(|group| group.items.iter_mut())
-            .find(|item| item.line == action.line && item.text == action.text.as_ref())
+            .find(|item| item.line == line && item.text == text)
+            && let Some(new) = plan.applied(&item.text, today)
         {
-            if let Some((range, new)) = due::change(&item.text, action.due) {
-                item.text.replace_range(range, &new);
-            }
-            item.due = action.due;
+            *item = Item::saying(line, item.done, new);
         }
         cx.notify();
-        if self.doc.as_ref().is_some_and(|doc| doc.rel == action.note)
-            && self.open.as_ref() == Some(&action.note)
+        if self.doc.as_ref().is_some_and(|doc| doc.rel == note)
+            && self.open.as_deref() == Some(note)
         {
             let before = self.editor.read(cx).value().to_string();
-            if let Ok(Some((range, new))) =
-                todo::due_change(&before, &action.text, action.line, action.due)
-            {
-                let mut after = before.clone();
-                after.replace_range(range, &new);
+            if let Ok(Some(after)) = todo::planned(&before, text, line, plan, today) {
                 self.edit_to(&before, &after, window, cx);
                 self.save(window, cx);
             }
@@ -374,10 +407,10 @@ impl Workspace {
         }
         let written = document::change_todo_in_file(
             self.root.clone(),
-            action.note.clone(),
-            action.line,
-            action.text.to_string(),
-            TodoChange::Due(action.due),
+            note.to_path_buf(),
+            line,
+            text.to_owned(),
+            TodoChange::Plan(plan),
             cx,
         );
         self.say_if_not_changed(written, window, cx);
@@ -426,10 +459,17 @@ impl Workspace {
             return;
         };
         let mark = task.marker.start + 1..task.marker.start + 2;
+        let ticked = if action.done { "x" } else { " " };
+        let after = format!("{}{ticked}{}", &text[..mark.start], &text[mark.end..]);
+        if let Some((whole, _)) = repeat::follow(&text, &after, self.today) {
+            self.edit_to(&text, &whole, window, cx);
+            self.save(window, cx);
+            return;
+        }
         self.editor.update(cx, |editor, cx| {
             let selection = editor.selected_range();
             editor.set_selected_range(mark, cx);
-            editor.replace(if action.done { "x" } else { " " }, window, cx);
+            editor.replace(ticked, window, cx);
             editor.set_selected_range(selection, cx);
         });
         self.text_changed(window, cx);
@@ -898,9 +938,22 @@ impl Workspace {
             });
         match item.due {
             Some(date) => {
-                let label = due::label(date, today);
+                let label = item.due_label(today).unwrap_or_default();
+                let every = item.every.map(Every::label);
+                let said = every.iter().fold(format!("Due {label}"), |said, every| {
+                    format!("{said}, {every}")
+                });
                 button
-                    .aria_label(SharedString::from(format!("Due {label}. Change the day")))
+                    .aria_label(SharedString::from(format!("{said}. Change the day")))
+                    .gap(px(5.))
+                    .children(
+                        every
+                            .is_some()
+                            .then(|| icon(Icon::Repeat, 11., palette.secondary)),
+                    )
+                    .when_some(every, |button, every| {
+                        button.tooltip(tip::words(every.into()))
+                    })
                     .text_color(if When::of(date, today) == When::Overdue {
                         late
                     } else {
@@ -918,7 +971,7 @@ impl Workspace {
     }
 }
 
-/// The menu that says when an item is due.
+/// The menu that says when an item is due, and how often it comes round.
 fn due_menu(note: &Path, item: &Item, today: Date) -> impl Fn() -> Vec<Entry> + use<> {
     let set = SetTodoDue {
         note: note.to_path_buf(),
@@ -926,7 +979,13 @@ fn due_menu(note: &Path, item: &Item, today: Date) -> impl Fn() -> Vec<Entry> + 
         text: item.text.clone().into(),
         due: None,
     };
-    let now = item.due;
+    let (now, every) = (item.due, item.every);
+    let again = SetTodoRepeat {
+        note: set.note.clone(),
+        line: set.line,
+        text: set.text.clone(),
+        every: None,
+    };
     move || {
         let mut entries: Vec<Entry> = due::choices(today)
             .into_iter()
@@ -938,12 +997,42 @@ fn due_menu(note: &Path, item: &Item, today: Date) -> impl Fn() -> Vec<Entry> + 
                 Entry::ticked(format!("Due {name}"), now == Some(date), action)
             })
             .collect();
+        entries.push(Entry::Separator);
+        let mut often: Vec<Entry> = vec![
+            Entry::ticked("Never", every.is_none(), again.clone()),
+            Entry::Separator,
+        ];
+        // One that was written and is not in the list is shown as it is.
+        let written = every.filter(|every| !Every::CHOICES.contains(every));
+        often.extend(Every::CHOICES.into_iter().chain(written).map(|choice| {
+            let action = SetTodoRepeat {
+                every: Some(choice),
+                ..again.clone()
+            };
+            Entry::ticked(menu_case(&choice.label()), every == Some(choice), action)
+        }));
+        entries.push(Entry::submenu("Repeat", often));
         if now.is_some() {
             entries.push(Entry::Separator);
             entries.push(Entry::item("No Due Date", set.clone()));
         }
         entries
     }
+}
+
+/// `Every 2 weeks` as a menu has it: `Every 2 Weeks`.
+fn menu_case(label: &str) -> String {
+    label
+        .split(' ')
+        .map(|word| {
+            let mut letters = word.chars();
+            letters
+                .next()
+                .map(|first| first.to_uppercase().chain(letters).collect::<String>())
+                .unwrap_or_default()
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// The folder a note is in, as the meta line of a note's row puts it: `Work / Clients`.

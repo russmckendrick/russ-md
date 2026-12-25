@@ -1,12 +1,12 @@
 # Themes and settings
 
-Settings is a window of its own with ten panes. Every change applies at once, in every window, and is saved at once. There is no Apply button and nothing needs a restart.
+Settings is a window of its own with eleven panes. Every change applies at once, in every window, and is saved at once. There is no Apply button and nothing needs a restart.
 
 ## Opening Settings
 
 Press `⌘,`, choose **Russ.MD → Settings…**, or click the button with two sliders at the top of the sidebar. Pressing `⌘,` again brings the open window forward. Close it with `⌘W`.
 
-The panes are **General**, **Appearance**, **Editor**, **Shortcuts**, **Quick add**, **Links**, **Templates**, **Notes folder**, **Terminal** and **AI access**. [AI assistants](ai-assistants.md) covers the last, and [Saving links](saving-links.md) covers **Links**. [Writing notes](writing-notes.md#templates) covers **Templates**. [Daily notes and capture](daily-notes-and-capture.md) covers **Shortcuts**, **Quick add** and most of **General**.
+The panes are **General**, **Appearance**, **Editor**, **Shortcuts**, **Quick add**, **Todos**, **Links**, **Templates**, **Notes folder**, **Terminal** and **AI access**. [AI assistants](ai-assistants.md) covers the last, and [Daily notes and capture](daily-notes-and-capture.md#times-and-reminders) covers **Todos**, [Saving links](saving-links.md) covers **Links**. [Writing notes](writing-notes.md#templates) covers **Templates**. [Daily notes and capture](daily-notes-and-capture.md) covers **Shortcuts**, **Quick add** and most of **General**.
 
 ## General
 

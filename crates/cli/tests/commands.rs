@@ -229,6 +229,22 @@ fn a_todo_shows_the_day_it_is_due() {
 }
 
 #[test]
+fn a_todo_that_comes_round_is_written_again_when_it_is_done() {
+    let place = Place::new();
+    place.write("Home.md", "- [ ] Bins due:2026-12-24 at:08:00 every:week\n");
+    assert!(out(&place.run(&["todos"])).contains("☐ Bins  due Today 08:00, every week\n"));
+    assert!(place.run(&["done", "bins"]).status.success());
+    assert_eq!(
+        place.read("Home.md"),
+        "- [ ] Bins due:2026-12-31 at:08:00 every:week\n- [x] Bins due:2026-12-24 at:08:00 every:week\n"
+    );
+    let json: serde_json::Value =
+        serde_json::from_slice(&place.run(&["todos", "--json"]).stdout).unwrap();
+    assert_eq!(json[0]["at"], "08:00");
+    assert_eq!(json[0]["every"], "Every week");
+}
+
+#[test]
 fn a_note_is_given_to_another_program_as_it_is() {
     let place = Place::new();
     let text = "\u{feff}---\ntags: [a]\n---\n# Plan\r\n\r\n**bold** \u{1b}[31m";
