@@ -428,21 +428,24 @@ impl Clip {
     }
 }
 
-/// Which of the addresses `pasted` into a capture are to become cards now that `text` is
-/// being saved: those that still have a line to themselves, outside code. Each is there
-/// once, however often it was pasted.
-pub fn captured(pasted: &[Link], text: &str) -> Vec<Link> {
+/// The addresses in a capture that are to become cards now that `text` is being saved:
+/// those that have a line to themselves, at the edge of the page and outside code, pasted
+/// or typed. Each is there once, however often it was written.
+pub fn captured(text: &str) -> Vec<Link> {
     let literal = markdown::scan(text).literal_lines();
-    let mut kept: Vec<Link> = Vec::new();
-    for link in pasted {
-        let alone = text.lines().enumerate().any(|(at, line)| {
-            line.trim_end() == link.address && !literal.iter().any(|lines| lines.contains(&at))
-        });
-        if alone && !kept.iter().any(|other| other.address == link.address) {
-            kept.push(link.clone());
+    let mut found: Vec<Link> = Vec::new();
+    for (at, line) in text.lines().enumerate() {
+        let address = line.trim_end();
+        let Some(link) = pasted(address).filter(|link| link.address == address) else {
+            continue;
+        };
+        if !literal.iter().any(|lines| lines.contains(&at))
+            && !found.iter().any(|other| other.address == link.address)
+        {
+            found.push(link);
         }
     }
-    kept
+    found
 }
 
 /// Whether something pasted over `selection` would have a line to itself, at the edge of
@@ -697,27 +700,28 @@ mod tests {
     }
 
     #[test]
-    fn only_a_pasted_address_still_on_its_own_line_is_made_a_card() {
-        let link = |address: &str| pasted(address).unwrap();
-        let (video, page) = (
-            link("https://youtu.be/jNQXAC9IVRw"),
-            link("https://example.com/a"),
-        );
+    fn an_address_on_its_own_line_in_a_capture_is_made_a_card() {
         let made = |text: &str| -> Vec<String> {
-            captured(&[video.clone(), page.clone(), video.clone()], text)
+            captured(text)
                 .into_iter()
                 .map(|link| link.address)
                 .collect()
         };
+        assert_eq!(made("https://russ.md/"), ["https://russ.md/"]);
         assert_eq!(
-            made("Watch\nhttps://youtu.be/jNQXAC9IVRw \n\nhttps://example.com/a"),
-            [&video.address, &page.address].map(String::as_str)
+            made(
+                "Watch\nhttps://youtu.be/jNQXAC9IVRw \n\nhttps://example.com/a\nhttps://example.com/a"
+            ),
+            ["https://youtu.be/jNQXAC9IVRw", "https://example.com/a"]
         );
         assert!(made("See https://example.com/a").is_empty());
         assert!(made("- https://example.com/a").is_empty());
+        assert!(made("    https://example.com/a").is_empty());
         assert!(made("```\nhttps://example.com/a\n```").is_empty());
-        // It was typed and not pasted.
-        assert!(made("https://example.com/b").is_empty());
+        // Not a page, or not one to ask for.
+        assert!(made("example.com").is_empty());
+        assert!(made("http://localhost:3000/").is_empty());
+        assert!(made("https://example.com/reset?token=abc").is_empty());
     }
 
     #[test]

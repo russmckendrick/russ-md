@@ -188,7 +188,7 @@ Copy the address of a web page and paste it on an empty line. A moment later it 
 **Open** opens the page, or plays the video, in your browser. In the read view a click anywhere on the card does the same.
 
 - To keep the plain address, press `⌘Z` when the card appears. An address pasted in a sentence, a list or a quotation stays as it is.
-- An address pasted on an empty line in the capture panel or the quick entry box becomes a card too, a moment after you save the entry.
+- An address on a line of its own in the capture panel or the quick entry box, typed or pasted, becomes a card too, a moment after you save the entry.
 - The app asks the site once, when you paste or when you save the entry, as your browser would if you opened the page. YouTube and Vimeo are told only which video. The picture is saved in `assets/` with your images. Reading the note fetches nothing, so the card works offline, and stays as it was if the page changes later.
 - Some addresses stay plain links, and the app does not ask for them: one on your own Mac or network, and one that seems to hold a key, such as a link to reset a password. So does one that leads to a sign-in page or a file, and any you paste while you are offline.
 - In the note a card is a picture with a link round it, or just a link, which other markdown programs show as they show any other.

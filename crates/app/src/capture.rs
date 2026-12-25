@@ -25,9 +25,9 @@
 //! note the text will go into is not known until it is saved, so the link is written
 //! from the top of the notes folder and made right for that note when it is.
 //!
-//! The address of a video or a web page pasted on a line of its own becomes a card, as it
-//! does in the editor (section 3.28), but only once the text is saved: until then the
-//! address is what is shown, and nothing is fetched for text that is never sent. The panel
+//! The address of a video or a web page on a line of its own becomes a card, as one pasted
+//! in the editor does (section 3.28), but only once the text is saved, and typed as well as
+//! pasted: saving it is what asks for the card. Until then the address is what is shown, and nothing is fetched for text that is never sent. The panel
 //! does not wait for the site. The card takes the address's place in the note when the
 //! site has answered.
 
@@ -201,9 +201,6 @@ pub struct Draft {
     /// The line typed into the quick add box and not sent. It is kept while the app runs,
     /// and not in a file.
     todo: String,
-    /// The addresses pasted into the text on lines of their own, for the cards they become
-    /// once the text is saved. Kept while the app runs, and not in a file.
-    pasted: Vec<clip::Link>,
     /// The write of a file in progress. The next one waits for it, so each file always
     /// ends up holding the latest of what it keeps.
     saving: Option<Task<()>>,
@@ -847,7 +844,7 @@ impl CaptureView {
         };
         // An item in the Todo section has no line that is only an address.
         let cards = match to {
-            To::Today | To::Inbox => clip::captured(&cx.default_global::<Draft>().pasted, &typed),
+            To::Today | To::Inbox => clip::captured(&typed),
             To::Todo => Vec::new(),
         };
         let folder = root.clone();
@@ -908,29 +905,7 @@ impl CaptureView {
     fn forget_typed(&self, cx: &mut App) {
         match self.form {
             Form::Todo => Draft::keep_todo(String::new(), cx),
-            Form::Panel | Form::Box => {
-                cx.default_global::<Draft>().pasted.clear();
-                Draft::keep(String::new(), cx);
-            }
-        }
-    }
-
-    /// Remembers an address pasted on a line of its own in the text, for the card it
-    /// becomes once the text is saved. The address itself is the text area's to paste.
-    fn remember_address(&self, item: &ClipboardItem, cx: &mut App) {
-        if self.form == Form::Todo {
-            return;
-        }
-        let Some(link) = item.text().and_then(|text| clip::pasted(&text)) else {
-            return;
-        };
-        let (text, selection) = {
-            let input = self.input.read(cx);
-            (input.value(), input.selected_range())
-        };
-        let literal = markdown::scan(&text).literal_lines();
-        if clip::has_own_line(&text, &selection, &literal) {
-            cx.default_global::<Draft>().pasted.push(link);
+            Form::Panel | Form::Box => Draft::keep(String::new(), cx),
         }
     }
 
@@ -945,7 +920,6 @@ impl CaptureView {
     ) -> bool {
         let sources = pasting::from_clipboard(item, cx);
         if sources.is_empty() {
-            self.remember_address(item, cx);
             return false;
         }
         let Some(root) = Session::global(cx).notes_folder().map(PathBuf::from) else {
@@ -1177,7 +1151,7 @@ const READING: (Duration, usize) = (Duration::from_millis(100), 50);
 
 /// Asks the sites about the addresses that were captured into `note`, one after another,
 /// and puts each card where its address is. A site that does not answer leaves its address
-/// as it is, and nothing is said: it is what was pasted.
+/// as it is, and nothing is said: it is what was written.
 fn make_cards(root: PathBuf, note: PathBuf, links: Vec<clip::Link>, cx: &mut App) {
     if links.is_empty() {
         return;

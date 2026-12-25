@@ -62,7 +62,7 @@ The panel grows downwards as you type, from two lines to twelve, and then scroll
 - Text you have not sent is kept when the panel closes, and when you quit the app. It is there the next time you open the panel.
 - Pressing `⌃⌥Space` again closes the panel, and so does clicking anywhere outside it. What you typed is kept.
 - A new note in `Inbox` holds the text as you typed it, with no heading added. It is named from its first line, as other notes are.
-- The address of a video or a web page, pasted on an empty line, becomes a [card](writing-notes.md#links-as-cards) in the note a moment after you save. A new note in `Inbox` that holds only the address is then named after the video or the page. An address saved as a todo stays as it is.
+- The address of a video or a web page, typed or pasted on a line of its own, becomes a [card](writing-notes.md#links-as-cards) in the note a moment after you save. A new note in `Inbox` that holds only the address is then named after the video or the page. An address saved as a todo stays as it is.
 - Text that is only spaces is not saved anywhere.
 - If the text cannot be saved, the panel stays open, says why along its foot, and keeps the text.
 - If today's note is the one open in the window, the entry is typed into it at the end and saved at once, and `⌘Z` undoes it like anything else you typed.
