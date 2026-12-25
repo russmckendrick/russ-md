@@ -511,7 +511,7 @@ pub fn described(written: &str, alt: &str) -> Option<String> {
 
 /// `words` written so that markdown shows them as they are, on one line and in brackets.
 /// A mark that would mean nothing where it is, as in `a_b`, is left alone.
-fn plainly(words: &str) -> String {
+pub(crate) fn plainly(words: &str) -> String {
     let mut clean = String::with_capacity(words.len());
     let mut before = None;
     for (at, c) in words.char_indices() {

@@ -1110,7 +1110,7 @@ Planned on 25 December 2026 (decision 56, milestone 17). Not built. How it looks
 
 ```markdown
 ---
-saved: 2026-12-25
+saved: 2026-12-25T14:32:00
 ---
 # Practical Typography
 
@@ -1123,7 +1123,7 @@ Read the chapter on line length again.
 
 - **The card** is the one a pasted link makes in a note (sections 3.28 and 3.29), written and read by `core::clip`, so any markdown app shows a picture that can be clicked. A page with no picture is a link with such a title, as in a note.
 - **The heading** is the title, and the file is named for it, as a note is. The words after the server's name in the link's title are the description. Under the card come a line of tags, and then the user's note, as markdown.
-- **`saved`** is the only front matter. It is written when the file is made and never changed by the app, so the rule in section 3.5 stands. It is there because a file's own date does not survive every sync service. A link without it is dated by its file.
+- **`saved`** is the only front matter. It is written when the file is made and never changed by the app, so the rule in section 3.5 stands. It is there because a file's own date does not survive every sync service. It has the time as well, so that links saved on one day keep their order. A link without it is dated by its file.
 - **What makes a file a link** is that it is in the links folder and the first thing in its body, after a heading if there is one, is such a card. Anything else in that folder is an ordinary note and is treated as one everywhere, so a folder called `Links` that somebody already has loses nothing from view. It stays in the folder tree while it holds an ordinary note.
 - **An address** is `http` or `https` and is kept as it was given. One with a bracket or a space in it, which would end a markdown link early, is written in angle brackets.
 - **An edit changes one field.** The file is read, that field is changed, every other byte is kept, and it is saved only over the text that was read. If it has changed on disk by then, the change is made again on what is there now. Earlier versions are kept as a note's are (section 3.25).
@@ -1157,7 +1157,7 @@ flowchart TD
 ```
 
 - **The Add box** has the address, the collection, tags and a note. `↩` saves. It does not wait for the site: the card appears named for its server and is filled in when the page answers, unless the user has written a title by then. If nothing comes back it stays as it is.
-- **When a page is asked.** Once, when the link is saved. For an address pasted into the box it is asked at the paste, so that the box can show the title and picture, since a paste is already an asking (decision 50). An address that is typed waits for Save, so that half of one is never sent. **An address that arrived through `russmd://` always waits for Save**: a web page can open such an address, and must not be able to make the app contact a server by doing so. **Fetch Again** in the details asks once more, and keeps a title or description the user has changed.
+- **When a page is asked.** Once, when the link is saved. For an address pasted into the box it is asked at the paste, so that the box can show the title and picture, since a paste is already an asking (decision 50). An address that is typed waits for Save, so that half of one is never sent. **An address that arrived through `russmd://` always waits for Save**: a web page can open such an address, and must not be able to make the app contact a server by doing so. **Fetch Again** in the details asks once more. It brings a new picture, and a title or description only where there is none yet, because the file does not say which of its words are the page's and which are the user's.
 - **What is asked and what is not** is section 3.29's: no cookies, the same limits, and nothing asked of an address on this Mac or its network or one that seems to hold a key. Such an address stays only a link in a note, but here it is saved, as a card with no picture.
 - **The shortcut** is a fourth system-wide one, `⌃⌥L` by default, changed or turned off in Settings → Shortcuts. It opens the box over whatever is in front, with the address on the clipboard in it if there is one. Nothing reads the clipboard at any other time.
 - **The bookmark.** `russmd://save-link?url=…&title=…&note=…` opens the box filled in, and like every address of the app's it saves nothing (section 3.17). Only an `http` or `https` address is taken. **Save from Your Browser…** in the box gives a `javascript:` bookmark to copy into a browser, which sends the page's address, its title and any selected text as the note. The title sent is used, so a page behind a sign-in has its name.
@@ -2674,10 +2674,10 @@ Left, and why:
 | Part | What it adds | Done when |
 |------|--------------|-----------|
 | 17a | `core::link` and `Library::links` | A link's file is read, written and changed one field at a time with every other byte kept, tested on files with other line endings, front matter of the user's own, text the app did not write and brackets in the address. An ordinary note in the links folder is still a note. The tests of every list of notes pass with links in the folder. Deleting a note keeps a picture a link shows, and the other way round. |
-| 17b | The page | The Links row, cards and list, sorting, search, the details, the Trash, and adding by a paste and the `+`. Measured with 2,000 links, scrolling and opening, in an optimised build. |
-| 17c | Collections and tags | Collections made, named, given an icon, nested, dragged, removed and put back; Settings → Links, with collections along the top or in the sidebar; tags that list both; renaming a tag in both. |
+| 17b | The page and its settings | The Links row, cards and list, sorting, search, the details, the Trash, adding by a paste and the `+`, and Settings → Links with where collections go and the folder's name: "Make sure the settings for links are actually in the settings". Collections shown, made and named, in both places. Measured with 2,000 links, scrolling and opening, in an optimised build. |
+| 17c | The rest of collections, and tags | Collections given an icon, nested, dragged, removed and put back; tags that list both; renaming a tag in both. |
 | 17d | Ways in from outside | `russmd://save-link` and the bookmark, tried in Safari and Chrome; `⌃⌥L`; Link in the menu bar box; Save to Links on cards in notes. |
-| 17e | The rest | The palette, the assistants' tools, the folder's name in Settings → Links, the guide and its screenshots. |
+| 17e | The rest | The palette, the assistants' tools, the guide and its screenshots. |
 
 Two things are tried before 17d is built on them, because the answers may change it: what macOS says when the app reads the clipboard at the shortcut, and whether the bookmark works in Safari and Chrome on ordinary sites and on ones with a strict content security policy.
 

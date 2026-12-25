@@ -48,6 +48,10 @@ struct Entry {
     tag_keys: Vec<String>,
     /// The note's checkbox items, for the Todo view (the plan, section 3.14).
     tasks: Vec<Task>,
+    /// It is a saved web page and not a note (the plan, section 3.31). Its text is here
+    /// for what must know every file, such as whether a picture is still used, and it is
+    /// in nothing that lists notes.
+    link: bool,
     /// The note has not been downloaded by a sync client, and was not read: there is
     /// no text, only the name the folder listing gave.
     unread: bool,
@@ -63,6 +67,16 @@ pub struct Index {
     tags: Vec<TagCount>,
     /// Notes that could not be read. They are left out.
     pub problems: Vec<String>,
+}
+
+/// A file to be read for the index.
+struct File<'a> {
+    path: &'a Path,
+    rel: &'a Path,
+    title: &'a str,
+    modified: SystemTime,
+    cloud: bool,
+    link: bool,
 }
 
 /// How much a search returns.
@@ -173,35 +187,56 @@ impl Index {
             .map(|entry| (entry.rel.as_path(), entry))
             .collect();
         let mut problems = Vec::new();
-        let entries: Vec<Arc<Entry>> = library
-            .notes
-            .iter()
+        let notes = library.notes.iter().map(|note| File {
+            path: &note.path,
+            rel: &note.rel,
+            title: &note.title,
+            modified: note.modified,
+            cloud: note.cloud,
+            link: false,
+        });
+        let links = library.links.iter().map(|link| File {
+            path: &link.path,
+            rel: &link.rel,
+            title: &link.page.title,
+            modified: link.modified,
+            cloud: link.cloud,
+            link: true,
+        });
+        let entries: Vec<Arc<Entry>> = notes
+            .chain(links)
             .filter_map(|note| {
                 // A note that has not been downloaded is not read, since reading it
                 // would fetch it. It is found by its name and not by what it says,
                 // until it has been opened and the folder read again.
                 if note.cloud {
-                    return Some(match known.get(note.rel.as_path()) {
-                        Some(entry) if entry.unread && entry.title == note.title => {
+                    return Some(match known.get(note.rel) {
+                        Some(entry)
+                            if entry.unread
+                                && entry.title == note.title
+                                && entry.link == note.link =>
+                        {
                             Arc::clone(entry)
                         }
-                        _ => Arc::new(Entry::unread(&note.rel, &note.title, note.modified)),
+                        _ => Arc::new(Entry {
+                            link: note.link,
+                            ..Entry::unread(note.rel, note.title, note.modified)
+                        }),
                     });
                 }
-                if let Some(entry) = known.get(note.rel.as_path())
+                if let Some(entry) = known.get(note.rel)
                     && !entry.unread
+                    && entry.link == note.link
                     && entry.modified == note.modified
                     && entry.title == note.title
                 {
                     return Some(Arc::clone(entry));
                 }
-                match library::read_note(&note.path) {
-                    Ok(text) => Some(Arc::new(Entry::new(
-                        &note.rel,
-                        &note.title,
-                        note.modified,
-                        text,
-                    ))),
+                match library::read_note(note.path) {
+                    Ok(text) => Some(Arc::new(Entry {
+                        link: note.link,
+                        ..Entry::new(note.rel, note.title, note.modified, text)
+                    })),
                     Err(error) => {
                         problems.push(error.to_string());
                         None
@@ -270,13 +305,18 @@ impl Index {
         }
     }
 
+    /// The notes, without the saved web pages.
+    fn notes(&self) -> impl Iterator<Item = &Arc<Entry>> {
+        self.entries.iter().filter(|entry| !entry.link)
+    }
+
     /// How many notes are in the index.
     pub fn len(&self) -> usize {
-        self.entries.len()
+        self.notes().count()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+        self.notes().next().is_none()
     }
 
     /// The names wiki links resolve against.
@@ -284,8 +324,9 @@ impl Index {
         &self.names
     }
 
-    /// The text of every note but those `except` picks out, or `None` when the index does not hold every
-    /// note's text: one has not been downloaded, or could not be read.
+    /// The text of every note and saved web page but those `except` picks out, or `None`
+    /// when the index does not hold the text of every one: one has not been downloaded, or
+    /// could not be read.
     pub fn texts_but(&self, except: impl Fn(&Path) -> bool) -> Option<Vec<&str>> {
         if !self.problems.is_empty() || self.entries.iter().any(|entry| entry.unread) {
             return None;
@@ -309,8 +350,7 @@ impl Index {
 
     /// The path and the text of every note that has been read.
     pub fn texts(&self) -> impl Iterator<Item = (&Path, &str)> {
-        self.entries
-            .iter()
+        self.notes()
             .filter(|entry| !entry.unread)
             .map(|entry| (entry.rel.as_path(), entry.text.as_str()))
     }
@@ -330,8 +370,7 @@ impl Index {
     /// Every note's path and title, newest edit first: what the jump-to palette ranks
     /// and what is offered after `[[`.
     pub fn titles(&self) -> impl Iterator<Item = (&Path, &str)> {
-        self.entries
-            .iter()
+        self.notes()
             .map(|entry| (entry.rel.as_path(), entry.title.as_str()))
     }
 
@@ -347,8 +386,7 @@ impl Index {
     /// The notes listed under the tag `key`: those with the tag or one nested under it.
     pub fn tagged(&self, key: &str) -> HashSet<PathBuf> {
         let key = tags::key(key);
-        self.entries
-            .iter()
+        self.notes()
             .filter(|entry| entry.tag_keys.contains(&key))
             .map(|entry| entry.rel.clone())
             .collect()
@@ -406,7 +444,7 @@ impl Index {
         let mut titled = Vec::new();
         let mut others = Vec::new();
         let mut notes = 0;
-        for entry in &self.entries {
+        for entry in self.notes() {
             let in_title = |word: &String| entry.folded_title.contains(word.as_str());
             if !wanted_tags.iter().all(|tag| entry.tag_keys.contains(tag))
                 || !text_words
@@ -441,7 +479,7 @@ impl Index {
     /// The links to the note at `rel` from other notes, in the order of the index.
     pub fn backlinks(&self, rel: &Path) -> Vec<Backlink> {
         let mut found = Vec::new();
-        for entry in self.entries.iter().filter(|entry| entry.has_links) {
+        for entry in self.notes().filter(|entry| entry.has_links) {
             if entry.rel == rel {
                 continue;
             }
@@ -497,6 +535,7 @@ impl Entry {
             tag_keys,
             tasks: passage::tasks(&text),
             text,
+            link: false,
             unread: false,
         }
     }
@@ -620,7 +659,7 @@ impl Entry {
 /// Every tag the entries have, as [`Index::tags`] gives them.
 fn count_tags(entries: &[Arc<Entry>]) -> Vec<TagCount> {
     let mut counts: BTreeMap<&str, (String, usize)> = BTreeMap::new();
-    for entry in entries {
+    for entry in entries.iter().filter(|entry| !entry.link) {
         for (key, name) in entry.tag_keys.iter().zip(entry.key_names()) {
             let count = counts.entry(key).or_insert_with(|| (name, 0));
             count.1 += 1;
@@ -836,7 +875,7 @@ mod tests {
         }
 
         let since = Instant::now();
-        let library = match crate::library::scan(&root, "Daily") {
+        let library = match crate::library::scan(&root, crate::library::Places::default()) {
             Ok(library) => library,
             Err(error) => {
                 eprintln!("{error}");
@@ -1202,7 +1241,7 @@ mod tests {
         fs::write(root.join("Away.md"), "# Away\n\nAgenda, never seen.\n").unwrap();
         let away = |path: &Path, _: &fs::Metadata| path.ends_with("Away.md");
 
-        let library = library::scan_with(root, "Daily", &away).unwrap();
+        let library = library::scan_with(root, crate::library::Places::default(), &away).unwrap();
         let index = Index::build(&library);
         // Only the note that is here was read, and nothing is reported about the other.
         assert!(index.problems.is_empty());
@@ -1212,7 +1251,8 @@ mod tests {
         assert_eq!(rels(&index.search("away", Limits::default())).len(), 2);
         assert!(index.backlinks(Path::new("Here.md")).is_empty());
         // Still away at the next scan: nothing is read then either.
-        let again = index.updated(&library::scan_with(root, "Daily", &away).unwrap());
+        let again = index
+            .updated(&library::scan_with(root, crate::library::Places::default(), &away).unwrap());
         assert_eq!(again.text(Path::new("Away.md")), None);
         assert_eq!(again.len(), 2);
         assert_eq!(
@@ -1227,14 +1267,15 @@ mod tests {
         );
 
         // Once it has been downloaded the next scan says so, and it is read.
-        let library = library::scan(root, "Daily").unwrap();
+        let library = library::scan(root, crate::library::Places::default()).unwrap();
         let index = index.updated(&library);
         assert_eq!(index.len(), 2);
         assert_eq!(rels(&index.search("agenda", Limits::default())).len(), 2);
         assert!(index.text(Path::new("Away.md")).is_some());
 
         // And what was read of a note the sync client has put away again is let go.
-        let index = index.updated(&library::scan_with(root, "Daily", &away).unwrap());
+        let index = index
+            .updated(&library::scan_with(root, crate::library::Places::default(), &away).unwrap());
         assert_eq!(index.text(Path::new("Away.md")), None);
         assert_eq!(
             rels(&index.search("agenda", Limits::default())),
@@ -1251,7 +1292,7 @@ mod tests {
         fs::write(root.join("Plan.md"), "# Plan\n\nSee [[Kickoff]].\n").unwrap();
         fs::write(root.join("Binary.md"), [0xff, 0xfe, 0x00]).unwrap();
 
-        let library = library::scan(root, "Daily").unwrap();
+        let library = library::scan(root, crate::library::Places::default()).unwrap();
         let index = Index::build(&library);
         // The note that is not text is left out and said so.
         assert_eq!(index.len(), library.notes.len() - 1);
@@ -1281,7 +1322,7 @@ mod tests {
             .unwrap();
         fs::write(root.join("New.md"), "# New\n\nAgenda again\n").unwrap();
         fs::remove_file(root.join("Binary.md")).unwrap();
-        let library = library::scan(root, "Daily").unwrap();
+        let library = library::scan(root, crate::library::Places::default()).unwrap();
         let next = index.updated(&library);
         assert_eq!(next.len(), 3);
         assert!(next.problems.is_empty());
@@ -1308,6 +1349,50 @@ mod tests {
     }
 
     #[test]
+    fn a_saved_link_is_read_and_is_in_no_list_of_notes() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::create_dir_all(root.join("Links")).unwrap();
+        let card = "[![GPUI](../assets/2026/12/gpui.jpg)](https://gpui.rs \"gpui.rs\")";
+        // The note is at the top of the folder and the link is one folder down.
+        let on_note = card.replace("../assets", "assets");
+        let note = format!("# Plan\n\nSee [[GPUI]].\n\n{}\n\n#rust\n", on_note);
+        fs::write(root.join("Plan.md"), &note).unwrap();
+        fs::write(
+            root.join("Links/GPUI.md"),
+            format!("# GPUI\n\n{card}\n\n#rust #web\n\n- [ ] try [[Plan]]\n"),
+        )
+        .unwrap();
+        let places = crate::library::Places::default();
+        let library = library::scan(root, places).unwrap();
+        let index = Index::build(&library);
+        assert_eq!(index.len(), 1);
+        assert_eq!(index.titles().count(), 1);
+        assert_eq!(index.texts().count(), 1);
+        let rust = index.tags().iter().find(|tag| tag.key == "rust").unwrap();
+        assert_eq!(rust.notes, 1);
+        assert!(!index.tags().iter().any(|tag| tag.key == "web"));
+        assert_eq!(index.tagged("rust").len(), 1);
+        assert_eq!(index.search("gpui", Limits::default()).notes, 1);
+        assert!(index.backlinks(Path::new("Plan.md")).is_empty());
+        assert_eq!(index.names().resolve(Path::new("Plan.md"), "GPUI"), None);
+        assert!(index.todos(&library, "Daily").is_empty());
+
+        // Its picture is the note's too, so deleting either leaves it for the other.
+        for (gone, text) in [("Plan.md", note.as_str()), ("Links/GPUI.md", card)] {
+            let gone = Path::new(gone);
+            let others = index.texts_but(|rel| rel == gone);
+            assert!(crate::images::going_with(text, gone, others.as_deref()).is_empty());
+            assert_eq!(crate::images::going_with(text, gone, Some(&[])).len(), 1);
+        }
+
+        // A link that is made into a note is one at the next reading, and back.
+        fs::write(root.join("Links/GPUI.md"), "# GPUI\n\nNotes.\n").unwrap();
+        let index = index.updated(&library::scan(root, places).unwrap());
+        assert_eq!(index.len(), 2);
+    }
+
+    #[test]
     fn tags_are_read_from_the_text_and_the_front_matter_of_a_scanned_folder() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
@@ -1328,7 +1413,7 @@ mod tests {
         )
         .unwrap();
 
-        let index = Index::build(&library::scan(root, "Daily").unwrap());
+        let index = Index::build(&library::scan(root, crate::library::Places::default()).unwrap());
         let tags: Vec<(String, String, usize)> = index
             .tags()
             .iter()

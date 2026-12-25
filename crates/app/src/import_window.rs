@@ -214,7 +214,7 @@ impl ImportView {
         let Some(root) = session.notes_folder().map(PathBuf::from) else {
             return;
         };
-        let daily = session.settings.daily_folder().to_owned();
+        let settings = session.settings.clone();
         let choices = self.choices;
         let of = match &self.state {
             State::Ready(export) => export.amount(choices).notes,
@@ -235,7 +235,7 @@ impl ImportView {
         let counter = written.clone();
         let import = cx.background_spawn(async move {
             // The notes that are there decide how a link has to be written.
-            let existing: Vec<PathBuf> = library::scan(&root, &daily)?
+            let existing: Vec<PathBuf> = library::scan(&root, settings.places())?
                 .notes
                 .into_iter()
                 .map(|note| note.rel)

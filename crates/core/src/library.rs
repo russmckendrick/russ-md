@@ -13,7 +13,8 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use crate::cloud;
-use crate::dates::{self, Date};
+use crate::dates::{self, Date, LocalTime};
+use crate::link;
 use crate::note;
 use crate::{Error, Result};
 
@@ -212,6 +213,54 @@ impl Scope {
     }
 }
 
+/// The folders at the top of the notes folder that Settings can name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Places<'a> {
+    /// The folder the daily notes are in.
+    pub daily: &'a str,
+    /// The folder saved web pages are in (the plan, section 3.31).
+    pub links: &'a str,
+}
+
+impl Default for Places<'_> {
+    fn default() -> Self {
+        Self {
+            daily: dates::DAILY_FOLDER,
+            links: link::LINKS_FOLDER,
+        }
+    }
+}
+
+/// A saved web page: a file in the links folder that is a link and not a note.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SavedLink {
+    pub path: PathBuf,
+    /// The path inside the notes folder: `Links/Design/Practical Typography.md`.
+    pub rel: PathBuf,
+    /// What it says. For one that is still in the cloud this is its file name for a title
+    /// and nothing else.
+    pub page: link::Page,
+    pub modified: SystemTime,
+    pub created: Option<SystemTime>,
+    /// A sync client has not downloaded the file yet, and it was not read. It may turn out
+    /// to be an ordinary note.
+    pub cloud: bool,
+}
+
+impl SavedLink {
+    /// When it was saved: what the file says, or else the file's own date.
+    pub fn when(&self) -> Option<LocalTime> {
+        self.page
+            .saved
+            .or_else(|| dates::local(self.created.unwrap_or(self.modified)))
+    }
+
+    /// The folder it is in: its collection, or the links folder itself.
+    pub fn folder(&self) -> &Path {
+        self.rel.parent().unwrap_or(Path::new(""))
+    }
+}
+
 /// The result of scanning a notes folder.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Library {
@@ -220,6 +269,13 @@ pub struct Library {
     pub folders: Vec<Folder>,
     /// Every note, newest edit first.
     pub notes: Vec<Note>,
+    /// Every saved web page, the last one saved first. They are not among the notes, so
+    /// nothing that lists notes has to leave them out.
+    pub links: Vec<SavedLink>,
+    /// The collections links are in: the folders inside the links folder. The links folder
+    /// is among [`Library::folders`] only while it holds an ordinary note, and then with
+    /// only the folders that do.
+    pub collections: Vec<Folder>,
     /// Files and folders that could not be read. They are left out, not fatal.
     pub problems: Vec<String>,
 }
@@ -241,6 +297,11 @@ impl Library {
     /// The note at a path inside the notes folder.
     pub fn note_at(&self, rel: &Path) -> Option<&Note> {
         self.notes.iter().find(|note| note.rel == rel)
+    }
+
+    /// The saved web page at a path inside the notes folder.
+    pub fn link_at(&self, rel: &Path) -> Option<&SavedLink> {
+        self.links.iter().find(|link| link.rel == rel)
     }
 
     /// The daily note for `date`, if there is one.
@@ -279,8 +340,8 @@ impl Library {
 ///
 /// A note a sync client has not downloaded yet is listed by its file name and is not
 /// read, because reading it would fetch it (see [`crate::cloud`]).
-pub fn scan(root: &Path, daily: &str) -> Result<Library> {
-    scan_with(root, daily, &|_, metadata| cloud::is_dataless(metadata))
+pub fn scan(root: &Path, places: Places) -> Result<Library> {
+    scan_with(root, places, &|_, metadata| cloud::is_dataless(metadata))
 }
 
 /// [`scan`], with the question of whether a note is still in the cloud put to `in_cloud`.
@@ -288,21 +349,32 @@ pub fn scan(root: &Path, daily: &str) -> Result<Library> {
 /// which cannot make a file that is really not downloaded.
 pub fn scan_with(
     root: &Path,
-    daily: &str,
+    places: Places,
     in_cloud: &dyn Fn(&Path, &Metadata) -> bool,
 ) -> Result<Library> {
     let mut library = Library {
         root: root.to_path_buf(),
         ..Library::default()
     };
-    library.folders = scan_folder(
-        root,
-        Path::new(""),
-        daily,
-        &mut library.notes,
-        &mut library.problems,
-        in_cloud,
-    )?;
+    let mut folders = scan_folder(root, Path::new(""), places, &mut library, in_cloud)?;
+    if let Some(at) = folders
+        .iter()
+        .position(|folder| folder.rel == Path::new(places.links))
+    {
+        library.collections = folders[at].children.clone();
+        if !keep_with_notes(&mut folders[at], &library.notes) {
+            folders.remove(at);
+        }
+    }
+    library.folders = folders;
+    library.links.sort_by_cached_key(|link| {
+        let when = link.when().map(|when| (when.date, when.hour, when.minute));
+        (
+            Reverse(when),
+            link.page.title.to_lowercase(),
+            link.rel.clone(),
+        )
+    });
     library.notes.sort_by(|a, b| {
         b.modified
             .cmp(&a.modified)
@@ -322,12 +394,31 @@ pub fn read_note(path: &Path) -> Result<String> {
     })
 }
 
+/// Takes out of `folder` the folders with no note in them, and says whether it has any.
+fn keep_with_notes(folder: &mut Folder, notes: &[Note]) -> bool {
+    folder
+        .children
+        .retain_mut(|child| keep_with_notes(child, notes));
+    notes.iter().any(|note| note.rel.starts_with(&folder.rel))
+}
+
+/// The longest file in the links folder that is looked at for a link. A link is a card
+/// and a few words; anything longer is a note.
+const LONGEST_LINK: u64 = 1024 * 1024;
+
+/// What the file at `path` says, if it is a link.
+fn read_link(path: &Path, rel: &Path, metadata: &Metadata) -> Option<link::Page> {
+    if metadata.len() > LONGEST_LINK {
+        return None;
+    }
+    link::read(&read_note(path).ok()?, rel)
+}
+
 fn scan_folder(
     dir: &Path,
     rel: &Path,
-    daily: &str,
-    notes: &mut Vec<Note>,
-    problems: &mut Vec<String>,
+    places: Places,
+    library: &mut Library,
     in_cloud: &dyn Fn(&Path, &Metadata) -> bool,
 ) -> Result<Vec<Folder>> {
     let entries = fs::read_dir(dir).map_err(|error| Error::io("list", dir, error))?;
@@ -336,7 +427,9 @@ fn scan_folder(
         let entry = match entry {
             Ok(entry) => entry,
             Err(error) => {
-                problems.push(Error::io("list", dir, error).to_string());
+                library
+                    .problems
+                    .push(Error::io("list", dir, error).to_string());
                 continue;
             }
         };
@@ -354,14 +447,16 @@ fn scan_folder(
         let kind = match entry.file_type() {
             Ok(kind) => kind,
             Err(error) => {
-                problems.push(Error::io("look at", &path, error).to_string());
+                library
+                    .problems
+                    .push(Error::io("look at", &path, error).to_string());
                 continue;
             }
         };
         let child_rel = rel.join(name);
         if kind.is_dir() {
             let images = rel.as_os_str().is_empty() && name == crate::images::ASSETS_FOLDER;
-            match scan_folder(&path, &child_rel, daily, notes, problems, in_cloud) {
+            match scan_folder(&path, &child_rel, places, library, in_cloud) {
                 // The images folder's notes, if any, are listed; the folder is not.
                 Ok(_) if images => {}
                 Ok(children) => folders.push(Folder {
@@ -369,37 +464,64 @@ fn scan_folder(
                     rel: child_rel,
                     children,
                 }),
-                Err(error) => problems.push(error.to_string()),
+                Err(error) => library.problems.push(error.to_string()),
             }
         } else if kind.is_file() && is_note_name(name) && !crate::images::is_filed(rel) {
             // The details come from the folder listing, without opening the file.
-            let waiting = entry
-                .metadata()
-                .ok()
+            let details = entry.metadata().ok();
+            let waiting = details
+                .as_ref()
                 .filter(|metadata| in_cloud(&path, metadata));
+            if child_rel.starts_with(places.links)
+                && let Some(metadata) = &details
+                && let Ok(modified) = metadata.modified()
+            {
+                // One that is not downloaded cannot be told from a note. In this folder it
+                // is most likely a link, and a new Mac may have hundreds waiting.
+                let page = match waiting {
+                    Some(_) => Some(link::Page {
+                        title: stem_of(name).to_owned(),
+                        ..link::Page::default()
+                    }),
+                    None => read_link(&path, &child_rel, metadata),
+                };
+                if let Some(page) = page {
+                    library.links.push(SavedLink {
+                        path,
+                        rel: child_rel,
+                        page,
+                        modified,
+                        created: metadata.created().ok(),
+                        cloud: waiting.is_some(),
+                    });
+                    continue;
+                }
+            }
             if let Some(metadata) = waiting {
                 // Not downloaded: opening it to read its title would fetch it, and
                 // doing that for every such note would fetch the whole folder.
                 match metadata.modified() {
-                    Ok(modified) => notes.push(Note {
+                    Ok(modified) => library.notes.push(Note {
                         title: stem_of(name).to_owned(),
                         snippet: String::new(),
                         path,
-                        daily: daily_date(daily, &child_rel),
+                        daily: daily_date(places.daily, &child_rel),
                         rel: child_rel,
                         modified,
                         created: metadata.created().ok(),
                         cloud: true,
                     }),
                     Err(error) => {
-                        problems.push(Error::io("read the date of", &path, error).to_string());
+                        library
+                            .problems
+                            .push(Error::io("read the date of", &path, error).to_string());
                     }
                 }
                 continue;
             }
-            let day = daily_date(daily, &child_rel);
+            let day = daily_date(places.daily, &child_rel);
             match read_summary(&path, name, day.is_some()) {
-                Ok((summary, modified, created)) => notes.push(Note {
+                Ok((summary, modified, created)) => library.notes.push(Note {
                     path,
                     daily: day,
                     rel: child_rel,
@@ -409,7 +531,7 @@ fn scan_folder(
                     created,
                     cloud: false,
                 }),
-                Err(error) => problems.push(error.to_string()),
+                Err(error) => library.problems.push(error.to_string()),
             }
         }
     }
@@ -549,7 +671,7 @@ mod tests {
     #[test]
     fn an_empty_folder_is_an_empty_library() -> Result<()> {
         let sample = Sample::new()?;
-        let library = scan(sample.root(), "Daily")?;
+        let library = scan(sample.root(), Places::default())?;
         assert!(library.notes.is_empty());
         assert!(library.folders.is_empty());
         assert!(library.problems.is_empty());
@@ -558,10 +680,104 @@ mod tests {
 
     #[test]
     fn a_missing_folder_is_an_error_that_names_it() {
-        let message = scan(Path::new("/nonexistent-russmd-test"), "Daily")
+        let message = scan(Path::new("/nonexistent-russmd-test"), Places::default())
             .err()
             .map(|error| error.to_string());
         assert!(message.is_some_and(|m| m.contains("nonexistent-russmd-test")));
+    }
+
+    fn a_link(title: &str, saved: &str) -> String {
+        format!(
+            "---\nsaved: {saved}\n---\n# {title}\n\n[{title}](https://example.com/{title} \"example.com\")\n\n#web\n"
+        )
+    }
+
+    #[test]
+    fn saved_links_are_not_among_the_notes() -> Result<()> {
+        let sample = Sample::new()?;
+        sample.note("Plan.md", "# Plan\n", 10)?;
+        sample.note("Links/Old.md", &a_link("Old", "2026-12-01T09:00:00"), 1)?;
+        sample.note(
+            "Links/Design/New.md",
+            &a_link("New", "2026-12-02T09:00:00"),
+            5000,
+        )?;
+        sample.folder("Links/Empty")?;
+        // The same file anywhere else is a note with a card in it.
+        sample.note(
+            "Work/Links/Card.md",
+            &a_link("Card", "2026-12-03T09:00:00"),
+            20,
+        )?;
+        sample.note(
+            "Linkspace/Card.md",
+            &a_link("Beside", "2026-12-03T09:00:00"),
+            30,
+        )?;
+        let library = scan(sample.root(), Places::default())?;
+        assert_eq!(titles(library.notes.iter()), ["Plan", "Card", "Beside"]);
+        let links: Vec<_> = library
+            .links
+            .iter()
+            .map(|link| link.page.title.as_str())
+            .collect();
+        assert_eq!(links, ["New", "Old"], "the last one saved is first");
+        let collections: Vec<_> = library
+            .collections
+            .iter()
+            .map(|f| f.name.as_str())
+            .collect();
+        assert_eq!(collections, ["Design", "Empty"]);
+        assert!(!library.has_folder(Path::new("Links")));
+        assert_eq!(library.links[0].folder(), Path::new("Links/Design"));
+        assert!(library.link_at(Path::new("Links/Old.md")).is_some());
+        Ok(())
+    }
+
+    #[test]
+    fn a_folder_of_that_name_keeps_the_notes_it_had() -> Result<()> {
+        let sample = Sample::new()?;
+        sample.note(
+            "Links/About.md",
+            "# About these\n\n[Rust](https://rust-lang.org)\n",
+            10,
+        )?;
+        sample.note(
+            "Links/Design/One.md",
+            &a_link("One", "2026-12-02T09:00:00"),
+            5,
+        )?;
+        sample.note("Links/Old/Deep/Note.md", "# Deep\n", 20)?;
+        let library = scan(sample.root(), Places::default())?;
+        assert_eq!(titles(library.notes.iter()), ["About these", "Deep"]);
+        assert!(library.has_folder(Path::new("Links/Old/Deep")));
+        assert!(!library.has_folder(Path::new("Links/Design")));
+        assert_eq!(library.collections.len(), 2);
+        assert_eq!(library.links.len(), 1);
+
+        let elsewhere = Places {
+            links: "Bookmarks",
+            ..Places::default()
+        };
+        let library = scan(sample.root(), elsewhere)?;
+        assert_eq!(library.notes.len(), 3, "no longer the links folder");
+        assert!(library.links.is_empty() && library.collections.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn a_link_in_the_cloud_is_listed_and_not_read() -> Result<()> {
+        let sample = Sample::new()?;
+        sample.note(
+            "Links/Away.md",
+            &a_link("Its title", "2026-12-02T09:00:00"),
+            10,
+        )?;
+        let library = scan_with(sample.root(), Places::default(), &|_, _| true)?;
+        assert!(library.notes.is_empty());
+        assert_eq!(library.links[0].page.title, "Away");
+        assert!(library.links[0].cloud && library.links[0].when().is_some());
+        Ok(())
     }
 
     #[test]
@@ -570,7 +786,7 @@ mod tests {
         sample.note("Old.md", "# Old\n", 3000)?;
         sample.note("New.md", "# New\n", 10)?;
         sample.note("Work/Middle.md", "# Middle\n", 500)?;
-        let library = scan(sample.root(), "Daily")?;
+        let library = scan(sample.root(), Places::default())?;
         assert_eq!(titles(library.notes.iter()), ["New", "Middle", "Old"]);
         Ok(())
     }
@@ -582,7 +798,7 @@ mod tests {
         sample.folder("Work/Clients")?;
         sample.folder("personal")?;
         sample.folder("Daily")?;
-        let library = scan(sample.root(), "Daily")?;
+        let library = scan(sample.root(), Places::default())?;
         let names: Vec<_> = library.folders.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, ["Daily", "personal", "Work"]);
         assert_eq!(library.folder_count(), 5);
@@ -608,7 +824,7 @@ mod tests {
         sample.note("Work/assets/Kept.md", "# Kept\n", 2)?;
         // Markdown filed by the month was attached to a note.
         sample.note("assets/2026/12/list.md", "# List\n", 1)?;
-        let library = scan(sample.root(), "Daily")?;
+        let library = scan(sample.root(), Places::default())?;
         let names: Vec<_> = library.folders.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, ["Work"]);
         assert!(!library.has_folder(Path::new("assets")));
@@ -627,7 +843,7 @@ mod tests {
         sample.note("notes.txt", "# Not a note\n", 3)?;
         sample.note("assets/picture.png", "not text", 4)?;
         sample.note("README", "# No extension\n", 5)?;
-        let library = scan(sample.root(), "Daily")?;
+        let library = scan(sample.root(), Places::default())?;
         assert_eq!(titles(library.notes.iter()), ["One", "Two"]);
         Ok(())
     }
@@ -640,7 +856,7 @@ mod tests {
         sample.note(".obsidian/workspace.md", "# Config\n", 1)?;
         sample.note(".git/description.md", "# Git\n", 1)?;
         sample.note("Work/.Draft.md.icloud", "", 1)?;
-        let library = scan(sample.root(), "Daily")?;
+        let library = scan(sample.root(), Places::default())?;
         assert_eq!(titles(library.notes.iter()), ["Seen"]);
         let names: Vec<_> = library.folders.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, ["Work"]);
@@ -660,7 +876,7 @@ mod tests {
             sample.root().join("Linked.md"),
         )
         .map_err(|e| Error::io("link", sample.root(), e))?;
-        let library = scan(sample.root(), "Daily")?;
+        let library = scan(sample.root(), Places::default())?;
         assert_eq!(titles(library.notes.iter()), ["Inside"]);
         assert!(library.folders.is_empty());
         Ok(())
@@ -674,7 +890,7 @@ mod tests {
         sample.note("Work/Projects/Kickoff.md", "# Kickoff\n", 3)?;
         sample.note("Workshop/Other.md", "# Other\n", 4)?;
         sample.note("Inbox/Call.md", "# Call\n", 5)?;
-        let library = scan(sample.root(), "Daily")?;
+        let library = scan(sample.root(), Places::default())?;
         assert_eq!(library.count(&Scope::All), 5);
         let work = Scope::Folder(PathBuf::from("Work"));
         assert_eq!(titles(library.notes_in(&work)), ["Plan", "Kickoff"]);
@@ -709,7 +925,7 @@ mod tests {
                 .is_some_and(|name| away.contains(&name))
         };
 
-        let library = scan_with(sample.root(), "Daily", &in_cloud)?;
+        let library = scan_with(sample.root(), Places::default(), &in_cloud)?;
         assert_eq!(library.problems, Vec::<String>::new());
         assert_eq!(
             titles(library.notes.iter()),
@@ -732,7 +948,7 @@ mod tests {
 
         // The ordinary scan asks the system, which says these files are all here, and
         // so tries to read the two it cannot open.
-        let plain = scan(sample.root(), "Daily")?;
+        let plain = scan(sample.root(), Places::default())?;
         assert_eq!(plain.notes.len(), 1);
         assert_eq!(plain.problems.len(), 2);
         assert!(plain.notes.iter().all(|note| !note.cloud));
@@ -748,7 +964,7 @@ mod tests {
             1,
         )?;
         sample.note("Untitled.md", "", 2)?;
-        let library = scan(sample.root(), "Daily")?;
+        let library = scan(sample.root(), Places::default())?;
         let kickoff = &library.notes[0];
         assert_eq!(kickoff.title, "Project kickoff");
         assert_eq!(kickoff.snippet, "Agreed the scope with Sam.");
@@ -772,7 +988,7 @@ mod tests {
         sample.note("Daily/2026-12-18.md", "# Friday 18 December 2026\n", 2)?;
         sample.note("Daily/Notes on dailies.md", "# Notes on dailies\n", 3)?;
         sample.note("Work/2026-12-19.md", "# Not a daily note\n", 4)?;
-        let library = scan(sample.root(), "Daily")?;
+        let library = scan(sample.root(), Places::default())?;
         let saturday = Date::new(2026, 12, 19).map_err(|e| Error::Format {
             what: "a date",
             path: PathBuf::new(),
@@ -821,7 +1037,7 @@ mod tests {
         long.push_str("\n\n## 17:45\n\nThe last thing.\n");
         sample.note("Daily/2026-12-17.md", &long, 30)?;
 
-        let library = scan(sample.root(), "Daily")?;
+        let library = scan(sample.root(), Places::default())?;
         let snippet = |rel: &str| {
             library
                 .note_at(Path::new(rel))
@@ -852,7 +1068,7 @@ mod tests {
         let sample = Sample::new()?;
         let text = format!("# Long\n\n{}", "é🦀 ".repeat(20_000));
         sample.note("Long.md", &text, 1)?;
-        let library = scan(sample.root(), "Daily")?;
+        let library = scan(sample.root(), Places::default())?;
         assert_eq!(library.notes[0].title, "Long");
         assert!(library.notes[0].snippet.starts_with("é🦀 é🦀"));
         assert!(!library.notes[0].snippet.contains('\u{fffd}'));
@@ -865,7 +1081,7 @@ mod tests {
         let sample = Sample::new()?;
         let path = sample.root().join("Latin.md");
         fs::write(&path, b"# Caf\xe9\n").map_err(|e| Error::io("write", &path, e))?;
-        let library = scan(sample.root(), "Daily")?;
+        let library = scan(sample.root(), Places::default())?;
         assert_eq!(library.notes.len(), 1);
         let message = read_note(&path).err().map(|error| error.to_string());
         assert!(message.is_some_and(|m| m.contains("not UTF-8") && m.contains("Latin.md")));
@@ -876,7 +1092,7 @@ mod tests {
     fn scanning_writes_nothing_into_the_notes_folder() -> Result<()> {
         let sample = Sample::new()?;
         sample.note("One.md", "# One\n", 1)?;
-        scan(sample.root(), "Daily")?;
+        scan(sample.root(), Places::default())?;
         let names: Vec<_> = fs::read_dir(sample.root())
             .map_err(|e| Error::io("list", sample.root(), e))?
             .filter_map(|entry| entry.ok())
@@ -902,7 +1118,7 @@ mod tests {
         sample.note("Journal/Plans.md", "# Plans\n", 3)?;
         sample.note("Work/Journal/2026-12-17.md", "# Not a day\n", 4)?;
 
-        let by_default = scan(sample.root(), "Daily")?;
+        let by_default = scan(sample.root(), Places::default())?;
         let days = |library: &Library| -> Vec<PathBuf> {
             let mut days: Vec<PathBuf> = library
                 .notes
@@ -917,7 +1133,13 @@ mod tests {
 
         // Named otherwise, the days are read from there, and only from the folder at the
         // top of the notes folder. A note in it that is not named by a date is not a day.
-        let renamed = scan(sample.root(), "Journal")?;
+        let renamed = scan(
+            sample.root(),
+            Places {
+                daily: "Journal",
+                ..Places::default()
+            },
+        )?;
         assert_eq!(days(&renamed), [PathBuf::from("Journal/2026-12-18.md")]);
         let friday = dates::parse_daily_stem("2026-12-18");
         assert!(friday.is_some_and(|day| renamed.daily_note(day).is_some()));
@@ -963,7 +1185,7 @@ mod tests {
         sample.note("apple.md", "# apple", 2)?;
         sample.note("Week 9.md", "# Week 9", 3)?;
         sample.note("Banana.md", "# Banana", 4)?;
-        let mut library = scan(sample.root(), "Daily")?;
+        let mut library = scan(sample.root(), Places::default())?;
         // Made in the opposite order to their edits.
         let count = library.notes.len() as u64;
         for (at, note) in library.notes.iter_mut().enumerate() {
@@ -1003,7 +1225,7 @@ mod tests {
         sample.note("Daily/About.md", "# About", 2)?;
         sample.note("Daily/2026-12-20.md", "", 3)?;
         sample.note("Daily/2026-12-21.md", "", 4)?;
-        let library = scan(sample.root(), "Daily")?;
+        let library = scan(sample.root(), Places::default())?;
         let order = |oldest_first| {
             let mut notes: Vec<&Note> = library.notes.iter().collect();
             Order::Days { oldest_first }.arrange(&mut notes, |note| note);

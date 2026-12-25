@@ -541,6 +541,8 @@ pub(crate) mod testing {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use russmd_core::history::History;
     use serde_json::json;
 
@@ -702,6 +704,21 @@ mod tests {
                 .call("read_note", json!({"path": "Work/Budget 2027.md"}))
                 .is_err_and(|why| why.contains("private"))
         );
+        Ok(())
+    }
+
+    #[test]
+    fn saved_links_are_not_given_as_notes() -> Test {
+        let mut sample = Sample::new(AccessLevel::Full)?;
+        fs::create_dir_all(sample.root.join("Links/Money"))?;
+        fs::write(
+            sample.root.join("Links/Money/Budget.md"),
+            "# Budget\n\n[Budget](https://example.com \"example.com\")\n\nA budget to copy.\n",
+        )?;
+        let found = sample.ask("search_notes", json!({"query": "budget"}))?;
+        assert_eq!(found["total"], 3, "{found}");
+        let folders = sample.ask("list_folders", json!({}))?;
+        assert!(!folders.to_string().contains("Links"), "{folders}");
         Ok(())
     }
 

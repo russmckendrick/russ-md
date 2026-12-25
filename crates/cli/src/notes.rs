@@ -129,7 +129,7 @@ impl Notes {
 
     /// Reads the folder, and of the notes the ones that have changed since `before`.
     pub fn scan(&self, before: &Index) -> Result<Found, String> {
-        let library = library::scan(&self.root, self.settings.daily_folder())
+        let library = library::scan(&self.root, self.settings.places())
             .map_err(|problem| problem.to_string())?;
         let index = before.updated(&library);
         Ok(Found { library, index })

@@ -1,0 +1,928 @@
+//! A saved web page: one markdown file in the links folder (the plan, decision 56 and
+//! section 3.31).
+//!
+//! ```markdown
+//! ---
+//! saved: 2026-12-25T14:32:00
+//! ---
+//! # Practical Typography
+//!
+//! [![Practical Typography](../assets/2026/12/Practical%20Typography.jpg)](https://practicaltypography.com "practicaltypography.com · A book on setting text well")
+//!
+//! #type #reference
+//!
+//! Read the chapter on line length again.
+//! ```
+//!
+//! The card is the one [`crate::clip`] makes of an address pasted in a note, so any
+//! markdown app shows it. A file in the links folder is a link when the first thing in it,
+//! after its heading, is such a card. Anything else there is an ordinary note.
+//!
+//! A link is edited by its fields and not as text. [`changed`] changes one of them and
+//! leaves every other byte of the file as it is, whoever wrote it.
+
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+
+use pulldown_cmark::{Event, Parser, Tag, TagEnd};
+
+use crate::clip::{self, BETWEEN, Clip};
+use crate::dates::{Date, LocalTime};
+use crate::vault::{self, Saved};
+use crate::{Error, Result, fs, images, library, links, note, page, passage, tags, text};
+
+/// The folder links are kept in, unless Settings names another.
+pub const LINKS_FOLDER: &str = "Links";
+
+/// How many times a change is made again when something else writes the file between
+/// reading it and writing it.
+const TRIES: usize = 5;
+
+/// What a link's file says.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Page {
+    pub title: String,
+    pub address: String,
+    pub is_video: bool,
+    /// The line that says where it is from: a server's name, or `YouTube · jawed`.
+    pub detail: String,
+    /// What the page says it is about. A video has nothing here.
+    pub about: String,
+    /// The tags on the line under the card, as they were written, without their marks.
+    pub tags: Vec<String>,
+    /// What the user wrote under it.
+    pub words: String,
+    /// When it was saved, if the file says.
+    pub saved: Option<LocalTime>,
+    /// Its picture, as a path inside the notes folder.
+    pub picture: Option<PathBuf>,
+}
+
+impl Page {
+    /// The name of the server, for sorting and for the letter a card with no picture has.
+    pub fn host(&self) -> String {
+        page::host(&self.address).unwrap_or_default()
+    }
+}
+
+/// One change to a link.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Change {
+    Title(String),
+    About(String),
+    /// The tags on the line under the card: all of them, in order.
+    Tags(Vec<String>),
+    Words(String),
+    /// What the site said when it was asked: a title and a description where the link has
+    /// none of its own yet, and its picture, a path inside the notes folder.
+    Answer {
+        title: String,
+        by: String,
+        picture: Option<PathBuf>,
+    },
+}
+
+/// Where the parts of a link's file are, as byte ranges of its text.
+struct Parts {
+    /// The line of the heading, if there is one, without its line end.
+    heading: Option<Range<usize>>,
+    /// The line the card is on.
+    card: Range<usize>,
+    /// The line of tags.
+    tags: Option<Range<usize>>,
+    /// The user's note, without the blank lines round it. Empty and at the end of the
+    /// text when there is none.
+    words: Range<usize>,
+}
+
+/// The card on one line.
+struct CardLine {
+    /// The words of the link, or the description of its picture.
+    title: String,
+    address: String,
+    /// The link's own title.
+    by: String,
+    /// The picture as it is written: `![Title](../assets/…)`.
+    picture: Option<String>,
+}
+
+// ----- Reading ---------------------------------------------------------------------------
+
+/// Reads the text of a file in the links folder, at `rel` inside the notes folder. `None`
+/// if it is not a link. The text may have any line ends and a byte order mark.
+pub fn read(contents: &str, rel: &Path) -> Option<Page> {
+    let (text, _) = text::decode(contents);
+    let (parts, line) = parts(&text)?;
+    let card = clip::card(&line.address, &line.by)?;
+    Some(Page {
+        title: title_of(&text, &parts, &line),
+        address: line.address,
+        is_video: card.is_video,
+        detail: card.detail,
+        about: card.about,
+        tags: parts
+            .tags
+            .map(|at| tag_names(&text[at]).unwrap_or_default())
+            .unwrap_or_default(),
+        words: text[parts.words].to_owned(),
+        saved: saved_in(&text),
+        picture: line
+            .picture
+            .and_then(|picture| links::images_shown(&picture, rel).into_iter().next()),
+    })
+}
+
+/// The heading counts, since it is what another app would change. It is read without its
+/// marks, which cannot tell `C#` from a heading closed with one, so where the card says
+/// the same thing the card's words are used.
+fn title_of(text: &str, parts: &Parts, line: &CardLine) -> String {
+    let plain = |heading: &str| note::title(heading).unwrap_or_default();
+    let Some(heading) = parts.heading.clone() else {
+        return line.title.clone();
+    };
+    let shown = plain(&text[heading]);
+    if shown.is_empty() || shown == plain(&heading_for(&line.title)) {
+        line.title.clone()
+    } else {
+        shown
+    }
+}
+
+fn parts(text: &str) -> Option<(Parts, CardLine)> {
+    let start = passage::front_matter(text).map_or(0, |range| range.end);
+    let mut lines = lines_from(text, start)
+        .filter(|line| !text[line.clone()].trim().is_empty())
+        .peekable();
+    let heading = lines.next_if(|line| text[line.clone()].starts_with("# "));
+    let card = lines.next()?;
+    let line = card_line(&text[card.clone()])?;
+    // A line straight under the card would be the same paragraph.
+    let below = &text[card.end..];
+    if !below.is_empty() && !below[1..].split('\n').next()?.trim().is_empty() {
+        return None;
+    }
+    let tags = lines.next_if(|line| {
+        let after = text[line.end..].get(1..).unwrap_or_default();
+        tag_names(&text[line.clone()]).is_some()
+            && after
+                .split('\n')
+                .next()
+                .is_none_or(|next| next.trim().is_empty())
+    });
+    let words = match lines.next() {
+        Some(first) => first.start..text.trim_end().len().max(first.start),
+        None => text.len()..text.len(),
+    };
+    Some((
+        Parts {
+            heading,
+            card,
+            tags,
+            words,
+        },
+        line,
+    ))
+}
+
+/// The lines of `text` from `start`, each without its line end.
+fn lines_from(text: &str, start: usize) -> impl Iterator<Item = Range<usize>> + '_ {
+    let mut at = start;
+    text[start..].split_inclusive('\n').map(move |line| {
+        let from = at;
+        at += line.len();
+        from..from + line.strip_suffix('\n').unwrap_or(line).len()
+    })
+}
+
+/// The card on `line`, if that is a link with a picture or words in it and nothing more.
+fn card_line(line: &str) -> Option<CardLine> {
+    if line.starts_with([' ', '\t']) {
+        return None;
+    }
+    let mut found: Option<CardLine> = None;
+    let mut in_link = false;
+    let mut in_picture = false;
+    for (event, range) in Parser::new(line).into_offset_iter() {
+        match event {
+            Event::Start(Tag::Paragraph) | Event::End(TagEnd::Paragraph) => {}
+            Event::Start(Tag::Link {
+                dest_url, title, ..
+            }) if found.is_none() => {
+                in_link = true;
+                found = Some(CardLine {
+                    title: String::new(),
+                    address: dest_url.into_string(),
+                    by: title.into_string(),
+                    picture: None,
+                });
+            }
+            Event::End(TagEnd::Link) => in_link = false,
+            Event::Start(Tag::Image { .. }) if in_link => {
+                let card = found.as_mut()?;
+                if card.picture.is_some() || !card.title.is_empty() {
+                    return None;
+                }
+                card.picture = Some(line[range].to_owned());
+                in_picture = true;
+            }
+            Event::End(TagEnd::Image) => in_picture = false,
+            Event::Text(words) | Event::Code(words) if in_link => {
+                let card = found.as_mut()?;
+                // Words beside the picture are not part of a card.
+                if card.picture.is_some() && !in_picture {
+                    return None;
+                }
+                card.title.push_str(&words);
+            }
+            Event::Start(_) | Event::End(_) if in_link => {}
+            Event::Text(words) if words.trim().is_empty() => {}
+            _ => return None,
+        }
+    }
+    let card = found?;
+    clip::card(&card.address, &card.by)?;
+    Some(card)
+}
+
+/// The tags on `line`, if it holds tags and nothing else.
+fn tag_names(line: &str) -> Option<Vec<String>> {
+    let names: Vec<String> = line
+        .split_whitespace()
+        .map(|word| {
+            word.strip_prefix('#')
+                .filter(|name| tags::is_name(name))
+                .map(str::to_owned)
+        })
+        .collect::<Option<_>>()?;
+    (!names.is_empty()).then_some(names)
+}
+
+fn saved_in(text: &str) -> Option<LocalTime> {
+    let front = &text[passage::front_matter(text)?];
+    let written = front.lines().find_map(|line| line.strip_prefix("saved:"))?;
+    let written = written.trim().trim_matches(['"', '\'']);
+    let (date, time) = written.split_once(['T', ' ']).unwrap_or((written, "00:00"));
+    let date: Date = date.parse().ok()?;
+    let mut time = time
+        .trim()
+        .split(':')
+        .map(|part| part.get(..2)?.parse::<i8>().ok());
+    let hour = time.next()??;
+    let minute = time.next()??;
+    ((0..24).contains(&hour) && (0..60).contains(&minute)).then_some(LocalTime {
+        date,
+        hour,
+        minute,
+    })
+}
+
+// ----- Writing ---------------------------------------------------------------------------
+
+/// The text of a link's file with one thing changed and every other byte as it was. `None`
+/// if the text is not a link.
+pub fn changed(contents: &str, rel: &Path, change: &Change) -> Option<String> {
+    let (mut text, format) = text::decode(contents);
+    let (parts, line) = parts(&text)?;
+    match change {
+        Change::Title(title) => {
+            let title = page::one_line(title);
+            if title.is_empty() {
+                return Some(contents.to_owned());
+            }
+            put_title(&mut text, &parts, line, &title);
+        }
+        Change::About(about) => {
+            let card = clip::card(&line.address, &line.by)?;
+            // A video's line says who made it, and has no room for anything else.
+            if !card.is_video {
+                let by = by_of(&card.detail, &page::one_line(about));
+                let written = CardLine { by, ..line }.written();
+                text.replace_range(parts.card, &written);
+            }
+        }
+        Change::Tags(names) => {
+            let line = written_tags(names);
+            match (parts.tags, line.is_empty()) {
+                (Some(at), false) => text.replace_range(at, &line),
+                // The line goes, with the blank lines between it and what follows.
+                (Some(at), true) => {
+                    let end = parts.words.start;
+                    let end = if parts.words.is_empty() {
+                        text.len()
+                    } else {
+                        end
+                    };
+                    let from = if parts.words.is_empty() {
+                        text[..at.start].trim_end().len()
+                    } else {
+                        at.start
+                    };
+                    let left = if parts.words.is_empty() { "\n" } else { "" };
+                    text.replace_range(from..end, left);
+                }
+                (None, false) => {
+                    let after = if text[parts.card.end..].is_empty() {
+                        "\n"
+                    } else {
+                        ""
+                    };
+                    text.insert_str(parts.card.end, &format!("\n\n{line}{after}"));
+                }
+                (None, true) => {}
+            }
+        }
+        Change::Words(words) => {
+            let words = words.trim();
+            if !parts.words.is_empty() {
+                let mut at = parts.words;
+                if words.is_empty() {
+                    at.start = text[..at.start].trim_end().len();
+                }
+                text.replace_range(at, words);
+            } else if !words.is_empty() {
+                text.truncate(text.trim_end().len());
+                text.push_str(&format!("\n\n{words}\n"));
+            }
+        }
+        Change::Answer { title, by, picture } => {
+            let card = clip::card(&line.address, &line.by)?;
+            let now = title_of(&text, &parts, &line);
+            let mut next = line;
+            let has_own = if card.is_video {
+                !next.by.is_empty()
+            } else {
+                !card.about.is_empty()
+            };
+            let by = page::one_line(by);
+            if !has_own && clip::card(&next.address, &by).is_some() {
+                next.by = by;
+            }
+            if let Some(picture) = picture {
+                next.picture = Some(images::markdown(rel, picture, ""));
+            }
+            let title = page::one_line(title);
+            let title = if title.is_empty() || now != stand_in(&next.address) {
+                now
+            } else {
+                title
+            };
+            put_title(&mut text, &parts, next, &title);
+        }
+    }
+    Some(text::encode(&text, format))
+}
+
+/// The title a link has until its page has said another: the name of its server.
+fn stand_in(address: &str) -> String {
+    page::host(address).unwrap_or_else(|| address.to_owned())
+}
+
+/// Puts `title` in the heading, making one if there is none, and in the card, `line`.
+fn put_title(text: &mut String, parts: &Parts, line: CardLine, title: &str) {
+    let written = CardLine {
+        title: title.to_owned(),
+        ..line
+    }
+    .written();
+    text.replace_range(parts.card.clone(), &written);
+    // The heading is before the card, so its place has not moved.
+    match parts.heading.clone() {
+        Some(at) => text.replace_range(at, &heading_for(title)),
+        None => text.insert_str(parts.card.start, &format!("{}\n\n", heading_for(title))),
+    }
+}
+
+fn heading_for(title: &str) -> String {
+    let mut heading = format!("# {}", images::plainly(title));
+    // A word in a page's title that begins with a hash is not a tag of the user's.
+    for tag in tags::find(&heading).into_iter().rev() {
+        heading.insert(tag.range.start, '\\');
+    }
+    heading
+}
+
+fn written_tags(names: &[String]) -> String {
+    let mut line = String::new();
+    for name in names.iter().filter(|name| tags::is_name(name)) {
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        line.push('#');
+        line.push_str(name);
+    }
+    line
+}
+
+fn by_of(host: &str, about: &str) -> String {
+    if about.is_empty() {
+        host.to_owned()
+    } else {
+        format!("{host}{BETWEEN}{about}")
+    }
+}
+
+impl CardLine {
+    fn written(&self) -> String {
+        let words = match &self.picture {
+            Some(picture) => {
+                images::described(picture, &self.title).unwrap_or_else(|| picture.clone())
+            }
+            None => images::plainly(&self.title),
+        };
+        format!(
+            "[{words}]({}{})",
+            destination(&self.address),
+            clip::titled(&self.by)
+        )
+    }
+}
+
+/// An address as markdown has it. One that markdown would end early is put in angle
+/// brackets.
+fn destination(address: &str) -> String {
+    let mut open = 0i32;
+    let paired = address.chars().all(|c| {
+        open += i32::from(c == '(') - i32::from(c == ')');
+        open >= 0
+    }) && open == 0;
+    let angled = !paired || address.contains(|c: char| c.is_whitespace() || matches!(c, '<' | '>'));
+    let mut written = String::with_capacity(address.len() + 2);
+    for (at, c) in address.char_indices() {
+        let marks =
+            matches!(c, '\\' | '<' | '>') || (c == '&' && page::entity(&address[at..]).is_some());
+        if marks {
+            written.push('\\');
+        }
+        written.push(c);
+    }
+    if angled {
+        format!("<{written}>")
+    } else {
+        written
+    }
+}
+
+// ----- Addresses -------------------------------------------------------------------------
+
+/// The address the user gave, if it is one that can be kept: on the web, with a server.
+/// `example.com/page`, as it is often copied and typed, is taken as `https`.
+pub fn address(typed: &str) -> Result<String> {
+    let typed = typed.trim();
+    let refuse = |detail: &str| Error::Fetch {
+        address: typed.to_owned(),
+        detail: detail.to_owned(),
+    };
+    let whole = if typed.contains("://") || typed.is_empty() {
+        typed.to_owned()
+    } else {
+        let host = typed.split(['/', '?', '#']).next().unwrap_or_default();
+        let name = host.split(':').next().unwrap_or_default();
+        if !name.contains('.') || name.starts_with('.') || name.ends_with('.') || name.contains('@')
+        {
+            return Err(refuse("it is not a web address"));
+        }
+        format!("https://{typed}")
+    };
+    let whole = crate::fetch::address(&whole)?;
+    if whole.contains(char::is_control) || page::host(&whole).is_none() {
+        return Err(refuse("it is not a web address"));
+    }
+    Ok(whole)
+}
+
+/// What is the same for two addresses of one page: without `http` or `https`, `www.`, a
+/// `/` at the end, and a place in the page after `#`. An app that keeps where it is after
+/// `#/` has a page for each, so that stays.
+pub fn key(address: &str) -> String {
+    let rest = address.split_once("://").map_or(address, |(_, rest)| rest);
+    let rest = match rest.split_once('#') {
+        Some((before, after)) if !after.starts_with(['/', '!']) => before,
+        _ => rest,
+    };
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let host = rest[..end].to_lowercase();
+    let host = host.strip_prefix("www.").unwrap_or(&host);
+    format!("{host}{}", rest[end..].trim_end_matches('/'))
+}
+
+// ----- Files -----------------------------------------------------------------------------
+
+/// A link to be made.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct New {
+    pub address: String,
+    /// Its title, if it is known: a browser says it, and so does a card in a note.
+    pub title: String,
+    /// The link's own title, as [`clip::Clip::by`] has it, if it is known.
+    pub by: String,
+    /// A picture that is in the notes folder already.
+    pub picture: Option<PathBuf>,
+    pub tags: Vec<String>,
+    pub words: String,
+}
+
+impl New {
+    fn text(&self, rel: &Path, when: LocalTime) -> String {
+        let host = page::host(&self.address).unwrap_or_default();
+        let title = Some(page::one_line(&self.title))
+            .filter(|title| !title.is_empty())
+            .unwrap_or_else(|| stand_in(&self.address));
+        let by = page::one_line(&self.by);
+        let by = if clip::card(&self.address, &by).is_some() {
+            by
+        } else {
+            host
+        };
+        let card = CardLine {
+            title: title.clone(),
+            address: self.address.clone(),
+            by,
+            picture: self
+                .picture
+                .as_deref()
+                .map(|picture| images::markdown(rel, picture, "")),
+        };
+        let mut text = format!(
+            "---\nsaved: {}T{:02}:{:02}:00\n---\n{}\n\n{}\n",
+            when.date,
+            when.hour,
+            when.minute,
+            heading_for(&title),
+            card.written()
+        );
+        for part in [written_tags(&self.tags), self.words.trim().to_owned()] {
+            if !part.is_empty() {
+                text.push_str(&format!("\n{part}\n"));
+            }
+        }
+        text
+    }
+}
+
+/// Makes a link's file in `folder`, a path inside the notes folder, and returns its path
+/// there. The folder is made if it is not there. Nothing is asked of the site.
+pub fn create(root: &Path, folder: &Path, new: &New, when: LocalTime) -> Result<PathBuf> {
+    let address = address(&new.address)?;
+    let new = New {
+        address,
+        ..new.clone()
+    };
+    let title = Some(page::one_line(&new.title))
+        .filter(|title| !title.is_empty())
+        .unwrap_or_else(|| stand_in(&new.address));
+    let stem = note::file_stem(&title).unwrap_or_else(|| "Link".to_owned());
+    let dir = vault::resolve(root, folder)?;
+    std::fs::create_dir_all(&dir).map_err(|error| Error::io("create", &dir, error))?;
+    let mut number = 1u32;
+    loop {
+        let name = match number {
+            1 => format!("{stem}.md"),
+            number => format!("{stem} {number}.md"),
+        };
+        let rel = folder.join(name);
+        // It fails if the name is taken, so nothing is ever written over.
+        if fs::create_atomic(
+            &vault::resolve(root, &rel)?,
+            new.text(&rel, when).as_bytes(),
+        )? {
+            return Ok(rel);
+        }
+        number += 1;
+    }
+}
+
+/// Makes one change to the link at `rel`, and names the file for its title if that is what
+/// changed. If something else writes the file meanwhile, the change is made again on what
+/// is there. Returns where the file is, or `None` when it is no longer a link.
+pub fn change(root: &Path, rel: &Path, change: &Change) -> Result<Option<PathBuf>> {
+    let path = vault::resolve(root, rel)?;
+    for _ in 0..TRIES {
+        let contents = library::read_note(&path)?;
+        let Some(next) = changed(&contents, rel, change) else {
+            return Ok(None);
+        };
+        if next != contents
+            && let Saved::Changed { .. } = vault::save_note(&path, &next, Some(&contents))?
+        {
+            continue;
+        }
+        let titles = matches!(change, Change::Title(_) | Change::Answer { .. });
+        let renamed = match read(&next, rel) {
+            Some(page) if titles => vault::rename_for_title(root, rel, &page.title)?,
+            _ => None,
+        };
+        return Ok(Some(renamed.unwrap_or_else(|| rel.to_path_buf())));
+    }
+    Err(vault::changed_meanwhile(&path))
+}
+
+/// Puts what the site answered in the link at `rel`: its picture, which is saved first,
+/// and its title and description where the link has none of its own.
+pub fn fill(root: &Path, rel: &Path, clip: &Clip, date: Date) -> Result<Option<PathBuf>> {
+    let path = vault::resolve(root, rel)?;
+    if read(&library::read_note(&path)?, rel).is_none() {
+        return Ok(None);
+    }
+    let picture = clip.save(root, date)?.map(|added| added.rel);
+    change(
+        root,
+        rel,
+        &Change::Answer {
+            title: clip.title.clone(),
+            by: clip.by.clone(),
+            picture,
+        },
+    )
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+
+    const REL: &str = "Links/Design/Practical Typography.md";
+    const WHOLE: &str = "---\nsaved: 2026-12-25T14:32:00\n---\n# Practical Typography\n\n[![Practical Typography](../../assets/2026/12/Practical%20Typography.jpg)](https://practicaltypography.com \"practicaltypography.com \u{b7} A book on setting text well\")\n\n#type #reference\n\nRead the chapter on line length again.\n\n- one\n- two\n";
+
+    fn rel() -> &'static Path {
+        Path::new(REL)
+    }
+
+    fn when() -> LocalTime {
+        LocalTime {
+            date: "2026-12-25".parse().unwrap(),
+            hour: 14,
+            minute: 32,
+        }
+    }
+
+    fn after(text: &str, change: Change) -> (String, Page) {
+        let next = changed(text, rel(), &change).expect("a link");
+        let page = read(&next, rel()).unwrap_or_else(|| panic!("no longer a link: {next}"));
+        (next, page)
+    }
+
+    fn new(address: &str) -> New {
+        New {
+            address: address.to_owned(),
+            ..New::default()
+        }
+    }
+
+    #[test]
+    fn every_field_is_read() {
+        let page = read(WHOLE, rel()).unwrap();
+        assert_eq!(page.title, "Practical Typography");
+        assert_eq!(page.address, "https://practicaltypography.com");
+        assert_eq!(page.detail, "practicaltypography.com");
+        assert_eq!(page.about, "A book on setting text well");
+        assert_eq!(page.tags, ["type", "reference"]);
+        assert_eq!(
+            page.words,
+            "Read the chapter on line length again.\n\n- one\n- two"
+        );
+        assert_eq!(page.saved, Some(when()));
+        assert_eq!(
+            page.picture,
+            Some(PathBuf::from("assets/2026/12/Practical Typography.jpg"))
+        );
+        assert!(!page.is_video);
+    }
+
+    #[test]
+    fn a_note_in_the_folder_is_not_a_link() {
+        for note in [
+            "",
+            "# Links to look at\n\nSome of these are old.\n",
+            // An ordinary link has no title that names its server.
+            "# Rust\n\n[Rust](https://rust-lang.org)\n",
+            "Text first.\n\n[Example](https://example.com \"example.com\")\n",
+            "See [Example](https://example.com \"example.com\") for more.\n",
+            // Text straight under the card is the same paragraph.
+            "[Example](https://example.com \"example.com\")\nand more\n",
+            "## Deeper\n\n[Example](https://example.com \"example.com\")\n",
+            "[One](https://example.com \"example.com\") [Two](https://example.com \"example.com\")\n",
+            "- [Example](https://example.com \"example.com\")\n",
+        ] {
+            assert_eq!(read(note, rel()), None, "{note:?}");
+            assert_eq!(changed(note, rel(), &Change::Words("x".into())), None);
+        }
+    }
+
+    #[test]
+    fn the_least_a_link_can_be() {
+        let page = read("[Example](https://example.com \"example.com\")", rel()).unwrap();
+        assert_eq!(page.title, "Example");
+        assert_eq!((page.saved, page.picture), (None, None));
+        assert!(page.tags.is_empty() && page.words.is_empty() && page.about.is_empty());
+    }
+
+    #[test]
+    fn each_change_leaves_the_rest_alone() {
+        let (text, page) = after(WHOLE, Change::Title("On type".into()));
+        assert_eq!(page.title, "On type");
+        assert_eq!(
+            text,
+            WHOLE
+                .replace("# Practical Typography", "# On type")
+                .replace("![Practical Typography]", "![On type]")
+        );
+
+        let (text, page) = after(WHOLE, Change::About("Set \"well\"\nand \\ read".into()));
+        assert_eq!(page.about, "Set \"well\" and \\ read");
+        assert_eq!(text.lines().count(), WHOLE.lines().count());
+
+        let (text, page) = after(WHOLE, Change::About(String::new()));
+        assert_eq!(page.about, "");
+        assert!(text.contains("\"practicaltypography.com\")"));
+
+        let (text, _) = after(
+            WHOLE,
+            Change::Tags(vec!["type".into(), "not one".into(), "a/b".into()]),
+        );
+        assert_eq!(text, WHOLE.replace("#type #reference", "#type #a/b"));
+
+        let (text, page) = after(WHOLE, Change::Words("  Short.\n".into()));
+        assert_eq!(page.words, "Short.");
+        assert!(text.ends_with("#type #reference\n\nShort.\n"));
+    }
+
+    #[test]
+    fn tags_and_words_are_taken_away_and_put_back() {
+        let (text, page) = after(WHOLE, Change::Tags(Vec::new()));
+        assert_eq!(text, WHOLE.replace("#type #reference\n\n", ""));
+        assert!(page.tags.is_empty());
+        let (text, _) = after(&text, Change::Tags(vec!["type".into(), "reference".into()]));
+        assert_eq!(text, WHOLE);
+
+        let bare = "[Example](https://example.com \"example.com\")";
+        let (text, _) = after(bare, Change::Tags(vec!["x".into()]));
+        assert_eq!(text, format!("{bare}\n\n#x\n"));
+        let (text, _) = after(&text, Change::Words("Why".into()));
+        assert_eq!(text, format!("{bare}\n\n#x\n\nWhy\n"));
+        let (text, page) = after(&text, Change::Words(" ".into()));
+        assert_eq!(page.words, "");
+        assert_eq!(text, format!("{bare}\n\n#x\n"));
+        let (text, _) = after(&text, Change::Tags(Vec::new()));
+        assert_eq!(text, format!("{bare}\n"));
+    }
+
+    #[test]
+    fn line_ends_a_mark_and_other_front_matter_are_kept() {
+        let whole = format!(
+            "\u{feff}{}",
+            WHOLE
+                .replace("saved:", "rating: 5 # mine\nsaved:")
+                .replace('\n', "\r\n")
+        );
+        let (text, page) = after(&whole, Change::Title("On type".into()));
+        assert_eq!(page.saved, Some(when()));
+        assert!(text.starts_with("\u{feff}---\r\nrating: 5 # mine\r\n"));
+        assert_eq!(text.matches('\n').count(), text.matches("\r\n").count());
+        let (back, _) = after(&text, Change::Title("Practical Typography".into()));
+        assert_eq!(back, whole);
+    }
+
+    #[test]
+    fn a_title_of_any_kind_comes_back_as_it_was() {
+        for title in [
+            "C#",
+            "The #rust tag, and *stars* and `code`",
+            "[Solved] a_b __init__.py <T> ~x~",
+            "Back\\slash \"quoted\" & &amp; done",
+            "1. First ![not](an image)",
+            "\u{65e5}\u{672c}\u{8a9e} \u{1f600}",
+            "- [ ] a box",
+        ] {
+            let (text, page) = after(WHOLE, Change::Title(title.into()));
+            assert_eq!(page.title, title, "{text}");
+            assert_eq!(tags::of_note(&text), ["type", "reference"], "{title}");
+            let made = New {
+                title: title.into(),
+                ..new("https://example.com/a")
+            }
+            .text(rel(), when());
+            assert_eq!(read(&made, rel()).expect(&made).title, title, "{made}");
+        }
+    }
+
+    #[test]
+    fn a_heading_changed_somewhere_else_is_the_title() {
+        let text = WHOLE.replace("# Practical Typography", "# My *own* name");
+        assert_eq!(read(&text, rel()).unwrap().title, "My own name");
+    }
+
+    #[test]
+    fn any_address_that_is_kept_is_read_back() {
+        for typed in [
+            "https://en.wikipedia.org/wiki/Rust_(programming_language)",
+            "https://example.com/a)b(c",
+            "https://example.com/?a=1&copy;=2&b=<x>",
+            "https://example.com/back\\slash*_x_",
+            "http://localhost:8080/admin",
+            "http://192.168.1.10/",
+            "https://example.com/reset?token=abc",
+            "https://EXAMPLE.com/Case",
+        ] {
+            let made = new(&address(typed).unwrap()).text(rel(), when());
+            let page = read(&made, rel()).unwrap_or_else(|| panic!("not read back: {made}"));
+            assert_eq!(page.address, typed, "{made}");
+        }
+    }
+
+    #[test]
+    fn which_addresses_are_taken() {
+        assert_eq!(address(" example.com/a ").unwrap(), "https://example.com/a");
+        assert_eq!(address("gpui.rs").unwrap(), "https://gpui.rs");
+        for refused in [
+            "",
+            "words",
+            "two words.com",
+            "ftp://example.com",
+            "javascript:alert(1)",
+            "mailto:sam@example.com",
+            "sam@example.com",
+            "https://",
+            "https://good.com@bad.com/",
+            "file:///etc/passwd",
+            ".hidden",
+        ] {
+            assert!(address(refused).is_err(), "{refused:?}");
+        }
+    }
+
+    #[test]
+    fn two_addresses_of_one_page_have_one_key() {
+        let one = key("https://www.Example.com/Page/");
+        for same in ["http://example.com/Page", "https://example.com/Page#part"] {
+            assert_eq!(key(same), one, "{same}");
+        }
+        for other in ["https://example.com/page", "https://example.com/Page?x=1"] {
+            assert_ne!(key(other), one, "{other}");
+        }
+        assert_ne!(key("https://a.com/#/one"), key("https://a.com/#/two"));
+    }
+
+    #[test]
+    fn an_answer_fills_what_is_missing_and_no_more() {
+        let answer = || Change::Answer {
+            title: "Example Domain".into(),
+            by: "example.com \u{b7} For examples".into(),
+            picture: Some(PathBuf::from("assets/2026/12/Example.jpg")),
+        };
+        let made = new("https://example.com/a").text(rel(), when());
+        assert_eq!(read(&made, rel()).unwrap().title, "example.com");
+        let (text, page) = after(&made, answer());
+        assert_eq!(page.title, "Example Domain");
+        assert_eq!(page.about, "For examples");
+        assert_eq!(
+            page.picture,
+            Some(PathBuf::from("assets/2026/12/Example.jpg"))
+        );
+
+        let (text, _) = after(&text, Change::Title("Mine".into()));
+        let (text, _) = after(&text, Change::About("My words".into()));
+        let (_, page) = after(&text, answer());
+        assert_eq!(
+            (page.title.as_str(), page.about.as_str()),
+            ("Mine", "My words")
+        );
+    }
+
+    #[test]
+    fn a_video_keeps_who_made_it() {
+        let made = New {
+            title: "Me at the zoo".into(),
+            by: "jawed".into(),
+            ..new("https://youtu.be/jNQXAC9IVRw")
+        }
+        .text(rel(), when());
+        let (_, page) = after(&made, Change::About("something else".into()));
+        assert!(page.is_video);
+        assert_eq!(page.detail, "YouTube \u{b7} jawed");
+        assert_eq!(page.about, "");
+    }
+
+    #[test]
+    fn files_are_made_changed_and_named_for_their_title() -> Result<()> {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let folder = Path::new("Links/Design");
+        let first = create(root, folder, &new("example.com/a"), when())?;
+        let second = create(root, folder, &new("example.com/b"), when())?;
+        assert_eq!(first, Path::new("Links/Design/example.com.md"));
+        assert_eq!(second, Path::new("Links/Design/example.com 2.md"));
+
+        let named = change(root, &first, &Change::Title("What: a/title?".into()))?.unwrap();
+        assert_eq!(named, Path::new("Links/Design/What atitle?.md"));
+        assert!(!root.join(&first).exists());
+        let page = read(&library::read_note(&root.join(&named))?, &named).unwrap();
+        assert_eq!(page.title, "What: a/title?");
+        assert_eq!(page.address, "https://example.com/a");
+
+        std::fs::write(root.join(&named), "# Now a note\n").unwrap();
+        assert_eq!(change(root, &named, &Change::Title("x".into()))?, None);
+        assert_eq!(library::read_note(&root.join(&named))?, "# Now a note\n");
+        assert!(create(root, Path::new("../out"), &new("example.com"), when()).is_err());
+        Ok(())
+    }
+}

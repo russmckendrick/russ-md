@@ -13,7 +13,7 @@
 use std::path::Path;
 
 use gpui_kit::SharedString;
-use russmd_core::library::{self, Library};
+use russmd_core::library::{self, Library, Places};
 use russmd_core::{Error, Result, cloud};
 
 use crate::document::sentence;
@@ -22,15 +22,15 @@ use crate::document::sentence;
 pub(super) const FETCHING: &str = "Downloading this note from the cloud…";
 
 /// Reads the notes folder. A note that has not been downloaded is listed and not read.
-/// `daily` is the folder named for the days.
-pub(super) fn scan(root: &Path, daily: &str) -> Result<Library> {
+/// `places` are the folders Settings names.
+pub(super) fn scan(root: &Path, places: Places) -> Result<Library> {
     #[cfg(feature = "driver")]
     if pretend::any() {
-        return library::scan_with(root, daily, &|path, metadata| {
+        return library::scan_with(root, places, &|path, metadata| {
             cloud::is_dataless(metadata) || pretend::in_cloud(path)
         });
     }
-    library::scan_with(root, daily, &|_, metadata| cloud::is_dataless(metadata))
+    library::scan_with(root, places, &|_, metadata| cloud::is_dataless(metadata))
 }
 
 /// Reads a note to show it. For one that has not been downloaded this is the fetch: the

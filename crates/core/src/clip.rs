@@ -139,7 +139,7 @@ pub fn card(address: &str, title: &str) -> Option<Card> {
 }
 
 /// What is between the parts of a card's line.
-const BETWEEN: &str = " \u{b7} ";
+pub(crate) const BETWEEN: &str = " \u{b7} ";
 
 fn video(written: &str) -> Option<Link> {
     let address = written.trim();
@@ -364,16 +364,7 @@ impl Clip {
     /// The markdown for the card in the note at `note`, with its picture at `picture`.
     pub fn markdown(&self, link: &Link, note: &Path, picture: Option<&Path>) -> String {
         let shown = picture.map_or(String::new(), |picture| images::markdown(note, picture, ""));
-        let mut by = String::with_capacity(self.by.len());
-        for (at, c) in self.by.char_indices() {
-            if matches!(c, '\\' | '"') || (c == '&' && page::entity(&self.by[at..]).is_some()) {
-                by.push('\\');
-            }
-            by.push(c);
-        }
-        if !by.is_empty() {
-            by = format!(" \"{by}\"");
-        }
+        let by = titled(&self.by);
         let plain = format!("[{shown}]({}{by})", link.address);
         images::described(&plain, &self.title).unwrap_or(plain)
     }
@@ -426,6 +417,22 @@ impl Clip {
         }
         Err(vault::changed_meanwhile(&path))
     }
+}
+
+/// The title of a link, as markdown has it after the address: a space and the words in
+/// quotation marks, or nothing when there are none.
+pub(crate) fn titled(words: &str) -> String {
+    let mut title = String::with_capacity(words.len());
+    for (at, c) in words.char_indices() {
+        if matches!(c, '\\' | '"') || (c == '&' && page::entity(&words[at..]).is_some()) {
+            title.push('\\');
+        }
+        title.push(c);
+    }
+    if title.is_empty() {
+        return title;
+    }
+    format!(" \"{title}\"")
 }
 
 /// The addresses in a capture that are to become cards now that `text` is being saved:

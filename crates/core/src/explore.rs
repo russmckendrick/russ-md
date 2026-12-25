@@ -441,7 +441,7 @@ mod tests {
     }
 
     fn map_of(root: &Path, before: &Map) -> Map {
-        let library = crate::library::scan(root, "Daily").expect("read");
+        let library = crate::library::scan(root, crate::library::Places::default()).expect("read");
         let index = Index::build(&library);
         Map::new(&library, &index, before)
     }
@@ -594,7 +594,7 @@ mod tests {
     #[ignore = "needs a large folder under target/"]
     fn how_long_a_large_folder_takes() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/many-notes");
-        let library = crate::library::scan(&root, "Daily").expect("read");
+        let library = crate::library::scan(&root, crate::library::Places::default()).expect("read");
         let index = Index::build(&library);
         let start = Instant::now();
         let map = Map::new(&library, &index, &Map::default());

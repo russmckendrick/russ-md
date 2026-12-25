@@ -76,6 +76,7 @@ pub mod index;
 pub mod inline;
 pub mod layout;
 pub mod library;
+pub mod link;
 pub mod links;
 pub mod locations;
 pub mod login;

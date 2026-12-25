@@ -180,6 +180,41 @@ impl KeptFor {
     }
 }
 
+/// Where the collections of saved links are shown (the plan, section 3.31). The order is
+/// the order Settings shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Collections {
+    /// In a row above the links. The sidebar never changes.
+    #[default]
+    Top,
+    /// In the sidebar, in place of the folders, while Links is on show.
+    Sidebar,
+}
+
+impl Collections {
+    pub const ALL: [Collections; 2] = [Collections::Top, Collections::Sidebar];
+
+    /// How it is written in the settings file.
+    pub fn id(self) -> &'static str {
+        match self {
+            Collections::Top => "top",
+            Collections::Sidebar => "sidebar",
+        }
+    }
+
+    /// What Settings calls it.
+    pub fn label(self) -> &'static str {
+        match self {
+            Collections::Top => "Along the top",
+            Collections::Sidebar => "In the sidebar",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|place| place.id() == id)
+    }
+}
+
 /// Where the menu bar's quick entry box saves to when it opens, until another place is
 /// chosen in it (the plan, decision 27). The order is the order the box and Settings show.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -383,6 +418,10 @@ pub struct Settings {
     /// The folder the daily notes are in (the plan, section 3.2). Read it with
     /// [`Settings::daily_folder`].
     pub daily_folder: String,
+    /// The folder saved web pages are in. Read it with [`Settings::links_folder`].
+    pub links_folder: String,
+    /// Where the collections of links are shown. Read it with [`Settings::collections`].
+    pub links_collections: String,
     /// Whether the app opens on the note that was open when it was last quit, in place
     /// of today's (the plan, section 3.2).
     pub reopen_last_note: bool,
@@ -438,6 +477,8 @@ impl Default for Settings {
             editor_line_width: LINE_WIDTH_DEFAULT,
             editor_full_width: false,
             daily_folder: crate::dates::DAILY_FOLDER.to_owned(),
+            links_folder: crate::link::LINKS_FOLDER.to_owned(),
+            links_collections: Collections::default().id().to_owned(),
             reopen_last_note: false,
             editor_style: EditorStyle::default().id().to_owned(),
             show_done_todos: false,
@@ -744,9 +785,63 @@ impl Settings {
         if taken(self.ai_folder()) {
             return Err("that is the assistant's folder");
         }
+        if taken(self.links_folder()) {
+            return Err("that folder holds your links");
+        }
         let changed = self.daily_folder() != name;
         self.daily_folder = name.to_owned();
         Ok(changed)
+    }
+
+    /// The name of the folder saved web pages are in, read as [`Settings::daily_folder`]
+    /// is. If the file names the same folder for both, the days have it.
+    pub fn links_folder(&self) -> &str {
+        match crate::vault::plain_folder_name(&self.links_folder) {
+            Ok(name)
+                if !name.starts_with('.')
+                    && name.to_lowercase() != self.daily_folder().to_lowercase() =>
+            {
+                name
+            }
+            _ => crate::link::LINKS_FOLDER,
+        }
+    }
+
+    /// Names the folder saved web pages are in, and says whether that changed anything. As
+    /// with the days, a name that is kept for something else is refused, and nothing on
+    /// the disk is renamed or moved.
+    pub fn set_links_folder(&mut self, name: &str) -> std::result::Result<bool, &'static str> {
+        let name = crate::vault::folder_name(name)?;
+        let taken = |other: &str| name.to_lowercase() == other.to_lowercase();
+        if taken(crate::library::INBOX_FOLDER) {
+            return Err("the Inbox holds what was captured, so links need a folder of their own");
+        }
+        if taken(crate::images::ASSETS_FOLDER) {
+            return Err("that folder holds the notes' images");
+        }
+        if taken(self.ai_folder()) {
+            return Err("that is the assistant's folder");
+        }
+        if taken(self.daily_folder()) {
+            return Err("that folder holds the daily notes");
+        }
+        let changed = self.links_folder() != name;
+        self.links_folder = name.to_owned();
+        Ok(changed)
+    }
+
+    /// Where the collections of links are shown. A place this version does not know gives
+    /// the default, and the file is left as it is.
+    pub fn collections(&self) -> Collections {
+        Collections::from_id(&self.links_collections).unwrap_or_default()
+    }
+
+    /// The folders a scan of the notes folder has to know by name.
+    pub fn places(&self) -> crate::library::Places<'_> {
+        crate::library::Places {
+            daily: self.daily_folder(),
+            links: self.links_folder(),
+        }
     }
 
     /// Whether a folder, as a path relative to the notes folder, is private or inside a
@@ -1565,6 +1660,33 @@ mod tests {
             settings.daily_folder = set.to_owned();
             assert_eq!(settings.daily_folder(), read, "{set:?}");
         }
+    }
+
+    #[test]
+    fn the_links_folder_and_the_days_are_never_the_same() {
+        let mut settings = Settings::default();
+        assert_eq!(settings.links_folder(), "Links");
+        assert_eq!(settings.set_links_folder("Bookmarks"), Ok(true));
+        assert_eq!(settings.set_links_folder(" Bookmarks "), Ok(false));
+        for refused in ["", "a/b", ".hidden", "inbox", "assets", "AI", "daily"] {
+            assert!(settings.set_links_folder(refused).is_err(), "{refused:?}");
+        }
+        assert!(settings.set_daily_folder("bookmarks").is_err());
+        assert_eq!(settings.places().links, "Bookmarks");
+        settings.links_folder = "Daily".into();
+        assert_eq!(settings.links_folder(), "Links");
+        settings.links_folder = "a/b".into();
+        assert_eq!(settings.links_folder(), "Links");
+    }
+
+    #[test]
+    fn collections_are_along_the_top_until_settings_says_otherwise() {
+        let mut settings = Settings::default();
+        assert_eq!(settings.collections(), Collections::Top);
+        settings.links_collections = Collections::Sidebar.id().into();
+        assert_eq!(settings.collections(), Collections::Sidebar);
+        settings.links_collections = "somewhere new".into();
+        assert_eq!(settings.collections(), Collections::Top);
     }
 
     #[test]

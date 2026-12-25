@@ -15,7 +15,7 @@ use russmd_core::assistant;
 use russmd_core::dates::Clock;
 use russmd_core::history::History;
 use russmd_core::index::Index;
-use russmd_core::library::{self, Folder, Library};
+use russmd_core::library::{self, Folder, Library, Places};
 use russmd_core::settings::{self, Settings};
 use russmd_core::watch::{self, FolderWatcher};
 use russmd_core::{APP_NAME, text};
@@ -67,6 +67,7 @@ pub struct Open {
     pub ai_folder: String,
     /// The folder the daily notes are in, a name at the top of the notes folder.
     pub daily_folder: String,
+    links_folder: String,
     /// What a scan of the folder found, without the private folders.
     pub library: Library,
     pub index: Index,
@@ -138,9 +139,13 @@ impl Vault {
             open.named = wanted.named;
             // Either name changes what a scan finds: the instructions note, and which
             // notes are the days.
-            if open.ai_folder != wanted.ai_folder || open.daily_folder != wanted.daily_folder {
+            if open.ai_folder != wanted.ai_folder
+                || open.daily_folder != wanted.daily_folder
+                || open.links_folder != wanted.links_folder
+            {
                 open.ai_folder = wanted.ai_folder;
                 open.daily_folder = wanted.daily_folder;
+                open.links_folder = wanted.links_folder;
                 self.dirty.store(true, Ordering::SeqCst);
             }
             return;
@@ -200,6 +205,7 @@ impl Vault {
             named: root.to_path_buf(),
             ai_folder: settings.ai_folder().to_owned(),
             daily_folder: settings.daily_folder().to_owned(),
+            links_folder: settings.links_folder().to_owned(),
             library: Library::default(),
             index: Index::default(),
             instructions: None,
@@ -234,11 +240,22 @@ impl Open {
     /// taken out of the scan before anything is read from them, so nothing built from
     /// it, search and backlinks included, can hold a word of theirs.
     fn rescan(&mut self) -> russmd_core::Result<()> {
-        let mut library = library::scan(self.guard.root(), &self.daily_folder)?;
+        let mut library = library::scan(
+            self.guard.root(),
+            Places {
+                daily: &self.daily_folder,
+                links: &self.links_folder,
+            },
+        )?;
         library
             .notes
             .retain(|note| !self.guard.is_private(&note.rel));
+        // The index reads the links too, for the pictures they show.
+        library
+            .links
+            .retain(|link| !self.guard.is_private(&link.rel));
         prune(&mut library.folders, &self.guard);
+        prune(&mut library.collections, &self.guard);
         self.index = self.index.updated(&library);
         self.library = library;
         self.instructions = self.read_instructions();

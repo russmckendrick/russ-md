@@ -70,7 +70,7 @@ use russmd_core::dates::{self, Date};
 use russmd_core::emoji;
 use russmd_core::index::Index;
 use russmd_core::index::TagCount;
-use russmd_core::library::{self, Folder, INBOX_FOLDER, Library, Order, Scope, SortBy};
+use russmd_core::library::{self, Folder, INBOX_FOLDER, Library, Order, Places, Scope, SortBy};
 use russmd_core::links::Renames;
 use russmd_core::markdown::Scan;
 use russmd_core::resume::LastNote;
@@ -291,6 +291,8 @@ pub struct Workspace {
     /// The folder the daily notes are in, as Settings names it. The notes folder was
     /// last read with this name.
     daily_folder: String,
+    /// The folder saved web pages are in, the same way.
+    links_folder: String,
     library: Arc<Library>,
     scanned: bool,
     /// What was asked for from outside before the notes folder had been read.
@@ -557,7 +559,7 @@ impl Workspace {
             // Another order was chosen for the list.
             cx.observe_global::<Session>(Self::order_may_have_changed),
             // The daily folder was named otherwise in Settings.
-            cx.observe_global::<Session>(Self::daily_folder_renamed),
+            cx.observe_global::<Session>(Self::named_folders_changed),
             // A system-wide shortcut was taken, or could not be.
             cx.observe_global::<crate::hotkeys::Hotkeys>(Self::tell_of_hotkeys),
             // Every version was cleared in Settings.
@@ -595,6 +597,7 @@ impl Workspace {
             alone,
             named: SharedString::default(),
             daily_folder: Session::global(cx).settings.daily_folder().to_owned(),
+            links_folder: Session::global(cx).settings.links_folder().to_owned(),
             library: Arc::new(Library::default()),
             scanned: false,
             asked: None,
@@ -722,14 +725,25 @@ impl Workspace {
 
             loop {
                 let scan_root = root.clone();
-                // The name the days' folder has now: it can be changed between reads.
-                let Ok((daily, reading)) = this.read_with(cx, |this, _| {
-                    (this.daily_folder.clone(), this.filing.reading())
+                // The names the days' and the links' folders have now: they can be changed
+                // between reads.
+                let Ok((daily, links, reading)) = this.read_with(cx, |this, _| {
+                    (
+                        this.daily_folder.clone(),
+                        this.links_folder.clone(),
+                        this.filing.reading(),
+                    )
                 }) else {
                     return;
                 };
                 let scanned = cx
-                    .background_spawn(async move { cloud::scan(&scan_root, &daily) })
+                    .background_spawn(async move {
+                        let places = Places {
+                            daily: &daily,
+                            links: &links,
+                        };
+                        cloud::scan(&scan_root, places)
+                    })
                     .await;
                 let shown = this.update_in(cx, |this, window, cx| match scanned {
                     Ok(library) => {
@@ -1017,15 +1031,18 @@ impl Workspace {
         library::daily_date(&self.daily_folder, rel)
     }
 
-    /// Settings changed. If the daily folder has another name the notes folder is read
-    /// again, since which notes are the days has changed with it. Nothing on the disk is
-    /// renamed: the notes in the folder named before stay there, as ordinary notes.
-    fn daily_folder_renamed(&mut self, cx: &mut Context<Self>) {
-        let named = Session::global(cx).settings.daily_folder();
-        if named == self.daily_folder {
+    /// Settings changed. If the daily folder or the links folder has another name the notes
+    /// folder is read again, since which notes are the days, and which files are links, has
+    /// changed with it. Nothing on the disk is renamed: the notes in the folder named
+    /// before stay there, as ordinary notes.
+    fn named_folders_changed(&mut self, cx: &mut Context<Self>) {
+        let named = Session::global(cx).settings.places();
+        if named.daily == self.daily_folder && named.links == self.links_folder {
             return;
         }
-        self.daily_folder = named.to_owned();
+        let (daily, links) = (named.daily.to_owned(), named.links.to_owned());
+        self.daily_folder = daily;
+        self.links_folder = links;
         self.read_folder_again();
         cx.notify();
     }

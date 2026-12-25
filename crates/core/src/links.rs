@@ -2018,7 +2018,8 @@ mod tests {
             "Project kickoff",
         ] {
             fs::write(root.join(&rel), format!("# {title}\n")).unwrap();
-            let names = Names::of(&crate::library::scan(root, "Daily").unwrap());
+            let names =
+                Names::of(&crate::library::scan(root, crate::library::Places::default()).unwrap());
             let to = vault::rename_for_title(root, &rel, title)
                 .unwrap()
                 .unwrap_or_else(|| panic!("{title:?} did not rename the note"));
@@ -2032,7 +2033,8 @@ mod tests {
 
             // Every link, read back from disk, finds the note under its new name, by the
             // names a fresh scan reads.
-            let names = Names::of(&crate::library::scan(root, "Daily").unwrap());
+            let names =
+                Names::of(&crate::library::scan(root, crate::library::Places::default()).unwrap());
             assert_eq!(names.len(), 4);
             for from in linking {
                 let text = fs::read_to_string(root.join(from)).unwrap();

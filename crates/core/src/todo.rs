@@ -657,6 +657,7 @@ mod tests {
                 listed("Home.md", "Home", None),
             ],
             problems: Vec::new(),
+            ..Library::default()
         };
         let texts = [
             ("Work/Plan.md", "- [ ] Draft the **plan** with [[Sam]]\n"),
