@@ -153,7 +153,7 @@ impl App {
                 if self.place == Place::Todo {
                     self.rows_top = self.rows_top.saturating_add_signed(by * TURN);
                 } else {
-                    // A note is two lines of the list.
+                    // A note is two or three lines of the list.
                     self.hits_top = self.hits_top.saturating_add_signed(by);
                 }
                 self.list_loose = true;

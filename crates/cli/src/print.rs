@@ -6,6 +6,7 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use russmd_core::due::{self, When};
 use russmd_core::embed::Embeds;
+use russmd_core::file_text::Kind;
 use russmd_core::index::Results;
 use russmd_core::repeat::Every;
 use russmd_core::todo::{Group, Item};
@@ -68,7 +69,7 @@ impl Output {
         let mut text = String::new();
         for span in &line.spans {
             let codes = if self.terminal {
-                codes(span.style)
+                codes(line.style.patch(span.style))
             } else {
                 Vec::new()
             };
@@ -199,6 +200,20 @@ pub fn found(results: &Results, output: Output) -> String {
             spans.extend(marked(&line.text, &line.ranges, Style::new(), &look));
             output.line(&mut out, &Line::from(spans));
         }
+        // A file is named once, with its lines under it.
+        for file in &found.files {
+            let name = format!("{:7}{}", "", shown(&file.rel));
+            output.line(&mut out, &Line::styled(name, look.muted));
+            for line in &file.lines {
+                let mut spans = vec![Span::raw(" ".repeat(9))];
+                if file.kind == Kind::Pdf {
+                    let page = format!("page {}  ", line.page);
+                    spans.push(Span::styled(page, look.muted));
+                }
+                spans.extend(marked(&line.text, &line.ranges, Style::new(), &look));
+                output.line(&mut out, &Line::from(spans));
+            }
+        }
         out.push('\n');
     }
     let listed = results.found.len();
@@ -220,10 +235,26 @@ pub fn found_json(results: &Results) -> String {
                 .iter()
                 .map(|line| json!({ "line": line.number, "text": line.text }))
                 .collect();
+            let files: Vec<Value> = found
+                .files
+                .iter()
+                .map(|file| {
+                    let lines: Vec<Value> = file
+                        .lines
+                        .iter()
+                        .map(|line| {
+                            let page = (file.kind == Kind::Pdf).then_some(line.page);
+                            json!({ "page": page, "text": line.text })
+                        })
+                        .collect();
+                    json!({ "file": file.rel, "lines": lines })
+                })
+                .collect();
             json!({
                 "note": found.rel,
                 "title": found.title,
                 "lines": lines,
+                "files": files,
                 "more_lines": found.more,
             })
         })

@@ -24,6 +24,7 @@ use ratatui::crossterm::event::{
 };
 use ratatui::crossterm::execute;
 use russmd_core::clip::Clip;
+use russmd_core::file_text::Texts;
 use russmd_core::index::Index;
 use russmd_core::settings::{self, Settings};
 use russmd_core::watch;
@@ -40,7 +41,8 @@ const WAIT: Duration = Duration::from_millis(60);
 /// How long the folder has to be quiet before it is read again. A save is several events.
 const SETTLE: Duration = Duration::from_millis(150);
 
-/// How often the settings are looked at for another theme.
+/// How often the settings are looked at for another theme, and what the app has read of the
+/// files in the notes for more of it.
 const LOOK_EVERY: Duration = Duration::from_secs(1);
 
 /// How long a page that was saved is waited for when the program ends.
@@ -91,6 +93,12 @@ pub fn run(notes: Notes) -> Result<(), String> {
         let notes = notes.clone();
         std::thread::spawn(move || work(&notes, &todo, &tell))
     };
+
+    {
+        let (notes, tell) = (notes.clone(), tell_pictures.clone());
+        // Not waited for at the end, as with the pictures: it only reads.
+        std::thread::spawn(move || follow_file_texts(&notes, &tell));
+    }
 
     let (wants, wanted) = mpsc::channel();
     if look_has_colour && pictures::can_draw() {
@@ -353,6 +361,29 @@ impl SettingsWatch {
         }
         self.saved = saved;
         Settings::load(&self.data_dir).ok()
+    }
+}
+
+/// Tells what the files in the notes say, and tells it again when the app has read more of
+/// them or the setting for it is changed. It ends with the program.
+fn follow_file_texts(notes: &Notes, tell: &Sender<Told>) {
+    let folder = notes.file_texts_folder();
+    let mut known = Texts::default();
+    let mut looked = None;
+    loop {
+        let read = std::fs::metadata(&folder).and_then(|folder| folder.modified());
+        let now = (read.ok(), saved(&notes.data_dir));
+        if looked != Some(now) {
+            looked = Some(now);
+            let texts = notes.file_texts();
+            if !texts.same_as(&known) {
+                known = texts.clone();
+                if tell.send(Told::FileTexts(texts)).is_err() {
+                    return;
+                }
+            }
+        }
+        std::thread::sleep(LOOK_EVERY);
     }
 }
 

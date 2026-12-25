@@ -42,6 +42,7 @@ impl App {
             by: String::new(),
             scroll: 0,
             from,
+            file: None,
             chosen: None,
         });
         self.trail.push(was);

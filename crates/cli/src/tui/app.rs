@@ -19,9 +19,10 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
 use russmd_core::dates::Date;
 use russmd_core::embed::{self, Embeds};
-use russmd_core::index::{Limits, Line as FoundLine};
+use russmd_core::file_text::{Kind, Texts};
+use russmd_core::index::{self, Limits, Line as FoundLine};
 use russmd_core::library::{Folder, INBOX_FOLDER, Note, SavedLink};
-use russmd_core::links::NewNote;
+use russmd_core::links::{self, NewNote};
 use russmd_core::settings::KeptSearch;
 use russmd_core::todo::{Group, Item, Plan};
 use russmd_core::{address, daily, dates, library, link, tags};
@@ -144,6 +145,8 @@ pub enum Ask {
 /// What came of it.
 pub enum Told {
     Scanned(Box<Found>),
+    /// What the PDFs and pictures in the notes say, as far as the app has read them.
+    FileTexts(Texts),
     /// A picture for a note, or that there is none.
     Picture(Box<Came>),
     /// It was done, and what to say of it, if anything.
@@ -180,8 +183,55 @@ pub struct Hit {
     pub title_ranges: Vec<std::ops::Range<usize>>,
     /// The first line that matched, when something is searched for.
     pub line: Option<FoundLine>,
+    /// The file that matched, for a note that is only here because of one.
+    pub file: Option<HitFile>,
     /// What is under the title otherwise.
     pub under: String,
+}
+
+/// A PDF or a picture that a note was found by, with the first line of it that matched.
+#[derive(Clone, Debug)]
+pub struct HitFile {
+    pub rel: PathBuf,
+    pub name: String,
+    /// The page the line is on, in a PDF.
+    pub page: Option<usize>,
+    pub text: String,
+    pub ranges: Vec<std::ops::Range<usize>>,
+}
+
+impl Hit {
+    fn of(found: index::Found) -> Hit {
+        let line = found.lines.into_iter().next();
+        let wanted = found.by_files || line.is_none();
+        let file = found.files.into_iter().next().filter(|_| wanted);
+        let file = file.and_then(|file| {
+            let name = file.name();
+            let line = file.lines.into_iter().next()?;
+            Some(HitFile {
+                rel: file.rel,
+                name,
+                page: (file.kind == Kind::Pdf).then_some(line.page),
+                text: line.text,
+                ranges: line.ranges,
+            })
+        });
+        Hit {
+            rel: found.rel,
+            title: found.title,
+            title_ranges: found.title_ranges,
+            // The file is what says why the note is here.
+            line: line.filter(|_| file.is_none()),
+            file,
+            under: String::new(),
+        }
+    }
+
+    /// How many rows of the list it takes: its title and a line, and the name of the file
+    /// between them when the line is from one.
+    pub fn height(&self) -> usize {
+        if self.file.is_some() { 3 } else { 2 }
+    }
 }
 
 /// The note in the third column, and how far down it is.
@@ -192,6 +242,8 @@ pub struct Shown {
     pub scroll: usize,
     /// A place in the note to begin at, until it has been drawn once.
     pub from: Option<usize>,
+    /// The name of the file that a search found it by, which is marked in it.
+    pub file: Option<String>,
     /// The link or the box in it that is chosen, by its number.
     pub chosen: Option<usize>,
 }
@@ -221,6 +273,7 @@ pub struct App {
     pub side_top: usize,
     /// `None` until the folder has been read once.
     pub found: Option<Box<Found>>,
+    file_texts: Texts,
     scan: u64,
     kept: Option<Kept>,
     /// The pictures, in a terminal that draws them, and whether they are wanted.
@@ -288,6 +341,7 @@ impl App {
             open: HashSet::new(),
             side_top: 0,
             found: None,
+            file_texts: Texts::default(),
             scan: 0,
             kept: None,
             pictures: None,
@@ -365,20 +419,38 @@ impl App {
     }
 
     /// The note the third column is to show, what led to it and where in it to begin.
-    fn wanted(&self) -> Option<(PathBuf, String, Option<usize>)> {
+    fn wanted(&self) -> Option<Shown> {
+        let shown = |rel: &Path, by: String, from| Shown {
+            rel: rel.to_path_buf(),
+            by,
+            scroll: 0,
+            from,
+            file: None,
+            chosen: None,
+        };
         if self.place == Place::Todo {
             return match self.rows.get(self.row)? {
                 Row::Item { rel, item } => {
                     let text = self.found.as_ref()?.index.text(rel);
                     let from = text.map(|text| line_start(text, item.line));
-                    Some((rel.clone(), item.text.clone(), from))
+                    Some(shown(rel, item.text.clone(), from))
                 }
                 Row::Note { .. } | Row::Gap => None,
             };
         }
         let hit = self.hits.get(self.hit)?;
-        let from = hit.line.as_ref().map(|line| line.at.start);
-        Some((hit.rel.clone(), self.query.text(), from))
+        let from = match &hit.file {
+            Some(file) => {
+                let text = self.found.as_ref()?.index.text(&hit.rel);
+                text.and_then(|text| links::place_of_file(text, &hit.rel, &file.rel))
+                    .map(|place| place.start)
+            }
+            None => hit.line.as_ref().map(|line| line.at.start),
+        };
+        Some(Shown {
+            file: hit.file.as_ref().map(|file| file.name.clone()),
+            ..shown(&hit.rel, self.query.text(), from)
+        })
     }
 
     /// Turns the third column to the note that is chosen. One that is there already stays
@@ -387,7 +459,7 @@ impl App {
         let wanted = self.wanted();
         let listed = self.trail.first().unwrap_or(&self.shown);
         let same = match (listed, &wanted) {
-            (Some(shown), Some((rel, by, _))) => shown.rel == *rel && shown.by == *by,
+            (Some(shown), Some(wanted)) => shown.rel == wanted.rel && shown.by == wanted.by,
             (None, None) => true,
             _ => false,
         };
@@ -395,13 +467,7 @@ impl App {
             return;
         }
         self.trail.clear();
-        self.shown = wanted.map(|(rel, by, from)| Shown {
-            rel,
-            by,
-            scroll: 0,
-            from,
-            chosen: None,
-        });
+        self.shown = wanted;
     }
 
     // ----- The sidebar -----------------------------------------------------------------------
@@ -678,6 +744,13 @@ impl App {
                     self.visit(made, None);
                 }
             }
+            Told::FileTexts(texts) => {
+                self.file_texts = texts;
+                if !self.query.is_empty() {
+                    self.search();
+                    self.aim();
+                }
+            }
             Told::Picture(came) => {
                 let pictures = self.pictures.as_mut();
                 if pictures.is_some_and(|pictures| pictures.came(*came)) {
@@ -844,21 +917,11 @@ impl App {
             };
             let results = match self.place {
                 Place::Links => found.index.search_links(&typed, limits),
-                _ => found.index.search(&typed, limits),
+                _ => found.index.search_with(&typed, limits, &self.file_texts),
             };
             self.matched = results.notes;
             self.instead = results.instead.into_iter().map(|(_, used)| used).collect();
-            self.hits = results
-                .found
-                .into_iter()
-                .map(|found| Hit {
-                    rel: found.rel,
-                    title: found.title,
-                    title_ranges: found.title_ranges,
-                    line: found.lines.into_iter().next(),
-                    under: String::new(),
-                })
-                .collect();
+            self.hits = results.found.into_iter().map(Hit::of).collect();
         }
         let at = |rel: &Path| self.hits.iter().position(|hit| hit.rel == rel);
         // The daily notes begin at today, which one written ahead is above.
@@ -875,6 +938,7 @@ impl App {
             title: title.to_owned(),
             title_ranges: Vec::new(),
             line: None,
+            file: None,
             under,
         };
         let link = |saved: &SavedLink| {

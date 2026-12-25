@@ -10,7 +10,7 @@ use russmd_core::dates;
 use russmd_core::library::INBOX_FOLDER;
 use unicode_width::UnicodeWidthStr;
 
-use super::app::{App, Column, Place, Row, Side, Spot};
+use super::app::{App, Column, Hit, Place, Row, Side, Spot};
 use crate::look::Look;
 use crate::notes::clean;
 use crate::print::{COLUMN, counted, marked};
@@ -666,7 +666,14 @@ fn note(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
     let (name, end) = about(app, &rel);
     let name = Line::styled(cut_to(&name, usize::from(page.width)), look.strong);
     heading(frame, column, name, &end, look);
-    let words = sought(&app.query.text());
+    let mut words = sought(&app.query.text());
+    // A file that led here is marked by its name, which is what is drawn of it.
+    words.extend(
+        shown
+            .file
+            .as_ref()
+            .map(|name| clean(name).to_ascii_lowercase()),
+    );
     let chosen = shown_mark(app);
     let mut spots = Vec::new();
     match app.drawn(&rel, width_of(page)) {
@@ -792,11 +799,12 @@ fn todo(app: &mut App, frame: &mut Frame<'_>, list: Rect, look: &Look) {
 }
 
 fn hits(app: &mut App, frame: &mut Frame<'_>, area: Rect, look: &Look) {
-    let fits = usize::from(area.height / 2).max(1);
+    let height = usize::from(area.height);
+    let last = first_that_fits(&app.hits, height);
     app.hits_top = if app.list_loose {
-        app.hits_top.min(app.hits.len().saturating_sub(fits))
+        app.hits_top.min(last)
     } else {
-        kept_in_view(app.hits_top, app.hit, fits, app.hits.len())
+        hit_in_view(app.hits_top, app.hit, height, &app.hits).min(last)
     };
     let mut spots = Vec::new();
     if app.hits.is_empty() && app.found.is_some() {
@@ -810,31 +818,73 @@ fn hits(app: &mut App, frame: &mut Frame<'_>, area: Rect, look: &Look) {
         say(frame, inside(area), none, look);
         return;
     }
-    for (at, hit) in app.hits.iter().skip(app.hits_top).take(fits).enumerate() {
-        let title = row(area, at * 2);
-        let under = row(area, at * 2 + 1);
-        put(
-            frame,
-            inside(title),
-            Line::from(marked(&hit.title, &hit.title_ranges, look.strong, look)),
-        );
-        let spans = match &hit.line {
-            Some(line) => marked(&line.text, &line.ranges, look.muted, look),
-            None => vec![Span::styled(clean(&hit.under), look.muted)],
-        };
-        put(frame, inside(under), Line::from(spans));
-        if app.hits_top + at == app.hit {
-            for line in [title, under] {
+    let mut from = 0;
+    for (nth, hit) in app.hits.iter().enumerate().skip(app.hits_top) {
+        // One that is cut off at the foot is left out, unless it is all there is.
+        if from >= height || (from > 0 && from + hit.height() > height) {
+            break;
+        }
+        let title = row(area, from);
+        let heading = marked(&hit.title, &hit.title_ranges, look.strong, look);
+        put(frame, inside(title), Line::from(heading));
+        let under = inside(row(area, from + 1));
+        match (&hit.file, &hit.line) {
+            (Some(file), _) => {
+                let page = file.page.map(|page| format!("page {page}"));
+                let page = page.unwrap_or_default();
+                let room = usize::from(under.width).saturating_sub(page.width() + 1);
+                let name = cut_to(&clean(&file.name), room);
+                put(frame, under, Line::styled(name, look.muted));
+                put(
+                    frame,
+                    line_end(under, &page),
+                    Line::styled(page.as_str(), look.muted),
+                );
+                let mut spans = vec![Span::raw("  ")];
+                spans.extend(marked(&file.text, &file.ranges, look.muted, look));
+                put(frame, inside(row(area, from + 2)), Line::from(spans));
+            }
+            (None, Some(line)) => {
+                let spans = marked(&line.text, &line.ranges, look.muted, look);
+                put(frame, under, Line::from(spans));
+            }
+            (None, None) => put(frame, under, Line::styled(clean(&hit.under), look.muted)),
+        }
+        let rows = (from..from + hit.height()).map(|at| row(area, at));
+        let mut whole = Rect { height: 0, ..title };
+        for line in rows {
+            if nth == app.hit {
                 choose(frame, line, app.column == Column::List, look);
             }
+            whole.height += line.height;
         }
-        let both = Rect {
-            height: title.height + under.height,
-            ..title
-        };
-        spots.push((both, Spot::Hit(app.hits_top + at)));
+        spots.push((whole, Spot::Hit(nth)));
+        from += hit.height();
     }
     app.spots.extend(spots);
+}
+
+/// The first of the results at the end of the list that all fit in `height` rows, which is
+/// as far down as the list goes.
+fn first_that_fits(hits: &[Hit], height: usize) -> usize {
+    let mut room = height;
+    let fit = hits.iter().rev().take_while(|hit| {
+        let fits = hit.height() <= room;
+        room = room.saturating_sub(hit.height());
+        fits
+    });
+    (hits.len() - fit.count()).min(hits.len().saturating_sub(1))
+}
+
+/// How far down the results have to begin for the chosen one to be in view, with a few on
+/// either side of it. They are not all of one height, which is what [`kept_in_view`] is for.
+fn hit_in_view(top: usize, chosen: usize, height: usize, hits: &[Hit]) -> usize {
+    const TALLEST: usize = 3;
+    let near = NEAR.min((height / TALLEST).saturating_sub(1) / 2);
+    let to = (chosen + near + 1).min(hits.len());
+    let least = first_that_fits(&hits[..to], height);
+    let most = chosen.saturating_sub(near);
+    top.clamp(least.min(most), most)
 }
 
 /// The box that offers a few things: what is typed, over what fits it.

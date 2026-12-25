@@ -52,6 +52,15 @@ For `new`, a `-` after the title reads the text the same way: `pbpaste | russmd 
 | `russmd search budget` | Searches every note, as the app does. `russmd search '#work budget'` keeps to a tag, and `russmd search changed:week` to [notes changed lately](finding-and-linking.md#by-when-a-note-was-changed) |
 | `russmd open Project kickoff` | Shows the note in the app. With no name, shows today's |
 
+A search also looks in the [PDFs and pictures](finding-and-linking.md#in-pdfs-and-pictures) your notes show, as far as the app has read them. The command does not read them itself, so words in a new file are found once Russ.MD has been open for a while. The file is named under its note, with the page before a line from a PDF:
+
+```
+Flat 4, Quarry Road  Home/Flat 4, Quarry Road.md
+   37  Ask who pays for the boiler before winter.
+       assets/lease.pdf
+         page 3  …have the boiler serviced once a
+```
+
 In a terminal a note is drawn, with its headings, boxes, tables and links. In Ghostty and kitty the terminal version draws its images and Mermaid diagrams too, and `p` changes them for their names and back. In other terminals, inside `tmux`, and in what `russmd show` prints, they are named. An image on the web is always named, because nothing is fetched to show a note. Sent to a file or another command, a note is exactly the text in its file.
 
 ## In scripts
@@ -81,7 +90,7 @@ In a narrower window the list and the note take turns, and in a very narrow one 
 | `↑` and `↓`, or `j` and `k` | Move, or scroll the note |
 | `1`, `2`, `3`, `4` | Go to Today, Todo, All notes or Links |
 | `tab` and `⇧tab` | In a note, go to the next link or box, or the one before. After the last, and in the other columns, go to the next column |
-| `/` | Search every note as you type, or on Links, every link |
+| `/` | Search every note as you type, with the PDFs and pictures in them, or on Links, every link |
 | `a`, `t`, `n` | Add an entry, a todo or a note in the Inbox. `tab` changes which while you type |
 | `N` | Make a note [from a template](writing-notes.md#templates), in the folder you are in or the Inbox |
 | `u` | Save a web page in Links. Type or paste its address, and after it a note of your own if you like |

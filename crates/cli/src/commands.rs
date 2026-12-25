@@ -87,10 +87,15 @@ pub fn run(command: Command, notes: &Notes, output: Output) -> Result<Ended, Str
                 lines: LINES,
                 today: Some(notes.clock.today()),
             };
-            let results = notes
-                .scan(&Index::default())?
+            // The notes and what their files say are read side by side.
+            let (scanned, files) = std::thread::scope(|scope| {
+                let files = scope.spawn(|| notes.file_texts());
+                let scanned = notes.scan(&Index::default());
+                (scanned, files.join().unwrap_or_default())
+            });
+            let results = scanned?
                 .index
-                .search(&searched(&words), limits);
+                .search_with(&searched(&words), limits, &files);
             Ok(Ended {
                 found: results.notes > 0,
                 said: if json {

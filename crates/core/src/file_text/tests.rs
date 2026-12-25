@@ -539,3 +539,23 @@ fn a_file_is_found_where_the_note_shows_it() {
     assert_eq!(at("Home/a.png"), None);
     assert_eq!(at("My lease.pdf"), None);
 }
+
+#[test]
+fn another_program_can_look_at_what_is_kept_and_leaves_nothing_behind() {
+    let folder = Folder::new();
+    folder.put("Lease.md", "![](lease.pdf)\n", 0);
+    folder.put("lease.pdf", "the boiler", 0);
+    let look = |root: &Path| kept(folder.caches.path(), root);
+    assert!(look(folder.root.path()).is_empty());
+    assert!(folder.cached().is_empty());
+    assert!(!super::folder(folder.caches.path(), folder.root.path()).exists());
+
+    read_all(&mut folder.store(), &folder.wanted());
+    let before = folder.cached();
+    assert_eq!(look(folder.root.path()).len(), 1);
+    // The path may have been typed with a slash at its end.
+    assert_eq!(look(&folder.root.path().join("")).len(), 1);
+    assert_eq!(look(Path::new("elsewhere")).len(), 0);
+    assert_eq!(folder.cached(), before);
+    assert!(super::folder(folder.caches.path(), folder.root.path()).is_dir());
+}

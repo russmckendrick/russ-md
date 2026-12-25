@@ -1181,7 +1181,7 @@ Decision 52. `russmd` is a command that adds to the notes and reads them, and wi
 | `russmd todos` | Lists what is still to do, by note. `--all` lists the done ones too, `--today` only today's note |
 | `russmd done <words>` | Ticks the one open todo that holds the words. `--undo` clears a ticked one |
 | `russmd today`, `russmd show <note>` | Shows today's note, or a note named as a wiki link names one |
-| `russmd search <words>` | Searches as the app does, `#tag` included |
+| `russmd search <words>` | Searches as the app does, `#tag` included, and in what the app has read of the PDFs and pictures (section 3.34) |
 | `russmd new <title> [text]` | Makes a note in the Inbox |
 | `russmd save <address> [words]` | Saves a web page in Links, with the words as the user's note, and asks the page for its title, picture and text |
 | `russmd open [note]` | Shows a note in the app, or today's with none named |
@@ -1851,7 +1851,7 @@ Each milestone leaves something that runs. Sizes are relative (S, M, L), not dat
 | 19 | **Reminders, repeating todos and maths** (built 25 December 2026, asked for by the user that day; decisions 61 to 63; notes below the table) | M | A time and a repeat on a todo, reminders in the app's notifications and a Todos pane; formulas drawn in Inline, Read and exports. Search by meaning written up, not built. |
 | 20 | **Finishing off todos, a more forgiving search, and three small gaps** (built 25 December 2026, asked for by the user that day; decisions 64 to 66; notes below the table) | M | Reminders put off or ahead of time, and the Todo page as a calendar; other forms of a word and slips in search; tags from a menu, a template for a folder, and formulas in second-level headings. |
 | 21 | **Six gaps** (built 25 December 2026, asked for by the user that day; decisions 67 and 68; notes below the table) | L | Quick capture on the screen in use; the Todo calendar by week, and todos with no day dragged on to it; importing links; saved searches; a note inside a note; folding headings. |
-| 22 | **Text in PDFs and pictures** (planned 25 December 2026, asked for by the user that day; parts 22a and 22b built, the rest not; decision 71; section 3.34; its parts are below the table) | M | A note found by the words in the PDFs and pictures it shows, read by macOS on this Mac, in the app, `russmd search` and `search_notes`. |
+| 22 | **Text in PDFs and pictures** (planned 25 December 2026, asked for by the user that day; parts 22a, 22b and 22c built, the last not; decision 71; section 3.34; its parts are below the table) | M | A note found by the words in the PDFs and pictures it shows, read by macOS on this Mac, in the app, `russmd search` and `search_notes`. |
 
 What is left of milestones 8 to 10 is gathered on one page, with the user's steps to release, the decisions that are the user's and the checks only a person can make: [milestones-8-and-9.md](milestones-8-and-9.md), written on 19 December 2026 at the user's request and kept to what is left. It decides nothing; this plan is the authority.
 
@@ -2973,7 +2973,7 @@ Still to be tried, of the older ones: opening a markdown file from Finder, dragg
 |---|---|---|
 | 22a (built, notes below) | Reading and keeping, in `core` | A PDF, a scan and a picture give their text, and it is kept, read again when the file changes and deleted when nothing shows it. Tests make their own files in temporary folders: a PDF with text, one without, a locked one, a damaged one, a picture with no words and one that turns up while another is read. The 12.4 seconds and the memory in section 3.34 are explained, or limited. |
 | 22b (built, notes below) | Search in the app | Files are read in the background with typing and scrolling no slower, measured on a sample folder of 1,000 pictures. The result lines, the count at the foot and the setting are drawn, agreed and built, and looked at in Paper Light and Paper Dark. |
-| 22c | `russmd search` | The command and the terminal version find what the app has read, and name the file. |
+| 22c (built, notes below) | `russmd search` | The command and the terminal version find what the app has read, and name the file. |
 | 22d | Assistants | `search_notes` has it, with the private check of section 3.34. Tests cover each of its rules, and an assistant that writes a note showing a private note's file and searches for a word in it finds nothing. |
 
 22d is last and can be left out of a release: until it is built `search_notes` is as it is now.
@@ -3004,6 +3004,16 @@ Found on the way, and put right:
 - The ring is flush with the file in the read view, since the Kit draws nothing outside the column, and gives way to the outline of a file that is selected.
 
 Not tried: Low Power Mode and a hot Mac themselves, a photo of a page, handwriting, and a folder of real notes. Seen in Paper Light and Paper Dark through the driver: the results, the count, the words "so far", the setting on and off, and a note opened at a card, an image and a chip.
+
+**22c as built,** on 25 December 2026, with assistants left as they are ("Add it to russmd search and the terminal version; assistants stay as they are"). `file_text::kept` gives the command what the app has read. It writes nothing and never opens a PDF or a picture, and with the setting off it gives nothing.
+
+- `russmd search` names a file once under its note, by its path in the notes folder, with its lines under it and "page 3" before one from a PDF. `--json` has a `files` list for each note, with a `page` that is `null` for a picture.
+- In the terminal version a note has one line in the list. It is the note's own while that is enough. A note that was found only with the help of a file has the file's name and page, and the line under them, so it takes three rows and not two. The note opens where it shows the file, with the file's name marked.
+- What the app has read is looked at once a second, on a thread that only reads, so a search that is open in a terminal finds more as the app reads more.
+- Neither says that files are still to be read, since only the app knows. Section 3.34 has it that nothing is found in a file before the app has been opened.
+- In a release build a search of 1,000 notes took 30 ms without files and 40 ms with the text of 837.
+
+Checked with tests, and in a real terminal in Paper Light and Paper Dark with a development build of the app reading files beside it. Not tried in Ghostty or kitty, where a picture is drawn in place of its name and so has no mark.
 
 **Not checked:** a photo of a page, handwriting, a HEIC, a page stored on its side, a language other than English, and a PDF from a real scanner. Low Power Mode, a hot Mac and a low priority are for whoever calls the reader, so they come with part 22b.
 

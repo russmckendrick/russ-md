@@ -225,6 +225,8 @@ pub struct Found {
     /// The files it shows that matched, in the order it shows them, each with its matching
     /// lines. They count towards the same limit, after the note's own.
     pub files: Vec<InFile>,
+    /// The note and its title do not have every word: it was found with the help of `files`.
+    pub by_files: bool,
     /// How many further lines matched and are not listed, in the note and in its files.
     pub more: usize,
 }
@@ -828,6 +830,7 @@ impl Entry {
             title_ranges,
             lines,
             files: Vec::new(),
+            by_files: false,
             more,
         }
     }
@@ -843,6 +846,7 @@ impl Entry {
         needs_them: bool,
     ) -> Found {
         let mut found = self.found(words, if needs_them { limit.max(1) - 1 } else { limit });
+        found.by_files = needs_them;
         let missing: Vec<&Word> = words
             .iter()
             .filter(|word| {
@@ -2223,6 +2227,9 @@ mod tests {
             ]
         );
         assert_eq!(flat.more, 1);
+        // Only the last could not have been found without its files.
+        let by_files: Vec<bool> = results.found.iter().map(|found| found.by_files).collect();
+        assert_eq!(by_files, [false, false, false, true]);
         let line = &flat.files[0].lines[1];
         assert_eq!(&line.text[line.ranges[0].clone()], "boiler");
         assert_eq!(line.at, 45..51);

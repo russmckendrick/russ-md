@@ -8,6 +8,7 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
+use russmd_core::file_text::{Answer, Found, Kind, Store, Text, Wanted};
 use tempfile::TempDir;
 
 const NOW: &str = "2026-12-24T14:32:00";
@@ -346,4 +347,73 @@ fn a_command_line_it_cannot_read_is_said_to_be_so() {
     assert_eq!(place.run(&["done"]).status.code(), Some(2));
     let script = place.run(&["completions", "zsh"]);
     assert!(out(&script).starts_with("#compdef russmd"));
+}
+
+#[test]
+fn a_search_looks_in_what_the_app_has_read() {
+    let place = Place::new();
+    place.write(
+        "Home/Flat.md",
+        "# Flat\n\nThe deposit.\n\n![](../lease.pdf)\n",
+    );
+    place.write("Home/Boiler.md", "# Boiler\n\n![](../label.jpg)\n");
+    place.write("lease.pdf", "a file");
+    place.write("label.jpg", "another");
+    let caches = place.dir.path().join("data/Caches");
+    // Nothing has been read yet. The command does not read files, and makes nothing.
+    assert_eq!(place.run(&["search", "furnace"]).status.code(), Some(1));
+    assert!(!caches.exists());
+
+    let mut store = Store::open(&caches, &place.dir.path().join("notes"));
+    let wanted = Wanted {
+        files: vec!["lease.pdf".into(), "label.jpg".into()],
+        all: true,
+    };
+    for file in store.to_read(&wanted) {
+        let mut text = Text::default();
+        if file.kind == Kind::Pdf {
+            text.push("Tenancy");
+        }
+        // A file can hold what a terminal would act on.
+        text.push("The \u{1b}[31mfurnace\nand more");
+        store.keep(&file, Answer::Found(Found::Text(text))).unwrap();
+    }
+    let kept = count_files(&caches);
+
+    let found = place.run(&["search", "furnace"]);
+    let said = out(&found);
+    assert!(found.status.success(), "{said}");
+    assert!(
+        said.contains("Flat  Home/Flat.md\n       lease.pdf\n         page 2  The [31mfurnace\n"),
+        "{said}"
+    );
+    assert!(
+        said.contains("Boiler  Home/Boiler.md\n       label.jpg\n         The [31mfurnace\n"),
+        "{said}"
+    );
+    assert!(said.ends_with("2 notes\n"), "{said}");
+    // Some of the words may be in the note.
+    assert!(out(&place.run(&["search", "deposit", "furnace"])).ends_with("1 note\n"));
+
+    let json = out(&place.run(&["search", "--json", "furnace"]));
+    let json: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let files: Vec<_> = json["found"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|note| {
+            let file = &note["files"][0];
+            (file["file"].as_str().unwrap(), &file["lines"][0]["page"])
+        })
+        .collect();
+    assert!(files.contains(&("lease.pdf", &serde_json::json!(2))));
+    assert!(files.contains(&("label.jpg", &serde_json::Value::Null)));
+
+    assert_eq!(count_files(&caches), kept);
+    fs::write(
+        place.dir.path().join("data/settings.json"),
+        "{\"search_files\":false}",
+    )
+    .unwrap();
+    assert_eq!(place.run(&["search", "furnace"]).status.code(), Some(1));
 }

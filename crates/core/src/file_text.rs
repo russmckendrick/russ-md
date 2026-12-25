@@ -14,8 +14,8 @@
 //! A search is given [`Texts`], what was known at one moment, so that it never waits for a
 //! file being read ([`Index::search_with`]).
 //!
-//! The app is the only one that reads files and writes here. The command and the MCP server
-//! may open a store and look.
+//! The app is the only one that reads files and writes here. The command looks at what the
+//! app has kept ([`kept`]), and so may the MCP server.
 
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, Metadata};
@@ -353,6 +353,25 @@ pub struct Survey {
     pub files: usize,
 }
 
+/// What the app has kept of the files in the notes folder at `root`, for a program that only
+/// looks. Nothing is read from the files themselves and nothing is written.
+pub fn kept(caches: &Path, root: &Path) -> Texts {
+    Store::open(caches, root).texts
+}
+
+/// The folder what is kept for the notes folder at `root` is in. Its time goes on with each
+/// file the app reads. It is not there before the first, nor while the setting is off.
+pub fn folder(caches: &Path, root: &Path) -> PathBuf {
+    // The same folder however its path was typed, with a slash at its end or without.
+    let root: PathBuf = std::path::absolute(root)
+        .unwrap_or_else(|_| root.to_path_buf())
+        .components()
+        .collect();
+    caches
+        .join(FOLDER)
+        .join(hex(root.as_os_str().as_encoded_bytes()))
+}
+
 /// The text of the files in one notes folder, in memory and in the app's caches.
 #[derive(Clone, Debug)]
 pub struct Store {
@@ -371,9 +390,7 @@ impl Store {
     /// what it can make again. Nothing is written, and what cannot be understood is passed
     /// over: the file it was of is read again.
     pub fn open(caches: &Path, root: &Path) -> Self {
-        let dir = caches
-            .join(FOLDER)
-            .join(hex(root.as_os_str().as_encoded_bytes()));
+        let dir = folder(caches, root);
         let entries: HashMap<PathBuf, Entry> = fs::read_dir(&dir)
             .into_iter()
             .flatten()

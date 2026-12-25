@@ -53,7 +53,7 @@ A note is also found by the words in the PDFs and pictures it shows: a lease, a 
 - Print is read well. Handwriting and a photo taken at an angle are hit and miss.
 - `⌘F` in a note looks in the note only.
 
-To turn it off, see [Search](themes-and-settings.md#search). The `russmd` command and AI assistants search your notes only, and not what your files say.
+To turn it off, see [Search](themes-and-settings.md#search). `russmd search` and the [terminal version](from-a-terminal.md#reading-and-searching) find what the app has read too. AI assistants search your notes only, and not what your files say.
 
 ### By when a note was changed
 

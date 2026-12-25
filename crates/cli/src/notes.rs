@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use russmd_core::clip::{self, Clip};
 use russmd_core::dates::Clock;
+use russmd_core::file_text::{self, Texts};
 use russmd_core::history::{self, By, History};
 use russmd_core::index::Index;
 use russmd_core::library::{self, Library};
@@ -22,6 +23,8 @@ pub struct Notes {
     pub root: PathBuf,
     pub settings: Settings,
     pub data_dir: PathBuf,
+    /// The folder for what the app can make again. The command only reads there.
+    caches: PathBuf,
     pub clock: Clock,
     history: History,
 }
@@ -41,23 +44,32 @@ pub struct SavedPage {
     pub already: bool,
 }
 
-/// Where the app keeps its settings: a development build has a folder of its own, as a
-/// development build of the app does, so that neither ever opens an installed copy's
-/// notes.
-fn usual_data_dir() -> Result<PathBuf, String> {
+/// Where the app keeps its settings, and what it can make again: a development build has
+/// folders of its own, as a development build of the app does, so that neither ever opens an
+/// installed copy's notes.
+fn usual_dirs() -> Result<(PathBuf, PathBuf), String> {
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
         .ok_or("the HOME folder is not set, so the settings cannot be found")?;
     Ok(if cfg!(debug_assertions) {
-        settings::dev_data_dir(&home)
+        (
+            settings::dev_data_dir(&home),
+            settings::dev_cache_dir(&home),
+        )
     } else {
-        settings::data_dir(&home)
+        (settings::data_dir(&home), settings::cache_dir(&home))
     })
 }
 
 impl Notes {
     pub fn open(places: Places) -> Result<Notes, String> {
-        let data_dir = places.data_dir.map_or_else(usual_data_dir, Ok)?;
+        let (data_dir, caches) = match places.data_dir {
+            Some(given) => {
+                let caches = settings::cache_dir_in(&given);
+                (given, caches)
+            }
+            None => usual_dirs()?,
+        };
         let settings = Settings::load(&data_dir).map_err(|problem| problem.to_string())?;
         let root = places
             .notes
@@ -81,6 +93,7 @@ impl Notes {
             root,
             settings,
             data_dir,
+            caches,
             clock,
         })
     }
@@ -212,6 +225,24 @@ impl Notes {
             .map_err(|problem| problem.to_string())?;
         let index = before.updated(&library);
         Ok(Found { library, index })
+    }
+
+    /// What the PDFs and pictures in the notes say, as far as the app has read them (the
+    /// plan, section 3.34). Nothing while the setting for it is off.
+    pub fn file_texts(&self) -> Texts {
+        // As it is now: the terminal version may have been open since before it was changed.
+        let on = Settings::load(&self.data_dir)
+            .map_or(self.settings.search_files, |now| now.search_files);
+        if on {
+            file_text::kept(&self.caches, &self.root)
+        } else {
+            Texts::default()
+        }
+    }
+
+    /// The folder that changes when the app has read another file.
+    pub fn file_texts_folder(&self) -> PathBuf {
+        file_text::folder(&self.caches, &self.root)
     }
 
     /// Runs `job`, which hands the note at `rel` to another program, and keeps what the

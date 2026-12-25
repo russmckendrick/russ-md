@@ -110,7 +110,7 @@ pub enum Command {
         #[arg(required = true)]
         note: Vec<String>,
     },
-    /// Search the text of every note
+    /// Search the text of every note, and of the PDFs and pictures in them
     Search {
         /// Words the note holds; #tag for notes with a tag, "two words" for a phrase,
         /// changed:week for notes changed lately
