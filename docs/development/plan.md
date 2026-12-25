@@ -2681,7 +2681,7 @@ Left, and why:
 
 **0.0.10.** Asked for by the user on 24 December 2026: "roll the next release". It carries the `russmd` command and the terminal version (milestone 16, section 3.30), Settings → Terminal, images that play (3.27), and cards for videos and pasted links (3.28 and 3.29). It is the first release whose bundle holds three programs and whose cask links a command. The download was checked the same day: `scripts/verify.sh --notarised` passed it on all 62 checks, with the command signed and notarised on its own. Its notes are [`docs/releases/0.0.10.md`](../releases/0.0.10.md).
 
-**0.0.11.** Asked for by the user on 25 December 2026: "Roll a release". It carries Links (milestone 17, section 3.31) with its reader, highlights and dead link checks, highlights in notes (section 3.7), cards from quick capture (section 3.28) and the quieter window (decision 55). Its notes are [`docs/releases/0.0.11.md`](../releases/0.0.11.md).
+**0.0.11.** Asked for by the user on 25 December 2026: "Roll a release". It carries Links (milestone 17, section 3.31) with its reader, highlights and dead link checks, highlights in notes (section 3.7), cards from quick capture (section 3.28) and the quieter window (decision 55). The download was checked the same day: `scripts/verify.sh --notarised` passed it on all 62 checks, the cask names its checksum, and russ.md has the release and the new guide chapter. Its notes are [`docs/releases/0.0.11.md`](../releases/0.0.11.md).
 
 **Milestone 13 as built: tables in the text.** Asked for by the user on 20 December 2026 and built on 21 December 2026 at their go-ahead. What is built is in section 3.16.
 
