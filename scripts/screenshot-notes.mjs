@@ -120,6 +120,26 @@ export function writeNotes(dest) {
   }
 }
 
+// Todos with days, and templates, for the Todo page and Settings → Templates.
+export function writePlans(dest) {
+  writeNotes(dest);
+  const on = days => {
+    const now = new Date();
+    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+    return 'due:' + [day.getFullYear(), day.getMonth() + 1, day.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+  };
+  const files = {
+    'Projects/Launch checklist': `# Launch checklist\n\n- [ ] Tell customers what changes ${on(0)}\n- [ ] Rehearse the way back ${on(3)}\n- [ ] Thank the suppliers\n`,
+    'Projects/Project kickoff': `# Project kickoff\n\n- [ ] Send the migration plan round ${on(-2)}\n- [ ] Book the room ${on(6)}\n`,
+    'Work/Budget 2027': `# Budget 2027\n\n- [ ] Compare the hosting quotes ${on(0)}\n- [ ] Ask Sam about training\n`,
+    'Templates/Day': '# {{day}}\n\n## Three things\n\n- [ ] \n- [ ] \n- [ ] \n\n## Notes\n',
+    'Templates/Interview': '# {{title}}\n\n{{day}}\n\n## What they do\n\n- \n\n## What gets in the way\n\n- \n\n## Next\n\n- [ ] \n',
+    'Templates/Meeting': '# {{title}}\n\n{{day}}, {{time}}\n\n## Who was there\n\n- \n\n## Notes\n\n## Actions\n\n- [ ] \n',
+  };
+  mkdirSync(dest + '/Templates', {recursive:true});
+  for (const [path, text] of Object.entries(files)) writeFileSync(dest + '/' + path + '.md', text);
+}
+
 // The saved pages of the Links screenshot. The sites are made up, and so are their pictures.
 export const collections = {
   'Links/Cooking': { icon: 'utensils', colour: 'ochre', description: 'Things to make at the weekend' },

@@ -91,7 +91,7 @@ Run `node scripts/screenshots.mjs` on this Mac after visible app changes and bef
 
 The debug driver opens the current app in Paper Light and Paper Dark against a fresh sample folder under `target/`. It uses isolated settings and client configuration, disables global hotkeys and captures only the app window. The glass is opaque because the driver cannot capture the desktop blur.
 
-There are eleven screens, each in light and dark:
+There are thirteen screens, each in light and dark:
 
 | Files | What to look for |
 |---|---|
@@ -106,8 +106,10 @@ There are eleven screens, each in light and dark:
 | `callouts` | A tip, a warning and the first page of a PDF |
 | `saved` | The Links page, with its collections along the top and pictures on the cards |
 | `reading` | A saved page in the reader, with a highlight and the details beside it |
+| `todo` | Overdue, Due today and Upcoming above the rest, with a date in the warning colour only when it has passed |
+| `templates` | Settings → Templates: three templates drawn as small pages, the first marked For daily notes |
 
-The first two use `scripts/sample-notes.sh`. The rest use the linked notes in `scripts/screenshot-notes.mjs`. The four runs of the app go side by side, so it takes about half a minute after the build.
+The first two use `scripts/sample-notes.sh`. The rest use the linked notes in `scripts/screenshot-notes.mjs`. The five sets of screens run side by side, each in light and dark, so it takes about half a minute after the build.
 
 Check all of them in `target/screenshots/`. After checking, refresh the copies used on GitHub before committing and pushing the change.
 

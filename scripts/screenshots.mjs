@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, uti
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { collections, folders, writeHistory, writeLinks, writeNotes } from './screenshot-notes.mjs';
+import { collections, folders, writeHistory, writeLinks, writeNotes, writePlans } from './screenshot-notes.mjs';
 
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 execFileSync('cargo', ['build', '--locked', '-p', 'russmd-app', '--features', 'driver'], {stdio:'inherit'});
@@ -36,6 +36,8 @@ writeNotes(linked);
 const kept = run + '/kept';
 writeNotes(kept);
 writeLinks(kept);
+const plans = run + '/plans';
+writePlans(plans);
 
 const open = title => ['key secondary-k', 'wait 200', 'type ' + title, 'wait 300', 'key enter', 'wait 900'];
 const read_view = ['key secondary-e', 'wait 350'];
@@ -59,14 +61,22 @@ const sets = [
     saved: ['wait 1200', ...open('Show Links'), 'wait 1500'],
     reading: ['key space', 'wait 500', 'key secondary-e', 'wait 1200'],
   } },
+  { notes: plans, last: 'Daily/' + day + '.md', shots: {
+    todo: ['wait 1200', ...open('Show Todo'), 'wait 600'],
+  } },
+  // Settings, at the size it has in the app.
+  { notes: plans, last: 'Daily/' + day + '.md', size: '720x620', settings: {daily_template: 'Day.md'}, shots: {
+    templates: ['wait 1200', 'key secondary-,', 'wait 900', 'target Settings', 'click label:Templates', 'wait 900'],
+  } },
 ];
 
 // The runs share nothing but the notes, which none of them changes, so they go side by side.
 async function capture(mode, set) {
-  const {notes, last, shots} = sets[set];
+  const {notes, last, shots, size = '1260x860', settings} = sets[set];
   const data = run + '/' + mode + set;
   mkdirSync(data + '/clients', {recursive:true});
   if (set === 0) writeFileSync(data + '/settings.json', JSON.stringify({editor_style: 'inline'}));
+  if (settings) writeFileSync(data + '/settings.json', JSON.stringify(settings));
   if (set > 0) {
     writeFileSync(data + '/folders.json', JSON.stringify({roots: {[resolve(notes)]: {folders: {...folders, ...(notes === kept && collections)}}}}));
     writeHistory(data, resolve(notes));
@@ -78,7 +88,7 @@ async function capture(mode, set) {
     '--clients-home', resolve(data + '/clients'), '--no-hotkeys',
     '--theme', 'paper-' + mode, '--glass', '100',
   ], {
-    env: {...process.env, GPUI_KIT_DRIVER:'stdin', GPUI_KIT_DRIVER_SIZE:'1260x860',
+    env: {...process.env, GPUI_KIT_DRIVER:'stdin', GPUI_KIT_DRIVER_SIZE:size,
       RUSSMD_DRIVER_REDUCE_MOTION:'1'},
     encoding:'utf8', timeout:60000,
   });
