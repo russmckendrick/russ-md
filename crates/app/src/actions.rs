@@ -267,6 +267,14 @@ actions!(
         ShowUpdate,
         /// Open the website, russ.md, in the browser.
         OpenWebsite,
+        /// Open the guide on the website.
+        OpenGuide,
+        /// Open the guide's page of keyboard shortcuts.
+        OpenShortcutsGuide,
+        /// Open the guide's page of what to try when something is wrong.
+        OpenTroubleshooting,
+        /// Open the notes of the latest release.
+        OpenReleaseNotes,
         /// Hide the app's windows, as `⌘H` does in every app.
         HideApp,
         /// Hide every other app's windows.
@@ -385,6 +393,10 @@ actions!(
         ExploreDown,
         /// Add what is typed in the Todo view's field to today's todos.
         AddTodo,
+        /// Make a template, and open it to be written.
+        NewTemplate,
+        /// Make a template of the app's own daily note, and use it for the new ones.
+        MakeDailyTemplate,
         /// Open the quick add box for a todo over whatever app is in front, or close it:
         /// what the quick add shortcut does.
         ToggleTodoCapture,
@@ -434,6 +446,12 @@ actions!(
         PreviousSearchResult,
         /// Find text in the open note.
         FindInNote,
+        /// Open the find bar with a field for what goes in the place of what is found.
+        ReplaceInNote,
+        /// Replace the match the find bar is on, and go to the next.
+        ReplaceMatch,
+        /// Replace every match in the note.
+        ReplaceAllMatches,
         /// Go to the next place the text was found.
         FindNext,
         /// Go to the place before.
@@ -591,6 +609,35 @@ pub struct ShowNote {
 #[action(namespace = russmd, no_json)]
 pub struct NewNoteIn {
     pub folder: PathBuf,
+}
+
+/// Make a new note from a template. The path is inside the notes folder.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct NewFromTemplate {
+    pub template: PathBuf,
+}
+
+/// Have new daily notes begin from a template, a path inside the templates folder, or from
+/// the app's own layout.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetDailyTemplate {
+    pub template: Option<PathBuf>,
+}
+
+/// Add one of the templates the app has ready, by name, and open it.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct AddStarterTemplate {
+    pub name: SharedString,
+}
+
+/// Name the folder templates are in.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetTemplatesFolder {
+    pub name: SharedString,
 }
 
 /// Make a new folder inside another. The path is inside the notes folder.
@@ -902,6 +949,17 @@ pub struct SetTodo {
     pub line: usize,
     pub text: SharedString,
     pub done: bool,
+}
+
+/// Give an item the Todo view lists a day it is due, or take the one it has away. The item
+/// is known as it is for [`SetTodo`].
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetTodoDue {
+    pub note: PathBuf,
+    pub line: usize,
+    pub text: SharedString,
+    pub due: Option<russmd_core::dates::Date>,
 }
 
 /// Show the items that are done in the Todo view, or hide them.
@@ -1718,6 +1776,41 @@ pub fn register(cx: &mut App) {
             workspace.new_note(&action, window, cx);
         });
     });
+    cx.on_action(|action: &NewFromTemplate, cx| {
+        let action = action.clone();
+        main_window::show_and(cx, move |workspace, window, cx| {
+            workspace.new_from_template(&action, window, cx);
+        });
+    });
+    cx.on_action(|action: &NewTemplate, cx| {
+        let action = action.clone();
+        main_window::show_and(cx, move |workspace, window, cx| {
+            workspace.new_template(&action, window, cx);
+        });
+    });
+    cx.on_action(|action: &AddStarterTemplate, cx| {
+        let action = action.clone();
+        main_window::show_and(cx, move |workspace, window, cx| {
+            workspace.add_starter_template(&action, window, cx);
+        });
+    });
+    cx.on_action(|action: &MakeDailyTemplate, cx| {
+        let action = action.clone();
+        main_window::show_and(cx, move |workspace, window, cx| {
+            workspace.make_daily_template(&action, window, cx);
+        });
+    });
+    cx.on_action(|action: &SetDailyTemplate, cx| {
+        let template = action.template.clone();
+        Session::change(cx, |session| session.settings.daily_template = template);
+    });
+    cx.on_action(|action: &SetTemplatesFolder, cx| {
+        // As with the daily folder: checked where it was typed, and nothing is moved.
+        let name = action.name.clone();
+        Session::change(cx, |session| {
+            let _ = session.settings.set_templates_folder(&name);
+        });
+    });
     cx.on_action(|_: &BringUpToday, cx| {
         main_window::show_and(cx, |workspace, window, cx| {
             workspace.bring_up_today(window, cx);
@@ -1749,6 +1842,12 @@ pub fn register(cx: &mut App) {
     cx.on_action(|_: &ImportFromBear, cx| import_window::choose(cx));
     cx.on_action(|_: &CloseImport, cx| import_window::close(cx));
     cx.on_action(|_: &OpenWebsite, cx| cx.open_url(about_window::WEBSITE));
+    cx.on_action(|_: &OpenGuide, cx| open_page("guide", cx));
+    cx.on_action(|_: &OpenShortcutsGuide, cx| open_page("guide/keyboard-shortcuts", cx));
+    cx.on_action(|_: &OpenTroubleshooting, cx| open_page("guide/troubleshooting", cx));
+    cx.on_action(|_: &OpenReleaseNotes, cx| {
+        cx.open_url("https://github.com/russmckendrick/russ-md/releases/latest");
+    });
     cx.on_action(|_: &HideApp, cx| cx.hide());
     cx.on_action(|_: &HideOtherApps, cx| cx.hide_other_apps());
     cx.on_action(|_: &ShowAllApps, cx| cx.unhide_other_apps());
@@ -2009,8 +2108,10 @@ pub fn register(cx: &mut App) {
             OpenRow { unfold: false },
             Some(workspace::COLUMN_CONTEXT),
         ),
+        KeyBinding::new("cmd-?", OpenGuide, None),
         KeyBinding::new("cmd-shift-f", SearchNotes, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-f", FindInNote, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new("cmd-alt-f", ReplaceInNote, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-g", FindNext, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-shift-g", FindPrevious, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("alt-enter", FollowLink, Some(workspace::KEY_CONTEXT)),
@@ -2036,6 +2137,11 @@ pub fn register(cx: &mut App) {
     ]);
 }
 
+/// Opens a page of the website in the browser.
+fn open_page(page: &str, cx: &mut App) {
+    cx.open_url(&format!("{}{page}", about_window::WEBSITE));
+}
+
 fn insert_diagram(family: Family) -> Box<dyn Action> {
     Box::new(InsertDiagram { family })
 }
@@ -2050,6 +2156,8 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
     vec![
         ("New Note", Box::new(NewNote)),
         ("New Folder", Box::new(NewFolder)),
+        ("New Template", Box::new(NewTemplate)),
+        ("New Template for Daily Notes", Box::new(MakeDailyTemplate)),
         ("Customise Folder…", Box::new(CustomiseShownFolder)),
         ("Rename Tag…", Box::new(RenameShownTag)),
         ("Remove Tag…", Box::new(RemoveShownTag)),
@@ -2082,6 +2190,7 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Show Inbox", Box::new(ShowInbox)),
         ("Search All Notes…", Box::new(SearchNotes)),
         ("Find in Note…", Box::new(FindInNote)),
+        ("Find and Replace in Note…", Box::new(ReplaceInNote)),
         ("Switch Between Edit and Read", Box::new(ToggleEditRead)),
         (
             "Edit as Source",
@@ -2188,6 +2297,10 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Zoom Window", Box::new(ZoomWindow)),
         ("About Russ.MD", Box::new(ShowAbout)),
         ("Check for Updates", Box::new(CheckForUpdates)),
+        ("Russ.MD Guide", Box::new(OpenGuide)),
+        ("Keyboard Shortcuts", Box::new(OpenShortcutsGuide)),
+        ("Troubleshooting", Box::new(OpenTroubleshooting)),
+        ("Release Notes", Box::new(OpenReleaseNotes)),
         ("Hide Russ.MD", Box::new(HideApp)),
         ("Hide Other Apps", Box::new(HideOtherApps)),
         ("Show All Apps", Box::new(ShowAllApps)),

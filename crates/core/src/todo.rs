@@ -21,14 +21,16 @@
 //!
 //! Nothing here reads a clock: the date is an argument.
 
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use jiff::civil::Date;
 
-use crate::library::{self, Library};
+use crate::due::When;
+use crate::library::{self, Library, Places};
 use crate::passage::{self, Task};
 use crate::vault::{self, Saved};
-use crate::{Error, Result, daily, note, text};
+use crate::{Error, Result, daily, due, note, template, text};
 
 /// What the section is headed. A heading that says `Todo`, `To do`, `To-do` or `Todos`,
 /// in any case and at any level, is taken as the section.
@@ -100,9 +102,10 @@ impl Insertion {
 
 /// What to put into `note` to add what was typed to its Todo section, making the section
 /// if the note has none. `note` is the note's text as the editor holds it, with `\n` line
-/// ends. `None` when nothing but white space was typed.
-pub fn insertion(note: &str, typed: &str) -> Option<Insertion> {
-    let items = items(typed);
+/// ends. A day typed as a word after `due:` becomes its date, counted from `today`.
+/// `None` when nothing but white space was typed.
+pub fn insertion(note: &str, typed: &str, today: Date) -> Option<Insertion> {
+    let items = items(&due::settle(typed, today));
     if items.is_empty() {
         return None;
     }
@@ -247,9 +250,9 @@ fn join(before: &str, block: &str, after: &str) -> String {
 /// The contents of a note's file with what was typed added to its Todo section.
 /// `contents` is what the file holds, byte order mark and line endings included, and so
 /// is what comes back. `None` when there is nothing to add.
-pub fn with_items(contents: &str, typed: &str) -> Option<String> {
+pub fn with_items(contents: &str, typed: &str, today: Date) -> Option<String> {
     let (note, format) = text::decode(contents);
-    let insertion = insertion(&note, typed)?;
+    let insertion = insertion(&note, typed, today)?;
     Some(text::encode(&insertion.apply(&note), format))
 }
 
@@ -260,16 +263,22 @@ pub fn with_items(contents: &str, typed: &str) -> Option<String> {
 ///
 /// As with an entry, the note is written only if it still holds what was read, so an
 /// edit made by something else in between is never overwritten.
-pub fn add(root: &Path, folder: &str, date: Date, typed: &str) -> Result<Option<PathBuf>> {
+pub fn add(
+    root: &Path,
+    days: impl Into<daily::Days>,
+    date: Date,
+    typed: &str,
+) -> Result<Option<PathBuf>> {
     if items(typed).is_empty() {
         return Ok(None);
     }
-    let rel = daily::rel(folder, date);
+    let days = days.into();
+    let rel = daily::rel(&days.folder, date);
     let path = vault::resolve(root, &rel)?;
     for _ in 0..TRIES {
-        daily::ensure(root, folder, date)?;
+        daily::ensure(root, &days, date)?;
         let contents = library::read_note(&path)?;
-        let Some(added) = with_items(&contents, typed) else {
+        let Some(added) = with_items(&contents, typed, date) else {
             return Ok(None);
         };
         match vault::save_note(&path, &added, Some(&contents))? {
@@ -314,6 +323,61 @@ pub fn set(path: &Path, wanted: &str, line: usize, done: bool) -> Result<bool> {
     ))
 }
 
+/// What to change in `whole`, a note's text with plain line endings, so that the item on
+/// `line` that says `wanted` is due on another day, or on none. `None` when it says so
+/// already; an error when the item is no longer there.
+pub fn due_change(
+    whole: &str,
+    wanted: &str,
+    line: usize,
+    due: Option<Date>,
+) -> std::result::Result<Option<(Range<usize>, String)>, passage::NoTask> {
+    let task = passage::tasks(whole)
+        .into_iter()
+        .find(|task| task.line == line && task.text == wanted.trim())
+        .ok_or(passage::NoTask::NotFound)?;
+    // The text is the rest of the box's line without the white space round it.
+    let after = task.marker.end;
+    let start = after + whole[after..].find(task.text.as_str()).unwrap_or_default();
+    Ok(due::change(&task.text, due).map(|(range, mut new)| {
+        // A box with nothing after it needs the space that makes it one.
+        if start == after {
+            new.insert(0, ' ');
+        }
+        (start + range.start..start + range.end, new)
+    }))
+}
+
+/// Gives the item on `line` of the note at `path` another day it is due, or none, as
+/// [`set`] ticks one. Says whether the note was changed.
+pub fn set_due(path: &Path, wanted: &str, line: usize, due: Option<Date>) -> Result<bool> {
+    for _ in 0..TRIES {
+        let contents = library::read_note(path)?;
+        let (whole, format) = text::decode(&contents);
+        let (range, new) = match due_change(&whole, wanted, line, due) {
+            Ok(Some(change)) => change,
+            Ok(None) => return Ok(false),
+            Err(_) => {
+                return Err(Error::io(
+                    "change an item in",
+                    path,
+                    std::io::Error::other("the item is no longer in the note as it was"),
+                ));
+            }
+        };
+        let changed = format!("{}{new}{}", &whole[..range.start], &whole[range.end..]);
+        match vault::save_note(path, &text::encode(&changed, format), Some(&contents))? {
+            Saved::Written => return Ok(true),
+            Saved::Changed { .. } => {}
+        }
+    }
+    Err(Error::io(
+        "change an item in",
+        path,
+        std::io::Error::other("the note kept changing while it was being written"),
+    ))
+}
+
 /// One item in the list of todos.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Item {
@@ -322,8 +386,11 @@ pub struct Item {
     pub done: bool,
     /// The rest of the box's line, as written: what [`set`] is given to find it again.
     pub text: String,
-    /// The same as plain words, without the marks of links and emphasis, for showing.
+    /// The same as plain words, without the day it is due and the marks of links and
+    /// emphasis, for showing.
     pub shown: String,
+    /// The day it is due, if it says one ([`crate::due`]).
+    pub due: Option<Date>,
 }
 
 impl Item {
@@ -332,7 +399,8 @@ impl Item {
             line: task.line,
             done: task.done,
             text: task.text.clone(),
-            shown: note::plain_line(&task.text),
+            shown: note::plain_line(&due::without(&task.text)),
+            due: due::date(&task.text),
         }
     }
 }
@@ -356,20 +424,24 @@ impl Group {
 
 /// Every note's items, a group to a note, for the Todo view: the daily notes first, the
 /// newest day at the top, then the other notes in the library's order, newest edit
-/// first. A note with no items is left out. `items_of` gives a note's items; a note it
-/// has nothing for, such as one not yet read, is left out too.
+/// first. A note with no items is left out, and so is a template, whose boxes are for the
+/// notes made from it. `items_of` gives a note's items; a note it has nothing for, such as
+/// one not yet read, is left out too.
 pub fn gather<'a>(
     library: &Library,
-    daily_folder: &str,
+    places: Places,
     mut items_of: impl FnMut(&Path) -> Option<&'a [Task]>,
 ) -> Vec<Group> {
     let mut days = Vec::new();
     let mut others = Vec::new();
     for listed in &library.notes {
+        if template::is_template(places.templates, &listed.rel) {
+            continue;
+        }
         let Some(tasks) = items_of(&listed.rel).filter(|tasks| !tasks.is_empty()) else {
             continue;
         };
-        let daily = library::daily_date(daily_folder, &listed.rel);
+        let daily = library::daily_date(places.daily, &listed.rel);
         let group = Group {
             rel: listed.rel.clone(),
             title: listed.title.clone(),
@@ -387,6 +459,37 @@ pub fn gather<'a>(
     days
 }
 
+/// The items that say when they are due and that `listed` picks out, which is those still to
+/// do: the soonest first, each as the place of its group in `groups` and its place in that
+/// group. Those due on one day stay in the order their notes have.
+pub fn dated(
+    groups: &[Group],
+    today: Date,
+    listed: impl Fn(&Group, &Item) -> bool,
+) -> Vec<(When, Vec<(usize, usize)>)> {
+    let mut found: Vec<(Date, (usize, usize))> = Vec::new();
+    for (at, group) in groups.iter().enumerate() {
+        for (number, item) in group.items.iter().enumerate() {
+            if let Some(due) = item.due.filter(|_| listed(group, item)) {
+                found.push((due, (at, number)));
+            }
+        }
+    }
+    found.sort_by_key(|(due, _)| *due);
+    When::ALL
+        .into_iter()
+        .map(|when| {
+            let items = found
+                .iter()
+                .filter(|(due, _)| When::of(*due, today) == when)
+                .map(|(_, at)| *at)
+                .collect::<Vec<_>>();
+            (when, items)
+        })
+        .filter(|(_, items)| !items.is_empty())
+        .collect()
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -399,7 +502,7 @@ mod tests {
     use crate::library::Note;
 
     fn added(note: &str, typed: &str) -> String {
-        insertion(note, typed)
+        insertion(note, typed, date(2026, 12, 25))
             .expect("something to add")
             .apply(note)
     }
@@ -456,8 +559,8 @@ mod tests {
             added(note, "- [ ] One\n\n  * Two  \n[x] Three\n"),
             "# Day\n\n## Todo\n\n- [ ] One\n- [ ] Two\n- [ ] Three\n"
         );
-        assert_eq!(insertion(note, "  \n\n"), None);
-        assert_eq!(insertion(note, "- [ ] "), None);
+        assert_eq!(insertion(note, "  \n\n", date(2026, 12, 25)), None);
+        assert_eq!(insertion(note, "- [ ] ", date(2026, 12, 25)), None);
     }
 
     #[test]
@@ -559,7 +662,7 @@ mod tests {
     fn windows_line_endings_and_a_byte_order_mark_are_kept() {
         let contents = "\u{feff}# Day\r\n\r\n## Todo\r\n\r\n- [ ] One\r\n";
         assert_eq!(
-            with_items(contents, "Two").as_deref(),
+            with_items(contents, "Two", date(2026, 12, 25)).as_deref(),
             Some("\u{feff}# Day\r\n\r\n## Todo\r\n\r\n- [ ] Two\r\n- [ ] One\r\n")
         );
     }
@@ -655,6 +758,7 @@ mod tests {
                 listed("Empty.md", "Empty", None),
                 listed("Daily/2026-12-20.md", "Sunday", None),
                 listed("Home.md", "Home", None),
+                listed("Templates/Meeting.md", "Meeting", None),
             ],
             problems: Vec::new(),
             ..Library::default()
@@ -665,12 +769,13 @@ mod tests {
             ("Empty.md", "No boxes.\n"),
             ("Daily/2026-12-20.md", "- [ ] New\n- [x] Done\n"),
             ("Home.md", "- [ ] Paint\n"),
+            ("Templates/Meeting.md", "- [ ] Send the notes\n"),
         ];
         let tasks: Vec<(PathBuf, Vec<Task>)> = texts
             .iter()
             .map(|(rel, text)| (PathBuf::from(rel), passage::tasks(text)))
             .collect();
-        let groups = gather(&library, "Daily", |rel| {
+        let groups = gather(&library, Places::default(), |rel| {
             tasks
                 .iter()
                 .find(|(known, _)| known == rel)
@@ -685,5 +790,67 @@ mod tests {
         assert_eq!(plan.text, "Draft the **plan** with [[Sam]]");
         assert_eq!(plan.shown, "Draft the plan with Sam");
         assert_eq!(plan.line, 1);
+    }
+
+    #[test]
+    fn a_day_typed_as_a_word_is_saved_as_its_date() {
+        assert_eq!(
+            added("# Day\n\n## Todo\n\n", "Post the form due:tomorrow"),
+            "# Day\n\n## Todo\n\n- [ ] Post the form due:2026-12-26\n"
+        );
+    }
+
+    #[test]
+    fn an_item_is_given_another_day_in_its_file_and_nothing_else_changes() -> Result<()> {
+        let root = folder();
+        let path = root.path().join("Plan.md");
+        fs::write(&path, "# Plan\r\n\r\n- [ ]  One  \r\n- [x] One\r\n").unwrap();
+        let read = || fs::read_to_string(&path).unwrap();
+        assert!(set_due(&path, "One", 3, Some(date(2027, 1, 4)))?);
+        assert_eq!(
+            read(),
+            "# Plan\r\n\r\n- [ ]  One due:2027-01-04  \r\n- [x] One\r\n"
+        );
+        // The same day again writes nothing, and a stale line is refused.
+        assert!(!set_due(
+            &path,
+            "One due:2027-01-04",
+            3,
+            Some(date(2027, 1, 4))
+        )?);
+        assert!(set_due(&path, "One", 3, None).is_err());
+        assert!(set_due(&path, "One due:2027-01-04", 3, None)?);
+        assert_eq!(read(), "# Plan\r\n\r\n- [ ]  One  \r\n- [x] One\r\n");
+        Ok(())
+    }
+
+    #[test]
+    fn what_is_due_is_gathered_soonest_first_and_done_items_are_not() {
+        let group = |title: &str, text: &str| Group {
+            rel: PathBuf::from(format!("{title}.md")),
+            title: title.to_owned(),
+            daily: None,
+            items: passage::tasks(text).iter().map(Item::of).collect(),
+        };
+        let groups = [
+            group(
+                "A",
+                "- [ ] a due:2027-01-04\n- [ ] b\n- [ ] c due:2026-12-25\n",
+            ),
+            group(
+                "B",
+                "- [ ] d due:2026-12-20\n- [x] e due:2026-12-01\n- [ ] f due:2026-12-28\n",
+            ),
+        ];
+        assert_eq!(
+            dated(&groups, date(2026, 12, 25), |_, item| !item.done),
+            [
+                (When::Overdue, vec![(1, 0)]),
+                (When::Today, vec![(0, 2)]),
+                (When::Upcoming, vec![(1, 2), (0, 0)]),
+            ]
+        );
+        assert_eq!(groups[0].items[0].shown, "a");
+        assert!(dated(&[group("C", "- [ ] g\n")], date(2026, 12, 25), |_, _| true).is_empty());
     }
 }

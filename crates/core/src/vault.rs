@@ -11,6 +11,7 @@ use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 
 use crate::dates::LocalTime;
+use crate::library::Places;
 use crate::{Error, Result, note};
 
 /// The name of a note that has no title yet.
@@ -250,9 +251,18 @@ pub fn create_note(root: &Path, folder: &Path) -> Result<PathBuf> {
 }
 
 /// Whether the note at `rel` takes its file name from its title. A daily note does not:
-/// its name is its date (the plan, section 3.2). `daily` is the folder named for the days.
-pub fn follows_title(daily: &str, rel: &Path) -> bool {
-    crate::library::daily_date(daily, rel).is_none()
+/// its name is its date (the plan, section 3.2). Nor does a template, whose title is
+/// mostly words to be filled in (section 3.32).
+pub fn follows_title(places: Places, rel: &Path) -> bool {
+    crate::library::daily_date(places.daily, rel).is_none()
+        && !crate::template::is_template(places.templates, rel)
+}
+
+/// Gives the file of the note at `rel` another name and changes nothing in it, which is
+/// how a template is renamed. Returns the new path inside the notes folder, or `None` if
+/// that is its name already.
+pub fn rename_file(root: &Path, rel: &Path, name: &str) -> Result<Option<PathBuf>> {
+    rename_for_title(root, rel, name)
 }
 
 /// Renames the note at `rel` to the name its title asks for, and returns its new path
@@ -881,13 +891,23 @@ mod tests {
 
     #[test]
     fn a_daily_note_keeps_its_date_for_a_name() {
-        assert!(!follows_title("Daily", Path::new("Daily/2026-12-19.md")));
+        assert!(!follows_title(
+            Places::default(),
+            Path::new("Daily/2026-12-19.md")
+        ));
+        assert!(!follows_title(
+            Places::default(),
+            Path::new("Templates/Meeting.md")
+        ));
         assert!(follows_title(
-            "Daily",
+            Places::default(),
             Path::new("Daily/Notes on the week.md")
         ));
-        assert!(follows_title("Daily", Path::new("Work/2026-12-19.md")));
-        assert!(follows_title("Daily", Path::new("Plan.md")));
+        assert!(follows_title(
+            Places::default(),
+            Path::new("Work/2026-12-19.md")
+        ));
+        assert!(follows_title(Places::default(), Path::new("Plan.md")));
     }
 
     #[test]

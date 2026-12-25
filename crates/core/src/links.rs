@@ -639,10 +639,10 @@ pub fn new_note(daily: &str, from: &Path, target: &str) -> Option<NewNote> {
 /// folder. The note holds its title as a heading and an empty line to write on; a daily
 /// note is made as daily notes are. If a file of that name is already there it is left
 /// exactly as it is, and its path is returned: the link was to that file all along.
-pub fn create(root: &Path, new: &NewNote) -> Result<PathBuf> {
-    if let (Some(day), Some(folder)) = (new.day, new.folder.to_str()) {
-        daily::ensure(root, folder, day)?;
-        return Ok(daily::rel(folder, day));
+pub fn create(root: &Path, new: &NewNote, days: &daily::Days) -> Result<PathBuf> {
+    if let Some(day) = new.day {
+        daily::ensure(root, days, day)?;
+        return Ok(daily::rel(&days.folder, day));
     }
     let stem = note::file_stem(&new.title).ok_or_else(|| Error::Format {
         what: "the link",
@@ -1660,7 +1660,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         let new = new_note("Daily", Path::new("russ-md/Plan.md"), "Russ.MD").unwrap();
-        let rel = create(root, &new).unwrap();
+        let rel = create(root, &new, &"Daily".into()).unwrap();
         assert_eq!(rel, PathBuf::from("russ-md/Russ.MD.md"));
         assert_eq!(
             fs::read_to_string(root.join(&rel)).unwrap(),
@@ -1692,7 +1692,7 @@ mod tests {
 
         let dir = tempfile::tempdir().unwrap();
         let new = new_note("Daily", Path::new("Work/A.md"), "2026-12-25").unwrap();
-        let rel = create(dir.path(), &new).unwrap();
+        let rel = create(dir.path(), &new, &"Daily".into()).unwrap();
         assert_eq!(rel, PathBuf::from("Daily/2026-12-25.md"));
         assert_eq!(
             fs::read_to_string(dir.path().join(&rel)).unwrap(),
@@ -1716,7 +1716,7 @@ mod tests {
             "Budget: 2027",
         )
         .unwrap();
-        let rel = create(root, &new).unwrap();
+        let rel = create(root, &new, &"Daily".into()).unwrap();
         assert_eq!(rel, PathBuf::from("Work/Projects/Budget 2027.md"));
         assert_eq!(
             fs::read_to_string(root.join(&rel)).unwrap(),
@@ -1735,7 +1735,7 @@ mod tests {
 
         // A file that is already there is never replaced.
         fs::write(root.join(&rel), "kept").unwrap();
-        assert_eq!(create(root, &new).unwrap(), rel);
+        assert_eq!(create(root, &new, &"Daily".into()).unwrap(), rel);
         assert_eq!(fs::read_to_string(root.join(&rel)).unwrap(), "kept");
 
         // Nor can a link make a note outside the notes folder or a hidden one.
@@ -1744,7 +1744,7 @@ mod tests {
             title: "x".into(),
             day: None,
         };
-        assert!(create(root, &hidden).is_err());
+        assert!(create(root, &hidden, &"Daily".into()).is_err());
     }
 
     #[test]
@@ -2311,7 +2311,7 @@ mod tests {
 
         let dir = tempfile::tempdir().unwrap();
         let new = new_note("Journal", Path::new("Work/A.md"), "2026-12-25").unwrap();
-        let rel = create(dir.path(), &new).unwrap();
+        let rel = create(dir.path(), &new, &"Journal".into()).unwrap();
         assert_eq!(rel, PathBuf::from("Journal/2026-12-25.md"));
         assert_eq!(
             fs::read_to_string(dir.path().join(&rel)).unwrap(),

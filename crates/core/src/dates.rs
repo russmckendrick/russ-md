@@ -180,7 +180,8 @@ pub fn short_day_name(date: Date) -> &'static str {
     NAMES[date.weekday().to_monday_zero_offset() as usize]
 }
 
-fn day_name(date: Date) -> &'static str {
+/// The name of the day a date is on: `Friday`.
+pub fn day_name(date: Date) -> &'static str {
     const NAMES: [&str; 7] = [
         "Monday",
         "Tuesday",
@@ -193,7 +194,8 @@ fn day_name(date: Date) -> &'static str {
     NAMES[date.weekday().to_monday_zero_offset() as usize]
 }
 
-fn month_name(date: Date) -> &'static str {
+/// The name of the month a date is in: `December`.
+pub fn month_name(date: Date) -> &'static str {
     const NAMES: [&str; 12] = [
         "January",
         "February",

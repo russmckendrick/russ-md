@@ -73,6 +73,7 @@ use crate::actions::{
     ToggleTaskAtCaret,
 };
 use crate::assets::Icon;
+use crate::session::Session;
 use crate::theme::{MONO, NoteType, Palette, SANS, SERIF};
 use crate::tip;
 use crate::workspace::icon;
@@ -2435,7 +2436,8 @@ impl Render for InlineEditor {
             self.hover = None;
             self.offer = None;
             if loaded && focused && moved && selection.is_empty() && composing.is_none() {
-                let items = self.linked.offer(self.editor.read(cx).text(), head);
+                let today = Session::global(cx).clock.today();
+                let items = self.linked.offer(self.editor.read(cx).text(), head, today);
                 if !items.is_empty() {
                     self.offer = Some(Offer {
                         at: head,

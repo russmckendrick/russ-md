@@ -21,6 +21,7 @@ use lsp_types::{
     LocationLink, ShowDocumentParams, TextEdit, Uri,
 };
 use russmd_core::callout::{self, Callout};
+use russmd_core::dates::{self, Date};
 use russmd_core::history::{self, By};
 use russmd_core::index::Index;
 use russmd_core::library::Library;
@@ -28,16 +29,19 @@ use russmd_core::link::Place;
 use russmd_core::links::{self, Names, Renames, Rewritten};
 use russmd_core::markdown::Scan;
 use russmd_core::theme::Status;
-use russmd_core::{emoji, rank, reading};
+use russmd_core::{due, emoji, rank, reading, tags};
 
 use super::finding::Jump;
 use super::{Mode, Selection, SheetState, Workspace};
 use crate::actions::{FollowLink, OpenWikiLink};
 use crate::document::{InFlight, sentence};
+use crate::session::Session;
 use crate::versions;
 
 /// How many notes are offered after `[[`.
 const OFFERED: usize = 12;
+/// How many tags are offered after `#`.
+const TAGS_OFFERED: usize = 8;
 /// How many emoji are offered after `:`.
 const EMOJI_OFFERED: usize = 8;
 
@@ -76,7 +80,7 @@ impl Linked {
 
     /// The notes to offer where the caret, at `offset` of `text`, is typing the target
     /// of a wiki link. Each says what to write and where.
-    pub(super) fn offer(&self, text: &Rope, offset: usize) -> Vec<CompletionItem> {
+    pub(super) fn offer(&self, text: &Rope, offset: usize, today: Date) -> Vec<CompletionItem> {
         let row = text.offset_to_point(offset).row;
         // In a fenced code block the brackets are code: a shell test is written `[[ ... ]]`.
         // The scan is the one made after the last change, which is recent enough to say
@@ -93,7 +97,14 @@ impl Linked {
         let line_start = text.line_start_offset(row);
         let before = text.slice(line_start..offset).to_string();
         let Some(at) = links::typing(&before) else {
-            return others(text, line_start, offset, &before);
+            return others(
+                &self.index.borrow(),
+                today,
+                text,
+                line_start,
+                offset,
+                &before,
+            );
         };
         let typed = &before[at..];
         let closed = text
@@ -167,9 +178,17 @@ impl Linked {
     }
 }
 
-/// What else is offered while it is typed: the five callouts after `> [!`, and emoji
-/// after `:` and two letters.
-fn others(text: &Rope, line_start: usize, offset: usize, before: &str) -> Vec<CompletionItem> {
+/// What else is offered while it is typed: the five callouts after `> [!`, the days to
+/// come after `due:` in a todo, the tags there are after `#` and a letter, and emoji after
+/// `:` and two letters.
+fn others(
+    index: &Index,
+    today: Date,
+    text: &Rope,
+    line_start: usize,
+    offset: usize,
+    before: &str,
+) -> Vec<CompletionItem> {
     let item = |label: String, detail: Option<String>, from: usize, new_text: String| {
         let range = lsp_types::Range {
             start: text.offset_to_position(line_start + from),
@@ -209,6 +228,34 @@ fn others(text: &Rope, line_start: usize, offset: usize, before: &str) -> Vec<Co
             .map(|callout| {
                 let name = callout.name().to_ascii_uppercase();
                 item(callout.label().to_owned(), None, at, format!("{name}{end}"))
+            })
+            .collect();
+    }
+    if let Some(at) = due::typing(before) {
+        return due::offer(&before[at..], today)
+            .into_iter()
+            .map(|(name, date)| {
+                let written = dates::daily_stem(date);
+                item(name, Some(written.clone()), at, written)
+            })
+            .collect();
+    }
+    if let Some(at) = tags::typing(before) {
+        let known: Vec<(&str, usize)> = index
+            .tags()
+            .iter()
+            .map(|tag| (tag.name.as_str(), tag.notes + tag.links))
+            .collect();
+        return tags::offer(&before[at..], &known, TAGS_OFFERED)
+            .into_iter()
+            .map(|place| {
+                let (name, count) = known[place];
+                item(
+                    format!("#{name}"),
+                    Some(count.to_string()),
+                    at,
+                    name.to_owned(),
+                )
             })
             .collect();
     }
@@ -295,12 +342,13 @@ impl CompletionProvider for Completions {
         offset: usize,
         _: CompletionContext,
         _: &mut Window,
-        _: &mut App,
+        cx: &mut App,
     ) -> Task<Result<CompletionResponse>> {
         let items = if self.0.inline.get() {
             Vec::new()
         } else {
-            self.0.offer(text, offset)
+            self.0
+                .offer(text, offset, Session::global(cx).clock.today())
         };
         Task::ready(Ok(CompletionResponse::Array(items)))
     }
@@ -502,11 +550,12 @@ impl Workspace {
             return;
         };
         let root = self.root.clone();
+        let days = Session::global(cx).settings.days();
         self.run(
             window,
             cx,
             false,
-            move || links::create(&root, &new),
+            move || links::create(&root, &new, &days),
             |this, note, window, cx| {
                 // The caret goes to the end of the new note, in the edit view.
                 this.focus_on_load = true;

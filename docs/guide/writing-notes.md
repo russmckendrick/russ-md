@@ -8,6 +8,37 @@ Press `⌘N`, choose **File → New Note**, or click the button with a pen at th
 
 The new note goes in the folder you are looking at. If you are looking at **Today**, **All notes** or **Inbox**, it goes in `Inbox`. It starts with a heading mark, `# `, ready for a title.
 
+## Templates
+
+A template is a note that others start as a copy of. Every note in the `Templates` folder is one.
+
+To start a note from one, choose it in **File → New from Template**, or type its name in the palette (`⌘K`). The note goes where any new note would.
+
+**Settings → Templates** shows the ones you have. Click one to change it, or **New Template** to write one. Under **Ready to add** are four to begin with: Meeting, Project, Weekly review and Book notes. Adding one makes a note in your `Templates` folder, and it is yours to change.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/templates-dark.png">
+    <img src="../images/templates-light.png" alt="The Templates pane in Settings, with each template drawn as a small page">
+  </picture>
+</p>
+
+These words are filled in when a note is made:
+
+| Word | What it becomes |
+|------|-----------------|
+| `{{title}}` | Nothing. It is where the caret starts |
+| `{{day}}` | The date in words, such as Friday 25 December 2026 |
+| `{{date}}` | The date, such as 2026-12-25 |
+| `{{time}}` | The time, such as 14:32 |
+| `{{yesterday}}` and `{{tomorrow}}` | Those dates. `[[{{yesterday}}]]` links to the daily note before |
+
+A template is an ordinary note otherwise, so it is in **All notes** and in search. Its tasks are left out of **Todo**, and renaming it changes its file and not its heading. The folder's name can be changed in **Settings → Templates**.
+
+### A layout for daily notes
+
+In **Settings → Templates**, **New daily notes start as** chooses the template each new daily note is made from. **New Template from Russ.MD’s own** in that menu makes one that starts as the layout you have now. Notes you already have are not changed. In a daily note the days are those of the note, so `{{date}}` in tomorrow's note is tomorrow.
+
 ## Titles and file names
 
 A note's title is its first `# ` heading. If it has no heading, the title is its first line of text. The title is what the note list shows, and it is also the file's name.
@@ -61,7 +92,7 @@ With nothing selected, `⌘B`, `⌘I` and `⇧⌘H` write an empty pair with the
 
 ### Tasks
 
-A task is a line that begins `- [ ]`, or `- [x]` when it is done. `⌘L` on a line that is not a task makes it an open one. On an open task it ticks it, and on a ticked one it opens it again. With several lines selected, lines that are not tasks are made tasks first. When all are tasks they are all ticked, and when all are ticked they are all opened.
+A task is a line that begins `- [ ]`, or `- [x]` when it is done. `⌘L` on a line that is not a task makes it an open one. On an open task it ticks it, and on a ticked one it opens it again. With several lines selected, lines that are not tasks are made tasks first. When all are tasks they are all ticked, and when all are ticked they are all opened. A task can have [a day it is due](daily-notes-and-capture.md#due-dates).
 
 In Inline and Read, click a task’s box to complete it. The task stays in the note with its text struck through. Click again to reopen it and the tick draws backwards.
 
@@ -126,7 +157,7 @@ A name in code, or one that GitHub does not have, is left as it is written.
 
 ### Tags
 
-Type `#` and a name anywhere in a note's text to tag it: `#reading`, or `#work/clients` to nest one tag in another. The note is then listed under that tag in the sidebar, and a search for `#reading` finds it. The app never adds or changes a tag for you, and it never changes a note's front matter. [Finding and linking](finding-and-linking.md#tags) has the rules for what counts as a tag, including tags in front matter.
+Type `#` and a name anywhere in a note's text to tag it: `#reading`, or `#work/clients` to nest one tag in another. The tags you have are suggested as you type. The note is then listed under that tag in the sidebar, and a search for `#reading` finds it. The app never adds or changes a tag for you, and it never changes a note's front matter. [Finding and linking](finding-and-linking.md#tags) has the rules for what counts as a tag, including tags in front matter.
 
 A `#` followed by a number is not a tag, but a colour such as `#fff` is. Put a colour in code, `` `#fff` ``, to keep it as text.
 

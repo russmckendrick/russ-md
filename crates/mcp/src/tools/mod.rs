@@ -164,7 +164,8 @@ pub fn all() -> &'static [Spec] {
             title: "List tasks",
             level: AccessLevel::Read,
             description: "List checkbox items (\"- [ ]\" and \"- [x]\"): open ones, done ones or \
-                          both, in one note, in one folder or everywhere.",
+                          both, in one note, in one folder or everywhere. An item written \
+                          with a day it is due, such as due:2026-12-28, has it as \"due\".",
             schema: read::tasks_schema,
             run: read::list_tasks,
             idempotent: true,
@@ -179,6 +180,30 @@ pub fn all() -> &'static [Spec] {
             schema: add::daily_schema,
             run: add::append_to_daily,
             idempotent: false,
+        },
+        Spec {
+            name: "add_todo",
+            title: "Add a todo",
+            level: AccessLevel::Add,
+            description: "Add one todo to the Todo section of today's daily note, making the note \
+                          if there is none, with the day it is due if there is one. Use it for \
+                          things the user asks to be reminded of or has to do.",
+            schema: add::todo_schema,
+            run: add::add_todo,
+            idempotent: false,
+        },
+        Spec {
+            name: "save_link",
+            title: "Save a web page to Links",
+            level: AccessLevel::Add,
+            description: "Save the address of a web page to the user's Links, with a title, a \
+                          note about it and tags if you have them. The page itself is not \
+                          fetched, so give its title when you know it. Goes in a collection, \
+                          which is a folder in the links folder, when one is named. An address \
+                          that is saved already is not saved again.",
+            schema: add::link_schema,
+            run: add::save_link,
+            idempotent: true,
         },
         Spec {
             name: "create_note",
@@ -294,8 +319,8 @@ pub fn call(vault: &mut Vault, name: &str, arguments: Value, who: &str) -> Optio
 fn change_by(name: &str) -> Change {
     match name {
         "append_to_daily" => Change::DailyEntry,
-        "append_to_note" => Change::Appended,
-        "create_note" => Change::Created,
+        "append_to_note" | "add_todo" => Change::Appended,
+        "create_note" | "save_link" => Change::Created,
         "move_note" => Change::Moved,
         "set_task" => Change::TaskSet,
         _ => Change::Replaced,
@@ -572,6 +597,8 @@ mod tests {
                 ("get_backlinks", AccessLevel::Read),
                 ("list_tasks", AccessLevel::Read),
                 ("append_to_daily", AccessLevel::Add),
+                ("add_todo", AccessLevel::Add),
+                ("save_link", AccessLevel::Add),
                 ("create_note", AccessLevel::Add),
                 ("append_to_note", AccessLevel::Add),
                 ("replace_text", AccessLevel::Full),
@@ -604,8 +631,8 @@ mod tests {
     fn only_the_tools_the_level_covers_are_offered() -> Test {
         for (level, count) in [
             (AccessLevel::Read, 8),
-            (AccessLevel::Add, 11),
-            (AccessLevel::Full, 14),
+            (AccessLevel::Add, 13),
+            (AccessLevel::Full, 16),
         ] {
             let mut sample = Sample::new(level)?;
             let offered = offered(&mut sample.vault);
@@ -670,7 +697,7 @@ mod tests {
         let mut sample = Sample::new(AccessLevel::Read)?;
         assert_eq!(offered(&mut sample.vault).len(), 8);
         sample.set(|settings| settings.ai_access_level = AccessLevel::Full)?;
-        assert_eq!(offered(&mut sample.vault).len(), 14);
+        assert_eq!(offered(&mut sample.vault).len(), 16);
 
         sample.set(|settings| settings.ai_access = false)?;
         assert!(offered(&mut sample.vault).is_empty());

@@ -208,6 +208,27 @@ fn todos_are_listed_for_a_person_and_for_a_script() {
 }
 
 #[test]
+fn a_todo_shows_the_day_it_is_due() {
+    let place = Place::new();
+    assert!(place.run(&["todo", "Pay", "due:tomorrow"]).status.success());
+    place.write(
+        "Plan.md",
+        "# Plan\n\n- [ ] Late due:2026-12-01\n- [ ] Any day\n",
+    );
+    assert_eq!(
+        out(&place.run(&["todos"])),
+        "Thursday 24 December 2026  Today\n  ☐ Pay  due Tomorrow\n\nPlan\n  ☐ Late  overdue, 1 December\n  ☐ Any day\n\n3 to do, in 2 notes\n"
+    );
+    let json: serde_json::Value =
+        serde_json::from_slice(&place.run(&["todos", "--json"]).stdout).unwrap();
+    assert_eq!(json[0]["due"], "2026-12-25");
+    assert!(json[2]["due"].is_null());
+    // A template's boxes are for the notes made from it.
+    place.write("Templates/Trip.md", "# {{title}}\n\n- [ ] Pack\n");
+    assert!(!out(&place.run(&["todos"])).contains("Pack"));
+}
+
+#[test]
 fn a_note_is_given_to_another_program_as_it_is() {
     let place = Place::new();
     let text = "\u{feff}---\ntags: [a]\n---\n# Plan\r\n\r\n**bold** \u{1b}[31m";

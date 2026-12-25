@@ -170,6 +170,7 @@ impl Workspace {
         };
         // It has a window of its own, and is edited there.
         if !self.alone && crate::note_window::has(&open, cx) {
+            self.caret_on_load = None;
             if std::mem::take(&mut self.focus_on_load) {
                 crate::note_window::show(&open, cx);
             }
@@ -218,6 +219,11 @@ impl Workspace {
                         this.doc = Some(Document::new(open.clone(), contents, format, &text));
                         Spelling::set_current(Some(&open), cx);
                         let end = text.len();
+                        let caret = this
+                            .caret_on_load
+                            .take()
+                            .filter(|at| text.is_char_boundary(*at))
+                            .unwrap_or(end);
                         // The caret starts at the body, so that front matter is drawn
                         // as the read view draws it and not as its markdown.
                         let body = passage::body_start(&text);
@@ -239,7 +245,7 @@ impl Workspace {
                             this.mode = Mode::Edit;
                             this.read_show = super::reading::Show::Editor;
                             this.editor.update(cx, |editor, cx| {
-                                editor.set_selected_range(end..end, cx);
+                                editor.set_selected_range(caret..caret, cx);
                                 editor.focus(window, cx);
                             });
                         }
@@ -252,6 +258,7 @@ impl Workspace {
                     }
                     Err(error) => {
                         this.focus_on_load = false;
+                        this.caret_on_load = None;
                         this.sheet = SheetState::Problem(if fetched {
                             super::cloud::not_fetched(&error)
                         } else {
@@ -618,7 +625,7 @@ impl Workspace {
         if doc.busy || doc.dirty {
             return;
         }
-        let Some(title) = doc.title_to_follow(&self.daily_folder, &self.text) else {
+        let Some(title) = doc.title_to_follow(self.places(), &self.text) else {
             return;
         };
         if !paused {
@@ -875,7 +882,7 @@ impl Workspace {
         Spelling::set_current(None, cx);
         let text = self.editor.read(cx).value();
         let contents = doc.dirty.then(|| text::encode(&text, doc.format));
-        let title = doc.title_to_follow(&self.daily_folder, &text);
+        let title = doc.title_to_follow(self.places(), &text);
         if contents.is_none() && title.is_none() && !doc.written {
             return None;
         }

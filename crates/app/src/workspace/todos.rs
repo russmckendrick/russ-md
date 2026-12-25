@@ -15,23 +15,29 @@ use std::time::Instant;
 
 use gpui_kit::{
     Action, AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Pixels, Role, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Window, canvas,
+    IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Role, SharedString,
+    StatefulInteractiveElement, Styled, Subscription, Window, canvas,
     component::checkbox::Checkbox,
     component::input::{Input, InputEvent, InputState},
-    div, px, relative,
+    div,
+    prelude::FluentBuilder,
+    px, relative,
 };
+use russmd_core::dates::Date;
+use russmd_core::due::{self, When};
 use russmd_core::emoji;
 use russmd_core::theme::Status;
-use russmd_core::todo::{self, Group};
+use russmd_core::todo::{self, Group, Item};
 
-use super::{Selection, SheetState, Workspace, daily::Waiting, nav_row};
-use crate::actions::{AddTodo, OpenNote, SetShowDoneTodos, SetTodo, ShowTodo};
+use super::{Selection, SheetState, Workspace, daily::Waiting, icon, nav_row};
+use crate::actions::{AddTodo, OpenNote, SetShowDoneTodos, SetTodo, SetTodoDue, ShowTodo};
 use crate::assets::Icon;
-use crate::document;
+use crate::document::{self, TodoChange};
+use crate::menus::{self, Entry};
 use crate::motion;
 use crate::session::Session;
 use crate::theme::{NoteType, Palette, SERIF};
+use crate::tip;
 
 const COMPLETE_MS: u64 = 360;
 const TICK_END: f32 = super::reading::TICK as f32 / COMPLETE_MS as f32;
@@ -159,7 +165,7 @@ impl Todos {
         }
     }
 
-    fn completion(&self, group: &Group, item: &todo::Item) -> Option<&Completion> {
+    fn completion(&self, group: &Group, item: &Item) -> Option<&Completion> {
         self.completing
             .iter()
             .find(|c| c.task.done == item.done && c.matches(&group.rel, item.line, &item.text))
@@ -190,7 +196,7 @@ impl Workspace {
     /// The index has been read again: the items are taken from it, and the list is
     /// brought up to date if it is showing them.
     pub(super) fn todos_from_index(&mut self, cx: &mut Context<Self>) {
-        self.todos.groups = Arc::new(self.index.todos(&self.library, &self.daily_folder));
+        self.todos.groups = Arc::new(self.index.todos(&self.library, self.places()));
         if self.selection == Selection::Todo {
             let library = self.library.clone();
             self.refresh_list(Some(&library), cx);
@@ -319,14 +325,71 @@ impl Workspace {
             self.set_todo_in_editor(action, window, cx);
             return;
         }
-        let written = document::set_todo_in_file(
+        let written = document::change_todo_in_file(
             self.root.clone(),
             action.note.clone(),
             action.line,
             action.text.to_string(),
-            action.done,
+            TodoChange::Done(action.done),
             cx,
         );
+        self.say_if_not_changed(written, window, cx);
+    }
+
+    /// Gives an item another day it is due, or none: in the editor when its note is the one
+    /// open here, and in its file otherwise.
+    pub(super) fn set_todo_due(
+        &mut self,
+        action: &SetTodoDue,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // Shown as asked at once, as a tick is.
+        let groups = Arc::make_mut(&mut self.todos.groups);
+        if let Some(item) = groups
+            .iter_mut()
+            .filter(|group| group.rel == action.note)
+            .flat_map(|group| group.items.iter_mut())
+            .find(|item| item.line == action.line && item.text == action.text.as_ref())
+        {
+            if let Some((range, new)) = due::change(&item.text, action.due) {
+                item.text.replace_range(range, &new);
+            }
+            item.due = action.due;
+        }
+        cx.notify();
+        if self.doc.as_ref().is_some_and(|doc| doc.rel == action.note)
+            && self.open.as_ref() == Some(&action.note)
+        {
+            let before = self.editor.read(cx).value().to_string();
+            if let Ok(Some((range, new))) =
+                todo::due_change(&before, &action.text, action.line, action.due)
+            {
+                let mut after = before.clone();
+                after.replace_range(range, &new);
+                self.edit_to(&before, &after, window, cx);
+                self.save(window, cx);
+            }
+            return;
+        }
+        let written = document::change_todo_in_file(
+            self.root.clone(),
+            action.note.clone(),
+            action.line,
+            action.text.to_string(),
+            TodoChange::Due(action.due),
+            cx,
+        );
+        self.say_if_not_changed(written, window, cx);
+    }
+
+    /// Waits for a change to an item's note, and says why if it could not be made.
+    fn say_if_not_changed(
+        &mut self,
+        written: async_channel::Receiver<document::Outcome>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         cx.spawn_in(window, async move |this, cx| {
             let Ok(Err(problem)) = written.recv().await else {
                 return;
@@ -427,17 +490,23 @@ impl Workspace {
     pub(super) fn render_todo_page(&self, palette: &Palette, cx: &mut Context<Self>) -> AnyElement {
         let with_done = Self::with_done(cx);
         let width = NoteType::global(cx).width;
-        let groups: Vec<&Group> = self
+        // What has a day to be done by comes first, by how soon that is, and is not repeated
+        // under its note. A row that is being ticked stays where it is until it goes.
+        let to_do =
+            |group: &Group, item: &Item| !item.done || self.todos.completion(group, item).is_some();
+        let dated = todo::dated(&self.todos.groups, self.today, to_do);
+        let groups: Vec<(&Group, Vec<&Item>)> = self
             .todos
             .groups
             .iter()
-            .filter(|group| {
-                with_done
-                    || group
-                        .items
-                        .iter()
-                        .any(|item| !item.done || self.todos.completion(group, item).is_some())
+            .map(|group| {
+                let items = group.items.iter().filter(|item| {
+                    let to_do = to_do(group, item);
+                    (with_done || to_do) && !(to_do && item.due.is_some())
+                });
+                (group, items.collect::<Vec<_>>())
             })
+            .filter(|(_, items)| !items.is_empty())
             .collect();
         let title = div()
             .font_family(SERIF)
@@ -463,7 +532,8 @@ impl Workspace {
                     .text_color(palette.fg),
             );
 
-        let body = if groups.is_empty() {
+        let first = dated.len();
+        let body = if groups.is_empty() && dated.is_empty() {
             div()
                 .mt(px(28.))
                 .flex()
@@ -482,10 +552,29 @@ impl Workspace {
                 .flex()
                 .flex_col()
                 .children(
+                    dated
+                        .into_iter()
+                        .enumerate()
+                        .map(|(at, (when, items))| {
+                            self.render_due_section(at, when, &items, palette, cx)
+                        })
+                        .collect::<Vec<_>>(),
+                )
+                .children(
                     groups
                         .into_iter()
                         .enumerate()
-                        .map(|(at, group)| self.render_todo_group(at, group, with_done, palette)),
+                        .map(|(at, (group, items))| {
+                            self.render_todo_group(
+                                first + at,
+                                group,
+                                &items,
+                                with_done,
+                                palette,
+                                cx,
+                            )
+                        })
+                        .collect::<Vec<_>>(),
                 )
                 .into_any_element()
         };
@@ -522,13 +611,63 @@ impl Workspace {
             .into_any_element()
     }
 
+    /// The items due by some day: what kind of day, then a row an item, each with its note.
+    fn render_due_section(
+        &self,
+        at: usize,
+        when: When,
+        items: &[(usize, usize)],
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let groups = &self.todos.groups;
+        let items: Vec<(&Group, &Item)> = items
+            .iter()
+            .filter_map(|(group, item)| {
+                let group = groups.get(*group)?;
+                Some((group, group.items.get(*item)?))
+            })
+            .collect();
+        let title = div()
+            .font_family(SERIF)
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_size(px(17.))
+            .text_color(palette.fg)
+            .child(when.label())
+            .into_any_element();
+        let heading = self.todo_heading(at, title, &items, palette);
+        div()
+            .flex()
+            .flex_col()
+            .child(heading)
+            .children(
+                items
+                    .into_iter()
+                    .enumerate()
+                    .map(|(number, (group, item))| {
+                        self.render_todo_row_of(
+                            at * 10_000 + number,
+                            group,
+                            item,
+                            true,
+                            true,
+                            palette,
+                            cx,
+                        )
+                    }),
+            )
+            .into_any_element()
+    }
+
     /// One note's items: its title, which opens it, then a row an item.
     fn render_todo_group(
         &self,
         at: usize,
         group: &Group,
+        items: &[&Item],
         with_done: bool,
         palette: &Palette,
+        cx: &mut Context<Self>,
     ) -> AnyElement {
         let label = if group.daily == Some(self.today) {
             Some("Today".to_owned())
@@ -566,80 +705,40 @@ impl Workspace {
                     .text_color(palette.muted)
                     .child(label)
             }))
-            .on_click(move |_, window, cx| window.dispatch_action(open.boxed_clone(), cx));
-        // When the last open item is ticked, retire the heading with
-        // the newest tick. Each row can then finish independently.
-        let last = if !with_done && group.open() == 0 {
-            self.todos.completing.iter().rev().find(|c| {
-                c.task.done
-                    && group
-                        .items
-                        .iter()
-                        .any(|item| c.matches(&group.rel, item.line, &item.text))
-            })
+            .on_click(move |_, window, cx| window.dispatch_action(open.boxed_clone(), cx))
+            .into_any_element();
+        let listed: Vec<(&Group, &Item)> = items.iter().map(|item| (group, *item)).collect();
+        let heading = if with_done {
+            self.todo_heading(at, title, &[], palette)
         } else {
-            None
+            self.todo_heading(at, title, &listed, palette)
         };
-        let items = group.items.iter().enumerate().filter_map(|(number, item)| {
-            let completion = self.todos.completion(group, item);
-            if !with_done && item.done && completion.is_none() {
-                return None;
-            }
-            let set = SetTodo {
-                note: group.rel.clone(),
-                line: item.line,
-                text: item.text.clone().into(),
-                done: !item.done,
-            };
-            let shown = if item.shown.is_empty() {
-                item.text.clone()
-            } else {
-                item.shown.clone()
-            };
-            let text = div()
-                .min_w_0()
-                .text_size(px(15.))
-                .line_height(relative(1.5))
-                .text_color(if item.done { palette.muted } else { palette.fg });
-            let text = if item.done { text.line_through() } else { text };
-            let mut check = div().relative().flex_none().child(
-                Checkbox::new(("todo", at * 10_000 + number))
-                    .accessibility_label(SharedString::from(shown.clone()))
-                    .checked(item.done)
-                    .on_click(move |_, window, cx| window.dispatch_action(set.boxed_clone(), cx)),
-            );
-            if let Some(c) = completion {
-                let (fill, stroke) = (palette.accent, palette.bg);
-                let still = c.still;
-                let tick = c.drawn();
-                check = check.child(
-                    canvas(
-                        |_, _, _| (),
-                        move |bounds, (), window, _| {
-                            super::reading::paint_tick(bounds, tick, still, fill, stroke, window);
-                        },
-                    )
-                    .absolute()
-                    .inset_0()
-                    .size_full(),
-                );
-            }
-            let row = div()
-                .flex()
-                .items_start()
-                .gap(px(10.))
-                .py(px(3.))
-                .child(div().flex_none().pt(px(3.)).child(check))
-                .child(text.child(shown))
-                .into_any_element();
-            if !with_done
-                && item.done
-                && let Some(c) = completion
-            {
-                return Some(c.dismiss(row, &c.row_height));
-            }
-            Some(row)
-        });
+        div()
+            .flex()
+            .flex_col()
+            .child(heading)
+            .children(
+                listed
+                    .into_iter()
+                    .enumerate()
+                    .map(|(number, (group, item))| {
+                        let id = at * 10_000 + number;
+                        self.render_todo_row_of(id, group, item, false, !with_done, palette, cx)
+                    }),
+            )
+            .into_any_element()
+    }
+
+    /// A heading with its line under it. When the last of the `items` it is over has been
+    /// ticked, and they are to go, it goes with the newest tick. Each row can then finish
+    /// independently.
+    fn todo_heading(
+        &self,
+        at: usize,
+        title: AnyElement,
+        items: &[(&Group, &Item)],
+        palette: &Palette,
+    ) -> AnyElement {
         let heading = div()
             .pt(px(if at == 0 { 14. } else { 32. }))
             .pb(px(6.))
@@ -651,17 +750,199 @@ impl Workspace {
                     .child(title),
             )
             .into_any_element();
-        let heading = if let Some(c) = last {
-            c.dismiss(heading, &c.heading_height)
-        } else {
-            heading
+        let going = !items.is_empty() && items.iter().all(|(_, item)| item.done);
+        let last = self.todos.completing.iter().rev().find(|c| {
+            c.task.done
+                && items
+                    .iter()
+                    .any(|(group, item)| c.matches(&group.rel, item.line, &item.text))
+        });
+        match last.filter(|_| going) {
+            Some(c) => c.dismiss(heading, &c.heading_height),
+            None => heading,
+        }
+    }
+
+    /// One item: its box, what it says and the day it is due. `with_note` adds the note it
+    /// is in, where the heading does not say. A row that is ticked `goes` once it has been
+    /// seen to be.
+    #[allow(clippy::too_many_arguments)]
+    fn render_todo_row_of(
+        &self,
+        id: usize,
+        group: &Group,
+        item: &Item,
+        with_note: bool,
+        goes: bool,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let completion = self.todos.completion(group, item);
+        let set = SetTodo {
+            note: group.rel.clone(),
+            line: item.line,
+            text: item.text.clone().into(),
+            done: !item.done,
         };
-        div()
+        let shown = if item.shown.is_empty() {
+            item.text.clone()
+        } else {
+            item.shown.clone()
+        };
+        let text = div()
+            .min_w_0()
+            .text_size(px(15.))
+            .line_height(relative(1.5))
+            .text_color(if item.done { palette.muted } else { palette.fg });
+        let text = if item.done { text.line_through() } else { text };
+        let mut check = div().relative().flex_none().child(
+            Checkbox::new(("todo", id))
+                .accessibility_label(SharedString::from(shown.clone()))
+                .checked(item.done)
+                .on_click(move |_, window, cx| window.dispatch_action(set.boxed_clone(), cx)),
+        );
+        if let Some(c) = completion {
+            let (fill, stroke) = (palette.accent, palette.bg);
+            let still = c.still;
+            let tick = c.drawn();
+            check = check.child(
+                canvas(
+                    |_, _, _| (),
+                    move |bounds, (), window, _| {
+                        super::reading::paint_tick(bounds, tick, still, fill, stroke, window);
+                    },
+                )
+                .absolute()
+                .inset_0()
+                .size_full(),
+            );
+        }
+        let named: SharedString = format!("todo-row-{id}").into();
+        let note = with_note.then(|| {
+            let open = OpenNote {
+                note: group.rel.clone(),
+            };
+            let fg = palette.fg;
+            div()
+                .id(("todo-from", id))
+                .role(Role::Link)
+                .aria_label(SharedString::from(format!("Open {}", group.title)))
+                .cursor_pointer()
+                .text_size(px(12.))
+                .text_color(palette.muted)
+                .hover(move |style| style.text_color(fg).underline())
+                .child(emoji::shown(&group.title).into_owned())
+                .on_click(move |_, window, cx| window.dispatch_action(open.boxed_clone(), cx))
+        });
+        let entries = due_menu(&group.rel, item, self.today);
+        let row = div()
+            .id(("todo-item", id))
+            .group(named.clone())
             .flex()
-            .flex_col()
-            .child(heading)
-            .children(items)
-            .into_any_element()
+            .items_start()
+            .gap(px(10.))
+            .py(px(3.))
+            .child(div().flex_none().pt(px(3.)).child(check))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .child(text.child(shown))
+                    .children(note),
+            )
+            .children((!item.done).then(|| self.render_due(id, group, item, named, palette)))
+            .when(!item.done, |row| {
+                row.on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |_, event: &MouseDownEvent, window, cx| {
+                        menus::show(entries(), event.position, window, cx);
+                    }),
+                )
+            })
+            .into_any_element();
+        match completion {
+            Some(c) if goes && item.done => c.dismiss(row, &c.row_height),
+            _ => row,
+        }
+    }
+
+    /// The day an item is due, at the end of its row, which opens the menu that changes it.
+    /// An item with no day has a calendar there while the pointer is on its row.
+    fn render_due(
+        &self,
+        id: usize,
+        group: &Group,
+        item: &Item,
+        row: SharedString,
+        palette: &Palette,
+    ) -> impl IntoElement + use<> {
+        let entries = due_menu(&group.rel, item, self.today);
+        let (hover, today) = (palette.hover, self.today);
+        let late = palette.status(Status::Warning).mark;
+        let button = div()
+            .id(("todo-due", id))
+            .role(Role::Button)
+            .flex_none()
+            .h(px(22.))
+            .px(px(6.))
+            .flex()
+            .items_center()
+            .rounded(px(6.))
+            .text_size(px(12.))
+            .cursor_pointer()
+            .hover(move |style| style.bg(hover))
+            .on_click(move |event, window, cx| {
+                menus::show(entries(), event.position(), window, cx);
+            });
+        match item.due {
+            Some(date) => {
+                let label = due::label(date, today);
+                button
+                    .aria_label(SharedString::from(format!("Due {label}. Change the day")))
+                    .text_color(if When::of(date, today) == When::Overdue {
+                        late
+                    } else {
+                        palette.secondary
+                    })
+                    .child(label)
+            }
+            None => button
+                .aria_label("Give it a day it is due")
+                .opacity(0.)
+                .group_hover(row, |style| style.opacity(1.))
+                .tooltip(tip::plain("Due date"))
+                .child(icon(Icon::Calendar, 14., palette.secondary)),
+        }
+    }
+}
+
+/// The menu that says when an item is due.
+fn due_menu(note: &Path, item: &Item, today: Date) -> impl Fn() -> Vec<Entry> + use<> {
+    let set = SetTodoDue {
+        note: note.to_path_buf(),
+        line: item.line,
+        text: item.text.clone().into(),
+        due: None,
+    };
+    let now = item.due;
+    move || {
+        let mut entries: Vec<Entry> = due::choices(today)
+            .into_iter()
+            .map(|(name, date)| {
+                let action = SetTodoDue {
+                    due: Some(date),
+                    ..set.clone()
+                };
+                Entry::ticked(format!("Due {name}"), now == Some(date), action)
+            })
+            .collect();
+        if now.is_some() {
+            entries.push(Entry::Separator);
+            entries.push(Entry::item("No Due Date", set.clone()));
+        }
+        entries
     }
 }
 

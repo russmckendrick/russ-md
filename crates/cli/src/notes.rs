@@ -82,14 +82,14 @@ impl Notes {
     /// Adds an entry to today's note. `None` when there was nothing but white space, as
     /// with the next two.
     pub fn add_entry(&self, text: &str) -> Result<Option<PathBuf>, String> {
-        let folder = self.settings.daily_folder();
-        self.as_the_user(|| daily::capture(&self.root, folder, self.clock.now(), text))
+        let days = self.settings.days();
+        self.as_the_user(|| daily::capture(&self.root, days, self.clock.now(), text))
     }
 
     /// Adds each line as a todo to today's note.
     pub fn add_todo(&self, text: &str) -> Result<Option<PathBuf>, String> {
-        let folder = self.settings.daily_folder();
-        self.as_the_user(|| todo::add(&self.root, folder, self.clock.today(), text))
+        let days = self.settings.days();
+        self.as_the_user(|| todo::add(&self.root, days, self.clock.today(), text))
     }
 
     /// Makes a note in the Inbox.
@@ -140,7 +140,7 @@ impl Notes {
     pub fn while_edited<T>(&self, rel: &Path, job: impl FnOnce(&Path) -> T) -> Result<T, String> {
         let path = vault::resolve(&self.root, rel).map_err(|problem| problem.to_string())?;
         if rel == self.today() {
-            daily::ensure(&self.root, self.settings.daily_folder(), self.clock.today())
+            daily::ensure(&self.root, self.settings.days(), self.clock.today())
                 .map_err(|problem| problem.to_string())?;
         }
         let before = library::read_note(&path).map_err(|problem| problem.to_string())?;
@@ -163,8 +163,7 @@ impl Notes {
 
 impl Found {
     pub fn todos(&self, notes: &Notes) -> Vec<Group> {
-        self.index
-            .todos(&self.library, notes.settings.daily_folder())
+        self.index.todos(&self.library, notes.settings.places())
     }
 
     /// The note `named` names: by its path in the notes folder, or as a wiki link does.
@@ -236,6 +235,7 @@ mod tests {
             done: false,
             text: "Call the **Plumber** back".to_owned(),
             shown: "Call the Plumber back".to_owned(),
+            due: None,
         };
         assert!(holds(&item, &words("plumber CALL")));
         assert!(!holds(&item, &words("plumber tomorrow")));

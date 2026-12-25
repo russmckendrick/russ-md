@@ -77,6 +77,7 @@ use russmd_core::links::Renames;
 use russmd_core::markdown::Scan;
 use russmd_core::resume::LastNote;
 use russmd_core::settings::EditorStyle;
+use russmd_core::template::{self, Template};
 use russmd_core::watch::{self, FolderWatcher};
 
 use self::keyboard::Focused;
@@ -144,9 +145,19 @@ pub struct LibraryCounts {
     /// Every folder, as a path inside the notes folder, in the order of the sidebar's
     /// tree. Settings lists them to choose the ones kept from assistants.
     pub tree: Vec<PathBuf>,
+    /// The templates there are, by name. The File menu lists them too.
+    pub templates: Vec<Template>,
 }
 
 impl Global for LibraryCounts {}
+
+/// The templates in the notes folder at `root`, as it was last read.
+pub fn templates_of(root: &Path, cx: &App) -> Vec<Template> {
+    cx.try_global::<LibraryCounts>()
+        .filter(|counts| counts.root == root)
+        .map(|counts| counts.templates.clone())
+        .unwrap_or_default()
+}
 
 /// Every folder in a tree, parents before their children.
 fn folder_paths(folders: &[russmd_core::library::Folder]) -> Vec<PathBuf> {
@@ -316,6 +327,7 @@ pub struct Workspace {
     /// The folder the daily notes are in, as Settings names it. The notes folder was
     /// last read with this name.
     daily_folder: String,
+    templates_folder: String,
     /// The folder saved web pages are in, the same way.
     links_folder: String,
     library: Arc<Library>,
@@ -392,6 +404,8 @@ pub struct Workspace {
     seen_caret: Option<usize>,
     /// Put the caret in the note that is being read, at its end: it is new.
     focus_on_load: bool,
+    /// Where to put it instead of at the end: a template said where to start typing.
+    caret_on_load: Option<usize>,
     /// The rendered note. It holds a copy made from the editor's text; see `reading`.
     reader: Entity<TextViewState>,
     /// The markdown the read view understands, with the theme its diagrams are drawn in.
@@ -653,6 +667,7 @@ impl Workspace {
             named: SharedString::default(),
             daily_folder: Session::global(cx).settings.daily_folder().to_owned(),
             links_folder: Session::global(cx).settings.links_folder().to_owned(),
+            templates_folder: Session::global(cx).settings.templates_folder().to_owned(),
             library: Arc::new(Library::default()),
             scanned: false,
             asked: None,
@@ -693,6 +708,7 @@ impl Workspace {
             misspelt: Vec::new(),
             seen_caret: None,
             focus_on_load: false,
+            caret_on_load: None,
             reader,
             read_extensions,
             note_folder,
@@ -784,10 +800,11 @@ impl Workspace {
                 let scan_root = root.clone();
                 // The names the days' and the links' folders have now: they can be changed
                 // between reads.
-                let Ok((daily, links, reading)) = this.read_with(cx, |this, _| {
+                let Ok((daily, links, templates, reading)) = this.read_with(cx, |this, _| {
                     (
                         this.daily_folder.clone(),
                         this.links_folder.clone(),
+                        this.templates_folder.clone(),
                         this.filing.reading(),
                     )
                 }) else {
@@ -798,6 +815,7 @@ impl Workspace {
                         let places = Places {
                             daily: &daily,
                             links: &links,
+                            templates: &templates,
                         };
                         cloud::scan(&scan_root, places)
                     })
@@ -872,8 +890,14 @@ impl Workspace {
             .filter_map(|note| note.daily_date())
             .collect();
         let previous = std::mem::replace(&mut self.library, Arc::new(library));
+        let templates = template::list(&self.library, &self.templates_folder);
+        if templates_of(&self.root, cx) != templates {
+            // The menu bar lists them.
+            cx.defer(crate::menu_bar::refresh);
+        }
         // The Settings window shows these.
         cx.set_global(LibraryCounts {
+            templates,
             root: self.root.clone(),
             notes: self.library.notes.len(),
             links: self.library.links.len(),
@@ -1105,6 +1129,15 @@ impl Workspace {
         }));
     }
 
+    /// The folders that hold something other than ordinary notes, by name.
+    fn places(&self) -> Places<'_> {
+        Places {
+            daily: &self.daily_folder,
+            links: &self.links_folder,
+            templates: &self.templates_folder,
+        }
+    }
+
     /// The day the note at `rel` is the daily note for, if it is one.
     fn daily_date(&self, rel: &Path) -> Option<Date> {
         library::daily_date(&self.daily_folder, rel)
@@ -1116,12 +1149,14 @@ impl Workspace {
     /// before stay there, as ordinary notes.
     fn named_folders_changed(&mut self, cx: &mut Context<Self>) {
         let named = Session::global(cx).settings.places();
-        if named.daily == self.daily_folder && named.links == self.links_folder {
+        if named == self.places() {
             return;
         }
         let (daily, links) = (named.daily.to_owned(), named.links.to_owned());
+        let templates = named.templates.to_owned();
         self.daily_folder = daily;
         self.links_folder = links;
+        self.templates_folder = templates;
         self.read_folder_again();
         cx.notify();
     }
@@ -2537,6 +2572,9 @@ impl Workspace {
             .on_action(cx.listener(Self::set_notes_pinned))
             .on_action(cx.listener(Self::find_in_note))
             .on_action(cx.listener(Self::find_next))
+            .on_action(cx.listener(Self::replace_in_note))
+            .on_action(cx.listener(Self::replace_match))
+            .on_action(cx.listener(Self::replace_all_matches))
             .on_action(cx.listener(Self::find_previous))
             .on_action(cx.listener(Self::close_find))
             .on_action(cx.listener(Self::follow_link))
@@ -2652,6 +2690,7 @@ impl Workspace {
             .on_action(cx.listener(Self::explore_down))
             .on_action(cx.listener(Self::add_todo))
             .on_action(cx.listener(Self::set_todo))
+            .on_action(cx.listener(Self::set_todo_due))
             .on_action(cx.listener(Self::toggle_tag))
             .on_action(cx.listener(|_, _: &ToggleFoldersSection, _, cx| {
                 crate::layout::change(cx, |layout| layout.folders_closed = !layout.folders_closed);
@@ -2663,6 +2702,10 @@ impl Workspace {
             }))
             .on_action(cx.listener(Self::new_note))
             .on_action(cx.listener(Self::new_note_in))
+            .on_action(cx.listener(Self::new_from_template))
+            .on_action(cx.listener(Self::new_template))
+            .on_action(cx.listener(Self::make_daily_template))
+            .on_action(cx.listener(Self::add_starter_template))
             .on_action(cx.listener(Self::new_folder))
             .on_action(cx.listener(Self::new_folder_in))
             .on_action(cx.listener(Self::trash_open_note))
@@ -2869,7 +2912,7 @@ fn column(
 }
 
 /// A line icon in a theme colour.
-fn icon(icon: Icon, size: f32, colour: Hsla) -> impl IntoElement {
+pub(crate) fn icon(icon: Icon, size: f32, colour: Hsla) -> impl IntoElement {
     icon_at(icon.path().into(), size, colour)
 }
 

@@ -431,7 +431,7 @@ fn todo(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
                 Span::styled(format!("  {place}"), look.muted),
             ]),
             Row::Item { item, .. } => {
-                let mut line = crate::print::item(item, &look);
+                let mut line = crate::print::item(item, app.today, &look);
                 line.spans.insert(0, Span::raw("  "));
                 line
             }

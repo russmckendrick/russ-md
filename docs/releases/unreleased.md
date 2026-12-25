@@ -4,7 +4,14 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## New
 
-Nothing yet.
+- **Due dates.** Give a todo a day by ending it with `due:tomorrow`, `due:friday` or a date. The Todo page puts what is overdue, due today and coming up above the rest, and a click on a day changes it. The day is written in the note as `due:2026-12-28`. There are no reminders and no repeating todos.
+- **Templates.** A note in the `Templates` folder is the start of others: **File → New from Template**. **Settings → Templates** shows yours, has four to begin with, and lets a template of your own be the layout of each new daily note.
+- **Find and replace** in a note, with `⌥⌘F`. Replace one match or all of them, and `⌘Z` takes it back.
+- **Tags are suggested** as you type `#`, with how many notes have each.
+- The search on the Links page looks in the text of saved pages too, and shows the line it found. `⌘F` finds words in the page you are reading.
+- A **Help** menu, with the guide, the keyboard shortcuts, troubleshooting and the release notes.
+- AI assistants can add a todo, with a day, and save a web page to Links. Both need **Read and add**. The tasks they list have their days.
+- `russmd todos` shows when each is due, and `russmd todo` takes a day.
 
 ## Changed
 

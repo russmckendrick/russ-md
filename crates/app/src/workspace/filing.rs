@@ -26,7 +26,7 @@ use russmd_core::history::{self, By};
 use russmd_core::index::Index;
 use russmd_core::retag::Retag;
 use russmd_core::vault::Saved;
-use russmd_core::{Error, Result, images, library, link, note, text, vault};
+use russmd_core::{Error, Result, images, library, link, note, template, text, vault};
 
 use super::linking::Moved;
 use super::{Selection, SheetState, Workspace, is_within, trashed};
@@ -412,6 +412,8 @@ struct Tools {
     now: SystemTime,
     /// The folder saved links are in.
     links: PathBuf,
+    /// The folder templates are in.
+    templates: String,
 }
 
 /// What came of a job.
@@ -531,6 +533,11 @@ impl Tools {
                     vault::place_note(root, &from, &to)?
                 };
                 moved(from, Some(at), folder)
+            }
+            // A template's name is its file's, and its heading is left as it is.
+            Act::Retitle { note, title } if template::is_template(&self.templates, &note) => {
+                let to = vault::rename_file(root, &note, &title)?;
+                moved(note, to, false)
             }
             Act::Retitle { note, title } => {
                 let retitled = vault::retitle_note(root, &note, &title)?;
@@ -1014,6 +1021,7 @@ impl Workspace {
             open_text: self.doc.is_some().then(|| text.to_string()),
             now: trashed::moment(cx),
             links: PathBuf::from(&self.links_folder),
+            templates: self.templates_folder.clone(),
         };
         let history = versions::of(&self.root, cx);
         let work = cx.background_spawn(async move {
@@ -1189,7 +1197,9 @@ impl Workspace {
         let (Act::Retitle { note, .. } | Act::TitleBack { note, .. }) = &act else {
             return Some(act);
         };
-        if self.doc.as_ref().is_none_or(|doc| doc.rel != *note) {
+        if self.doc.as_ref().is_none_or(|doc| doc.rel != *note)
+            || template::is_template(&self.templates_folder, note)
+        {
             return Some(act);
         }
         let before = self.editor.read(cx).value().to_string();
@@ -1335,6 +1345,7 @@ impl Workspace {
                     }
                     self.placeholder_follows(from, to, cx);
                     self.links_follow(from, to, cx);
+                    self.daily_template_follows(from, to, cx);
                     notes.push((from.clone(), to.clone()));
                 }
                 Change::Trashed {
@@ -1519,6 +1530,7 @@ mod tests {
             open_text: None,
             now: SystemTime::now(),
             links: PathBuf::from("Links"),
+            templates: "Templates".to_owned(),
         };
         let mut disk = Disk {
             rel: "Open.md".into(),
@@ -1569,6 +1581,7 @@ mod tests {
             open_text: None,
             now: SystemTime::now(),
             links: PathBuf::from("Links"),
+            templates: "Templates".to_owned(),
         };
         // The open note goes with the others, with what was being typed in it.
         let mut disk = Disk {

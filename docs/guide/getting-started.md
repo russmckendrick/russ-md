@@ -141,12 +141,13 @@ These windows are not opened again when you next start the app.
 | Menu | What is in it |
 |------|---------------|
 | **Russ.MD** | **About Russ.MD**, **Settings…**, **Services**, **Hide Russ.MD**, **Hide Others**, **Show All**, **Quit Russ.MD** |
-| **File** | **New Note**, **New Folder**, **Quick Capture**, **Open Note in New Window**, **Close Window**, **Share…**, **Export as Web Page…**, **Export as PDF…**, **Print…**, **Import from Bear…**, **Pin Note** or **Unpin Note**, **Rename Note**, **Duplicate Note**, **Move to Trash**, **Empty Trash** |
-| **Edit** | **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Select All**, **Add Image from Address…**, **Find in Note…**, **Find Next**, **Find Previous**, **Search All Notes…** |
+| **File** | **New Note**, **New from Template**, **New Folder**, **Quick Capture**, **Open Note in New Window**, **Close Window**, **Share…**, **Export as Web Page…**, **Export as PDF…**, **Print…**, **Import from Bear…**, **Pin Note** or **Unpin Note**, **Rename Note**, **Duplicate Note**, **Move to Trash**, **Empty Trash** |
+| **Edit** | **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Select All**, **Add Image from Address…**, **Find in Note…**, **Find and Replace…**, **Find Next**, **Find Previous**, **Search All Notes…** |
 | **Format** | **Bold**, **Italic**, **Highlight**, **Strikethrough**, **Code**, **Link**, **Toggle Task** |
 | **View** | **Switch Between Edit and Read**, **Edit as Source**, **Edit Inline**, **Read Note**, **Make Text Bigger**, **Make Text Smaller**, **Actual Size**, the sidebar, note list and focus mode items, **Sort Notes By**, and the calendar and full screen items |
 | **Go** | **Go to Note or Command…**, **Follow Link**, **Today**, **Previous Day**, **Next Day** |
 | **Window** | **Minimise**, **Zoom**, and **Russ.MD** to open the window again after it has been closed |
+| **Help** | **Russ.MD Guide**, **Keyboard Shortcuts**, **Troubleshooting** and **Release Notes**, which open in your browser |
 
 An item that needs something typed before it does anything ends in an ellipsis. An item that cannot be used where you are is dimmed. Every key is in [Keyboard shortcuts](keyboard-shortcuts.md).
 

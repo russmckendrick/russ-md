@@ -13,7 +13,7 @@ flowchart LR
 
 A daily note is a file called `Daily/2026-12-19.md`, with the date as its name. Its heading is the date written out, such as `# Saturday 19 December 2026`.
 
-The app opens on today's note. It makes the note the first time it is needed, with just that heading and a blank line to write on. A note that is already there is never replaced.
+The app opens on today's note. It makes the note the first time it is needed, with that heading and a **Todo** section under it, or from [a template of your own](writing-notes.md#a-layout-for-daily-notes). A note that is already there is never replaced.
 
 Daily notes keep their date as their file name whatever you change the heading to, so the files always sort by date.
 
@@ -46,6 +46,34 @@ In **Settings → General**:
 
 - **Reopen the last note** is off by default, so the app opens on today's note. Turn it on and the app opens on the note you were last using instead. It falls back to today's note if that note is gone or you have changed your notes folder.
 - Under **Daily notes**, **Folder name** is the folder the daily notes live in. It is `Daily` to begin with. A new name does not rename or move the notes already there: they become ordinary notes, and you can move them yourself. The name cannot be empty, start with a full stop, contain `/`, `:`, `#`, `|`, `[` or `]`, or be the name of `Inbox`, `assets` or the assistant's folder. Settings says why when it refuses one.
+
+## Todos
+
+A todo is a task in any of your notes, a line that begins `- [ ]`. Click **Todo** in the sidebar to see all of them. The box at the top adds one to today's note, and so does `⌃⌥A` from any app.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/todo-dark.png">
+    <img src="../images/todo-light.png" alt="The Todo page, with todos that are overdue, due today and upcoming above the other todos of each note">
+  </picture>
+</p>
+
+### Due dates
+
+End a todo with `due:` and a day:
+
+| Type | It is due |
+|------|-----------|
+| `due:today` or `due:tomorrow` | On that day |
+| `due:friday` or `due:fri` | On the next one after today |
+| `due:next-week` | On Monday |
+| `due:2026-12-28` | On that date |
+
+The note keeps the date, so `Call Sam due:friday` is saved as `- [ ] Call Sam due:2026-12-26`. In a note, days are suggested once you have typed `due:`. Choose one, because a word left there is not turned into a date. Dates written by the Tasks plugin for Obsidian, `📅 2026-12-28`, are read too.
+
+On the Todo page, **Overdue**, **Due today** and **Upcoming** come first, soonest at the top, and todos with no day are under their notes as before. Click a todo's day to change it or take it off. For one with no day, point at it and click the calendar. **Upcoming** is everything after today, however far off.
+
+Russ.MD does not remind you when a todo is due, and a todo cannot repeat.
 
 ## The capture panel
 

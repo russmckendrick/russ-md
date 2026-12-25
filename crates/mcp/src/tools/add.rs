@@ -7,7 +7,7 @@ use std::path::Path;
 use russmd_core::access::Kind;
 use russmd_core::activity::Change;
 use russmd_core::vault::{self as notes, Saved};
-use russmd_core::{daily, library, note, passage, text};
+use russmd_core::{daily, due, library, link, note, passage, tags, text, todo};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -72,14 +72,8 @@ pub fn append_to_daily(vault: &mut Vault, given: Value, who: &str) -> Outcome {
         .note_place(&given)
         .map_err(|why| refused(&given, why))?;
     let made = !place.exists;
-    daily::capture_by(
-        open.guard.root(),
-        &open.daily_folder,
-        when,
-        &asked.text,
-        Some(who),
-    )
-    .map_err(|problem| problem.to_string())?;
+    daily::capture_by(open.guard.root(), open.days(), when, &asked.text, Some(who))
+        .map_err(|problem| problem.to_string())?;
     vault.changed();
     let warning = record(vault, who, Change::DailyEntry, &rel, None);
     let mut reply = json!({
@@ -87,6 +81,191 @@ pub fn append_to_daily(vault: &mut Vault, given: Value, who: &str) -> Outcome {
         "heading": daily::signed_entry_heading(when, who),
         "made_the_note": made,
     });
+    if let Some(warning) = warning {
+        reply["warning"] = json!(warning);
+    }
+    Ok(Reply::json(reply))
+}
+
+// ----- add_todo ------------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Todo {
+    text: String,
+    due: Option<String>,
+}
+
+pub fn todo_schema() -> Value {
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text"],
+        "properties": {
+            "text": {
+                "type": "string",
+                "description": "What is to be done, on one line, without a checkbox.",
+            },
+            "due": {
+                "type": "string",
+                "description": "The day it is due: a date such as 2026-12-28, \"today\", \"tomorrow\", or the name of a day, which is the next one after today.",
+            },
+        },
+    })
+}
+
+pub fn add_todo(vault: &mut Vault, given: Value, who: &str) -> Outcome {
+    let asked: Todo = arguments(given)?;
+    within_limit(&asked.text)?;
+    let when = vault.options.clock.now();
+    let open = vault.open()?;
+    // One call is one todo, whatever lines it came in.
+    let line = asked.text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut line = due::settle(&line, when.date);
+    if let Some(given) = asked
+        .due
+        .as_deref()
+        .map(str::trim)
+        .filter(|day| !day.is_empty())
+    {
+        let day = due::day(given, when.date).ok_or_else(|| {
+            format!(
+                "\"{given}\" is not a day: use a date such as 2026-12-28, \"today\", \
+                 \"tomorrow\" or the name of a day."
+            )
+        })?;
+        if let Some((range, new)) = due::change(&line, Some(day)) {
+            line.replace_range(range, &new);
+        }
+    }
+    let Some(text) = todo::items(&line).into_iter().next() else {
+        return Err("There is nothing to add: the text is empty.".to_owned());
+    };
+    // As for an entry: the daily folder may be private, or lead out of the notes folder.
+    let rel = daily::rel(&open.daily_folder, when.date);
+    let given = shown(&rel);
+    let place = open
+        .guard
+        .note_place(&given)
+        .map_err(|why| refused(&given, why))?;
+    let made = !place.exists;
+    todo::add(open.guard.root(), open.days(), when.date, &line)
+        .map_err(|problem| problem.to_string())?;
+    vault.changed();
+    let warning = record(vault, who, Change::Appended, &rel, None);
+    let mut reply = json!({
+        "path": given,
+        "task": text,
+        "due": due::date(&text).map(|date| date.to_string()),
+        "made_the_note": made,
+    });
+    if let Some(warning) = warning {
+        reply["warning"] = json!(warning);
+    }
+    Ok(Reply::json(reply))
+}
+
+// ----- save_link -----------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SaveLink {
+    address: String,
+    title: Option<String>,
+    note: Option<String>,
+    #[serde(default)]
+    tags: Vec<String>,
+    collection: Option<String>,
+}
+
+pub fn link_schema() -> Value {
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["address"],
+        "properties": {
+            "address": {
+                "type": "string",
+                "description": "The page's address, beginning https:// or http://.",
+            },
+            "title": {
+                "type": "string",
+                "description": "The page's title. Without one the link is named after its address.",
+            },
+            "note": {
+                "type": "string",
+                "description": "Why it is worth keeping, or anything else to say about it, as markdown.",
+            },
+            "tags": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "Tags for it, such as \"reading\" or \"work/clients\". list_tags has those in use.",
+            },
+            "collection": {
+                "type": "string",
+                "description": "The collection it goes in, named as a path inside the links folder. It is made if it is not there. Without one the link is unsorted.",
+            },
+        },
+    })
+}
+
+pub fn save_link(vault: &mut Vault, given: Value, who: &str) -> Outcome {
+    let asked: SaveLink = arguments(given)?;
+    let words = asked.note.as_deref().unwrap_or_default().trim();
+    within_limit(words)?;
+    let when = vault.options.clock.now();
+    let open = vault.open()?;
+    let address = link::address(&asked.address).map_err(|problem| problem.to_string())?;
+    if let Some(saved) = link::already(&open.library.links, &address) {
+        return Ok(Reply::json(json!({
+            "path": shown(&saved.rel),
+            "link": saved.page.address,
+            "note": "This page is saved already, so nothing was changed.",
+        })));
+    }
+    let mut names = Vec::new();
+    for given in &asked.tags {
+        let name = given.trim().trim_start_matches('#');
+        if !tags::is_name(name) {
+            return Err(format!(
+                "\"{given}\" cannot be a tag: a tag is letters, numbers, \"-\", \"_\" and \
+                 \"/\", with at least one letter."
+            ));
+        }
+        names.push(name.to_owned());
+    }
+    let folder = match asked.collection.as_deref().map(str::trim) {
+        Some(inside) if !inside.is_empty() => format!("{}/{inside}", open.links_folder),
+        _ => open.links_folder.clone(),
+    };
+    let place = open
+        .guard
+        .folder_place(&folder)
+        .map_err(|why| refused(&folder, why))?;
+    if !place.rel.starts_with(&open.links_folder) {
+        return Err(format!(
+            "\"{folder}\" is not inside the links folder, \"{}\".",
+            open.links_folder
+        ));
+    }
+    fs::create_dir_all(&place.path)
+        .map_err(|problem| format!("The folder \"{folder}\" could not be made: {problem}."))?;
+    let place = open
+        .guard
+        .recheck(&place, Kind::Folder)
+        .map_err(|why| refused(&folder, why))?;
+    let new = link::New {
+        address: address.clone(),
+        title: asked.title.unwrap_or_default(),
+        tags: names,
+        words: words.to_owned(),
+        ..link::New::default()
+    };
+    let rel = link::create(open.guard.root(), &place.rel, &new, when)
+        .map_err(|problem| problem.to_string())?;
+    vault.changed();
+    let warning = record(vault, who, Change::Created, &rel, None);
+    let mut reply = json!({ "path": shown(&rel), "link": address });
     if let Some(warning) = warning {
         reply["warning"] = json!(warning);
     }
@@ -359,6 +538,133 @@ mod tests {
         let refused = sample.call("append_to_daily", json!({"text": "Remember"}));
         assert!(refused.is_err_and(|why| why.contains("outside")));
         assert!(!sample.outside.join("2026-12-19.md").exists());
+        assert!(activity::recent(&sample.data, 10)?.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn a_todo_goes_in_todays_list_with_the_day_it_is_due() -> Test {
+        let mut sample = Sample::new(AccessLevel::Add)?;
+        // The day is a Saturday.
+        let added = sample.ask(
+            "add_todo",
+            json!({"text": "- [ ] Call the\n plumber", "due": "monday"}),
+        )?;
+        assert_eq!(added["path"], "Daily/2026-12-19.md");
+        assert_eq!(added["task"], "Call the plumber due:2026-12-21");
+        assert_eq!(added["due"], "2026-12-21");
+        assert_eq!(added["made_the_note"], true);
+        sample.ask("add_todo", json!({"text": "Post the form due:tomorrow"}))?;
+        assert_eq!(
+            sample.read("Daily/2026-12-19.md")?,
+            "# Saturday 19 December 2026\n\n## Todo\n\n- [ ] Post the form due:2026-12-20\n- [ ] Call the plumber due:2026-12-21\n"
+        );
+        let listed = sample.ask("list_tasks", json!({"path": "Daily/2026-12-19.md"}))?;
+        assert_eq!(listed["tasks"][0]["due"], "2026-12-20");
+        assert_eq!(activity::recent(&sample.data, 10)?.len(), 2);
+
+        for (given, why) in [
+            (json!({"text": " "}), "empty"),
+            (json!({"text": "One", "due": "soon"}), "not a day"),
+        ] {
+            let refused = sample.call("add_todo", given);
+            assert!(refused.is_err_and(|said| said.contains(why)));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_daily_note_begins_from_the_template_unless_that_is_private() -> Test {
+        let mut sample = Sample::new(AccessLevel::Add)?;
+        let template = sample.root.join("Templates/Day.md");
+        std::fs::create_dir_all(sample.root.join("Templates"))?;
+        std::fs::write(&template, "# {{day}}\n\nSecret layout\n\n- [ ] Stretch\n")?;
+        sample.set(|settings| {
+            settings.daily_template = Some("Day.md".into());
+            settings.ai_private_folders = vec!["Templates".into()];
+        })?;
+        sample.ask("add_todo", json!({"text": "One"}))?;
+        assert!(!sample.read("Daily/2026-12-19.md")?.contains("Secret"));
+
+        std::fs::remove_file(sample.root.join("Daily/2026-12-19.md"))?;
+        sample.set(|settings| settings.ai_private_folders.clear())?;
+        sample.ask("append_to_daily", json!({"text": "One"}))?;
+        assert!(
+            sample
+                .read("Daily/2026-12-19.md")?
+                .starts_with("# Saturday 19 December 2026\n\nSecret layout\n")
+        );
+        // The template's own box is not something to do; its copy in the note is.
+        let paths = |listed: Value| listed.to_string().matches("Templates/Day.md").count();
+        assert_eq!(paths(sample.ask("list_tasks", json!({}))?), 0);
+        let asked = json!({"folder": "Templates"});
+        assert_eq!(paths(sample.ask("list_tasks", asked)?), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn a_page_is_saved_to_links_once() -> Test {
+        let mut sample = Sample::new(AccessLevel::Add)?;
+        let saved = sample.ask(
+            "save_link",
+            json!({
+                "address": "example.org/slate",
+                "title": "Welsh slate",
+                "note": "For the roof.",
+                "tags": ["#roof", "work/clients"],
+                "collection": "House/Outside",
+            }),
+        )?;
+        assert_eq!(saved["path"], "Links/House/Outside/Welsh slate.md");
+        assert_eq!(saved["link"], "https://example.org/slate");
+        let file = sample.read("Links/House/Outside/Welsh slate.md")?;
+        for part in ["# Welsh slate\n", "#roof #work/clients", "For the roof."] {
+            assert!(file.contains(part), "{file}");
+        }
+        assert_eq!(
+            activity::recent(&sample.data, 10)?[0].change,
+            Change::Created
+        );
+        // It is a link to every other tool, and is not saved twice.
+        let read = sample.ask("read_note", json!({"path": saved["path"]}))?;
+        assert_eq!(read["link"], "https://example.org/slate");
+        let again = sample.ask(
+            "save_link",
+            json!({"address": "https://example.org/slate#top"}),
+        );
+        assert!(again.is_ok());
+        let unsorted = sample.ask("save_link", json!({"address": "https://example.com/a"}))?;
+        assert!(
+            unsorted["path"]
+                .as_str()
+                .is_some_and(|path| path.matches('/').count() == 1)
+        );
+        let same = sample.ask("save_link", json!({"address": "https://example.com/a"}))?;
+        assert_eq!(same["path"], unsorted["path"]);
+        assert!(
+            same["note"]
+                .as_str()
+                .is_some_and(|said| said.contains("already"))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_link_is_not_saved_where_or_as_it_should_not_be() -> Test {
+        let mut sample = Sample::new(AccessLevel::Add)?;
+        sample.set(|settings| settings.ai_private_folders = vec!["Links/Mine".into()])?;
+        let page = "https://example.org/";
+        for given in [
+            json!({"address": "javascript:alert(1)"}),
+            json!({"address": "nonsense"}),
+            json!({"address": page, "collection": "../Work"}),
+            json!({"address": page, "collection": "../../Out"}),
+            json!({"address": page, "collection": "Mine"}),
+            json!({"address": page, "tags": ["two words"]}),
+        ] {
+            assert!(sample.call("save_link", given.clone()).is_err(), "{given}");
+        }
+        assert!(!sample.root.join("Links").exists());
         assert!(activity::recent(&sample.data, 10)?.is_empty());
         Ok(())
     }

@@ -832,19 +832,23 @@ pub struct Order {
 }
 
 /// The links in `place` that `typed` finds, in this order, as places in `links`, which come
-/// with the last one saved first. `folder` is the links folder.
+/// with the last one saved first. `folder` is the links folder. A link is found by what its
+/// card says, or when `in_its_text` says the page's own text has it ([`in_text`]).
 pub fn listed(
     links: &[SavedLink],
     folder: &Path,
     place: &Place,
     order: Order,
     typed: &str,
+    in_its_text: impl Fn(&SavedLink) -> bool,
 ) -> Vec<usize> {
-    let words: Vec<String> = typed.split_whitespace().map(str::to_lowercase).collect();
+    let words = words_of(typed);
     let mut listed: Vec<usize> = links
         .iter()
         .enumerate()
-        .filter(|(_, link)| place.holds(link, folder) && finds(&words, &link.page))
+        .filter(|(_, link)| {
+            place.holds(link, folder) && (finds(&words, &link.page, "") || in_its_text(link))
+        })
         .map(|(at, _)| at)
         .collect();
     match order.by {
@@ -863,9 +867,59 @@ pub fn listed(
     listed
 }
 
-/// Whether every word is somewhere in what the link says. A word that begins with `#` is
-/// a tag, or one that a tag is nested in.
-fn finds(words: &[String], page: &Page) -> bool {
+fn words_of(typed: &str) -> Vec<String> {
+    typed.split_whitespace().map(str::to_lowercase).collect()
+}
+
+/// Whether what is typed finds a link by the page's text that is saved in its file, whose
+/// contents these are, and by the first line of it that says one of the words. `None` when
+/// it does not, and when the card says it all without. This reads all of a page, so it is
+/// not for the main thread.
+pub fn in_text(page: &Page, contents: &str, typed: &str) -> Option<String> {
+    let words = words_of(typed);
+    if finds(&words, page, "") {
+        return None;
+    }
+    let text = page_text(contents)?;
+    if !finds(&words, page, &text.to_lowercase()) {
+        return None;
+    }
+    let missing: Vec<&String> = words
+        .iter()
+        .filter(|word| !finds(std::slice::from_ref(*word), page, ""))
+        .collect();
+    let line = text.lines().map(note::plain_line).find(|line| {
+        let line = line.to_lowercase();
+        missing.iter().any(|word| line.contains(word.as_str()))
+    })?;
+    // A paragraph is one long line, so it is begun a little before the word.
+    let lower = line.to_lowercase();
+    let at = missing
+        .iter()
+        .filter_map(|word| lower.find(word.as_str()))
+        .min()?;
+    let begin = lower[..at].chars().count().saturating_sub(BEFORE);
+    let begun: String = line.chars().skip(begin).take(SHOWN).collect();
+    Some(match begin {
+        0 => begun,
+        // Not in the middle of a word.
+        _ => format!(
+            "…{}",
+            begun
+                .split_once(' ')
+                .map_or(begun.as_str(), |(_, rest)| rest)
+        ),
+    })
+}
+
+/// How much of a page's line is shown where it was found, and how much of that is before
+/// the word, in characters.
+const SHOWN: usize = 200;
+const BEFORE: usize = 40;
+
+/// Whether every word is somewhere in what the link says, or in `text`, which is in lower
+/// case. A word that begins with `#` is a tag, or one that a tag is nested in.
+fn finds(words: &[String], page: &Page, text: &str) -> bool {
     if words.is_empty() {
         return true;
     }
@@ -883,6 +937,7 @@ fn finds(words: &[String], page: &Page) -> bool {
         None => {
             said.iter().any(|part| part.contains(word.as_str()))
                 || keys.iter().any(|key| key.contains(word.as_str()))
+                || text.contains(word.as_str())
         }
     })
 }
@@ -1574,7 +1629,9 @@ mod tests {
             ),
         ];
         let list = |place: &Place, by, reversed, typed: &str| {
-            listed(&links, folder, place, Order { by, reversed }, typed)
+            listed(&links, folder, place, Order { by, reversed }, typed, |_| {
+                false
+            })
         };
         let design = Place::Collection("Links/Design".into());
         assert_eq!(list(&Place::All, SortBy::Saved, false, ""), [0, 1, 2, 3]);
@@ -1647,5 +1704,34 @@ mod tests {
         let page = read(&library::read_note(&root.join(&to))?, &to).unwrap();
         assert_eq!(page.picture, picture);
         Ok(())
+    }
+
+    #[test]
+    fn a_link_is_found_by_the_text_of_its_page_and_shows_where() {
+        let page = Page {
+            title: "Slate".to_owned(),
+            address: "https://example.org/slate".to_owned(),
+            tags: vec!["roof".to_owned()],
+            ..Page::default()
+        };
+        let contents = "# [Slate](https://example.org/slate)\n\n## Page text\n\nA short start.\n\n\
+            The quarry in the valley was worked for two hundred years, and its **Heather Blue** went to Paris.\n";
+        let found = |typed| in_text(&page, contents, typed);
+        let shown = found("heather").unwrap();
+        assert!(
+            shown.starts_with('…') && shown.contains("Heather Blue went"),
+            "{shown}"
+        );
+        // Words can be on the card and in the text.
+        assert!(found("slate PARIS").is_some());
+        assert!(found("#roof paris").is_some());
+        assert!(found("#wall paris").is_none());
+        assert!(found("paris london").is_none());
+        // What the card says already is not looked for in the text.
+        assert!(found("slate").is_none());
+        assert!(in_text(&page, "# Slate\n", "paris").is_none());
+        // Where a letter is longer in lower case than it was, nothing is cut wrongly.
+        let turkish = "x\n\n## Page text\n\nİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİ paris\n";
+        assert!(in_text(&page, turkish, "paris").is_some());
     }
 }

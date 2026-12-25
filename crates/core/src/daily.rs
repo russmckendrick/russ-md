@@ -28,7 +28,7 @@ use jiff::civil::Date;
 use crate::dates::{self, LocalTime};
 use crate::library::{self, INBOX_FOLDER};
 use crate::vault::{self, Saved};
-use crate::{Error, Result, note, text};
+use crate::{Error, Result, note, template, text};
 
 /// The extension of a note the app creates.
 const EXTENSION: &str = "md";
@@ -45,6 +45,31 @@ pub fn rel(folder: &str, date: Date) -> PathBuf {
     Path::new(folder).join(format!("{}.{EXTENSION}", dates::daily_stem(date)))
 }
 
+/// Where the daily notes are and what a new one begins from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Days {
+    /// The folder named for the days.
+    pub folder: String,
+    /// The template a new daily note is made from, as a path inside the notes folder
+    /// ([`crate::template`]). `None` for the app's own, [`new_text`].
+    pub template: Option<PathBuf>,
+}
+
+impl From<&str> for Days {
+    fn from(folder: &str) -> Self {
+        Days {
+            folder: folder.to_owned(),
+            template: None,
+        }
+    }
+}
+
+impl From<&Days> for Days {
+    fn from(days: &Days) -> Self {
+        days.clone()
+    }
+}
+
 /// The heading a daily note is made with: `# Saturday 19 December 2026`.
 pub fn heading(date: Date) -> String {
     format!("# {}", dates::long_date(date))
@@ -56,14 +81,29 @@ pub fn new_text(date: Date) -> String {
     format!("{}\n\n{}\n\n", heading(date), crate::todo::heading_line())
 }
 
+/// The text of the template the days begin from, with its words filled in. When it cannot
+/// be read, or has nothing in it, a daily note is made as it is without one: what is being
+/// written down matters more than the page it goes on.
+fn from_template(root: &Path, days: &Days, date: Date) -> Option<String> {
+    let path = vault::resolve(root, days.template.as_deref()?).ok()?;
+    let template = library::read_note(&path).ok()?;
+    let text = template::daily_text(&template, date);
+    (!text.trim().is_empty()).then_some(text)
+}
+
 /// Makes the daily note for `date` if there is none, and says whether it made one. A note
 /// that is already there is left exactly as it is, whatever it holds.
-pub fn ensure(root: &Path, folder: &str, date: Date) -> Result<bool> {
-    let path = vault::resolve(root, &rel(folder, date))?;
+pub fn ensure(root: &Path, days: impl Into<Days>, date: Date) -> Result<bool> {
+    let days = days.into();
+    let path = vault::resolve(root, &rel(&days.folder, date))?;
+    if path.is_file() {
+        return Ok(false);
+    }
+    let text = from_template(root, &days, date).unwrap_or_else(|| new_text(date));
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| Error::io("create", parent, error))?;
     }
-    crate::fs::create_atomic(&path, new_text(date).as_bytes())
+    crate::fs::create_atomic(&path, text.as_bytes())
 }
 
 /// The heading of an entry: `## 14:32`.
@@ -175,15 +215,20 @@ pub fn with_entry_by(
 /// The note is read, the entry is added to what was read, and the result is written only
 /// if the file still holds what was read. So an edit made by something else in between is
 /// never overwritten: the entry is added again to the newer text.
-pub fn capture(root: &Path, folder: &str, when: LocalTime, typed: &str) -> Result<Option<PathBuf>> {
-    capture_by(root, folder, when, typed, None)
+pub fn capture(
+    root: &Path,
+    days: impl Into<Days>,
+    when: LocalTime,
+    typed: &str,
+) -> Result<Option<PathBuf>> {
+    capture_by(root, days, when, typed, None)
 }
 
 /// As [`capture`], with the entry signed by whoever made it: the MCP server's
 /// `append_to_daily` passes the assistant's name.
 pub fn capture_by(
     root: &Path,
-    folder: &str,
+    days: impl Into<Days>,
     when: LocalTime,
     typed: &str,
     by: Option<&str>,
@@ -191,10 +236,11 @@ pub fn capture_by(
     if captured(typed).is_none() {
         return Ok(None);
     }
-    let rel = rel(folder, when.date);
+    let days = days.into();
+    let rel = rel(&days.folder, when.date);
     let path = vault::resolve(root, &rel)?;
     for _ in 0..TRIES {
-        ensure(root, folder, when.date)?;
+        ensure(root, &days, when.date)?;
         let contents = library::read_note(&path)?;
         let Some(added) = with_entry_by(&contents, when, typed, by) else {
             return Ok(None);
@@ -317,9 +363,42 @@ mod tests {
     #[test]
     fn a_daily_note_is_not_renamed_after_its_heading() {
         assert!(!vault::follows_title(
-            "Daily",
+            library::Places::default(),
             &rel("Daily", date(2026, 12, 19))
         ));
+    }
+
+    #[test]
+    fn a_new_daily_note_begins_from_the_template_when_there_is_one() -> Result<()> {
+        let dir = temporary()?;
+        let days = Days {
+            folder: "Daily".to_owned(),
+            template: Some(PathBuf::from("Templates/Day.md")),
+        };
+        let path = |day| dir.path().join(rel("Daily", date(2026, 12, day)));
+        // Not there yet: the note is made all the same.
+        assert!(ensure(dir.path(), &days, date(2026, 12, 19))?);
+        assert_eq!(read(&path(19))?, new_text(date(2026, 12, 19)));
+        write(
+            &dir.path().join("Templates/Day.md"),
+            "# {{day}}\n\nAfter [[{{yesterday}}]]\n",
+        )?;
+        let text = "# Sunday 20 December 2026\n\nAfter [[2026-12-19]]\n";
+        assert!(ensure(dir.path(), &days, date(2026, 12, 20))?);
+        assert_eq!(read(&path(20))?, text);
+        // One that is there is never made again, and a capture makes one from it too.
+        assert!(!ensure(dir.path(), &days, date(2026, 12, 19))?);
+        let when = at(date(2026, 12, 21), 9, 0);
+        capture(dir.path(), &days, when, "Up early.")?;
+        assert_eq!(
+            read(&path(21))?,
+            "# Monday 21 December 2026\n\nAfter [[2026-12-20]]\n\n## 09:00\n\nUp early.\n"
+        );
+        // An empty template is as good as none, and one outside the folder is not read.
+        write(&dir.path().join("Templates/Day.md"), " \n")?;
+        ensure(dir.path(), &days, date(2026, 12, 22))?;
+        assert_eq!(read(&path(22))?, new_text(date(2026, 12, 22)));
+        Ok(())
     }
 
     #[test]

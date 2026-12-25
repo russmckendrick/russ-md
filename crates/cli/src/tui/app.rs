@@ -140,6 +140,8 @@ struct Kept {
 pub struct App {
     pub look: Look,
     pub daily: String,
+    /// The folder templates are in, whose boxes are not todos.
+    pub templates: String,
     pub today: Date,
     pub page: Page,
     /// `None` until the folder has been read once.
@@ -177,6 +179,7 @@ impl App {
         App {
             look,
             daily,
+            templates: russmd_core::template::TEMPLATES_FOLDER.to_owned(),
             today,
             page: Page::Today,
             found: None,
@@ -251,7 +254,14 @@ impl App {
     fn groups(&self) -> Vec<Group> {
         self.found
             .as_ref()
-            .map(|found| found.index.todos(&found.library, &self.daily))
+            .map(|found| {
+                let places = library::Places {
+                    daily: &self.daily,
+                    templates: &self.templates,
+                    ..library::Places::default()
+                };
+                found.index.todos(&found.library, places)
+            })
             .unwrap_or_default()
     }
 

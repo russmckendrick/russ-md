@@ -54,6 +54,7 @@ pub fn run(notes: Notes) -> Result<(), String> {
         notes.clock.today(),
         notes.settings.show_done_todos,
     );
+    app.templates = notes.settings.templates_folder().to_owned();
     let (jobs, todo) = mpsc::channel();
     let (tell, told) = mpsc::channel();
     // Without a watcher the notes are still read when something is written from here.

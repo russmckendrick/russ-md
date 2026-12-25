@@ -274,7 +274,13 @@ const READ_TOOLS: [&str; 8] = [
     "get_backlinks",
     "list_tasks",
 ];
-const ADD_TOOLS: [&str; 3] = ["append_to_daily", "create_note", "append_to_note"];
+const ADD_TOOLS: [&str; 5] = [
+    "append_to_daily",
+    "add_todo",
+    "save_link",
+    "create_note",
+    "append_to_note",
+];
 const FULL_TOOLS: [&str; 3] = ["replace_text", "set_task", "move_note"];
 
 #[test]
@@ -337,7 +343,7 @@ fn the_newest_version_of_the_protocol_needs_no_handshake() -> Test {
             .is_some_and(|said| said.contains("Say which note an answer came from."))
     );
     let listed = client.request("tools/list", json!({"_meta": meta}))?;
-    assert_eq!(listed["tools"].as_array().map(Vec::len), Some(11));
+    assert_eq!(listed["tools"].as_array().map(Vec::len), Some(13));
     let entry = client.request(
         "tools/call",
         json!({"name": "append_to_daily", "arguments": {"text": "Noted."}, "_meta": meta}),
@@ -659,6 +665,12 @@ fn writes_are_refused_below_the_level_they_need() -> Test {
             json!({"text": "Remember"}),
             AccessLevel::Add,
         ),
+        ("add_todo", json!({"text": "Post it"}), AccessLevel::Add),
+        (
+            "save_link",
+            json!({"address": "https://example.org/"}),
+            AccessLevel::Add,
+        ),
         (
             "create_note",
             json!({"title": "New", "folder": "Inbox"}),
@@ -724,8 +736,8 @@ fn writes_are_refused_below_the_level_they_need() -> Test {
         );
         let expected = match level {
             AccessLevel::Read => 0,
-            AccessLevel::Add => 3,
-            AccessLevel::Full => 6,
+            AccessLevel::Add => 5,
+            AccessLevel::Full => 8,
         };
         assert_eq!(made, expected, "{level:?}");
         assert_eq!(
@@ -789,7 +801,7 @@ fn a_change_in_settings_reaches_a_client_that_is_already_connected() -> Test {
 
     folders.settings(|settings| settings.ai_access_level = AccessLevel::Add)?;
     // The very next call sees it, with no reconnecting.
-    assert_eq!(client.tools()?.len(), 11);
+    assert_eq!(client.tools()?.len(), 13);
     assert!(
         client
             .call("append_to_daily", json!({"text": "x"}))?

@@ -7,7 +7,7 @@ use russmd_core::folders::Folders;
 use russmd_core::index::Limits;
 use russmd_core::library::{self, Folder, Note, SavedLink};
 use russmd_core::reading::{self, LinkTarget};
-use russmd_core::{daily, links, note, passage, text};
+use russmd_core::{daily, due, links, note, passage, text};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -856,6 +856,7 @@ pub fn list_tasks(vault: &mut Vault, given: Value, _who: &str) -> Outcome {
                     "line": task.line,
                     "done": task.done,
                     "task": task.text,
+                    "due": due::date(&task.text).map(|date| date.to_string()),
                 }));
             }
         }
@@ -872,10 +873,17 @@ pub fn list_tasks(vault: &mut Vault, given: Value, _who: &str) -> Outcome {
         }
         (None, folder) => {
             let folder = folder_filter(open, folder)?;
+            // A template's boxes are for the notes made from it, so they are listed only
+            // when its folder is asked for.
+            let templates = Path::new(&open.templates_folder);
+            let among_templates = folder
+                .as_deref()
+                .is_some_and(|folder| folder.starts_with(templates));
             for listed in &open.library.notes {
                 if folder
                     .as_deref()
                     .is_some_and(|folder| !listed.rel.starts_with(folder))
+                    || (!among_templates && listed.rel.starts_with(templates))
                 {
                     continue;
                 }

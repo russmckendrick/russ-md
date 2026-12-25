@@ -52,6 +52,12 @@ Every match in the note is marked as you type, in any case, in the edit view and
 
 **Edit → Find Next** and **Find Previous** do the same. The bar has buttons for **Previous match**, **Next match** and **Close** too. The search goes round at the ends.
 
+### Replacing
+
+Press `⌥⌘F`, or choose **Edit → Find and Replace…**, for a second field, **Replace with**. `↩` in it, or **Replace**, replaces the match you are on and goes to the next. **All** replaces every one, and the bar says how many. `⌘Z` in the note takes back one step, and **All** is one step. Leave the field empty to delete what is found.
+
+What you type goes in exactly as it is, while the search takes no notice of case. In the read view, Russ.MD goes back to the editor to replace.
+
 ## Note info
 
 Press `⇧⌘I`, or click the button with three dots above the note and choose **Show Note Info**, to open a panel in the bottom right corner of the window. The same key hides it, and so does **Hide Note Info** in the menu. It has four tabs:
@@ -149,7 +155,7 @@ A nested tag, #work/clients, and one in **bold**: **#design**.
 - [ ] Write the release notes #writing
 ```
 
-There is no menu for adding a tag, and the app does not suggest tags as you type. You add one by typing it, and take it away by deleting it. To change a tag in every note at once, see [Renaming or removing a tag](#renaming-or-removing-a-tag).
+Once you have typed `#` and a letter, the tags you already have are suggested, the most used first. `↩` takes the one selected, and `esc` puts the list away. There is no menu for adding a tag. You take one away by deleting it. To change a tag in every note at once, see [Renaming or removing a tag](#renaming-or-removing-a-tag).
 
 What makes a tag:
 

@@ -56,6 +56,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "copy",
     "read",
     "highlight",
+    "template",
 ];
 
 /// The asset path of the icon of a callout in a note. The drawings are in `core`, which
@@ -153,6 +154,8 @@ pub enum Icon {
     Read,
     /// A marker pen: highlight what is selected.
     Highlight,
+    /// A page with its parts marked out: the Templates pane in Settings.
+    Template,
 }
 
 impl Icon {
@@ -193,6 +196,7 @@ impl Icon {
             Icon::Copy => "icons/copy.svg",
             Icon::Read => "icons/read.svg",
             Icon::Highlight => "icons/highlight.svg",
+            Icon::Template => "icons/template.svg",
         }
     }
 }
@@ -288,6 +292,9 @@ mod tests {
             Icon::Settings,
             Icon::Cloud,
             Icon::Keyboard,
+            Icon::Links,
+            Icon::Highlight,
+            Icon::Template,
         ] {
             let loaded = Assets.load(icon.path()).ok().flatten();
             assert!(

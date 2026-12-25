@@ -15,6 +15,7 @@ This guide is for someone who has the app and wants to know how to use it. It sa
 
 - Write notes that save themselves, and read them back rendered, with tables, highlighted code and diagrams.
 - Keep a daily note and add to it from any app, using a shortcut or an icon in the menu bar.
+- Give a todo a day, and start notes from templates of your own.
 - Add an entry, tick a todo or search from a terminal, or use the whole app in one.
 - Jump to any note by its title, search the text of every note, gather notes with `#tags`, and link notes together with `[[wiki links]]`.
 - Save web pages as cards, in collections, from your browser or any app.
@@ -28,9 +29,9 @@ This guide is for someone who has the app and wants to know how to use it. It sa
 | Page | What it covers |
 |------|----------------|
 | [Getting started](getting-started.md) | What you need, installing, choosing your notes folder, and the parts of the window |
-| [Writing notes](writing-notes.md) | New notes, titles and file names, formatting, tasks, images, folders, pinning and the Trash |
+| [Writing notes](writing-notes.md) | New notes, templates, titles and file names, formatting, tasks, images, folders, pinning and the Trash |
 | [Reading and exporting](reading-and-exporting.md) | The read view, diagrams, sharing, printing, and exporting a web page or a PDF |
-| [Daily notes and capture](daily-notes-and-capture.md) | Today's note, the capture panel and the menu bar quick entry box |
+| [Daily notes and capture](daily-notes-and-capture.md) | Today's note, todos and due dates, the capture panel and the menu bar quick entry box |
 | [Finding and linking](finding-and-linking.md) | The command palette, search, find in a note, tags and wiki links |
 | [Saving links](saving-links.md) | Keeping web pages in Links: saving them, collections, tags and searching |
 | [Links and other apps](links-and-other-apps.md) | Opening files from Finder, the Dock, Spotlight, `russmd://` links and Shortcuts |

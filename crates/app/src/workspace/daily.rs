@@ -64,7 +64,7 @@ impl Waiting {
     /// nothing to add.
     fn insertion(&self, text: &str) -> Option<todo::Insertion> {
         if self.todo {
-            todo::insertion(text, &self.typed)
+            todo::insertion(text, &self.typed, self.when.date)
         } else {
             daily::entry(text, self.when, &self.typed).map(|entry| todo::Insertion {
                 at: text.len(),
@@ -250,14 +250,14 @@ impl Workspace {
         let caret = caret || self.going_to == Some((date, true));
         self.going_to = Some((date, caret));
         let make = make || date == self.today;
-        let folder = self.daily_folder.clone();
-        let rel = daily::rel(&folder, date);
+        let days = Session::global(cx).settings.days();
+        let rel = daily::rel(&days.folder, date);
         let root = self.root.clone();
         let looked = cx.background_spawn({
             let rel = rel.clone();
             async move {
                 if make {
-                    daily::ensure(&root, &folder, date).map(|_| true)
+                    daily::ensure(&root, &days, date).map(|_| true)
                 } else {
                     Ok(vault::resolve(&root, &rel)?.is_file())
                 }

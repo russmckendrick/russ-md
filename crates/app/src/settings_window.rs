@@ -5,16 +5,17 @@
 //! add, Notes folder, Terminal and AI access. General also holds updates (the plan, section 10). Nothing here changes a setting itself:
 //! every control dispatches a named action, and `actions::register` holds the handlers.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::{
-    Action, AnyElement, AnyWindowHandle, App, AppContext, Bounds, Context, Div, ElementId, Entity,
-    FocusHandle, FontWeight, Global, HighlightStyle, InteractiveElement, IntoElement, KeyDownEvent,
-    ParentElement, Render, Role, SharedString, Stateful, StatefulInteractiveElement, Styled,
-    StyledText, Subscription, Task, TaskExt, TitlebarOptions, WeakEntity, Window, WindowAppearance,
-    WindowBounds, WindowOptions,
+    Action, AnyElement, AnyWindowHandle, App, AppContext, Bounds, ClipboardItem, Context, Div,
+    ElementId, Entity, FocusHandle, FontWeight, Global, HighlightStyle, InteractiveElement,
+    IntoElement, KeyDownEvent, ParentElement, Render, Role, SharedString, Stateful,
+    StatefulInteractiveElement, Styled, StyledText, Subscription, Task, TaskExt, TitlebarOptions,
+    WeakEntity, Window, WindowAppearance, WindowBounds, WindowOptions,
     component::Disableable,
     component::IconName,
     component::group_box::GroupBoxVariant,
@@ -23,7 +24,9 @@ use gpui_kit::{
     component::slider::{Slider, SliderEvent, SliderState},
     component::switch::Switch,
     component::text::TextView,
-    div, point, px, relative, size,
+    div, point,
+    prelude::FluentBuilder,
+    px, relative, size,
 };
 use russmd_core::access::AccessLevel;
 use russmd_core::activity;
@@ -32,6 +35,7 @@ use russmd_core::attachment::size_label;
 use russmd_core::clients::{self, Server, State};
 use russmd_core::command::Link;
 use russmd_core::daily;
+use russmd_core::dates::LocalTime;
 use russmd_core::locations::{self, Location};
 use russmd_core::login::LoginItem;
 use russmd_core::settings::{
@@ -40,34 +44,38 @@ use russmd_core::settings::{
     QuickEntryDestination, TEXT_SIZE_DEFAULT, TEXT_SIZE_MAX, TEXT_SIZE_MIN, ThemeSlot,
 };
 use russmd_core::shortcut::{Refused, Shortcut};
+use russmd_core::template::{self, Part, Template};
 use russmd_core::theme::{Accent, Appearance, Status};
 use russmd_core::update::{Install, UPGRADE_COMMAND};
+use russmd_core::{library, text, vault};
 
 use crate::actions::{
-    CancelClientChange, CancelHotkeyRecording, ChangeNotesFolder, CheckForUpdates, ClearHistory,
-    ConfirmClientChange, ConnectClient, CopyClientSnippet, CopyUpgradeCommand, DisconnectClient,
-    InstallCommand, InstallUpdate, OpenAssistantInstructions, OpenLoginItems, OpenReleasePage,
-    OpenThemesFolder, RecordHotkey, RemoveCommand, ResetGlass, ResetHotkey, ResetLineWidth,
-    ResetTextSize, RestartToUpdate, RevealInFinder, SetAccent, SetAiAccess, SetAiAccessLevel,
-    SetAssistantFolder, SetCheckForUpdates, SetCollections, SetDailyFolder,
+    AddStarterTemplate, CancelClientChange, CancelHotkeyRecording, ChangeNotesFolder,
+    CheckForUpdates, ClearHistory, ConfirmClientChange, ConnectClient, CopyClientSnippet,
+    CopyUpgradeCommand, DisconnectClient, InstallCommand, InstallUpdate, MakeDailyTemplate,
+    NewTemplate, OpenAssistantInstructions, OpenLoginItems, OpenReleasePage, OpenThemesFolder,
+    RecordHotkey, RemoveCommand, ResetGlass, ResetHotkey, ResetLineWidth, ResetTextSize,
+    RestartToUpdate, RevealInFinder, SetAccent, SetAiAccess, SetAiAccessLevel, SetAssistantFolder,
+    SetCheckForUpdates, SetCollections, SetDailyFolder, SetDailyTemplate,
     SetDefaultQuickEntryDestination, SetExportInCurrentTheme, SetFolderPrivate, SetFollowSystem,
     SetGlass, SetHistoryKeptFor, SetHotkey, SetKeepHistory, SetKeepPageText, SetLaunchAtLogin,
     SetLineWidth, SetLinksAsList, SetLinksFolder, SetMenuBarIcon, SetNoteFont,
-    SetOpenAfterQuickEntry, SetReopenLastNote, SetSpellChecking, SetTerminalFollowsApp,
-    SetTextSize, SetTheme, ShowBookmark, ShowNote, ToggleFullWidth,
+    SetOpenAfterQuickEntry, SetReopenLastNote, SetSpellChecking, SetTemplatesFolder,
+    SetTerminalFollowsApp, SetTextSize, SetTheme, ShowBookmark, ShowNote, ToggleFullWidth,
 };
 use crate::ai_access::{self, AiAccess, Client, Pending, Said, Step};
 use crate::assets::Icon;
 use crate::folder_choice;
 use crate::hotkeys::{self, Hotkeys};
 use crate::login_item::{self, LoginState};
+use crate::menus::{self, Entry};
 use crate::session::Session;
 use crate::terminal_command::{self, Found, TerminalCommand};
-use crate::theme::{self, MONO, Palette, SANS};
+use crate::theme::{self, MONO, Palette, SANS, SERIF};
 use crate::tip;
 use crate::updates::{Phase, Updates};
 use crate::versions::{self, Kept};
-use crate::workspace::{LibraryCounts, segment_shape};
+use crate::workspace::{LibraryCounts, icon as svg_icon, segment_shape, templates_of};
 
 /// The key context of the window, for the keys that belong to it alone.
 pub const KEY_CONTEXT: &str = "SettingsWindow";
@@ -83,6 +91,10 @@ const SWATCH: f32 = 20.;
 const SLIDER_WIDTH: f32 = 150.;
 /// The field that names the assistant's folder.
 const NAME_WIDTH: f32 = 150.;
+/// A template drawn as a small page, and how many of its lines are read for that.
+const PAGE_WIDTH: f32 = 146.;
+const PAGE_HEIGHT: f32 = 118.;
+const PAGE_LINES: usize = 10;
 /// The column that says when an assistant made a change.
 const WHEN_WIDTH: f32 = 128.;
 /// How often the list of what assistants have changed is looked at while the window is
@@ -235,6 +247,11 @@ pub struct SettingsView {
     /// The name of the folder saved links are in, and why the last one typed was refused.
     links_folder: Entity<InputState>,
     links_refused: Option<SharedString>,
+    /// The same for the folder templates are in.
+    templates_folder: Entity<InputState>,
+    templates_refused: Option<SharedString>,
+    /// The start of each template, for its small page.
+    template_pictures: HashMap<PathBuf, Vec<(Part, String)>>,
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
     /// Looks, while the window is open, for what an assistant has changed.
@@ -299,6 +316,7 @@ impl SettingsView {
         let settings = &Session::global(cx).settings;
         let (size, width) = (settings.text_size(), settings.line_width());
         let named_links = settings.links_folder().to_owned();
+        let named_templates = settings.templates_folder().to_owned();
         let named = settings.daily_folder().to_owned();
         let text_size = cx.new(|_| {
             SliderState::new()
@@ -349,6 +367,17 @@ impl SettingsView {
                 }
             },
         );
+        let templates_folder =
+            cx.new(|cx| InputState::new(window, cx).default_value(named_templates));
+        let templates_typed = cx.subscribe_in(
+            &templates_folder,
+            window,
+            |this, _, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                    this.name_templates_folder(window, cx);
+                }
+            },
+        );
         let daily_folder = cx.new(|cx| InputState::new(window, cx).default_value(named));
         let daily_typed = cx.subscribe_in(
             &daily_folder,
@@ -378,7 +407,7 @@ impl SettingsView {
             }
         });
 
-        SettingsView {
+        let mut view = SettingsView {
             choosing: false,
             locations: None,
             existing: Vec::new(),
@@ -393,6 +422,9 @@ impl SettingsView {
             daily_refused: None,
             links_folder,
             links_refused: None,
+            templates_folder,
+            templates_refused: None,
+            template_pictures: HashMap::new(),
             focus,
             _looking: looking,
             _subscriptions: vec![
@@ -400,10 +432,12 @@ impl SettingsView {
                 size_moved,
                 width_moved,
                 links_typed,
+                templates_typed,
                 daily_typed,
                 cx.observe_global::<AiAccess>(|_, cx| cx.notify()),
                 cx.observe_global::<LoginState>(|_, cx| cx.notify()),
                 cx.observe_global::<Updates>(|_, cx| cx.notify()),
+                cx.observe_global::<LibraryCounts>(Self::picture_templates),
                 cx.observe_global::<TerminalCommand>(|_, cx| cx.notify()),
                 cx.observe_global::<Kept>(|_, cx| cx.notify()),
                 // The main window does this too, but it may have been closed.
@@ -459,7 +493,9 @@ impl SettingsView {
                 cx.observe_global::<Palette>(|_, cx| cx.notify()),
                 cx.observe_global::<LibraryCounts>(|_, cx| cx.notify()),
             ],
-        }
+        };
+        view.picture_templates(cx);
+        view
     }
 
     /// A key pressed while a system-wide shortcut waits for its new keys.
@@ -572,6 +608,52 @@ impl SettingsView {
                 if changed {
                     let name = tried.links_folder().to_owned().into();
                     window.dispatch_action(Box::new(SetLinksFolder { name }), cx);
+                }
+                None
+            }
+            Err(why) => Some(sentence(why).into()),
+        };
+        cx.notify();
+    }
+
+    /// Reads the start of each template, off the main thread, for the small pages.
+    fn picture_templates(&mut self, cx: &mut Context<Self>) {
+        cx.notify();
+        let session = Session::global(cx);
+        let now = session.clock.now();
+        let Some(root) = session.notes_folder().map(Path::to_path_buf) else {
+            return;
+        };
+        let templates = templates_of(&root, cx);
+        let read = cx.background_spawn(async move {
+            templates
+                .into_iter()
+                .filter_map(|had| {
+                    let text = library::read_note(&vault::resolve(&root, &had.rel).ok()?).ok()?;
+                    let parts = template::picture(&text::decode(&text).0, now, PAGE_LINES);
+                    Some((had.rel, parts))
+                })
+                .collect::<HashMap<_, _>>()
+        });
+        cx.spawn(async move |this, cx| {
+            let pictures = read.await;
+            let _ = this.update(cx, |this, cx| {
+                this.template_pictures = pictures;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// The same for the folder templates are in.
+    fn name_templates_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let typed = self.templates_folder.read(cx).value().to_string();
+        let mut tried = Session::global(cx).settings.clone();
+        self.templates_refused = match tried.set_templates_folder(&typed) {
+            Ok(changed) => {
+                if changed {
+                    let name = tried.templates_folder().to_owned().into();
+                    window.dispatch_action(Box::new(SetTemplatesFolder { name }), cx);
                 }
                 None
             }
@@ -762,6 +844,16 @@ impl SettingsView {
             links_input: self.links_folder.clone(),
             links_refused: self.links_refused.clone(),
             links_count: self.links_count(cx),
+            templates: session
+                .notes_folder()
+                .map(|root| templates_of(root, cx))
+                .unwrap_or_default(),
+            daily_template: session.settings.daily_template(),
+            templates_folder: session.settings.templates_folder().to_owned(),
+            template_pictures: self.template_pictures.clone(),
+            now: session.clock.now(),
+            templates_input: self.templates_folder.clone(),
+            templates_refused: self.templates_refused.clone(),
             links_as_list: session.settings.links_as_list,
             links_keep_text: session.settings.links_keep_text,
             collections: session.settings.collections(),
@@ -865,6 +957,16 @@ struct Model {
     links_input: Entity<InputState>,
     links_refused: Option<SharedString>,
     links_count: usize,
+    /// The Templates pane: the templates there are, the one new daily notes begin from as a
+    /// path inside the notes folder, and the name of their folder.
+    templates: Vec<Template>,
+    daily_template: Option<PathBuf>,
+    templates_folder: String,
+    template_pictures: HashMap<PathBuf, Vec<(Part, String)>>,
+    /// The moment it is, for what a template's words would be.
+    now: LocalTime,
+    templates_input: Entity<InputState>,
+    templates_refused: Option<SharedString>,
     links_as_list: bool,
     links_keep_text: bool,
     collections: Collections,
@@ -1032,6 +1134,19 @@ impl Render for SettingsView {
             .group(group("On the Links page".into(), links_page))
             .group(group("Saving links".into(), links_saving))
             .group(group("Where links are kept".into(), links_kept));
+        let ready = templates_ready(&model).is_some();
+        let templates = SettingPage::new("Templates")
+            .icon(pane_icon(Icon::Template))
+            .resettable(false)
+            .group(group("Your templates".into(), templates_list))
+            .groups(ready.then(|| {
+                group("Ready to add".into(), |model| {
+                    templates_ready(model).unwrap_or_else(|| div().into_any_element())
+                })
+            }))
+            .group(group("Daily notes".into(), templates_daily))
+            .group(group("Words that are filled in".into(), templates_words))
+            .group(group("Where templates are kept".into(), templates_kept));
         let notes_folder = SettingPage::new("Notes folder")
             .icon(IconName::Folder)
             .resettable(false)
@@ -1096,6 +1211,7 @@ impl Render for SettingsView {
                         .page(shortcuts)
                         .page(quick_add)
                         .page(links)
+                        .page(templates)
                         .page(notes_folder)
                         .page(terminal)
                         .page(ai_access),
@@ -1927,6 +2043,323 @@ fn links_kept(model: &Model) -> AnyElement {
         "Folder name",
         caption(about, palette).text_color(colour),
         name_field(&model.links_input, palette),
+    )
+    .into_any_element()
+}
+
+// ----- Templates (the plan, section 3.32) ------------------------------------------------
+
+/// The templates there are, as small pages. Each opens to be changed, and the last makes
+/// another.
+fn templates_list(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let cards = model.templates.iter().enumerate().map(|(at, template)| {
+        let note = template.rel.clone();
+        let picture = model.template_pictures.get(&note);
+        let page = small_page(picture.map_or(&[], Vec::as_slice), palette);
+        let daily = model.daily_template.as_ref() == Some(&note);
+        template_card(("template", at), page, &template.name, palette)
+            .role(Role::Link)
+            .aria_label(format!("Open the template {}", template.name))
+            .children(daily.then(|| caption("For daily notes", palette)))
+            .on_click(move |_, window, cx| {
+                window.dispatch_action(Box::new(ShowNote { note: note.clone() }), cx);
+            })
+            .into_any_element()
+    });
+    let blank = div()
+        .w(px(PAGE_WIDTH))
+        .h(px(PAGE_HEIGHT))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(7.))
+        .border_1()
+        .border_dashed()
+        .border_color(palette.muted.opacity(0.6))
+        .child(svg_icon(Icon::Plus, 18., palette.secondary));
+    let new = model.folder.is_some().then(|| {
+        template_card("new-template", blank, "New Template", palette)
+            .role(Role::Button)
+            .aria_label("New Template")
+            .on_click(|_, window, cx| window.dispatch_action(Box::new(NewTemplate), cx))
+            .into_any_element()
+    });
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(14.))
+        .child(caption(
+            "A new note can start as a copy of one of these: File → New from Template",
+            palette,
+        ))
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(px(14.))
+                .children(cards)
+                .children(new),
+        )
+        .into_any_element()
+}
+
+/// The templates the app has ready that the user does not have, until they have a few.
+fn templates_ready(model: &Model) -> Option<AnyElement> {
+    let palette = &model.palette;
+    if model.templates.len() > template::STARTERS.len() || model.folder.is_none() {
+        return None;
+    }
+    let cards: Vec<AnyElement> = template::STARTERS
+        .iter()
+        .filter(|(name, _)| !model.templates.iter().any(|had| had.name == *name))
+        .map(|(name, text)| {
+            let page = small_page(&template::picture(text, model.now, PAGE_LINES), palette);
+            let add = AddStarterTemplate {
+                name: (*name).into(),
+            };
+            template_card(*name, page, name, palette)
+                .role(Role::Button)
+                .aria_label(format!("Add the template {name}"))
+                .tooltip(tip::plain("Add to your templates"))
+                .on_click(move |_, window, cx| {
+                    window.dispatch_action(add.boxed_clone(), cx);
+                })
+                .into_any_element()
+        })
+        .collect();
+    (!cards.is_empty()).then(|| {
+        div()
+            .flex()
+            .flex_wrap()
+            .gap(px(14.))
+            .children(cards)
+            .into_any_element()
+    })
+}
+
+/// A page with a name under it.
+fn template_card(
+    id: impl Into<ElementId>,
+    page: Div,
+    name: &str,
+    palette: &Palette,
+) -> Stateful<Div> {
+    let hover = palette.hover;
+    div()
+        .id(id)
+        .w(px(PAGE_WIDTH + 12.))
+        .p(px(6.))
+        .m(px(-6.))
+        .rounded(px(10.))
+        .cursor_pointer()
+        .hover(move |style| style.bg(hover))
+        .flex()
+        .flex_col()
+        .child(page)
+        .child(
+            div()
+                .mt(px(8.))
+                .truncate()
+                .text_size(px(12.5))
+                .font_weight(FontWeight::MEDIUM)
+                .child(name.to_owned()),
+        )
+}
+
+/// A template drawn small, as a sheet of paper with the start of what it says.
+fn small_page(parts: &[(Part, String)], palette: &Palette) -> Div {
+    let lines = parts.iter().enumerate().map(|(at, (part, words))| {
+        let line = div()
+            .flex_none()
+            .truncate()
+            .line_height(relative(1.3))
+            .child(words.clone());
+        let mark = |mark: Div| {
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(4.))
+                .h(px(9.))
+                .child(mark.flex_none())
+                .child(if words.is_empty() {
+                    // Where something is to be written.
+                    div()
+                        .w(px(44.))
+                        .h(px(2.))
+                        .rounded(px(1.))
+                        .bg(palette.hairline)
+                } else {
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(7.))
+                        .text_color(palette.secondary)
+                        .child(words.clone())
+                })
+        };
+        match part {
+            Part::Title => line
+                .font_family(SERIF)
+                .font_weight(FontWeight::BOLD)
+                .text_size(px(11.)),
+            Part::Heading => line
+                .when(at > 0, |line| line.mt(px(3.)))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_size(px(7.5)),
+            Part::Text => line.text_size(px(7.)).text_color(palette.secondary),
+            Part::Task => mark(
+                div()
+                    .size(px(6.))
+                    .rounded(px(1.5))
+                    .border_1()
+                    .border_color(palette.muted),
+            ),
+            Part::Bullet => mark(div().size(px(2.5)).rounded(px(1.5)).bg(palette.muted)),
+        }
+    });
+    div()
+        .w(px(PAGE_WIDTH))
+        .h(px(PAGE_HEIGHT))
+        .overflow_hidden()
+        .flex()
+        .flex_col()
+        .gap(px(2.))
+        .p(px(10.))
+        .rounded(px(7.))
+        .bg(palette.bg)
+        .shadow(palette.paper_shadow())
+        .text_color(palette.fg)
+        .children(lines)
+}
+
+/// Which template new daily notes begin from.
+fn templates_daily(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let own = format!("{}’s own", russmd_core::APP_NAME);
+    let folder = PathBuf::from(&model.templates_folder);
+    let (label, about) = match &model.daily_template {
+        None => (
+            own.clone(),
+            "The date, then a Todo section. The notes you have stay as they are".to_owned(),
+        ),
+        Some(chosen) => {
+            let found = model.templates.iter().find(|had| had.rel == *chosen);
+            match found {
+                Some(found) => (
+                    found.name.clone(),
+                    "The notes you have stay as they are".to_owned(),
+                ),
+                None => (
+                    note_name(chosen.strip_prefix(&folder).unwrap_or(chosen)),
+                    format!("This template is not there now, so a new daily note is {own}"),
+                ),
+            }
+        }
+    };
+    let chosen = model.daily_template.clone();
+    let templates = model.templates.clone();
+    let can_make = model.folder.is_some();
+    let choose = button_labelled("daily-template", label.clone().into(), None, palette)
+        .aria_label(format!("New daily notes start as: {label}"))
+        .text_color(palette.fg)
+        .cursor_pointer()
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .child(svg_icon(Icon::ChevronDown, 10., palette.secondary))
+        .on_click(move |event, window, cx| {
+            let choice = |name: String, template: Option<PathBuf>, on: bool| {
+                Entry::ticked(name, on, SetDailyTemplate { template })
+            };
+            let mut entries = vec![
+                choice(own.clone(), None, chosen.is_none()),
+                Entry::Separator,
+            ];
+            entries.extend(templates.iter().map(|had| {
+                let within = had.rel.strip_prefix(&folder).ok().map(Path::to_path_buf);
+                choice(had.name.clone(), within, chosen.as_ref() == Some(&had.rel))
+            }));
+            if can_make {
+                entries.push(Entry::Separator);
+                entries.push(Entry::item(
+                    format!("New Template from {own}"),
+                    MakeDailyTemplate,
+                ));
+            }
+            menus::show(entries, event.position(), window, cx);
+        });
+    labelled_row("New daily notes start as", caption(about, palette), choose).into_any_element()
+}
+
+/// The words a template can have in it, each with what it would be now. A click copies one.
+fn templates_words(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let words = template::WORDS.map(|word| {
+        let hover = palette.hover;
+        let example = template::example(word, model.now);
+        div()
+            .id(word)
+            .role(Role::Button)
+            .aria_label(format!("Copy {word}: {example}"))
+            .tooltip(tip::plain("Copy"))
+            .w(relative(0.5))
+            .px(px(6.))
+            .py(px(4.))
+            .rounded(px(7.))
+            .cursor_pointer()
+            .hover(move |style| style.bg(hover))
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(px(3.))
+            .child(
+                div()
+                    .px(px(5.))
+                    .rounded(px(4.))
+                    .bg(palette.bg)
+                    .font_family(MONO)
+                    .text_size(px(11.5))
+                    .child(word),
+            )
+            .child(caption(example, palette).pl(px(5.)))
+            .on_click(move |_, _, cx| copy_word(word, cx))
+    });
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(8.))
+        .child(caption(
+            "Write any of these in a template. Click one to copy it",
+            palette,
+        ))
+        .child(div().flex().flex_wrap().mx(px(-6.)).children(words))
+        .into_any_element()
+}
+
+fn copy_word(word: &str, cx: &mut App) {
+    if cfg!(feature = "driver") && std::env::var_os("RUSSMD_DRIVER_KEEP_CLIPBOARD").is_some() {
+        eprintln!("russmd: copied: {word}");
+    } else {
+        cx.write_to_clipboard(ClipboardItem::new_string(word.to_owned()));
+    }
+}
+
+/// The folder templates are in.
+fn templates_kept(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let (about, colour): (SharedString, _) = match &model.templates_refused {
+        Some(refused) => (refused.clone(), palette.status(Status::Warning).mark),
+        None => (
+            "Every note in this folder is a template. A new name here moves nothing".into(),
+            palette.secondary,
+        ),
+    };
+    labelled_row(
+        "Folder name",
+        caption(about, palette).text_color(colour),
+        name_field(&model.templates_input, palette),
     )
     .into_any_element()
 }

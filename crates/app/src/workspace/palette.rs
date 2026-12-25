@@ -21,11 +21,13 @@ use russmd_core::emoji;
 use russmd_core::rank;
 use russmd_core::settings::Hotkey;
 use russmd_core::shortcut;
+use russmd_core::template;
 
 use super::{Workspace, icon};
 use crate::actions::{
-    self, AddLink, ClosePalette, CustomiseShownFolder, OpenNote, OpenPalette, OpenSavedLink,
-    RemoveShownTag, RenameShownTag, SetNoteSort, ShowTag, ToggleCapture, ToggleTodoCapture,
+    self, AddLink, ClosePalette, CustomiseShownFolder, NewFromTemplate, OpenNote, OpenPalette,
+    OpenSavedLink, RemoveShownTag, RenameShownTag, SetNoteSort, ShowTag, ToggleCapture,
+    ToggleTodoCapture,
 };
 use crate::assets::Icon;
 use crate::motion;
@@ -112,8 +114,19 @@ impl Workspace {
         let sorts = self.can_sort();
         let folder = self.shown_folder().is_some();
         let tag = self.shown_tag().is_some();
+        let templates = template::list(&self.library, &self.templates_folder)
+            .into_iter()
+            .map(|template| {
+                let label = format!("New Note from Template: {}", template.name);
+                let action = NewFromTemplate {
+                    template: template.rel,
+                };
+                (label.into(), action.boxed_clone())
+            });
         let commands = actions::palette_commands()
             .into_iter()
+            .map(|(label, action)| (SharedString::from(label), action))
+            .chain(templates)
             .filter(|(_, action)| sorts || !action.as_any().is::<SetNoteSort>())
             .filter(|(_, action)| folder || !action.as_any().is::<CustomiseShownFolder>())
             .filter(|(_, action)| {
@@ -132,11 +145,7 @@ impl Workspace {
                     keys_for(action.as_ref(), &from, window)
                         .or_else(|| keys_for(action.as_ref(), &self.focus, window))
                 };
-                (
-                    SharedString::from(label),
-                    SharedString::from(keys.unwrap_or_default()),
-                    action,
-                )
+                (label, SharedString::from(keys.unwrap_or_default()), action)
             })
             .collect();
         let command = cx.new(|cx| CommandState::new(window, cx));

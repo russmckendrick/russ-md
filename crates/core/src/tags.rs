@@ -88,6 +88,52 @@ pub fn at(text: &str, at: usize) -> Option<usize> {
     is_name(&text[start..end]).then_some(end)
 }
 
+/// The tag being typed at the caret. `before` is the caret's line up to the caret; the
+/// answer is where the name after its `#` starts. A `#` alone is not one yet, since it may
+/// be a heading's.
+pub fn typing(before: &str) -> Option<usize> {
+    let hash = before.rfind('#')?;
+    let typed = &before[hash + 1..];
+    let begins = typed.chars().next().is_some_and(char::is_alphanumeric);
+    if !begins || !typed.chars().all(in_name) || typed.contains("//") {
+        return None;
+    }
+    // What `at` asks of the character before, by asking it of a tag that is whole.
+    at(&format!("{}#a", &before[..hash]), hash)?;
+    // Inside inline code a hash is a hash, and in a link's address it is part of it.
+    let in_code = before[..hash].matches('`').count() % 2 == 1;
+    let in_address = before[..hash]
+        .rfind("](")
+        .is_some_and(|open| !before[open..hash].contains(')'));
+    (!in_code && !in_address).then_some(hash + 1)
+}
+
+/// The tags that finish what has been typed, as places in `known`, which holds each tag's
+/// name and how many notes and links have it. Those that begin with it come first, then
+/// those with a part that does, as `clients` in `work/clients`; the most used first in
+/// each. Nothing is offered once a whole tag has been typed, so that `↩` ends the line.
+pub fn offer(typed: &str, known: &[(&str, usize)], most: usize) -> Vec<usize> {
+    let typed = key(typed);
+    let mut offered: Vec<(bool, usize, usize)> = Vec::new();
+    for (place, (name, count)) in known.iter().enumerate() {
+        let name = key(name);
+        if name == typed {
+            return Vec::new();
+        }
+        let begins = name.starts_with(&typed);
+        if begins
+            || name
+                .match_indices('/')
+                .any(|(at, _)| name[at + 1..].starts_with(&typed))
+        {
+            offered.push((begins, *count, place));
+        }
+    }
+    offered.sort_by_key(|(begins, count, place)| (!begins, std::cmp::Reverse(*count), *place));
+    offered.truncate(most);
+    offered.into_iter().map(|(_, _, place)| place).collect()
+}
+
 /// The tags in a note's running text, in order. Front matter is not running text; its
 /// tags are [`front_matter`]'s.
 pub fn find(text: &str) -> Vec<Found> {
@@ -272,6 +318,38 @@ mod tests {
 
     fn names(text: &str) -> Vec<String> {
         find(text).into_iter().map(|found| found.name).collect()
+    }
+
+    #[test]
+    fn a_tag_being_typed_is_found_and_a_heading_or_an_address_is_not() {
+        assert_eq!(typing("See #wor"), Some(5));
+        assert_eq!(typing("#w"), Some(1));
+        assert_eq!(typing("(#work/cl"), Some(2));
+        for not in [
+            "#", "##", "## Head", "# Head", "C#s", "page#sec", "\\#wor", "`#wor", "[a](b #c",
+            "#wor k", "#-a", "#a//b",
+        ] {
+            assert_eq!(typing(not), None, "{not}");
+        }
+        assert_eq!(typing("[a](b) #c"), Some(8));
+    }
+
+    #[test]
+    fn the_most_used_tag_that_begins_with_what_is_typed_is_offered_first() {
+        let known = [
+            ("Work", 3),
+            ("work/clients", 1),
+            ("home", 9),
+            ("workshop", 7),
+            ("team/work", 20),
+        ];
+        assert_eq!(offer("wor", &known, 8), [3, 0, 1, 4]);
+        assert_eq!(offer("WOR", &known, 2), [3, 0]);
+        assert_eq!(offer("cl", &known, 8), [1]);
+        assert_eq!(offer("work/", &known, 8), [1]);
+        // A whole tag is left as it is, and one nobody has is a new one.
+        assert!(offer("work", &known, 8).is_empty());
+        assert!(offer("garden", &known, 8).is_empty());
     }
 
     #[test]

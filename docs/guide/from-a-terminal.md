@@ -19,7 +19,7 @@ The command uses the notes folder you chose in the app, so open the app once fir
 | Command | What it does |
 |---------|--------------|
 | `russmd add Spoke to Dana` | Adds an entry to today's note, under the time |
-| `russmd todo Call the plumber` | Puts a todo at the top of today's Todo section |
+| `russmd todo Call the plumber` | Puts a todo at the top of today's Todo section. End it with `due:friday` or another [day](daily-notes-and-capture.md#due-dates) to say when it is due |
 | `russmd new "Budget 2027"` | Makes a note in your Inbox. Text after the title goes under it |
 
 Put quotes round text with marks the shell uses, such as `#`, `*`, `?`, `'` or `(`.
@@ -38,7 +38,7 @@ For `new`, a `-` after the title reads the text the same way: `pbpaste | russmd 
 
 ## Todos
 
-`russmd todos` lists what is still to do, by note, with today's first. `--today` keeps to today's note and `--all` lists the completed ones too.
+`russmd todos` lists what is still to do, by note, with today's first. `--today` keeps to today's note and `--all` lists the completed ones too. The day a todo is due comes after it.
 
 `russmd done plumber` ticks the todo with that word in it. Give more words if several have it. If more than one todo matches, it shows them and asks which. In a script, where there is nobody to ask, it changes nothing. `russmd done --undo plumber` clears it again.
 

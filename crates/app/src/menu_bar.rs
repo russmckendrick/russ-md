@@ -8,6 +8,7 @@
 //! for Updates, Settings, Services, the three items that hide and show apps, and Quit, in
 //! that order.
 //! The Window menu has Minimise and Zoom, and macOS lists the open windows under them.
+//! Help opens the pages of the guide, and macOS puts its search of the menus in it.
 //! An item that needs something typed before it does anything ends in an ellipsis. GPUI
 //! dims an item whose action nothing in the window in front would answer, and shows
 //! beside each item the key its action is bound to.
@@ -26,27 +27,29 @@ use crate::actions::{
     HideApp, HideOtherApps, ImportFromBear, IncreaseTextSize, InsertCallout, InsertDiagram,
     InsertTable, InsertTableColumnLeft, InsertTableColumnRight, InsertTableRowAbove,
     InsertTableRowBelow, MakeLink, MinimiseWindow, MoveTableColumnLeft, MoveTableColumnRight,
-    MoveTableRowDown, MoveTableRowUp, NewFolder, NewNote, NextDay, OpenNoteWindow, OpenPalette,
-    OpenSettings, PreviousDay, PrintNote, Quit, RenameOpenNote, ResetTextSize, SearchNotes,
-    SetListReversed, SetNoteSort, ShareOpenNote, ShowAbout, ShowAllApps, ShowDayInCalendar,
-    ShowExplore, ShowHistory, ShowLinks, ShowMainWindow, ShowToday, ShowTodo, TidyTable,
-    ToggleBold, ToggleCapture, ToggleCode, ToggleEditRead, ToggleFocusMode, ToggleFullWidth,
-    ToggleHighlight, ToggleItalic, ToggleLinkCapture, ToggleNoteInfo, ToggleNoteList,
-    TogglePinOpenNote, ToggleSidebar, ToggleStrikethrough, ToggleTaskAtCaret, ToggleTodoCapture,
-    TrashOpenNote, ZoomWindow,
+    MoveTableRowDown, MoveTableRowUp, NewFolder, NewFromTemplate, NewNote, NewTemplate, NextDay,
+    OpenGuide, OpenNoteWindow, OpenPalette, OpenReleaseNotes, OpenSettings, OpenShortcutsGuide,
+    OpenTroubleshooting, PreviousDay, PrintNote, Quit, RenameOpenNote, ReplaceInNote,
+    ResetTextSize, SearchNotes, SetListReversed, SetNoteSort, ShareOpenNote, ShowAbout,
+    ShowAllApps, ShowDayInCalendar, ShowExplore, ShowHistory, ShowLinks, ShowMainWindow, ShowToday,
+    ShowTodo, TidyTable, ToggleBold, ToggleCapture, ToggleCode, ToggleEditRead, ToggleFocusMode,
+    ToggleFullWidth, ToggleHighlight, ToggleItalic, ToggleLinkCapture, ToggleNoteInfo,
+    ToggleNoteList, TogglePinOpenNote, ToggleSidebar, ToggleStrikethrough, ToggleTaskAtCaret,
+    ToggleTodoCapture, TrashOpenNote, ZoomWindow,
 };
 use crate::layout;
 use crate::main_window;
 use crate::pins;
 use crate::session::Session;
-use crate::workspace::{directions, reversed};
+use crate::workspace::{directions, reversed, templates_of};
 use russmd_core::callout::Callout;
 use russmd_core::library::{Order, SortBy};
 use russmd_core::settings::EditorStyle;
 use russmd_core::sketch::Family;
+use russmd_core::template::Template;
 
 /// What the items that show or hide something are named for.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Shown {
     pub sidebar: bool,
     pub list: bool,
@@ -59,6 +62,8 @@ pub struct Shown {
     pub window: bool,
     pub full_width: bool,
     pub told: Told,
+    /// The templates a note can be made from.
+    pub templates: Vec<Template>,
 }
 
 /// What the main window tells the bar: what its items are named for that only the window
@@ -96,6 +101,10 @@ pub fn refresh(cx: &mut App) {
         info: columns.note_info,
         pinned: pins::open_pinned(cx),
         window: main_window::is_open(cx),
+        templates: Session::global(cx)
+            .notes_folder()
+            .map(|root| templates_of(root, cx))
+            .unwrap_or_default(),
     };
     cx.set_menus(menus(shown));
     native::finish();
@@ -122,6 +131,28 @@ fn diagram_menu() -> Menu {
             .into_iter()
             .map(|family| MenuItem::action(family.name(), InsertDiagram { family }))
             .collect(),
+        disabled: false,
+    }
+}
+
+/// The New from Template submenu of the File menu (the plan, section 3.32).
+fn template_menu(templates: &[Template]) -> Menu {
+    let mut items: Vec<MenuItem> = templates
+        .iter()
+        .map(|template| {
+            let action = NewFromTemplate {
+                template: template.rel.clone(),
+            };
+            MenuItem::action(template.name.clone(), action)
+        })
+        .collect();
+    if !items.is_empty() {
+        items.push(MenuItem::separator());
+    }
+    items.push(MenuItem::action("New Template", NewTemplate));
+    Menu {
+        name: "New from Template".into(),
+        items,
         disabled: false,
     }
 }
@@ -194,6 +225,8 @@ fn sort_menu(order: Option<Order>) -> Menu {
     }
 }
 
+/// The name of the last menu, which macOS puts its search of the menus in.
+const HELP: &str = "Help";
 /// The name of the submenu macOS fills with what other apps offer.
 const SERVICES: &str = "Services";
 
@@ -240,6 +273,7 @@ fn menus(shown: Shown) -> Vec<Menu> {
             name: "File".into(),
             items: vec![
                 MenuItem::action("New Note", NewNote),
+                MenuItem::submenu(template_menu(&shown.templates)),
                 MenuItem::action("New Folder", NewFolder),
                 MenuItem::action("Quick Capture", ToggleCapture),
                 MenuItem::separator(),
@@ -282,6 +316,7 @@ fn menus(shown: Shown) -> Vec<Menu> {
                 MenuItem::action("Add Image from Address…", AddImageFromUrl),
                 MenuItem::separator(),
                 MenuItem::action("Find in Note…", FindInNote),
+                MenuItem::action("Find and Replace…", ReplaceInNote),
                 MenuItem::action("Find Next", FindNext),
                 MenuItem::action("Find Previous", FindPrevious),
                 MenuItem::separator(),
@@ -402,6 +437,17 @@ fn menus(shown: Shown) -> Vec<Menu> {
             },
             disabled: false,
         },
+        Menu {
+            name: HELP.into(),
+            items: vec![
+                MenuItem::action(format!("{app} Guide"), OpenGuide),
+                MenuItem::action("Keyboard Shortcuts", OpenShortcutsGuide),
+                MenuItem::action("Troubleshooting", OpenTroubleshooting),
+                MenuItem::separator(),
+                MenuItem::action("Release Notes", OpenReleaseNotes),
+            ],
+            disabled: false,
+        },
     ]
 }
 
@@ -425,7 +471,7 @@ mod native {
     use objc2_app_kit::{NSApplication, NSMenu, NSMenuItem};
     use objc2_foundation::ns_string;
 
-    /// Puts right two things in the bar GPUI has just made. Called each time it is made.
+    /// Puts right three things in the bar GPUI has just made. Called each time it is made.
     ///
     /// The items whose key is Return or Tab are given that key. GPUI hands AppKit the
     /// name it knows such a key by, `enter` or `tab`, where AppKit wants the character,
@@ -444,6 +490,13 @@ mod native {
             return;
         };
         name_keys_in(&bar);
+        // macOS adds the field that searches the menus to the menu it is told is Help.
+        if let Some(help) = bar
+            .itemWithTitle(ns_string!(super::HELP))
+            .and_then(|help| help.submenu())
+        {
+            app.setHelpMenu(Some(&help));
+        }
         // The app's own menu is the first in the bar.
         let item = bar
             .itemAtIndex(0)
@@ -633,7 +686,9 @@ mod tests {
         let bar: Vec<&str> = menus.iter().map(|menu| menu.name.as_ref()).collect();
         assert_eq!(
             bar,
-            ["Russ.MD", "File", "Edit", "Format", "View", "Go", "Window"]
+            [
+                "Russ.MD", "File", "Edit", "Format", "View", "Go", "Window", "Help"
+            ]
         );
         assert_eq!(
             names(&menus, "Russ.MD"),
@@ -679,6 +734,7 @@ mod tests {
                 "Import from Bear…",
                 "Add Image from Address…",
                 "Find in Note…",
+                "Find and Replace…",
                 "Search All Notes…",
                 "Go to Note or Command…"
             ]
@@ -712,7 +768,7 @@ mod tests {
             window: true,
             ..Shown::default()
         };
-        assert!(names(&menus(all), "File").contains(&"Pin Note".to_owned()));
+        assert!(names(&menus(all.clone()), "File").contains(&"Pin Note".to_owned()));
         assert_eq!(
             names(&menus(all), "View"),
             [
@@ -743,7 +799,7 @@ mod tests {
             info: true,
             ..Shown::default()
         };
-        assert!(names(&menus(sheet_alone), "File").contains(&"Unpin Note".to_owned()));
+        assert!(names(&menus(sheet_alone.clone()), "File").contains(&"Unpin Note".to_owned()));
         assert_eq!(
             names(&menus(sheet_alone), "View"),
             [

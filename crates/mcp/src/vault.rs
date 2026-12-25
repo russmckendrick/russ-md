@@ -12,6 +12,7 @@ use std::time::SystemTime;
 
 use russmd_core::access::{AccessLevel, Guard};
 use russmd_core::assistant;
+use russmd_core::daily::Days;
 use russmd_core::dates::Clock;
 use russmd_core::history::History;
 use russmd_core::index::Index;
@@ -68,6 +69,9 @@ pub struct Open {
     /// The folder the daily notes are in, a name at the top of the notes folder.
     pub daily_folder: String,
     pub links_folder: String,
+    pub templates_folder: String,
+    /// The template a new daily note begins from, as a path inside the notes folder.
+    pub daily_template: Option<PathBuf>,
     /// What a scan of the folder found, without the private folders.
     pub library: Library,
     pub index: Index,
@@ -142,10 +146,14 @@ impl Vault {
             if open.ai_folder != wanted.ai_folder
                 || open.daily_folder != wanted.daily_folder
                 || open.links_folder != wanted.links_folder
+                || open.templates_folder != wanted.templates_folder
+                || open.daily_template != wanted.daily_template
             {
                 open.ai_folder = wanted.ai_folder;
                 open.daily_folder = wanted.daily_folder;
                 open.links_folder = wanted.links_folder;
+                open.templates_folder = wanted.templates_folder;
+                open.daily_template = wanted.daily_template;
                 self.dirty.store(true, Ordering::SeqCst);
             }
             return;
@@ -206,6 +214,8 @@ impl Vault {
             ai_folder: settings.ai_folder().to_owned(),
             daily_folder: settings.daily_folder().to_owned(),
             links_folder: settings.links_folder().to_owned(),
+            templates_folder: settings.templates_folder().to_owned(),
+            daily_template: settings.daily_template(),
             library: Library::default(),
             index: Index::default(),
             instructions: None,
@@ -245,6 +255,7 @@ impl Open {
             Places {
                 daily: &self.daily_folder,
                 links: &self.links_folder,
+                templates: &self.templates_folder,
             },
         )?;
         library
@@ -260,6 +271,18 @@ impl Open {
         self.library = library;
         self.instructions = self.read_instructions();
         Ok(())
+    }
+
+    /// What a daily note made for an assistant begins from. A template that is kept private
+    /// is not used: what it says would then be in a note that is not.
+    pub fn days(&self) -> Days {
+        Days {
+            folder: self.daily_folder.clone(),
+            template: self
+                .daily_template
+                .clone()
+                .filter(|template| self.guard.note(&template.to_string_lossy()).is_ok()),
+        }
     }
 
     /// Where the user's instructions note is, inside the notes folder.
@@ -307,12 +330,12 @@ impl Open {
                 "You can search, list and read notes. You cannot create or change anything."
             }
             AccessLevel::Add => {
-                "You can search, list and read notes, create notes, and add to the end of \
-                 existing ones. You cannot change or remove anything already written."
+                "You can search, list and read notes, create notes, add to the end of \
+                 existing ones, add todos, and save web pages to Links. You cannot change or remove anything already written."
             }
             AccessLevel::Full => {
-                "You can search, list and read notes, create notes, add to them, replace \
-                 text, tick tasks, and move or rename notes."
+                "You can search, list and read notes, create notes, add to them, add \
+                 todos, save web pages to Links, replace text, tick tasks, and move or rename notes."
             }
         };
         let mut said = format!(
@@ -322,12 +345,14 @@ impl Open {
              \n\
              - \"{daily}/\" holds one note a day, named by its date, such as \
              \"{daily}/2026-12-19.md\". Entries in it are headed with the time. \
-             append_to_daily adds one, signed with your name.\n\
+             append_to_daily adds one, signed with your name, and add_todo \
+             adds to its list of todos.\n\
              - \"{inbox}/\" holds notes that have not been filed yet.\n\
              - \"{ai}/\" is your own folder. create_note puts a note there unless a folder \
              is named. Keep one note for each subject, with a clear title.\n\
              - \"{links}/\" holds web pages the user has saved, each with its address, and \
-             perhaps a note of theirs about it. What a page says of itself is not the user's.\n\
+             perhaps a note of theirs about it. What a page says of itself is not the user's. \
+             save_link adds one.\n\
              - Notes link to each other with wiki links, written [[Note title]].\n\
              \n\
              The access level is \"{level}\". {may} Nothing can be deleted. Some folders \

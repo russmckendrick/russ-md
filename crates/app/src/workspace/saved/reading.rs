@@ -14,12 +14,13 @@ use gpui_kit::{
     StatefulInteractiveElement, Styled, Subscription, Window,
     base::TextSelection,
     base::text::{MarkdownExtensions, RangeHighlight, RenderedText, TextView, TextViewState},
+    component::input::{InputEvent, InputState},
     div, px,
 };
 use russmd_core::article::{self, Places, Why};
 use russmd_core::link::{self, Change};
 use russmd_core::theme::Accent;
-use russmd_core::{library, page};
+use russmd_core::{library, links, page};
 
 use super::{What, can_be_read, serif};
 use crate::actions::{
@@ -33,7 +34,7 @@ use crate::settings_window::{button, counted};
 use crate::theme::{NoteType, Palette};
 use crate::tip;
 use crate::workspace::list_header::button as header_button;
-use crate::workspace::{Workspace, columns, icon};
+use crate::workspace::{Workspace, columns, finding, icon};
 
 /// The key contexts of a page that is being read, and of its bare keys.
 pub const PAGE_CONTEXT: &str = "SavedPage";
@@ -57,7 +58,17 @@ pub(super) struct Reading {
     marked: Option<(RenderedText, Vec<String>)>,
     /// A passage to go to when it is drawn.
     go_to: Option<SharedString>,
+    /// The find bar over the page.
+    find: Option<PageFind>,
     _drawn: Subscription,
+}
+
+struct PageFind {
+    input: Entity<InputState>,
+    /// Where the words are, as places in what the view shows.
+    matches: Vec<Range<usize>>,
+    current: Option<usize>,
+    _subscription: Subscription,
 }
 
 fn page_extensions(cx: &App) -> MarkdownExtensions {
@@ -157,6 +168,7 @@ impl Workspace {
             self.saved.at_row = row;
         }
         self.saved.reading = Some(Reading {
+            find: None,
             link: link.rel,
             view,
             extensions: page_extensions(cx),
@@ -356,12 +368,27 @@ impl Workspace {
             .iter()
             .filter_map(|words| Some((places.find(words)?, words.clone())))
             .collect();
-        let ink = Palette::global(cx).marker();
-        let washes: Vec<RangeHighlight> = reading
+        let palette = Palette::global(cx);
+        let (ink, wash, strong) = (palette.marker(), palette.accent_wash, palette.current_match);
+        let mut washes: Vec<RangeHighlight> = reading
             .marks
             .iter()
             .map(|(at, _)| RangeHighlight::new(at.clone(), ink))
             .collect();
+        // What Find has found is over what the user marked.
+        if let Some(find) = &mut reading.find {
+            find.matches = links::occurrences(rendered.as_str(), &find.input.read(cx).value());
+            find.current = (!find.matches.is_empty())
+                .then(|| find.current.unwrap_or(0).min(find.matches.len() - 1));
+            washes.extend(find.matches.iter().enumerate().map(|(at, range)| {
+                let colour = if find.current == Some(at) {
+                    strong
+                } else {
+                    wash
+                };
+                RangeHighlight::new(range.clone(), colour)
+            }));
+        }
         let go_to = reading.go_to.take();
         let reveal = go_to.and_then(|words| places.find(&words));
         reading.marked = Some((rendered, wanted.clone()));
@@ -377,6 +404,138 @@ impl Workspace {
                 eprintln!("russmd: going to a mark in a saved page: {error:?}");
             }
         });
+    }
+
+    // ----- Finding ---------------------------------------------------------------------
+
+    /// Opens the find bar over the page that is being read. Says whether there is one.
+    pub(in crate::workspace) fn find_in_page(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        // The words the links were searched for, which may be why this page is open.
+        let searched = self.saved.typed(cx).trim().to_owned();
+        let Some(reading) = self.saved.reading.as_mut() else {
+            return false;
+        };
+        if reading.drawn.is_none() {
+            return true;
+        }
+        if reading.find.is_none() {
+            let known =
+                !links::occurrences(reading.view.read(cx).rendered_text().as_str(), &searched)
+                    .is_empty();
+            let input = cx.new(|cx| {
+                InputState::new(window, cx)
+                    .placeholder("Find in page")
+                    .default_value(if known { searched } else { String::new() })
+            });
+            let subscription =
+                cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| {
+                    match event {
+                        InputEvent::Change => {
+                            if let Some(find) = this.page_find() {
+                                find.current = None;
+                            }
+                            this.page_found(cx);
+                        }
+                        InputEvent::PressEnter { .. } => this.page_find_step(true, window, cx),
+                        InputEvent::Focus | InputEvent::Blur => {}
+                    }
+                });
+            reading.find = Some(PageFind {
+                input,
+                matches: Vec::new(),
+                current: None,
+                _subscription: subscription,
+            });
+        }
+        if let Some(find) = &reading.find {
+            find.input.update(cx, |input, cx| {
+                input.select_all(window, cx);
+                input.focus(window, cx);
+            });
+        }
+        self.page_found(cx);
+        true
+    }
+
+    fn page_find(&mut self) -> Option<&mut PageFind> {
+        self.saved.reading.as_mut()?.find.as_mut()
+    }
+
+    /// Finds and marks the words again, and brings the current ones into view.
+    fn page_found(&mut self, cx: &mut Context<Self>) {
+        if let Some(reading) = &mut self.saved.reading {
+            reading.marked = None;
+        }
+        self.draw_highlights(cx);
+        let Some(reading) = &self.saved.reading else {
+            return;
+        };
+        let current = reading
+            .find
+            .as_ref()
+            .and_then(|find| find.matches.get(find.current?).cloned());
+        if let Some(range) = current {
+            reading.view.update(cx, |view, cx| {
+                if let Err(error) = view.reveal_range(range, cx) {
+                    eprintln!("russmd: going to a match in a saved page: {error:?}");
+                }
+            });
+        }
+        cx.notify();
+    }
+
+    pub(in crate::workspace) fn page_find_step(
+        &mut self,
+        forward: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(find) = self.page_find() else {
+            self.find_in_page(window, cx);
+            return;
+        };
+        let count = find.matches.len();
+        if count == 0 {
+            return;
+        }
+        let on = find.current.unwrap_or(0);
+        find.current = Some(if forward { on + 1 } else { on + count - 1 } % count);
+        self.page_found(cx);
+    }
+
+    /// Takes the find bar off the page, and gives the page the keyboard.
+    pub(in crate::workspace) fn put_away_page_find(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(reading) = &mut self.saved.reading else {
+            return;
+        };
+        if reading.find.take().is_some() {
+            self.saved.focus.focus(window, cx);
+            self.page_found(cx);
+        }
+    }
+
+    fn render_page_find(&self, palette: &Palette, cx: &App) -> Option<impl IntoElement + use<>> {
+        let find = self.saved.reading.as_ref()?.find.as_ref()?;
+        let count = match (find.current, find.matches.len()) {
+            (_, 0) if find.input.read(cx).value().is_empty() => String::new(),
+            (_, 0) => "No matches".to_owned(),
+            (current, count) => format!("{} of {count}", current.unwrap_or(0) + 1),
+        };
+        Some(finding::bar(
+            &find.input,
+            "Find in page",
+            count,
+            None,
+            palette,
+        ))
     }
 
     /// The selection, as a place in what the view shows.
@@ -708,6 +867,7 @@ impl Workspace {
                 }),
             )
             .child(note_type.column().h_full().child(text))
+            .children(self.render_page_find(palette, cx))
             .into_any_element()
     }
 }

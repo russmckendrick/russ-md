@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use gpui_kit::{App, AppContext, Global, SharedString};
 use russmd_core::dates::LocalTime;
 use russmd_core::history::{self, By, History};
+use russmd_core::library::Places;
 use russmd_core::text::Format;
 use russmd_core::vault::{self, Saved};
 use russmd_core::{Result, note};
@@ -141,15 +142,15 @@ pub fn capture_to_file(
     cx: &mut App,
 ) -> async_channel::Receiver<Outcome> {
     let (told, outcome) = async_channel::bounded(1);
-    let folder = Session::global(cx).settings.daily_folder().to_owned();
-    let path = root.join(daily::rel(&folder, when.date));
+    let days = Session::global(cx).settings.days();
+    let path = root.join(daily::rel(&days.folder, when.date));
     let history = versions::of(&root, cx);
     let before = InFlight::settled(&path, cx);
     let write = InFlight::begin(path, cx);
     cx.background_spawn(async move {
         before.await;
         let done = history::writing(&history, By::You, || {
-            daily::capture(&root, &folder, when, &typed)
+            daily::capture(&root, &days, when, &typed)
         })
         .map(|_| ())
         .map_err(|error| {
@@ -172,21 +173,19 @@ pub fn todo_to_file(
     cx: &mut App,
 ) -> async_channel::Receiver<Outcome> {
     let (told, outcome) = async_channel::bounded(1);
-    let folder = Session::global(cx).settings.daily_folder().to_owned();
-    let path = root.join(daily::rel(&folder, date));
+    let days = Session::global(cx).settings.days();
+    let path = root.join(daily::rel(&days.folder, date));
     let history = versions::of(&root, cx);
     let before = InFlight::settled(&path, cx);
     let write = InFlight::begin(path, cx);
     cx.background_spawn(async move {
         before.await;
-        let done = history::writing(&history, By::You, || {
-            todo::add(&root, &folder, date, &typed)
-        })
-        .map(|_| ())
-        .map_err(|error| {
-            eprintln!("russmd: {error}");
-            brief(&error)
-        });
+        let done = history::writing(&history, By::You, || todo::add(&root, &days, date, &typed))
+            .map(|_| ())
+            .map_err(|error| {
+                eprintln!("russmd: {error}");
+                brief(&error)
+            });
         drop(write);
         let _ = told.try_send(done);
     })
@@ -194,14 +193,22 @@ pub fn todo_to_file(
     outcome
 }
 
-/// Ticks or clears an item in a note that is not open, off the main thread. The item is
-/// found by the line its box is on and its text, as the Todo view listed it.
-pub fn set_todo_in_file(
+/// What to change about an item of a note.
+pub enum TodoChange {
+    /// Tick it, or clear it.
+    Done(bool),
+    /// Give it a day it is due, or take the one it has away.
+    Due(Option<russmd_core::dates::Date>),
+}
+
+/// Changes an item in a note that is not open, off the main thread. The item is found by
+/// the line its box is on and its text, as the Todo view listed it.
+pub fn change_todo_in_file(
     root: PathBuf,
     rel: PathBuf,
     line: usize,
     text: String,
-    done: bool,
+    change: TodoChange,
     cx: &mut App,
 ) -> async_channel::Receiver<Outcome> {
     let (told, outcome) = async_channel::bounded(1);
@@ -217,12 +224,14 @@ pub fn set_todo_in_file(
     let write = InFlight::begin(path.clone(), cx);
     cx.background_spawn(async move {
         before.await;
-        let done = history::writing(&history, By::You, || todo::set(&path, &text, line, done))
-            .map(|_| ())
-            .map_err(|error| {
-                eprintln!("russmd: {error}");
-                brief(&error)
-            });
+        let done = history::writing(&history, By::You, || match change {
+            TodoChange::Done(done) => todo::set(&path, &text, line, done).map(|_| ()),
+            TodoChange::Due(due) => todo::set_due(&path, &text, line, due).map(|_| ()),
+        })
+        .map_err(|error| {
+            eprintln!("russmd: {error}");
+            brief(&error)
+        });
         drop(write);
         let _ = told.try_send(done);
     })
@@ -375,10 +384,9 @@ impl Document {
     }
 
     /// The title the file name should follow, if it should: the title was edited here,
-    /// gives a name, and the note is not a daily note. `daily` is the folder named for
-    /// the days.
-    pub fn title_to_follow(&self, daily: &str, text: &str) -> Option<String> {
-        if !self.retitled || !vault::follows_title(daily, &self.rel) {
+    /// gives a name, and the note is neither a daily note nor a template.
+    pub fn title_to_follow(&self, places: Places, text: &str) -> Option<String> {
+        if !self.retitled || !vault::follows_title(places, &self.rel) {
             return None;
         }
         note::title(text).filter(|title| note::file_stem(title).is_some())
@@ -790,15 +798,20 @@ mod tests {
             "# ",
         );
         assert_eq!(document.title, None);
-        assert_eq!(document.title_to_follow("Daily", "# Shopping"), None);
+        assert_eq!(
+            document.title_to_follow(Places::default(), "# Shopping"),
+            None
+        );
         document.retitled = true;
         assert_eq!(
-            document.title_to_follow("Daily", "# Shopping").as_deref(),
+            document
+                .title_to_follow(Places::default(), "# Shopping")
+                .as_deref(),
             Some("Shopping")
         );
         // A title that gives no file name is not followed.
-        assert_eq!(document.title_to_follow("Daily", "# /"), None);
-        assert_eq!(document.title_to_follow("Daily", ""), None);
+        assert_eq!(document.title_to_follow(Places::default(), "# /"), None);
+        assert_eq!(document.title_to_follow(Places::default(), ""), None);
 
         let mut daily = Document::new(
             "Daily/2026-12-19.md".into(),
@@ -808,7 +821,7 @@ mod tests {
         );
         daily.retitled = true;
         assert_eq!(
-            daily.title_to_follow("Daily", "# A better Saturday\n"),
+            daily.title_to_follow(Places::default(), "# A better Saturday\n"),
             None
         );
     }

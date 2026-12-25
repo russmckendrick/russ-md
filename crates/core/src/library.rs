@@ -220,6 +220,8 @@ pub struct Places<'a> {
     pub daily: &'a str,
     /// The folder saved web pages are in (the plan, section 3.31).
     pub links: &'a str,
+    /// The folder templates are in (the plan, section 3.32).
+    pub templates: &'a str,
 }
 
 impl Default for Places<'_> {
@@ -227,6 +229,7 @@ impl Default for Places<'_> {
         Self {
             daily: dates::DAILY_FOLDER,
             links: link::LINKS_FOLDER,
+            templates: crate::template::TEMPLATES_FOLDER,
         }
     }
 }
@@ -534,12 +537,18 @@ fn scan_folder(
                 continue;
             }
             let day = daily_date(places.daily, &child_rel);
+            // A template's heading is mostly words to be filled in.
+            let named = crate::template::is_template(places.templates, &child_rel);
             match read_summary(&path, name, day.is_some()) {
                 Ok((summary, modified, created)) => library.notes.push(Note {
                     path,
                     daily: day,
                     rel: child_rel,
-                    title: summary.title,
+                    title: if named {
+                        stem_of(name).to_owned()
+                    } else {
+                        summary.title
+                    },
                     snippet: summary.snippet,
                     modified,
                     created,

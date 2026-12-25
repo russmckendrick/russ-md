@@ -66,6 +66,10 @@ For a page you saved before, or one that did not answer, the text is fetched the
 
 To save links without their text, turn off **Save the page's text** in **Settings → Links**.
 
+### Finding words in a page
+
+Press `⌘F` while you are reading. `↩` goes to the next match, `⇧↩` to the one before, and `esc` closes the bar.
+
 ### Highlights
 
 Select some words in the reader and press `⇧⌘H`, or click **Highlight**. Do the same inside a highlight to remove it. A link's highlights are listed in its details, and a click on one goes to it in the page.
@@ -82,7 +86,7 @@ Collections are along the top of the page. To have them in the sidebar, where Fo
 
 ## Finding a link
 
-- `⌘F` on the Links page searches titles, descriptions, addresses, tags and your own notes, but not the text of the pages.
+- `⌘F` on the Links page searches titles, descriptions, addresses, tags, your own notes and the text of the pages you have saved. When the words are only in the page's text, the card shows the line they are in.
 - `⌘K` offers links as well as notes. Choosing one opens the page.
 - Links and notes share [tags](finding-and-linking.md#tags). A tag in the sidebar lists both, and so does a search for `#tag` with `⇧⌘F`. Any other search with `⇧⌘F` is of your notes only.
 

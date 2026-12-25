@@ -10,15 +10,16 @@ use gpui_kit::{
     component::input::{InputEvent, InputState},
 };
 use russmd_core::library::{Folder, INBOX_FOLDER, Scope};
-use russmd_core::{Result, note, vault};
+use russmd_core::{Result, note, template, vault};
 
 use super::filing::Job;
 use super::{Renaming, Selection, Workspace, can_move_folder, is_within};
 use crate::actions::{
-    CancelName, CloseSearch, CompareCopy, CopyNoteLink, CustomiseFolder, DuplicateNotes,
-    DuplicateOpenNote, ExploreNote, MoveFolder, MoveNotes, NewFolder, NewFolderIn, NewNote,
-    NewNoteIn, OpenNoteInWindow, RenameFolder, RenameNote, RenameOpenNote, RevealInFinder,
-    SetNotesPinned, ShareNotes, TrashFolder, TrashNotes, TrashOpenNote,
+    AddStarterTemplate, CancelName, CloseSearch, CompareCopy, CopyNoteLink, CustomiseFolder,
+    DuplicateNotes, DuplicateOpenNote, ExploreNote, MakeDailyTemplate, MoveFolder, MoveNotes,
+    NewFolder, NewFolderIn, NewFromTemplate, NewNote, NewNoteIn, NewTemplate, OpenNoteInWindow,
+    RenameFolder, RenameNote, RenameOpenNote, RevealInFinder, SetNotesPinned, ShareNotes,
+    TrashFolder, TrashNotes, TrashOpenNote,
 };
 use crate::menus::Entry;
 use crate::pins;
@@ -57,10 +58,10 @@ impl Workspace {
 
     // ----- Notes -----------------------------------------------------------------------
 
-    pub fn new_note(&mut self, _: &NewNote, window: &mut Window, cx: &mut Context<Self>) {
-        // "The current folder" (the plan, section 3.8) is the folder on show. With no
-        // folder on show, a new note goes where unsorted notes go.
-        let folder = match &self.selection {
+    /// The folder a new note goes in: the one on show ("the current folder", section 3.8 of
+    /// the plan). With no folder on show it goes where unsorted notes go.
+    fn folder_for_new(&self) -> PathBuf {
+        match &self.selection {
             Selection::Folder(folder) => folder.clone(),
             Selection::Today
             | Selection::AllNotes
@@ -70,7 +71,11 @@ impl Workspace {
             | Selection::Todo
             | Selection::Explore
             | Selection::Links(_) => PathBuf::from(INBOX_FOLDER),
-        };
+        }
+    }
+
+    pub fn new_note(&mut self, _: &NewNote, window: &mut Window, cx: &mut Context<Self>) {
+        let folder = self.folder_for_new();
         self.create_note(folder, window, cx);
     }
 
@@ -86,12 +91,32 @@ impl Workspace {
     fn create_note(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.root.clone();
         let into = folder.clone();
+        // A note made among the templates is one.
+        let template = self.is_template(&folder);
+        self.create_with(folder, window, cx, move || {
+            if template {
+                template::create_template(&root, &into).map(|note| (note, None))
+            } else {
+                vault::create_note(&root, &into).map(|note| (note, None))
+            }
+        });
+    }
+
+    /// Makes a note in `folder` with `make`, which says where the note is and where in it
+    /// the caret goes, if that is not at its end, and shows it ready to be written.
+    pub(super) fn create_with(
+        &mut self,
+        folder: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        make: impl FnOnce() -> Result<(PathBuf, Option<usize>)> + Send + 'static,
+    ) {
         self.run(
             window,
             cx,
             false,
-            move || vault::create_note(&root, &into),
-            move |this, note, window, cx| {
+            make,
+            move |this, (note, caret), window, cx| {
                 // Show the folder the note is in, if the list is showing another.
                 // A new note has no tags, so a list of one tag's notes would not show it.
                 let listed = !matches!(this.selection, Selection::Tag(_))
@@ -109,6 +134,7 @@ impl Workspace {
                 }
                 // The caret goes after the heading mark, ready for the title.
                 this.focus_on_load = true;
+                this.caret_on_load = caret;
                 this.show_note(note, window, cx);
             },
         );
@@ -129,6 +155,96 @@ impl Workspace {
         }
         self.focus_on_load = true;
         self.show_note(note, window, cx);
+    }
+
+    // ----- Templates (the plan, section 3.32) --------------------------------------------
+
+    pub(super) fn is_template(&self, note: &Path) -> bool {
+        template::is_template(&self.templates_folder, note)
+    }
+
+    /// Makes a note from a template, in the folder on show.
+    pub fn new_from_template(
+        &mut self,
+        action: &NewFromTemplate,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // With the templates on show, the note is still a note and not another of them.
+        let folder = Some(self.folder_for_new())
+            .filter(|folder| !self.is_template(folder))
+            .unwrap_or_else(|| PathBuf::from(INBOX_FOLDER));
+        let root = self.root.clone();
+        let (template, into) = (action.template.clone(), folder.clone());
+        let when = Session::global(cx).clock.now();
+        self.create_with(folder, window, cx, move || {
+            template::create(&root, &template, &into, when).map(|(note, at)| (note, Some(at)))
+        });
+    }
+
+    pub fn new_template(&mut self, _: &NewTemplate, window: &mut Window, cx: &mut Context<Self>) {
+        self.create_note(PathBuf::from(&self.templates_folder), window, cx);
+    }
+
+    /// Adds one of the templates the app has ready, and opens it.
+    pub fn add_starter_template(
+        &mut self,
+        action: &AddStarterTemplate,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let root = self.root.clone();
+        let folder = self.templates_folder.clone();
+        let name = action.name.clone();
+        self.run(
+            window,
+            cx,
+            false,
+            move || template::create_starter(&root, &folder, &name),
+            |this, note, window, cx| {
+                if let Some(note) = note {
+                    this.show_note(note, window, cx);
+                }
+            },
+        );
+    }
+
+    /// Makes a template of what a daily note has without one, has the new daily notes begin
+    /// from it, and opens it to be changed.
+    pub fn make_daily_template(
+        &mut self,
+        _: &MakeDailyTemplate,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let root = self.root.clone();
+        let folder = self.templates_folder.clone();
+        let into = PathBuf::from(&folder);
+        self.run(
+            window,
+            cx,
+            false,
+            move || template::create_daily_template(&root, &folder),
+            move |this, note, window, cx| {
+                let within = note.strip_prefix(&into).ok().map(Path::to_path_buf);
+                Session::change(cx, |session| session.settings.daily_template = within);
+                this.focus_on_load = true;
+                this.show_note(note, window, cx);
+            },
+        );
+    }
+
+    /// The template the daily notes begin from has another name, or is somewhere else in
+    /// its folder. Moved out of the folder it is no longer a template.
+    pub(super) fn daily_template_follows(&self, from: &Path, to: &Path, cx: &mut Context<Self>) {
+        if Session::global(cx).settings.daily_template().as_deref() != Some(from) {
+            return;
+        }
+        let within = to
+            .strip_prefix(&self.templates_folder)
+            .ok()
+            .map(Path::to_path_buf);
+        Session::change(cx, |session| session.settings.daily_template = within);
     }
 
     pub(super) fn trash_open_note(
@@ -210,12 +326,12 @@ impl Workspace {
 
     /// Whether a note can be given another title here. A daily note's name is its date.
     pub(super) fn can_rename(&self, note: &Path) -> bool {
-        vault::follows_title(&self.daily_folder, note)
+        vault::follows_title(self.places(), note) || self.is_template(note)
     }
 
     /// Puts a field in place of the note's title in the list. Return or leaving the field
-    /// takes the new title, which is the note's heading and its file name; Escape leaves
-    /// the old one.
+    /// takes the new title, which is the note's heading and its file name, or a template's
+    /// file name alone; Escape leaves the old one.
     fn name_note(&mut self, note: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         if !self.can_rename(&note) {
             return;
@@ -237,7 +353,7 @@ impl Workspace {
         let typed = self
             .doc
             .as_ref()
-            .filter(|doc| doc.rel == note)
+            .filter(|doc| doc.rel == note && !self.is_template(&note))
             .and_then(|_| note::title(&self.editor.read(cx).value()));
         let title = typed
             .or_else(|| self.library.note_at(&note).map(|note| note.title.clone()))

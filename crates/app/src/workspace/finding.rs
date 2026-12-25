@@ -13,8 +13,8 @@ use std::ops::Range;
 use std::path::PathBuf;
 
 use gpui_kit::{
-    AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement, ParentElement, Role,
-    StatefulInteractiveElement, Styled, Subscription, Window,
+    Action, AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement, ParentElement,
+    Role, StatefulInteractiveElement, Styled, Subscription, Window,
     base::text::{RangeHighlight, RenderedText},
     component::input::{
         Escape, Input, InputEvent, InputState, RangeDecoration, RangeDecorationStyle,
@@ -24,8 +24,12 @@ use gpui_kit::{
 use russmd_core::links;
 
 use super::{Mode, SheetState, Workspace, icon};
-use crate::actions::{CloseFind, FindInNote, FindNext, FindPrevious};
+use crate::actions::{
+    CloseFind, FindInNote, FindNext, FindPrevious, ReplaceAllMatches, ReplaceInNote, ReplaceMatch,
+    ToggleEditRead,
+};
 use crate::assets::Icon;
+use crate::settings_window::button as button_of_words;
 use crate::theme::Palette;
 use crate::tip;
 
@@ -48,6 +52,15 @@ pub(super) struct Find {
     /// Where the text was found, as byte ranges of the note's text.
     matches: Vec<Range<usize>>,
     current: Option<usize>,
+    /// The field for what goes in the place of a match, when that is asked for.
+    replace: Option<Replace>,
+    /// How many were replaced at once, until something else is done.
+    replaced: Option<usize>,
+    _subscription: Subscription,
+}
+
+struct Replace {
+    input: Entity<InputState>,
     _subscription: Subscription,
 }
 
@@ -65,6 +78,19 @@ fn on_line(text: &str, line: usize, column: &Range<usize>) -> Option<Range<usize
         && text.is_char_boundary(range.start)
         && text.is_char_boundary(range.end);
     Some(if fits { range } else { start..start })
+}
+
+/// `text` with `new` in the place of each of the `matches`, which are in order.
+fn with_replaced(text: &str, matches: &[Range<usize>], new: &str) -> String {
+    let mut whole = String::with_capacity(text.len());
+    let mut from = 0;
+    for range in matches {
+        whole.push_str(&text[from..range.start]);
+        whole.push_str(new);
+        from = range.end;
+    }
+    whole.push_str(&text[from..]);
+    whole
 }
 
 impl Workspace {
@@ -273,7 +299,10 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         if self.shows_links() {
-            self.search_links(&crate::actions::SearchLinks, window, cx);
+            // In a page that is being read, or else among the links.
+            if !self.find_in_page(window, cx) {
+                self.search_links(&crate::actions::SearchLinks, window, cx);
+            }
             return;
         }
         if self.doc.is_none() || !matches!(self.sheet, SheetState::Note) {
@@ -323,6 +352,8 @@ impl Workspace {
             input,
             matches: Vec::new(),
             current: None,
+            replace: None,
+            replaced: None,
             _subscription: subscription,
         });
         self.landed = None;
@@ -347,6 +378,7 @@ impl Workspace {
         if let Some(find) = self.find.as_mut() {
             find.matches = matches;
             find.current = current;
+            find.replaced = None;
         }
         self.show_current_match(cx);
     }
@@ -378,6 +410,7 @@ impl Workspace {
         let Some(find) = self.find.as_mut() else {
             return;
         };
+        find.replaced = None;
         let count = find.matches.len();
         if count == 0 {
             return;
@@ -392,6 +425,10 @@ impl Workspace {
     }
 
     pub(super) fn find_next(&mut self, _: &FindNext, window: &mut Window, cx: &mut Context<Self>) {
+        if self.shows_links() {
+            self.page_find_step(true, window, cx);
+            return;
+        }
         if self.find.is_none() {
             self.find_in_note(&FindInNote, window, cx);
             return;
@@ -405,6 +442,10 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.shows_links() {
+            self.page_find_step(false, window, cx);
+            return;
+        }
         if self.find.is_none() {
             self.find_in_note(&FindInNote, window, cx);
             return;
@@ -418,7 +459,124 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.put_away_find(true, window, cx);
+        if self.shows_links() {
+            self.put_away_page_find(window, cx);
+        } else {
+            self.put_away_find(true, window, cx);
+        }
+    }
+
+    // ----- Replacing -------------------------------------------------------------------
+
+    /// Opens the find bar with a second field, for what goes in the place of what is found.
+    /// Only the text can be changed, so a note that is being read is shown to be edited.
+    pub(super) fn replace_in_note(
+        &mut self,
+        _: &ReplaceInNote,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.shows_links() || self.doc.is_none() || !matches!(self.sheet, SheetState::Note) {
+            return;
+        }
+        if self.mode == Mode::Read {
+            self.toggle_edit_read(&ToggleEditRead, window, cx);
+        }
+        let was_open = self.find.is_some();
+        if !was_open {
+            self.find_in_note(&FindInNote, window, cx);
+        }
+        let Some(find) = &mut self.find else {
+            return;
+        };
+        if find.replace.is_none() {
+            let input = cx.new(|cx| InputState::new(window, cx).placeholder("Replace with"));
+            let subscription =
+                cx.subscribe_in(&input, window, |_, _, event: &InputEvent, window, cx| {
+                    if let InputEvent::PressEnter { shift: false, .. } = event {
+                        window.dispatch_action(Box::new(ReplaceMatch), cx);
+                    }
+                });
+            find.replace = Some(Replace {
+                input,
+                _subscription: subscription,
+            });
+        }
+        // With something to look for already, what to put there is what comes next.
+        if let Some(replace) = &find.replace
+            && !find.input.read(cx).value().is_empty()
+        {
+            replace.input.update(cx, |input, cx| {
+                input.select_all(window, cx);
+                input.focus(window, cx);
+            });
+        }
+        cx.notify();
+    }
+
+    /// What is to go in the place of a match, if that can be done now.
+    fn replacement(&self, cx: &gpui_kit::App) -> Option<String> {
+        let replace = self.find.as_ref()?.replace.as_ref()?;
+        (self.mode == Mode::Edit && self.doc.is_some())
+            .then(|| replace.input.read(cx).value().to_string())
+    }
+
+    /// Replaces the match the bar is on, and goes to the next.
+    pub(super) fn replace_match(
+        &mut self,
+        _: &ReplaceMatch,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(new) = self.replacement(cx) else {
+            return;
+        };
+        let Some(range) = self
+            .find
+            .as_ref()
+            .and_then(|find| find.matches.get(find.current?).cloned())
+        else {
+            return;
+        };
+        let end = range.start + new.len();
+        self.editor.update(cx, |editor, cx| {
+            editor.set_selected_range(range, cx);
+            editor.replace(&new, window, cx);
+        });
+        self.text_changed(window, cx);
+        if let Some(find) = &mut self.find {
+            find.replaced = None;
+            // Not one in what was just put there.
+            find.current = (!find.matches.is_empty()).then(|| {
+                let next = find.matches.iter().position(|range| range.start >= end);
+                next.unwrap_or(0)
+            });
+        }
+        self.show_current_match(cx);
+    }
+
+    /// Replaces every match, as one step that `⌘Z` takes back whole.
+    pub(super) fn replace_all_matches(
+        &mut self,
+        _: &ReplaceAllMatches,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (Some(new), Some(find)) = (self.replacement(cx), &self.find) else {
+            return;
+        };
+        let before = self.editor.read(cx).value().to_string();
+        let typed = find.input.read(cx).value();
+        let matches = links::occurrences(&before, &typed);
+        if matches.is_empty() {
+            return;
+        }
+        let after = with_replaced(&before, &matches, &new);
+        self.edit_to(&before, &after, window, cx);
+        if let Some(find) = &mut self.find {
+            find.replaced = Some(matches.len());
+        }
+        cx.notify();
     }
 
     /// Takes the find bar off the sheet. With `select`, the match it was on is left
@@ -465,92 +623,145 @@ impl Workspace {
         let find = self.find.as_ref()?;
         let typed = !find.input.read(cx).value().is_empty();
         let count = match (find.current, find.matches.len()) {
+            _ if find.replaced.is_some() => {
+                format!("{} replaced", find.replaced.unwrap_or_default())
+            }
             (_, 0) if typed => "No matches".to_owned(),
             (_, 0) => String::new(),
             (Some(current), count) => format!("{} of {count}", current + 1),
             (None, count) => count.to_string(),
         };
-        let hover = palette.hover;
-        let button = |id: &'static str, label: &'static str, glyph: Icon| {
-            div()
-                .id(id)
-                .role(Role::Button)
-                .aria_label(label)
-                .size(px(24.))
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(6.))
-                .hover(move |style| style.bg(hover))
-                .child(icon(glyph, 13., palette.secondary))
-        };
-        Some(
-            div()
-                .id("find-bar")
-                .key_context(FIND_CONTEXT)
-                .on_action(|_: &Escape, window, cx| {
-                    window.dispatch_action(Box::new(CloseFind), cx);
-                })
-                .absolute()
-                .top(px(10.))
-                .right(px(16.))
-                .occlude()
-                .flex()
-                .items_center()
-                .gap(px(4.))
-                .h(px(36.))
-                .pl(px(10.))
-                .pr(px(6.))
-                .rounded(px(10.))
-                .bg(palette.bg)
-                .shadow(palette.sheet_shadow())
-                .child(icon(Icon::Search, 14., palette.muted))
-                .child(
-                    div().w(px(190.)).ml(px(4.)).child(
-                        Input::new(&find.input)
-                            .aria_label("Find in note")
-                            .appearance(false)
-                            .bordered(false)
-                            .px_0()
-                            .py_0()
-                            .h_5()
-                            .text_size(px(13.)),
-                    ),
-                )
-                .child(
-                    div()
-                        .flex_none()
-                        .min_w(px(62.))
-                        .px(px(4.))
-                        .text_size(px(11.5))
-                        .text_color(palette.muted)
-                        .child(count),
-                )
-                .child(
-                    button("find-previous", "Previous match", Icon::ChevronLeft)
-                        .tooltip(tip::keyed("Previous match", FindPrevious))
-                        .on_click(|_, window, cx| {
-                            window.dispatch_action(Box::new(FindPrevious), cx)
-                        }),
-                )
-                .child(
-                    button("find-next", "Next match", Icon::ChevronRight)
-                        .tooltip(tip::keyed("Next match", FindNext))
-                        .on_click(|_, window, cx| window.dispatch_action(Box::new(FindNext), cx)),
-                )
-                .child(
-                    button("find-close", "Close", Icon::Close)
-                        .tooltip(tip::plain("Close (esc)"))
-                        .on_click(|_, window, cx| window.dispatch_action(Box::new(CloseFind), cx)),
-                ),
-        )
+        let replace = find
+            .replace
+            .as_ref()
+            .filter(|_| self.mode == Mode::Edit)
+            .map(|replace| (&replace.input, !find.matches.is_empty()));
+        Some(bar(&find.input, "Find in note", count, replace, palette))
     }
+}
+
+/// The find bar: over a note, and over a saved page that is being read. `replace` is the
+/// second field, and whether there is anything for it to replace.
+pub(super) fn bar(
+    input: &Entity<InputState>,
+    label: &'static str,
+    count: String,
+    replace: Option<(&Entity<InputState>, bool)>,
+    palette: &Palette,
+) -> impl IntoElement + use<> {
+    let hover = palette.hover;
+    let button = |id: &'static str, label: &'static str, glyph: Icon| {
+        div()
+            .id(id)
+            .role(Role::Button)
+            .aria_label(label)
+            .size(px(24.))
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(6.))
+            .hover(move |style| style.bg(hover))
+            .child(icon(glyph, 13., palette.secondary))
+    };
+    let field = |input: &Entity<InputState>, label: &'static str| {
+        div().w(px(190.)).ml(px(4.)).child(
+            Input::new(input)
+                .aria_label(label)
+                .appearance(false)
+                .bordered(false)
+                .px_0()
+                .py_0()
+                .h_5()
+                .text_size(px(13.)),
+        )
+    };
+    let find = div()
+        .h(px(36.))
+        .flex()
+        .items_center()
+        .gap(px(4.))
+        .child(icon(Icon::Search, 14., palette.muted))
+        .child(field(input, label))
+        .child(
+            div()
+                .flex_none()
+                .min_w(px(62.))
+                .px(px(4.))
+                .text_size(px(11.5))
+                .text_color(palette.muted)
+                .child(count),
+        )
+        .child(
+            button("find-previous", "Previous match", Icon::ChevronLeft)
+                .tooltip(tip::keyed("Previous match", FindPrevious))
+                .on_click(|_, window, cx| window.dispatch_action(Box::new(FindPrevious), cx)),
+        )
+        .child(
+            button("find-next", "Next match", Icon::ChevronRight)
+                .tooltip(tip::keyed("Next match", FindNext))
+                .on_click(|_, window, cx| window.dispatch_action(Box::new(FindNext), cx)),
+        )
+        .child(
+            button("find-close", "Close", Icon::Close)
+                .tooltip(tip::plain("Close (esc)"))
+                .on_click(|_, window, cx| window.dispatch_action(Box::new(CloseFind), cx)),
+        );
+    let replace = replace.map(|(input, any)| {
+        let act = |id, label, action: Box<dyn Action>| {
+            button_of_words(id, label, any.then_some(action), palette)
+                .h(px(22.))
+                .px(px(8.))
+                .text_size(px(12.))
+        };
+        div()
+            .h(px(32.))
+            .pb(px(4.))
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            // In line with the field above it.
+            .pl(px(18.))
+            .child(field(input, "Replace with"))
+            .child(act("replace-match", "Replace", Box::new(ReplaceMatch)))
+            .child(act("replace-all", "All", Box::new(ReplaceAllMatches)))
+    });
+    div()
+        .id("find-bar")
+        .key_context(FIND_CONTEXT)
+        .on_action(|_: &Escape, window, cx| {
+            window.dispatch_action(Box::new(CloseFind), cx);
+        })
+        .absolute()
+        .top(px(10.))
+        .right(px(16.))
+        .occlude()
+        .flex()
+        .flex_col()
+        .pl(px(10.))
+        .pr(px(6.))
+        .rounded(px(10.))
+        .bg(palette.bg)
+        .shadow(palette.sheet_shadow())
+        .child(find)
+        .children(replace)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_match_is_replaced_once_even_when_the_new_words_hold_the_old() {
+        let text = "Cat, cat and catalogue\n";
+        let matches = links::occurrences(text, "cat");
+        assert_eq!(
+            with_replaced(text, &matches, "a cat"),
+            "a cat, a cat and a catalogue\n"
+        );
+        assert_eq!(with_replaced(text, &matches, ""), ",  and alogue\n");
+        assert_eq!(with_replaced(text, &[], "x"), text);
+    }
 
     #[test]
     fn a_match_is_found_on_its_line_or_the_line_is() {

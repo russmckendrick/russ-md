@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use crate::library::{self, Library};
+use crate::library::{self, Library, Places};
 use crate::links::{self, Names, Renames};
 use crate::note;
 use crate::passage::{self, Task};
@@ -412,15 +412,16 @@ impl Index {
     // ----- Todos ---------------------------------------------------------------------------
 
     /// Every note's checkbox items, a group to a note, in the order the Todo view shows
-    /// them ([`todo::gather`]). `daily_folder` is the folder named for the days.
-    pub fn todos(&self, library: &Library, daily_folder: &str) -> Vec<todo::Group> {
+    /// them ([`todo::gather`]). `places` has the folder named for the days, and the one
+    /// whose notes are templates.
+    pub fn todos(&self, library: &Library, places: Places) -> Vec<todo::Group> {
         let tasks: HashMap<&Path, &[Task]> = self
             .entries
             .iter()
             .filter(|entry| !entry.unread && !entry.tasks.is_empty())
             .map(|entry| (entry.rel.as_path(), entry.tasks.as_slice()))
             .collect();
-        todo::gather(library, daily_folder, |rel| tasks.get(rel).copied())
+        todo::gather(library, places, |rel| tasks.get(rel).copied())
     }
 
     // ----- Search --------------------------------------------------------------------------
@@ -1414,7 +1415,7 @@ mod tests {
         assert_eq!(index.search("gpui", Limits::default()).notes, 1);
         assert!(index.backlinks(Path::new("Plan.md")).is_empty());
         assert_eq!(index.names().resolve(Path::new("Plan.md"), "GPUI"), None);
-        assert!(index.todos(&library, "Daily").is_empty());
+        assert!(index.todos(&library, Places::default()).is_empty());
 
         // Its picture is the note's too, so deleting either leaves it for the other.
         for (gone, text) in [("Plan.md", note.as_str()), ("Links/GPUI.md", card)] {

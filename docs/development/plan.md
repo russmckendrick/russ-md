@@ -86,6 +86,9 @@ Companion documents: the [design document](design.md) says how the app looks, [`
 | 55 | Quieter window chrome | On 25 December 2026 the user showed Bear's window: "think we should adjust our slightly with two glass for the side bars and adopt its layout - its a little less cluttered than ours". Shown a drawing, they answered: "Build all of it", "Two glass tones, new list header, Settings at the top, one sheet menu". The sidebar's glass is a tone deeper than the rest and the hairline beside it went. The note list is headed by the name of what it shows, which opens the order menu, with buttons for search and a new note. Settings moved from the foot of the sidebar to beside the window buttons, which replaces the place decision 30 gave it. Info and Share are in the menu of the button with three dots. The design document, sections 4, 7.1, 7.2 and 7.3. |
 | 56 | Links | On 25 December 2026 the user asked: "New feature time - Links !!! can you create a the ability to have a links directory - think https://raindrop.io this should be its own decicated section and step away from the markdown editing". Asked five questions, they agreed that each link is one markdown file and that links and notes share their tags; asked for a bookmark for the browser ("can we have a javascript bookmarklet?") and for "Save to Links" on a card in a note; and had nothing to import. Shown a drawing with a choice of layouts, they answered: "Sidebar, click opens": collections take the place of Folders in the sidebar while Links is on show, and a click on a card opens the page. They added: "Also - add "Collections"", "groups of links etc etc", and: "Add a config option for where collections go please" and "Default to top". So collections are along the top of the page unless the setting puts them in the sidebar. A saved link is fetched for once, as a pasted one is (decisions 50 and 51). Section 3.31, and the design document, section 7.25. |
 | 57 | Highlights | On 25 December 2026, while highlights in saved pages were being built, the user asked: "Also - add highlights to normal markdown etc we can have that across the app - come up with a standard markdown code for it please". CommonMark has none. `==words==` was chosen, because Obsidian, Typora, iA Writer, Bear and Pandoc read it already, so a note keeps its meaning outside the app. See section 3.7. |
+| 58 | Due dates in todos | On 25 December 2026 the user asked: "Review the road map - anything more we can add at the moment?" Offered small gaps, due dates and templates, they answered: "2 and 3 plus Small gaps please  - no need to show me just crack on". A day is written in the todo's own line as `due:2026-12-28`, because a note must go on meaning the same in any other app, and it can be typed as a word. There are no reminders and no repeating todos. Section 3.14. |
+| 59 | Templates | Asked for in the same message. A template is a note in a folder, not a thing of the app's own, so it can be written and read like any other. The daily note's layout can be one. The user added: "The templates should have their own dedicated section in the settings menu", and of the first pane, a list and a table: "Settings for the templates look terrible". So each is drawn there as a small page. Section 3.32. |
+| 60 | Five small gaps | The same message. Find and replace in a note (section 3.8), tags offered after `#` (3.13), the text of saved pages searched from Links and found in while reading (3.31), a Help menu (3.9), and tools for an assistant to add a todo and save a link (3.10). |
 
 ## 3. How it behaves
 
@@ -343,13 +346,14 @@ Sync clients and other editors will modify the folder while the app is open.
 
 - `⌘K` opens a palette: type to jump to a note by title (fuzzy), or run a command.
 - `⌘⇧F` searches the text of every note and shows matching lines with the hit highlighted.
-- `⌘F` finds within the current note.
+- `⌘F` finds within the current note, and `⌥⌘F` replaces in it.
 
 As built in milestone 5:
 
 - **The palette** opens over the window. With nothing typed it lists the six notes edited most recently, then the commands. What is typed is matched against note titles and command names: the typed characters must appear in order, not necessarily together (`prki` finds "Project kickoff"), and a match scores more at the start of the name, at the start of a word and in an unbroken run. Up to eight notes are shown, and whichever of the two groups has the better first match comes first. `↑` and `↓` move, `↩` opens the note or runs the command, `Esc` clears what is typed and then closes, and a click outside closes. A command is the same named action its menu item and key send, and its key is shown beside it. The commands listed are New Note, New Folder, Go to Today, Previous Day, Next Day, Previous Week, Next Week, Show All Notes, Show Inbox, Search All Notes, Find in Note, Switch Between Edit and Read, Quick Capture, Move Note to Trash, Settings…, Close Window and Quit Russ.MD.
 - **Search** takes over the note list's column: `⌘⇧F` puts a search field in the place of the name at its top and turns the list into the results. A note is found when it holds every word typed, in its text or its title, in any order and whatever the case; words in double quotes stay together. Notes whose title matched come first, and after that the newest edit. Each note shows its title, its folder and up to three matching lines with the match in weight 600, and says how many more lines there are; the list stops at 200 notes. `↓` and `↑` move through the lines and show each one on the sheet, scrolled to and marked, with the keyboard still in the field; `↩` or a click opens it and puts the keyboard in the note. `Esc`, or the cross in the field, ends the search and brings the note list back. With no search on, the search button beside the name opens the palette.
 - **Find in note** is a small bar at the top right of the sheet. Every match in the note is marked as it is typed, whatever its case, in the edit view and in the read view, and the bar says which one is current ("2 of 5"). `↩` or `⌘G` goes to the next and `⇧↩` or `⇧⌘G` to the one before, going round at the ends; `Esc` closes the bar. In the read view the matches are found in the note's source and marked where that text is drawn; a match inside a wiki link marks the whole link.
+- **Find and replace** (decision 60, built 25 December 2026) is the find bar with a second line: a field, Replace and All. What is typed goes in as it is; there is no pattern language and no matching of case. Replacing types into the editor, so it is saved, undone and kept in the history like anything else typed, and Replace All is one step of undo. It works in both editor styles. From the read view it goes to the editor first, and it is not offered for a saved page or where nothing can be typed.
 - **Tags** (decision 31, section 3.13): `#tag` in the search matches the notes with that tag, and the palette lists the tags whose names match what is typed.
 - **The index** behind all three is the text of every note, held in memory and nowhere else: nothing is written to the notes folder or to a cache. It is built off the main thread after each read of the notes folder, reading only the notes that changed, so the app is on today's note before it is ready and a search typed in that moment says "Reading the notes…". The same index tells which notes may link to a renamed note, and is what the MCP server's search will be built from (section 5.7).
 
@@ -369,6 +373,7 @@ As built in milestone 5:
 | `⌘K` | Jump to note or command |
 | `⌘⇧F` | Search all notes |
 | `⌘F` | Find in note |
+| `⌥⌘F` | Find and replace in note |
 | `⌘G` / `⇧⌘G` | Next / previous match |
 | `⌥↩` | Follow the wiki link at the caret. A `⌘` click follows the one clicked |
 | `⌘L` | Toggle task on current line |
@@ -389,7 +394,7 @@ As built in milestone 5:
 
 Milestone 6's commands have no key: Add Image from Address…, Export as Web Page… and Export as PDF… are in the Edit and File menus and in the palette. Pasting an image is `⌘V`, as for text. Nor do milestone 9's: Strikethrough, Code and Link are in the Format menu and the palette. In the inline style every key in the table does what it does in the source style, because the same editor has the keyboard; up and down, page up and page down, `⌘←` and `⌘→` and the same with shift move by the rows as they are drawn, and page up and page down move nine tenths of the view.
 
-The menu bar holds every one of these, and follows what macOS expects of an app (checked item by item in milestone 8). The app's own menu has About Russ.MD, Settings…, Services, Hide Russ.MD, Hide Others, Show All and Quit Russ.MD. File, Edit, Format, View and Go hold the app's commands; macOS supplies the Full Screen item at the end of View. The app keeps its ⌃⌘F shortcut and palette command. The Window menu has Minimise and Zoom, and macOS lists the open windows under them; while the main window is closed the menu has an item that opens it again. An item that needs something typed before it does anything ends in an ellipsis, an item that shows or hides something is named for what it would do next, and an item whose command nothing in the window in front would answer is dimmed. About opens an About window of the app's own: the notebook and the word mark from the website, the version, a link to the website, russ.md, and the copyright line, in the theme. `⌘W` or `Esc` closes it. It replaced the panel macOS gives every app on 20 December 2026, at the user's request, because that panel can show only the app's icon and its name as plain text (the design document, section 14.2). There is no Help menu, because the app has no help to show yet.
+The menu bar holds every one of these, and follows what macOS expects of an app (checked item by item in milestone 8). The app's own menu has About Russ.MD, Settings…, Services, Hide Russ.MD, Hide Others, Show All and Quit Russ.MD. File, Edit, Format, View and Go hold the app's commands; macOS supplies the Full Screen item at the end of View. The app keeps its ⌃⌘F shortcut and palette command. The Window menu has Minimise and Zoom, and macOS lists the open windows under them; while the main window is closed the menu has an item that opens it again. An item that needs something typed before it does anything ends in an ellipsis, an item that shows or hides something is named for what it would do next, and an item whose command nothing in the window in front would answer is dimmed. About opens an About window of the app's own: the notebook and the word mark from the website, the version, a link to the website, russ.md, and the copyright line, in the theme. `⌘W` or `Esc` closes it. It replaced the panel macOS gives every app on 20 December 2026, at the user's request, because that panel can show only the app's icon and its name as plain text (the design document, section 14.2). The Help menu, added on 25 December 2026 (decision 60), has the guide, Keyboard Shortcuts, Troubleshooting and Release Notes, each a page in the browser. Until then there was none, because the app had no help to show.
 
 ### 3.10 AI access
 
@@ -436,7 +441,7 @@ sequenceDiagram
 
 Section 3.12 describes the pane as built.
 
-**What an assistant can do.** The server offers fourteen tools. The names and arguments below are final, as built in milestone 7; `list_tags` was added with tags on 20 December 2026. An argument in brackets may be left out.
+**What an assistant can do.** The server offers sixteen tools. The names and arguments below are final, as built in milestone 7; `list_tags` was added with tags on 20 December 2026, and `add_todo` and `save_link` on 25 December 2026 (decision 60). An argument in brackets may be left out.
 
 | Tool | Level | Arguments | What it does |
 |------|-------|-----------|--------------|
@@ -447,8 +452,10 @@ Section 3.12 describes the pane as built.
 | `list_tags` | Read | [`limit`], [`cursor`] | Every tag the notes have (section 3.13), with how many notes have each; a nested tag counts for the tag above it too. |
 | `get_daily_note` | Read | [`date`], [`until`] | A day's note by date, today's when none is given, or the notes for a range of days. |
 | `get_backlinks` | Read | `path`, [`limit`], [`cursor`] | Notes that link to a given note, with the line each link is on, and the notes it links to. |
-| `list_tasks` | Read | [`path`], [`folder`], [`status`], [`limit`], [`cursor`] | Open or done checkbox items, or both, in one note, one folder or everywhere. |
+| `list_tasks` | Read | [`path`], [`folder`], [`status`], [`limit`], [`cursor`] | Open or done checkbox items, or both, in one note, one folder or everywhere, each with the day it is `due` if it has one. Those of templates are given only when their folder or one of them is asked for. |
 | `append_to_daily` | Add | `text` | Adds a timestamped entry to today's note, making the note if there is none, in the form of a quick capture entry with the assistant's name after the time ("Entries are signed", below). |
+| `add_todo` | Add | `text`, [`due`] | Adds one todo to the Todo section of today's note, making the note if there is none. The day is a date or a word (section 3.14), and a word that is no day is refused. |
+| `save_link` | Add | `address`, [`title`], [`note`], [`tags`], [`collection`] | Saves a web page to Links (section 3.31). A page saved already is named and left as it is. The server does not ask the page for anything, so the card has only what the assistant gave until the user presses Fetch Again. |
 | `create_note` | Add | `title`, [`text`], [`folder`] | A new note with a title and text, in a named folder or the assistant's own folder. Folders that are not there are made. A note is never replaced: if the name is taken, a number is added to it. |
 | `append_to_note` | Add | `path`, `text`, [`heading`] | Adds text to the end of a note or of one heading's section. |
 | `replace_text` | Full | `path`, `old_text`, `new_text`, `version`, [`preview`] | Replaces one exact passage with another. The passage must occur exactly once, and the note must not have changed since the assistant read it, which the version says. With `preview` it shows the change without making it. Front matter cannot be changed. |
@@ -517,7 +524,7 @@ flowchart LR
 
 Settings is a window of its own, opened with `⌘,` or from the app menu (Russ.MD → Settings…) and closed with `⌘W`. The Settings button at the top of the sidebar opens it too (decisions 30 and 55). Asking for it again brings the open one forward. Every change is applied at once to every open window and written at once to the settings file; nothing needs a restart and there is no Apply button (decision 24).
 
-Eight panes are built. A pane is added when the thing it controls exists, so the window never shows an empty one.
+Ten panes are built. A pane is added when the thing it controls exists, so the window never shows an empty one.
 
 **General**
 
@@ -672,7 +679,9 @@ Decision 31. A tag is a second way to find notes beside the folders, written in 
 - **Going back.** `⌘Z` in the sidebar takes the whole rename back, as it does a move. A note edited since is left as it is and named; its version from before is in its history.
 - **Assistants** have no tool for it.
 
-**Left out.** Adding a tag from a menu, and offering tags as one is typed after `#`, are not built either: a tag is added by typing it.
+**Left out.** Adding a tag from a menu is not built: a tag is added by typing it.
+
+**Offered while typing** (decision 60, built 25 December 2026). After `#` and a letter the tags in use are offered in the editor's own list, those that begin with what is typed first and then the most used, each with how many notes and links have it. It is the list that offers notes after `[[`, in both editor styles. Nothing is offered in code, in a heading's marks or for a number.
 
 ### 3.14 Todos
 
@@ -702,7 +711,19 @@ The write follows the capture's rule of one writer per file (section 3.3): if to
 - Ticking a box writes `[x]` or `[ ]` back into its note at once, through the editor if that note is open, or else on a background thread that checks the line is still the same text. If the line has changed, a callout says "The todo could not be changed" and the folder is read again.
 - The tasks are read with each note's text for the index (section 3.8), off the main thread, and held in memory with it.
 
-**For assistants.** The MCP server already had `list_tasks` and `set_task` (section 3.10). A daily note it makes has the Todo section too, since the app and the server make it from the same code. A tool that adds a todo was not built.
+**Due dates** (decision 58, built 25 December 2026). A todo can say what day it is due, at the end of its line or anywhere in it:
+
+```markdown
+- [ ] Call the plumber due:2026-12-28
+```
+
+- **The form** is the one todo.txt uses. The one the Tasks plugin for Obsidian writes, `📅 2026-12-28`, is read as well and stays as it is when its day is changed. Nothing is stored anywhere else, and no other mark is read: no priority, no start, no time of day.
+- **Words.** Where a todo is added, in the Todo page's field, the box, the menu bar, `russmd todo` or an assistant's tool, `due:today`, `due:tomorrow`, `due:next-week` (its Monday) and the names of the days, whole or in three letters, become the date as it is saved. A day's name is the next one after today. In a note the days are offered after `due:` and the date is written; a word left there is left alone, because the app does not change what somebody typed.
+- **The Todo page** puts Overdue, Due today and Upcoming first, by day and then in the page's order, each todo with its note's name under it. A todo shown there is not shown again under its note. A done one goes back to its note. Upcoming has every later day, not a week.
+- **Changing it.** A click on the day, or on a calendar that comes up beside a todo that has none, opens a native menu: today and the seven days after it, and No Due Date. It writes that one line, by the path that ticking uses, and undoes the same way.
+- **Left out:** reminders and notifications, repeating todos, a time of day, and a view of the days ahead as a calendar.
+
+**For assistants.** The MCP server already had `list_tasks` and `set_task` (section 3.10). A daily note it makes has the Todo section too, since the app and the server make it from the same code. `add_todo` was added on 25 December 2026.
 
 ### 3.15 Updates
 
@@ -1108,7 +1129,7 @@ Decision 52. `russmd` is a command that adds to the notes and reads them, and wi
 
 ### 3.31 Links
 
-Planned on 25 December 2026 (decision 56, milestone 17). Being built, in the parts listed in section 6. How it looks is in the design document, section 7.25, and in the mockup, [`mockups/links.html`](mockups/links.html). "Links" here means web addresses kept in this section; wiki links between notes are section 3.7's.
+Planned on 25 December 2026 (decision 56, milestone 17). Built, in the parts listed in section 6. How it looks is in the design document, section 7.25, and in the mockup, [`mockups/links.html`](mockups/links.html). "Links" here means web addresses kept in this section; wiki links between notes are section 3.7's.
 
 **What it is.** A place to keep web pages, apart from the notes: a **Links** row in the sidebar, under Todo, and a page of cards. The editor is never shown in it. A click on a card opens the page in the browser. The card's details, which are its title, address, the user's own note, collection, tags and description, are ordinary fields beside the cards.
 
@@ -1176,9 +1197,9 @@ flowchart TD
 
 **What links are kept out of.** The note list, All notes and its count, Todo, Explore, note info's links and the names offered after `[[`. A wiki link never leads to one, so a link called "GPUI" cannot take the place of a note called that.
 
-**Finding one.** The search on the page looks in the title, description, address, tags and the user's note of every link. The palette (`⌘K`) offers links after notes, and `↩` opens the page. `⌘⇧F` goes on searching notes, but `#tag` in it gives the tag's links as well. The page is sorted by date saved, title or site, each either way round, and shown as cards or as a list.
+**Finding one.** The search on the page looks in the title, description, address, tags and the user's note of every link, and in the text of its page. When the words are found only in the page's text the card shows the line they are in, in the place of the description. The pages' text is in the index already, and is looked through off the main thread. The palette (`⌘K`) offers links after notes, and `↩` opens the page. `⌘⇧F` goes on searching notes, but `#tag` in it gives the tag's links as well. The page is sorted by date saved, title or site, each either way round, and shown as cards or as a list.
 
-**For assistants** the level and the private folders of section 3.10 hold as they are, and a collection can be made private like any folder. `search_notes` and `read_note` cover links, and say that each is a link and to what address. `list_notes` gives links only when asked for the links folder or one inside it. There is no new tool.
+**For assistants** the level and the private folders of section 3.10 hold as they are, and a collection can be made private like any folder. `search_notes` and `read_note` cover links, and say that each is a link and to what address. `list_notes` gives links only when asked for the links folder or one inside it. There was no new tool until `save_link` was added on 25 December 2026 (decision 60).
 
 **In a terminal.** `russmd` and its terminal version leave links out for now.
 
@@ -1192,7 +1213,7 @@ flowchart TD
 - **When.** Saving a link asks its page once, as before, and the text is made from that same answer, so nothing more is asked. Settings → Links has a switch, Save the page's text, on to begin with. With it off, or for a link saved before there was a reader, the page is asked the first time Read is pressed and what comes is saved. Fetch Text Again replaces it. The text a link has is otherwise never replaced.
 - **What is made of a page.** `core::article` has a small reader of HTML of its own, with no new dependency. It finds the part of the page that holds the reading and writes headings, lists, quotations, code, tables and links as markdown, with everything the page says escaped so that it means only itself. No script, style, form or picture is kept, and none is ever run or loaded. A page is held to 400 KB of text and a depth of 160 elements.
 - **When there is nothing to read** the reader says which it is: the page did not come, and what the server answered; the site asks for a sign-in; or no text was found, as on a page that is only put together in a browser. Each offers the browser. An address on this network or one that holds a key is never asked, and a video has no Read.
-- **Not built:** finding within the page, and searching pages' text from the Links page.
+- **Finding within the page** is `⌘F` while it is read, with the note's find bar (decision 60).
 
 **Highlights** are passages marked in the reader with `⇧⌘H`. They are plain words in block quotes under `## Highlights`, after the user's note and before the page's text, so any app shows them. A passage is found again by its words, whatever the space between them, in the text as it is drawn. One that is no longer in the page stays in the file and in the details, and is not marked in the text. Marking a passage that overlaps another makes one of the two. A heading of the user's own called Highlights with anything but quotations under it is part of their note.
 
@@ -1209,6 +1230,17 @@ flowchart TD
 **Left out:** importing, copies of pages as they look, sharing, a browser extension, and a place in macOS's Share menu, which needs an app extension and so, as far as is known, full Xcode (section 5.1).
 
 **Chosen here and not yet confirmed by the user:** `⌃⌥L`; an address from the clipboard waiting for Save; the name `Links`, and that it can be changed; removing a collection taking its links with it; the palette offering links; leaving the terminal out; and the page's text being saved with a link unless the switch is off.
+
+### 3.32 Templates
+
+Decision 59, built 25 December 2026. A template is a note that others begin as a copy of. Every note in the templates folder is one, `Templates/` unless Settings names another, and in a folder inside it.
+
+- **A new note from one** is File → New from Template, or "New Note from Template" in the palette. It goes where New Note would put it, is a copy of the template's text with its words filled in, and is named for its title as any note is.
+- **The words** are `{{title}}`, which becomes nothing and is where the caret goes, `{{day}}`, `{{date}}`, `{{time}}`, `{{yesterday}}` and `{{tomorrow}}`. Anything else in braces is left as it is. There is no language in them: no conditions, no questions and nothing that runs.
+- **The daily note.** One template can be the layout of new daily notes, chosen in Settings. The day is the note's own and not today's. The app, the capture panel, the command and the MCP server all make the note from it. If it has gone, cannot be read or is empty, the app's own layout is used, so a daily note is always made. An assistant that may not see the template's folder gets the app's own layout too.
+- **What a template is otherwise.** It is listed and searched as a note is. Its tasks are not todos, in the app, the terminal and `list_tasks`, because they are for the notes made from it. Its name is its file's: the heading is usually `{{title}}`, so renaming it renames the file and leaves the heading, and typing in the heading does not rename the file. The daily choice follows a template that is renamed or moved inside the folder.
+- **Settings → Templates** draws each template as a small page with the start of what it says, and a click opens it. Under Ready to add are four the app has written, Meeting, Project, Weekly review and Book notes: a click writes one into the folder, and it is the user's from then on. A folder gets nothing from the app until then. Daily notes has the choice of layout, and New Template from Russ.MD’s own, which writes the app's own layout as a template and chooses it. The words are listed with what each would be now, and a click copies one. The folder's name follows the rules of the daily folder's.
+- **Left out:** a folder whose new notes always begin from a template, words the user makes up, and a template for a saved link.
 
 ## 4. Look and feel
 
@@ -1398,7 +1430,9 @@ russ-md/
 │   │   ├── passage        a note's text as an assistant works on it: its version, lines, sections, tasks, adding and exact replacement (built)
 │   │   ├── assistant      the assistant's folder, the instructions note and its starting text, the name an entry is signed with (built)
 │   │   ├── address        reading and writing `russmd://` addresses (built)
-│   │   ├── link           milestone 17: a saved web page's file, read, written and changed one field at a time (planned)
+│   │   ├── link           milestone 17: a saved web page's file, read, written and changed one field at a time, and found by the text of its page (built)
+│   │   ├── due            the day a todo is due: reading it, changing it, and days typed as words (built)
+│   │   ├── template       notes and daily notes begun from a template, and the ready-made ones (built)
 │   │   ├── activity       the list of changes assistants have made, kept beside the settings (built)
 │   │   ├── clients        Claude Desktop and Claude Code: where each keeps its configuration, the change Connect makes, the copy kept, the snippet (built)
 │   │   ├── layout         the window's frame, the column widths and their limits, which columns are on show: `window.json` (built)
@@ -1620,6 +1654,7 @@ Each milestone leaves something that runs. Sizes are relative (S, M, L), not dat
 | 15 | **Diagrams in the inline style** (built 22 December 2026, asked for by the user that day; decision 47; section 3.26) | L | A diagram stays drawn while it is edited. In flowcharts, sequence, state, class and entity relationship diagrams and mind maps, each part can be selected, written on, joined, added, changed and removed; every other kind has its source with the drawing under it as it is typed; Insert Diagram. The reading and the edits in `core`, tested against a sample of each kind. |
 | 16 | **The command and the terminal** (built 24 December 2026, asked for by the user that day; decision 52; section 3.30; notes below the table) | M | `russmd` adds to the notes and reads them from a shell, and with nothing after it opens a version of the app that runs in a terminal. |
 | 17 | **Links** (built 25 December 2026, asked for by the user that day; decision 56; section 3.31; its parts are below the table) | L | A Links row and page of saved web pages, each a markdown file; collections that can be made, named, given an icon, nested and removed, shown along the top or in the sidebar; details edited in fields; links added by a paste, the `+`, `⌃⌥L`, the menu bar box, a bookmark in a browser and Save to Links on a card in a note; tags shared with notes; links kept out of every list of notes. |
+| 18 | **Due dates, templates and small gaps** (built 25 December 2026, asked for by the user that day; decisions 58 to 60; notes below the table) | M | A day on a todo, and the Todo page in order of days; notes and daily notes made from templates, with a pane in Settings; find and replace; tags offered; saved pages searched; a Help menu; two tools for assistants. |
 
 What is left of milestones 8 to 10 is gathered on one page, with the user's steps to release, the decisions that are the user's and the checks only a person can make: [milestones-8-and-9.md](milestones-8-and-9.md), written on 19 December 2026 at the user's request and kept to what is left. It decides nothing; this plan is the authority.
 
@@ -2699,6 +2734,15 @@ Left, and why:
 - Checked with a `driver` build against the sample folder, reading the files on disk and the screenshots, in Paper Light and Paper Dark: the grid drawn with the caret in a cell; typing, `←` from the start of a cell into the one before, `↑` into the row above, `→` past the last cell, a `|` typed and written `\|`; `⇥` from the last cell adding a row, `↩` for a new row and out of the table from an empty one; `↑` from the paragraph below into the last row; a click on a cell and `↓` into the cell below; a space typed at the end of a cell staying there; a selection in a cell with the formatting bar; Insert Column Right from the palette; Move Row Down and Align Centre from the right-click menu, with the column drawn centred while it was edited; and `⌫` at the start of a cell and `⌦` at the end of one changing nothing.
 - Not checked: typing in a cell with a real input method, such as Japanese, and a writing tool on a table. Neither can be driven.
 
+**Milestone 18 as built: due dates, templates and small gaps.** Asked for by the user on 25 December 2026 (decisions 58 to 60) and built that day. What is built is in sections 3.8, 3.9, 3.10, 3.13, 3.14, 3.31 and 3.32.
+
+- `core::due` reads, changes and offers days, and `core::template` fills in a template and draws the outline Settings shows. Neither reads a clock. Everything that makes a daily note takes `daily::Days`, the folder and the layout together, so that no part of the program can make one without the other.
+- The find bar is one piece, used by a note, by its second line for replacing and by a page being read.
+
+Checked with tests in `core`, `app`, `mcp` and `cli`, and with the driver on a sample folder in Paper Light and Paper Dark: the Todo page; ticking, adding and changing a day; days and tags offered in the source style, and tags in the inline one; a note made from a template; one of the ready-made ones added; a layout for the daily note made, renamed and used for the next day's; replacing one match and all, and undoing that; the search of pages' text, and finding in a page.
+
+**Not checked:** the Help menu and New from Template opened in the real menu bar, which the driver cannot do, though the pages Help opens answer; replacing in the inline style; and the new tools from a real assistant.
+
 **Milestone 17 in parts: Links.** Planned on 25 December 2026. Each part ends with something that runs, and nothing is shown to the user until part b.
 
 | Part | What it adds | Done when |
@@ -2794,6 +2838,8 @@ flowchart LR
     m9 --> m14
     m16["16 · The command and the terminal (built, at the user's asking)"]
     m11 --> m16
+    m18["18 · Due dates, templates and small gaps (built, at the user's asking)"]
+    m11 --> m18
     daily --> full
     full --> later
 ```

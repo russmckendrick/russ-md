@@ -34,6 +34,7 @@ use gpui_kit::{
 use russmd_core::clip::Clip;
 use russmd_core::dates::{self, Date};
 use russmd_core::history::{self, By};
+use russmd_core::index::Index;
 use russmd_core::library::{Folder, SavedLink};
 use russmd_core::link::{self, Change, Place, SortBy};
 use russmd_core::settings::{Collections, LINK_CARD_DEFAULT, LINK_CARD_MAX, LINK_CARD_MIN};
@@ -115,6 +116,10 @@ pub(super) struct Saved {
     /// A link to go to once the folder has been read again: it is new.
     reveal: Option<PathBuf>,
     search: Option<LinkSearch>,
+    /// The links that what is typed finds by their page's text, each with the line it is
+    /// on, and what was typed and which index was read when that was looked for.
+    in_text: HashMap<PathBuf, SharedString>,
+    looked: Option<(String, Arc<Index>)>,
     /// The notes under the links on a tag's page, and that page's rows.
     tag_notes: Vec<usize>,
     tag_rows: Vec<tagged::Row>,
@@ -189,6 +194,8 @@ impl Saved {
             }
         });
         Saved {
+            in_text: HashMap::new(),
+            looked: None,
             size,
             slider,
             _sized: sized,
@@ -241,6 +248,15 @@ impl Saved {
     /// Whether a change to a link is being made, or waits to be.
     pub(super) fn is_writing(&self) -> bool {
         self.writing.is_some() || !self.edits.is_empty()
+    }
+
+    /// What is said about a link under its title: the line its page was found by, while that
+    /// is what found it, and otherwise what the page says of itself.
+    fn about(&self, link: &SavedLink) -> SharedString {
+        self.in_text
+            .get(&link.rel)
+            .cloned()
+            .unwrap_or_else(|| link.page.about.clone().into())
     }
 
     fn typed(&self, cx: &App) -> String {
@@ -525,6 +541,7 @@ impl Workspace {
         if self.links_place() == Place::Dead && settled && self.dead_links() == 0 {
             self.selection = Selection::Links(Place::All);
         }
+        self.look_in_pages(window, cx);
         self.list_links(cx);
         if let Some(new) = self.saved.reveal.clone()
             && self.library.link_at(&new).is_some()
@@ -559,6 +576,52 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Looks for what is typed in the text of the saved pages, off the main thread, and
+    /// lists the links again when it is known.
+    fn look_in_pages(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let typed = self.saved.typed(cx).trim().to_owned();
+        if typed.is_empty() {
+            self.saved.in_text.clear();
+            self.saved.looked = None;
+            return;
+        }
+        match &self.saved.looked {
+            Some((was, index)) if *was == typed && Arc::ptr_eq(index, &self.index) => return,
+            // What was found for other words is not found for these.
+            Some((was, _)) if *was != typed => self.saved.in_text.clear(),
+            _ => {}
+        }
+        self.saved.looked = Some((typed.clone(), self.index.clone()));
+        let (library, index) = (self.library.clone(), self.index.clone());
+        let looking = cx.background_spawn(async move {
+            library
+                .links
+                .iter()
+                .filter_map(|link| {
+                    let line = link::in_text(&link.page, index.text(&link.rel)?, &typed)?;
+                    Some((link.rel.clone(), line.into()))
+                })
+                .collect::<HashMap<PathBuf, SharedString>>()
+        });
+        let asked = self.saved.looked.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let found = looking.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                let same = match (&this.saved.looked, &asked) {
+                    (Some((typed, index)), Some((was, had))) => {
+                        typed == was && Arc::ptr_eq(index, had)
+                    }
+                    _ => false,
+                };
+                if same && this.saved.in_text != found {
+                    this.saved.in_text = found;
+                    this.refresh_links(window, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
     fn list_links(&mut self, cx: &App) {
         // The index knows of a tag anywhere in the file, and not only on its line.
         let place = self.links_place();
@@ -572,6 +635,7 @@ impl Workspace {
             &place,
             Session::global(cx).settings.links_order(),
             &self.saved.typed(cx),
+            |link| self.saved.in_text.contains_key(&link.rel),
         );
         if let Some(tagged) = tagged {
             let links = &self.library.links;
@@ -2028,7 +2092,9 @@ impl Workspace {
             .line_clamp(title_lines)
             .text_ellipsis()
             .child(page.title.clone());
-        let about = (!page.about.is_empty()).then(|| {
+        // While searching, a page that was found by its text says where.
+        let about = self.saved.about(link);
+        let about = (!about.is_empty()).then(|| {
             div()
                 .flex_none()
                 .mt(px(4.))
@@ -2037,7 +2103,7 @@ impl Workspace {
                 .text_color(palette.secondary)
                 .line_clamp(about_lines)
                 .text_ellipsis()
-                .child(page.about.clone())
+                .child(about)
         });
         let hover = palette.sheet_shadow();
         self.linked_to(
@@ -2113,6 +2179,7 @@ impl Workspace {
             return div().h(px(ROW)).into_any_element();
         };
         let page = &link.page;
+        let about = self.saved.about(&link);
         let (open, on) = self.marks(&link, window);
         let hover = palette.hover;
         let thumb = div()
@@ -2152,13 +2219,13 @@ impl Workspace {
                             .text_color(palette.muted)
                             .child(said_from(&link)),
                     )
-                    .children((!page.about.is_empty()).then(|| {
+                    .children((!about.is_empty()).then(|| {
                         div()
                             .flex_1()
                             .min_w_0()
                             .truncate()
                             .text_color(palette.secondary)
-                            .child(format!("\u{a0}· {}", page.about))
+                            .child(format!("\u{a0}· {about}"))
                     })),
             );
         let item = self

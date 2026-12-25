@@ -26,7 +26,7 @@ These are the keys you start with. You can change any of them in **Settings → 
 | `⌘E` | [Read](saving-links.md#reading-a-page-in-the-app) the selected link here, or go back to the links |
 | `⇧⌘H` | Highlight the selected words of the page you are reading, or remove the highlight |
 | `space` | Show or hide its details. While you are reading a page, move down it |
-| `⌘F` or `/` | Search the links |
+| `⌘F` or `/` | Search the links. While you are reading a page, `⌘F` finds words in it |
 | `⌘⌫` | Move the selected link to the Trash |
 
 ## In the main window
@@ -54,6 +54,7 @@ These are the keys you start with. You can change any of them in **Settings → 
 | `⌘K` | Open the palette to jump to a note or run a command | **Go → Go to Note or Command…** |
 | `⇧⌘F` | Search all notes | **Edit → Search All Notes…** |
 | `⌘F` | Find in the open note | **Edit → Find in Note…** |
+| `⌥⌘F` | Find and replace in the open note | **Edit → Find and Replace…** |
 | `⌘G` | Next match | **Edit → Find Next** |
 | `⇧⌘G` | Previous match | **Edit → Find Previous** |
 | `⌥↩` | Follow the link at the caret. `⌘`-click on a link does the same | **Go → Follow Link** |
@@ -125,7 +126,7 @@ These work in the inline style, with a diagram selected.
 
 ### Commands with no keys
 
-These are in the menus and the palette only: **Strikethrough**, **Code**, **Link**, **Insert Table**, **Convert to Table** and the **Table**, **Insert Callout** and **Insert Diagram** submenus in **Format**; **Add Image from Address…** in **Edit**; **Open Note in New Window**, **Share…**, **Export as Web Page…**, **Export as PDF…**, **Import from Bear…**, **Pin Note**, **Rename Note**, **Duplicate Note** and **Empty Trash** in **File**; **Explore** in **Go**; and **Sort Notes By** and showing or hiding the note list and the calendar in **View**. Listing the notes that have a tag has no key either. Click the tag in the sidebar or in a note, or choose it in the palette.
+These are in the menus and the palette only: **Strikethrough**, **Code**, **Link**, **Insert Table**, **Convert to Table** and the **Table**, **Insert Callout** and **Insert Diagram** submenus in **Format**; **Add Image from Address…** in **Edit**; **Open Note in New Window**, **Share…**, **Export as Web Page…**, **Export as PDF…**, **Import from Bear…**, **Pin Note**, **Rename Note**, **Duplicate Note** and **Empty Trash** in **File**, with the **New from Template** submenu; everything in **Help**; **Explore** in **Go**; and **Sort Notes By** and showing or hiding the note list and the calendar in **View**. Listing the notes that have a tag has no key either. Click the tag in the sidebar or in a note, or choose it in the palette.
 
 ## Writing
 
@@ -158,7 +159,7 @@ In a table these keys move through it instead. See [Writing notes](writing-notes
 | `↩` | Open the result, or run the command |
 | `esc` | Close it |
 
-In the find field of a note, `↩` goes to the next match and `⇧↩` to the previous one.
+In the find field of a note, `↩` goes to the next match and `⇧↩` to the previous one. In the field under it, `↩` replaces the match and goes to the next.
 
 ## The capture panel and quick entry box
 

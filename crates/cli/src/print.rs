@@ -4,6 +4,7 @@ use std::fmt::Write;
 
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
+use russmd_core::due::{self, When};
 use russmd_core::index::Results;
 use russmd_core::todo::{Group, Item};
 use serde_json::{Value, json};
@@ -106,7 +107,8 @@ pub fn place(group: &Group, today: russmd_core::dates::Date) -> String {
     }
 }
 
-pub fn item(item: &Item, look: &Look) -> Line<'static> {
+/// An item, with the day it is due after it if it is still to be done.
+pub fn item(item: &Item, today: russmd_core::dates::Date, look: &Look) -> Line<'static> {
     let text = clean(&item.shown);
     if item.done {
         Line::from(vec![
@@ -114,7 +116,16 @@ pub fn item(item: &Item, look: &Look) -> Line<'static> {
             Span::styled(text, look.done),
         ])
     } else {
-        Line::from(vec![Span::styled("☐ ", look.muted), Span::raw(text)])
+        let mut spans = vec![Span::styled("☐ ", look.muted), Span::raw(text)];
+        if let Some(date) = item.due {
+            let (words, style) = match When::of(date, today) {
+                When::Overdue => ("overdue, ", look.strong),
+                When::Today | When::Upcoming => ("due ", look.muted),
+            };
+            let label = due::label(date, today);
+            spans.push(Span::styled(format!("  {words}{label}"), style));
+        }
+        Line::from(spans)
     }
 }
 
@@ -130,7 +141,7 @@ pub fn todos(groups: &[Group], today: russmd_core::dates::Date, output: Output) 
         }
         output.line(&mut out, &Line::from(heading));
         for listed in &group.items {
-            let mut line = item(listed, &look);
+            let mut line = item(listed, today, &look);
             line.spans.insert(0, Span::raw("  "));
             output.line(&mut out, &line);
         }
@@ -157,6 +168,7 @@ pub fn todos_json(groups: &[Group]) -> String {
                     "line": item.line,
                     "done": item.done,
                     "text": item.text,
+                    "due": item.due.map(|date| date.to_string()),
                 })
             })
         })

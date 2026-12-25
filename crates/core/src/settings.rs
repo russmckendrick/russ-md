@@ -437,6 +437,11 @@ pub struct Settings {
     pub daily_folder: String,
     /// The folder saved web pages are in. Read it with [`Settings::links_folder`].
     pub links_folder: String,
+    /// The folder templates are in. Read it with [`Settings::templates_folder`].
+    pub templates_folder: String,
+    /// The template new daily notes begin from, as a path inside the templates folder, or
+    /// nothing for the app's own.
+    pub daily_template: Option<PathBuf>,
     /// Where the collections of links are shown. Read it with [`Settings::collections`].
     pub links_collections: String,
     /// What the links are in order of, and whether that is turned round. Read them with
@@ -506,6 +511,8 @@ impl Default for Settings {
             editor_full_width: false,
             daily_folder: crate::dates::DAILY_FOLDER.to_owned(),
             links_folder: crate::link::LINKS_FOLDER.to_owned(),
+            templates_folder: crate::template::TEMPLATES_FOLDER.to_owned(),
+            daily_template: None,
             links_collections: Collections::default().id().to_owned(),
             links_sort: crate::link::SortBy::default().id().to_owned(),
             links_reversed: false,
@@ -828,6 +835,9 @@ impl Settings {
         if taken(self.links_folder()) {
             return Err("that folder holds your links");
         }
+        if taken(self.templates_folder()) {
+            return Err("that folder holds your templates");
+        }
         let changed = self.daily_folder() != name;
         self.daily_folder = name.to_owned();
         Ok(changed)
@@ -865,9 +875,70 @@ impl Settings {
         if taken(self.daily_folder()) {
             return Err("that folder holds the daily notes");
         }
+        if taken(self.templates_folder()) {
+            return Err("that folder holds your templates");
+        }
         let changed = self.links_folder() != name;
         self.links_folder = name.to_owned();
         Ok(changed)
+    }
+
+    /// The name of the folder templates are in, read as [`Settings::links_folder`] is. If
+    /// the file names it for the days or the links as well, they have it.
+    pub fn templates_folder(&self) -> &str {
+        match crate::vault::plain_folder_name(&self.templates_folder) {
+            Ok(name)
+                if !name.starts_with('.')
+                    && ![self.daily_folder(), self.links_folder()]
+                        .iter()
+                        .any(|other| name.to_lowercase() == other.to_lowercase()) =>
+            {
+                name
+            }
+            _ => crate::template::TEMPLATES_FOLDER,
+        }
+    }
+
+    /// Names the folder templates are in, and says whether that changed anything. As with
+    /// the days, a name that is kept for something else is refused, and nothing on the disk
+    /// is renamed or moved.
+    pub fn set_templates_folder(&mut self, name: &str) -> std::result::Result<bool, &'static str> {
+        let name = crate::vault::folder_name(name)?;
+        let taken = |other: &str| name.to_lowercase() == other.to_lowercase();
+        if taken(crate::library::INBOX_FOLDER) {
+            return Err(
+                "the Inbox holds what was captured, so templates need a folder of their own",
+            );
+        }
+        if taken(crate::images::ASSETS_FOLDER) {
+            return Err("that folder holds the notes' images");
+        }
+        if taken(self.ai_folder()) {
+            return Err("that is the assistant's folder");
+        }
+        if taken(self.daily_folder()) {
+            return Err("that folder holds the daily notes");
+        }
+        if taken(self.links_folder()) {
+            return Err("that folder holds your links");
+        }
+        let changed = self.templates_folder() != name;
+        self.templates_folder = name.to_owned();
+        Ok(changed)
+    }
+
+    /// The template new daily notes begin from, as a path inside the notes folder.
+    pub fn daily_template(&self) -> Option<PathBuf> {
+        let template = self.daily_template.as_deref()?;
+        Some(Path::new(self.templates_folder()).join(template))
+    }
+
+    /// Where the daily notes are and what a new one begins from.
+    pub fn days(&self) -> crate::daily::Days {
+        crate::daily::Days {
+            folder: self.daily_folder().to_owned(),
+            template: self.daily_template(),
+        }
     }
 
     /// Where the collections of links are shown. A place this version does not know gives
@@ -889,6 +960,7 @@ impl Settings {
         crate::library::Places {
             daily: self.daily_folder(),
             links: self.links_folder(),
+            templates: self.templates_folder(),
         }
     }
 
@@ -1737,6 +1809,30 @@ mod tests {
         assert_eq!(settings.collections(), Collections::Sidebar);
         settings.links_collections = "somewhere new".into();
         assert_eq!(settings.collections(), Collections::Top);
+    }
+
+    #[test]
+    fn templates_have_a_folder_of_their_own_and_the_days_may_begin_from_one() {
+        let mut settings = Settings::default();
+        assert_eq!(settings.templates_folder(), "Templates");
+        assert_eq!(settings.days(), "Daily".into());
+        settings.daily_template = Some("Day.md".into());
+        assert_eq!(settings.set_templates_folder("Stationery"), Ok(true));
+        assert_eq!(
+            settings.daily_template().as_deref(),
+            Some(Path::new("Stationery/Day.md"))
+        );
+        for refused in ["", "a/b", "Inbox", "assets", "daily", "LINKS"] {
+            assert!(
+                settings.set_templates_folder(refused).is_err(),
+                "{refused:?}"
+            );
+        }
+        assert!(settings.set_daily_folder("stationery").is_err());
+        assert!(settings.set_links_folder("stationery").is_err());
+        // Two in the file with one name: the days and the links have it.
+        settings.templates_folder = "Links".into();
+        assert_eq!(settings.templates_folder(), "Templates");
     }
 
     #[test]
