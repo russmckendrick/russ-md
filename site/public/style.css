@@ -394,3 +394,23 @@ kbd { font: 500 .9em -apple-system, BlinkMacSystemFont, sans-serif; padding: 1px
 .links circle:nth-of-type(3) { animation-delay: .9s }
 .links circle:nth-of-type(4) { animation-delay: 1.3s }
 .links circle:nth-of-type(5) { animation-delay: 1.7s }
+.chain { right: -3%; top: 31%; rotate: 9deg; width: 14% }
+.chain g:first-child { animation: tug 5s ease-in-out infinite }
+.chain g:last-child { animation: tug 5s ease-in-out infinite reverse }
+@keyframes tug { 0%, 70%, 100% { transform: none } 80% { transform: translate(4px, -4px) } 90% { transform: translate(-1px, 1px) } }
+.saved > div { display: grid; margin-top: 1.4cqw }
+.saved button {
+  display: grid;
+  grid-template-columns: 9cqw 1fr;
+  column-gap: 2.2cqw;
+  align-items: center;
+  text-align: left;
+  padding: 1.1cqw 0;
+}
+.saved button::before { content: ""; grid-row: span 2; height: 7cqw; border-radius: 1.4cqw; background: var(--art); box-shadow: 0 1px 3px #0004 }
+.saved b { font: bold 1.05em/1.2 var(--serif); align-self: end }
+.saved button span { color: var(--muted); font-size: max(9px, 2.5cqw); line-height: 1.3; align-self: start }
+.saved p { margin: 0 0 1cqw; padding: .4cqw 0 .4cqw 2cqw; border-left: 2px solid var(--ochre); font-size: .95em; line-height: 1.4 }
+.saved .tides { --art: radial-gradient(circle at 70% 30%, #fff3c9 16%, transparent 18%), linear-gradient(#35629a 58%, #7fb0d8 60%) }
+.saved .seals { --art: radial-gradient(ellipse at 45% 105%, #40484f 46%, transparent 48%), linear-gradient(#8fbfb4, #4d8f86) }
+.saved .flask { --art: linear-gradient(90deg, transparent 38%, #fff6e2 38% 62%, transparent 62%), linear-gradient(#d58a3c, #a9551f) }

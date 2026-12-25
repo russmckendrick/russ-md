@@ -132,6 +132,19 @@ for (const change of changes) {
   };
 }
 
+// Links: one saved page is open at a time, at the words that were highlighted.
+const savedLinks = page.querySelectorAll('.saved button');
+for (const link of savedLinks) {
+  link.onclick = () => {
+    for (const other of savedLinks) {
+      const open = other === link && link.getAttribute('aria-expanded') === 'false';
+      page.querySelector('#' + other.getAttribute('aria-controls')).hidden = !open;
+      if (other !== link) other.setAttribute('aria-expanded', false);
+    }
+    link.setAttribute('aria-expanded', link.getAttribute('aria-expanded') === 'false');
+  };
+}
+
 // Explore: choosing a note picks out its links and says what they are.
 const dots = Array.from(page.querySelectorAll('.map button'));
 const lines = Array.from(page.querySelectorAll('.map path'));

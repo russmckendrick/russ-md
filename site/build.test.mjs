@@ -1,3 +1,4 @@
+import {Script} from 'node:vm';
 import test from 'node:test';
 import {tools} from '../target/site-build/src/tools/tools.js';
 import assert from 'node:assert/strict';
@@ -52,6 +53,24 @@ test('static pages have working internal links, section anchors and assets', () 
   }
   assert.match(read('/guide/daily-notes-and-capture'), /class="diagram"/);
   assert.match(read('/guide/getting-started'), /class="f">brew/);
+});
+
+test('the home page uses each id once and every sample link opens a page', () => {
+  const html = readFileSync('target/site/index.html', 'utf8');
+  const ids = Array.from(html.matchAll(/\sid="([^"]+)"/g), match => match[1]);
+  assert.deepEqual(ids.filter((id, i) => ids.indexOf(id) !== i), []);
+  const cards = Array.from(html.matchAll(/class="card" aria-controls="([^"]+)"/g), match => match[1]);
+  assert.ok(cards.length > 1);
+  for (const id of cards) assert.ok(ids.includes(id), id);
+});
+
+test('the scripts of a page do not declare the same name twice', () => {
+  // Plain scripts share one scope: a name declared in two of them stops the second altogether.
+  for (const page of ['index', 'about', 'guide', 'tools']) {
+    const html = readFileSync('target/site/' + page + '.html', 'utf8');
+    const plain = Array.from(html.matchAll(/<script(?![^>]*type="module")[^>]*src="([^"]+)"/g), match => match[1]);
+    assert.doesNotThrow(() => new Script(plain.map(src => readFileSync('target/site' + src, 'utf8')).join('\n;')), page);
+  }
 });
 
 test('the picture a link is shown with is the size the pages say', () => {

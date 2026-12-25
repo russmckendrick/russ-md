@@ -5,10 +5,12 @@ import Social from "../Social.astro";
 import latest from '../latest.json';
 import AccessDemo from "../AccessDemo.astro";
 import Notebook from "../Notebook.astro";
+import LinksDemo from "../LinksDemo.astro";
 const {version} = latest;
 const views = [
-  ['today', 'Today', 'Capture a thought from any app with ⌃⌥Space. Russ.MD adds it to today’s note under the time.', 'daily-notes-and-capture'],
   ['callouts', 'Writing', 'Write in Markdown, edit one paragraph at a time in Inline, or switch to Read for the finished page.', 'writing-notes'],
+  ['today', 'Today', 'Capture a thought from any app with ⌃⌥Space. Russ.MD adds it to today’s note under the time.', 'daily-notes-and-capture'],
+  ['saved', 'Links', 'Keep web pages beside your notes, sorted into collections. Open one to read it without a connection.', 'saving-links'],
   ['explore', 'Explore', 'Link notes with double brackets. Explore draws a map you can follow from one idea to the next.', 'finding-and-linking#explore'],
   ['editing', 'Diagrams', 'Select a shape and change its label. The drawing and the Mermaid text in your note stay in sync.', 'writing-notes'],
   ['history', 'History', 'See exactly which words changed and restore an earlier version from your Mac.', 'finding-and-linking#earlier-versions-of-a-note'],
@@ -69,10 +71,21 @@ const views = [
   <section class="spread" id="notebook">
     <div>
       <h2>Take a look <br><em>inside.</em></h2>
-      <p>Open the notebook and turn the pages. Tick off a task, follow a link on the map or see the Markdown behind a diagram.</p>
+      <p>Open the notebook and turn the pages. Tick off a task, read a saved page, follow a link on the map or see the Markdown behind a diagram.</p>
       <a class="more" href="/tools/diagrams">Draw your own diagram ›</a>
     </div>
     <Notebook />
+  </section>
+
+  <section class="keep" id="saved-links">
+    <div class="spread">
+    <div>
+      <h2>Keep what <br><em>you find.</em></h2>
+      <p>Save a web page with its title, picture and words. Sort pages into collections, read them offline and highlight the parts worth keeping. Each one is a Markdown file in your folder.</p>
+      <a class="more" href="/guide/saving-links">Saving links ›</a>
+    </div>
+    <LinksDemo />
+    </div>
   </section>
 
   <section class="desk">

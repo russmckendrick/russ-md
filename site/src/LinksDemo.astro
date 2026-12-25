@@ -1,0 +1,51 @@
+---
+// A shelf of made-up pages. links.js brings a collection to the front and opens a page to read.
+const pages = [
+  {id: 'columns', collection: 'Design', title: 'Setting text in narrow columns', site: 'linehouse.example', art: 'lines',
+    text: ['Most columns are narrow because something else had to fit beside them.', 'A line that is easy to read holds between forty-five and ninety letters.', 'Any longer, and the eye loses its place on the way back.']},
+  {id: 'focaccia', collection: 'Cooking', title: 'An overnight focaccia', site: 'slowoven.example', art: 'dots',
+    text: ['This is a wet dough with very little work in it.', 'Leave it in the fridge overnight and let the time do the kneading.', 'Bake it hot, and eat it the same day.']},
+  {id: 'coast', collection: 'Walking', title: 'The coast path in five days', site: 'longwayround.example', art: 'hills',
+    text: ['Five days is enough if you start early.', 'Walk it west to east and the wind stays behind you.', 'Book the third night first, because there is only one inn.']},
+  {id: 'paper', collection: 'Design', title: 'A field guide to paper', site: 'pressroom.example', art: 'hills',
+    text: ['Weight is the number on the packet, and it tells you the least.', 'Hold a sheet to the light to see how evenly it was made.', 'Then write on it with the pen you use every day.']},
+];
+const collections = [...new Set(pages.map(page => page.collection))].sort();
+---
+<div class="shelf">
+  <div class="collections" role="group" aria-label="Collections" hidden>
+    <button type="button" aria-pressed="true">All</button>
+    {collections.map(name => <button type="button" aria-pressed="false" data-collection={name}>{name}</button>)}
+  </div>
+  <div class="spill">
+  <ul class="cards">
+    {pages.map(({id, collection, title, site, art}) => (
+      <li data-collection={collection}>
+        <button type="button" class="card" aria-controls={`saved-${id}`} disabled>
+          <svg class={`art art-${id}`} viewBox="0 0 200 84" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+            {art === 'lines' && <path d="M24 20h96M24 32h134M24 44h112M24 56h88M24 68h124" />}
+            {art === 'dots' && [0, 1, 2, 3, 4].map(x => [0, 1, 2].map(y => <circle cx={20 + x * 40} cy={10 + y * 32} r="11" />))}
+            {art === 'hills' && <path class="hill" d="M0 52q26 18 38 17t30-6q22 2 40 0 40-32 66-30 20 3 26 12v40H0Z" />}
+          </svg>
+          <span class="card-title">{title}</span>
+          <span class="site" data-collection={collection}>{site}</span>
+        </button>
+      </li>
+    ))}
+  </ul>
+  {pages.map(({id, title, site, text}) => (
+    <article class="saved-page" id={`saved-${id}`} tabindex="-1" hidden>
+      <div class="saved-bar">
+        <button type="button" class="back"><svg viewBox="0 0 24 24" width="18" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg> Links</button>
+        <span>{site}</span>
+      </div>
+      <h3>{title}</h3>
+      <p>{text[0]} <mark>{text[1]}</mark> {text[2]}</p>
+    </article>
+  ))}
+  <div class="nudge" hidden aria-hidden="true">Read one
+    <svg viewBox="0 0 80 56"><path d="M74 46Q17 56 8 5M2 22 8 4 24 15"/></svg>
+  </div>
+  </div>
+</div>
+<script is:inline type="module" src="/links.js"></script>

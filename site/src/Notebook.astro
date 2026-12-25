@@ -28,6 +28,12 @@ import Robot from './Robot.astro';
 	  <circle cx="18" cy="71" r="7"/><circle cx="83" cy="69" r="7"/>
 	</svg>
       </button>
+      <button class="shortcut chain" hidden aria-label="Open Links example" aria-controls="saved" title="Links">
+	<svg viewBox="0 0 100 84" aria-hidden="true">
+	  <g><path d="M43 50q-9-9 0-18l14-14q10-9 20 0t0 20l-9 9"/></g>
+	  <g><path d="M57 34q9 9 0 18L43 66q-10 9-20 0t0-20l9-9"/></g>
+	</svg>
+      </button>
       <div class="book">
 	<div id="page" inert>
 	  <div class="notes" aria-live="polite">
@@ -58,6 +64,17 @@ import Robot from './Robot.astro';
 		<button class="nature" data-note="seals" aria-pressed="false">Seals</button>
 	      </div>
 	      <p id="links" aria-live="polite">Links to Tide times, Seabirds and Seals. Saturday links here.</p>
+	    </article>
+	    <article id="saved" class="saved" hidden tabindex="-1">
+	      <strong>Links</strong>
+	      <div>
+		<button class="tides" aria-expanded="true" aria-controls="saved-tides"><b>How tides work</b><span>harbourlog.example</span></button>
+		<p id="saved-tides">The moon does most of it. <mark>Spring tides come twice a month,</mark> whatever the season.</p>
+		<button class="seals" aria-expanded="false" aria-controls="saved-seals"><b>Watching seals</b><span>shorewalks.example</span></button>
+		<p id="saved-seals" hidden>Stay low and keep your distance. <mark>If a seal lifts its head, you are too close.</mark></p>
+		<button class="flask" aria-expanded="false" aria-controls="saved-flask"><b>The good flask</b><span>plainkit.example</span></button>
+		<p id="saved-flask" hidden><mark>Fill it with hot water first</mark> and the tea stays hot until four.</p>
+	      </div>
 	    </article>
 	    <article id="versions" hidden tabindex="-1">
 	      <strong>Earlier versions</strong>
@@ -144,7 +161,7 @@ flowchart TD
 	  <template id="navigation">
 	    <div class="turn">
 	    <button class="prev" aria-label="Previous page">←</button>
-	    <span aria-live="polite">1 / 7</span>
+	    <span aria-live="polite">1 / 8</span>
 	    <button class="next" aria-label="Next page">→</button>
 	    <button class="close" aria-label="Close notebook">×</button>
 	    </div>
