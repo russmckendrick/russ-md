@@ -37,6 +37,7 @@ use russmd_core::command::Link;
 use russmd_core::daily;
 use russmd_core::dates::LocalTime;
 use russmd_core::due;
+use russmd_core::file_text::work::Standing;
 use russmd_core::locations::{self, Location};
 use russmd_core::login::LoginItem;
 use russmd_core::remind;
@@ -62,12 +63,14 @@ use crate::actions::{
     SetDefaultQuickEntryDestination, SetExportInCurrentTheme, SetFolderPrivate, SetFollowSystem,
     SetGlass, SetHistoryKeptFor, SetHotkey, SetKeepHistory, SetKeepPageText, SetLaunchAtLogin,
     SetLineWidth, SetLinksAsList, SetLinksFolder, SetMenuBarIcon, SetNoteFont,
-    SetOpenAfterQuickEntry, SetReminderAhead, SetReminderTime, SetReopenLastNote, SetSpellChecking,
-    SetTemplatesFolder, SetTerminalFollowsApp, SetTerminalList, SetTerminalSidebar, SetTextSize,
-    SetTheme, SetTodoReminders, ShowBookmark, ShowNote, ToggleFullWidth, TryReminder,
+    SetOpenAfterQuickEntry, SetReminderAhead, SetReminderTime, SetReopenLastNote, SetSearchFiles,
+    SetSpellChecking, SetTemplatesFolder, SetTerminalFollowsApp, SetTerminalList,
+    SetTerminalSidebar, SetTextSize, SetTheme, SetTodoReminders, ShowBookmark, ShowNote,
+    ToggleFullWidth, TryReminder,
 };
 use crate::ai_access::{self, AiAccess, Client, Pending, Said, Step};
 use crate::assets::Icon;
+use crate::file_text::FileText;
 use crate::folder_choice;
 use crate::hotkeys::{self, Hotkeys};
 use crate::login_item::{self, LoginState};
@@ -78,7 +81,7 @@ use crate::theme::{self, MONO, Palette, SANS, SERIF};
 use crate::tip;
 use crate::updates::{Phase, Updates};
 use crate::versions::{self, Kept};
-use crate::workspace::{LibraryCounts, icon as svg_icon, segment_shape, templates_of};
+use crate::workspace::{LibraryCounts, grouped, icon as svg_icon, segment_shape, templates_of};
 
 /// The key context of the window, for the keys that belong to it alone.
 pub const KEY_CONTEXT: &str = "SettingsWindow";
@@ -443,6 +446,7 @@ impl SettingsView {
                 cx.observe_global::<LibraryCounts>(Self::picture_templates),
                 cx.observe_global::<TerminalCommand>(|_, cx| cx.notify()),
                 cx.observe_global::<Kept>(|_, cx| cx.notify()),
+                cx.observe_global::<FileText>(|_, cx| cx.notify()),
                 // The main window does this too, but it may have been closed.
                 cx.observe_window_appearance(window, |_, _, cx| theme::refresh(cx)),
                 cx.observe_window_activation(window, |this, window, cx| {
@@ -873,6 +877,8 @@ impl SettingsView {
             },
             login: LoginState::global(cx).item,
             login_problem: LoginState::global(cx).problem.clone(),
+            search_files: session.settings.search_files,
+            files: FileText::standing(cx).cloned(),
             keep_history: session.settings.keep_history,
             history_kept_for: session.settings.history_kept_for(),
             history_size: cx.try_global::<Kept>().and_then(|kept| kept.size),
@@ -985,6 +991,9 @@ struct Model {
     login: LoginItem,
     login_problem: Option<SharedString>,
     /// Whether earlier versions of notes are kept, for how long, and the bytes they take.
+    search_files: bool,
+    /// How reading the files stands, once the notes have been read.
+    files: Option<Standing>,
     keep_history: bool,
     history_kept_for: KeptFor,
     history_size: Option<u64>,
@@ -1117,6 +1126,7 @@ impl Render for SettingsView {
             .resettable(false)
             .group(group("When Russ.MD opens".into(), start_up))
             .group(group("Daily notes".into(), daily_notes))
+            .group(group("Search".into(), search))
             .group(group("History".into(), history))
             .group(group("Updates".into(), updates_group));
         let appearance = SettingPage::new("Appearance")
@@ -1703,6 +1713,52 @@ fn start_up(model: &Model) -> AnyElement {
 
 /// Earlier versions of notes: whether they are kept, for how long, and clearing them (the
 /// plan, section 3.25).
+/// Searching what the PDFs and pictures in the notes say (the plan, section 3.34).
+fn search(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let switch = Switch::new("search-files")
+        .accessibility_label("Search the text in PDFs and images")
+        .checked(model.search_files)
+        .color(palette.secondary)
+        .on_click(|on, window, cx| {
+            window.dispatch_action(Box::new(SetSearchFiles { on: *on }), cx);
+        });
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(14.))
+        .child(setting_row(
+            "Search the text in PDFs and images",
+            "Read on this Mac. Nothing is sent anywhere",
+            switch,
+            palette,
+        ))
+        .child(labelled_row(
+            "Files read",
+            caption(
+                files_read(model.search_files, model.files.as_ref()),
+                palette,
+            ),
+            div(),
+        ))
+        .into_any_element()
+}
+
+fn files_read(on: bool, files: Option<&Standing>) -> SharedString {
+    match files {
+        _ if !on => "None. The text that was kept has been deleted".into(),
+        None => "".into(),
+        Some(files) if files.files == 0 => "There are none in your notes".into(),
+        Some(files) => format!(
+            "{} of {}. Their text takes {} on this Mac",
+            grouped(files.read),
+            grouped(files.files),
+            size_label(files.takes)
+        )
+        .into(),
+    }
+}
+
 fn history(model: &Model) -> AnyElement {
     let palette = &model.palette;
     let keep = Switch::new("keep-history")

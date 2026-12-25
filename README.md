@@ -71,6 +71,7 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 **Finding and linking**
 
 - `⌘K` jumps to any note by its title or runs any command. `⇧⌘F` searches the text of every note, and `⌘F` finds within the open one.
+- `⇧⌘F` looks in the PDFs and pictures your notes show too, scans and screenshots included. They are read on your Mac, and nothing is sent anywhere.
 - A search can be kept in the sidebar under a name of its own.
 - `![[A note]]` on a line of its own shows that note there.
 - `[[Wiki links]]` connect notes. Typing `[[` offers the notes there are, and renaming or moving a note updates every link that points to it.
@@ -204,7 +205,7 @@ These options apply to one run and are not saved:
 | Option | What it does |
 |--------|--------------|
 | `--notes <folder>` | The notes folder |
-| `--data-dir <folder>` | Where the run keeps its settings |
+| `--data-dir <folder>` | Where the run keeps its settings and its caches |
 | `--theme <id>` | A theme, such as `paper-dark` or `dracula` |
 | `--glass <percent>` | The opacity of the window's glass |
 | `--increase-contrast` | Draw as when macOS Increase Contrast is on |

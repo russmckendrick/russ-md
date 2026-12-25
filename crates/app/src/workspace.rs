@@ -111,6 +111,7 @@ pub use customise::{FOLDER_COLOURS_CONTEXT, FOLDER_ICONS_CONTEXT, FOLDER_PANEL_C
 pub use explore::EXPLORE_CONTEXT;
 pub use finding::FIND_FIELD_KEYS;
 pub use info::INFO_CONTEXT;
+pub(crate) use info::grouped;
 pub use info::past::{COMPARISON_CONTEXT, VERSION_CONTEXT};
 pub use keyboard::{COLUMN_CONTEXT, SHEET_CONTEXT};
 pub use reading::DIAGRAM_CONTEXT;
@@ -531,6 +532,8 @@ pub struct Workspace {
     jump: Option<(PathBuf, finding::Jump)>,
     /// The match a search result led to, marked until the text changes.
     landed: Option<Range<usize>>,
+    /// The file the last search result led to, when the match was in one.
+    landed_file: Option<PathBuf>,
     /// A place the read view is still to scroll to.
     reveal: Option<Range<usize>>,
     /// Counts the changes to what is marked, and what the read view last drew.
@@ -668,6 +671,8 @@ impl Workspace {
             cx.observe_global::<crate::hotkeys::Hotkeys>(Self::tell_of_hotkeys),
             // Every version was cleared in Settings.
             cx.observe_global::<versions::Kept>(Self::history_may_be_cleared),
+            // What the PDFs and pictures say comes in as they are read.
+            cx.observe_global_in::<crate::file_text::FileText>(window, Self::files_were_read),
             // The sidebar's update row follows the update.
             cx.observe_global::<crate::updates::Updates>(|_, cx| cx.notify()),
             // Nothing typed is lost when the app quits or the window goes. GPUI gives its
@@ -801,6 +806,7 @@ impl Workspace {
             marks,
             jump: None,
             landed: None,
+            landed_file: None,
             reveal: None,
             marks_version: 0,
             read_marks: None,
@@ -1380,6 +1386,7 @@ impl Workspace {
         self.put_away_find(false, window, cx);
         self.put_away_image_bar(window, cx);
         self.landed = None;
+        self.landed_file = None;
         // A place asked for in the note before is not a place in this one.
         self.reveal = None;
         self.put_away_quietly(window, cx)

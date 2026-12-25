@@ -92,7 +92,7 @@ The app's own state is never in your notes folder. No index, cache or hidden fil
 | Place | What is in it |
 |-------|---------------|
 | `~/Library/Application Support/Russ.MD/` | `settings.json`, your settings. `folds.json`, the headings you have folded. `window.json`, the window's size, place and column widths, and whether note info is shown. `pins.json`, which notes are pinned. `folders.json`, the icons, colours and descriptions you have given folders. `last-note.json`, the note you last had open. `capture-draft.md` and `capture-draft-title.txt`, text left in the capture panel or quick entry box. `themes/`, your own themes. `activity.jsonl`, the list of changes made by assistants. `backups/`, copies of an assistant's configuration file made by Connect. `Trash/`, what you have deleted, until you empty it. `History/`, [earlier versions](finding-and-linking.md#earlier-versions-of-a-note) of your notes, each a compressed copy you can open from the Finder |
-| `~/Library/Caches/Russ.MD/` | A PDF while it is being made, in `exports/` |
+| `~/Library/Caches/Russ.MD/` | A PDF while it is being made, in `exports/`, and what the PDFs and pictures in your notes say, in `File text/`, so that a [search](finding-and-linking.md#in-pdfs-and-pictures) can look in them. Only your account on the Mac can open that folder |
 
 **Settings → Notes folder** shows both folders, and has a **Reveal in Finder** button for each.
 

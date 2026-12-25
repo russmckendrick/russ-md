@@ -19,6 +19,12 @@ The panes are **General**, **Appearance**, **Editor**, **Shortcuts**, **Quick ad
 
 **Updates** has **Check for updates automatically**, on to begin with: the app looks for a new release when it opens and once a day. Under it are the version you have, where an update stands, and buttons for what can be done: **Install Update** or **Copy Command**, **Restart**, **Release Notes** and **Check Now**. See [Getting started](getting-started.md#updating).
 
+### Search
+
+**Search the text in PDFs and images** lets a search look in the files your notes show ([more about that](finding-and-linking.md#in-pdfs-and-pictures)). It is on to begin with. The files are read on your Mac and nothing is sent anywhere.
+
+What they say is kept on your Mac so that each file is read once. **Files read** shows how many have been read and how much space their text takes. Turning the setting off deletes it, and your files stay as they are.
+
 ### History
 
 - **Keep earlier versions of notes** is on to begin with. Turned off, no more are kept, and the ones there stay until they are old enough to go or you clear them.

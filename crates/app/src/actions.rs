@@ -839,7 +839,8 @@ pub struct OpenWikiLink {
 }
 
 /// Open a note the search found, at a matching line. The line is counted from 1 and the
-/// match is in bytes from the start of the line; a line of 0 opens the note at its top.
+/// match is in bytes from the start of the line; a line of 0 opens the note at its top, or
+/// at the file the match is in.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
 pub struct OpenSearchResult {
@@ -847,6 +848,17 @@ pub struct OpenSearchResult {
     pub line: usize,
     pub start: usize,
     pub end: usize,
+    pub file: Option<InShownFile>,
+}
+
+/// A match in a file a note shows.
+#[derive(Clone, Debug, PartialEq)]
+pub struct InShownFile {
+    /// The file's path inside the notes folder.
+    pub file: PathBuf,
+    /// The page, from 1, and where on it the match begins, in bytes of its text.
+    pub page: usize,
+    pub at: usize,
 }
 
 /// Show the open note in the edit view or the read view.
@@ -971,6 +983,14 @@ pub struct SetExportInCurrentTheme {
 #[action(namespace = russmd, no_json)]
 pub struct CompareCopy {
     pub copy: PathBuf,
+}
+
+/// Search the text in PDFs and images, or stop and delete what was read of them (the plan,
+/// section 3.34).
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetSearchFiles {
+    pub on: bool,
 }
 
 /// Keep earlier versions of notes, or keep no more of them (the plan, section 3.25).
@@ -1700,6 +1720,11 @@ pub fn register(cx: &mut App) {
     cx.on_action(|action: &SetExportInCurrentTheme, cx| {
         let on = action.on;
         Session::change(cx, |session| session.settings.export_in_current_theme = on);
+    });
+    cx.on_action(|action: &SetSearchFiles, cx| {
+        let on = action.on;
+        Session::change(cx, |session| session.settings.search_files = on);
+        crate::file_text::turned(on, cx);
     });
     cx.on_action(|action: &SetKeepHistory, cx| {
         let on = action.on;

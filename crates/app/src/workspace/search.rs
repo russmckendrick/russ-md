@@ -5,19 +5,24 @@
 //! matched in weight 600 (the design document, section 7.9). The search itself is
 //! `core::index`, run off the main thread over the text the index already holds, so
 //! nothing is read from the disk as a letter is typed.
+//!
+//! It looks in what the PDFs and pictures of the notes say too, as far as they have been read
+//! ([`crate::file_text`]). A file is named once under its note, with its lines under it.
 
+use std::ops::Range;
 use std::path::Path;
 
 use gpui_kit::{
-    AnyElement, AppContext, Context, Entity, FocusHandle, Focusable, FontWeight, HighlightStyle,
-    InteractiveElement, IntoElement, ListAlignment, ListState, ParentElement, Role, SharedString,
-    StatefulInteractiveElement, Styled, StyledText, Subscription, Window,
+    AnyElement, AppContext, Context, Div, Entity, FocusHandle, Focusable, FontWeight,
+    HighlightStyle, InteractiveElement, IntoElement, ListAlignment, ListState, ParentElement, Role,
+    SharedString, StatefulInteractiveElement, Styled, StyledText, Subscription, Window,
     component::input::{Escape, Input, InputEvent, InputState},
-    div, list, px, relative,
+    div, list, px, relative, svg,
 };
-use russmd_core::emoji;
-use russmd_core::index::{Found, Limits, Results};
+use russmd_core::file_text::{Kind, Texts};
+use russmd_core::index::{Found, InFile, Limits, Results};
 use russmd_core::tags;
+use russmd_core::{attachment, emoji};
 
 mod kept;
 pub use kept::KEEP_SEARCH_CONTEXT;
@@ -25,12 +30,13 @@ pub(super) use kept::KeepSearchPanel;
 
 use super::finding::Jump;
 use super::keyboard::Focused;
-use super::{Mode, RowStyle, Workspace, icon};
+use super::{Mode, RowStyle, Workspace, grouped, icon};
 use crate::actions::{
-    CloseSearch, NextSearchResult, OpenSavedLink, OpenSearchResult, PreviousSearchResult,
-    SearchNotes,
+    CloseSearch, InShownFile, NextSearchResult, OpenSavedLink, OpenSearchResult,
+    PreviousSearchResult, SearchNotes,
 };
-use crate::assets::Icon;
+use crate::assets::{self, Icon};
+use crate::file_text::FileText;
 use crate::theme::{Palette, SERIF};
 use crate::tip;
 
@@ -39,14 +45,22 @@ use crate::tip;
 pub const SEARCH_CONTEXT: &str = "NoteSearch";
 pub const SEARCH_FIELD_KEYS: &str = "NoteSearch > Input";
 
-/// One place the keyboard can be on in the results: a matching line of a note, or the
-/// note itself when only its title matched.
+/// One place the keyboard can be on in the results: a matching line of a note or of a file
+/// it shows, or the note itself when only its title matched.
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Hit {
     /// Which note, counted through `Results::found`.
     note: usize,
+    at: At,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum At {
+    Title,
     /// Which of its lines.
-    line: Option<usize>,
+    Line(usize),
+    /// Which of its files, and which of that file's lines.
+    File(usize, usize),
 }
 
 /// The search in the note list.
@@ -56,6 +70,8 @@ pub(super) struct NoteSearch {
     typed: SharedString,
     /// `None` until the first answer arrives.
     results: Option<Results>,
+    /// What the files said when the results were made.
+    texts: Texts,
     hits: Vec<Hit>,
     selected: usize,
     list: ListState,
@@ -73,28 +89,40 @@ impl NoteSearch {
         !self.typed.trim().is_empty()
     }
 
-    fn hit(&self, index: usize) -> Option<(&Found, Option<&russmd_core::index::Line>)> {
+    fn open_action(&self, index: usize) -> Option<OpenSearchResult> {
         let hit = self.hits.get(index)?;
         let found = self.results.as_ref()?.found.get(hit.note)?;
-        Some((found, hit.line.and_then(|line| found.lines.get(line))))
+        let mut action = OpenSearchResult {
+            note: found.rel.clone(),
+            line: 0,
+            start: 0,
+            end: 0,
+            file: None,
+        };
+        match hit.at {
+            At::Title => {}
+            At::Line(line) => {
+                let line = found.lines.get(line)?;
+                action.line = line.number;
+                action.start = line.column.start;
+                action.end = line.column.end;
+            }
+            At::File(file, line) => {
+                let file = found.files.get(file)?;
+                let line = file.lines.get(line)?;
+                action.file = Some(InShownFile {
+                    file: file.rel.clone(),
+                    page: line.page,
+                    at: line.at.start,
+                });
+            }
+        }
+        Some(action)
     }
 
-    fn open_action(&self, index: usize) -> Option<OpenSearchResult> {
-        let (found, line) = self.hit(index)?;
-        Some(match line {
-            Some(line) => OpenSearchResult {
-                note: found.rel.clone(),
-                line: line.number,
-                start: line.column.start,
-                end: line.column.end,
-            },
-            None => OpenSearchResult {
-                note: found.rel.clone(),
-                line: 0,
-                start: 0,
-                end: 0,
-            },
-        })
+    /// Where in the results the place `action` opens is.
+    fn place_of(&self, action: &OpenSearchResult) -> Option<usize> {
+        (0..self.hits.len()).find(|at| self.open_action(*at).as_ref() == Some(action))
     }
 }
 
@@ -104,12 +132,15 @@ fn hits_of(results: &Results) -> Vec<Hit> {
         .iter()
         .enumerate()
         .flat_map(|(note, found)| {
-            let lines = (0..found.lines.len()).map(move |line| Hit {
-                note,
-                line: Some(line),
+            let lines = (0..found.lines.len()).map(At::Line);
+            let files = found.files.iter().enumerate().flat_map(|(file, in_it)| {
+                (0..in_it.lines.len()).map(move |line| At::File(file, line))
             });
-            let alone = found.lines.is_empty().then_some(Hit { note, line: None });
-            lines.chain(alone)
+            let alone = found.lines.is_empty() && found.files.is_empty();
+            lines
+                .chain(files)
+                .chain(alone.then_some(At::Title))
+                .map(move |at| Hit { note, at })
         })
         .collect()
 }
@@ -146,6 +177,7 @@ impl Workspace {
             input,
             typed: SharedString::default(),
             results: None,
+            texts: Texts::default(),
             hits: Vec::new(),
             selected: 0,
             list: ListState::new(0, ListAlignment::Top, px(400.)),
@@ -176,6 +208,7 @@ impl Workspace {
         self.leave_kept_search(cx);
         // The match a result led to is no longer marked.
         self.landed = None;
+        self.landed_file = None;
         self.draw_marks(cx);
         cx.notify();
     }
@@ -218,12 +251,14 @@ impl Workspace {
             return;
         }
         let index = self.index.clone();
+        let texts = FileText::standing(cx).map_or_else(Texts::default, |files| files.texts.clone());
+        search.texts = texts.clone();
         let limits = Limits {
             today: Some(self.today),
             ..Limits::default()
         };
         let found = cx.background_spawn(async move {
-            let mut results = index.search(&typed, limits);
+            let mut results = index.search_with(&typed, limits, &texts);
             // A tag is on saved web pages too, and those with it come after the notes. Any
             // other search is of notes: the Links page has its own.
             if typed
@@ -245,19 +280,21 @@ impl Workspace {
                 let Some(search) = this.search.as_mut().filter(|search| search.job == job) else {
                     return;
                 };
-                search.hits = hits_of(&results);
-                // The same search over newer notes keeps its place.
-                search.selected = if same {
-                    search.selected.min(search.hits.len().saturating_sub(1))
-                } else {
-                    0
-                };
+                let was = search.open_action(search.selected).filter(|_| same);
                 let top = search.list.logical_scroll_top();
                 search.list.reset(results.found.len());
                 if same {
                     search.list.scroll_to(top);
                 }
+                search.hits = hits_of(&results);
                 search.results = Some(results);
+                // The same search over newer notes, or with more files read, keeps its place:
+                // the line it was on, wherever that has moved to.
+                search.selected = match was.and_then(|was| search.place_of(&was)) {
+                    Some(at) => at,
+                    None if same => search.selected.min(search.hits.len().saturating_sub(1)),
+                    None => 0,
+                };
                 cx.notify();
             });
         })
@@ -269,6 +306,22 @@ impl Workspace {
         if self.search.is_some() {
             self.search_typed(window, cx);
         }
+    }
+
+    /// More files have been read, or the setting was turned on or off.
+    pub(super) fn files_were_read(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(search) = &self.search else {
+            return;
+        };
+        let same = match FileText::standing(cx) {
+            Some(files) => files.texts.same_as(&search.texts),
+            None => search.texts.is_empty(),
+        };
+        if !same {
+            self.search_typed(window, cx);
+        }
+        // The count at the foot.
+        cx.notify();
     }
 
     pub(super) fn next_search_result(
@@ -341,8 +394,7 @@ impl Workspace {
     ) {
         // The row that was clicked becomes the selected one.
         if let Some(search) = self.search.as_mut()
-            && let Some(at) =
-                (0..search.hits.len()).find(|at| search.open_action(*at).as_ref() == Some(action))
+            && let Some(at) = search.place_of(action)
         {
             search.selected = at;
         }
@@ -365,12 +417,17 @@ impl Workspace {
             cx.notify();
             return;
         }
-        let jump = (action.line > 0).then_some(Jump::Line {
-            line: action.line,
-            column: action.start..action.end,
-        });
+        let jump = match &action.file {
+            Some(shown) => Some(Jump::File(shown.file.clone())),
+            None => (action.line > 0).then_some(Jump::Line {
+                line: action.line,
+                column: action.start..action.end,
+            }),
+        };
         if jump.is_none() {
             self.landed = None;
+            self.landed_file = None;
+            self.draw_marks(cx);
         }
         if take_keyboard {
             if self.mode == Mode::Edit {
@@ -477,10 +534,47 @@ impl Workspace {
         let Some(results) = &search.results else {
             return Some(say(SharedString::default()));
         };
-        if results.found.is_empty() {
-            return Some(say(
-                format!("No notes contain “{}”", search.typed.trim()).into()
+        let reading = FileText::standing(cx).filter(|files| files.is_reading());
+        // While there are files to be read, how many have been is at the foot.
+        let over_foot = |results: AnyElement| {
+            let Some(files) = reading else {
+                return results;
+            };
+            let count = SharedString::from(format!(
+                "Reading files… {} of {}",
+                grouped(files.read),
+                grouped(files.files)
             ));
+            div()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .child(results)
+                .child(
+                    div()
+                        .id("search-reading")
+                        .role(Role::Status)
+                        .aria_label(count.clone())
+                        .flex_none()
+                        .px(px(12.))
+                        .pt(px(8.))
+                        .pb(px(10.))
+                        .border_t_1()
+                        .border_color(palette.hairline)
+                        .text_size(px(11.5))
+                        .text_color(palette.muted)
+                        .child(count),
+                )
+                .into_any_element()
+        };
+        if results.found.is_empty() {
+            let so_far = if reading.is_some() { " so far" } else { "" };
+            return Some(over_foot(say(format!(
+                "No notes contain “{}”{so_far}",
+                search.typed.trim()
+            )
+            .into())));
         }
         let found = list(
             search.list.clone(),
@@ -489,9 +583,9 @@ impl Workspace {
         .flex_1()
         .min_h_0();
         let Some(instead) = results.instead_label() else {
-            return Some(found.into_any_element());
+            return Some(over_foot(found.into_any_element()));
         };
-        Some(
+        Some(over_foot(
             div()
                 .flex_1()
                 .min_h_0()
@@ -512,7 +606,7 @@ impl Workspace {
                 )
                 .child(found)
                 .into_any_element(),
-        )
+        ))
     }
 
     /// One note the search found: its title, where it is, and its matching lines.
@@ -529,13 +623,11 @@ impl Workspace {
             .results
             .as_ref()
             .is_some_and(|results| index + 1 == results.found.len());
-        let hit_at = |line: Option<usize>| {
-            search
-                .hits
-                .iter()
-                .position(|hit| hit.note == index && hit.line == line)
+        let open = |at: At| {
+            let hit = Hit { note: index, at };
+            search.open_action(search.hits.iter().position(|other| *other == hit)?)
         };
-        let open = |at: Option<usize>| at.and_then(|at| search.open_action(at));
+        let is_on = |at: At| selected == Some(Hit { note: index, at });
         let folder = found
             .rel
             .parent()
@@ -543,14 +635,13 @@ impl Workspace {
             .map(crumb);
 
         // A click on the title goes to the note's first match.
-        let first = open(hit_at(if found.lines.is_empty() {
-            None
-        } else {
-            Some(0)
-        }));
+        let first = search
+            .hits
+            .iter()
+            .position(|hit| hit.note == index)
+            .and_then(|at| search.open_action(at));
         let is_link = self.library.link_at(&found.rel).is_some();
-        let title_selected =
-            found.lines.is_empty() && selected.is_some_and(|hit| hit.note == index);
+        let title_selected = is_on(At::Title);
         let title = div()
             .id(("found-title", index))
             .role(Role::Button)
@@ -598,47 +689,79 @@ impl Workspace {
                 }
             });
 
-        let lines = found.lines.iter().enumerate().map(|(at, line)| {
-            let hit = hit_at(Some(at));
-            let is_selected = selected.is_some_and(|hit| hit.note == index && hit.line == Some(at));
-            let action = open(hit);
-            let matched = HighlightStyle {
-                font_weight: Some(FontWeight::SEMIBOLD),
-                color: Some(palette.fg),
-                ..Default::default()
+        let line_row = |at: At, text: &str, ranges: &[Range<usize>], heard: String| {
+            let action = open(at);
+            let id = match at {
+                At::Title => 0,
+                At::Line(line) => line,
+                At::File(file, line) => (file + 1) * 64 + line,
             };
-            let text = StyledText::new(SharedString::from(line.text.clone())).with_highlights(
-                line.ranges
-                    .iter()
-                    .filter(|range| {
-                        range.end <= line.text.len()
-                            && line.text.is_char_boundary(range.start)
-                            && line.text.is_char_boundary(range.end)
-                    })
-                    .map(|range| (range.clone(), matched)),
-            );
             div()
-                .id(("found-line", index * 16 + at))
+                .id(SharedString::from(format!("found-line-{index}-{id}")))
                 .role(Role::Button)
-                .aria_label(line.text.clone())
-                .aria_selected(is_selected)
+                .aria_label(heard)
+                .aria_selected(is_on(at))
                 .px(px(8.))
                 .py(px(2.))
                 .rounded(px(7.))
-                .map_selected(is_selected, &palette)
+                .map_selected(is_on(at), &palette)
                 // The weight says what matched, not which line is selected.
                 .font_weight(FontWeight::NORMAL)
                 .text_size(px(12.5))
                 .line_height(relative(1.45))
                 .text_color(palette.secondary)
-                .truncate()
-                .child(text)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .child(with_matches(text, ranges, &palette)),
+                )
                 .on_click(move |_, window, cx| {
                     if let Some(action) = action.clone() {
                         window.dispatch_action(Box::new(action), cx);
                     }
                 })
-        });
+        };
+        let lines = found
+            .lines
+            .iter()
+            .enumerate()
+            .map(|(at, line)| line_row(At::Line(at), &line.text, &line.ranges, line.text.clone()))
+            .collect::<Vec<_>>();
+        // Each file is named once, with what matched in it under its name.
+        let files = found
+            .files
+            .iter()
+            .enumerate()
+            .map(|(at, file)| {
+                let rows = file.lines.iter().enumerate().map(|(row, line)| {
+                    let page = (file.kind == Kind::Pdf).then(|| format!("page {}", line.page));
+                    let heard = match &page {
+                        Some(page) => format!("{}, {page}: {}", file.name(), line.text),
+                        None => format!("{}: {}", file.name(), line.text),
+                    };
+                    line_row(At::File(at, row), &line.text, &line.ranges, heard)
+                        .pl(px(25.))
+                        .flex()
+                        .items_baseline()
+                        .gap(px(8.))
+                        .children(page.map(|page| {
+                            div()
+                                .flex_none()
+                                .text_size(px(11.))
+                                .text_color(palette.muted)
+                                .child(page)
+                        }))
+                });
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(1.))
+                    .child(file_name(file, &palette))
+                    .children(rows)
+            })
+            .collect::<Vec<_>>();
         let more = (found.more > 0).then(|| {
             div()
                 .px(px(8.))
@@ -662,6 +785,7 @@ impl Workspace {
             .pb(px(9.))
             .child(title)
             .children(lines)
+            .children(files)
             .children(more)
             .children((!last).then(|| {
                 div()
@@ -674,6 +798,50 @@ impl Workspace {
             }))
             .into_any_element()
     }
+}
+
+/// A line with what matched in it in weight 600.
+fn with_matches(line: &str, ranges: &[Range<usize>], palette: &Palette) -> StyledText {
+    let matched = HighlightStyle {
+        font_weight: Some(FontWeight::SEMIBOLD),
+        color: Some(palette.fg),
+        ..Default::default()
+    };
+    StyledText::new(SharedString::from(line.to_owned())).with_highlights(
+        ranges
+            .iter()
+            .filter(|range| {
+                range.end <= line.len()
+                    && line.is_char_boundary(range.start)
+                    && line.is_char_boundary(range.end)
+            })
+            .map(|range| (range.clone(), matched)),
+    )
+}
+
+/// The row that names a file over the lines found in it.
+fn file_name(file: &InFile, palette: &Palette) -> Div {
+    let mark = match file.kind {
+        Kind::Pdf => svg()
+            .path(assets::file_icon(attachment::Sort::Text))
+            .size(px(12.))
+            .flex_none()
+            .text_color(palette.muted)
+            .into_any_element(),
+        Kind::Picture => icon(Icon::Image, 12., palette.muted).into_any_element(),
+    };
+    div()
+        .flex()
+        .items_center()
+        .gap(px(5.))
+        .px(px(8.))
+        .pt(px(4.))
+        .pb(px(1.))
+        .text_size(px(11.))
+        .line_height(relative(1.4))
+        .text_color(palette.muted)
+        .child(mark)
+        .child(div().flex_1().min_w_0().truncate().child(file.name()))
 }
 
 /// A folder's path as the sheet's header writes one: `Work / Projects`.

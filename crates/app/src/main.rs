@@ -19,6 +19,7 @@ mod capture;
 mod code_tokens;
 mod dock_icon;
 mod document;
+mod file_text;
 mod film;
 mod first_run;
 mod folder_choice;
@@ -74,7 +75,7 @@ Usage: russmd [options]
 
 Options for development and testing. None of them is saved.
   --notes <folder>       Use this notes folder for this run, skipping the first-run choice
-  --data-dir <folder>    Keep the settings file in this folder
+  --data-dir <folder>    Keep the settings and the caches in this folder
   --theme <name>         system or a theme such as paper-dark or dracula, or the name of
                          a file in the themes folder without .json, for this run
   --glass <percent>      How opaque the window's glass is, 0 to 100, for this run
@@ -182,6 +183,13 @@ fn main() -> ExitCode {
     };
     let data_dir_given = launch.data_dir.is_some();
     let data_dir = launch.data_dir.map(absolute).unwrap_or(default_data_dir);
+    // A run with a settings folder of its own has its caches in it. They hold what the files
+    // in the notes say, which is one folder's business, and the setting that deletes it.
+    let cache_dir = if data_dir_given {
+        settings::cache_dir_in(&data_dir)
+    } else {
+        cache_dir
+    };
     if development && data_dir == installed_data_dir {
         eprintln!(
             "russmd: a development build does not use the installed app's settings in {}",

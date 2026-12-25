@@ -3052,6 +3052,7 @@ impl Render for InlineEditor {
         let overlay = self.overlay(&palette).filter(|_| known.editing);
         let places = self.places.clone();
         places.set_editing(known.editing);
+        places.set_outlined(!rings.is_empty());
         places.forget_places();
 
         let weak = cx.weak_entity();

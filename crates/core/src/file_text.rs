@@ -11,6 +11,9 @@
 //! and gives the answer back to [`Store::keep`]. Between two files it can stop, or ask
 //! again because a note has changed.
 //!
+//! A search is given [`Texts`], what was known at one moment, so that it never waits for a
+//! file being read ([`Index::search_with`]).
+//!
 //! The app is the only one that reads files and writes here. The command and the MCP server
 //! may open a store and look.
 
@@ -26,11 +29,13 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::attachment::{self, Shown};
-use crate::index::Index;
+use crate::index::{self, Index};
 use crate::{Error, Result, cloud, images, links};
 
 #[cfg(target_os = "macos")]
 pub mod system;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod work;
 
 /// The folder in the app's caches that holds it all.
 const FOLDER: &str = "File text";
@@ -78,17 +83,22 @@ pub struct Wanted {
 pub fn wanted(index: &Index) -> Wanted {
     let mut seen = HashSet::new();
     let mut files = Vec::new();
-    for (rel, text) in index.texts() {
-        for file in links::files_shown(text, rel) {
-            if kind(&file).is_some() && seen.insert(file.clone()) {
-                files.push(file);
-            }
+    for file in index.files_with_text() {
+        if seen.insert(file) {
+            files.push(file.to_path_buf());
         }
     }
     Wanted {
         files,
         all: index.texts_but(|_| false).is_some(),
     }
+}
+
+/// The files the note at `rel`, which holds `text`, shows that have text to be read.
+pub(crate) fn shown_in(rel: &Path, text: &str) -> Vec<PathBuf> {
+    let mut files = links::files_shown(text, rel);
+    files.retain(|file| kind(file).is_some());
+    files
 }
 
 /// What was found in a file.
@@ -237,6 +247,110 @@ struct Kept {
 struct Entry {
     stamp: Stamp,
     found: Arc<Found>,
+    /// How many bytes it takes in the caches.
+    takes: u64,
+}
+
+/// What one file says, ready to be searched.
+#[derive(Debug)]
+pub(crate) struct Said {
+    found: Arc<Found>,
+    /// Each page in lower case, byte for byte as long as it is, with its lines run together:
+    /// where a line of a PDF ends is where the paper did, and not where a phrase does.
+    folded: Vec<String>,
+}
+
+impl Said {
+    fn new(found: &Arc<Found>) -> Option<Self> {
+        let Found::Text(text) = found.as_ref() else {
+            return None;
+        };
+        (!text.is_empty()).then(|| Said {
+            found: Arc::clone(found),
+            folded: text
+                .pages
+                .iter()
+                .map(|page| index::fold(page).replace('\n', " "))
+                .collect(),
+        })
+    }
+
+    /// Each page, as it was read and in lower case.
+    pub(crate) fn pages(&self) -> impl Iterator<Item = (&str, &str)> {
+        let pages = match self.found.as_ref() {
+            Found::Text(text) => text.pages.as_slice(),
+            _ => &[],
+        };
+        pages
+            .iter()
+            .map(String::as_str)
+            .zip(self.folded.iter().map(String::as_str))
+    }
+
+    /// Each page in lower case, for finding out whether a word is in the file at all.
+    pub(crate) fn folded(&self) -> &[String] {
+        &self.folded
+    }
+}
+
+/// What the files say as of one moment, for a search to look in. A copy is cheap, and stays
+/// as it is while more files are read.
+#[derive(Clone, Debug, Default)]
+pub struct Texts(Arc<HashMap<PathBuf, Arc<Said>>>);
+
+impl Texts {
+    /// How many files say something.
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Whether these are the very same texts, which a search need not be made again for.
+    pub fn same_as(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0) || (self.is_empty() && other.is_empty())
+    }
+
+    pub(crate) fn get(&self, rel: &Path) -> Option<&Said> {
+        self.0.get(rel).map(Arc::as_ref)
+    }
+
+    /// Files given as text, a page to a string, for tests.
+    #[cfg(test)]
+    pub(crate) fn of<'a>(files: impl IntoIterator<Item = (&'a str, &'a [&'a str])>) -> Self {
+        let mut texts = Texts::default();
+        for (rel, pages) in files {
+            let mut text = Text::default();
+            for page in pages {
+                text.push(page);
+            }
+            texts.set(Path::new(rel), &Arc::new(Found::Text(text)));
+        }
+        texts
+    }
+
+    fn set(&mut self, rel: &Path, found: &Arc<Found>) {
+        let said = Said::new(found);
+        if said.is_none() && !self.0.contains_key(rel) {
+            return;
+        }
+        let texts = Arc::make_mut(&mut self.0);
+        match said {
+            Some(said) => texts.insert(rel.to_path_buf(), Arc::new(said)),
+            None => texts.remove(rel),
+        };
+    }
+}
+
+/// How the files the notes show stand.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Survey {
+    /// Those to be read, in the order they are wanted.
+    pub to_read: Vec<File>,
+    /// How many there are, with the ones that have been read.
+    pub files: usize,
 }
 
 /// The text of the files in one notes folder, in memory and in the app's caches.
@@ -245,8 +359,10 @@ pub struct Store {
     dir: PathBuf,
     root: PathBuf,
     entries: HashMap<PathBuf, Entry>,
+    texts: Texts,
     /// Files that could not be read, as they were then. They are left alone until they
-    /// change or the app is opened again, and nothing is written about them.
+    /// change, [`Store::try_again`] or the app is opened again, and nothing is written about
+    /// them.
     failed: HashMap<PathBuf, Stamp>,
 }
 
@@ -258,7 +374,7 @@ impl Store {
         let dir = caches
             .join(FOLDER)
             .join(hex(root.as_os_str().as_encoded_bytes()));
-        let entries = fs::read_dir(&dir)
+        let entries: HashMap<PathBuf, Entry> = fs::read_dir(&dir)
             .into_iter()
             .flatten()
             .flatten()
@@ -270,11 +386,17 @@ impl Store {
                     Entry {
                         stamp: kept.stamp,
                         found: Arc::new(kept.found),
+                        takes: file.metadata().map_or(0, |metadata| metadata.len()),
                     },
                 ))
             })
             .collect();
+        let texts = entries
+            .iter()
+            .filter_map(|(rel, entry)| Some((rel.clone(), Arc::new(Said::new(&entry.found)?))))
+            .collect();
         Store {
+            texts: Texts(Arc::new(texts)),
             dir,
             root: root.to_path_buf(),
             entries,
@@ -296,32 +418,50 @@ impl Store {
         }
     }
 
+    /// What every file says, for a search to look in.
+    pub fn texts(&self) -> Texts {
+        self.texts.clone()
+    }
+
+    /// How many bytes what is kept takes on the disk.
+    pub fn takes(&self) -> u64 {
+        self.entries.values().map(|entry| entry.takes).sum()
+    }
+
     /// The files among those wanted that have not been read, or have changed since, in the
-    /// same order. It looks at each on the disk, so it is called off the main thread.
+    /// same order, and how many there are in all. It looks at each on the disk, so it is
+    /// called off the main thread.
     ///
     /// A file that is not there, that a sync service has not downloaded, or that a link
-    /// leads to from outside the notes folder is not among them.
-    pub fn to_read(&self, wanted: &Wanted) -> Vec<File> {
+    /// leads to from outside the notes folder is not among them, and is not counted.
+    pub fn survey(&self, wanted: &Wanted) -> Survey {
+        let mut survey = Survey::default();
         let Ok(root) = fs::canonicalize(&self.root) else {
-            return Vec::new();
+            return survey;
         };
-        wanted
-            .files
-            .iter()
-            .filter_map(|rel| {
-                let kind = kind(rel)?;
-                let path = self.root.join(rel);
-                let stamp = stamp(&path, &root, cloud::is_dataless)?;
-                let known = self.entries.get(rel).map(|entry| entry.stamp);
-                let failed = self.failed.get(rel).copied();
-                (known != Some(stamp) && failed != Some(stamp)).then(|| File {
+        for rel in &wanted.files {
+            let path = self.root.join(rel);
+            let Some((kind, stamp)) = kind(rel).zip(stamp(&path, &root, cloud::is_dataless)) else {
+                continue;
+            };
+            survey.files += 1;
+            let known = self.entries.get(rel).map(|entry| entry.stamp);
+            let failed = self.failed.get(rel).copied();
+            if known != Some(stamp) && failed != Some(stamp) {
+                survey.to_read.push(File {
                     rel: rel.clone(),
                     path,
                     kind,
                     stamp,
-                })
-            })
-            .collect()
+                });
+            }
+        }
+        survey
+    }
+
+    /// Only the files to be read ([`Self::survey`]).
+    pub fn to_read(&self, wanted: &Wanted) -> Vec<File> {
+        self.survey(wanted).to_read
     }
 
     /// Takes in what reading `file` came to, and keeps it on the disk. Nothing is taken in
@@ -350,17 +490,21 @@ impl Store {
             found,
         };
         let written = self.write(&kept);
+        let found = Arc::new(kept.found);
+        self.texts.set(&kept.file, &found);
         self.entries.insert(
             kept.file,
             Entry {
                 stamp: kept.stamp,
-                found: Arc::new(kept.found),
+                found,
+                takes: *written.as_ref().unwrap_or(&0),
             },
         );
-        written
+        written.map(|_| ())
     }
 
-    fn write(&self, kept: &Kept) -> Result<()> {
+    /// Writes it, and says how many bytes that took.
+    fn write(&self, kept: &Kept) -> Result<u64> {
         make_private(&self.dir)?;
         let path = place(&self.dir, &kept.file);
         let mut packed = GzEncoder::new(Vec::new(), Compression::default());
@@ -369,7 +513,21 @@ impl Store {
             .and_then(|()| packed.flush())
             .and_then(|()| packed.finish())
             .map_err(|source| Error::io("write", &path, source))
-            .and_then(|packed| crate::fs::write_atomic(&path, &packed))
+            .and_then(|packed| {
+                crate::fs::write_atomic(&path, &packed)?;
+                Ok(packed.len() as u64)
+            })
+    }
+
+    /// Whether any file could not be read.
+    pub fn has_failures(&self) -> bool {
+        !self.failed.is_empty()
+    }
+
+    /// Has the files that could not be read among those to read again. What went wrong may
+    /// have been the Mac's and not the file's.
+    pub fn try_again(&mut self) {
+        self.failed.clear();
     }
 
     /// Deletes what is kept of files that no note shows any more, or that are gone from the
@@ -386,6 +544,14 @@ impl Store {
             .map(PathBuf::as_path)
             .collect();
         self.entries.retain(|rel, _| files.contains(rel.as_path()));
+        if self
+            .texts
+            .0
+            .keys()
+            .any(|rel| !files.contains(rel.as_path()))
+        {
+            Arc::make_mut(&mut self.texts.0).retain(|rel, _| files.contains(rel.as_path()));
+        }
         self.failed.retain(|rel, _| files.contains(rel.as_path()));
         let places: HashSet<PathBuf> = files.iter().map(|rel| place(&self.dir, rel)).collect();
         let kept = match fs::read_dir(&self.dir) {

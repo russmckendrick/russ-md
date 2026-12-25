@@ -1416,15 +1416,9 @@ These are clean pages in one typeface. A photo of a page, handwriting and other 
 
 **What is found.** The words typed may be in the note, its title or its files, some in one and some in another. Words in double quotes must be together in one of them. Notes with every word in their title come first, then those with every word in title and text, then those that needed a file. A slip (decision 65) is put right only when neither notes nor files have the word. The text of a file is only for search: a `#tag`, a checkbox, `[[a link]]` or a formula in it is not one.
 
-**How it looks.** A line from a file is under its note with the others. It has a small document or picture icon, the file's name and, in a PDF, the page: "lease.pdf, page 3". A click opens the note scrolled to the file and marks its card. The app hands a PDF to macOS to open and cannot say at which page, so the page is there to be read. Find in note does not look in files. This is to be drawn in both themes before part 22b is built, and then goes in the design document.
+**How it looks.** Drawn on 25 December 2026 in [`mockups/file-search.html`](mockups/file-search.html), agreed the same day and built from it: "the file named once and its lines below, plus both additions". A file is named once under its note, on a row of its own with a small document or picture icon, and its lines are under the name with the page at the right of a PDF's. The two additions are "No notes contain “x” so far" while files are still being read, and a "Files read" row in the setting's group. The design document has the sizes (section 7.9). A click opens the note at the file and puts a ring round it. The app hands a PDF to macOS to open and cannot say at which page, so the page is there to be read. Find in note does not look in files.
 
-It was drawn on 25 December 2026, in [`mockups/file-search.html`](mockups/file-search.html), and waits for the user to agree it. The drawing asks one thing and adds two:
-
-- To choose: the file named once on a row of its own with its lines and their pages under it, which is recommended, or the icon, the words and the file's name on one line as this section first had it. The list is 280 wide, and on one line the name takes about a third of that.
-- Added: while files are still being read and nothing has been found, the results say "No notes contain “x” so far".
-- Added: a second row in the setting's group, "Files read", with how many there are and the space their text takes.
-
-**A setting.** Settings → General → Search: "Search the text in PDFs and images", on to begin with, captioned "Read on this Mac. Nothing is sent anywhere".
+**A setting.** Settings → General → Search: "Search the text in PDFs and images", on to begin with, captioned "Read on this Mac. Nothing is sent anywhere". Turning it off deletes what was kept for every notes folder. The settings file holds it as `search_files`.
 
 **Assistants, and a way round private folders.** `assets/` is one folder for every note, so a file a private note shows is beside the rest. If search went by the notes an assistant may see, there would be a way in: at Read and add, an assistant could write a note of its own that shows `assets/2026/12/lease.pdf`, and then search it for words. So for assistants a file's text is used only when all of these hold:
 
@@ -1857,7 +1851,7 @@ Each milestone leaves something that runs. Sizes are relative (S, M, L), not dat
 | 19 | **Reminders, repeating todos and maths** (built 25 December 2026, asked for by the user that day; decisions 61 to 63; notes below the table) | M | A time and a repeat on a todo, reminders in the app's notifications and a Todos pane; formulas drawn in Inline, Read and exports. Search by meaning written up, not built. |
 | 20 | **Finishing off todos, a more forgiving search, and three small gaps** (built 25 December 2026, asked for by the user that day; decisions 64 to 66; notes below the table) | M | Reminders put off or ahead of time, and the Todo page as a calendar; other forms of a word and slips in search; tags from a menu, a template for a folder, and formulas in second-level headings. |
 | 21 | **Six gaps** (built 25 December 2026, asked for by the user that day; decisions 67 and 68; notes below the table) | L | Quick capture on the screen in use; the Todo calendar by week, and todos with no day dragged on to it; importing links; saved searches; a note inside a note; folding headings. |
-| 22 | **Text in PDFs and pictures** (planned 25 December 2026, asked for by the user that day; part 22a built, the rest not; decision 71; section 3.34; its parts are below the table) | M | A note found by the words in the PDFs and pictures it shows, read by macOS on this Mac, in the app, `russmd search` and `search_notes`. |
+| 22 | **Text in PDFs and pictures** (planned 25 December 2026, asked for by the user that day; parts 22a and 22b built, the rest not; decision 71; section 3.34; its parts are below the table) | M | A note found by the words in the PDFs and pictures it shows, read by macOS on this Mac, in the app, `russmd search` and `search_notes`. |
 
 What is left of milestones 8 to 10 is gathered on one page, with the user's steps to release, the decisions that are the user's and the checks only a person can make: [milestones-8-and-9.md](milestones-8-and-9.md), written on 19 December 2026 at the user's request and kept to what is left. It decides nothing; this plan is the authority.
 
@@ -2978,7 +2972,7 @@ Still to be tried, of the older ones: opening a markdown file from Finder, dragg
 | Part | What | Done when |
 |---|---|---|
 | 22a (built, notes below) | Reading and keeping, in `core` | A PDF, a scan and a picture give their text, and it is kept, read again when the file changes and deleted when nothing shows it. Tests make their own files in temporary folders: a PDF with text, one without, a locked one, a damaged one, a picture with no words and one that turns up while another is read. The 12.4 seconds and the memory in section 3.34 are explained, or limited. |
-| 22b | Search in the app | Files are read in the background with typing and scrolling no slower, measured on a sample folder of 1,000 pictures. The result lines, the count at the foot and the setting are drawn, agreed and built, and looked at in Paper Light and Paper Dark. |
+| 22b (built, notes below) | Search in the app | Files are read in the background with typing and scrolling no slower, measured on a sample folder of 1,000 pictures. The result lines, the count at the foot and the setting are drawn, agreed and built, and looked at in Paper Light and Paper Dark. |
 | 22c | `russmd search` | The command and the terminal version find what the app has read, and name the file. |
 | 22d | Assistants | `search_notes` has it, with the private check of section 3.34. Tests cover each of its rules, and an assistant that writes a note showing a private note's file and searches for a word in it finds nothing. |
 
@@ -2987,6 +2981,29 @@ Still to be tried, of the older ones: opening a markdown file from Finder, dragg
 **22a as built,** on 25 December 2026. `core::file_text` has three things: `wanted`, the files the notes in an index show; `Reader`, with `system::System` having macOS read one; and `Store`, which keeps the text in `File text` in the app's caches, in a folder only the user's account can open. They are apart so that the app can read one file at a time off the main thread, stop between pages, and ask again when a note changes. `links::files_shown` is `images_shown` without the pictures that are cards. What was read is kept with the file's size and time, a file changed while it was read is read again, and one that is locked or damaged is remembered so that it is not tried at every launch.
 
 Checked with tests that make their own files in temporary folders: a PDF with text and a blank page, a scan, a locked and a damaged PDF, a picture with words and one without, a long file stopped part of the way, a file that turns up while another is read, links that lead out of the notes folder, a note still in the cloud, and what is forgotten. They read pictures at the fast level, since a new build of the tests would wait half a minute for the accurate one. The test that reads as the app does is run by name, before a release and when the reader changes: `cargo test -p russmd-core reads_as_the_app_does -- --ignored`. It passed.
+
+**22b as built,** on 25 December 2026. `core::file_text::work` has the thread that reads: one, at macOS's utility priority, looking again when the notes change and waiting while the Mac is in Low Power Mode or hot. `core::index` searches the notes and what the thread has kept, and the app's `file_text` module joins the two and tells the windows how far the reading is, at most twice a second. A search on show is made again as files come in, and the line that is selected stays selected.
+
+Measured on this Mac with an optimised build, in a folder of 1,000 screenshots of 1600 by 1000 pixels, each in a note of its own, and one note of 10,012 lines open in Inline with spelling on:
+
+| | Reading off | While reading |
+|---|---|---|
+| Typing a letter, median | 6.5 and 6.3 ms | 6.4 and 6.0 ms |
+| Moving the caret, median | 6.2 and 6.5 ms | 6.2 and 5.9 ms |
+| Scrolling, median | 5.8 and 5.4 ms | 5.8 and 5.5 ms |
+| A letter typed in the search field, median | 4.9 and 5.0 ms | 4.4 and 4.9 ms |
+
+- All 1,000 were read in about 95 seconds. The app's footprint, the memory Activity Monitor shows, was 240 to 290 MB during it, 348 MB at its highest, and 156 MB after. `ps` shows far more, up to 3.6 GB. Most of that is image buffers Vision has finished with, which do not count towards the footprint and which macOS takes back when it wants to.
+- A search of 1,050 files with 17 MB of text between them takes 0.3 to 2.6 ms, and 23 ms when nothing has the word and the nearest one is looked for.
+
+Found on the way, and put right:
+
+- When two copies of a new build started at once, Vision refused every picture. A file that could not be read for a reason of the moment is tried again after a minute, up to three times.
+- With `--data-dir` the app still used the real caches folder. It now keeps its caches in the folder it is given.
+- In the source style, a result in a note that was not open yet did not scroll to its line. It was so before this part, and for any search.
+- The ring is flush with the file in the read view, since the Kit draws nothing outside the column, and gives way to the outline of a file that is selected.
+
+Not tried: Low Power Mode and a hot Mac themselves, a photo of a page, handwriting, and a folder of real notes. Seen in Paper Light and Paper Dark through the driver: the results, the count, the words "so far", the setting on and off, and a note opened at a card, an image and a chip.
 
 **Not checked:** a photo of a page, handwriting, a HEIC, a page stored on its side, a language other than English, and a PDF from a real scanner. Low Power Mode, a hot Mac and a low priority are for whoever calls the reader, so they come with part 22b.
 

@@ -326,6 +326,10 @@ pub struct NoteFolder(
     /// The note is being edited where it is drawn, so a click on a diagram takes hold of it
     /// and what can be done with it is in the bar over it.
     Arc<AtomicBool>,
+    /// The file a search result led to, which has a ring round it.
+    Arc<Mutex<Option<PathBuf>>>,
+    /// Something here has the outline of what is selected, which stands in place of that ring.
+    Arc<AtomicBool>,
 );
 
 impl NoteFolder {
@@ -349,6 +353,42 @@ impl NoteFolder {
 
     pub(super) fn set_editing(&self, editing: bool) {
         self.2.store(editing, Ordering::Relaxed);
+    }
+
+    pub(super) fn set_outlined(&self, outlined: bool) {
+        self.4.store(outlined, Ordering::Relaxed);
+    }
+
+    /// Puts the ring round this file, or takes it away. Says whether that changed anything.
+    pub fn set_ringed(&self, file: Option<PathBuf>) -> bool {
+        self.3.lock().is_ok_and(|mut ringed| {
+            let changed = *ringed != file;
+            *ringed = file;
+            changed
+        })
+    }
+
+    /// The ring, to go in the box of the file at `path` if it is that one, whose corners have
+    /// this radius. It is 4 points clear of the box where the note is edited. In the read view
+    /// it is on the box's edge, since the Kit draws nothing outside the column.
+    fn ring(&self, path: &Path, radius: f32, palette: &Palette) -> Option<Div> {
+        if self.4.load(Ordering::Relaxed) {
+            return None;
+        }
+        let ringed = self.3.lock().ok()?;
+        let (out, strength) = if self.2.load(Ordering::Relaxed) {
+            (6., 0.55)
+        } else {
+            (0., 0.8)
+        };
+        (ringed.as_deref() == Some(path)).then(|| {
+            div()
+                .absolute()
+                .inset(px(-out))
+                .rounded(px(radius + out))
+                .border_2()
+                .border_color(palette.accent.opacity(strength))
+        })
     }
 
     /// Drops the places of the frame before, as a new one is made.
@@ -965,16 +1005,19 @@ impl MarkdownPlugin for ImagePlugin {
         };
         let kind = shown(&block.address);
         if kind.is_file() {
+            let ring = self.folder.ring(&path, 10., palette);
             return div().w_full().child(
                 div()
                     .relative()
                     .max_w(px(FILE_CARD_WIDTH))
                     .child(file_card(block, kind, path, window, cx))
-                    .child(self.folder.noting(block.at)),
+                    .child(self.folder.noting(block.at))
+                    .children(ring),
             );
         }
         let group = SharedString::from(format!("image-{}", block.at));
         let address = block.address.clone();
+        let ring = self.folder.ring(&path, 0., palette);
         let playing = film::playing(&path, block.at, window, cx);
         let palette = Palette::global(cx);
         // As the Kit draws an image: at its own size, and never wider than the column.
@@ -1001,6 +1044,7 @@ impl MarkdownPlugin for ImagePlugin {
                         .object_fit(ObjectFit::Contain)
                 }))
                 .child(self.folder.noting(block.at))
+                .children(ring)
                 .child(
                     save_button(("save-image", block.at), &group, palette)
                         .aria_label("Save image")
@@ -1564,7 +1608,12 @@ impl MarkdownPlugin for FilePlugin {
         let path = self.folder.file(&chip.address);
         let icon = file_icon(attachment::describe(&chip.address).0);
         let size = context.font_size() * TAG_SCALE;
+        let ring = path
+            .as_deref()
+            .and_then(|path| self.folder.ring(path, 4., palette));
         let element = element
+            .relative()
+            .children(ring)
             .gap(px(4.))
             .child(svg().path(icon).size(size).text_color(palette.muted))
             .child(chip.name.clone())

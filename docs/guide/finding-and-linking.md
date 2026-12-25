@@ -36,9 +36,24 @@ Press `⇧⌘F`, or choose **Edit → Search All Notes…**. A search field that
 - `↩`, or a click, opens the note at that line and puts the keyboard in the note.
 - `esc`, or the cross in the field, ends the search and brings the note list back.
 
-If you search the moment the app opens, it may say **Reading the notes…** while it reads them. The search works from the text of every note, held in memory only. Nothing is written to your notes folder or to a cache for it.
+If you search the moment the app opens, it may say **Reading the notes…** while it reads them. The search works from the text of every note, held in memory only. Nothing is written to your notes folder or to a cache for it. The text of [PDFs and pictures](#in-pdfs-and-pictures) is kept, but not in your notes folder.
 
 A note that a sync service has not downloaded yet is found by its name only, until you have opened it.
+
+### In PDFs and pictures
+
+A note is also found by the words in the PDFs and pictures it shows: a lease, a scan, a screenshot, a photo of a whiteboard. There is nothing to turn on. macOS reads them on your Mac, a file at a time in the background, and nothing is sent anywhere.
+
+- In the results a file is named once under its note, with its matching lines under it. A line from a PDF has its page number.
+- `↩`, or a click on one of those lines, opens the note at the file and puts a ring round it. The PDF itself opens at its first page, so the number is there for you to go to.
+- The words can be some in the note and some in its files. Words in double quotes must be together in the note or on one page.
+- Notes with the words in their own title or text come before those that needed a file.
+- While files are still being read, the foot of the results says how far it has got: "Reading files… 12 of 340". Reading waits while your Mac is in Low Power Mode or hot. The first picture after you install or update Russ.MD can take half a minute.
+- PNG, JPEG, HEIC, AVIF, TIFF, WebP, GIF and BMP pictures are read, and PDFs that do not ask for a password. SVG images, videos, other kinds of file and the pictures on the cards of web pages are not.
+- Print is read well. Handwriting and a photo taken at an angle are hit and miss.
+- `⌘F` in a note looks in the note only.
+
+To turn it off, see [Search](themes-and-settings.md#search). The `russmd` command and AI assistants search your notes only, and not what your files say.
 
 ### By when a note was changed
 

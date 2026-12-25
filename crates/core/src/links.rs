@@ -920,21 +920,41 @@ fn shown(text: &str, rel: &Path, wanted: impl Fn(&Address) -> bool) -> Vec<PathB
         .into_iter()
         .filter(|address| wanted(address))
     {
-        let plain = unescaped(&text[address.range.clone()]);
-        if plain.is_empty()
-            || crate::reading::scheme(&plain).is_some()
-            || plain.starts_with("//")
-            || plain.contains('\\')
-        {
-            continue;
-        }
-        if let Some(file) = crate::reading::resolve(rel, &plain)
+        if let Some(file) = file_at(text, rel, &address)
             && !shown.contains(&file)
         {
             shown.push(file);
         }
     }
     shown
+}
+
+/// The file in the notes folder that an address in `text`, the note at `rel`, names.
+fn file_at(text: &str, rel: &Path, address: &Address) -> Option<PathBuf> {
+    let plain = unescaped(&text[address.range.clone()]);
+    if plain.is_empty()
+        || crate::reading::scheme(&plain).is_some()
+        || plain.starts_with("//")
+        || plain.contains('\\')
+    {
+        return None;
+    }
+    crate::reading::resolve(rel, &plain)
+}
+
+/// Where `text`, the note at `rel`, first shows `file`, one of [`files_shown`]: the whole
+/// `![name](address)`, in bytes.
+pub fn place_of_file(text: &str, rel: &Path, file: &Path) -> Option<Range<usize>> {
+    let address = addresses(text).into_iter().find(|address| {
+        address.image && !address.linked && file_at(text, rel, address).as_deref() == Some(file)
+    })?;
+    let start = text[..address.range.start]
+        .rfind("![")
+        .unwrap_or(address.range.start);
+    let end = text[address.range.end..]
+        .find(')')
+        .map_or(address.range.end, |at| address.range.end + at + 1);
+    Some(start..end)
 }
 
 /// Where the address is in a link as written, `[text](address "title")`, given the

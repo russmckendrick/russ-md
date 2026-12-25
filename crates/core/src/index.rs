@@ -14,12 +14,13 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::SystemTime;
 
 use jiff::civil::Date;
 
 use crate::dates;
+use crate::file_text::{self, Said, Texts};
 use crate::library::{self, Library, Places};
 use crate::links::{self, Names, Renames};
 use crate::note;
@@ -32,6 +33,8 @@ use crate::words::{self, Stem};
 const LINE_LENGTH: usize = 160;
 /// How far into a line a match can be before the line is shown from nearer the match.
 const LEAD: usize = 48;
+/// The same for a line of a file, which is set in and shares its row with the page's number.
+const LEAD_IN_FILE: usize = 22;
 
 /// One note in the index.
 #[derive(Debug)]
@@ -52,6 +55,9 @@ struct Entry {
     tag_keys: Vec<String>,
     /// The note's checkbox items, for the Todo view (the plan, section 3.14).
     tasks: Vec<Task>,
+    /// The files it shows whose text can be read (the plan, section 3.34), worked out when
+    /// they are first asked for.
+    files: OnceLock<Vec<PathBuf>>,
     /// It is a saved web page and not a note (the plan, section 3.31). Its text is here
     /// for what must know every file, such as whether a picture is still used, and it is
     /// in nothing that lists notes.
@@ -132,8 +138,8 @@ impl TagCount {
 /// What a search found.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Results {
-    /// The notes that matched, up to the limit: those whose title matched first, and
-    /// within that the newest edit first.
+    /// The notes that matched, up to the limit: those whose title matched first, those that
+    /// needed a file they show last, and within that the newest edit first.
     pub found: Vec<Found>,
     /// How many notes matched in all.
     pub notes: usize,
@@ -216,8 +222,43 @@ pub struct Found {
     pub title_ranges: Vec<Range<usize>>,
     /// The matching lines, in order, up to the limit.
     pub lines: Vec<Line>,
-    /// How many further lines matched and are not listed.
+    /// The files it shows that matched, in the order it shows them, each with its matching
+    /// lines. They count towards the same limit, after the note's own.
+    pub files: Vec<InFile>,
+    /// How many further lines matched and are not listed, in the note and in its files.
     pub more: usize,
+}
+
+/// What matched in a file a note shows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InFile {
+    /// Its path inside the notes folder.
+    pub rel: PathBuf,
+    pub kind: file_text::Kind,
+    pub lines: Vec<FileLine>,
+}
+
+impl InFile {
+    /// The file's name.
+    pub fn name(&self) -> String {
+        self.rel
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    }
+}
+
+/// One matching line of a file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileLine {
+    /// The page it is on, from 1. A picture has one.
+    pub page: usize,
+    /// Where the first match on it starts and ends, in bytes of the page's text.
+    pub at: Range<usize>,
+    /// The line as shown, cut down around the match if it is long.
+    pub text: String,
+    /// Where the matches are, in bytes of `text`.
+    pub ranges: Vec<Range<usize>>,
 }
 
 /// One matching line of a note.
@@ -432,6 +473,14 @@ impl Index {
             .map(|entry| (entry.rel.as_path(), entry.text.as_str()))
     }
 
+    /// The files the notes show whose text can be read, those of the newest note first. One
+    /// that two notes show is here twice.
+    pub(crate) fn files_with_text(&self) -> impl Iterator<Item = &Path> {
+        self.notes()
+            .flat_map(|entry| entry.files())
+            .map(PathBuf::as_path)
+    }
+
     /// The title of the note at `rel`.
     pub fn title(&self, rel: &Path) -> Option<&str> {
         self.entry(rel).map(|entry| entry.title.as_str())
@@ -516,14 +565,22 @@ impl Index {
     /// it, written in the text or in the front matter, and not a note that only has the
     /// letters. With no other words, the lines listed are those where the tag is written.
     pub fn search(&self, typed: &str, limits: Limits) -> Results {
-        self.search_in(self.notes(), typed, limits)
+        self.search_with(typed, limits, &Texts::default())
+    }
+
+    /// The same search, which also looks in what the files the notes show say (the plan,
+    /// section 3.34). A note matches when it, its title and its files hold every word
+    /// between them; words in quotes must be together in one of them, or on one page. A tag
+    /// is never looked for in a file.
+    pub fn search_with(&self, typed: &str, limits: Limits, files: &Texts) -> Results {
+        self.search_in(self.notes(), typed, limits, files)
     }
 
     /// The same search of the saved web pages. They are apart, so that one never stands
     /// among notes unless whoever shows them says which it is.
     pub fn search_links(&self, typed: &str, limits: Limits) -> Results {
         let links = self.entries.iter().filter(|entry| entry.link);
-        self.search_in(links, typed, limits)
+        self.search_in(links, typed, limits, &Texts::default())
     }
 
     fn search_in<'a>(
@@ -531,6 +588,7 @@ impl Index {
         entries: impl Iterator<Item = &'a Arc<Entry>> + Clone,
         typed: &str,
         limits: Limits,
+        files: &Texts,
     ) -> Results {
         let mut words = typed_words(typed);
         if words.is_empty() {
@@ -557,15 +615,15 @@ impl Index {
         let (tag_words, mut text_words): (Vec<Word>, Vec<Word>) = words
             .into_iter()
             .partition(|word| tags::searched(&word.text).is_some());
-        let results = matching(entries.clone(), &tag_words, &text_words, limits);
+        let results = matching(entries.clone(), &tag_words, &text_words, limits, files);
         if results.notes > 0 || text_words.is_empty() {
             return results;
         }
-        let instead = nearest(entries.clone(), &mut text_words);
+        let instead = nearest(entries.clone(), &mut text_words, files);
         if instead.is_empty() {
             return results;
         }
-        let mut results = matching(entries, &tag_words, &text_words, limits);
+        let mut results = matching(entries, &tag_words, &text_words, limits, files);
         if results.notes > 0 {
             results.instead = instead;
         }
@@ -632,10 +690,32 @@ impl Entry {
             tags,
             tag_keys,
             tasks: passage::tasks(&text),
+            files: OnceLock::new(),
             text,
             link: false,
             unread: false,
         }
+    }
+
+    /// The files it shows whose text can be read. A saved web page has none: what it shows
+    /// is not the user's own.
+    fn files(&self) -> &[PathBuf] {
+        if self.link || self.unread {
+            return &[];
+        }
+        self.files
+            .get_or_init(|| file_text::shown_in(&self.rel, &self.text))
+    }
+
+    /// Those of its files that say something, with what they say.
+    fn said<'a>(&'a self, files: &'a Texts) -> Vec<(&'a Path, &'a Said)> {
+        if files.is_empty() {
+            return Vec::new();
+        }
+        self.files()
+            .iter()
+            .filter_map(|rel| Some((rel.as_path(), files.get(rel)?)))
+            .collect()
     }
 
     /// Whether `#name` at `range` of the text is written as a tag there, or as the start
@@ -720,7 +800,7 @@ impl Entry {
                 return;
             }
             if lines.len() < line_limit {
-                lines.push(shown(&self.text, number, range, &hits));
+                lines.push(shown(&self.text, number, range, &hits, LEAD));
             } else {
                 more += 1;
             }
@@ -747,17 +827,112 @@ impl Entry {
             title: self.title.clone(),
             title_ranges,
             lines,
+            files: Vec::new(),
             more,
         }
     }
+
+    /// The note with the lines of its files that match. When it was found only with their
+    /// help, the lines listed are those with a word the note itself does not have, and there
+    /// is room for one, so that the results say why it is there.
+    fn found_with(
+        &self,
+        words: &[Word],
+        limit: usize,
+        said: &[(&Path, &Said)],
+        needs_them: bool,
+    ) -> Found {
+        let mut found = self.found(words, if needs_them { limit.max(1) - 1 } else { limit });
+        let missing: Vec<&Word> = words
+            .iter()
+            .filter(|word| {
+                needs_them
+                    && !word.or_a_form_is_in(&self.folded)
+                    && !word.or_a_form_is_in(&self.folded_title)
+            })
+            .collect();
+        let mut room = limit.max(1).saturating_sub(found.lines.len());
+        for (rel, said) in said {
+            let Some(kind) = file_text::kind(rel) else {
+                continue;
+            };
+            let mut lines = Vec::new();
+            for (number, (page, folded)) in said.pages().enumerate() {
+                for (line, hits) in lines_with(page, folded, words) {
+                    if !missing.is_empty()
+                        && !missing
+                            .iter()
+                            .any(|word| word.or_a_form_is_in(&folded[line.clone()]))
+                    {
+                        continue;
+                    }
+                    if room == 0 {
+                        found.more += 1;
+                        continue;
+                    }
+                    room -= 1;
+                    lines.push(shown_in_file(page, number + 1, line, &hits));
+                }
+            }
+            if !lines.is_empty() {
+                found.files.push(InFile {
+                    rel: rel.to_path_buf(),
+                    kind,
+                    lines,
+                });
+            }
+        }
+        found
+    }
 }
 
-/// The entries with every one of the words, those whose title has them first.
+/// The lines of a page that have any of the words, each with where they are in the page. A
+/// phrase that runs over the end of a line makes one of the lines it is on.
+fn lines_with(page: &str, folded: &str, words: &[Word]) -> Vec<(Range<usize>, Vec<Range<usize>>)> {
+    let hits = merged(words.iter().flat_map(|word| word.places(folded)).collect());
+    let mut lines: Vec<(Range<usize>, Vec<Range<usize>>)> = Vec::new();
+    for hit in hits {
+        let end = page[hit.end..]
+            .find('\n')
+            .map_or(page.len(), |at| hit.end + at);
+        match lines.last_mut() {
+            Some((line, on_line)) if hit.start < line.end => {
+                line.end = line.end.max(end);
+                on_line.push(hit);
+            }
+            _ => {
+                let start = page[..hit.start].rfind('\n').map_or(0, |at| at + 1);
+                lines.push((start..end, vec![hit]));
+            }
+        }
+    }
+    lines
+}
+
+/// A matching line of a file as it is shown.
+fn shown_in_file(page: &str, number: usize, line: Range<usize>, hits: &[Range<usize>]) -> FileLine {
+    let text = page[line.clone()].replace('\n', " ");
+    let hits: Vec<Range<usize>> = hits
+        .iter()
+        .map(|hit| hit.start - line.start..hit.end - line.start)
+        .collect();
+    let shown = shown(&text, number, 0..text.len(), &hits, LEAD_IN_FILE);
+    FileLine {
+        page: number,
+        at: line.start + shown.at.start..line.start + shown.at.end,
+        text: shown.text,
+        ranges: shown.ranges,
+    }
+}
+
+/// The entries with every one of the words, those whose title has them first and those that
+/// needed one of their `files` last.
 fn matching<'a>(
     entries: impl Iterator<Item = &'a Arc<Entry>>,
     tag_words: &[Word],
     text_words: &[Word],
     limits: Limits,
+    files: &Texts,
 ) -> Results {
     let wanted_tags: Vec<String> = tag_words
         .iter()
@@ -770,9 +945,9 @@ fn matching<'a>(
     } else {
         text_words
     };
-    // In the title as typed, in the title in some form, in the note as typed, and in the
-    // note in some form.
-    let mut lists: [Vec<Found>; 4] = Default::default();
+    // In the title as typed, in the title in some form, in the note as typed, in the note in
+    // some form, and the last two again with the help of its files.
+    let mut lists: [Vec<Found>; 6] = Default::default();
     let mut notes = 0;
     for entry in entries {
         if !wanted_tags.iter().all(|tag| entry.tag_keys.contains(tag)) {
@@ -782,16 +957,33 @@ fn matching<'a>(
         let as_typed = text_words
             .iter()
             .all(|word| word.is_in(text) || word.is_in(title));
-        if !as_typed
-            && !text_words
+        let in_note = as_typed
+            || text_words
                 .iter()
-                .all(|word| word.or_a_form_is_in(text) || word.or_a_form_is_in(title))
-        {
+                .all(|word| word.or_a_form_is_in(text) || word.or_a_form_is_in(title));
+        let said = if text_words.is_empty() {
+            Vec::new()
+        } else {
+            entry.said(files)
+        };
+        let in_files = |has: fn(&Word, &str) -> bool| {
+            !said.is_empty()
+                && text_words.iter().all(|word| {
+                    has(word, text)
+                        || has(word, title)
+                        || said
+                            .iter()
+                            .any(|(_, said)| said.folded().iter().any(|page| has(word, page)))
+                })
+        };
+        if !in_note && !in_files(Word::or_a_form_is_in) {
             continue;
         }
         notes += 1;
         let list = if text_words.is_empty() {
             2
+        } else if !in_note {
+            if in_files(Word::is_in) { 4 } else { 5 }
         } else if text_words.iter().all(|word| word.is_in(title)) {
             0
         } else if text_words.iter().all(|word| word.or_a_form_is_in(title)) {
@@ -804,7 +996,7 @@ fn matching<'a>(
         // Past the limit the note is only counted. Each list is kept to the limit on its
         // own, since those of one come before all of the next.
         if lists[list].len() < limits.notes {
-            lists[list].push(entry.found(shown_words, limits.lines));
+            lists[list].push(entry.found_with(shown_words, limits.lines, &said, !in_note));
         }
     }
     let mut found: Vec<Found> = lists.into_iter().flatten().collect();
@@ -818,16 +1010,23 @@ fn matching<'a>(
 
 /// Puts the nearest word there is in place of each that is in none of the entries, and says
 /// which. Nothing is changed when one of them has none near it, since the search would find
-/// nothing still.
+/// nothing still. A word is looked for in the notes first, and only when there is none near it
+/// in what their files say, where a word may be one that was read wrongly.
 fn nearest<'a>(
     entries: impl Iterator<Item = &'a Arc<Entry>> + Clone,
     wanted: &mut [Word],
+    files: &Texts,
 ) -> Vec<(String, String)> {
     let mut instead = Vec::new();
     let mut changed = wanted.to_vec();
     for word in &mut changed {
         let known = |entry: &Arc<Entry>| {
-            word.or_a_form_is_in(&entry.folded) || word.or_a_form_is_in(&entry.folded_title)
+            word.or_a_form_is_in(&entry.folded)
+                || word.or_a_form_is_in(&entry.folded_title)
+                || entry
+                    .said(files)
+                    .iter()
+                    .any(|(_, said)| said.folded().iter().any(|page| word.or_a_form_is_in(page)))
         };
         if entries.clone().any(known) {
             continue;
@@ -844,6 +1043,23 @@ fn nearest<'a>(
                     && here.insert(candidate)
                 {
                     near.entry(candidate).or_insert((slips, 0)).1 += 1;
+                }
+            }
+        }
+        if near.is_empty() {
+            for entry in entries.clone() {
+                let said = entry.said(files);
+                let mut here = HashSet::new();
+                for candidate in said
+                    .iter()
+                    .flat_map(|(_, said)| said.folded())
+                    .flat_map(|page| words::words(page))
+                {
+                    if let Some(slips) = to.slips(candidate)
+                        && here.insert(candidate)
+                    {
+                        near.entry(candidate).or_insert((slips, 0)).1 += 1;
+                    }
                 }
             }
         }
@@ -957,7 +1173,7 @@ fn typed_words(typed: &str) -> Vec<Word> {
 /// Text in lower case, byte for byte as long as it was. A character whose lower case
 /// takes a different number of bytes is left as it is; there are a handful, and leaving
 /// them means a position in the folded text is the same position in the text.
-fn fold(text: &str) -> String {
+pub(crate) fn fold(text: &str) -> String {
     let mut folded = String::with_capacity(text.len());
     for character in text.chars() {
         if character.is_ascii() {
@@ -1006,18 +1222,24 @@ fn line_at(text: &str, at: usize) -> (usize, Range<usize>) {
 
 /// A matching line as it is shown: without the white space around it, and starting near
 /// the first match when that is a long way in.
-fn shown(text: &str, number: usize, line: Range<usize>, hits: &[Range<usize>]) -> Line {
+fn shown(
+    text: &str,
+    number: usize,
+    line: Range<usize>,
+    hits: &[Range<usize>],
+    most_before: usize,
+) -> Line {
     let first = hits.first().cloned().unwrap_or(line.start..line.start);
     let whole = &text[line.clone()];
     let mut start = line.start + (whole.len() - whole.trim_start().len());
     let end_of_line = line.start + whole.trim_end().len();
     let mut lead = String::new();
-    if text[start..first.start.max(start)].chars().count() > LEAD {
+    if text[start..first.start.max(start)].chars().count() > most_before {
         // Start a little before the match, at the start of a word where there is one.
         let back = text[start..first.start]
             .char_indices()
             .rev()
-            .nth(LEAD / 2)
+            .nth(most_before / 2)
             .map_or(start, |(at, _)| start + at);
         start = text[back..first.start]
             .find(char::is_whitespace)
@@ -1477,7 +1699,7 @@ mod tests {
         assert_eq!(line("A.md"), Some((4, 4..10)));
         // On the first line the mark is not counted.
         let first = "\u{feff}needle first";
-        assert_eq!(shown(first, 1, 0..first.len(), &[3..9]).column, 0..6);
+        assert_eq!(shown(first, 1, 0..first.len(), &[3..9], LEAD).column, 0..6);
     }
 
     #[test]
@@ -1920,6 +2142,261 @@ mod tests {
             ["Kickoff.md"]
         );
         assert!(index.search("#123", Limits::default()).found.is_empty());
+    }
+
+    /// Notes that show files, and what the files say.
+    fn with_files() -> (Index, Texts) {
+        let index = Index::of_texts([
+            ("Boiler service.md", "# Boiler service\n\n![](label.heic)\n"),
+            (
+                "Flat 4.md",
+                "# Flat 4\n\nWho pays for the boiler?\n\n![lease](lease.pdf)\n",
+            ),
+            ("Monday.md", "# Monday\n\nRang about the boiler.\n"),
+            (
+                "Kitchen.md",
+                "# Kitchen\n\nFrom Saturday. #work\n\n![](board.jpg)\n\n![](lease.pdf)\n",
+            ),
+            (
+                "Card.md",
+                "# Card\n\n[![A page](thumb.png)](https://example.com)\n",
+            ),
+        ]);
+        let files = Texts::of([
+            ("label.heic", &["Boiler model HB-24"] as &[&str]),
+            (
+                "lease.pdf",
+                &[
+                    "Tenancy agreement\nThe landlord will have the boiler serviced once a\nyear, in October",
+                    "",
+                    "Rent is due on the first day\nNot to move the boiler\nor alter the boiler",
+                ],
+            ),
+            ("board.jpg", &["Move boiler?\n#plans"]),
+            ("thumb.png", &["Somebody else's boiler"]),
+        ]);
+        (index, files)
+    }
+
+    /// The files' lines a note was found with: the file, the page and the line.
+    fn in_files(found: &Found) -> Vec<(&str, usize, &str)> {
+        found
+            .files
+            .iter()
+            .flat_map(|file| {
+                file.lines
+                    .iter()
+                    .map(|line| (file.rel.to_str().unwrap(), line.page, line.text.as_str()))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_note_is_found_by_what_its_files_say_and_after_those_that_say_it() {
+        let (index, files) = with_files();
+        // Without them, it is the notes alone that are searched.
+        let without = index.search("boiler", Limits::default());
+        assert_eq!(
+            rels(&without),
+            ["Boiler service.md", "Flat 4.md", "Monday.md"]
+        );
+        assert!(without.found.iter().all(|found| found.files.is_empty()));
+
+        let results = index.search_with("boiler", Limits::default(), &files);
+        // The picture on the card of a web page is not looked in.
+        assert_eq!(
+            rels(&results),
+            ["Boiler service.md", "Flat 4.md", "Monday.md", "Kitchen.md"]
+        );
+        assert_eq!(
+            in_files(&results.found[0]),
+            [("label.heic", 1, "Boiler model HB-24")]
+        );
+        // The note's own lines first, then its file's, up to the limit.
+        let flat = &results.found[1];
+        assert_eq!(flat.lines.len(), 1);
+        assert_eq!(
+            in_files(flat),
+            [
+                ("lease.pdf", 1, "…have the boiler serviced once a"),
+                ("lease.pdf", 3, "Not to move the boiler"),
+            ]
+        );
+        assert_eq!(flat.more, 1);
+        let line = &flat.files[0].lines[1];
+        assert_eq!(&line.text[line.ranges[0].clone()], "boiler");
+        assert_eq!(line.at, 45..51);
+        // Two files of one note, in the order it shows them.
+        assert_eq!(
+            results.found[3]
+                .files
+                .iter()
+                .map(|file| (file.name(), file.kind, file.lines.len()))
+                .collect::<Vec<_>>(),
+            [
+                ("board.jpg".to_owned(), file_text::Kind::Picture, 1),
+                ("lease.pdf".to_owned(), file_text::Kind::Pdf, 2),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_words_may_be_some_in_the_note_and_some_in_a_file() {
+        let (index, files) = with_files();
+        let results = index.search_with("boiler landlord", Limits::default(), &files);
+        assert_eq!(rels(&results), ["Flat 4.md", "Kitchen.md"]);
+        // Only the line that has what the note does not is listed, so it says why it is here.
+        // Both words are on it, so it is shown from the first of them.
+        let line = "The landlord will have the boiler serviced once a";
+        assert_eq!(in_files(&results.found[0]), [("lease.pdf", 1, line)]);
+        assert_eq!(results.found[0].files[0].lines[0].ranges.len(), 2);
+        // There is room for it however few lines are asked for.
+        let one = Limits {
+            lines: 1,
+            ..Limits::default()
+        };
+        let results = index.search_with("boiler landlord", one, &files);
+        assert!(results.found[0].lines.is_empty());
+        assert_eq!(in_files(&results.found[0]).len(), 1);
+        // The note's own line is counted, and gave up its place.
+        assert_eq!(results.found[0].more, 1);
+    }
+
+    #[test]
+    fn a_phrase_in_a_file_may_run_over_the_end_of_a_line_but_not_of_a_page() {
+        let (index, files) = with_files();
+        let results = index.search_with("\"once a year\"", Limits::default(), &files);
+        assert_eq!(rels(&results), ["Flat 4.md", "Kitchen.md"]);
+        assert_eq!(
+            in_files(&results.found[0]),
+            [("lease.pdf", 1, "…serviced once a year, in October")]
+        );
+        let across = index.search_with("\"october rent\"", Limits::default(), &files);
+        assert_eq!(across.notes, 0);
+    }
+
+    #[test]
+    fn a_tag_or_a_link_in_a_file_is_only_letters() {
+        let (index, files) = with_files();
+        assert!(
+            index
+                .search_with("#plans", Limits::default(), &files)
+                .found
+                .is_empty()
+        );
+        // A tag narrows it to the notes with that tag, and the words may be in a file.
+        let results = index.search_with("#work landlord", Limits::default(), &files);
+        assert_eq!(rels(&results), ["Kitchen.md"]);
+        let tag = index.search_with("#work", Limits::default(), &files);
+        assert!(tag.found[0].files.is_empty());
+        assert_eq!(index.tags().len(), 1);
+    }
+
+    #[test]
+    fn a_slip_is_put_right_only_when_neither_notes_nor_files_have_it() {
+        let (index, files) = with_files();
+        // In no note, but in a file: it is not a slip.
+        assert!(
+            !index
+                .search("landlord", Limits::default())
+                .found
+                .iter()
+                .any(|_| true)
+        );
+        let results = index.search_with("landlord", Limits::default(), &files);
+        assert_eq!(results.instead, []);
+        // Nearest to a word that is only in a file.
+        let results = index.search_with("landlrod", Limits::default(), &files);
+        assert_eq!(
+            results.instead,
+            [("landlrod".to_owned(), "landlord".to_owned())]
+        );
+        assert_eq!(rels(&results), ["Flat 4.md", "Kitchen.md"]);
+        // A word in a note is taken before one in a file.
+        let results = index.search_with("mondya", Limits::default(), &files);
+        assert_eq!(results.instead[0].1, "monday");
+    }
+
+    /// Prints how long a search takes with the text of many files, for the plan. Run it with
+    /// `cargo test --release -p russmd-core search_in_files_timings -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn search_in_files_timings() {
+        let words = "the landlord will have a boiler serviced and rent is due each month ";
+        let line = |at: usize| format!("{words}{at} {:x}", at * 2_654_435_761 % 1_000_003);
+        let page = |from: usize| (from..from + 40).map(line).collect::<Vec<_>>().join("\n");
+        let notes: Vec<(String, String)> = (0..2000)
+            .map(|at| {
+                let file = if at < 1000 {
+                    format!("![](p{at}.png)\n")
+                } else if at < 1050 {
+                    format!("![](d{at}.pdf)\n")
+                } else {
+                    String::new()
+                };
+                (
+                    format!("Note {at}.md"),
+                    format!("# Note {at}\n\n{}\n\n{file}", line(at)),
+                )
+            })
+            .collect();
+        let index = Index::of_texts(
+            notes
+                .iter()
+                .map(|(rel, text)| (rel.as_str(), text.as_str())),
+        );
+        let mut said: Vec<(String, Vec<String>)> = Vec::new();
+        for at in 0..1000 {
+            said.push((
+                format!("p{at}.png"),
+                vec![(at..at + 12).map(line).collect::<Vec<_>>().join("\n")],
+            ));
+        }
+        for at in 1000..1050 {
+            said.push((
+                format!("d{at}.pdf"),
+                (0..100).map(|number| page(at * 100 + number)).collect(),
+            ));
+        }
+        let pages: Vec<(&str, Vec<&str>)> = said
+            .iter()
+            .map(|(rel, pages)| (rel.as_str(), pages.iter().map(String::as_str).collect()))
+            .collect();
+        let files = Texts::of(pages.iter().map(|(rel, pages)| (*rel, pages.as_slice())));
+        let bytes: usize = said
+            .iter()
+            .flat_map(|(_, pages)| pages)
+            .map(String::len)
+            .sum();
+        println!(
+            "{} files, {:.1} MB of text",
+            files.len(),
+            bytes as f64 / 1e6
+        );
+        for typed in [
+            "e",
+            "bo",
+            "boiler",
+            "\"rent is due\"",
+            "zebra",
+            "serviced landlord 77",
+        ] {
+            let mut took = [0.; 2];
+            for (which, files) in [Texts::default(), files.clone()].iter().enumerate() {
+                took[which] = (0..3)
+                    .map(|_| {
+                        let start = std::time::Instant::now();
+                        let results = index.search_with(typed, Limits::default(), files);
+                        assert!(results.found.len() <= 200);
+                        start.elapsed().as_secs_f64() * 1000.
+                    })
+                    .fold(f64::MAX, f64::min);
+            }
+            println!(
+                "{typed:24} notes {:8.2} ms   with files {:8.2} ms",
+                took[0], took[1]
+            );
+        }
     }
 
     #[test]

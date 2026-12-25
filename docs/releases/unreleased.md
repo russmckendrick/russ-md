@@ -4,6 +4,7 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## New
 
+- **Search finds the words in PDFs and pictures.** `⇧⌘F` finds a note by what the PDFs, scans, screenshots and photos in it say, and shows the lines with the file's name and page. They are read on your Mac in the background, and nothing is sent anywhere. Settings → General → Search turns it off and deletes what was read.
 - **Pictures in the terminal version.** In Ghostty and kitty a note is drawn with its images and Mermaid diagrams in it. `p` shows their names instead. Other terminals name them, as before.
 - **More in the terminal version.** `tab` goes through the links and boxes in a note. `↩` follows a link and `esc` goes back, `space` ticks a box, and `L` lists the notes that link to this one.
 - In the terminal, `d` changes the day a todo is due, `N` starts a note from a template and `u` saves a web page in Links.
@@ -16,4 +17,4 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## Fixed
 
-Nothing yet.
+- In Source, a search result in a note that was not open yet now scrolls to its line.

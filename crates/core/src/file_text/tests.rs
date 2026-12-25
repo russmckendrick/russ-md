@@ -472,3 +472,70 @@ fn a_very_long_file_is_cut_between_letters() {
         .unwrap();
     assert_eq!(folder.store().text(Path::new("a.pdf")), Some(&text));
 }
+
+#[test]
+fn what_is_said_can_be_searched_and_a_search_under_way_keeps_what_it_had() {
+    let folder = Folder::new();
+    folder.put("Note.md", "# Note\n\n![](a.png)\n\n![](b.png)\n", 0);
+    folder.put("a.png", "a boiler", 0);
+    folder.put("b.png", "a kettle", 0);
+    let wanted = folder.wanted();
+    let mut store = folder.store();
+    assert!(store.texts().is_empty());
+    let before = store.survey(&wanted);
+    assert_eq!((before.to_read.len(), before.files), (2, 2));
+
+    let first = &before.to_read[0];
+    store
+        .keep(
+            first,
+            Plain::default().read(&first.path, first.kind, &|| true),
+        )
+        .unwrap();
+    let held = store.texts();
+    read_all(&mut store, &wanted);
+    assert_eq!((held.len(), store.texts().len()), (1, 2));
+    let after = store.survey(&wanted);
+    assert_eq!((after.to_read.len(), after.files), (0, 2));
+
+    let index = Index::build(&library::scan(folder.root.path(), PLACES).unwrap());
+    let found = |typed: &str, texts: &Texts| {
+        index
+            .search_with(typed, index::Limits::default(), texts)
+            .notes
+    };
+    assert_eq!(found("kettle", &store.texts()), 1);
+    assert_eq!(found("kettle", &held), 0);
+
+    // It is the same once the app has been opened again, and says how much it takes.
+    let again = folder.store();
+    assert_eq!(found("kettle", &again.texts()), 1);
+    let on_disk: u64 = folder
+        .cached()
+        .iter()
+        .map(|path| fs::metadata(path).unwrap().len())
+        .sum();
+    assert_eq!((store.takes(), again.takes()), (on_disk, on_disk));
+
+    // What no note shows is no longer found.
+    folder.put("Note.md", "# Note\n\n![](a.png)\n", 0);
+    store.forget_the_rest(&folder.wanted()).unwrap();
+    assert_eq!(store.texts().len(), 1);
+}
+
+#[test]
+fn a_file_is_found_where_the_note_shows_it() {
+    let text = "# Note\n\n[![A page](a.png)](https://example.com)\n\nSee ![the [old] lease](My%20lease.pdf \"2026\") here.\n\n![](<b c.png>)\n";
+    let at = |file: &str| {
+        links::place_of_file(text, Path::new("Home/Note.md"), Path::new(file))
+            .map(|range| &text[range])
+    };
+    assert_eq!(
+        at("Home/My lease.pdf"),
+        Some("![the [old] lease](My%20lease.pdf \"2026\")")
+    );
+    assert_eq!(at("Home/b c.png"), Some("![](<b c.png>)"));
+    // The picture on a card is not one of the files.
+    assert_eq!(at("Home/a.png"), None);
+    assert_eq!(at("My lease.pdf"), None);
+}

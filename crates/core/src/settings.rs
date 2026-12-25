@@ -497,6 +497,9 @@ pub struct Settings {
     /// after that (the plan, section 10). Choosing Check for Updates does it whatever this
     /// is.
     pub check_for_updates: bool,
+    /// Whether a search looks in the text of the PDFs and pictures the notes show, which is
+    /// read and kept on this Mac for it (the plan, section 3.34).
+    pub search_files: bool,
     /// Whether earlier versions of notes are kept (the plan, section 3.25).
     pub keep_history: bool,
     /// How long they are kept: `month`, `half_year`, `year` or `forever`. Read it with
@@ -560,6 +563,7 @@ impl Default for Settings {
             list_orders: BTreeMap::new(),
             searches: Vec::new(),
             check_for_updates: true,
+            search_files: true,
             keep_history: true,
             history_for: KeptFor::default().id().to_owned(),
             terminal_follows_app: false,
@@ -614,6 +618,11 @@ pub fn dev_cache_dir(home: &Path) -> PathBuf {
     home.join("Library")
         .join("Caches")
         .join(format!("{} Dev", crate::APP_NAME))
+}
+
+/// The cache folder of a run that was given a settings folder of its own (`--data-dir`).
+pub fn cache_dir_in(data_dir: &Path) -> PathBuf {
+    data_dir.join("Caches")
 }
 
 impl Settings {
@@ -1868,6 +1877,19 @@ mod tests {
         };
         settings.save(dir.path())?;
         assert!(!Settings::load(dir.path())?.check_for_updates);
+        Ok(())
+    }
+
+    #[test]
+    fn files_are_searched_until_that_is_turned_off() -> Result<()> {
+        let dir = temporary()?;
+        assert!(Settings::load(dir.path())?.search_files);
+        Settings {
+            search_files: false,
+            ..Settings::default()
+        }
+        .save(dir.path())?;
+        assert!(!Settings::load(dir.path())?.search_files);
         Ok(())
     }
 

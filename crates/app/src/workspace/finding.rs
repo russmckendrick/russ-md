@@ -44,6 +44,8 @@ pub(super) enum Jump {
     Heading(String),
     /// A line, counted from 1, and the match on it in bytes from the start of the line.
     Line { line: usize, column: Range<usize> },
+    /// Where it shows this file, by the file's path inside the notes folder.
+    File(PathBuf),
 }
 
 /// The find bar.
@@ -141,10 +143,15 @@ impl Workspace {
         if self.doc.as_ref().is_none_or(|doc| doc.rel != note) {
             return;
         }
+        self.landed_file = None;
         let found = match &jump {
             Jump::Heading(heading) => links::heading(&self.text, heading).map(|line| (line, false)),
             Jump::Line { line, column } => {
                 on_line(&self.text, *line, column).map(|range| (range, true))
+            }
+            Jump::File(file) => {
+                self.landed_file = Some(file.clone());
+                links::place_of_file(&self.text, &note, file).map(|range| (range, true))
             }
         };
         let Some((range, mark)) = found else {
@@ -156,15 +163,39 @@ impl Workspace {
             // Moving the caret brings it into view.
             editor.set_selected_range(range.start..range.start, cx);
         });
+        // The editor drops that when the note has only just been put in it and has not been
+        // laid out, so it is asked again once it has: a frame to lay it out, and the next.
+        if self.mode == Mode::Edit {
+            let at = range.start;
+            cx.on_next_frame(window, move |_, window, cx| {
+                cx.on_next_frame(window, move |this, _, cx| {
+                    let same = this.doc.as_ref().is_some_and(|doc| doc.rel == note);
+                    this.editor.update(cx, |editor, cx| {
+                        if same && editor.selected_range() == (at..at) {
+                            editor.set_selected_range(at..at, cx);
+                        }
+                    });
+                });
+                cx.notify();
+            });
+        }
         self.reveal = Some(range);
         self.draw_marks(cx);
-        let _ = window;
     }
 
     /// Paints the marks in the edit view and the read view: every place the find bar
     /// found, and the current one, or the place a search result led to.
     pub(super) fn draw_marks(&mut self, cx: &mut Context<Self>) {
         self.marks_version += 1;
+        // A file has a ring round it wherever it is drawn as itself.
+        let ringed = self.landed_file.as_ref().filter(|_| self.find.is_none());
+        if self
+            .note_folder
+            .set_ringed(ringed.map(|file| self.root.join(file)))
+        {
+            self.reader.update(cx, |_, cx| cx.notify());
+            self.inline.update(cx, |_, cx| cx.notify());
+        }
         let palette = Palette::global(cx);
         let (wash, strong) = (palette.accent_wash, palette.current_match);
         let fill = |range: &Range<usize>, colour| {
@@ -239,6 +270,22 @@ impl Workspace {
                 Some(RangeHighlight::new(in_view(range)?, colour))
             })
             .collect();
+        // A file may have no words drawn for it, so it is gone to by its block. One that is in
+        // sight already stays where it is.
+        if self.landed_file.is_some()
+            && let Some(range) = self.reveal.take()
+            && let Some((mut place, block)) = self.read_place(range.start, cx)
+        {
+            let list = self.reader.read(cx).list_state();
+            let view = list.viewport_bounds();
+            let seen = list
+                .bounds_for_item(block)
+                .is_some_and(|block| block.top() >= view.top() && block.bottom() <= view.bottom());
+            if !seen {
+                place.offset_in_item = px(0.);
+                list.scroll_to(place);
+            }
+        }
         // A place with nothing drawn from it, such as a heading's marks, is gone to by
         // the line it is on.
         let reveal = self.reveal.take().and_then(|range| {
@@ -273,6 +320,7 @@ impl Workspace {
     /// where it was.
     pub(super) fn marks_are_stale(&mut self, cx: &mut Context<Self>) {
         self.landed = None;
+        self.landed_file = None;
         if let Some(find) = &self.find {
             let typed = find.input.read(cx).value();
             let matches = links::occurrences(&self.text, &typed);

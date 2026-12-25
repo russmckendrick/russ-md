@@ -290,7 +290,7 @@ impl MapPlace {
 }
 
 /// `1284` as `1,284`.
-fn grouped(number: usize) -> String {
+pub(crate) fn grouped(number: usize) -> String {
     let digits = number.to_string();
     let mut out = String::new();
     for (index, digit) in digits.chars().enumerate() {
@@ -1628,7 +1628,7 @@ fn render_stats(info: &Info, facts: &Facts, coming: bool, palette: &Palette) -> 
 
 /// Where a place in the note is in the read view: the block it is in and how far down it.
 impl Workspace {
-    fn read_place(&self, at: usize, cx: &App) -> Option<(ListOffset, usize)> {
+    pub(super) fn read_place(&self, at: usize, cx: &App) -> Option<(ListOffset, usize)> {
         let read = self.read.as_ref()?;
         let list = self.reader.read(cx).list_state();
         let at = read.source().from_note(at);

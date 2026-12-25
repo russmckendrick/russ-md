@@ -433,6 +433,9 @@ impl Workspace {
         }
         self.index = Arc::new(index);
         self.indexed = true;
+        if !self.alone {
+            crate::file_text::notes_are(&self.root, self.index.clone(), cx);
+        }
         self.linked.set_index(self.index.clone());
         self.tags = self.index.tags().to_vec();
         self.todos_from_index(cx);
