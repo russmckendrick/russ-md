@@ -24,6 +24,12 @@
 //! `assets/` as the editor saves them (section 3.7), and linked where the caret is. Which
 //! note the text will go into is not known until it is saved, so the link is written
 //! from the top of the notes folder and made right for that note when it is.
+//!
+//! The address of a video or a web page pasted on a line of its own becomes a card, as it
+//! does in the editor (section 3.28), but only once the text is saved: until then the
+//! address is what is shown, and nothing is fetched for text that is never sent. The panel
+//! does not wait for the site. The card takes the address's place in the note when the
+//! site has answered.
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -43,7 +49,7 @@ use gpui_kit::{
     div, ease_out_quint, point, px, relative, size,
 };
 use russmd_core::theme::Status;
-use russmd_core::{daily, draft, images, library, links, markdown, todo};
+use russmd_core::{clip, daily, draft, images, library, links, markdown, todo};
 
 use crate::actions::{
     CaptureToInbox, CaptureToToday, CloseCapture, Destination, IgnoreSpelling, SaveQuickEntry,
@@ -53,6 +59,7 @@ use crate::document::{self, NewNote, Outcome};
 use crate::main_window;
 use crate::menus::{self, Entry};
 use crate::motion;
+use crate::note_window;
 use crate::session::Session;
 use crate::spelling::{PANEL, PanelChecker, Spelling};
 use crate::status_item::{self, Anchor};
@@ -194,6 +201,9 @@ pub struct Draft {
     /// The line typed into the quick add box and not sent. It is kept while the app runs,
     /// and not in a file.
     todo: String,
+    /// The addresses pasted into the text on lines of their own, for the cards they become
+    /// once the text is saved. Kept while the app runs, and not in a file.
+    pasted: Vec<clip::Link>,
     /// The write of a file in progress. The next one waits for it, so each file always
     /// ends up holding the latest of what it keeps.
     saving: Option<Task<()>>,
@@ -835,6 +845,12 @@ impl CaptureView {
             cx.notify();
             return;
         };
+        // An item in the Todo section has no line that is only an address.
+        let cards = match to {
+            To::Today | To::Inbox => clip::captured(&cx.default_global::<Draft>().pasted, &typed),
+            To::Todo => Vec::new(),
+        };
+        let folder = root.clone();
         // Pasted images were linked from the top of the notes folder. The link is made
         // right for the note the text goes into; what is kept is left as it was.
         let saved = match to {
@@ -868,6 +884,9 @@ impl CaptureView {
                     Ok(note) => {
                         // Saved: the box is empty the next time it opens.
                         this.forget_typed(cx);
+                        if let Some(note) = &note {
+                            make_cards(folder, note.clone(), cards, cx);
+                        }
                         if this.form == Form::Box {
                             Draft::keep_title(String::new(), cx);
                             if this.open_after {
@@ -889,7 +908,29 @@ impl CaptureView {
     fn forget_typed(&self, cx: &mut App) {
         match self.form {
             Form::Todo => Draft::keep_todo(String::new(), cx),
-            Form::Panel | Form::Box => Draft::keep(String::new(), cx),
+            Form::Panel | Form::Box => {
+                cx.default_global::<Draft>().pasted.clear();
+                Draft::keep(String::new(), cx);
+            }
+        }
+    }
+
+    /// Remembers an address pasted on a line of its own in the text, for the card it
+    /// becomes once the text is saved. The address itself is the text area's to paste.
+    fn remember_address(&self, item: &ClipboardItem, cx: &mut App) {
+        if self.form == Form::Todo {
+            return;
+        }
+        let Some(link) = item.text().and_then(|text| clip::pasted(&text)) else {
+            return;
+        };
+        let (text, selection) = {
+            let input = self.input.read(cx);
+            (input.value(), input.selected_range())
+        };
+        let literal = markdown::scan(&text).literal_lines();
+        if clip::has_own_line(&text, &selection, &literal) {
+            cx.default_global::<Draft>().pasted.push(link);
         }
     }
 
@@ -904,6 +945,7 @@ impl CaptureView {
     ) -> bool {
         let sources = pasting::from_clipboard(item, cx);
         if sources.is_empty() {
+            self.remember_address(item, cx);
             return false;
         }
         let Some(root) = Session::global(cx).notes_folder().map(PathBuf::from) else {
@@ -973,7 +1015,8 @@ impl CaptureView {
         cx.notify();
     }
 
-    /// Stands in for pasting an image, as the editor's stand-in does: the bytes of the
+    /// Stands in for pasting, as the editor's stand-in does: the text of a `.txt` file, or
+    /// the bytes of any other as an image, of the
     /// file named by `RUSSMD_DRIVER_PASTE` are handed to [`Self::pasted`] as the
     /// clipboard would hand them, and the real clipboard is left alone.
     #[cfg(feature = "driver")]
@@ -987,6 +1030,22 @@ impl CaptureView {
             eprintln!("russmd: paste: RUSSMD_DRIVER_PASTE is not set");
             return;
         };
+        if Path::new(&path)
+            .extension()
+            .is_some_and(|kind| kind == "txt")
+        {
+            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            let taken = self.pasted(&ClipboardItem::new_string(text.clone()), window, cx);
+            eprintln!("russmd: paste: taken: {taken}");
+            if !taken {
+                let value = self.input.update(cx, |input, cx| {
+                    input.replace(text, window, cx);
+                    input.value().to_string()
+                });
+                Draft::keep(value, cx);
+            }
+            return;
+        }
         match std::fs::read(&path) {
             Ok(bytes) => {
                 let image = gpui_kit::Image::from_bytes(gpui_kit::ImageFormat::Png, bytes);
@@ -1110,6 +1169,69 @@ fn show_saved(to: To, note: Option<PathBuf>, cx: &mut App) {
         (To::Inbox, Some(note)) => workspace.show_saved_note(note, window, cx),
         (To::Inbox, None) => {}
     });
+}
+
+/// How often, and how many times, a note that is being read is looked at again before its
+/// card is written to its file.
+const READING: (Duration, usize) = (Duration::from_millis(100), 50);
+
+/// Asks the sites about the addresses that were captured into `note`, one after another,
+/// and puts each card where its address is. A site that does not answer leaves its address
+/// as it is, and nothing is said: it is what was pasted.
+fn make_cards(root: PathBuf, note: PathBuf, links: Vec<clip::Link>, cx: &mut App) {
+    if links.is_empty() {
+        return;
+    }
+    cx.spawn(async move |cx| {
+        for link in links {
+            let wanted = link.clone();
+            let found = cx.background_spawn(async move { clip::fetch(&wanted) });
+            let Ok(found) = found.await else {
+                continue;
+            };
+            for _ in 0..READING.1 {
+                if !cx.update(|cx| being_read(&root, &note, cx)) {
+                    break;
+                }
+                cx.background_executor().timer(READING.0).await;
+            }
+            cx.update(|cx| put_card(&root, &note, link, found, cx));
+        }
+    })
+    .detach();
+}
+
+/// The window that has the note open, or may have: its own, or else the main one.
+fn window_of(
+    root: &Path,
+    note: &Path,
+    cx: &App,
+) -> Option<(AnyWindowHandle, Entity<workspace::Workspace>)> {
+    note_window::of(note, cx)
+        .or_else(|| workspace::Current::get(cx))
+        .filter(|(_, workspace)| workspace.read(cx).root() == root)
+}
+
+fn being_read(root: &Path, note: &Path, cx: &App) -> bool {
+    window_of(root, note, cx).is_some_and(|(_, workspace)| workspace.read(cx).is_reading(note))
+}
+
+/// Puts a card in the note, as a capture is: through the editor of the window that has the
+/// note open, and otherwise straight into the file.
+fn put_card(root: &Path, note: &Path, link: clip::Link, found: clip::Clip, cx: &mut App) {
+    let mut left = Some(found);
+    if let Some((window, workspace)) = window_of(root, note, cx) {
+        let _ = window.update(cx, |_, window, cx| {
+            workspace.update(cx, |workspace, cx| {
+                left = left
+                    .take()
+                    .and_then(|found| workspace.captured_clip(note, &link, found, window, cx));
+            });
+        });
+    }
+    if let Some(found) = left {
+        document::card_to_file(root.to_owned(), note.to_owned(), link, found, cx);
+    }
 }
 
 /// Adds a capture to today's note, or with `todo` items to its Todo section: through the

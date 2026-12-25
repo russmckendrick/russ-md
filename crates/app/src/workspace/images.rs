@@ -8,8 +8,9 @@
 //! around them.
 //!
 //! The read view never fetches anything (decision 26). The app goes to the network for a
-//! note from two places, both here: the address bar, and a pasted link, which
-//! becomes a card (decisions 50 and 51).
+//! note from three places: the address bar and a pasted link, which becomes a card
+//! (decisions 50 and 51), both here; and a link pasted into a capture, which becomes a
+//! card once the capture is saved (decision 54, `crate::capture`).
 
 use std::path::{Path, PathBuf};
 
@@ -188,30 +189,72 @@ impl Workspace {
                 return;
             };
             let _ = this.update_in(cx, |this, window, cx| {
-                // The picture is not saved for a card that has no place to go.
-                if this
-                    .place_for_clip(&note, &link, selection.start, "", cx)
-                    .is_none()
-                {
-                    return;
-                }
-                let root = this.root.clone();
-                let today = Session::global(cx).clock.today();
-                this.run(
-                    window,
-                    cx,
-                    false,
-                    move || found.save(&root, today).map(|added| (found, added)),
-                    move |this, (found, added), window, cx| {
-                        let picture = added.as_ref().map(|added| added.rel.as_path());
-                        let card = found.markdown(&link, &note, picture);
-                        this.put_clip(&note, &link, selection.start, &card, window, cx);
-                    },
-                );
+                this.clip_found(note, link, selection.start, found, window, cx);
             });
         })
         .detach();
         true
+    }
+
+    /// Whether `note` is on its way to the sheet, and is in the editor in a moment.
+    pub(crate) fn is_reading(&self, note: &Path) -> bool {
+        self.doc.is_none()
+            && self.open.as_deref() == Some(note)
+            && matches!(self.sheet, SheetState::Loading | SheetState::Fetching)
+    }
+
+    /// The card for an address that was captured into `note`, if that is the note open
+    /// here: it takes the address's place in the editor, as the card for a pasted one does.
+    /// Gives the card back if the note is not open, or its window has not yet read the
+    /// capture, which is written to the file when the note is in a window of its own.
+    pub(crate) fn captured_clip(
+        &mut self,
+        note: &Path,
+        link: &clip::Link,
+        found: clip::Clip,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<clip::Clip> {
+        if !self.doc.as_ref().is_some_and(|doc| doc.rel == note) {
+            return Some(found);
+        }
+        // The latest entry is at the end of a daily note.
+        let near = self.editor.read(cx).value().len();
+        if self.place_for_clip(note, link, near, "", cx).is_none() {
+            return Some(found);
+        }
+        self.clip_found(note.to_owned(), link.clone(), near, found, window, cx);
+        None
+    }
+
+    /// A site has answered about the address of `link` in `note`: saves the picture and
+    /// puts the card where the address is, nearest to `near`.
+    fn clip_found(
+        &mut self,
+        note: PathBuf,
+        link: clip::Link,
+        near: usize,
+        found: clip::Clip,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // The picture is not saved for a card that has no place to go.
+        if self.place_for_clip(&note, &link, near, "", cx).is_none() {
+            return;
+        }
+        let root = self.root.clone();
+        let today = Session::global(cx).clock.today();
+        self.run(
+            window,
+            cx,
+            false,
+            move || found.save(&root, today).map(|added| (found, added)),
+            move |this, (found, added), window, cx| {
+                let picture = added.as_ref().map(|added| added.rel.as_path());
+                let card = found.markdown(&link, &note, picture);
+                this.put_clip(&note, &link, near, &card, window, cx);
+            },
+        );
     }
 
     /// The change that puts `card` where the address of `link` was pasted into `note`, if

@@ -13,7 +13,8 @@
 //! `[Example Domain](https://example.com "example.com · What it is about")`
 //!
 //! The title, who made it and the picture are fetched once, when the address is pasted
-//! on a line of its own, and the picture is saved in `assets/`. Nothing is fetched when a
+//! on a line of its own, or when a capture it was pasted in is saved, and the picture is
+//! saved in `assets/`. Nothing is fetched when a
 //! note is read: a card is drawn from what is written in the note.
 //!
 //! YouTube and Vimeo each have a public address that answers with a video's title and picture, and asks
@@ -22,13 +23,18 @@
 //! would, and [`crate::page`] reads what it says of itself.
 
 use std::ops::Range;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
 use crate::fetch::{self, Limits};
 use crate::images::{self, Added, Kind};
-use crate::{Error, Result, page};
+use crate::vault::{self, Saved};
+use crate::{Error, Result, library, markdown, note, page, text};
+
+/// How many times a card is put in a note again when something else writes the note
+/// between reading it and writing it, as an entry is.
+const TRIES: usize = 5;
 
 /// The limits what a site says about a video is fetched within, and its picture.
 const ABOUT: Limits = Limits {
@@ -371,6 +377,72 @@ impl Clip {
         let plain = format!("[{shown}]({}{by})", link.address);
         images::described(&plain, &self.title).unwrap_or(plain)
     }
+
+    /// Puts the card where the address of `link` is in the note at `rel`, in its file: for
+    /// an address that was captured into a note no window has open. The picture is saved
+    /// only if the address is still there. A note that was named for the address, because
+    /// it was the note's first line, is named for the card.
+    ///
+    /// Returns where the note is now, or `None` when there was no place for the card.
+    pub fn put_in_file(
+        &self,
+        link: &Link,
+        root: &Path,
+        rel: &Path,
+        date: crate::dates::Date,
+    ) -> Result<Option<PathBuf>> {
+        let path = vault::resolve(root, rel)?;
+        let mut added = None;
+        for _ in 0..TRIES {
+            let contents = library::read_note(&path)?;
+            let (whole, format) = text::decode(&contents);
+            // The latest entry is at the end of a daily note.
+            let near = whole.len();
+            if put(&whole, &link.address, near, "").is_none() {
+                return Ok(None);
+            }
+            if added.is_none() {
+                added = self.save(root, date)?;
+            }
+            let picture = added.as_ref().map(|added| added.rel.as_path());
+            let card = self.markdown(link, rel, picture);
+            let Some((line, with)) = put(&whole, &link.address, near, &card) else {
+                return Ok(None);
+            };
+            let mut changed = whole.clone();
+            changed.replace_range(line, &with);
+            match vault::save_note(&path, &text::encode(&changed, format), Some(&contents))? {
+                Saved::Changed { .. } => continue,
+                Saved::Written => {}
+            }
+            let named_for = note::title(&whole).and_then(|title| note::file_stem(&title));
+            let has_its_name =
+                named_for.as_deref() == rel.file_stem().and_then(|stem| stem.to_str());
+            let renamed = match note::title(&changed) {
+                Some(title) if has_its_name => vault::rename_for_title(root, rel, &title)?,
+                _ => None,
+            };
+            return Ok(Some(renamed.unwrap_or_else(|| rel.to_path_buf())));
+        }
+        Err(vault::changed_meanwhile(&path))
+    }
+}
+
+/// Which of the addresses `pasted` into a capture are to become cards now that `text` is
+/// being saved: those that still have a line to themselves, outside code. Each is there
+/// once, however often it was pasted.
+pub fn captured(pasted: &[Link], text: &str) -> Vec<Link> {
+    let literal = markdown::scan(text).literal_lines();
+    let mut kept: Vec<Link> = Vec::new();
+    for link in pasted {
+        let alone = text.lines().enumerate().any(|(at, line)| {
+            line.trim_end() == link.address && !literal.iter().any(|lines| lines.contains(&at))
+        });
+        if alone && !kept.iter().any(|other| other.address == link.address) {
+            kept.push(link.clone());
+        }
+    }
+    kept
 }
 
 /// Whether something pasted over `selection` would have a line to itself, at the edge of
@@ -622,5 +694,89 @@ mod tests {
         // It was taken away, or written on, before the site answered.
         assert_eq!(put("a\n\nu://x and more", 3), None);
         assert_eq!(put("", 0), None);
+    }
+
+    #[test]
+    fn only_a_pasted_address_still_on_its_own_line_is_made_a_card() {
+        let link = |address: &str| pasted(address).unwrap();
+        let (video, page) = (
+            link("https://youtu.be/jNQXAC9IVRw"),
+            link("https://example.com/a"),
+        );
+        let made = |text: &str| -> Vec<String> {
+            captured(&[video.clone(), page.clone(), video.clone()], text)
+                .into_iter()
+                .map(|link| link.address)
+                .collect()
+        };
+        assert_eq!(
+            made("Watch\nhttps://youtu.be/jNQXAC9IVRw \n\nhttps://example.com/a"),
+            [&video.address, &page.address].map(String::as_str)
+        );
+        assert!(made("See https://example.com/a").is_empty());
+        assert!(made("- https://example.com/a").is_empty());
+        assert!(made("```\nhttps://example.com/a\n```").is_empty());
+        // It was typed and not pasted.
+        assert!(made("https://example.com/b").is_empty());
+    }
+
+    #[test]
+    fn a_card_is_put_in_a_note_that_is_not_open() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let date = crate::dates::Date::new(2026, 12, 25).unwrap();
+        let link = pasted("https://youtu.be/jNQXAC9IVRw").unwrap();
+        let clip = Clip {
+            title: "Me at the zoo".into(),
+            by: "jawed".into(),
+            picture: Some(PNG.to_vec()),
+        };
+        let card = "[![Me at the zoo](../assets/2026/12/Me%20at%20the%20zoo.png)](https://youtu.be/jNQXAC9IVRw \"jawed\")";
+        let write = |rel: &str, text: &str| {
+            let path = root.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        let read = |rel: &Path| std::fs::read_to_string(root.join(rel)).unwrap();
+
+        // The address has gone: nothing is written, the picture included.
+        write("Daily/2026-12-25.md", "# Friday\n\n## 08:00\n\nNothing\n");
+        let daily = Path::new("Daily/2026-12-25.md");
+        assert_eq!(clip.put_in_file(&link, root, daily, date).unwrap(), None);
+        assert!(!root.join("assets").exists());
+
+        // The latest entry's, with the note's own line endings, and under its own name.
+        let before = "# Friday\r\n\r\nhttps://youtu.be/jNQXAC9IVRw\r\n\r\n## 08:00\r\n\r\nSee\r\nhttps://youtu.be/jNQXAC9IVRw\r\n";
+        write("Daily/2026-12-25.md", before);
+        assert_eq!(
+            clip.put_in_file(&link, root, daily, date)
+                .unwrap()
+                .as_deref(),
+            Some(daily)
+        );
+        assert_eq!(
+            read(daily),
+            format!(
+                "# Friday\r\n\r\nhttps://youtu.be/jNQXAC9IVRw\r\n\r\n## 08:00\r\n\r\nSee\r\n\r\n{card}\r\n"
+            )
+        );
+
+        // A note named for the address is named for the video.
+        let rel = crate::daily::capture_to_inbox(root, &link.address)
+            .unwrap()
+            .unwrap();
+        let now = clip.put_in_file(&link, root, &rel, date).unwrap().unwrap();
+        assert_eq!(now, Path::new("Inbox/Me at the zoo.md"));
+        assert_eq!(read(&now), format!("{card}\n"));
+        assert!(!root.join(rel).exists());
+
+        // One with a title keeps its name.
+        let rel = crate::daily::capture_to_inbox_titled(root, "Watch later", &link.address)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            clip.put_in_file(&link, root, &rel, date).unwrap(),
+            Some(rel)
+        );
     }
 }

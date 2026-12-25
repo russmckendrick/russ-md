@@ -17,7 +17,7 @@ use russmd_core::history::{self, By, History};
 use russmd_core::text::Format;
 use russmd_core::vault::{self, Saved};
 use russmd_core::{Result, note};
-use russmd_core::{daily, todo};
+use russmd_core::{clip, daily, todo};
 
 use crate::session::Session;
 use crate::versions;
@@ -252,6 +252,28 @@ pub fn capture_to_inbox(
     })
     .detach();
     outcome
+}
+
+/// Puts the card for an address that was captured into the note at `rel`, off the main
+/// thread, when no window has that note open. What goes wrong is only said on standard
+/// error: the address is in the note, which is what was pasted.
+pub fn card_to_file(root: PathBuf, rel: PathBuf, link: clip::Link, card: clip::Clip, cx: &mut App) {
+    let path = root.join(&rel);
+    let today = Session::global(cx).clock.today();
+    let history = versions::of(&root, cx);
+    let before = InFlight::settled(&path, cx);
+    let write = InFlight::begin(path, cx);
+    cx.background_spawn(async move {
+        before.await;
+        let done = history::writing(&history, By::You, || {
+            card.put_in_file(&link, &root, &rel, today)
+        });
+        if let Err(error) = done {
+            eprintln!("russmd: {error}");
+        }
+        drop(write);
+    })
+    .detach();
 }
 
 /// Where the open note is and what its file holds, as of the last job.
