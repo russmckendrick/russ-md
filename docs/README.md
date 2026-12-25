@@ -34,6 +34,7 @@ These documents are for anyone changing the code. Read [AGENTS.md](../AGENTS.md)
 | [Design](development/design.md) | How the app looks: surfaces, colours, themes, type, components, states and motion |
 | [The mockup](development/mockups/paper-glass.html) | The clickable visual reference. Where it and the design disagree, the mockup wins |
 | [Building, signing and releasing](development/release.md) | How the app is bundled, checked and signed, the workflows on GitHub, and what a run costs |
+| [Search by meaning](development/search-by-meaning.md) | A feature that is not built: the models, their sizes and licences, privacy, and what to try first |
 | [Milestones 8 to 10](development/milestones-8-and-9.md) | What was left after milestone 7, as it was planned and then built |
 | [The website](development/site.md) | The home page, the about page and the tools at russ.md, and how they are published |
 | [Spike findings](development/spikes.md) | What the experiments of milestone 0 found, and what they changed in the plan |
