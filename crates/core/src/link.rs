@@ -12,7 +12,18 @@
 //! #type #reference
 //!
 //! Read the chapter on line length again.
+//!
+//! ## Highlights
+//!
+//! > A line should be between 45 and 90 characters long.
+//!
+//! ## Page text
+//!
+//! What the page itself says, as markdown.
 //! ```
+//!
+//! The last two parts are there only when there is something in them. What is under
+//! [`PAGE_TEXT`] is the page's and not the user's: [`crate::article`] made it.
 //!
 //! The card is the one [`crate::clip`] makes of an address pasted in a note, so any
 //! markdown app shows it. A file in the links folder is a link when the first thing in it,
@@ -31,10 +42,15 @@ use crate::dates::{Date, LocalTime};
 use crate::library::SavedLink;
 use crate::retag::{NotExactly, Retag};
 use crate::vault::{self, Saved};
-use crate::{Error, Result, fs, images, library, links, note, page, passage, tags, text};
+use crate::{Error, Result, article, fs, images, library, links, note, page, passage, tags, text};
 
 /// The folder links are kept in, unless Settings names another.
 pub const LINKS_FOLDER: &str = "Links";
+
+/// The headings of the passages the user marked, and of the text of the page, which is
+/// last because it has headings of its own.
+pub const HIGHLIGHTS: &str = "## Highlights";
+pub const PAGE_TEXT: &str = "## Page text";
 
 /// How many times a change is made again when something else writes the file between
 /// reading it and writing it.
@@ -58,6 +74,10 @@ pub struct Page {
     pub saved: Option<LocalTime>,
     /// Its picture, as a path inside the notes folder.
     pub picture: Option<PathBuf>,
+    /// The passages of the page that the user marked, as plain words.
+    pub highlights: Vec<String>,
+    /// How many minutes the page's text takes to read, if it is saved here.
+    pub minutes: Option<usize>,
 }
 
 impl Page {
@@ -83,12 +103,19 @@ pub enum Change {
     /// The tags on the line under the card: all of them, in order.
     Tags(Vec<String>),
     Words(String),
+    /// The page's text, as markdown.
+    Text(String),
+    /// A passage of the page to mark, or one to mark no more.
+    Highlight(String),
+    Unhighlight(String),
     /// What the site said when it was asked: a title and a description where the link has
-    /// none of its own yet, and its picture, a path inside the notes folder.
+    /// none of its own yet, its picture, a path inside the notes folder, and its text if
+    /// that is not saved yet.
     Answer {
         title: String,
         by: String,
         picture: Option<PathBuf>,
+        text: Option<String>,
     },
 }
 
@@ -121,11 +148,13 @@ struct CardLine {
 /// Reads the text of a file in the links folder, at `rel` inside the notes folder. `None`
 /// if it is not a link. The text may have any line ends and a byte order mark.
 pub fn read(contents: &str, rel: &Path) -> Option<Page> {
-    let (text, _) = text::decode(contents);
-    let (parts, line) = parts(&text)?;
+    let (whole, _) = text::decode(contents);
+    let ends = ends(&whole);
+    let text = &whole[..ends.body];
+    let (parts, line) = parts(text)?;
     let card = clip::card(&line.address, &line.by)?;
     Some(Page {
-        title: title_of(&text, &parts, &line),
+        title: title_of(text, &parts, &line),
         address: line.address,
         is_video: card.is_video,
         detail: card.detail,
@@ -135,11 +164,117 @@ pub fn read(contents: &str, rel: &Path) -> Option<Page> {
             .map(|at| tag_names(&text[at]).unwrap_or_default())
             .unwrap_or_default(),
         words: text[parts.words].to_owned(),
-        saved: saved_in(&text),
+        saved: saved_in(text),
+        highlights: ends
+            .highlights
+            .map(|at| {
+                quotes(&whole[at])
+                    .into_iter()
+                    .map(|(_, words)| words)
+                    .collect()
+            })
+            .unwrap_or_default(),
+        minutes: ends
+            .text
+            .map(|at| whole[at].trim())
+            .filter(|text| !text.is_empty())
+            .map(article::minutes),
         picture: line
             .picture
             .and_then(|picture| links::images_shown(&picture, rel).into_iter().next()),
     })
+}
+
+/// The text of the page that is saved in a link's file, if it is.
+pub fn page_text(contents: &str) -> Option<String> {
+    let (whole, _) = text::decode(contents);
+    let text = whole[ends(&whole).text?].trim();
+    (!text.is_empty()).then(|| text.to_owned())
+}
+
+/// Where what comes after the user's note is.
+struct Ends {
+    /// Where the first of them begins, or the end of the file.
+    body: usize,
+    /// What is under each heading.
+    highlights: Option<Range<usize>>,
+    text: Option<Range<usize>>,
+}
+
+fn ends(text: &str) -> Ends {
+    let start = passage::front_matter(text).map_or(0, |range| range.end);
+    let (mut marked, mut page) = (None, None);
+    let mut fence: Option<&str> = None;
+    for line in lines_from(text, start) {
+        let words = text[line.clone()].trim();
+        match fence {
+            Some(open) => {
+                if words.starts_with(open) && words.trim_start_matches(&open[..1]).is_empty() {
+                    fence = None;
+                }
+            }
+            None if words.starts_with("```") || words.starts_with("~~~") => {
+                let long = words.len() - words.trim_start_matches(&words[..1]).len();
+                fence = Some(&words[..long]);
+            }
+            None if text[line.clone()].trim_end() == PAGE_TEXT => {
+                page = Some(line);
+                break;
+            }
+            None if text[line.clone()].trim_end() == HIGHLIGHTS => marked = Some(line),
+            None => {}
+        }
+    }
+    let last = page.as_ref().map_or(text.len(), |line| line.start);
+    // Under a heading of the user's own with that name there can be anything, and then it
+    // is part of their note.
+    let marked = marked.filter(|line| {
+        text[line.end..last]
+            .lines()
+            .all(|line| line.trim().is_empty() || line.starts_with('>'))
+    });
+    Ends {
+        body: marked.as_ref().map_or(last, |line| line.start),
+        highlights: marked.map(|line| line.end..last),
+        text: page.map(|line| line.end..text.len()),
+    }
+}
+
+/// Each quotation in `text`, and where it is, as plain words with a line for a paragraph.
+fn quotes(text: &str) -> Vec<(Range<usize>, String)> {
+    let mut found = Vec::new();
+    let mut at: Option<Range<usize>> = None;
+    for line in lines_from(text, 0).chain(std::iter::once(text.len()..text.len())) {
+        if text[line.clone()].starts_with('>') {
+            at = Some(at.map_or(line.start, |at| at.start)..line.end);
+        } else if let Some(at) = at.take() {
+            let mut words = String::new();
+            for event in Parser::new(&text[at.clone()]) {
+                match event {
+                    Event::Text(said) | Event::Code(said) => words.push_str(&said),
+                    Event::SoftBreak | Event::HardBreak => words.push(' '),
+                    Event::End(TagEnd::Paragraph | TagEnd::Item | TagEnd::Heading(_)) => {
+                        words.push('\n');
+                    }
+                    _ => {}
+                }
+            }
+            let words = words.trim().to_owned();
+            if !words.is_empty() {
+                found.push((at, words));
+            }
+        }
+    }
+    found
+}
+
+/// A passage as it is compared: one line for each paragraph, with single spaces.
+fn passage_lines(words: &str) -> Vec<String> {
+    words
+        .lines()
+        .map(page::one_line)
+        .filter(|line| !line.is_empty())
+        .collect()
 }
 
 /// The heading counts, since it is what another app would change. It is read without its
@@ -292,7 +427,13 @@ fn saved_in(text: &str) -> Option<LocalTime> {
 /// if the text is not a link.
 pub fn changed(contents: &str, rel: &Path, change: &Change) -> Option<String> {
     let (mut text, format) = text::decode(contents);
+    let whole_len = text.len();
+    let ends = ends(&text);
+    // What is after the user's note is left as it is by a change to what is before it.
+    let mut after = text.split_off(ends.body);
     let (parts, line) = parts(&text)?;
+    let under = |at: Option<Range<usize>>| at.map(|at| at.start - ends.body..at.end - ends.body);
+    let (highlights, page_text) = (under(ends.highlights), under(ends.text));
     match change {
         Change::Title(title) => {
             let title = page::one_line(title);
@@ -354,7 +495,59 @@ pub fn changed(contents: &str, rel: &Path, change: &Change) -> Option<String> {
                 text.push_str(&format!("\n\n{words}\n"));
             }
         }
-        Change::Answer { title, by, picture } => {
+        Change::Text(new) => put_page_text(&mut after, page_text, new),
+        Change::Highlight(words) => {
+            let lines = passage_lines(words);
+            let had = highlights.as_ref().is_some_and(|at| {
+                quotes(&after[at.clone()])
+                    .iter()
+                    .any(|(_, had)| passage_lines(had) == lines)
+            });
+            if !lines.is_empty() && !had {
+                let lines: Vec<String> = lines.iter().map(|line| article::plainly(line)).collect();
+                let quote = format!("> {}", lines.join("\n>\n> "));
+                match highlights {
+                    Some(at) => {
+                        let end = at.start + after[at.clone()].trim_end().len();
+                        after.insert_str(end, &format!("\n\n{quote}"));
+                    }
+                    None => {
+                        let end = if after.is_empty() { "\n" } else { "\n\n" };
+                        after.insert_str(0, &format!("{HIGHLIGHTS}\n\n{quote}{end}"));
+                    }
+                }
+            }
+        }
+        Change::Unhighlight(words) => {
+            let lines = passage_lines(words);
+            if let Some(at) = highlights {
+                let all = quotes(&after[at.clone()]);
+                let gone = all.iter().position(|(_, had)| passage_lines(had) == lines);
+                if let Some(gone) = gone {
+                    if all.len() == 1 {
+                        after.replace_range(0..at.end, "");
+                    } else {
+                        let from = at.start + all[gone].0.start;
+                        let to = at.start + all[gone].0.end;
+                        let next = to + after[to..].len() - after[to..].trim_start().len();
+                        after.replace_range(from..next, "");
+                    }
+                }
+            }
+        }
+        Change::Answer {
+            title,
+            by,
+            picture,
+            text: said,
+        } => {
+            if let Some(said) = said
+                && page_text
+                    .as_ref()
+                    .is_none_or(|at| after[at.clone()].trim().is_empty())
+            {
+                put_page_text(&mut after, page_text, said);
+            }
             let card = clip::card(&line.address, &line.by)?;
             let now = title_of(&text, &parts, &line);
             let mut next = line;
@@ -379,7 +572,36 @@ pub fn changed(contents: &str, rel: &Path, change: &Change) -> Option<String> {
             put_title(&mut text, &parts, next, &title);
         }
     }
+    if !after.trim().is_empty() && !text.ends_with("\n\n") {
+        text.truncate(text.trim_end().len());
+        text.push_str("\n\n");
+    }
+    text.push_str(&after);
+    if text.ends_with("\n\n") && after.is_empty() && ends.body < whole_len {
+        text.truncate(text.trim_end().len());
+        text.push('\n');
+    }
     Some(text::encode(&text, format))
+}
+
+/// Puts the page's text, which is last in the file, under its heading.
+fn put_page_text(after: &mut String, at: Option<Range<usize>>, text: &str) {
+    let text = text.trim();
+    match at {
+        Some(at) if text.is_empty() => {
+            let heading = after[..at.start].rfind(PAGE_TEXT).unwrap_or(at.start);
+            after.truncate(heading);
+        }
+        Some(at) => after.replace_range(at, &format!("\n\n{text}\n")),
+        None if text.is_empty() => {}
+        None => {
+            if !after.is_empty() {
+                after.truncate(after.trim_end().len());
+                after.push_str("\n\n");
+            }
+            after.push_str(&format!("{PAGE_TEXT}\n\n{text}\n"));
+        }
+    }
 }
 
 /// The title a link has until its page has said another: the name of its server.
@@ -449,7 +671,7 @@ impl CardLine {
 
 /// An address as markdown has it. One that markdown would end early is put in angle
 /// brackets.
-fn destination(address: &str) -> String {
+pub(crate) fn destination(address: &str) -> String {
     let mut open = 0i32;
     let paired = address.chars().all(|c| {
         open += i32::from(c == '(') - i32::from(c == ')');
@@ -805,6 +1027,7 @@ pub fn fill(root: &Path, rel: &Path, clip: &Clip, date: Date) -> Result<Option<P
             title: clip.title.clone(),
             by: clip.by.clone(),
             picture,
+            text: clip.text.clone(),
         },
     )
 }
@@ -1146,6 +1369,7 @@ mod tests {
             title: "Example Domain".into(),
             by: "example.com \u{b7} For examples".into(),
             picture: Some(PathBuf::from("assets/2026/12/Example.jpg")),
+            text: None,
         };
         let made = new("https://example.com/a").text(rel(), when());
         assert_eq!(read(&made, rel()).unwrap().title, "example.com");
@@ -1164,6 +1388,105 @@ mod tests {
             (page.title.as_str(), page.about.as_str()),
             ("Mine", "My words")
         );
+    }
+
+    #[test]
+    fn a_pages_text_and_what_is_marked_are_kept_apart_from_the_note() {
+        let rel = Path::new(REL);
+        let make = |text: &str, change: Change| changed(text, rel, &change).unwrap();
+        let words = read(WHOLE, rel).unwrap().words;
+        let page = "Said here.\n\n## Highlights\n\n> Not one\n\n## Page text\n\nMore.";
+        let with = make(WHOLE, Change::Text(page.into()));
+        assert_eq!(with, format!("{WHOLE}\n## Page text\n\n{page}\n"));
+        assert_eq!(page_text(&with).as_deref(), Some(page));
+        let said = read(&with, rel).unwrap();
+        assert_eq!(
+            (said.words.as_str(), said.minutes),
+            (words.as_str(), Some(1))
+        );
+        assert!(said.highlights.is_empty());
+
+        // Two passages, one of them of two paragraphs and full of marks.
+        let odd = "1. A *line* of #type\n\n  between 45  and 90 ";
+        let one = make(&with, Change::Highlight("One".into()));
+        let two = make(&one, Change::Highlight(odd.into()));
+        assert_eq!(
+            two,
+            format!(
+                "{WHOLE}\n## Highlights\n\n> One\n\n> 1\\. A \\*line\\* of \\#type\n>\n> between 45 \
+                 and 90\n\n## Page text\n\n{page}\n"
+            )
+        );
+        let said = read(&two, rel).unwrap();
+        assert_eq!(
+            said.highlights,
+            ["One", "1. A *line* of #type\nbetween 45 and 90"]
+        );
+        assert_eq!(said.words, words);
+        // One that is marked already is not marked twice, and each can go.
+        assert_eq!(make(&two, Change::Highlight("One".into())), two);
+        assert_eq!(
+            make(&two, Change::Unhighlight(said.highlights[1].clone())),
+            one
+        );
+        assert_eq!(make(&one, Change::Unhighlight("One".into())), with);
+
+        // The other fields change as if none of it were there.
+        for change in [
+            Change::Words("New.".into()),
+            Change::Words(String::new()),
+            Change::Tags(Vec::new()),
+            Change::Tags(vec!["a".into()]),
+            Change::Title("Another".into()),
+        ] {
+            let alone = make(WHOLE, change.clone());
+            let after = two.strip_prefix(WHOLE).unwrap();
+            assert_eq!(
+                make(&two, change),
+                format!("{}\n\n{}", alone.trim_end(), &after[1..])
+            );
+        }
+        // The text is replaced, and goes, and what is marked stays.
+        let next = make(&one, Change::Text("Later.".into()));
+        assert_eq!(page_text(&next).as_deref(), Some("Later."));
+        assert_eq!(read(&next, rel).unwrap().highlights, ["One"]);
+        assert_eq!(make(&with, Change::Text(String::new())), WHOLE);
+        let only = make(WHOLE, Change::Highlight("One".into()));
+        assert_eq!(only, format!("{WHOLE}\n## Highlights\n\n> One\n"));
+        assert_eq!(make(&only, Change::Unhighlight("One".into())), WHOLE);
+        // Line ends are kept.
+        let windows = two.replace('\n', "\r\n");
+        assert_eq!(read(&windows, rel).unwrap().highlights.len(), 2);
+        assert!(
+            !make(&windows, Change::Highlight("Three".into()))
+                .replace("\r\n", "")
+                .contains('\n')
+        );
+    }
+
+    #[test]
+    fn a_heading_of_the_users_own_is_theirs() {
+        let rel = Path::new(REL);
+        let own = format!("{WHOLE}\n## Highlights\n\nThe best bits:\n\n> One\n");
+        let said = read(&own, rel).unwrap();
+        assert!(said.highlights.is_empty());
+        assert!(said.words.ends_with("The best bits:\n\n> One"));
+        let code = format!("{WHOLE}\n```\n## Page text\n```\n");
+        assert_eq!(page_text(&code), None);
+    }
+
+    #[test]
+    fn an_answer_brings_the_text_once() {
+        let rel = Path::new(REL);
+        let answer = |text: &str| Change::Answer {
+            title: String::new(),
+            by: String::new(),
+            picture: None,
+            text: Some(text.into()),
+        };
+        let first = changed(WHOLE, rel, &answer("First.")).unwrap();
+        assert_eq!(page_text(&first).as_deref(), Some("First."));
+        assert_eq!(changed(&first, rel, &answer("Second.")).unwrap(), first);
     }
 
     #[test]

@@ -23,7 +23,9 @@ These are the keys you start with. You can change any of them in **Settings → 
 |------|--------------|
 | `⌘V` | Save the address you copied |
 | `↩` | Open the selected link in your browser |
-| `space` | Show or hide its details |
+| `⌘E` | [Read](saving-links.md#reading-a-page-in-the-app) the selected link here, or go back to the links |
+| `⇧⌘H` | Highlight the selected words of the page you are reading, or remove the highlight |
+| `space` | Show or hide its details. While you are reading a page, move down it |
 | `⌘F` or `/` | Search the links |
 | `⌘⌫` | Move the selected link to the Trash |
 

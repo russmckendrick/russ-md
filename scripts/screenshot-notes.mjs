@@ -137,6 +137,31 @@ const links = [
   ['Walking', 'Reading the weather from clouds', 'hillsky.example', 'Eight kinds of cloud and what comes after them', '', [69, 104, 130], 'hills'],
 ];
 
+// What the reader shows of the first of them. Made up as well.
+const passage = 'A line that is easy to read holds between forty-five and ninety letters, with the spaces.';
+const text = `## Highlights
+
+> ${passage}
+
+## Page text
+
+Most columns are narrow because something else had to fit beside them. The words then have to make do, and it is the reader who pays.
+
+## How long a line should be
+
+${passage} Any longer, and the eye loses its place on the way back to the left. Any shorter, and it is always on the way back.
+
+There are three things to try before you make the letters smaller:
+
+- Give the column more room and take it from the margins.
+- Set the text ragged on the right, so that the spaces stay even.
+- Let long words break, with a hyphen, but never twice running.
+
+## When it cannot be
+
+A caption, a table or a note in the margin will always be narrow. Keep the lines close together there, and the sentences short.
+`;
+
 // A plain picture: a colour that gets lighter downwards, with lines, dots or hills on it.
 function picture([red, green, blue], kind) {
   const [width, height] = [800, 420];
@@ -178,6 +203,6 @@ export function writeLinks(dest) {
     day.setDate(day.getDate() - 1 - i);
     const saved = [day.getFullYear(), day.getMonth() + 1, day.getDate()].map(n => String(n).padStart(2, '0')).join('-') + 'T09:30:00';
     writeFileSync(`${folder}/${title}.md`, `---\nsaved: ${saved}\n---\n# ${title}\n\n` +
-      `[${words}](https://${host}/${i + 1} "${host}${about && ' · ' + about}")\n${tags && '\n' + tags + '\n'}`);
+      `[${words}](https://${host}/${i + 1} "${host}${about && ' · ' + about}")\n${tags && '\n' + tags + '\n'}${i ? '' : '\n' + text}`);
   });
 }

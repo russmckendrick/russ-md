@@ -54,6 +54,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "grid",
     "rows",
     "copy",
+    "read",
 ];
 
 /// The asset path of the icon of a callout in a note. The drawings are in `core`, which
@@ -147,6 +148,8 @@ pub enum Icon {
     Rows,
     /// One sheet over another: copy a link's address.
     Copy,
+    /// An open book: read a saved page here.
+    Read,
 }
 
 impl Icon {
@@ -185,6 +188,7 @@ impl Icon {
             Icon::Grid => "icons/grid.svg",
             Icon::Rows => "icons/rows.svg",
             Icon::Copy => "icons/copy.svg",
+            Icon::Read => "icons/read.svg",
         }
     }
 }

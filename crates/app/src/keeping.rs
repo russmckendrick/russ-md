@@ -88,7 +88,8 @@ impl Pages {
         }
         let address = address.to_owned();
         self.answers.insert(address.clone(), Answer::Asking);
-        let job = cx.background_spawn(async move { clip::fetch(&wanted) });
+        let text = Session::global(cx).settings.links_keep_text;
+        let job = cx.background_spawn(async move { clip::fetch_with(&wanted, text) });
         cx.spawn(async move |this, cx| {
             let clip = match job.await {
                 Ok(clip) => Some(Arc::new(clip)),

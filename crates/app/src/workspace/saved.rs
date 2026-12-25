@@ -5,11 +5,13 @@
 //! `core::link` reads and writes the files. Here is what is on show, and the one queue that
 //! changes to them go through, so that two changes to a link are made in the order they
 //! were asked for and neither is made while the link is being moved. `details` has the
-//! fields of one link, `adding` the box that saves a new one, and `pictures` the pictures.
+//! fields of one link, `adding` the box that saves a new one, `pictures` the pictures and
+//! `reading` the page that is read here.
 
 mod adding;
 mod details;
 mod pictures;
+mod reading;
 mod tagged;
 
 use std::collections::{HashMap, VecDeque};
@@ -34,12 +36,14 @@ use russmd_core::history::{self, By};
 use russmd_core::library::{Folder, SavedLink};
 use russmd_core::link::{self, Change, Place, SortBy};
 use russmd_core::settings::{Collections, LINK_CARD_DEFAULT, LINK_CARD_MAX, LINK_CARD_MIN};
-use russmd_core::{Result, library};
+use russmd_core::{Result, article, library};
 
 use self::adding::Adding;
 pub use self::adding::{Asks, LinkBox, Shelf, Start, WIDTH as BOX_WIDTH, copied_address};
 use self::details::Details;
 use self::pictures::Pictures;
+use self::reading::Reading;
+pub use self::reading::{PAGE_CONTEXT, PAGE_KEYS};
 use super::filing::{Job, followed};
 use super::keyboard::Focused;
 use super::list_header::{button as header_button, folder_name};
@@ -50,9 +54,10 @@ use super::{
 use crate::actions::{
     AddLink, AddLinkTo, CancelName, CloseLinkSearch, CopyLinkAddress, CustomiseFolder, LinkAbove,
     LinkBelow, LinkLeft, LinkRight, MoveFolder, MoveNotes, NewCollection, OpenChosenLink, OpenClip,
-    OpenSavedLink, RenameFolder, RevealInFinder, SearchLinks, SetLinkCardSize, SetLinkSort,
-    SetLinksAsList, SetLinksReversed, ShowCollection, ShowLinkDetails, ShowLinkSortMenu, ShowLinks,
-    ToggleFolder, ToggleFoldersSection, TrashChosenLink, TrashFolder, TrashNotes,
+    OpenSavedLink, ReadSavedLink, RenameFolder, RevealInFinder, SearchLinks, SetLinkCardSize,
+    SetLinkSort, SetLinksAsList, SetLinksReversed, ShowCollection, ShowLinkDetails,
+    ShowLinkSortMenu, ShowLinks, ToggleFolder, ToggleFoldersSection, TrashChosenLink, TrashFolder,
+    TrashNotes,
 };
 use crate::assets::Icon;
 use crate::document::InFlight;
@@ -113,6 +118,8 @@ pub(super) struct Saved {
     tag_drawn: (bool, CardSize),
     tag_list: ListState,
     details: Option<Details>,
+    /// The page that is being read, in the place of the cards.
+    reading: Option<Reading>,
     adding: Option<Adding>,
     /// The links that wait for what their pages say, by the address that was asked.
     awaiting: Vec<(String, PathBuf)>,
@@ -194,6 +201,7 @@ impl Saved {
             tag_drawn: (false, CardSize::default()),
             tag_list: ListState::new(0, ListAlignment::Top, px(400.)),
             details: None,
+            reading: None,
             adding: None,
             awaiting: Vec::new(),
             pictures: Pictures::new(size.least >= LARGE_CARD),
@@ -352,6 +360,11 @@ fn label(text: &'static str, palette: &Palette) -> gpui_kit::Div {
         .child(text)
 }
 
+/// Whether its page can be read here: one that is saved, or that may be asked for its text.
+fn can_be_read(link: &SavedLink) -> bool {
+    !link.cloud && (link.page.minutes.is_some() || article::may_be_read(&link.page.address).is_ok())
+}
+
 /// The letter that stands where a link has no picture.
 fn letter(title: &str, size: f32, palette: &Palette) -> gpui_kit::Div {
     div()
@@ -441,6 +454,7 @@ impl Workspace {
     }
 
     pub fn show_links_page(&mut self, place: Place, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_page(window, cx);
         let there = self.shows_links();
         if !there || self.links_place() != place {
             self.put_link_details_away(window, cx);
@@ -468,6 +482,7 @@ impl Workspace {
     /// Another part of the window has taken the page's place.
     pub(super) fn leave_links(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.put_link_details_away(window, cx);
+        self.saved.reading = None;
         self.saved.search = None;
         self.saved.shown.clear();
         self.saved.pictures.clear(window, cx);
@@ -527,6 +542,7 @@ impl Workspace {
         }
         if settled {
             self.refresh_link_details(window, cx);
+            self.refresh_page(window, cx);
         }
         cx.notify();
     }
@@ -615,6 +631,9 @@ impl Workspace {
         if let Some(details) = &mut saved.details {
             follow(&mut details.link);
         }
+        if let Some(reading) = &mut saved.reading {
+            follow(&mut reading.link);
+        }
         if let Some(adding) = &mut saved.adding {
             adding.view.update(cx, |view, _| view.follow(follow));
         }
@@ -625,6 +644,14 @@ impl Workspace {
         self.saved
             .awaiting
             .retain(|(_, link)| !link.starts_with(rel));
+        if self
+            .saved
+            .reading
+            .as_ref()
+            .is_some_and(|reading| reading.link.starts_with(rel))
+        {
+            self.close_page(window, cx);
+        }
         if self
             .saved
             .details
@@ -1027,6 +1054,15 @@ impl Workspace {
         ));
         let link_at = || link.rel.clone();
         let mut entries = vec![Entry::item("Open", OpenSavedLink { link: link_at() })];
+        if can_be_read(link) {
+            entries.push(Entry::item(
+                "Read",
+                ReadSavedLink {
+                    link: link_at(),
+                    passage: None,
+                },
+            ));
+        }
         if !link.cloud {
             entries.push(Entry::item("Details", ShowLinkDetails { link: link_at() }));
             entries.push(Entry::item(
@@ -1369,6 +1405,10 @@ impl Workspace {
         };
         let nothing = self.library.links.is_empty() && self.library.collections.is_empty();
         let along_top = !nothing && !self.collections_in_sidebar(cx);
+        if self.saved.reading.is_some() {
+            let page = self.render_page(frame, palette, cx);
+            return self.links_box(PAGE_CONTEXT, page, details);
+        }
         let page = div()
             .flex_1()
             .min_w_0()
@@ -1399,12 +1439,21 @@ impl Workspace {
                 },
             );
         self.read_link_pictures(window, cx);
+        self.links_box(LINKS_CONTEXT, page.into_any_element(), details)
+    }
+
+    fn links_box(
+        &self,
+        context: &'static str,
+        page: AnyElement,
+        details: Option<AnyElement>,
+    ) -> AnyElement {
         div()
             .id("links")
             .role(Role::Group)
             .aria_label("Links")
             .track_focus(&self.saved.focus)
-            .key_context(LINKS_CONTEXT)
+            .key_context(context)
             .flex_1()
             .min_w_0()
             .h_full()
@@ -2197,6 +2246,17 @@ impl Workspace {
             .group_hover(SharedString::from(format!("saved-link-{at}")), |bar| {
                 bar.opacity(1.)
             })
+            .children(can_be_read(link).then(|| {
+                one(
+                    "read-link",
+                    "Read",
+                    Icon::Read,
+                    Box::new(ReadSavedLink {
+                        link: link.rel.clone(),
+                        passage: None,
+                    }),
+                )
+            }))
             .child(one(
                 "copy-address",
                 "Copy Address",

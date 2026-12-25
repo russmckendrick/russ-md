@@ -1178,15 +1178,25 @@ flowchart TD
 
 **How it is built.** `core::library` puts links in a list of their own, `Library::links`, and not in `notes` with a mark on them, so that nothing that lists notes has to remember to leave them out. The index still reads them: tags need it, and so does deleting a note, which must not take a picture that a link still shows (section 3.5). A new module, `core::link`, reads and writes the file and changes one field of it. Pictures on the page are shown from copies made at the size of a card off the main thread, kept in memory and not on the disk, and only the cards on show have theirs.
 
-**Added to the end on 25 December 2026,** when the user asked for them "once done": a built-in reader, highlights and dead link checks. They were left out until then. They are parts 17f, 17g and 17h, in that order, because a highlight is made in the reader. Each is designed here before it is built, and these are the questions its design has to settle:
+**Added to the end on 25 December 2026,** when the user asked for them "once done": a built-in reader, highlights and dead link checks. They were left out until then. They are parts 17f, 17g and 17h, in that order, because a highlight is made in the reader.
 
-- **The reader** shows a saved page's text in the app, in the reader's own type. To settle: whether the text is kept, and where, since the notes folder holds only the user's notes; what is asked of a site and when; and what a page that cannot be read shows. Text from the web is untrusted, so no script, style or remote picture of the page's is ever run or loaded.
-- **Highlights** are passages marked in the reader. They are the user's own words about a page, so they belong in the link's file as plain markdown that any app shows. To settle: how a passage is found again when the page has changed.
+**The reader** shows a saved page's text in the app, in the reader's own type, in the place of the cards.
+
+- **The text is saved.** The first design kept it in the caches folder. The user settled it otherwise the same day: "Assume we a converting to markdown and saving". So it is markdown in the link's own file, under `## Page text`, which is the last thing in the file because the text has headings of its own. It moves, syncs, is searched by an assistant and goes to the Trash with its link.
+- **When.** Saving a link asks its page once, as before, and the text is made from that same answer, so nothing more is asked. Settings → Links has a switch, Save the page's text, on to begin with. With it off, or for a link saved before there was a reader, the page is asked the first time Read is pressed and what comes is saved. Fetch Text Again replaces it. The text a link has is otherwise never replaced.
+- **What is made of a page.** `core::article` has a small reader of HTML of its own, with no new dependency. It finds the part of the page that holds the reading and writes headings, lists, quotations, code, tables and links as markdown, with everything the page says escaped so that it means only itself. No script, style, form or picture is kept, and none is ever run or loaded. A page is held to 400 KB of text and a depth of 160 elements.
+- **When there is nothing to read** the reader says which it is: the page did not come, and what the server answered; the site asks for a sign-in; or no text was found, as on a page that is only put together in a browser. Each offers the browser. An address on this network or one that holds a key is never asked, and a video has no Read.
+- **Not built:** finding within the page, and searching pages' text from the Links page.
+
+**Highlights** are passages marked in the reader with `⇧⌘H`. They are plain words in block quotes under `## Highlights`, after the user's note and before the page's text, so any app shows them. A passage is found again by its words, whatever the space between them, in the text as it is drawn. One that is no longer in the page stays in the file and in the details, and is not marked in the text. Marking a passage that overlaps another makes one of the two. A heading of the user's own called Highlights with anything but quotations under it is part of their note.
+
+**Dead link checks,** to be designed before they are built:
+
 - **Dead link checks** ask each address whether it is still there. This departs from asking a page once, so it happens only when the user asks for it. To settle: how fast, how a page behind a sign-in or one that refuses the app is told from one that has gone, and that an address on this network or one that holds a key is never asked.
 
-**Left out:** importing, saved copies of pages apart from what the reader needs, sharing, a browser extension, and a place in macOS's Share menu, which needs an app extension and so, as far as is known, full Xcode (section 5.1).
+**Left out:** importing, copies of pages as they look, sharing, a browser extension, and a place in macOS's Share menu, which needs an app extension and so, as far as is known, full Xcode (section 5.1).
 
-**Chosen here and not yet confirmed by the user:** `⌃⌥L`; an address from the clipboard waiting for Save; the name `Links`, and that it can be changed; removing a collection taking its links with it; the palette offering links; and leaving the terminal out.
+**Chosen here and not yet confirmed by the user:** `⌃⌥L`; an address from the clipboard waiting for Save; the name `Links`, and that it can be changed; removing a collection taking its links with it; the palette offering links; leaving the terminal out; and the page's text being saved with a link unless the switch is off.
 
 ## 4. Look and feel
 
@@ -2684,8 +2694,8 @@ Left, and why:
 | 17c (built, notes below) | The rest of collections, and tags | Collections given an icon, nested, dragged, removed and put back; tags that list both; renaming a tag in both. |
 | 17d (built, notes below) | Ways in from outside | `russmd://save-link` and the bookmark, still to be tried in Safari and Chrome; `⌃⌥L`; Link in the menu bar box; Save to Links on cards in notes. |
 | 17e (built, notes below) | The rest | The palette, the assistants' tools, the guide and its screenshots. |
-| 17f | A built-in reader | Asked for on 25 December 2026, for after 17e. A saved page's text, read in the app. Designed in section 3.31 before it is built. |
-| 17g | Highlights | Asked for the same day. Passages marked in the reader and kept in the link's file. |
+| 17f (built) | A built-in reader | Asked for on 25 December 2026, for after 17e. A page's text saved as markdown in its link's file and read in the app; the switch for it in Settings → Links. |
+| 17g (built) | Highlights | Asked for the same day. Passages marked in the reader and kept in the link's file. |
 | 17h | Dead link checks | Asked for the same day. Which saved addresses no longer answer, when the user asks. |
 
 **17b as built.** The page is `workspace/saved.rs` in the app, with the details, the Add box and the pictures in modules under it. What the plan did not say:

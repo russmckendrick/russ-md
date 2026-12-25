@@ -149,7 +149,21 @@ pub(crate) fn join(page: &str, written: &str) -> Option<String> {
         return None;
     }
     let path = rest.split(['?', '#']).next().unwrap_or_default();
-    let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
+    if written.starts_with('?') {
+        return Some(format!("{scheme}://{authority}{path}{written}"));
+    }
+    let mut folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
+    let mut written = written;
+    loop {
+        if let Some(rest) = written.strip_prefix("./") {
+            written = rest;
+        } else if let Some(rest) = written.strip_prefix("../") {
+            written = rest;
+            folder = folder.rsplit_once('/').map_or("", |(above, _)| above);
+        } else {
+            break;
+        }
+    }
     Some(format!("{scheme}://{authority}{folder}/{written}"))
 }
 
@@ -270,14 +284,19 @@ pub(crate) fn cut(words: &str, most: usize) -> String {
 pub(crate) fn one_line(words: &str) -> String {
     let seen: String = words
         .chars()
-        .filter(|c| !matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{200b}' | '\u{feff}'))
+        .filter(|c| !is_unseen(*c))
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect();
     seen.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// Whether this is a mark that turns the direction of writing, or has no width.
+pub(crate) fn is_unseen(c: char) -> bool {
+    matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{200b}' | '\u{feff}')
+}
+
 /// The attributes of a tag, from just after its name, and what follows the tag.
-fn attributes(tag: &str) -> (Vec<(String, String)>, &str) {
+pub(crate) fn attributes(tag: &str) -> (Vec<(String, String)>, &str) {
     let mut found = Vec::new();
     let mut rest = tag;
     loop {
@@ -317,7 +336,7 @@ fn attributes(tag: &str) -> (Vec<(String, String)>, &str) {
     }
 }
 
-fn find_ignoring_case(text: &str, wanted: &str) -> Option<usize> {
+pub(crate) fn find_ignoring_case(text: &str, wanted: &str) -> Option<usize> {
     text.as_bytes()
         .windows(wanted.len())
         .position(|piece| piece.eq_ignore_ascii_case(wanted.as_bytes()))
@@ -325,7 +344,7 @@ fn find_ignoring_case(text: &str, wanted: &str) -> Option<usize> {
 
 /// `written` with each `&amp;`, `&#39;` and the like as the character it stands for. The
 /// markdown parser has the whole list, so it is asked.
-fn decoded(written: &str) -> String {
+pub(crate) fn decoded(written: &str) -> String {
     use pulldown_cmark::{Event, Parser};
     let mut out = String::with_capacity(written.len());
     let mut rest = written;
@@ -363,7 +382,7 @@ pub(crate) fn entity(text: &str) -> Option<&str> {
 }
 
 /// The page as text. Nearly all are UTF-8; an older one may have a byte for each letter.
-fn decode(bytes: &[u8]) -> Option<String> {
+pub(crate) fn decode(bytes: &[u8]) -> Option<String> {
     let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
     if let Ok(text) = std::str::from_utf8(bytes) {
         return Some(text.to_owned()).filter(|text| looks_like_a_page(text));

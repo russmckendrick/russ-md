@@ -43,6 +43,7 @@
 pub mod access;
 pub mod activity;
 pub mod address;
+pub mod article;
 pub mod assistant;
 pub mod attachment;
 pub mod bear;

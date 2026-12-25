@@ -113,8 +113,8 @@ pub use info::past::{COMPARISON_CONTEXT, VERSION_CONTEXT};
 pub use keyboard::{COLUMN_CONTEXT, SHEET_CONTEXT};
 pub use reading::DIAGRAM_CONTEXT;
 pub use saved::{
-    ADD_LINK_CONTEXT, Asks, BOX_WIDTH, LINKS_CONTEXT, LINKS_KEYS, LinkBox, Shelf, Start,
-    copied_address,
+    ADD_LINK_CONTEXT, Asks, BOX_WIDTH, LINKS_CONTEXT, LINKS_KEYS, LinkBox, PAGE_CONTEXT, PAGE_KEYS,
+    Shelf, Start, copied_address,
 };
 pub use search::SEARCH_FIELD_KEYS;
 pub use sorting::{directions, reversed};
@@ -2612,6 +2612,12 @@ impl Workspace {
             .on_action(cx.listener(Self::link_below))
             .on_action(cx.listener(Self::open_chosen_link))
             .on_action(cx.listener(Self::open_saved_link))
+            .on_action(cx.listener(Self::read_saved_link))
+            .on_action(cx.listener(Self::read_chosen_link))
+            .on_action(cx.listener(Self::fetch_page_text))
+            .on_action(cx.listener(Self::highlight_passage))
+            .on_action(cx.listener(Self::remove_highlight))
+            .on_action(cx.listener(Self::scroll_page))
             .on_action(cx.listener(Self::toggle_link_details))
             .on_action(cx.listener(Self::show_link_details))
             .on_action(cx.listener(Self::close_link_details))

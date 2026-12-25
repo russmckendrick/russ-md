@@ -20,10 +20,11 @@ use russmd_core::tags;
 use super::super::keyboard::Focused;
 use super::super::list_header::{button as header_button, folder_name};
 use super::super::{Workspace, icon};
-use super::{Edit, What, chip, label, shot};
+use super::{Edit, What, can_be_read, chip, label, shot};
 use crate::actions::{
     CloseLinkDetails, CopyLinkAddress, FetchLinkAgain, MoveNotes, NewCollection, OpenSavedLink,
-    RemoveLinkTag, ShowLinkCollections, ShowLinkDetails, ToggleLinkDetails, TrashNotes,
+    ReadSavedLink, RemoveLinkTag, ShowLinkCollections, ShowLinkDetails, ToggleLinkDetails,
+    TrashNotes,
 };
 use crate::assets::Icon;
 use crate::menus::{self, Entry};
@@ -339,6 +340,8 @@ impl Workspace {
     ) {
         if self.saved.details.is_some() {
             self.put_link_details_away(window, cx);
+        } else if self.saved.reading.is_some() {
+            self.close_page(window, cx);
         } else {
             self.close_link_search(&crate::actions::CloseLinkSearch, window, cx);
         }
@@ -585,6 +588,8 @@ impl Workspace {
         let link = details.link.clone();
         let address = SharedString::from(page.address.clone());
         let asking = self.saved.awaiting.iter().any(|(_, asked)| *asked == link);
+        let being_read = self.saved.reading.as_ref().map(|reading| &reading.link) == Some(&link);
+        let can_read = !being_read && self.library.link_at(&link).is_some_and(can_be_read);
         let collection = self.collection_name(link.parent().unwrap_or(Path::new("")));
         let header = div()
             .flex()
@@ -691,6 +696,11 @@ impl Workspace {
                 window,
                 cx,
             ))
+            .when(!page.highlights.is_empty(), |fields| {
+                fields
+                    .child(label("Highlights", palette))
+                    .child(self.render_highlights(&link, &page.highlights, palette))
+            })
             .child(label("Collection", palette))
             .child(
                 picker("link-collection", collection, palette).on_click(|_, window, cx| {
@@ -759,6 +769,13 @@ impl Workspace {
                 (!asking).then(|| Box::new(FetchLinkAgain) as Box<dyn gpui_kit::Action>),
                 palette,
             ))
+            .children(can_read.then(|| {
+                let read = ReadSavedLink {
+                    link: link.clone(),
+                    passage: None,
+                };
+                button("read-link-here", "Read", Some(Box::new(read)), palette)
+            }))
             .child(button(
                 "open-link",
                 "Open",

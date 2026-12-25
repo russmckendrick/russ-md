@@ -49,6 +49,29 @@ Select a card with the arrow keys and press `space`, or right-click it, to see i
 
 `⌘⌫` moves a link to the Trash, and `⌘Z` brings it back.
 
+## Reading a page in the app
+
+Russ.MD saves the words of a page with its link, so you can read it without the menus and adverts round it, and without a connection. Point at a card and click the open book, or select the card and press `⌘E`. `⌘E` or `esc` takes you back.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/reading-dark.png">
+    <img src="../images/reading-light.png" alt="A saved page open in the reader, with a highlighted passage and the link's details beside it">
+  </picture>
+</p>
+
+Pictures are left out. Some pages have no text to save, such as those that need a sign-in or that only work in a browser. The reader says so and offers to open the page instead.
+
+For a page you saved before, or one that did not answer, the text is fetched the first time you read it. To fetch it again, right-click the text and choose **Fetch Text Again**. That replaces the text you had.
+
+To save links without their text, turn off **Save the page's text** in **Settings → Links**.
+
+### Highlights
+
+Select some words in the reader and press `⇧⌘H`, or click **Highlight**. Do the same inside a highlight to remove it. A link's highlights are listed in its details, and a click on one goes to it in the page.
+
+Highlights are kept as words. If you fetch the text again and the page has changed, a passage that is no longer there stays in the details but is not marked in the page.
+
 ## Collections
 
 A collection is a group of links. Click `+` beside the collections to make one, and drag cards on to it. You can also drag one collection on to another to put it inside. Links in no collection are under **Unsorted**.
@@ -59,7 +82,7 @@ Collections are along the top of the page. To have them in the sidebar, where Fo
 
 ## Finding a link
 
-- `⌘F` on the Links page searches titles, descriptions, addresses, tags and your own notes.
+- `⌘F` on the Links page searches titles, descriptions, addresses, tags and your own notes, but not the text of the pages.
 - `⌘K` offers links as well as notes. Choosing one opens the page.
 - Links and notes share [tags](finding-and-linking.md#tags). A tag in the sidebar lists both, and so does a search for `#tag` with `⇧⌘F`. Any other search with `⇧⌘F` is of your notes only.
 
@@ -80,7 +103,17 @@ saved: 2026-12-25T14:32:00
 #type #reference
 
 Read the chapter on line length again.
+
+## Highlights
+
+> A line should be between 45 and 90 characters long.
+
+## Page text
+
+The words of the page, as markdown.
 ```
+
+The last two parts are there only if there is something to put in them. Write your own note above them.
 
 An ordinary note in that folder is still a note, and is listed with the others. **Settings → Links** can change the folder's name. That moves nothing: links in the old folder become ordinary notes.
 

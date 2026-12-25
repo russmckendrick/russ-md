@@ -447,6 +447,8 @@ pub struct Settings {
     pub links_as_list: bool,
     /// The size of a card. Read it with [`Settings::link_card`].
     pub links_card_width: u16,
+    /// The text of a page is saved with its link, as markdown.
+    pub links_keep_text: bool,
     /// Whether the app opens on the note that was open when it was last quit, in place
     /// of today's (the plan, section 3.2).
     pub reopen_last_note: bool,
@@ -509,6 +511,7 @@ impl Default for Settings {
             links_reversed: false,
             links_as_list: false,
             links_card_width: LINK_CARD_DEFAULT,
+            links_keep_text: true,
             reopen_last_note: false,
             editor_style: EditorStyle::default().id().to_owned(),
             show_done_todos: false,

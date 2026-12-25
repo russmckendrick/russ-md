@@ -30,7 +30,7 @@ use serde::Deserialize;
 use crate::fetch::{self, Limits};
 use crate::images::{self, Added, Kind};
 use crate::vault::{self, Saved};
-use crate::{Error, Result, library, markdown, note, page, text};
+use crate::{Error, Result, article, library, markdown, note, page, text};
 
 /// How many times a card is put in a note again when something else writes the note
 /// between reading it and writing it, as an entry is.
@@ -274,13 +274,21 @@ pub struct Clip {
     pub by: String,
     /// Every video has one, and not every page.
     picture: Option<Vec<u8>>,
+    /// The page's text as markdown, if it was wanted and has any.
+    pub text: Option<String>,
 }
 
 /// Asks the site what the video or the page is, and fetches its picture. Blocks, so it is
 /// called off the main thread. Nothing is written.
 pub fn fetch(link: &Link) -> Result<Clip> {
+    fetch_with(link, false)
+}
+
+/// The same, with the page's text too if `text`. It is in what the page answers, so nothing
+/// more is asked.
+pub fn fetch_with(link: &Link, text: bool) -> Result<Clip> {
     if link.site == Site::Web {
-        return fetch_page(&link.address);
+        return fetch_page(&link.address, text);
     }
     let address = link.about();
     let answer = fetch::get(&address, ABOUT, &mut |_, _| {})?;
@@ -293,10 +301,11 @@ pub fn fetch(link: &Link) -> Result<Clip> {
         title: about.title,
         by: about.author_name,
         picture: Some(picture),
+        text: None,
     })
 }
 
-fn fetch_page(address: &str) -> Result<Clip> {
+fn fetch_page(address: &str, text: bool) -> Result<Clip> {
     let nothing = |detail: &str| Error::Fetch {
         address: address.to_owned(),
         detail: detail.to_owned(),
@@ -308,6 +317,10 @@ fn fetch_page(address: &str) -> Result<Clip> {
     let host = page::host(address).ok_or_else(|| nothing("the address names no server"))?;
     let said = page::read(&answer.bytes)
         .ok_or_else(|| nothing("what is there does not say what it is"))?;
+    let text = text
+        .then(|| article::read(&answer.bytes, &answer.address))
+        .flatten()
+        .map(|article| article.text);
     // Where the picture is, is the page's to say, and may be anywhere on the web. A page
     // without one, or with one that does not come, still has a card.
     let picture = said
@@ -322,6 +335,7 @@ fn fetch_page(address: &str) -> Result<Clip> {
             about => format!("{host}{BETWEEN}{about}"),
         },
         picture,
+        text,
     })
 }
 
@@ -605,6 +619,7 @@ mod tests {
             title: "AC/DC [live] v2.0".into(),
             by: "The \"real\" one".into(),
             picture: Some(PNG.to_vec()),
+            text: None,
         };
         let date = crate::dates::Date::new(2026, 12, 23).unwrap();
         let added = clip.save(folder.path(), date).unwrap().unwrap();
@@ -654,6 +669,7 @@ mod tests {
             title: "A *page* [1]".into(),
             by: by.into(),
             picture: None,
+            text: None,
         };
         let link = pasted("https://www.a.com/x").unwrap();
         let written =
@@ -746,6 +762,7 @@ mod tests {
             title: "Me at the zoo".into(),
             by: "jawed".into(),
             picture: Some(PNG.to_vec()),
+            text: None,
         };
         let card = "[![Me at the zoo](../assets/2026/12/Me%20at%20the%20zoo.png)](https://youtu.be/jNQXAC9IVRw \"jawed\")";
         let write = |rel: &str, text: &str| {

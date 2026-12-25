@@ -57,6 +57,7 @@ const sets = [
   } },
   { notes: kept, last: 'Daily/' + day + '.md', shots: {
     saved: ['wait 1200', ...open('Show Links'), 'wait 1500'],
+    reading: ['key space', 'wait 500', 'key secondary-e', 'wait 1200'],
   } },
 ];
 

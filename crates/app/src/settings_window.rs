@@ -51,10 +51,10 @@ use crate::actions::{
     ResetTextSize, RestartToUpdate, RevealInFinder, SetAccent, SetAiAccess, SetAiAccessLevel,
     SetAssistantFolder, SetCheckForUpdates, SetCollections, SetDailyFolder,
     SetDefaultQuickEntryDestination, SetExportInCurrentTheme, SetFolderPrivate, SetFollowSystem,
-    SetGlass, SetHistoryKeptFor, SetHotkey, SetKeepHistory, SetLaunchAtLogin, SetLineWidth,
-    SetLinksAsList, SetLinksFolder, SetMenuBarIcon, SetNoteFont, SetOpenAfterQuickEntry,
-    SetReopenLastNote, SetSpellChecking, SetTerminalFollowsApp, SetTextSize, SetTheme,
-    ShowBookmark, ShowNote, ToggleFullWidth,
+    SetGlass, SetHistoryKeptFor, SetHotkey, SetKeepHistory, SetKeepPageText, SetLaunchAtLogin,
+    SetLineWidth, SetLinksAsList, SetLinksFolder, SetMenuBarIcon, SetNoteFont,
+    SetOpenAfterQuickEntry, SetReopenLastNote, SetSpellChecking, SetTerminalFollowsApp,
+    SetTextSize, SetTheme, ShowBookmark, ShowNote, ToggleFullWidth,
 };
 use crate::ai_access::{self, AiAccess, Client, Pending, Said, Step};
 use crate::assets::Icon;
@@ -763,6 +763,7 @@ impl SettingsView {
             links_refused: self.links_refused.clone(),
             links_count: self.links_count(cx),
             links_as_list: session.settings.links_as_list,
+            links_keep_text: session.settings.links_keep_text,
             collections: session.settings.collections(),
             reopen_last_note: session.settings.reopen_last_note,
             updates: UpdatesModel {
@@ -865,6 +866,7 @@ struct Model {
     links_refused: Option<SharedString>,
     links_count: usize,
     links_as_list: bool,
+    links_keep_text: bool,
     collections: Collections,
     reopen_last_note: bool,
     updates: UpdatesModel,
@@ -1859,10 +1861,23 @@ fn links_saving(model: &Model) -> AnyElement {
         .iter()
         .find(|row| row.hotkey == Hotkey::Link)
         .and_then(|row| row.keys.clone());
+    let keep_text = Switch::new("keep-page-text")
+        .accessibility_label("Save the page’s text")
+        .checked(model.links_keep_text)
+        .color(palette.secondary)
+        .on_click(|on, window, cx| {
+            window.dispatch_action(Box::new(SetKeepPageText { on: *on }), cx);
+        });
     div()
         .flex()
         .flex_col()
         .gap(px(14.))
+        .child(setting_row(
+            "Save the page’s text",
+            "As markdown in the link’s file, to read here. When this is off, it is saved the first time you read the page",
+            keep_text,
+            palette,
+        ))
         .child(setting_row(
             "From a browser",
             "A bookmark that sends the page you are on",

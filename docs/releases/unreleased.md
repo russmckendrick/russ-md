@@ -11,6 +11,8 @@ What has changed on `main` since the last release. A change that a user of the a
 - Save a link from any app with `⌃⌥L`, which opens a box with the address you copied. Change the shortcut in Settings → Shortcuts. **Link** is also a choice in the menu bar box.
 - **Save from Your Browser…** gives you a bookmark that sends the page you are on, with its title and any words you have selected. Nothing is saved until you press Save. It is in Settings → Links and at the foot of the box that adds a link.
 - The card of a web page or a video in a note has **Save to Links**.
+- **Read a saved page in the app** with `⌘E`, or the open book on its card. The words of a page are saved as markdown in its link's file when you save it, so you can read them offline. A switch in Settings → Links turns that off.
+- **Highlight** words in a saved page with `⇧⌘H`. A link's highlights are listed in its details and kept in its file.
 - Links and notes share tags. A tag lists both, and renaming or removing one changes both.
 - `⌘K` finds links by title and opens them, and a search for a tag with `⇧⌘F` lists the links that have it.
 - An AI assistant with access to your notes can find and read your links, each with its address. A collection can be made private.

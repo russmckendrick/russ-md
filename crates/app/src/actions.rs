@@ -341,6 +341,14 @@ actions!(
         CloseLinkDetails,
         /// Move that link to the Trash.
         TrashChosenLink,
+        /// Read the saved page of the link the keyboard is on in the app, or go back to the
+        /// links from it.
+        ReadChosenLink,
+        /// Ask for the text of the page that is being read again.
+        FetchPageText,
+        /// Mark the passage that is selected in it, or take the mark off the one the
+        /// selection is in.
+        HighlightPassage,
         /// Ask the page of the link whose details are shown for its picture again, and for
         /// a title and a description if it has none.
         FetchLinkAgain,
@@ -1258,6 +1266,37 @@ pub struct OpenSavedLink {
     pub link: PathBuf,
 }
 
+/// Read the page of a saved link in the app, from the first of `passage` if there is one.
+/// The path is inside the notes folder.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ReadSavedLink {
+    pub link: PathBuf,
+    pub passage: Option<SharedString>,
+}
+
+/// Mark a passage of a saved page no more.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct RemoveHighlight {
+    pub link: PathBuf,
+    pub passage: SharedString,
+}
+
+/// Scroll the page that is being read, by hundredths of what is in sight.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ScrollPage {
+    pub by: i32,
+}
+
+/// Save the text of a page with its link, or only what its card shows.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetKeepPageText {
+    pub on: bool,
+}
+
 /// Show the details of a saved link beside the others.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
@@ -1478,6 +1517,10 @@ pub fn register(cx: &mut App) {
     });
     cx.on_action(|action: &SetLaunchAtLogin, cx| crate::login_item::set(action.on, cx));
     cx.on_action(|_: &OpenLoginItems, _| crate::login_item::open_system_settings());
+    cx.on_action(|action: &SetKeepPageText, cx| {
+        let on = action.on;
+        Session::change(cx, |session| session.settings.links_keep_text = on);
+    });
     cx.on_action(|action: &SetReopenLastNote, cx| {
         let on = action.on;
         Session::change(cx, |session| session.settings.reopen_last_note = on);
@@ -1879,6 +1922,28 @@ pub fn register(cx: &mut App) {
         KeyBinding::new("cmd-f", SearchLinks, Some(workspace::LINKS_CONTEXT)),
         KeyBinding::new("/", SearchLinks, Some(workspace::LINKS_KEYS)),
         KeyBinding::new("cmd-n", AddLink, Some(workspace::LINKS_CONTEXT)),
+        KeyBinding::new("cmd-e", ReadChosenLink, Some(workspace::LINKS_CONTEXT)),
+        KeyBinding::new("cmd-e", ReadChosenLink, Some(workspace::PAGE_CONTEXT)),
+        KeyBinding::new("escape", CloseLinkDetails, Some(workspace::PAGE_CONTEXT)),
+        KeyBinding::new(
+            "cmd-shift-h",
+            HighlightPassage,
+            Some(workspace::PAGE_CONTEXT),
+        ),
+        KeyBinding::new("up", ScrollPage { by: -8 }, Some(workspace::PAGE_KEYS)),
+        KeyBinding::new("down", ScrollPage { by: 8 }, Some(workspace::PAGE_KEYS)),
+        KeyBinding::new("pageup", ScrollPage { by: -90 }, Some(workspace::PAGE_KEYS)),
+        KeyBinding::new(
+            "pagedown",
+            ScrollPage { by: 90 },
+            Some(workspace::PAGE_KEYS),
+        ),
+        KeyBinding::new("space", ScrollPage { by: 90 }, Some(workspace::PAGE_KEYS)),
+        KeyBinding::new(
+            "shift-space",
+            ScrollPage { by: -90 },
+            Some(workspace::PAGE_KEYS),
+        ),
         KeyBinding::new("escape", CloseAddLink, Some(workspace::ADD_LINK_CONTEXT)),
         KeyBinding::new("cmd-enter", SaveLink, Some(workspace::ADD_LINK_CONTEXT)),
         // The keyboard in the columns (the plan, section 3.8).
