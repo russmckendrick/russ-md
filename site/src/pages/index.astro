@@ -6,6 +6,7 @@ import latest from '../latest.json';
 import AccessDemo from "../AccessDemo.astro";
 import Notebook from "../Notebook.astro";
 import LinksDemo from "../LinksDemo.astro";
+import Scenes from "../Scenes.astro";
 import Sky from "../Sky.astro";
 const {version} = latest;
 const views = [
@@ -49,7 +50,8 @@ const views = [
     </div>
     <small><a href={`https://github.com/russmckendrick/russ-md/releases/tag/v${version}`}>v{version}</a> · macOS 15 or later · Apple silicon</small>
     <div class="showcase">
-      <div class="coast" aria-hidden="true"></div>
+      <Scenes />
+      <script is:inline src="/scenes.js"></script>
       <div class="switcher" role="group" aria-label="App preview" hidden>
 	{views.map(([id, label], i) => <button aria-pressed={i === 0 ? 'true' : 'false'} aria-controls={`view-${id}`}>{label}</button>)}
       </div>
