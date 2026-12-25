@@ -6,20 +6,29 @@
 //! is chosen, and the note. The place and the row are the whole of the choice. The note is
 //! worked out from them, so it is never one that the list does not have.
 
+mod going;
+mod mouse;
+mod picking;
+
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::layout::Rect;
 use russmd_core::dates::Date;
 use russmd_core::embed::{self, Embeds};
 use russmd_core::index::{Limits, Line as FoundLine};
 use russmd_core::library::{Folder, INBOX_FOLDER, Note, SavedLink};
+use russmd_core::links::NewNote;
 use russmd_core::settings::KeptSearch;
-use russmd_core::todo::{Group, Item};
+use russmd_core::todo::{Group, Item, Plan};
 use russmd_core::{address, daily, dates, library, link, tags};
 
+use self::going::Before;
+pub use self::mouse::{Spot, matters};
+pub use self::picking::Picker;
 use super::input::Input;
 use crate::look::Look;
 use crate::notes::Found;
@@ -40,6 +49,8 @@ pub enum Place {
     Search(String),
     /// A tag, by its key.
     Tag(String),
+    /// The notes that link to this one. It is not in the sidebar.
+    LinksTo(PathBuf),
 }
 
 impl Place {
@@ -76,6 +87,8 @@ pub enum To {
     Entry,
     Todo,
     Inbox,
+    /// The address of a web page, to be saved.
+    Link,
 }
 
 impl To {
@@ -84,6 +97,7 @@ impl To {
             To::Entry => "Add to today",
             To::Todo => "Todo for today",
             To::Inbox => "New note in the Inbox",
+            To::Link => "Save a page in Links",
         }
     }
 
@@ -91,7 +105,8 @@ impl To {
         match self {
             To::Entry => To::Todo,
             To::Todo => To::Inbox,
-            To::Inbox => To::Entry,
+            To::Inbox => To::Link,
+            To::Link => To::Entry,
         }
     }
 }
@@ -105,6 +120,19 @@ pub enum Ask {
         item: Item,
         done: bool,
     },
+    /// Change when a todo is due.
+    Plan {
+        rel: PathBuf,
+        item: Item,
+        plan: Plan,
+    },
+    /// Make the note a link names, and go to it.
+    Make(NewNote),
+    /// Make a note from a template, and go to it.
+    FromTemplate {
+        template: PathBuf,
+        folder: PathBuf,
+    },
     /// Give the note to the user's editor.
     Edit(PathBuf),
     /// Give the app an address.
@@ -117,6 +145,13 @@ pub enum Told {
     Scanned(Box<Found>),
     /// It was done, and what to say of it, if anything.
     Did(Option<String>),
+    /// A note was made, to be gone to once the folder has been read.
+    Made(PathBuf),
+    /// A web page was saved, and is still to be asked what it is.
+    Saved {
+        rel: PathBuf,
+        address: String,
+    },
     Failed(String),
 }
 
@@ -154,6 +189,8 @@ pub struct Shown {
     pub scroll: usize,
     /// A place in the note to begin at, until it has been drawn once.
     pub from: Option<usize>,
+    /// The link or the box in it that is chosen, by its number.
+    pub chosen: Option<usize>,
 }
 
 /// A note as it was last drawn, so that it is not drawn afresh for every key.
@@ -203,6 +240,15 @@ pub struct App {
     pub hits_top: usize,
 
     pub shown: Option<Shown>,
+    /// What was shown before each link that was followed. The first is the list's.
+    trail: Vec<Option<Shown>>,
+    /// Where to go back to from what links to a note.
+    befores: Vec<Before>,
+    /// The note that following a link again will make.
+    offered: Option<NewNote>,
+    /// A note that has been made and not yet been read.
+    made: Option<PathBuf>,
+    pub picker: Option<Picker>,
     pub typing: Option<(To, Input)>,
     pub help: bool,
     /// How far down the list of keys is, in a window too short for it.
@@ -212,6 +258,14 @@ pub struct App {
     /// turn a page.
     pub list_height: usize,
     pub note_height: usize,
+
+    /// Whether the mouse is ours. When it is not, the terminal selects text with it.
+    pub mouse_on: bool,
+    /// Where each thing that can be clicked was last drawn, the top one last.
+    pub spots: Vec<(Rect, Spot)>,
+    /// Whether the sidebar and the list have been scrolled away from what is chosen.
+    pub side_loose: bool,
+    pub list_loose: bool,
 }
 
 impl App {
@@ -244,12 +298,21 @@ impl App {
             hit: 0,
             hits_top: 0,
             shown: None,
+            trail: Vec::new(),
+            befores: Vec::new(),
+            offered: None,
+            made: None,
+            picker: None,
             typing: None,
             help: false,
             help_top: 0,
             said: None,
             list_height: 1,
             note_height: 1,
+            mouse_on: true,
+            spots: Vec::new(),
+            side_loose: false,
+            list_loose: false,
         }
     }
 
@@ -300,21 +363,26 @@ impl App {
     }
 
     /// Turns the third column to the note that is chosen. One that is there already stays
-    /// where it was scrolled to.
+    /// where it was scrolled to, and so do those its links were followed to.
     fn aim(&mut self) {
-        let Some((rel, by, from)) = self.wanted() else {
-            self.shown = None;
-            return;
+        let wanted = self.wanted();
+        let listed = self.trail.first().unwrap_or(&self.shown);
+        let same = match (listed, &wanted) {
+            (Some(shown), Some((rel, by, _))) => shown.rel == *rel && shown.by == *by,
+            (None, None) => true,
+            _ => false,
         };
-        let same = |shown: &Shown| shown.rel == rel && shown.by == by;
-        if !self.shown.as_ref().is_some_and(same) {
-            self.shown = Some(Shown {
-                rel,
-                by,
-                scroll: 0,
-                from,
-            });
+        if same {
+            return;
         }
+        self.trail.clear();
+        self.shown = wanted.map(|(rel, by, from)| Shown {
+            rel,
+            by,
+            scroll: 0,
+            from,
+            chosen: None,
+        });
     }
 
     // ----- The sidebar -----------------------------------------------------------------------
@@ -428,12 +496,18 @@ impl App {
                 .find(|search| search.words == *words)
                 .map_or_else(|| words.clone(), |search| search.name.clone()),
             Place::Tag(key) => format!("#{key}"),
+            Place::LinksTo(rel) => {
+                let title = self.found.as_ref().and_then(|found| found.index.title(rel));
+                format!("Links to {}", title.unwrap_or_default())
+            }
         }
     }
 
     /// Goes to a place. The keyboard goes with `column`.
     fn go(&mut self, place: Place, column: Column) {
         self.column = column;
+        self.home();
+        self.befores.clear();
         if place == self.place && place != Place::Today && self.query.is_empty() {
             return;
         }
@@ -564,19 +638,38 @@ impl App {
                 self.leave_what_has_gone();
                 self.search();
                 // Today's need not be there.
-                let gone = self.shown.as_ref().is_some_and(|shown| {
-                    !self.has(&shown.rel)
-                        && self.saved(&shown.rel).is_none()
-                        && shown.rel != self.today_rel()
-                });
-                if gone && self.column == Column::Note {
-                    self.column = Column::List;
-                    self.say("That note is no longer there".to_owned(), true);
+                let gone = self
+                    .shown
+                    .as_ref()
+                    .is_some_and(|shown| !self.is_there(&shown.rel));
+                if gone {
+                    let read = self.column == Column::Note;
+                    if !self.back() && read {
+                        self.column = Column::List;
+                    }
+                    if read {
+                        self.say("That note is no longer there".to_owned(), true);
+                    }
                 }
                 self.aim();
+                if let Some(made) = self.made.take_if(|made| found_at(&self.found, made)) {
+                    self.visit(made, None);
+                }
             }
             Told::Did(Some(text)) => self.say(text, false),
             Told::Did(None) => {}
+            Told::Made(rel) => {
+                let made = crate::notes::shown(&rel);
+                self.say(format!("Made {made}. Press e to write in it"), false);
+                self.made = Some(rel);
+            }
+            Told::Saved { rel, .. } => {
+                let saved = crate::notes::shown(&rel);
+                self.say(
+                    format!("Saved {saved}. Asking the page for its title…"),
+                    false,
+                );
+            }
             Told::Failed(text) => self.say(text, true),
         }
     }
@@ -610,6 +703,7 @@ impl App {
             // A page left on today goes on to the new day at midnight.
             let was = self.today_rel();
             let on_today = self.place == Place::Today
+                && self.trail.is_empty()
                 && self.hits.get(self.hit).is_some_and(|hit| hit.rel == was);
             self.today = today;
             self.list_todos();
@@ -696,6 +790,7 @@ impl App {
                 folder == Path::new(INBOX_FOLDER) || is_folder(&found.library.folders, folder)
             }
             Place::Tag(key) => found.index.tags().iter().any(|tag| tag.key == *key),
+            Place::LinksTo(rel) => found.index.text(rel).is_some(),
             _ => true,
         };
         if !there {
@@ -816,6 +911,28 @@ impl App {
                 .filter(|note| note.rel.starts_with(folder))
                 .map(note)
                 .collect(),
+            Place::LinksTo(rel) => {
+                let mut hits: Vec<Hit> = Vec::new();
+                for link in found.index.backlinks(rel) {
+                    // The first of the links in a note stands for them.
+                    if hits.last().is_some_and(|last| last.rel == link.from) {
+                        continue;
+                    }
+                    let text = found.index.text(&link.from).unwrap_or_default();
+                    let at = line_start(text, link.line);
+                    hits.push(Hit {
+                        line: Some(FoundLine {
+                            number: link.line,
+                            at: at..at,
+                            column: 0..0,
+                            text: link.text,
+                            ranges: Vec::new(),
+                        }),
+                        ..hit(&link.from, &link.title, String::new())
+                    });
+                }
+                hits
+            }
             Place::All | Place::Todo | Place::Search(_) => library.notes.iter().map(note).collect(),
         }
     }
@@ -823,7 +940,9 @@ impl App {
     // ----- Keys ------------------------------------------------------------------------------
 
     pub fn paste(&mut self, text: &str) {
-        if let Some((_, input)) = &mut self.typing {
+        if self.picker.is_some() {
+            self.picker_paste(text);
+        } else if let Some((_, input)) = &mut self.typing {
             input.insert(text);
         } else if self.searching {
             self.query.insert(&text.replace(['\n', '\r'], " "));
@@ -846,10 +965,14 @@ impl App {
     }
 
     fn act_on(&mut self, key: KeyEvent) -> Option<Ask> {
+        (self.side_loose, self.list_loose) = (false, false);
+        if key.code != KeyCode::Enter {
+            self.offered = None;
+        }
         let control = key.modifiers.contains(KeyModifiers::CONTROL);
         if control && key.code == KeyCode::Char('c') {
             // The first puts away what is being typed, so that a slip loses only that.
-            if self.typing.take().is_some() {
+            if self.typing.take().is_some() || self.picker.take().is_some() {
                 return None;
             }
             return Some(Ask::Quit);
@@ -863,6 +986,9 @@ impl App {
                 _ => self.help = false,
             }
             return None;
+        }
+        if self.picker.is_some() {
+            return self.picker_key(key);
         }
         if self.typing.is_some() {
             return self.typing_key(key);
@@ -889,6 +1015,9 @@ impl App {
             KeyCode::Char('2') => self.go(Place::Todo, Column::List),
             KeyCode::Char('3') => self.go(Place::All, Column::List),
             KeyCode::Char('4') => self.go(Place::Links, Column::List),
+            // In a note they go through its links and boxes first, as in a browser.
+            KeyCode::Tab if self.column == Column::Note && self.next_mark(true) => {}
+            KeyCode::BackTab if self.column == Column::Note && self.next_mark(false) => {}
             KeyCode::Tab => self.turn(1),
             KeyCode::BackTab => self.turn(2),
             KeyCode::Char('b') => {
@@ -907,6 +1036,19 @@ impl App {
             KeyCode::Char('a') => self.typing = Some((To::Entry, Input::default())),
             KeyCode::Char('t') => self.typing = Some((To::Todo, Input::default())),
             KeyCode::Char('n') => self.typing = Some((To::Inbox, Input::default())),
+            KeyCode::Char('u') => self.typing = Some((To::Link, Input::default())),
+            KeyCode::Char('N') => self.offer_templates(),
+            KeyCode::Char('d') => self.offer_days(),
+            KeyCode::Char('L') => self.list_links_here(),
+            KeyCode::Char('m') => {
+                self.mouse_on = !self.mouse_on;
+                let now = if self.mouse_on {
+                    "The mouse works the page again"
+                } else {
+                    "The mouse selects text now. Press m to have it back"
+                };
+                self.say(now.to_owned(), false);
+            }
             KeyCode::Char('/') => {
                 // Links have a search of their own. Anywhere else it is of every note.
                 if self.place != Place::Links {
@@ -962,9 +1104,25 @@ impl App {
                 };
                 self.go(place, Column::List);
             }
+            (Column::List, Esc) if matches!(self.place, Place::LinksTo(_)) => {
+                self.leave_links_here();
+            }
             (Column::List, Left | Char('h')) => self.column = Column::Sidebar,
 
-            (Column::Note, Esc | Backspace | Left | Char('h')) => self.column = Column::List,
+            (Column::Note, Esc | Backspace) => {
+                if !self.back() {
+                    self.column = Column::List;
+                }
+            }
+            (Column::Note, Left | Char('h')) => self.column = Column::List,
+            (Column::Note, Enter) => {
+                let goes = self.chosen_mark()?.goes.clone();
+                return self.act(&goes);
+            }
+            (Column::Note, Char(' ' | 'x')) if self.chosen_box().is_some() => {
+                let goes = self.chosen_mark()?.goes.clone();
+                return self.act(&goes);
+            }
             (Column::Note, Char(' ')) => self.scroll_note(self.whole_note()),
             _ => {}
         }
@@ -1176,6 +1334,11 @@ impl App {
             format!("{}://today", address::SCHEME)
         }))
     }
+}
+
+fn found_at(found: &Option<Box<Found>>, rel: &Path) -> bool {
+    let library = found.as_ref().map(|found| &found.library);
+    library.is_some_and(|library| library.note_at(rel).is_some())
 }
 
 fn is_folder(folders: &[Folder], rel: &Path) -> bool {

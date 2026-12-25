@@ -3,6 +3,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+mod reaching;
+
 use std::fs;
 
 use ratatui::Terminal;
@@ -71,7 +73,9 @@ impl Run {
     /// Does what a key asked for, as the loop does, and reads the folder again.
     fn carry_out(&mut self, ask: Option<Ask>) {
         let told = perform(&self.notes, ask.unwrap());
-        assert!(!matches!(told, Told::Failed(_)));
+        if let Told::Failed(problem) = &told {
+            panic!("{problem}");
+        }
         self.app.told(told);
         self.scan();
     }

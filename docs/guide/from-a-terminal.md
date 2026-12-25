@@ -21,6 +21,7 @@ The command uses the notes folder you chose in the app, so open the app once fir
 | `russmd add Spoke to Dana` | Adds an entry to today's note, under the time |
 | `russmd todo Call the plumber` | Puts a todo at the top of today's Todo section. End it with `due:friday` or another [day](daily-notes-and-capture.md#due-dates) to say when it is due |
 | `russmd new "Budget 2027"` | Makes a note in your Inbox. Text after the title goes under it |
+| `russmd save https://example.com` | Saves a web page in [Links](saving-links.md), with its title, picture and text. Words after the address are your note about it. A page you have saved before is not saved twice |
 
 Put quotes round text with marks the shell uses, such as `#`, `*`, `?`, `'` or `(`.
 
@@ -69,20 +70,26 @@ Type `russmd` with nothing after it. It has the app's three columns:
 </p>
 
 - **The sidebar** has Today, All notes, Inbox, Todo and Links, then your folders, the [searches you have kept](finding-and-linking.md#keeping-a-search) and your tags. Moving to one lists what is in it.
-- **The list** has the notes, the days, the links or the todos. `space` ticks a todo. It stays on the page until you leave, so you can clear it again.
+- **The list** has the notes, the days, the links or the todos. `space` ticks a todo, and `d` changes the day it is due. A todo you have ticked stays on the page until you leave, so you can clear it again.
 - **The note** beside it is the one chosen in the list.
 
 In a narrower window the list and the note take turns, and in a very narrow one so does the sidebar. `←` and `→` go from one column to the next.
 
 | Keys | What it does |
 |------|--------------|
-| `←` and `→`, `h` and `l`, or `tab` | Go to another column. In the sidebar, `→` opens a folder or tag that has others in it and `←` closes it |
+| `←` and `→`, or `h` and `l` | Go to another column. In the sidebar, `→` opens a folder or tag that has others in it and `←` closes it |
 | `↑` and `↓`, or `j` and `k` | Move, or scroll the note |
 | `1`, `2`, `3`, `4` | Go to Today, Todo, All notes or Links |
+| `tab` and `⇧tab` | In a note, go to the next link or box, or the one before. After the last, and in the other columns, go to the next column |
 | `/` | Search every note as you type, or on Links, every link |
 | `a`, `t`, `n` | Add an entry, a todo or a note in the Inbox. `tab` changes which while you type |
-| `↩` and `esc` | Go to the note, and back to the list |
-| `space` | Read on in the note, tick a todo, or open a folder in the sidebar |
+| `N` | Make a note [from a template](writing-notes.md#templates), in the folder you are in or the Inbox |
+| `u` | Save a web page in Links. Type or paste its address, and after it a note of your own if you like |
+| `↩` | Go to the note. In the note, follow the link you have gone to |
+| `esc` | Go back: to the note you followed a link from, then to the list |
+| `space` | Tick a todo, in the list or in a note. Otherwise read on in the note, or open a folder in the sidebar |
+| `d` | Change the day the todo is due. Choose one, or type `friday` or a date |
+| `L` | List the notes that link to this one. `esc` goes back |
 | `[` and `]` | The daily note before and after |
 | `e` | Edit the note |
 | `o` | Open the note in the app, or a link in your browser |
@@ -90,8 +97,21 @@ In a narrower window the list and the note take turns, and in a very narrow one 
 | `s` | Go to the next search you have kept, and after the last to every note |
 | `b`, `v` | Hide the sidebar or the list, or bring it back. A hidden one is still there while you are in it |
 | `z` | Leave only the note, or bring both back |
+| `m` | Leave the mouse to the terminal, so that you can select text with it. `m` again takes it back |
 | `?` | Show every key |
 | `q` | Quit |
+
+### Following links
+
+Press `tab` in a note to go to its first link or box in view, and `↩` to follow it. A link to a note opens it in place, at the heading if the link names one, and `esc` goes back. A link to a web page opens in your browser. A link to a note that is not there yet says so, and `↩` again makes the note. Todos in a [note shown inside another](finding-and-linking.md#showing-a-note-inside-another) are ticked in their own note: follow its title to get there.
+
+### Using the mouse
+
+Click a place, a note or a todo to choose it, and click it again to go to it. Click a box to tick it, a link to follow it, and the arrow beside a folder to open it. The wheel scrolls the column it is over.
+
+While the terminal version has the mouse, the terminal does not select text with it. Press `m` first, or hold the key your terminal has for this: `fn` in Terminal and `⌥` in iTerm2.
+
+### How it looks
 
 To have it open without the sidebar or the list, turn them off in **Settings → Terminal**.
 

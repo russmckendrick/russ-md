@@ -18,9 +18,11 @@ use std::time::{Duration, Instant, SystemTime};
 
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{
-    self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyEventKind,
+    self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
+    Event, KeyEventKind,
 };
 use ratatui::crossterm::execute;
+use russmd_core::clip::Clip;
 use russmd_core::index::Index;
 use russmd_core::settings::{self, Settings};
 use russmd_core::watch;
@@ -38,11 +40,19 @@ const SETTLE: Duration = Duration::from_millis(150);
 /// How often the settings are looked at for another theme.
 const LOOK_EVERY: Duration = Duration::from_secs(1);
 
+/// How long a page that was saved is waited for when the program ends.
+const LAST_WAIT: Duration = Duration::from_secs(3);
+
+/// What a page that was saved said it is, if it did.
+type Answer = (PathBuf, Option<Clip>);
+
 /// Something for the thread that reads and writes.
 enum Job {
     /// The folder has changed.
     Scan,
     Do(Ask),
+    /// A saved page has answered.
+    Fill(Answer),
 }
 
 pub fn run(notes: Notes) -> Result<(), String> {
@@ -77,9 +87,11 @@ pub fn run(notes: Notes) -> Result<(), String> {
         std::thread::spawn(move || work(&notes, &todo, &tell))
     };
 
-    let mut terminal = start().map_err(|problem| terminal_problem(&problem))?;
-    let ended = main_loop(&mut app, &mut terminal, &notes, &jobs, &told);
+    let mut terminal = start(app.mouse_on).map_err(|problem| terminal_problem(&problem))?;
+    let mut pages = Pages::new(notes.settings.links_keep_text);
+    let ended = main_loop(&mut app, &mut terminal, &notes, &jobs, &told, &mut pages);
     stop();
+    pages.wait(&jobs);
     // What was asked for before the last key is written before the program ends.
     drop(watcher);
     drop(jobs);
@@ -107,15 +119,82 @@ fn last_trouble(told: &Receiver<Told>) -> Option<String> {
 }
 
 /// Takes over the terminal. It is given back if the program panics.
-fn start() -> io::Result<DefaultTerminal> {
+fn start(mouse: bool) -> io::Result<DefaultTerminal> {
     let terminal = ratatui::try_init()?;
+    // That gives the terminal back, and knows nothing of the mouse.
+    let usual = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        follow_mouse(false);
+        usual(panic);
+    }));
     let _ = execute!(io::stdout(), EnableBracketedPaste);
+    follow_mouse(mouse);
     Ok(terminal)
 }
 
 fn stop() {
+    follow_mouse(false);
     let _ = execute!(io::stdout(), DisableBracketedPaste);
     ratatui::restore();
+}
+
+/// Has the terminal tell of the mouse, or keep it for selecting text.
+fn follow_mouse(on: bool) {
+    let _ = if on {
+        execute!(io::stdout(), EnableMouseCapture)
+    } else {
+        execute!(io::stdout(), DisableMouseCapture)
+    };
+}
+
+/// The pages that have been saved and are being asked what they are. Each is asked on a
+/// thread of its own, since a site can take its time, and what it says is written with
+/// everything else.
+struct Pages {
+    keep_text: bool,
+    asked: usize,
+    answer: Sender<Answer>,
+    answers: Receiver<Answer>,
+}
+
+impl Pages {
+    fn new(keep_text: bool) -> Pages {
+        let (answer, answers) = mpsc::channel();
+        Pages {
+            keep_text,
+            asked: 0,
+            answer,
+            answers,
+        }
+    }
+
+    fn ask(&mut self, rel: PathBuf, address: String) {
+        let (answer, text) = (self.answer.clone(), self.keep_text);
+        self.asked += 1;
+        std::thread::spawn(move || {
+            let _ = answer.send((rel, Notes::ask(&address, text)));
+        });
+    }
+
+    fn pass_on(&mut self, jobs: &Sender<Job>) {
+        for answer in self.answers.try_iter() {
+            self.asked -= 1;
+            let _ = jobs.send(Job::Fill(answer));
+        }
+    }
+
+    /// Waits a little for those that have not answered. Their links are saved either way.
+    fn wait(&mut self, jobs: &Sender<Job>) {
+        let until = Instant::now() + LAST_WAIT;
+        while self.asked > 0 {
+            let left = until.saturating_duration_since(Instant::now());
+            let Ok(answer) = self.answers.recv_timeout(left) else {
+                return;
+            };
+            self.asked -= 1;
+            let _ = jobs.send(Job::Fill(answer));
+        }
+    }
 }
 
 fn main_loop(
@@ -124,6 +203,7 @@ fn main_loop(
     notes: &Notes,
     jobs: &Sender<Job>,
     told: &Receiver<Told>,
+    pages: &mut Pages,
 ) -> io::Result<()> {
     let mut stale = true;
     let mut settings = SettingsWatch::new(&notes.data_dir);
@@ -137,23 +217,28 @@ fn main_loop(
         let mut wait = WAIT;
         while event::poll(wait)? {
             wait = Duration::ZERO;
+            let mouse = app.mouse_on;
             let ask = match event::read()? {
                 Event::Key(key) if key.kind != KeyEventKind::Release => app.key(key),
                 Event::Paste(text) => {
                     app.paste(&text);
                     None
                 }
+                Event::Mouse(event) if app.mouse_on && app::matters(&event) => app.mouse(event),
                 Event::Resize(..) => None,
                 _ => continue,
             };
             stale = true;
+            if app.mouse_on != mouse {
+                follow_mouse(app.mouse_on);
+            }
             match ask {
                 None => {}
                 Some(Ask::Quit) => return Ok(()),
                 Some(Ask::Edit(rel)) => {
                     stop();
                     let said = edit(notes, &rel);
-                    *terminal = start()?;
+                    *terminal = start(app.mouse_on)?;
                     terminal.clear()?;
                     if let Err(problem) = said {
                         app.say(problem, true);
@@ -171,9 +256,13 @@ fn main_loop(
             if matches!(told, Told::Failed(_)) {
                 terminal.clear()?;
             }
+            if let Told::Saved { rel, address } = &told {
+                pages.ask(rel.clone(), address.clone());
+            }
             app.told(told);
             stale = true;
         }
+        pages.pass_on(jobs);
         stale |= app.tick(notes.clock.today());
         if let Some(settings) = settings.changed() {
             app.restyle(Look::of_settings(&settings, &notes.data_dir));
@@ -257,8 +346,13 @@ fn work(notes: &Notes, jobs: &Receiver<Job>, tell: &Sender<Told>) {
         // What is asked for is done at once. The folder is read once it has settled.
         loop {
             let quiet = match job {
-                Job::Do(ask) => {
-                    let _ = tell.send(perform(notes, ask));
+                Job::Do(_) | Job::Fill(_) => {
+                    let done = match job {
+                        Job::Do(ask) => perform(notes, ask),
+                        Job::Fill((rel, clip)) => fill(notes, &rel, clip.as_ref()),
+                        Job::Scan => Told::Did(None),
+                    };
+                    let _ = tell.send(done);
                     if let Some(trouble) = notes.trouble() {
                         let _ = tell.send(Told::Failed(trouble));
                     }
@@ -283,11 +377,38 @@ fn work(notes: &Notes, jobs: &Receiver<Job>, tell: &Sender<Told>) {
     }
 }
 
+/// Puts what a page said in its link, and says what it is called.
+fn fill(notes: &Notes, rel: &Path, clip: Option<&Clip>) -> Told {
+    let Some(clip) = clip else {
+        return Told::Did(Some(format!(
+            "Saved {}. Its title could not be read from the page",
+            shown(rel)
+        )));
+    };
+    match notes.fill(rel, clip) {
+        Ok(filled) => Told::Did(filled.map(|rel| format!("Saved {}", shown(&rel)))),
+        Err(problem) => Told::Failed(problem),
+    }
+}
+
 fn perform(notes: &Notes, ask: Ask) -> Told {
     let done = match ask {
+        Ask::Add(To::Link, text) => match notes.save_page(&text) {
+            Ok(page) if page.already => Ok(Some(format!(
+                "That page is saved already: {}",
+                shown(&page.rel)
+            ))),
+            Ok(page) => {
+                return Told::Saved {
+                    rel: page.rel,
+                    address: page.address,
+                };
+            }
+            Err(problem) => Err(problem),
+        },
         Ask::Add(to, text) => {
             let (what, added) = match to {
-                To::Entry => ("Added an entry to", notes.add_entry(&text)),
+                To::Entry | To::Link => ("Added an entry to", notes.add_entry(&text)),
                 To::Todo => ("Added to", notes.add_todo(&text)),
                 To::Inbox => {
                     // The first line is the title, as it is in the app.
@@ -298,6 +419,11 @@ fn perform(notes: &Notes, ask: Ask) -> Told {
             added.map(|rel| rel.map(|rel| format!("{what} {}", shown(&rel))))
         }
         Ask::Tick { rel, item, done } => notes.tick(&rel, &item, done).map(|()| None),
+        Ask::Plan { rel, item, plan } => notes.plan(&rel, &item, plan).map(|()| None),
+        Ask::Make(new) => return made(notes.make(&new)),
+        Ask::FromTemplate { template, folder } => {
+            return made(notes.note_from(&template, &folder));
+        }
         Ask::Open(address) => open_in_app(&address).map(|()| None),
         Ask::Edit(_) | Ask::Quit => Ok(None),
     };
@@ -306,4 +432,8 @@ fn perform(notes: &Notes, ask: Ask) -> Told {
         Ok(said) => Told::Did(said),
         Err(problem) => Told::Failed(problem),
     }
+}
+
+fn made(rel: Result<PathBuf, String>) -> Told {
+    rel.map_or_else(Told::Failed, Told::Made)
 }

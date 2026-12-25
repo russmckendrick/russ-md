@@ -58,7 +58,8 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 **In a terminal**
 
 - `russmd add` and `russmd todo` add to today's note, `russmd todos` and `russmd done` list and tick, and `russmd search` searches. They take piped text and can write JSON.
-- `russmd` on its own opens the sidebar, the list and the note in the terminal, in Paper Dark or the theme you choose for it in Settings → Terminal.
+- `russmd save` keeps a web page in Links.
+- `russmd` on its own opens the sidebar, the list and the note in the terminal, in Paper Dark or the theme you choose for it in Settings → Terminal. Follow links, tick and date todos, start a note from a template, and use the keyboard or the mouse.
 
 <p align="center">
   <picture>

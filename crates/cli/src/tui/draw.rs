@@ -10,11 +10,11 @@ use russmd_core::dates;
 use russmd_core::library::INBOX_FOLDER;
 use unicode_width::UnicodeWidthStr;
 
-use super::app::{App, Column, Place, Row, Side};
+use super::app::{App, Column, Place, Row, Side, Spot};
 use crate::look::Look;
 use crate::notes::clean;
 use crate::print::{COLUMN, counted, marked};
-use crate::render::Drawn;
+use crate::render::{Drawn, Goes};
 
 /// How wide the sidebar is.
 const SIDEBAR: u16 = 26;
@@ -29,7 +29,8 @@ const KEYS: [(&str, &[(&str, &str)]); 5] = [
     (
         "Anywhere",
         &[
-            ("← →, h l, tab", "Another column"),
+            ("← →, h l", "Another column"),
+            ("tab, ⇧ tab", "The same, by way of a note’s links"),
             ("↑ ↓, j k", "Move"),
             ("g G, pg up, pg dn", "First, last, a page"),
             ("1 2 3 4", "Today, Todo, All notes, Links"),
@@ -37,6 +38,7 @@ const KEYS: [(&str, &[(&str, &str)]); 5] = [
             ("s", "The next search kept in Russ.MD"),
             ("b, v", "Show or hide the sidebar, the list"),
             ("z", "The note alone, and back"),
+            ("m", "Give the mouse up, to select text"),
             ("q", "Quit"),
         ],
     ),
@@ -46,19 +48,29 @@ const KEYS: [(&str, &[(&str, &str)]); 5] = [
             ("a", "An entry in today’s note"),
             ("t", "A todo for today"),
             ("n", "A note in the Inbox"),
+            ("N", "A note from a template"),
+            ("u", "A web page, saved in Links"),
             ("tab", "While typing, change which"),
         ],
     ),
     ("Sidebar", &[("space", "Open or close a folder or a tag")]),
     (
         "Todo",
-        &[("space", "Tick or clear"), ("c", "Show the completed ones")],
+        &[
+            ("space", "Tick or clear"),
+            ("d", "Change the day it is due"),
+            ("c", "Show the completed ones"),
+        ],
     ),
     (
         "A note",
         &[
             ("↩, esc", "Go to it and back"),
-            ("space", "Read on"),
+            ("tab, ⇧ tab", "The next link or box, and the last"),
+            ("↩", "Follow the link"),
+            ("space", "Tick the box, or read on"),
+            ("d", "Change the day the todo is due"),
+            ("L", "What links to it"),
             ("[ ]", "The daily note before and after"),
             ("e", "Edit in $EDITOR"),
             ("o", "Open in Russ.MD, or a link in the browser"),
@@ -129,6 +141,7 @@ impl Columns {
 pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     let area = frame.area();
     frame.buffer_mut().set_style(area, app.look.text);
+    app.spots.clear();
     if area.height < 6 || area.width < 24 {
         frame.render_widget(Paragraph::new("Make this wider"), area);
         return;
@@ -149,6 +162,15 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
             edge(frame, area, column.x - 1, &look);
         }
     }
+    for (area, column) in [
+        (columns.sidebar, Column::Sidebar),
+        (columns.list, Column::List),
+        (columns.note, Column::Note),
+    ] {
+        if let Some(area) = area {
+            app.drew(area, Spot::Column(column));
+        }
+    }
     if let Some(column) = columns.sidebar {
         sidebar(app, frame, column, &look);
     }
@@ -159,6 +181,9 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
         note(app, frame, column, &look);
     }
     foot(app, frame, area);
+    if app.picker.is_some() {
+        picker(app, frame, area);
+    }
     if app.help {
         help(app, frame, area);
     }
@@ -289,8 +314,30 @@ fn foot(app: &App, frame: &mut Frame<'_>, area: Rect) {
     }
     let keys: &[(&str, &str)] = if app.searching {
         &[("↩", "to the list"), ("↑ ↓", "choose"), ("esc", "clear")]
+    } else if app.picker.is_some() {
+        &[("↩", "choose"), ("↑ ↓", "move"), ("esc", "close")]
     } else {
+        let on = match app.column {
+            Column::Note => app.chosen_mark().map(|mark| &mark.goes),
+            Column::Sidebar | Column::List => None,
+        };
         match (app.column, &app.place) {
+            (Column::Note, _) if matches!(on, Some(Goes::Box(_))) => &[
+                ("space", "tick"),
+                ("d", "day"),
+                ("tab", "next"),
+                ("esc", "back"),
+                ("?", "keys"),
+                ("q", "quit"),
+            ],
+            (Column::Note, _) if on.is_some() => &[
+                ("↩", "follow"),
+                ("tab", "next"),
+                ("L", "links here"),
+                ("esc", "back"),
+                ("?", "keys"),
+                ("q", "quit"),
+            ],
             (Column::Sidebar, _) => &[
                 ("→", "list"),
                 ("space", "open"),
@@ -302,6 +349,7 @@ fn foot(app: &App, frame: &mut Frame<'_>, area: Rect) {
             ],
             (Column::List, Place::Todo) => &[
                 ("space", "tick"),
+                ("d", "day"),
                 ("t", "add"),
                 ("↩", "read"),
                 ("c", "completed"),
@@ -311,10 +359,14 @@ fn foot(app: &App, frame: &mut Frame<'_>, area: Rect) {
             (Column::List, Place::Links) => &[
                 ("↩", "read"),
                 ("o", "open in the browser"),
+                ("u", "save one"),
                 ("/", "search"),
                 ("?", "keys"),
                 ("q", "quit"),
             ],
+            (Column::List, Place::LinksTo(_)) => {
+                &[("↩", "read"), ("esc", "back"), ("?", "keys"), ("q", "quit")]
+            }
             (Column::List, _) => &[
                 ("↩", "read"),
                 ("/", "search"),
@@ -324,10 +376,11 @@ fn foot(app: &App, frame: &mut Frame<'_>, area: Rect) {
                 ("?", "keys"),
                 ("q", "quit"),
             ],
-            (Column::Note, Place::Today) => &[
+            (Column::Note, Place::Today) if !app.is_visiting() => &[
                 ("a", "add"),
                 ("t", "todo"),
                 ("[ ]", "days"),
+                ("tab", "links"),
                 ("e", "edit"),
                 ("←", "back"),
                 ("?", "keys"),
@@ -336,6 +389,7 @@ fn foot(app: &App, frame: &mut Frame<'_>, area: Rect) {
             (Column::Note, _) => &[
                 ("esc", "back"),
                 ("space", "read on"),
+                ("tab", "links"),
                 ("e", "edit"),
                 ("o", "open"),
                 ("?", "keys"),
@@ -472,7 +526,10 @@ fn sidebar(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
     let height = usize::from(area.height);
     let on = |row: &Side| matches!(row, Side::Place { place, .. } if *place == app.place);
     let chosen = rows.iter().position(on);
-    app.side_top = kept_in_view(app.side_top, chosen.unwrap_or(0), height, rows.len());
+    app.side_top = match chosen {
+        Some(chosen) if !app.side_loose => kept_in_view(app.side_top, chosen, height, rows.len()),
+        _ => app.side_top.min(rows.len().saturating_sub(height)),
+    };
     for (at, listed) in rows.iter().enumerate().skip(app.side_top).take(height) {
         let place = row(area, at - app.side_top);
         match listed {
@@ -490,7 +547,9 @@ fn sidebar(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
                 let in_section = match to {
                     Place::Folder(folder) => folder != std::path::Path::new(INBOX_FOLDER),
                     Place::Search(_) | Place::Tag(_) => true,
-                    Place::Today | Place::All | Place::Todo | Place::Links => false,
+                    Place::Today | Place::All | Place::Todo | Place::Links | Place::LinksTo(_) => {
+                        false
+                    }
                 };
                 let mark = match open {
                     Some(true) => "▾ ",
@@ -509,6 +568,16 @@ fn sidebar(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
                 put(frame, line_end(line, &end), Line::styled(end, look.muted));
                 if is_chosen {
                     choose(frame, place, app.column == Column::Sidebar, look);
+                }
+                app.drew(place, Spot::Place(to.clone()));
+                if open.is_some() {
+                    let before = u16::try_from(depth * 2).unwrap_or(0).min(line.width);
+                    let mark = Rect {
+                        x: line.x + before,
+                        width: 2.min(line.width - before),
+                        ..line
+                    };
+                    app.drew(mark, Spot::Opens(to.clone()));
                 }
             }
         }
@@ -597,18 +666,67 @@ fn note(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
     let name = Line::styled(cut_to(&name, usize::from(page.width)), look.strong);
     heading(frame, column, name, &end, look);
     let words = sought(&app.query.text());
+    let chosen = shown_mark(app);
+    let mut spots = Vec::new();
     match app.drawn(&rel, width_of(page)) {
         Some(lines) => {
             if let Some(from) = from {
                 scroll = line_at(lines, from).saturating_sub(usize::from(page.height) / 3);
             }
             scroll = page_of(frame, page, lines, scroll, &words, look);
+            let mut barred = false;
+            for (at, drawn) in lines
+                .iter()
+                .skip(scroll)
+                .take(usize::from(page.height))
+                .enumerate()
+            {
+                for mark in &drawn.marks {
+                    let place = cells(row(page, at), &mark.cells);
+                    if chosen == Some(mark.nth) {
+                        // A box is chosen with what it is the box of.
+                        let whole = match mark.goes {
+                            Goes::Box(_) => {
+                                cells(row(page, at), &(mark.cells.start..drawn.line.width()))
+                            }
+                            Goes::Wiki(_) | Goes::Address(_) => place,
+                        };
+                        frame.buffer_mut().set_style(whole, look.chosen);
+                        if !barred {
+                            let edge = Rect {
+                                width: 1,
+                                ..row(area, at)
+                            };
+                            put(frame, edge, Line::styled("▌", look.strong));
+                            barred = true;
+                        }
+                    }
+                    spots.push((place, Spot::Mark(mark.nth, mark.goes.clone())));
+                }
+            }
         }
         None => say(frame, page, not_here(app, &rel), look),
     }
+    app.spots.extend(spots);
     if let Some(shown) = &mut app.shown {
         shown.scroll = scroll;
         shown.from = None;
+    }
+}
+
+/// The link or the box that is chosen, while the keyboard is in the note.
+fn shown_mark(app: &App) -> Option<usize> {
+    let shown = app.shown.as_ref()?;
+    shown.chosen.filter(|_| app.column == Column::Note)
+}
+
+/// Some cells of a line, as far as the line goes.
+fn cells(line: Rect, cells: &std::ops::Range<usize>) -> Rect {
+    let at = |cell: usize| u16::try_from(cell).unwrap_or(u16::MAX).min(line.width);
+    Rect {
+        x: line.x + at(cells.start),
+        width: at(cells.end) - at(cells.start),
+        ..line
     }
 }
 
@@ -643,7 +761,12 @@ fn kept_in_view(top: usize, chosen: usize, height: usize, rows: usize) -> usize 
 
 fn todo(app: &mut App, frame: &mut Frame<'_>, list: Rect, look: &Look) {
     let height = usize::from(list.height);
-    app.rows_top = kept_in_view(app.rows_top, app.row, height, app.rows.len());
+    app.rows_top = if app.list_loose {
+        app.rows_top.min(app.rows.len().saturating_sub(height))
+    } else {
+        kept_in_view(app.rows_top, app.row, height, app.rows.len())
+    };
+    let mut spots = Vec::new();
     for (at, listed) in app.rows.iter().skip(app.rows_top).take(height).enumerate() {
         let place = row(list, at);
         let line = match listed {
@@ -655,15 +778,26 @@ fn todo(app: &mut App, frame: &mut Frame<'_>, list: Rect, look: &Look) {
             Row::Item { item, .. } => crate::print::item(item, app.today, look),
         };
         put(frame, inside(place), line);
-        if app.rows_top + at == app.row && matches!(listed, Row::Item { .. }) {
-            choose(frame, place, app.column == Column::List, look);
+        if matches!(listed, Row::Item { .. }) {
+            let nth = app.rows_top + at;
+            if nth == app.row {
+                choose(frame, place, app.column == Column::List, look);
+            }
+            spots.push((place, Spot::Row(nth)));
+            spots.push((cells(inside(place), &(0..2)), Spot::RowBox(nth)));
         }
     }
+    app.spots.extend(spots);
 }
 
 fn hits(app: &mut App, frame: &mut Frame<'_>, area: Rect, look: &Look) {
     let fits = usize::from(area.height / 2).max(1);
-    app.hits_top = kept_in_view(app.hits_top, app.hit, fits, app.hits.len());
+    app.hits_top = if app.list_loose {
+        app.hits_top.min(app.hits.len().saturating_sub(fits))
+    } else {
+        kept_in_view(app.hits_top, app.hit, fits, app.hits.len())
+    };
+    let mut spots = Vec::new();
     if app.hits.is_empty() && app.found.is_some() {
         let none = match (app.query.is_empty(), &app.place) {
             (false, Place::Links) => "No link holds that",
@@ -693,7 +827,80 @@ fn hits(app: &mut App, frame: &mut Frame<'_>, area: Rect, look: &Look) {
                 choose(frame, line, app.column == Column::List, look);
             }
         }
+        let both = Rect {
+            height: title.height + under.height,
+            ..title
+        };
+        spots.push((both, Spot::Hit(app.hits_top + at)));
     }
+    app.spots.extend(spots);
+}
+
+/// The box that offers a few things: what is typed, over what fits it.
+fn picker(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
+    const WIDTH: u16 = 46;
+    const MOST: usize = 12;
+    let look = app.look.clone();
+    let Some(picker) = &mut app.picker else {
+        return;
+    };
+    let width = WIDTH.min(area.width);
+    let room = usize::from(area.height).saturating_sub(4).max(1);
+    // As tall as it is with nothing typed, or the box would jump about under the typing.
+    let fits = picker.all.clamp(1, MOST).min(room);
+    let height = u16::try_from(fits + 3)
+        .unwrap_or(area.height)
+        .min(area.height);
+    let over = Rect {
+        x: area.x + (area.width - width) / 2,
+        y: area.y + (area.height - height) / 2,
+        width,
+        height,
+    };
+    frame.render_widget(Clear, over);
+    let block = ratatui::widgets::Block::bordered()
+        .border_style(look.rule)
+        .style(look.text)
+        .title(Line::styled(
+            format!(" {} ", cut_to(&picker.title, usize::from(width) - 6)),
+            look.strong,
+        ));
+    let page = block.inner(over);
+    frame.render_widget(block, over);
+    let mut spots = vec![(over, Spot::Over)];
+    let field = inside(row(page, 0));
+    let mut spans = picker.input.draw(usize::from(field.width), &look);
+    if picker.input.is_empty() {
+        spans.push(Span::styled(format!(" {}", picker.hint()), look.muted));
+    }
+    put(frame, field, Line::from(spans));
+    let offers = Rect {
+        y: page.y + 1,
+        height: page.height.saturating_sub(1),
+        ..page
+    };
+    let fits = usize::from(offers.height);
+    picker.top = kept_in_view(picker.top, picker.at, fits, picker.offers.len());
+    if picker.offers.is_empty() {
+        say(frame, inside(offers), picker.none(), &look);
+    }
+    let listed = picker.offers.iter().enumerate();
+    for (nth, offer) in listed.skip(picker.top).take(fits) {
+        let place = row(offers, nth - picker.top);
+        let line = inside(place);
+        let room = usize::from(line.width).saturating_sub(offer.about.width() + 1);
+        put(frame, line, Line::raw(cut_to(&clean(&offer.name), room)));
+        put(
+            frame,
+            line_end(line, &offer.about),
+            Line::styled(offer.about.clone(), look.muted),
+        );
+        if nth == picker.at {
+            choose(frame, place, true, &look);
+        }
+        spots.push((place, Spot::Offer(nth)));
+    }
+    app.spots.extend(spots);
 }
 
 fn help(app: &mut App, frame: &mut Frame<'_>, area: Rect) {

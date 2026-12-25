@@ -13,6 +13,7 @@ Examples:
   russmd todo \"Call the plumber\"
   git log --oneline -5 | russmd add
   russmd done plumber
+  russmd save https://example.com
   russmd search '#work budget'";
 
 #[derive(Debug, Parser)]
@@ -128,6 +129,12 @@ pub enum Command {
         title: String,
         /// What goes under it; - to read standard input
         text: Vec<String>,
+    },
+    /// Save a web page in Links
+    Save {
+        /// The page's address, and after it any words of your own
+        #[arg(required = true)]
+        page: Vec<String>,
     },
     /// Show a note in Russ.MD, or today's when none is named
     Open {

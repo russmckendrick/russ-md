@@ -21,6 +21,7 @@ There are several ways, and all but the last open the same box, with the address
 | Any app | Copy an address and press `⌃⌥L` |
 | Your browser | Use the bookmark described below |
 | The menu bar icon | Choose **Link** in the quick entry box, and type or paste the address with any words you want as its note |
+| A terminal | Type `russmd save` and the address, or press `u` in [the terminal version](from-a-terminal.md#the-terminal-version) |
 | A card in a note | Click **Save to Links** on the card. It then says **In Links**, and a click shows the link there |
 
 If you have saved the page before, the box says where it is and offers to show it.
@@ -143,4 +144,4 @@ The last two parts are there only if there is something to put in them. Write yo
 
 An ordinary note in that folder is still a note, and is listed with the others. **Settings → Links** can change the folder's name. That moves nothing: links in the old folder become ordinary notes.
 
-Links are left out of All notes, Todo and Explore, and cannot be reached with a wiki link. [From a terminal](from-a-terminal.md) does not show them. An [AI assistant](ai-assistants.md) you have given access can find and read them, and a collection can be made private as any folder can.
+Links are left out of All notes, Todo and Explore, and cannot be reached with a wiki link. [In a terminal](from-a-terminal.md), the terminal version lists them and `russmd save` adds one, but `russmd search` does not look in them. An [AI assistant](ai-assistants.md) you have given access can find and read them, and a collection can be made private as any folder can.

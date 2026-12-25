@@ -4,7 +4,7 @@
 use std::ops::Range;
 
 use pulldown_cmark::{
-    Alignment, BlockQuoteKind, CodeBlockKind, Event, Options, Parser, Tag, TagEnd,
+    Alignment, BlockQuoteKind, CodeBlockKind, Event, LinkType, Options, Parser, Tag, TagEnd,
     TextMergeWithOffset,
 };
 use ratatui::style::{Modifier, Style};
@@ -28,6 +28,29 @@ const NARROWEST_CELL: usize = 4;
 pub struct Drawn {
     pub line: Line<'static>,
     pub at: usize,
+    /// What on it can be followed or ticked, from the left.
+    pub marks: Vec<Mark>,
+}
+
+/// A link or a box on a line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mark {
+    /// The cells it is in, from the start of the line.
+    pub cells: Range<usize>,
+    /// Which of the note's it is, from the top. A link that is folded is one on each line.
+    pub nth: usize,
+    pub goes: Goes,
+}
+
+/// What a link or a box is for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Goes {
+    /// To the note named between the brackets, with the heading if there is one.
+    Wiki(String),
+    /// To an address, as it is written in the note.
+    Address(String),
+    /// It is the box of the item whose marker begins here in the note.
+    Box(usize),
 }
 
 /// A run of text in one style, and where it is in the note.
@@ -36,6 +59,8 @@ struct Piece {
     text: String,
     style: Style,
     at: usize,
+    /// The link it is part of.
+    link: Option<usize>,
 }
 
 /// Something that what is inside it is set in from: a list item, a quotation.
@@ -43,6 +68,8 @@ struct Inset {
     /// What stands before its first line, until that is drawn.
     first: Option<Vec<Span<'static>>>,
     rest: Vec<Span<'static>>,
+    /// The box that its first line begins with.
+    ticks: Option<usize>,
 }
 
 #[derive(Default)]
@@ -69,6 +96,9 @@ struct Renderer<'a> {
     html: Option<(String, usize)>,
     /// How many links and images the text is inside.
     linked: usize,
+    /// The links and boxes so far, and the link the text is inside.
+    goes: Vec<Goes>,
+    link: Option<usize>,
     /// Between the marks of a highlight.
     highlighted: bool,
     images: Vec<(String, usize)>,
@@ -104,6 +134,8 @@ pub fn render(note: &str, width: usize, look: &Look) -> Vec<Drawn> {
         code: None,
         html: None,
         linked: 0,
+        goes: Vec::new(),
+        link: None,
         highlighted: false,
         images: Vec::new(),
         tags: tags::find(body).into_iter().map(|tag| tag.range).collect(),
@@ -122,6 +154,11 @@ pub fn render(note: &str, width: usize, look: &Look) -> Vec<Drawn> {
     renderer.flush();
     for drawn in &mut renderer.out {
         drawn.at += shift;
+        for mark in &mut drawn.marks {
+            if let Goes::Box(at) = &mut mark.goes {
+                *at += shift;
+            }
+        }
     }
     renderer.out
 }
@@ -132,6 +169,15 @@ pub fn render_with(note: &str, embeds: &Embeds, width: usize, look: &Look) -> Ve
     let mut lines = render(&whole.text, width, look);
     for line in &mut lines {
         line.at = whole.to_note(line.at);
+        // A box in a note that is shown in this one is ticked in its own.
+        line.marks.retain_mut(|mark| match &mut mark.goes {
+            Goes::Box(at) => {
+                let shown = whole.quotes.iter().any(|(quote, _)| quote.contains(at));
+                *at = whole.to_note(*at);
+                !shown
+            }
+            Goes::Wiki(_) | Goes::Address(_) => true,
+        });
     }
     lines
 }
@@ -234,12 +280,13 @@ impl Renderer<'_> {
                 } else {
                     ("☐ ", self.look.muted)
                 };
-                if let Some(first) = self
-                    .insets
-                    .last_mut()
-                    .and_then(|inset| inset.first.as_mut())
+                let nth = self.goes.len();
+                if let Some(inset) = self.insets.last_mut()
+                    && let Some(first) = &mut inset.first
                 {
                     *first = vec![Span::styled(mark, style)];
+                    inset.ticks = Some(nth);
+                    self.goes.push(Goes::Box(range.start));
                 }
                 if done && let Some(style) = self.styles.last_mut() {
                     *style = self.look.done;
@@ -262,6 +309,7 @@ impl Renderer<'_> {
                 self.insets.push(Inset {
                     first: None,
                     rest: vec![Span::styled("▎ ", style)],
+                    ticks: None,
                 });
                 if let Some(kind) = kind {
                     let label = style.add_modifier(Modifier::BOLD);
@@ -302,6 +350,7 @@ impl Renderer<'_> {
                 self.insets.push(Inset {
                     rest: vec![Span::raw(" ".repeat(mark.width()))],
                     first: Some(vec![Span::styled(mark, self.look.muted)]),
+                    ticks: None,
                 });
                 // Not the style it is in: an open item under a done one is not done.
                 self.styles.push(self.look.text);
@@ -312,6 +361,7 @@ impl Renderer<'_> {
                 self.insets.push(Inset {
                     rest: vec![Span::raw(" ".repeat(mark.width()))],
                     first: Some(vec![Span::styled(mark, self.look.muted)]),
+                    ticks: None,
                 });
             }
             Tag::Table(alignments) => {
@@ -330,8 +380,18 @@ impl Renderer<'_> {
             Tag::Emphasis => self.with(Modifier::ITALIC),
             Tag::Strong => self.with(Modifier::BOLD),
             Tag::Strikethrough => self.with(Modifier::CROSSED_OUT),
-            Tag::Link { .. } => {
+            Tag::Link {
+                link_type,
+                dest_url,
+                ..
+            } => {
                 self.linked += 1;
+                self.link = Some(self.goes.len());
+                self.goes.push(match link_type {
+                    LinkType::WikiLink { .. } => Goes::Wiki(dest_url.into_string()),
+                    LinkType::Email => Goes::Address(format!("mailto:{dest_url}")),
+                    _ => Goes::Address(dest_url.into_string()),
+                });
                 self.styles.push(self.style().patch(self.look.link));
             }
             Tag::Image { dest_url, .. } => {
@@ -412,6 +472,7 @@ impl Renderer<'_> {
             }
             TagEnd::Link => {
                 self.linked = self.linked.saturating_sub(1);
+                self.link = None;
                 self.styles.pop();
             }
             TagEnd::Image => {
@@ -480,6 +541,7 @@ impl Renderer<'_> {
                 text: text.to_owned(),
                 style,
                 at,
+                link: self.link,
             });
         }
     }
@@ -520,19 +582,46 @@ impl Renderer<'_> {
             self.out.push(Drawn {
                 line: Line::from(line),
                 at,
+                marks: Vec::new(),
             });
         }
     }
 
     fn draw(&mut self, spans: Vec<Span<'static>>, at: usize) {
+        self.draw_linked(spans, at, &[]);
+    }
+
+    /// Draws a line that has links in it, each by its number and the cells it is in.
+    fn draw_linked(&mut self, spans: Vec<Span<'static>>, at: usize, links: &[Linked]) {
         let mut line = Vec::new();
+        let mut marks = Vec::new();
         for inset in &mut self.insets {
-            line.extend(inset.first.take().unwrap_or_else(|| inset.rest.clone()));
+            let from = wide(&line);
+            let first = inset.first.take();
+            if first.is_some()
+                && let Some(nth) = inset.ticks
+            {
+                marks.push((nth, from..from + first.as_deref().map_or(0, wide)));
+            }
+            line.extend(first.unwrap_or_else(|| inset.rest.clone()));
         }
+        let from = wide(&line);
+        marks.extend(
+            links
+                .iter()
+                .map(|(nth, cells)| (*nth, from + cells.start..from + cells.end)),
+        );
         line.extend(spans);
         self.out.push(Drawn {
             line: Line::from(line),
             at,
+            marks: marks
+                .into_iter()
+                .filter_map(|(nth, cells)| {
+                    let goes = self.goes.get(nth)?.clone();
+                    Some(Mark { cells, nth, goes })
+                })
+                .collect(),
         });
     }
 
@@ -543,8 +632,8 @@ impl Renderer<'_> {
             return;
         }
         let pieces = std::mem::take(&mut self.line);
-        for (line, at) in fold(&pieces, self.inner()) {
-            self.draw(line, at);
+        for (line, at, links) in fold(&pieces, self.inner()) {
+            self.draw_linked(line, at, &links);
         }
     }
 
@@ -603,12 +692,13 @@ impl Renderer<'_> {
         }
         for (index, row) in table.rows.iter().enumerate() {
             let mut line = Vec::new();
+            let mut links: Vec<Linked> = Vec::new();
             for (column, &width) in widths.iter().enumerate() {
                 if column > 0 {
                     line.push(Span::styled(" │ ", self.look.rule));
                 }
                 let empty = Vec::new();
-                let mut cell = shorten(row.get(column).unwrap_or(&empty), width);
+                let (mut cell, in_cell) = shorten(row.get(column).unwrap_or(&empty), width);
                 if index == 0 {
                     for span in &mut cell {
                         span.style = span.style.add_modifier(Modifier::BOLD);
@@ -621,11 +711,17 @@ impl Renderer<'_> {
                     _ => 0,
                 };
                 line.push(Span::raw(" ".repeat(before)));
+                let from = wide(&line);
+                links.extend(
+                    in_cell
+                        .into_iter()
+                        .map(|(nth, cells)| (nth, from + cells.start..from + cells.end)),
+                );
                 line.extend(cell);
                 line.push(Span::raw(" ".repeat(spare - before)));
             }
             let at = table.at.get(index).copied().unwrap_or(0);
-            self.draw(line, at);
+            self.draw_linked(line, at, &links);
             if index == 0 {
                 let rule: Vec<String> = widths.iter().map(|&width| "─".repeat(width)).collect();
                 self.draw(vec![Span::styled(rule.join("─┼─"), self.look.rule)], at);
@@ -648,6 +744,27 @@ struct Cell<'a> {
     style: Style,
     at: usize,
     width: usize,
+    link: Option<usize>,
+}
+
+/// A link by its number, and the cells it is in.
+type Linked = (usize, Range<usize>);
+
+fn links_in(cells: &[Cell<'_>]) -> Vec<Linked> {
+    let mut links: Vec<Linked> = Vec::new();
+    let mut from = 0;
+    for cell in cells {
+        let to = from + cell.width;
+        match (cell.link, links.last_mut()) {
+            (Some(link), Some((last, cells))) if *last == link && cells.end == from => {
+                cells.end = to;
+            }
+            (Some(link), _) => links.push((link, from..to)),
+            (None, _) => {}
+        }
+        from = to;
+    }
+    links
 }
 
 fn cells(pieces: &[Piece]) -> impl Iterator<Item = Cell<'_>> {
@@ -666,6 +783,7 @@ fn cells(pieces: &[Piece]) -> impl Iterator<Item = Cell<'_>> {
                 style: piece.style,
                 at: piece.at + offset,
                 width: text.width(),
+                link: piece.link,
             })
     })
 }
@@ -683,7 +801,7 @@ fn joined(cells: &[Cell<'_>]) -> Vec<Span<'static>> {
 
 /// Folds text to lines of `width` at its spaces, or inside a word that is longer than a
 /// line. A line break in the text always ends a line.
-fn fold(pieces: &[Piece], width: usize) -> Vec<(Vec<Span<'static>>, usize)> {
+fn fold(pieces: &[Piece], width: usize) -> Vec<(Vec<Span<'static>>, usize, Vec<Linked>)> {
     let cells: Vec<Cell<'_>> = cells(pieces).collect();
     let mut lines = Vec::new();
     let mut start = 0;
@@ -713,7 +831,11 @@ fn fold(pieces: &[Piece], width: usize) -> Vec<(Vec<Span<'static>>, usize)> {
             .iter()
             .rposition(|cell| cell.text != " ")
             .map_or(0, |last| last + 1);
-        lines.push((joined(&line[..kept]), cells[start].at));
+        lines.push((
+            joined(&line[..kept]),
+            cells[start].at,
+            links_in(&line[..kept]),
+        ));
         start = from;
         // Spaces the fold fell on are not carried to the next line.
         while cells.get(start).is_some_and(|cell| cell.text == " ") {
@@ -742,8 +864,8 @@ fn cut(line: &str, width: usize) -> Vec<String> {
     parts
 }
 
-/// The text on one line of at most `width`, with `…` where it was cut.
-fn shorten(pieces: &[Piece], width: usize) -> Vec<Span<'static>> {
+/// The text on one line of at most `width`, with `…` where it was cut, and its links.
+fn shorten(pieces: &[Piece], width: usize) -> (Vec<Span<'static>>, Vec<Linked>) {
     let mut cells: Vec<Cell<'_>> = cells(pieces).collect();
     for cell in &mut cells {
         if cell.text == "\n" {
@@ -752,7 +874,7 @@ fn shorten(pieces: &[Piece], width: usize) -> Vec<Span<'static>> {
         }
     }
     if cells.iter().map(|cell| cell.width).sum::<usize>() <= width {
-        return joined(&cells);
+        return (joined(&cells), links_in(&cells));
     }
     let mut used = 0;
     let fits = cells
@@ -765,7 +887,7 @@ fn shorten(pieces: &[Piece], width: usize) -> Vec<Span<'static>> {
     let style = cells.get(fits).map_or(Style::new(), |cell| cell.style);
     let mut line = joined(&cells[..fits]);
     line.push(Span::styled("…", style));
-    line
+    (line, links_in(&cells[..fits]))
 }
 
 #[cfg(test)]
@@ -931,5 +1053,59 @@ mod tests {
                 let _ = render(note, width, &Look::plain());
             }
         }
+    }
+
+    /// Each mark by what is in its cells, its number and where it goes.
+    fn marks(lines: &[Drawn]) -> Vec<(String, usize, Goes)> {
+        lines
+            .iter()
+            .flat_map(|drawn| {
+                let line = drawn.line.to_string();
+                drawn.marks.iter().map(move |mark| {
+                    let text: String = line
+                        .chars()
+                        .skip(mark.cells.start)
+                        .take(mark.cells.len())
+                        .collect();
+                    (text, mark.nth, mark.goes.clone())
+                })
+            })
+            .collect()
+    }
+
+    #[test]
+    fn links_and_boxes_are_marked_where_they_are_drawn() {
+        let note = "See [[Plan#Costs|the plan]] and [a page](https://example.com).\n\n- [ ] Ask [[Sam]]\n  - [x] Done\n\n| Who | Where |\n|---|---|\n| Sam | [[Office]] |\n";
+        let wiki = |to: &str| Goes::Wiki(to.to_owned());
+        let at = |marker: &str| note.find(marker).unwrap_or(usize::MAX);
+        assert_eq!(
+            marks(&render(note, 60, &Look::plain())),
+            [
+                ("the plan".to_owned(), 0, wiki("Plan#Costs")),
+                (
+                    "a page".to_owned(),
+                    1,
+                    Goes::Address("https://example.com".to_owned())
+                ),
+                ("☐ ".to_owned(), 2, Goes::Box(at("[ ]"))),
+                ("Sam".to_owned(), 3, wiki("Sam")),
+                ("☑ ".to_owned(), 4, Goes::Box(at("[x]"))),
+                ("Office".to_owned(), 5, wiki("Office")),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_link_that_is_folded_is_one_link_on_two_lines() {
+        let found = marks(&render(
+            "Before it [[Plan|a long name for the plan]]",
+            20,
+            &Look::plain(),
+        ));
+        let parts: Vec<(&str, usize)> = found
+            .iter()
+            .map(|(text, nth, _)| (text.as_str(), *nth))
+            .collect();
+        assert_eq!(parts, [("a long", 0), ("name for the plan", 0)]);
     }
 }

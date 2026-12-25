@@ -888,6 +888,8 @@ The command and the terminal version (the plan, section 3.30) follow the princip
 - **The sidebar's** sections are headed in `muted`. A folder or a tag that holds others has `▸` or `▾` before it.
 - **The accent** is where section 5.5 has it: links, ticked boxes, the caret of the line being typed and what a search found. The selected row of every column is the neutral selection tint, to the column's edges, and the one with the keyboard has a bar, `▌`, at its left.
 - **A note** is set in a column no wider than 88 cells. Headings are bold, a task has `☐` or `☑`, a done one is struck through and `muted`, code is on the code background, and a callout has a bar and its name in its status colour. An image or a diagram is named, not drawn.
+- **A link or a box** that is chosen in a note is on the selection tint, a box together with its words, with the same `▌` at the column's edge.
+- **The box** that offers days or templates is 46 cells wide, in the middle of the page, with a hairline border and its name in bold on it. What is typed is its first line, and the row that is chosen is as in a list.
 - **The commands** print on whatever background the terminal has, so they use the terminal's own named colours and not the theme's.
 - Nothing moves.
 

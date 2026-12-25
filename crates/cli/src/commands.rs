@@ -100,6 +100,25 @@ pub fn run(command: Command, notes: &Notes, output: Output) -> Result<Ended, Str
                 },
             })
         }
+        Command::Save { page } => {
+            let page = notes.save_page(&page.join(" "))?;
+            if page.already {
+                return said(format!(
+                    "That page is saved already: {}\n",
+                    shown(&page.rel)
+                ));
+            }
+            let clip = Notes::ask(&page.address, notes.settings.links_keep_text);
+            let rel = match &clip {
+                Some(clip) => notes.fill(&page.rel, clip)?.unwrap_or(page.rel),
+                None => page.rel,
+            };
+            let unsaid = match clip {
+                Some(_) => "",
+                None => ". Its title could not be read from the page",
+            };
+            said(format!("Saved {}{unsaid}\n", shown(&rel)))
+        }
         Command::Open { note } => {
             let address = if note.is_empty() {
                 format!("{}://today", address::SCHEME)

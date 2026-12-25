@@ -6,13 +6,15 @@
 
 use std::path::{Path, PathBuf};
 
+use russmd_core::clip::{self, Clip};
 use russmd_core::dates::Clock;
 use russmd_core::history::{self, By, History};
 use russmd_core::index::Index;
 use russmd_core::library::{self, Library};
+use russmd_core::links::{self, NewNote};
 use russmd_core::settings::{self, Settings};
-use russmd_core::todo::{self, Group, Item};
-use russmd_core::{APP_NAME, Error, daily, vault};
+use russmd_core::todo::{self, Group, Item, Plan};
+use russmd_core::{APP_NAME, Error, daily, link, template, vault};
 
 use crate::args::Places;
 
@@ -29,6 +31,14 @@ pub struct Notes {
 pub struct Found {
     pub library: Library,
     pub index: Index,
+}
+
+/// A web page that is in Links.
+pub struct SavedPage {
+    pub rel: PathBuf,
+    pub address: String,
+    /// It was there before, and nothing was changed.
+    pub already: bool,
 }
 
 /// Where the app keeps its settings: a development build has a folder of its own, as a
@@ -100,19 +110,88 @@ impl Notes {
     /// Ticks or clears an item as it was listed. An error if the note has changed so that
     /// the item is no longer there.
     pub fn tick(&self, rel: &Path, item: &Item, done: bool) -> Result<(), String> {
+        self.change_todo(rel, |path| {
+            todo::set(path, &item.text, item.line, done, self.clock.today())
+        })
+    }
+
+    /// Changes when an item is due, in the same way.
+    pub fn plan(&self, rel: &Path, item: &Item, plan: Plan) -> Result<(), String> {
+        self.change_todo(rel, |path| {
+            todo::set_plan(path, &item.text, item.line, plan, self.clock.today())
+        })
+    }
+
+    fn change_todo(
+        &self,
+        rel: &Path,
+        change: impl FnOnce(&Path) -> russmd_core::Result<bool>,
+    ) -> Result<(), String> {
         let path = vault::resolve(&self.root, rel).map_err(|problem| problem.to_string())?;
-        history::writing(&self.history, By::You, || {
-            todo::set(&path, &item.text, item.line, done, self.clock.today())
+        history::writing(&self.history, By::You, || change(&path))
+            .map(|_| ())
+            .map_err(|problem| {
+                // Which note it is has just been shown, and its whole path would hide the rest.
+                let why = match &problem {
+                    Error::Io { source, .. } => source.to_string(),
+                    other => other.to_string(),
+                };
+                format!("that todo could not be changed: {why}")
+            })
+    }
+
+    /// Makes the note a link asked for.
+    pub fn make(&self, new: &NewNote) -> Result<PathBuf, String> {
+        self.as_the_user(|| links::create(&self.root, new, &self.settings.days()))
+    }
+
+    /// Makes a note in `folder` from a template.
+    pub fn note_from(&self, template: &Path, folder: &Path) -> Result<PathBuf, String> {
+        let when = self.clock.now();
+        self.as_the_user(|| template::create(&self.root, template, folder, when))
+            .map(|(rel, _)| rel)
+    }
+
+    /// Saves the web page whose address is in `typed`, with the rest of the words as the
+    /// user's note about it. The page itself is not asked for anything: see [`Self::ask`].
+    pub fn save_page(&self, typed: &str) -> Result<SavedPage, String> {
+        let (address, words) = link::from_words(typed)
+            .ok_or("that has no address of a web page in it, such as https://example.com")?;
+        let library = library::scan(&self.root, self.settings.places())
+            .map_err(|problem| problem.to_string())?;
+        if let Some(saved) = link::already(&library.links, &address) {
+            return Ok(SavedPage {
+                rel: saved.rel.clone(),
+                address,
+                already: true,
+            });
+        }
+        let new = link::New {
+            address: address.clone(),
+            words,
+            ..link::New::default()
+        };
+        let folder = Path::new(self.settings.links_folder());
+        let when = self.clock.now();
+        let rel = self.as_the_user(|| link::create(&self.root, folder, &new, when))?;
+        Ok(SavedPage {
+            rel,
+            address,
+            already: false,
         })
-        .map(|_| ())
-        .map_err(|problem| {
-            // Which note it is has just been shown, and its whole path would hide the rest.
-            let why = match &problem {
-                Error::Io { source, .. } => source.to_string(),
-                other => other.to_string(),
-            };
-            format!("that todo could not be changed: {why}")
-        })
+    }
+
+    /// Asks a page what it is, which waits for the site. `None` if it does not say, or is one
+    /// that is not asked: on this Mac or its network, or with what looks like a key in its
+    /// address.
+    pub fn ask(address: &str, text: bool) -> Option<Clip> {
+        clip::fetch_with(&clip::pasted(address)?, text).ok()
+    }
+
+    /// Puts what the page said in its link, which may give it another name. `None` if the
+    /// link has gone.
+    pub fn fill(&self, rel: &Path, clip: &Clip) -> Result<Option<PathBuf>, String> {
+        self.as_the_user(|| link::fill(&self.root, rel, clip, self.clock.today()))
     }
 
     /// Where today's note is, whether it is there or not.
