@@ -645,7 +645,7 @@ fn written_tags(names: &[String]) -> String {
     line
 }
 
-fn by_of(host: &str, about: &str) -> String {
+pub(crate) fn by_of(host: &str, about: &str) -> String {
     if about.is_empty() {
         host.to_owned()
     } else {

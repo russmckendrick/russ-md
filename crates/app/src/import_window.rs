@@ -1,13 +1,13 @@
-//! The Import from Bear window (the plan, section 3.20 and decision 38; the design
-//! document, section 7.18).
+//! The window that brings notes in from Bear (the plan, section 3.20 and decision 38; the
+//! design document, section 7.18), and links from a browser or Raindrop (section 3.31).
 //!
-//! File → Import from Bear… asks for a backup or an export with the system's panel and
-//! opens this window on it. The window says what is in it and what an import would do,
-//! and nothing is written until Import is pressed. Reading and writing are done by
-//! `core::bear`, off the main thread. An import that has started is finished even if the
-//! window is closed.
+//! File → Import from Bear… and Import Links… ask for a file with the system's panel and
+//! open this window on it. The window says what is in it and what an import would do, and
+//! nothing is written until Import is pressed. Reading and writing are done by `core::bear`
+//! and `core::bookmarks`, off the main thread. An import that has started is finished even
+//! if the window is closed.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -18,12 +18,13 @@ use gpui_kit::{
     Role, SharedString, StatefulInteractiveElement, Styled, Subscription, TaskExt, TitlebarOptions,
     Window, WindowBounds, WindowOptions, component::switch::Switch, div, point, px, relative, size,
 };
-use russmd_core::bear::{self, Choices, Done, Export, LeftOut};
-use russmd_core::library;
+use russmd_core::bear::{self, Choices, Export, LeftOut};
+use russmd_core::bookmarks::{self, Bookmarks};
+use russmd_core::library::{self, SavedLink};
 
 use crate::actions::{
-    CloseImport, ImportFromBear, SetImportArchived, SetImportTagFolders, ShowFolder, ShowImported,
-    StartImport,
+    CloseImport, ImportFromBear, ImportLinks, SetImportArchived, SetImportTagFolders, ShowFolder,
+    ShowImported, ShowLinks, StartImport,
 };
 use crate::main_window;
 use crate::session::Session;
@@ -33,7 +34,6 @@ use crate::theme::{self, Palette, SANS};
 /// The key context of the window, for the keys that belong to it alone.
 pub const KEY_CONTEXT: &str = "ImportWindow";
 
-const TITLE: &str = "Import from Bear";
 const WIDTH: f32 = 480.;
 const HEIGHT: f32 = 460.;
 const TITLE_BAR: f32 = 38.;
@@ -41,6 +41,31 @@ const TITLE_BAR: f32 = 38.;
 const LOOK_EVERY: Duration = Duration::from_millis(100);
 /// How many things that went wrong are listed before the rest are only counted.
 const MOST_PROBLEMS: usize = 20;
+
+/// What is brought in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum From {
+    /// Notes, from a backup or an export of Bear's.
+    Bear,
+    /// Saved links, from the file a browser or Raindrop exports.
+    Links,
+}
+
+impl From {
+    fn title(self) -> &'static str {
+        match self {
+            From::Bear => "Import from Bear",
+            From::Links => "Import Links",
+        }
+    }
+
+    fn counted(self, count: usize) -> String {
+        match self {
+            From::Bear => counted(count, "note", "notes"),
+            From::Links => counted(count, "link", "links"),
+        }
+    }
+}
 
 /// The window, while there is one.
 #[derive(Default)]
@@ -54,7 +79,7 @@ impl Global for OpenWindow {}
 
 /// Asks what to import, then opens the window on it. While an import is running its
 /// window is brought to the front instead.
-pub fn choose(cx: &mut App) {
+pub fn choose(from: From, cx: &mut App) {
     let state = cx.default_global::<OpenWindow>();
     if state.importing {
         if let Some(window) = state.window {
@@ -72,27 +97,27 @@ pub fn choose(cx: &mut App) {
     // The test driver cannot work the system's panel.
     #[cfg(feature = "driver")]
     if let Some(named) = std::env::var_os("RUSSMD_DRIVER_IMPORT") {
-        open(std::env::split_paths(&named).collect(), cx);
+        open(from, std::env::split_paths(&named).collect(), cx);
         return;
     }
     let chosen = cx.prompt_for_paths(PathPromptOptions {
         files: true,
-        directories: true,
-        multiple: true,
+        directories: from == From::Bear,
+        multiple: from == From::Bear,
         prompt: Some("Choose".into()),
     });
     cx.spawn(async move |cx| {
         if let Ok(Ok(Some(paths))) = chosen.await
             && !paths.is_empty()
         {
-            cx.update(|cx| open(paths, cx));
+            cx.update(|cx| open(from, paths, cx));
         }
     })
     .detach();
 }
 
 /// Opens the window on what was chosen, in place of the one that is open.
-fn open(paths: Vec<PathBuf>, cx: &mut App) {
+fn open(from: From, paths: Vec<PathBuf>, cx: &mut App) {
     cx.defer(move |cx| {
         if let Some(window) = cx.default_global::<OpenWindow>().window.take() {
             let _ = window.update(cx, |_, window, _| window.remove_window());
@@ -104,7 +129,7 @@ fn open(paths: Vec<PathBuf>, cx: &mut App) {
                 cx,
             ))),
             titlebar: Some(TitlebarOptions {
-                title: Some(TITLE.into()),
+                title: Some(from.title().into()),
                 appears_transparent: true,
                 traffic_light_position: Some(point(px(13.), px(12.))),
             }),
@@ -112,8 +137,8 @@ fn open(paths: Vec<PathBuf>, cx: &mut App) {
             is_minimizable: false,
             ..Default::default()
         };
-        let opened = gpui_kit::open_window(options, cx, |window, cx| {
-            cx.new(|cx| ImportView::new(paths, window, cx))
+        let opened = gpui_kit::open_window(options, cx, move |window, cx| {
+            cx.new(|cx| ImportView::new(from, paths, window, cx))
         });
         cx.spawn(async move |cx| {
             let opened = opened.await;
@@ -147,7 +172,7 @@ enum State {
     Reading,
     /// What was chosen could not be read, and why.
     Failed(SharedString),
-    Ready(Box<Export>),
+    Ready(Found),
     Importing {
         written: usize,
         of: usize,
@@ -155,19 +180,37 @@ enum State {
     Done(Done),
 }
 
+/// What was read.
+enum Found {
+    Bear(Box<Export>),
+    Links {
+        bookmarks: Box<Bookmarks>,
+        /// The links that are saved now, which are not brought again.
+        saved: Vec<SavedLink>,
+    },
+}
+
+enum Done {
+    Bear(bear::Done),
+    Links(bookmarks::Done),
+}
+
 pub struct ImportView {
+    from: From,
     /// The name of what was chosen.
     source: SharedString,
     state: State,
     choices: Choices,
-    /// The name of the folder an import would make now.
+    /// The folders of the links are made into collections.
+    collections: bool,
+    /// The name of the folder an import would make now, or that links go in.
     folder: SharedString,
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
 }
 
 impl ImportView {
-    fn new(paths: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(from: From, paths: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         let source = match paths.as_slice() {
@@ -177,19 +220,36 @@ impl ImportView {
                 .unwrap_or_default(),
             several => counted(several.len(), "item", "items"),
         };
-        let root = Session::global(cx).notes_folder().map(PathBuf::from);
+        let session = Session::global(cx);
+        let root = session
+            .notes_folder()
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        let settings = session.settings.clone();
         let read = cx.background_spawn(async move {
-            let folder = root
-                .map(|root| bear::next_folder(&root))
-                .unwrap_or_default();
-            (Export::open(&paths), folder)
+            match from {
+                From::Bear => {
+                    let export = Export::open(&paths).map(|export| Found::Bear(Box::new(export)));
+                    (export, bear::next_folder(&root))
+                }
+                From::Links => {
+                    let path = paths.into_iter().next().unwrap_or_default();
+                    let found = Bookmarks::open(&path).and_then(|bookmarks| {
+                        Ok(Found::Links {
+                            bookmarks: Box::new(bookmarks),
+                            saved: library::scan(&root, settings.places())?.links,
+                        })
+                    });
+                    (found, settings.links_folder().to_owned())
+                }
+            }
         });
         cx.spawn(async move |this, cx| {
             let (read, folder) = read.await;
             let _ = this.update(cx, |this, cx| {
                 this.folder = folder.into();
                 this.state = match read {
-                    Ok(export) => State::Ready(Box::new(export)),
+                    Ok(found) => State::Ready(found),
                     Err(error) => State::Failed(crate::document::sentence(&error)),
                 };
                 cx.notify();
@@ -197,9 +257,11 @@ impl ImportView {
         })
         .detach();
         ImportView {
+            from,
             source: source.into(),
             state: State::Reading,
             choices: Choices::default(),
+            collections: true,
             folder: SharedString::default(),
             focus,
             _subscriptions: vec![
@@ -215,15 +277,19 @@ impl ImportView {
             return;
         };
         let settings = session.settings.clone();
-        let choices = self.choices;
+        let now = session.clock.now();
+        let (choices, collections) = (self.choices, self.collections);
         let of = match &self.state {
-            State::Ready(export) => export.amount(choices).notes,
+            State::Ready(Found::Bear(export)) => export.amount(choices).notes,
+            State::Ready(Found::Links { bookmarks, saved }) => {
+                bookmarks.amount(saved, self.collections).links
+            }
             _ => return,
         };
         if of == 0 {
             return;
         }
-        let State::Ready(mut export) =
+        let State::Ready(found) =
             std::mem::replace(&mut self.state, State::Importing { written: 0, of })
         else {
             return;
@@ -234,15 +300,26 @@ impl ImportView {
         let written = Arc::new(AtomicUsize::new(0));
         let counter = written.clone();
         let import = cx.background_spawn(async move {
-            // The notes that are there decide how a link has to be written.
-            let existing: Vec<PathBuf> = library::scan(&root, settings.places())?
-                .notes
-                .into_iter()
-                .map(|note| note.rel)
-                .collect();
-            export.import(&root, &existing, choices, &|count| {
-                counter.store(count, Ordering::Relaxed);
-            })
+            let library = library::scan(&root, settings.places())?;
+            let count = |count| counter.store(count, Ordering::Relaxed);
+            match found {
+                Found::Bear(mut export) => {
+                    // The notes that are there decide how a link has to be written.
+                    let existing: Vec<PathBuf> =
+                        library.notes.into_iter().map(|note| note.rel).collect();
+                    export
+                        .import(&root, &existing, choices, &count)
+                        .map(Done::Bear)
+                }
+                Found::Links { bookmarks, .. } => Ok(Done::Links(bookmarks.import(
+                    &root,
+                    Path::new(settings.links_folder()),
+                    &library.links,
+                    collections,
+                    now,
+                    &count,
+                ))),
+            }
         });
         cx.spawn(async move |this, cx| {
             let done = import.await;
@@ -284,7 +361,10 @@ impl ImportView {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.choices.tag_folders = action.on;
+        match self.from {
+            From::Bear => self.choices.tag_folders = action.on,
+            From::Links => self.collections = action.on,
+        }
         cx.notify();
     }
 
@@ -293,16 +373,19 @@ impl ImportView {
         cx.notify();
     }
 
-    /// Lists the imported notes in the main window, and closes this one.
+    /// Lists what was imported in the main window, and closes this one.
     fn show_imported(&mut self, _: &ShowImported, _: &mut Window, cx: &mut Context<Self>) {
         let State::Done(done) = &self.state else {
             return;
         };
-        let folder = done.folder.clone();
+        let show: Box<dyn Action> = match done {
+            Done::Bear(done) => Box::new(ShowFolder {
+                folder: done.folder.clone(),
+            }),
+            Done::Links(_) => Box::new(ShowLinks),
+        };
         close(cx);
-        main_window::show_and(cx, move |_, window, cx| {
-            window.dispatch_action(Box::new(ShowFolder { folder }), cx);
-        });
+        main_window::show_and(cx, move |_, window, cx| window.dispatch_action(show, cx));
     }
 
     /// What the window holds, and the buttons under it.
@@ -315,7 +398,10 @@ impl ImportView {
             action(
                 "choose-another",
                 "Choose Another…",
-                Some(Box::new(ImportFromBear)),
+                Some(match self.from {
+                    From::Bear => Box::new(ImportFromBear) as Box<dyn Action>,
+                    From::Links => Box::new(ImportLinks),
+                }),
             )
         };
         match &self.state {
@@ -327,7 +413,68 @@ impl ImportView {
                 page("Nothing was imported".into(), problem.clone(), palette),
                 vec![another(), cancel("Close")],
             ),
-            State::Ready(export) => {
+            State::Ready(Found::Links { bookmarks, saved }) => {
+                let amount = bookmarks.amount(saved, self.collections);
+                let with = listed(&[
+                    (amount.collections, "collection", "collections"),
+                    (amount.tags, "tag", "tags"),
+                ]);
+                let about = match with {
+                    Some(with) => format!("{}, with {with}", self.source),
+                    None => self.source.to_string(),
+                };
+                let mut page = page(
+                    self.from.counted(amount.links).into(),
+                    about.into(),
+                    palette,
+                );
+                if bookmarks.has_folders() {
+                    page = page.child(card(
+                        div().child(setting_row(
+                            "Make collections from folders",
+                            "Without it every link goes in one place, for you to sort",
+                            Switch::new("import-collections")
+                                .accessibility_label("Make collections from folders")
+                                .checked(self.collections)
+                                .color(palette.secondary)
+                                .on_click(|on, window, cx| {
+                                    let on = *on;
+                                    window
+                                        .dispatch_action(Box::new(SetImportTagFolders { on }), cx);
+                                }),
+                            palette,
+                        )),
+                        palette,
+                    ));
+                }
+                page = page.child(caption(
+                    format!(
+                        "Each link is a file in {}. No site is asked for anything, so they come \
+                         without pictures. Fetch Again in a link’s details brings its own.",
+                        self.folder
+                    ),
+                    palette,
+                ));
+                let mut lines = Vec::new();
+                for (count, why) in [
+                    (amount.saved, " saved already"),
+                    (amount.twice, " in the file more than once"),
+                    (bookmarks.not_web, " not on the web, such as a script"),
+                ] {
+                    if count > 0 {
+                        lines.push(format!("{}{why}", self.from.counted(count)));
+                    }
+                }
+                if !lines.is_empty() {
+                    page = page.child(sentences("Left out", lines, palette));
+                }
+                let start = (amount.links > 0).then(|| Box::new(StartImport) as Box<dyn Action>);
+                (
+                    page,
+                    vec![cancel("Cancel"), action("import", "Import", start)],
+                )
+            }
+            State::Ready(Found::Bear(export)) => {
                 let amount = export.amount(self.choices);
                 let title = counted(amount.notes, "note", "notes");
                 let with = listed(&[
@@ -387,13 +534,34 @@ impl ImportView {
             State::Importing { written, of } => (
                 page(
                     "Importing…".into(),
-                    format!("{written} of {}", counted(*of, "note", "notes")).into(),
+                    format!("{written} of {}", self.from.counted(*of)).into(),
                     palette,
                 )
                 .child(progress(*written, *of, palette)),
                 vec![],
             ),
-            State::Done(done) => {
+            State::Done(Done::Links(done)) => {
+                let place = match done.collections {
+                    0 => format!("In {}", self.folder),
+                    count => format!("In {}", counted(count, "collection", "collections")),
+                };
+                let mut page = page(
+                    format!("{} imported", self.from.counted(done.links)).into(),
+                    place.into(),
+                    palette,
+                );
+                if !done.problems.is_empty() {
+                    page = page.child(sentences("Not imported", problems(&done.problems), palette));
+                }
+                (
+                    page,
+                    vec![
+                        action("show-links", "Show Links", Some(Box::new(ShowImported))),
+                        cancel("Done"),
+                    ],
+                )
+            }
+            State::Done(Done::Bear(done)) => {
                 let with = if done.files > 0 {
                     format!(", with {}", counted(done.files, "file", "files"))
                 } else {
@@ -450,7 +618,7 @@ impl Render for ImportView {
                     .border_color(palette.hairline)
                     .text_color(palette.secondary)
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(TITLE),
+                    .child(self.from.title()),
             )
             .child(
                 div()
@@ -517,7 +685,7 @@ fn progress(written: usize, of: usize, palette: &Palette) -> impl IntoElement {
     div()
         .id("import-progress")
         .role(Role::ProgressIndicator)
-        .aria_label("Notes imported")
+        .aria_label("Imported so far")
         .w_full()
         .h(px(6.))
         .rounded(px(3.))

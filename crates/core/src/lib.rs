@@ -47,6 +47,7 @@ pub mod article;
 pub mod assistant;
 pub mod attachment;
 pub mod bear;
+pub mod bookmarks;
 pub mod callout;
 pub mod clients;
 pub mod clip;

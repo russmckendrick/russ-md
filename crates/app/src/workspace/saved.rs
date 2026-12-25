@@ -57,7 +57,7 @@ use super::{
 };
 use crate::actions::{
     AddLink, AddLinkTo, CancelName, CheckLink, CheckLinks, CloseLinkSearch, CopyLinkAddress,
-    CustomiseFolder, LinkAbove, LinkBelow, LinkLeft, LinkRight, MoveFolder, MoveNotes,
+    CustomiseFolder, ImportLinks, LinkAbove, LinkBelow, LinkLeft, LinkRight, MoveFolder, MoveNotes,
     NewCollection, OpenChosenLink, OpenClip, OpenSavedLink, ReadSavedLink, RenameFolder,
     RevealInFinder, SearchLinks, SetLinkCardSize, SetLinkSort, SetLinksAsList, SetLinksReversed,
     ShowCollection, ShowLinkDetails, ShowLinkSortMenu, ShowLinks, StopCheckingLinks, ToggleFolder,
@@ -1910,6 +1910,12 @@ impl Workspace {
                     .to_owned(),
             ))
             .child(add)
+            .child(button(
+                "import-links",
+                "Import Links…",
+                Some(Box::new(ImportLinks)),
+                palette,
+            ))
         } else {
             page.child(says(match place {
                 Place::All => "No links yet.".to_owned(),

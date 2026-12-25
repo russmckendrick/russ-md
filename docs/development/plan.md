@@ -1287,7 +1287,14 @@ flowchart TD
 - **What is shown.** The header says how far the check is, with Stop, and then what it found. A dead link says "Dead link" in the place of its date, and its details say why and on what day it was first found, with Check Again. **Dead links** is a place of its own after the collections, while there are any. Nothing is moved or removed.
 - **What is kept** is `link-checks.json` in the app's data folder: the dead addresses, why, and the day. It is not in the link's file, because it is what one Mac saw and not what the user wrote. It is by address, so it stands when a link is moved or renamed, and goes when the address is no longer saved.
 
-**Left out:** importing, copies of pages as they look, sharing, a browser extension, and a place in macOS's Share menu, which needs an app extension and so, as far as is known, full Xcode (section 5.1).
+**Bringing links in** (decision 67, built 25 December 2026; `core::bookmarks`, `import_window.rs`). **Import Links…** is in the File menu, the palette, Settings → Links and the empty Links page. It uses the window that imports from Bear (section 3.20): what is in the file and what will be left out are said first, and nothing is written until Import is pressed.
+
+- **What is read.** The HTML bookmarks file every browser exports, and Raindrop, Pocket and Pinboard too; and a CSV file with a column called `url`, found by the names of its columns. Raindrop documents the CSV it takes and not the one it writes, so a real export of highlights has still to be tried.
+- **What a link has.** Its title, the folders it was in as collections, its tags with spaces made into hyphens, the note and the excerpt, highlights, and the day it was saved. A switch puts every link in one place instead.
+- **What is left out:** an address that is saved already or is in the file twice, by the rule that saving one uses, and anything that is not on the web. The browser's own places, such as the bookmarks bar, are not collections.
+- **No site is asked.** A file can have thousands of links, and asking every site at once would be neither quick nor polite. So the links come without pictures or text, and Fetch Again brings them for one link.
+
+**Left out:** fetching the pictures of many links at once, copies of pages as they look, sharing, a browser extension, and a place in macOS's Share menu, which needs an app extension and so, as far as is known, full Xcode (section 5.1).
 
 **Chosen here and not yet confirmed by the user:** `⌃⌥L`; an address from the clipboard waiting for Save; the name `Links`, and that it can be changed; removing a collection taking its links with it; the palette offering links; leaving the terminal out; and the page's text being saved with a link unless the switch is off.
 

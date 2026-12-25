@@ -11,6 +11,7 @@ What has changed on `main` since the last release. A change that a user of the a
 - **Maths.** Write a formula between dollar signs, `$x^2$`, or by itself between lines of `$$`, in LaTeX's notation. It is drawn in Inline and Read, in web pages and in PDFs. Prices such as $5 and $10 stay as they are.
 - **Templates.** A note in the `Templates` folder is the start of others: **File → New from Template**. **Settings → Templates** shows yours, has four to begin with, and lets a template of your own be the layout of each new daily note. A folder can have one too, in **Customise Folder…**, that every new note in it starts from.
 - **Find and replace** in a note, with `⌥⌘F`. Replace one match or all of them, and `⌘Z` takes it back.
+- **Bring your links with you.** **File → Import Links…** reads the bookmarks a browser or Raindrop exports. Folders become collections, and tags, notes and dates come too.
 - **Tag notes from a menu.** Right-click a note, or several, and choose **Tags**. **Add Tag…** makes a new one.
 - **Tags are suggested** as you type `#`, with how many notes have each.
 - The search on the Links page looks in the text of saved pages too, and shows the line it found. `⌘F` finds words in the page you are reading.

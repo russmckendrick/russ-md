@@ -427,7 +427,10 @@ actions!(
         EmptyTrash,
         /// Choose a backup or an export from Bear, and look at what importing it would do.
         ImportFromBear,
-        /// Import what the Import from Bear window shows.
+        /// Choose the bookmarks a browser or Raindrop exports, and look at what importing
+        /// their links would do.
+        ImportLinks,
+        /// Import what the import window shows.
         StartImport,
         /// List the notes that were imported, in the main window.
         ShowImported,
@@ -1357,7 +1360,8 @@ pub struct SetGlass {
     pub percent: u8,
 }
 
-/// Say whether an import from Bear makes folders from the notes' tags.
+/// Say whether an import from Bear makes folders from the notes' tags, or one of links
+/// makes collections from their folders.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
 pub struct SetImportTagFolders {
@@ -1959,7 +1963,8 @@ pub fn register(cx: &mut App) {
         let on = action.on;
         Session::change(cx, |session| session.settings.check_for_updates = on);
     });
-    cx.on_action(|_: &ImportFromBear, cx| import_window::choose(cx));
+    cx.on_action(|_: &ImportFromBear, cx| import_window::choose(import_window::From::Bear, cx));
+    cx.on_action(|_: &ImportLinks, cx| import_window::choose(import_window::From::Links, cx));
     cx.on_action(|_: &CloseImport, cx| import_window::close(cx));
     cx.on_action(|_: &OpenWebsite, cx| cx.open_url(about_window::WEBSITE));
     cx.on_action(|_: &OpenGuide, cx| open_page("guide", cx));
@@ -2428,6 +2433,7 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Show Trash", Box::new(ShowTrash)),
         ("Empty Trash", Box::new(EmptyTrash)),
         ("Import from Bear…", Box::new(ImportFromBear)),
+        ("Import Links…", Box::new(ImportLinks)),
         ("Settings…", Box::new(OpenSettings)),
         ("Close Window", Box::new(CloseWindow)),
         ("Enter or Exit Full Screen", Box::new(ToggleFullScreen)),

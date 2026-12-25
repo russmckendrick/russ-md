@@ -37,6 +37,14 @@ The box opens with the page's address and title. If you had selected some words,
 
 The bookmark has not yet been tried in Safari or Chrome. Some sites may not let a bookmark like this run. Copy the address and press `⌃⌥L` on those.
 
+### From a browser or Raindrop
+
+**File → Import Links…** brings in what you have saved elsewhere. Export your bookmarks as HTML from Safari, Chrome, Firefox or Raindrop, then choose the file. A CSV file works too, if it has a column called `url`.
+
+Russ.MD says what is in the file before it writes anything. Folders become collections, unless you turn that off, and titles, tags, notes and dates come with the links. A link you have already is not brought twice.
+
+The links have no pictures at first, because no site is asked for anything. To get one, open a link's details and click **Fetch Again**.
+
 ## What a site is asked
 
 A page is asked once for its title, description and picture. That happens when you paste an address into the box, and otherwise when you save. No cookies are sent. An address on your own network, or one that seems to hold a key or a password, is saved without asking.
