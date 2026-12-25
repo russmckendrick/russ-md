@@ -142,9 +142,15 @@ impl Workspace {
     }
 
     /// A note or a folder has a new path, by a move or a rename made here: the pins of
-    /// the notes concerned go with them.
+    /// the notes concerned go with them, and what is folded in them.
     pub(super) fn pins_follow(&mut self, moved: &Moved, cx: &mut Context<Self>) {
         let root = self.root.clone();
+        crate::folds::change(cx, |folds| match moved {
+            Moved::Note { from, to } | Moved::Folder { from, to } => folds.moved(&root, from, to),
+            Moved::Notes(notes) => notes.iter().fold(false, |changed, (from, to)| {
+                folds.moved(&root, from, to) || changed
+            }),
+        });
         let changed = pins::change(cx, |pins| match moved {
             Moved::Note { from, to } => pins.note_moved(&root, from, to),
             Moved::Notes(notes) => notes.iter().fold(false, |changed, (from, to)| {
@@ -160,6 +166,7 @@ impl Workspace {
     /// A note has gone to the Trash, and its pin with it.
     pub(super) fn note_trashed(&mut self, note: &Path, cx: &mut Context<Self>) {
         let root = self.root.clone();
+        crate::folds::change(cx, |folds| folds.removed(&root, note));
         if pins::change(cx, |pins| pins.note_removed(&root, note)) {
             self.pins_changed(cx);
         }
@@ -168,6 +175,7 @@ impl Workspace {
     /// A folder has gone to the Trash, and the pins of the notes in it.
     pub(super) fn folder_trashed(&mut self, folder: &Path, cx: &mut Context<Self>) {
         let root = self.root.clone();
+        crate::folds::change(cx, |folds| folds.removed(&root, folder));
         if pins::change(cx, |pins| pins.folder_removed(&root, folder)) {
             self.pins_changed(cx);
         }

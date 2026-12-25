@@ -27,7 +27,7 @@ use markdown::mdast::Node;
 
 use crate::embed::{self, EMBED, Embeds};
 use crate::links::{self, Parts};
-use crate::{emoji, passage, tags};
+use crate::{emoji, folds, passage, tags};
 
 /// The language of the fenced block [`prepare`] puts after the note. The read view draws
 /// it as empty space; it is never written to a file.
@@ -158,12 +158,13 @@ impl ReadSource {
 /// Builds the read view's text from a note. This parses the whole note, so it is called
 /// off the main thread.
 pub fn prepare(note: &str) -> ReadSource {
-    prepare_with(note, &Embeds::default())
+    prepare_with(note, &Embeds::default(), &[])
 }
 
 /// As [`prepare`], with the notes that this one shows (`core::embed`), each as a quotation
-/// that begins with the marker of the card it is drawn in.
-pub fn prepare_with(note: &str, embeds: &Embeds) -> ReadSource {
+/// that begins with the marker of the card it is drawn in, and without what is `hidden`
+/// under its folded headings (`core::folds`).
+pub fn prepare_with(note: &str, embeds: &Embeds, hidden: &[Range<usize>]) -> ReadSource {
     // One separator puts the marker on a fresh line. A second would now
     // create a visible blank row the writer never typed.
     let end = format!("\n```{END_OF_NOTE}\n```\n");
@@ -194,9 +195,20 @@ pub fn prepare_with(note: &str, embeds: &Embeds) -> ReadSource {
     // What is put into the note's text, as ranges of the note and what stands there: the
     // marks either side of a done task, which replace nothing, and each wiki link.
     let mut pieces: Vec<(Range<usize>, String)> = Vec::new();
-    for range in &found.done {
+    let hidden = folds::without_definitions(note, hidden);
+    let is_hidden = |at: usize| {
+        let after = hidden.partition_point(|range| range.start <= at);
+        after > 0 && at < hidden[after - 1].end
+    };
+    for range in found.done.iter().filter(|done| !is_hidden(done.start)) {
         pieces.push((range.start..range.start, STRIKE.to_owned()));
         pieces.push((range.end..range.end, STRIKE.to_owned()));
+    }
+    // Whatever else is made of the text in one of these is passed over with it.
+    for range in hidden.iter().cloned() {
+        let followed = note[range.end..].starts_with(['\n', '\r']) || range.end == note.len();
+        let with = if followed { "" } else { "\n\n" };
+        pieces.push((range, with.to_owned()));
     }
     let mut shown_diagrams = Vec::new();
     let shown = embeds.find(note);
@@ -1273,7 +1285,7 @@ mod tests {
         )]);
         let embeds = Embeds::new(std::sync::Arc::new(index), Path::new("A.md"));
         let note = "Before\n\n![[B]]\n\nAfter #x\n";
-        let read = prepare_with(note, &embeds);
+        let read = prepare_with(note, &embeds, &[]);
         let card = "> [!russmd-embed]\n> [B](russmd-wikilink:B)\n>\n> Some [#tag](russmd-tag:tag) \u{1f604}\n>\n> - [x] ~~done~~\n>\n> ```mermaid\n> flowchart LR\n> ```";
         assert!(read.text().contains(card), "{}", read.text());
         assert_eq!(read.text().matches(END_OF_NOTE).count(), 1);
@@ -1284,5 +1296,24 @@ mod tests {
         assert_eq!(read.from_note(8), 8);
         // With nothing to show it is the link it was.
         assert_eq!(prepare(note).text().matches("russmd-wikilink").count(), 1);
+    }
+
+    #[test]
+    fn what_is_under_a_folded_heading_is_left_out() {
+        let note = "# T\n\n## One\n\nText [[A]] #tag\n\n- [x] done\n\n## Two\n\nLast[^1]\n\n## Notes\n\n[^1]: Said\n";
+        let sections = folds::sections(note);
+        let hidden: Vec<_> = [0, 2].map(|at| sections[at].hides.clone()).into();
+        let read = prepare_with(note, &Embeds::default(), &hidden);
+        assert!(
+            read.text()
+                .starts_with("# T\n\n## One\n\n## Two\n\nLast[^1]\n\n## Notes\n\n[^1]: Said\n"),
+            "{}",
+            read.text()
+        );
+        // A place under it is where the heading ends, and those after it are found.
+        let one = note.find("## One").map(|at| at + 6);
+        assert_eq!(note.find("done").map(|at| read.from_note(at)), one);
+        let last = read.text().find("Last").map(|at| read.to_note(at));
+        assert_eq!(last, note.find("Last"));
     }
 }

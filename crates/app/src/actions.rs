@@ -521,6 +521,14 @@ actions!(
         ResetLineWidth,
         /// Switch between the saved line width and the available sheet width.
         ToggleFullWidth,
+        /// Fold the heading the caret is under, so that what is under it is not drawn.
+        FoldHeading,
+        /// Open the folded heading the caret is on.
+        UnfoldHeading,
+        /// Fold every heading of the note but its title.
+        FoldAllHeadings,
+        /// Open every heading of the note.
+        UnfoldAllHeadings,
         /// Open System Settings at Login Items, where opening at login is allowed.
         OpenLoginItems,
         /// Delete every earlier version of every note, after asking.
@@ -847,6 +855,13 @@ pub struct OpenSearchResult {
 pub struct SetNoteMode {
     /// None selects the reader.
     pub editor: Option<EditorStyle>,
+}
+
+/// Fold or open the heading that begins at `at` in the note: the arrow before it.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ToggleFold {
+    pub at: usize,
 }
 
 /// Tick or clear a task in the read view. The range is the task's box, `[ ]` or `[x]`,
@@ -2295,6 +2310,8 @@ pub fn register(cx: &mut App) {
         ),
         KeyBinding::new("cmd-?", OpenGuide, None),
         KeyBinding::new("cmd-shift-f", SearchNotes, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new("cmd-alt-[", FoldHeading, Some(workspace::KEY_CONTEXT)),
+        KeyBinding::new("cmd-alt-]", UnfoldHeading, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-f", FindInNote, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-alt-f", ReplaceInNote, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-g", FindNext, Some(workspace::KEY_CONTEXT)),
@@ -2398,6 +2415,10 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Make Text Smaller", Box::new(DecreaseTextSize)),
         ("Actual Size", Box::new(ResetTextSize)),
         ("Toggle Full Width", Box::new(ToggleFullWidth)),
+        ("Fold Heading", Box::new(FoldHeading)),
+        ("Unfold Heading", Box::new(UnfoldHeading)),
+        ("Fold All Headings", Box::new(FoldAllHeadings)),
+        ("Unfold All Headings", Box::new(UnfoldAllHeadings)),
         ("Bold", Box::new(ToggleBold)),
         ("Italic", Box::new(ToggleItalic)),
         ("Highlight", Box::new(ToggleHighlight)),

@@ -1630,6 +1630,22 @@ fn place(cx: &MarkdownParseContext<'_>, start: Option<usize>) -> usize {
 
 // ----- Second-level headings --------------------------------------------------------------
 
+/// The first line of a second-level heading's words, in the block it is drawn as.
+pub(super) fn section_line(
+    block: Bounds<Pixels>,
+    first: bool,
+    note_type: &NoteType,
+) -> Bounds<Pixels> {
+    let top = px(if first { 0. } else { SECTION_TOP });
+    Bounds::new(
+        point(block.left(), block.top() + top),
+        size(
+            block.size.width,
+            note_type.scaled(SECTION_SIZE) * SECTION_LEADING,
+        ),
+    )
+}
+
 /// A heading's text, flattened to one string with its marks as ranges.
 #[derive(Default)]
 pub(super) struct HeadingLine {

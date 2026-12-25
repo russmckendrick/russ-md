@@ -699,7 +699,8 @@ impl Workspace {
         };
         let overview = &facts.overview;
         if let Some(heading) = overview.headings.get(action.section) {
-            let row = overview.row_of(heading.range.start);
+            let (row, at) = (overview.row_of(heading.range.start), heading.range.start);
+            self.open_folds_at(at, cx);
             self.glide_to(row, Some(action.section), cx);
         }
     }

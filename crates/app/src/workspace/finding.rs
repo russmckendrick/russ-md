@@ -151,6 +151,7 @@ impl Workspace {
             return;
         };
         self.landed = (mark && !range.is_empty()).then(|| range.clone());
+        self.open_folds_at(range.start, cx);
         self.editor.update(cx, |editor, cx| {
             // Moving the caret brings it into view.
             editor.set_selected_range(range.start..range.start, cx);
@@ -219,6 +220,7 @@ impl Workspace {
         let Some(read) = self.read.as_ref().filter(|read| {
             self.doc.as_ref().is_some_and(|doc| doc.rel == read.note())
                 && read.text() == &self.text
+                && read.hidden() == self.folding(&self.text, cx).hidden()
                 && rendered.source() == read.source().text()
         }) else {
             return;
@@ -398,6 +400,7 @@ impl Workspace {
             .as_ref()
             .and_then(|find| find.matches.get(find.current?).cloned());
         if let Some(range) = current {
+            self.open_folds_at(range.start, cx);
             self.editor.update(cx, |editor, cx| {
                 editor.set_selected_range(range.start..range.start, cx);
             });

@@ -7,6 +7,7 @@
 //! What the view is given is made from the note off the main thread (`core::reading`),
 //! and the note's diagrams are drawn there too, before the view is asked to show them.
 
+use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -166,6 +167,8 @@ pub(super) struct ReadCopy {
     theme: u64,
     /// What the notes it shows said ([`russmd_core::embed::Embeds::stamp`]).
     shows: u64,
+    /// What it left out, under the headings that are folded.
+    hidden: Vec<Range<usize>>,
 }
 
 /// A diagram shown larger, over the window.
@@ -189,6 +192,10 @@ impl ReadCopy {
 
     pub(super) fn source(&self) -> &ReadSource {
         &self.source
+    }
+
+    pub(super) fn hidden(&self) -> &[Range<usize>] {
+        &self.hidden
     }
 
     pub(super) fn blocks(&self) -> &[usize] {
@@ -216,8 +223,13 @@ impl Workspace {
         let theme = painter.key();
         let embeds = self.embeds();
         let shows = embeds.stamp(&text);
+        let hidden = self.folding(&text, cx).hidden();
         if self.read.as_ref().is_some_and(|read| {
-            read.note == note && read.text == text && read.theme == theme && read.shows == shows
+            read.note == note
+                && read.text == text
+                && read.theme == theme
+                && read.shows == shows
+                && read.hidden == hidden
         }) {
             self.anchor_read();
             if self.read_show != Show::Reader {
@@ -237,8 +249,9 @@ impl Workspace {
         let prepared = cx.background_spawn({
             let text = text.clone();
             let painter = painter.clone();
+            let hidden = hidden.clone();
             async move {
-                let source = reading::prepare_with(&text, &embeds);
+                let source = reading::prepare_with(&text, &embeds, &hidden);
                 for diagram in source.diagrams() {
                     painter.draw(diagram);
                 }
@@ -274,6 +287,7 @@ impl Workspace {
                     blocks,
                     theme,
                     shows,
+                    hidden,
                 });
                 // The place the inline view had, as the switch was thrown, is this note's.
                 this.anchor_read();
@@ -814,6 +828,7 @@ impl Workspace {
             )
             // Over the view, which has drawn the box the tick is drawn in.
             .children(self.render_tick(palette, cx))
+            .children(self.render_read_arrows(cx))
     }
 
     /// The view, in the tree but out of sight. It is kept there whenever a note is open

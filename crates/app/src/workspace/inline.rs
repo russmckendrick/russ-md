@@ -64,6 +64,7 @@ use russmd_core::reading::{self, ReadSource};
 use russmd_core::sketch::{Edit, Spot};
 use russmd_core::table;
 
+use super::folding::{self, Folding};
 use super::linking::Linked;
 use super::{Mode, Workspace};
 use crate::actions::{
@@ -377,6 +378,8 @@ struct Shown {
     /// The part is a table drawn as a grid while it is edited: each leaf is a cell, and
     /// shows the note's text from its base as it is written.
     grid: bool,
+    /// It is under a folded heading and draws nothing.
+    hidden: bool,
     leaves: Vec<ShownLeaf>,
 }
 
@@ -539,8 +542,8 @@ impl Frame {
         let ix = self
             .parts
             .iter()
-            .position(|part| position.y < part.bounds.bottom())
-            .or_else(|| self.parts.len().checked_sub(1))?;
+            .position(|part| !part.hidden && position.y < part.bounds.bottom())
+            .or_else(|| self.parts.iter().rposition(|part| !part.hidden))?;
         Some(self.hit_in(ix, position))
     }
 
@@ -653,6 +656,15 @@ impl Frame {
                 source: leaf.base + leaf.align.to_source(range.start),
             })
         })
+    }
+
+    /// The part above or below part `ix`, passing over what is folded.
+    fn beside(&self, ix: usize, down: bool) -> Option<usize> {
+        if down {
+            (ix + 1..self.parts.len()).find(|&ix| !self.parts[ix].hidden)
+        } else {
+            (0..ix).rfind(|&ix| !self.parts[ix].hidden)
+        }
     }
 
     /// Where the caret goes when it comes into part `ix` from the part above it
@@ -1024,14 +1036,14 @@ impl InlineEditor {
             {
                 // A row up or down in a table drawn as a grid: the cell above or below.
                 (hit.offset, hit.affinity)
-            } else if down && ix + 1 < frame.parts.len() {
-                let hit = frame.enter(ix + 1, column, true);
-                (hit.offset, hit.affinity)
-            } else if !down && ix > 0 {
-                let hit = frame.enter(ix - 1, column, false);
+            } else if let Some(next) = frame.beside(ix, down) {
+                let hit = frame.enter(next, column, down);
                 (hit.offset, hit.affinity)
             } else if down {
-                (frame.length, CaretAffinity::Downstream)
+                // The end of the note, or of the heading that the end is folded under.
+                let folded = frame.parts.last().is_some_and(|part| part.hidden);
+                let end = if folded { raw.end } else { frame.length };
+                (end, CaretAffinity::Downstream)
             } else {
                 (0, CaretAffinity::Downstream)
             }
@@ -1521,7 +1533,7 @@ fn parts(
         next_key += 1;
         next_key
     };
-    let read = reading::prepare_with(text, embeds);
+    let read = reading::prepare_with(text, embeds, &[]);
     let body = passage::front_matter(text).map_or(0, |front| front.end);
     let from = Some(read.from_note(body))
         .filter(|from| read.text().is_char_boundary(*from))
@@ -1640,6 +1652,8 @@ fn parts(
         key_leaves(&mut node, &place, None, &mut key, &mut leaves);
         blocks.push((content, kind, node, leaves));
     }
+    // In the order they are written: the footnotes came last.
+    blocks.sort_by_key(|(content, ..)| content.start);
     let covered: Vec<Range<usize>> = blocks.iter().map(|(content, ..)| content.clone()).collect();
     for stretch in inline::uncovered(text, &covered) {
         blocks.push((
@@ -2281,6 +2295,7 @@ impl Render for InlineEditor {
         // What the workspace knows of the note: its styles, its misspelt words, what
         // Find has found, and where its images are.
         struct Known {
+            folding: Folding,
             embeds: Embeds,
             extensions: Arc<MarkdownExtensions>,
             scan: Option<Rc<Scan>>,
@@ -2291,9 +2306,9 @@ impl Render for InlineEditor {
             note: std::path::PathBuf,
             editing: bool,
         }
-        let Some(known) = self
+        let Some(mut known) = self
             .workspace
-            .read_with(cx, |workspace, _| {
+            .read_with(cx, |workspace, cx| {
                 let current = text == workspace.text;
                 let (found, at) = workspace.found();
                 self.places = workspace.note_folder.clone();
@@ -2301,6 +2316,7 @@ impl Render for InlineEditor {
                     workspace.note_folder.set(&workspace.root, &doc.rel);
                 }
                 Known {
+                    folding: workspace.folding(&text, cx),
                     embeds: workspace.embeds(),
                     extensions: Arc::new(workspace.read_extensions.clone()),
                     scan: current.then(|| workspace.scan.clone()),
@@ -2505,10 +2521,28 @@ impl Render for InlineEditor {
         {
             previews.insert(ix, preview);
         }
+        // The caret is where it can be seen: whatever took it under a folded heading, a key
+        // or Undo or a change made elsewhere, opens the heading.
+        if known.editing && known.folding.open_at(head) {
+            let workspace = self.workspace.clone();
+            cx.defer(move |cx| {
+                let _ = workspace.update(cx, |workspace, cx| workspace.open_folds_at(head, cx));
+            });
+        }
+        let folded = known.folding.hidden();
         let describing = self.describing(window, cx);
         let Some(parsed) = self.parsed.as_ref() else {
             return div().into_any_element();
         };
+        // The parts that are under a folded heading, and draw nothing.
+        let hidden: Vec<bool> = parsed
+            .parts
+            .iter()
+            .map(|part| {
+                let after = folded.partition_point(|range| range.start <= part.content.start);
+                after > 0 && part.content.start < folded[after - 1].end
+            })
+            .collect();
         let last = parsed.parts.len().saturating_sub(1);
         // The parts that show their markdown, and how much of each: the block, and any
         // blank lines after it as far as the caret or the selection goes into them.
@@ -2517,7 +2551,7 @@ impl Render for InlineEditor {
             .iter()
             .enumerate()
             .map(|(ix, part)| {
-                if self.stays_drawn(part) {
+                if hidden[ix] || self.stays_drawn(part) {
                     return None;
                 }
                 let holds = |offset: usize| {
@@ -2610,6 +2644,21 @@ impl Render for InlineEditor {
         let mut raws: Vec<Option<BlockNode>> = Vec::with_capacity(parsed.parts.len());
         let mut caret = None;
         for (ix, (part, shown)) in parsed.parts.iter().zip(&shown).enumerate() {
+            if hidden[ix] {
+                past_edit |= part.pending;
+                skipped[ix] = true;
+                frame_parts.push(Shown {
+                    bounds: Bounds::default(),
+                    source: part.source.clone(),
+                    content: part.content.clone(),
+                    raw: None,
+                    grid: false,
+                    hidden: true,
+                    leaves: Vec::new(),
+                });
+                raws.push(None);
+                continue;
+            }
             if reuse {
                 past_edit |= part.pending;
                 let old_ix = if same_count {
@@ -2628,6 +2677,8 @@ impl Render for InlineEditor {
                 if (y < -reach * 2. || top > reach * 3.)
                     && shown.is_none()
                     && old.raw.is_none()
+                    // It has no height to go by.
+                    && !old.hidden
                     && !old.grid
                     && !part.pending
                     && (changed || old.content == part.content)
@@ -2639,6 +2690,7 @@ impl Render for InlineEditor {
                         content: part.content.clone(),
                         raw: None,
                         grid: false,
+                        hidden: false,
                         leaves: Vec::new(),
                     });
                     raws.push(None);
@@ -2781,6 +2833,7 @@ impl Render for InlineEditor {
                     content: part.content.clone(),
                     raw: None,
                     grid: true,
+                    hidden: false,
                     leaves,
                 });
                 continue;
@@ -2836,6 +2889,7 @@ impl Render for InlineEditor {
                 content: part.content.clone(),
                 raw: shown.clone(),
                 grid: false,
+                hidden: false,
                 leaves,
             });
         }
@@ -3371,6 +3425,7 @@ impl Render for InlineEditor {
                                         scroll: self.scroll.clone(),
                                         floats,
                                         corners,
+                                        folding: known.folding.clone(),
                                         anchor: self.anchor.clone(),
                                         head_picture,
                                         rings,
@@ -3442,6 +3497,8 @@ struct Host {
     floats: Vec<(Pin, AnyElement)>,
     /// What goes in the corner of a code block: the block's part, its leaf, and the thing.
     corners: Vec<(usize, u64, AnyElement)>,
+    /// The headings that have an arrow before them, and which are folded.
+    folding: Folding,
     /// A place to scroll to, as the view is laid out next.
     anchor: Rc<Cell<Option<Anchor>>>,
     /// The part the head of the selection is in, when it is a picture, which has no
@@ -3463,6 +3520,7 @@ struct Laid {
     near: Vec<bool>,
     floats: Vec<AnyElement>,
     corners: Vec<AnyElement>,
+    arrows: Vec<AnyElement>,
 }
 
 impl Element for Host {
@@ -3505,6 +3563,7 @@ impl Element for Host {
                 near: Vec::new(),
                 floats: Vec::new(),
                 corners: Vec::new(),
+                arrows: Vec::new(),
             },
         )
     }
@@ -3684,6 +3743,24 @@ impl Element for Host {
             corner.prepaint_at(point(left, code.top() - px(reader::CODE_TOP)), window, cx);
             laid.corners.push(corner);
         }
+        let headings: Vec<_> = frame
+            .parts
+            .iter()
+            .filter(|part| {
+                part.bounds.bottom() >= viewport.top() && part.bounds.top() <= viewport.bottom()
+            })
+            .filter_map(|part| {
+                let (_, folded) = self.folding.heading_at(part.content.start)?;
+                let geometry = frame.leaves.get(&part.leaves.first()?.key)?;
+                let bounds = geometry.bounds();
+                let line = Bounds::new(
+                    point(part.bounds.left(), bounds.top()),
+                    size(part.bounds.size.width, geometry.line_height()),
+                );
+                Some((part.content.start, folded, line))
+            })
+            .collect();
+        laid.arrows = folding::arrows(headings, viewport, window, cx);
         for (anchor, float) in std::mem::take(&mut self.floats) {
             // Where it goes, and which of its corners goes there.
             let (at, corner) = match anchor {
@@ -3783,6 +3860,9 @@ impl Element for Host {
         }
         for corner in &mut laid.corners {
             corner.paint(window, cx);
+        }
+        for arrow in &mut laid.arrows {
+            arrow.paint(window, cx);
         }
         for (ix, at) in &self.rings {
             if laid.near.get(*ix).copied().unwrap_or(false)
@@ -4442,5 +4522,24 @@ mod tests {
             assert_eq!(at(Kind::Code), [broken.as_str()]);
         }
         Ok(())
+    }
+
+    #[test]
+    fn a_footnote_is_drawn_once_where_it_is_written() {
+        for text in [
+            "One[^1]\n\n[^1]: Said\n",
+            "One[^1]\n\n[^1]: Said",
+            "One[^1]\n\n[^1]: Said\n\nAfter\n",
+            "One[^1] two[^b]\n\n[^1]: Said\n[^b]: So\n",
+        ] {
+            let parsed = parse_sample(text);
+            let drawn: Vec<_> = parsed
+                .parts
+                .iter()
+                .filter(|part| text[part.content.clone()].contains("Said"))
+                .map(|part| (part.kind, part.content.clone()))
+                .collect();
+            assert_eq!(drawn.len(), 1, "{text:?} {drawn:?}");
+        }
     }
 }

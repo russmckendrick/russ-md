@@ -952,6 +952,7 @@ impl Workspace {
                     super::linking::relink_at_exit(&library, index.as_deref(), &rel, &renamed);
                 });
                 crate::pins::note_moved_at_exit(&data_dir, &library.root, &rel, &renamed);
+                crate::folds::moved_at_exit(&data_dir, &library.root, &rel, &renamed);
                 // The note the next launch may open on has its new name.
                 let last = russmd_core::resume::LastNote {
                     folder: library.root.clone(),

@@ -77,6 +77,14 @@ In the inline style:
 
 The keys for writing work the same in both styles.
 
+### Folding headings
+
+In Inline and Read you can fold a heading to put away what is under it. Rest the pointer on the heading and click the arrow to its left. Click it again to bring the text back.
+
+`⌥⌘[` folds the heading you are writing under. Press it again to fold the one above that. `⌥⌘]` opens the heading the caret is on. **View → Headings** has both, with **Fold All** and **Unfold All**.
+
+Folding changes nothing in the note. Finding a word, following a link to a heading or moving the caret into the text opens the heading again. What you fold is remembered on this Mac. Source always shows the whole note, and so do exported pages and PDFs.
+
 ## Formatting
 
 You format by typing markdown, or with keys.

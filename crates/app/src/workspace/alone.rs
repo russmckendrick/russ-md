@@ -339,6 +339,7 @@ impl Workspace {
                     });
                 } else if let Some(renamed) = done.renamed {
                     pins::change(cx, |pins| pins.note_moved(&root, &note, &renamed));
+                    crate::folds::change(cx, |folds| folds.moved(&root, &note, &renamed));
                     let history = versions::of(&root, cx);
                     cx.background_spawn(async move {
                         history::writing(&history, By::Links, || {

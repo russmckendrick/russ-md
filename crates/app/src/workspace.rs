@@ -24,6 +24,7 @@ mod explore;
 mod exporting;
 mod filing;
 mod finding;
+mod folding;
 mod formatting;
 mod header;
 pub(crate) mod images;
@@ -427,6 +428,8 @@ pub struct Workspace {
     /// The open note as the disk knows it. `None` while it is being read.
     doc: Option<Document>,
     mode: Mode,
+    /// The headings of the open note that can be folded.
+    sections: folding::Sections,
     /// The editor's text and its scan, as of the last edit.
     text: SharedString,
     scan: Rc<Scan>,
@@ -738,6 +741,7 @@ impl Workspace {
             focus,
             doc: None,
             mode: Mode::Edit,
+            sections: folding::Sections::default(),
             text: SharedString::default(),
             scan: Rc::new(Scan::default()),
             styles,
@@ -2598,6 +2602,11 @@ impl Workspace {
             .on_action(cx.listener(Self::ignore_spelling))
             .on_action(cx.listener(Self::dismiss_callout))
             .on_action(cx.listener(Self::toggle_task))
+            .on_action(cx.listener(Self::toggle_fold))
+            .on_action(cx.listener(Self::fold_heading))
+            .on_action(cx.listener(Self::unfold_heading))
+            .on_action(cx.listener(Self::fold_all_headings))
+            .on_action(cx.listener(Self::unfold_all_headings))
             .on_action(cx.listener(Self::open_link))
             .on_action(cx.listener(Self::enlarge_diagram))
             .on_action(cx.listener(Self::copy_code))

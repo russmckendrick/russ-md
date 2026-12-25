@@ -96,6 +96,8 @@ Click a row, or use `⌥⌘1` or `⌥⌘2`, to give the column the keyboard. A r
 | `⌘+` or `⌘=` | Make the text bigger | **View → Make Text Bigger** |
 | `⌘−` | Make the text smaller | **View → Make Text Smaller** |
 | `⌘0` | Go back to the normal text size | **View → Actual Size** |
+| `⌥⌘[` | Fold the heading you are writing under | **View → Headings → Fold Heading** |
+| `⌥⌘]` | Open the folded heading the caret is on | **View → Headings → Unfold Heading** |
 | `esc` | Close an enlarged diagram | |
 
 ### In Explore
@@ -126,7 +128,7 @@ These work in the inline style, with a diagram selected.
 
 ### Commands with no keys
 
-These are in the menus and the palette only: **Strikethrough**, **Code**, **Link**, **Insert Table**, **Convert to Table** and the **Table**, **Insert Callout** and **Insert Diagram** submenus in **Format**; **Add Image from Address…** in **Edit**; **Open Note in New Window**, **Share…**, **Export as Web Page…**, **Export as PDF…**, **Import from Bear…**, **Pin Note**, **Rename Note**, **Duplicate Note** and **Empty Trash** in **File**, with the **New from Template** submenu; everything in **Help**; **Explore** in **Go**; and **Sort Notes By** and showing or hiding the note list and the calendar in **View**. Listing the notes that have a tag has no key either. Click the tag in the sidebar or in a note, or choose it in the palette.
+These are in the menus and the palette only: **Strikethrough**, **Code**, **Link**, **Insert Table**, **Convert to Table** and the **Table**, **Insert Callout** and **Insert Diagram** submenus in **Format**; **Add Image from Address…** in **Edit**; **Open Note in New Window**, **Share…**, **Export as Web Page…**, **Export as PDF…**, **Import from Bear…**, **Pin Note**, **Rename Note**, **Duplicate Note** and **Empty Trash** in **File**, with the **New from Template** submenu; everything in **Help**; **Explore** in **Go**; and **Sort Notes By** folding or opening every heading, and showing or hiding the note list and the calendar in **View**. Listing the notes that have a tag has no key either. Click the tag in the sidebar or in a note, or choose it in the palette.
 
 ## Writing
 

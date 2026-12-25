@@ -917,6 +917,10 @@ Added on 25 December 2026 (decision 56 of the plan, section 3.31). The page, its
 
 Added on 25 December 2026 (the plan, decision 67 and section 3.7). It is a card with a hairline border, radius 10 and no wash of its own, 16 to each side, 12 above and 14 below, with the space around it that a callout has. The first line is the note's title as a link, in the link colour. Under it the text is set as the note's own is, second-level headings with their rule included. In an exported page the title is weight 600 and is not a link.
 
+### 7.27 The arrow before a heading
+
+Added on 25 December 2026 (the plan, decision 67 and section 3.7). A heading that can be folded has a 12-point chevron in the secondary colour in a square of 20, radius 5, that begins 26 left of the text, in the page's margin, and is centred on the heading's first line. It points down while the heading is open and is seen only with the pointer on that line; it points right when the heading is folded, and is always seen. The square has the hover tint under the pointer. Nothing moves to make room for it.
+
 ## 8. States
 
 | State | Treatment |

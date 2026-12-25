@@ -23,6 +23,7 @@ mod film;
 mod first_run;
 mod folder_choice;
 mod folders;
+mod folds;
 mod hotkeys;
 mod import_window;
 #[cfg(feature = "driver")]
@@ -222,6 +223,10 @@ fn main() -> ExitCode {
         eprintln!("russmd: {error}");
         russmd_core::pins::Pins::default()
     });
+    let folded = russmd_core::folds::Folds::load(&data_dir).unwrap_or_else(|error| {
+        eprintln!("russmd: {error}");
+        russmd_core::folds::Folds::default()
+    });
     let folder_details = russmd_core::folders::Folders::load(&data_dir).unwrap_or_else(|error| {
         eprintln!("russmd: {error}");
         russmd_core::folders::Folders::default()
@@ -273,6 +278,7 @@ fn main() -> ExitCode {
         versions::init(cx);
         layout::init(window_layout, cx);
         pins::init(pinned, cx);
+        folds::init(folded, cx);
         folders::init(folder_details, cx);
         // Before any window, so that each one is drawn in the theme from its first frame.
         theme::refresh(cx);

@@ -267,11 +267,7 @@ impl InlineEditor {
         };
         let target = {
             let frame = self.frame.borrow();
-            let next = if down {
-                ix.checked_add(1)
-            } else {
-                ix.checked_sub(1)
-            };
+            let next = frame.beside(ix, down);
             match next.and_then(|next| Some((next, frame.parts.get(next)?))) {
                 Some((next, _)) if by_row => {
                     let x = self
