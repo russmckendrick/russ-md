@@ -3,6 +3,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+mod drawing;
 mod reaching;
 
 use std::fs;

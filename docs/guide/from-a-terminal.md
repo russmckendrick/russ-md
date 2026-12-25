@@ -52,7 +52,7 @@ For `new`, a `-` after the title reads the text the same way: `pbpaste | russmd 
 | `russmd search budget` | Searches every note, as the app does. `russmd search '#work budget'` keeps to a tag, and `russmd search changed:week` to [notes changed lately](finding-and-linking.md#by-when-a-note-was-changed) |
 | `russmd open Project kickoff` | Shows the note in the app. With no name, shows today's |
 
-In a terminal a note is drawn, with its headings, boxes, tables and links. Images and diagrams are named, not drawn. Sent to a file or another command, a note is exactly the text in its file.
+In a terminal a note is drawn, with its headings, boxes, tables and links. In Ghostty and kitty the terminal version draws its images and Mermaid diagrams too, and `p` changes them for their names and back. In other terminals, inside `tmux`, and in what `russmd show` prints, they are named. An image on the web is always named, because nothing is fetched to show a note. Sent to a file or another command, a note is exactly the text in its file.
 
 ## In scripts
 
@@ -97,6 +97,7 @@ In a narrower window the list and the note take turns, and in a very narrow one 
 | `s` | Go to the next search you have kept, and after the last to every note |
 | `b`, `v` | Hide the sidebar or the list, or bring it back. A hidden one is still there while you are in it |
 | `z` | Leave only the note, or bring both back |
+| `p` | Show the names of pictures and not the pictures. `p` again brings them back |
 | `m` | Leave the mouse to the terminal, so that you can select text with it. `m` again takes it back |
 | `?` | Show every key |
 | `q` | Quit |

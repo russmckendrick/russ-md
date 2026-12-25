@@ -17,6 +17,7 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::look::Look;
 use crate::notes::is_direction;
+use crate::tui::row_of;
 
 /// The least a column can be squeezed to by what it is inside.
 const NARROWEST: usize = 12;
@@ -40,6 +41,21 @@ pub struct Mark {
     /// Which of the note's it is, from the top. A link that is folded is one on each line.
     pub nth: usize,
     pub goes: Goes,
+}
+
+/// A picture the terminal has, by its number, and the cells it takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Placed {
+    pub id: u32,
+    pub columns: usize,
+    pub rows: usize,
+}
+
+/// Where the pictures of a note come from, in a terminal that draws them. `None` for one
+/// that is not here, or not yet: it is named instead.
+pub trait Gallery {
+    fn image(&mut self, address: &str, width: usize) -> Option<Placed>;
+    fn diagram(&mut self, source: &str, width: usize) -> Option<Placed>;
 }
 
 /// What a link or a box is for.
@@ -81,6 +97,7 @@ struct Table {
 
 struct Renderer<'a> {
     look: &'a Look,
+    pictures: Option<&'a mut (dyn Gallery + 'a)>,
     width: usize,
     out: Vec<Drawn>,
     insets: Vec<Inset>,
@@ -93,6 +110,8 @@ struct Renderer<'a> {
     gap: bool,
     table: Option<Table>,
     code: Option<Vec<(String, usize)>>,
+    /// The code is a diagram, which begins here.
+    diagram: Option<usize>,
     html: Option<(String, usize)>,
     /// How many links and images the text is inside.
     linked: usize,
@@ -117,12 +136,18 @@ fn options() -> Options {
 }
 
 /// Draws `note` in a column `width` cells wide.
-pub fn render(note: &str, width: usize, look: &Look) -> Vec<Drawn> {
+pub fn render<'a>(
+    note: &str,
+    width: usize,
+    look: &'a Look,
+    pictures: Option<&'a mut (dyn Gallery + 'a)>,
+) -> Vec<Drawn> {
     // A byte order mark would hide the front matter from the parser.
     let shift = note.len() - note.trim_start_matches('\u{feff}').len();
     let body = &note[shift..];
     let mut renderer = Renderer {
         look,
+        pictures,
         width,
         out: Vec::new(),
         insets: Vec::new(),
@@ -132,6 +157,7 @@ pub fn render(note: &str, width: usize, look: &Look) -> Vec<Drawn> {
         gap: false,
         table: None,
         code: None,
+        diagram: None,
         html: None,
         linked: 0,
         goes: Vec::new(),
@@ -164,9 +190,15 @@ pub fn render(note: &str, width: usize, look: &Look) -> Vec<Drawn> {
 }
 
 /// As [`render`], with the notes that `note` shows drawn in it.
-pub fn render_with(note: &str, embeds: &Embeds, width: usize, look: &Look) -> Vec<Drawn> {
+pub fn render_with<'a>(
+    note: &str,
+    embeds: &Embeds,
+    width: usize,
+    look: &'a Look,
+    pictures: Option<&'a mut (dyn Gallery + 'a)>,
+) -> Vec<Drawn> {
     let whole = embed::expand(note, embeds);
-    let mut lines = render(&whole.text, width, look);
+    let mut lines = render(&whole.text, width, look, pictures);
     for line in &mut lines {
         line.at = whole.to_note(line.at);
         // A box in a note that is shown in this one is ticked in its own.
@@ -265,6 +297,8 @@ impl Renderer<'_> {
             Event::FootnoteReference(name) => {
                 self.push(&format!("[^{name}]"), self.look.muted, range.start);
             }
+            // After a picture the text begins on a line of its own.
+            Event::SoftBreak if self.line.is_empty() => {}
             Event::SoftBreak => self.push(" ", self.style(), range.start),
             Event::HardBreak => self.push("\n", self.style(), range.start),
             Event::Rule => {
@@ -322,8 +356,7 @@ impl Renderer<'_> {
                 if let CodeBlockKind::Fenced(info) = kind
                     && info.split_whitespace().next() == Some(russmd_core::reading::MERMAID)
                 {
-                    let label = Span::styled("Diagram", self.look.muted);
-                    self.draw(vec![label], range.start);
+                    self.diagram = Some(range.start);
                 }
             }
             Tag::HtmlBlock => self.html = Some((String::new(), range.start)),
@@ -478,7 +511,9 @@ impl Renderer<'_> {
             TagEnd::Image => {
                 self.linked = self.linked.saturating_sub(1);
                 self.styles.pop();
-                if let Some((address, from)) = self.images.pop() {
+                if let Some((address, from)) = self.images.pop()
+                    && !self.hang(&address, from)
+                {
                     let at = self.line.last().map_or(0, |piece| piece.at);
                     // Its description, and the file's name: that is all a terminal shows.
                     let described = self.line.len() > from + 1;
@@ -637,11 +672,59 @@ impl Renderer<'_> {
         }
     }
 
+    /// Draws the image whose name is the line's from `from` on, in its place. `false` if it
+    /// is not here to be drawn, and in a table, where a line is one of text.
+    fn hang(&mut self, address: &str, from: usize) -> bool {
+        let width = self.inner();
+        if self.table.is_some() {
+            return false;
+        }
+        let pictures = self.pictures.as_mut();
+        let Some(placed) = pictures.and_then(|from| from.image(address, width)) else {
+            return false;
+        };
+        let mut name = self.line.split_off(from.min(self.line.len()));
+        let at = name.first().map_or(0, |piece| piece.at);
+        if self.line.iter().all(|piece| piece.text.trim().is_empty()) {
+            self.line.clear();
+        }
+        self.flush();
+        self.picture(placed, at);
+        // The card of a page says which page it is. The first piece is the bracket.
+        if self.link.is_some() && name.len() > 1 {
+            self.line = name.split_off(1);
+            self.push("\n", self.look.muted, at);
+        }
+        true
+    }
+
+    fn picture(&mut self, placed: Placed, at: usize) {
+        let links: Vec<Linked> = self
+            .link
+            .map(|link| (link, 0..placed.columns))
+            .into_iter()
+            .collect();
+        for row in 0..placed.rows {
+            self.draw_linked(vec![row_of(placed, row)], at, &links);
+        }
+    }
+
     fn code_block(&mut self) {
         let Some(code) = self.code.take() else {
             return;
         };
         let width = self.inner();
+        if let Some(at) = self.diagram.take() {
+            let source: String = code.iter().map(|(text, _)| text.as_str()).collect();
+            let pictures = self.pictures.as_mut();
+            if let Some(placed) = pictures.and_then(|from| from.diagram(&source, width)) {
+                self.picture(placed, at);
+                self.gap = true;
+                return;
+            }
+            let label = Span::styled("Diagram", self.look.muted);
+            self.draw(vec![label], at);
+        }
         let room = width.saturating_sub(2).max(1);
         for (text, start) in code {
             let mut at = start;
@@ -895,7 +978,7 @@ mod tests {
     use super::*;
 
     fn drawn(note: &str, width: usize) -> Vec<String> {
-        plain(&render(note, width, &Look::plain()))
+        plain(&render(note, width, &Look::plain(), None))
     }
 
     #[test]
@@ -923,6 +1006,7 @@ mod tests {
             "A ==b **c**== d x==1 y==2\n\nAfter <mark>e\n\nf\n",
             60,
             &look,
+            None,
         );
         assert_eq!(plain(&lines), ["A b c d x==1 y==2", "", "After e", "", "f"]);
         let inked = |line: usize| -> String {
@@ -1023,7 +1107,7 @@ mod tests {
     #[test]
     fn a_line_knows_where_it_was_written() {
         let note = "# Title\n\nfirst words here\n\n- [ ] an item of several words\n";
-        let drawn = render(note, 8, &Look::plain());
+        let drawn = render(note, 8, &Look::plain(), None);
         let item = drawn.last().map(|drawn| drawn.at);
         assert!(item.is_some_and(|at| note[at..].starts_with("words")));
         // The places never go back, so that one can be looked for.
@@ -1050,7 +1134,7 @@ mod tests {
             "- > - a\n",
         ] {
             for width in [0, 1, 7, 80] {
-                let _ = render(note, width, &Look::plain());
+                let _ = render(note, width, &Look::plain(), None);
             }
         }
     }
@@ -1079,7 +1163,7 @@ mod tests {
         let wiki = |to: &str| Goes::Wiki(to.to_owned());
         let at = |marker: &str| note.find(marker).unwrap_or(usize::MAX);
         assert_eq!(
-            marks(&render(note, 60, &Look::plain())),
+            marks(&render(note, 60, &Look::plain(), None)),
             [
                 ("the plan".to_owned(), 0, wiki("Plan#Costs")),
                 (
@@ -1101,6 +1185,7 @@ mod tests {
             "Before it [[Plan|a long name for the plan]]",
             20,
             &Look::plain(),
+            None,
         ));
         let parts: Vec<(&str, usize)> = found
             .iter()

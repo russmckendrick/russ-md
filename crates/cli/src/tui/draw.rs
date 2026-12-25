@@ -38,6 +38,7 @@ const KEYS: [(&str, &[(&str, &str)]); 5] = [
             ("s", "The next search kept in Russ.MD"),
             ("b, v", "Show or hide the sidebar, the list"),
             ("z", "The note alone, and back"),
+            ("p", "Show the pictures, or their names"),
             ("m", "Give the mouse up, to select text"),
             ("q", "Quit"),
         ],

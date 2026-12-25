@@ -44,6 +44,8 @@ pub struct Look {
     /// The caret of a line being typed.
     pub caret: Style,
     pub trouble: Style,
+    /// The theme itself, for drawing diagrams in.
+    pub tokens: Option<ThemeTokens>,
     callouts: [Style; 5],
 }
 
@@ -156,6 +158,7 @@ impl Look {
                 .fg(depth.colour(tokens.bg))
                 .bg(depth.colour(tokens.accent)),
             trouble: ink(Callout::Caution.accent().colour(tokens.appearance)),
+            tokens: Some(tokens.clone()),
             callouts: Callout::ALL.map(|callout| ink(callout.accent().colour(tokens.appearance))),
         }
     }
@@ -208,6 +211,7 @@ impl Look {
             found: plain.add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
             caret: plain.add_modifier(Modifier::REVERSED),
             trouble: plain.add_modifier(Modifier::BOLD),
+            tokens: None,
             callouts: [plain.add_modifier(Modifier::BOLD); 5],
         }
     }

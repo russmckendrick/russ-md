@@ -7,10 +7,11 @@
 mod app;
 mod draw;
 mod input;
+mod pictures;
 #[cfg(test)]
 mod tests;
 
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -28,6 +29,8 @@ use russmd_core::settings::{self, Settings};
 use russmd_core::watch;
 
 use self::app::{App, Ask, To, Told};
+use self::pictures::Pictures;
+pub use self::pictures::row_of;
 use crate::commands::open_in_app;
 use crate::look::Look;
 use crate::notes::{Notes, shown};
@@ -70,6 +73,8 @@ pub fn run(notes: Notes) -> Result<(), String> {
     app.list = notes.settings.terminal_list;
     let (jobs, todo) = mpsc::channel();
     let (tell, told) = mpsc::channel();
+    let tell_pictures = tell.clone();
+    let look_has_colour = app.look.tokens.is_some();
     // Without a watcher the notes are still read when something is written from here.
     let changed = jobs.clone();
     let watcher = watch::watch(&notes.root, move || {
@@ -87,10 +92,26 @@ pub fn run(notes: Notes) -> Result<(), String> {
         std::thread::spawn(move || work(&notes, &todo, &tell))
     };
 
+    let (wants, wanted) = mpsc::channel();
+    if look_has_colour && pictures::can_draw() {
+        app.pictures = Some(Pictures::new(app.look.tokens.clone()));
+        let (root, tell) = (notes.root.clone(), tell_pictures);
+        // Not waited for at the end: it only reads.
+        std::thread::spawn(move || pictures::draw_all(&root, &wanted, &tell));
+    }
+
     let mut terminal = start(app.mouse_on).map_err(|problem| terminal_problem(&problem))?;
     let mut pages = Pages::new(notes.settings.links_keep_text);
-    let ended = main_loop(&mut app, &mut terminal, &notes, &jobs, &told, &mut pages);
-    stop();
+    let ended = main_loop(
+        &mut app,
+        &mut terminal,
+        &notes,
+        &jobs,
+        &wants,
+        &told,
+        &mut pages,
+    );
+    stop(&mut app);
     pages.wait(&jobs);
     // What was asked for before the last key is written before the program ends.
     drop(watcher);
@@ -132,10 +153,21 @@ fn start(mouse: bool) -> io::Result<DefaultTerminal> {
     Ok(terminal)
 }
 
-fn stop() {
+/// Gives the terminal back as it was, without our pictures in it.
+fn stop(app: &mut App) {
+    if let Some(pictures) = &mut app.pictures {
+        write_codes(&pictures.let_go());
+    }
     follow_mouse(false);
     let _ = execute!(io::stdout(), DisableBracketedPaste);
     ratatui::restore();
+}
+
+/// Writes what is not text. Nothing is said of a failure: the page that follows would fail in
+/// the same way, and that is said.
+fn write_codes(codes: &[u8]) {
+    let mut out = io::stdout();
+    let _ = out.write_all(codes).and_then(|()| out.flush());
 }
 
 /// Has the terminal tell of the mouse, or keep it for selecting text.
@@ -202,6 +234,7 @@ fn main_loop(
     terminal: &mut DefaultTerminal,
     notes: &Notes,
     jobs: &Sender<Job>,
+    wants: &Sender<pictures::Want>,
     told: &Receiver<Told>,
     pages: &mut Pages,
 ) -> io::Result<()> {
@@ -210,7 +243,16 @@ fn main_loop(
     let mut columns = (app.sidebar, app.list);
     loop {
         if stale {
-            terminal.draw(|frame| draw::draw(app, frame))?;
+            terminal.draw(|frame| {
+                draw::draw(app, frame);
+                // The page is written after this, and what it has in it is there by then.
+                if let Some(pictures) = &mut app.pictures {
+                    write_codes(&pictures.take_codes());
+                    for want in pictures.take_wants() {
+                        let _ = wants.send(want);
+                    }
+                }
+            })?;
             stale = false;
         }
         // Every key that is waiting is taken before the page is drawn again.
@@ -225,7 +267,10 @@ fn main_loop(
                     None
                 }
                 Event::Mouse(event) if app.mouse_on && app::matters(&event) => app.mouse(event),
-                Event::Resize(..) => None,
+                Event::Resize(..) => {
+                    app.cleared();
+                    None
+                }
                 _ => continue,
             };
             stale = true;
@@ -236,10 +281,11 @@ fn main_loop(
                 None => {}
                 Some(Ask::Quit) => return Ok(()),
                 Some(Ask::Edit(rel)) => {
-                    stop();
+                    stop(app);
                     let said = edit(notes, &rel);
                     *terminal = start(app.mouse_on)?;
                     terminal.clear()?;
+                    app.cleared();
                     if let Err(problem) = said {
                         app.say(problem, true);
                     }
@@ -255,6 +301,7 @@ fn main_loop(
             // page here, so the page is drawn afresh.
             if matches!(told, Told::Failed(_)) {
                 terminal.clear()?;
+                app.cleared();
             }
             if let Told::Saved { rel, address } = &told {
                 pages.ask(rel.clone(), address.clone());

@@ -45,6 +45,10 @@ impl Run {
         })
     }
 
+    pub(super) fn mouse_down(&mut self, column: u16, row: u16) -> Option<Ask> {
+        self.mouse(MouseEventKind::Down(MouseButton::Left), column, row)
+    }
+
     /// Clicks on the first place the screen says `words`, in the furthest column.
     fn click(&mut self, words: &str) -> Option<Ask> {
         let screen = self.screen();

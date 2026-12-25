@@ -93,6 +93,8 @@ pub mod overview;
 pub mod page;
 pub mod paper;
 pub mod passage;
+#[cfg(target_os = "macos")]
+pub mod picture;
 pub mod pins;
 pub mod rank;
 pub mod reach;

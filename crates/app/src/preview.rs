@@ -18,22 +18,16 @@ use objc2_av_foundation::{
     AVAssetImageGenerator, AVAssetReferenceRestrictions, AVURLAsset,
     AVURLAssetReferenceRestrictionsKey,
 };
-use objc2_core_foundation::{
-    CFBoolean, CFDictionary, CFMutableData, CFNumber, CFRetained, CFString, CFType, CFURL, CGFloat,
-    CGPoint, CGRect, CGSize,
-};
+use objc2_core_foundation::{CFRetained, CFURL, CGFloat, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{
     CGBitmapContextCreate, CGBitmapContextCreateImage, CGColorSpace, CGContext, CGImage,
     CGImageAlphaInfo, CGPDFBox, CGPDFDocument, CGPDFPage,
 };
 use objc2_core_media::CMTime;
 use objc2_foundation::{NSDictionary, NSNumber, NSString, NSURL};
-use objc2_image_io::{
-    CGImageDestination, CGImageSource, kCGImageSourceCreateThumbnailFromImageAlways,
-    kCGImageSourceCreateThumbnailWithTransform, kCGImageSourceThumbnailMaxPixelSize,
-};
 use russmd_core::attachment::{Extent, Shown, is_movie, shown};
 use russmd_core::export::{Preview, Previews};
+use russmd_core::picture::{photo, png};
 
 /// The longest side of a page's picture, in pixels: twice what the card shows, for a
 /// display with two pixels to the point, and enough for a page in an export.
@@ -70,7 +64,7 @@ pub fn draw(path: &Path) -> Option<Preview> {
             })
         }
         Shown::Photo => {
-            let image = photo(path)?;
+            let image = photo(path, PHOTO_SIDE)?;
             Some(Preview {
                 png: png(&image)?,
                 extent: None,
@@ -129,27 +123,6 @@ fn first_page(document: &CGPDFDocument) -> Option<CFRetained<CGImage>> {
     CGBitmapContextCreateImage(context)
 }
 
-#[allow(unsafe_code)]
-fn photo(path: &Path) -> Option<CFRetained<CGImage>> {
-    let url = CFURL::from_file_path(path)?;
-    let side = CFNumber::new_i32(PHOTO_SIDE);
-    let yes = CFBoolean::new(true);
-    // SAFETY: the keys are ImageIO's own constants, each with a value of the kind it is
-    // documented to take, and the source and options outlive the calls.
-    unsafe {
-        let options = CFDictionary::<CFString, CFType>::from_slices(
-            &[
-                kCGImageSourceCreateThumbnailFromImageAlways,
-                // Turned the way up the camera was held.
-                kCGImageSourceCreateThumbnailWithTransform,
-                kCGImageSourceThumbnailMaxPixelSize,
-            ],
-            &[yes.as_ref(), yes.as_ref(), side.as_ref()],
-        );
-        CGImageSource::with_url(&url, None)?.thumbnail_at_index(0, Some(options.as_opaque()))
-    }
-}
-
 /// A picture from a little way into a video, the way up it was filmed, and how long the
 /// video lasts. Only the file itself is read: a movie can say that its pictures are in
 /// another file, or on the web, and that is not followed.
@@ -195,18 +168,6 @@ fn still(path: &Path) -> Option<(CFRetained<CGImage>, Duration)> {
             Some((image.into(), lasts))
         }
     })
-}
-
-#[allow(unsafe_code)]
-fn png(image: &CGImage) -> Option<Vec<u8>> {
-    let data = CFMutableData::new(None, 0)?;
-    let kind = CFString::from_static_str("public.png");
-    // SAFETY: the data is written only between here and `finalize`, and read after it.
-    unsafe {
-        let destination = CGImageDestination::with_data(&data, &kind, 1, None)?;
-        destination.add_image(image, None);
-        destination.finalize().then(|| data.to_vec())
-    }
 }
 
 /// What a card or a photo in a note needs to know of its file.

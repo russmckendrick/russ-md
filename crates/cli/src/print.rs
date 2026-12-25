@@ -89,7 +89,7 @@ pub fn note(text: &str, embeds: &Embeds, output: Output) -> String {
         return text.to_owned();
     }
     let mut out = String::new();
-    for drawn in render::render_with(text, embeds, output.width.min(COLUMN), &output.look()) {
+    for drawn in render::render_with(text, embeds, output.width.min(COLUMN), &output.look(), None) {
         output.line(&mut out, &drawn.line);
     }
     out

@@ -30,9 +30,10 @@ use self::going::Before;
 pub use self::mouse::{Spot, matters};
 pub use self::picking::Picker;
 use super::input::Input;
+use super::pictures::{Came, Pictures};
 use crate::look::Look;
 use crate::notes::Found;
-use crate::render::{self, Drawn};
+use crate::render::{self, Drawn, Gallery};
 
 /// How long what was said stays at the foot.
 const SAID_FOR: Duration = Duration::from_secs(4);
@@ -143,6 +144,8 @@ pub enum Ask {
 /// What came of it.
 pub enum Told {
     Scanned(Box<Found>),
+    /// A picture for a note, or that there is none.
+    Picture(Box<Came>),
     /// It was done, and what to say of it, if anything.
     Did(Option<String>),
     /// A note was made, to be gone to once the folder has been read.
@@ -220,6 +223,9 @@ pub struct App {
     pub found: Option<Box<Found>>,
     scan: u64,
     kept: Option<Kept>,
+    /// The pictures, in a terminal that draws them, and whether they are wanted.
+    pub pictures: Option<Pictures>,
+    pub show_pictures: bool,
 
     pub rows: Vec<Row>,
     pub row: usize,
@@ -284,6 +290,8 @@ impl App {
             found: None,
             scan: 0,
             kept: None,
+            pictures: None,
+            show_pictures: true,
             rows: Vec::new(),
             row: 0,
             rows_top: 0,
@@ -318,8 +326,19 @@ impl App {
 
     /// Draws everything in other colours.
     pub fn restyle(&mut self, look: Look) {
+        if let Some(pictures) = &mut self.pictures {
+            pictures.restyle(look.tokens.clone());
+        }
         self.look = look;
         self.kept = None;
+    }
+
+    /// The page has been cleared, and with it perhaps the pictures.
+    pub fn cleared(&mut self) {
+        if let Some(pictures) = &mut self.pictures {
+            pictures.send_again();
+            self.kept = None;
+        }
     }
 
     // ----- What there is ---------------------------------------------------------------------
@@ -617,11 +636,14 @@ impl App {
             } else {
                 Embeds::default()
             };
+            let shown = self.pictures.as_mut().filter(|_| self.show_pictures);
+            let mut hung = shown.map(|pictures| pictures.hang(rel, self.scan));
+            let pictures = hung.as_mut().map(|hung| hung as &mut dyn Gallery);
             self.kept = Some(Kept {
                 rel: rel.to_path_buf(),
                 width,
                 scan: self.scan,
-                lines: render::render_with(text, &embeds, width, &self.look),
+                lines: render::render_with(text, &embeds, width, &self.look, pictures),
             });
         }
         self.kept.as_ref().map(|kept| kept.lines.as_slice())
@@ -654,6 +676,12 @@ impl App {
                 self.aim();
                 if let Some(made) = self.made.take_if(|made| found_at(&self.found, made)) {
                     self.visit(made, None);
+                }
+            }
+            Told::Picture(came) => {
+                let pictures = self.pictures.as_mut();
+                if pictures.is_some_and(|pictures| pictures.came(*came)) {
+                    self.kept = None;
                 }
             }
             Told::Did(Some(text)) => self.say(text, false),
@@ -1040,6 +1068,16 @@ impl App {
             KeyCode::Char('N') => self.offer_templates(),
             KeyCode::Char('d') => self.offer_days(),
             KeyCode::Char('L') => self.list_links_here(),
+            KeyCode::Char('p') => {
+                if self.pictures.is_none() {
+                    self.say(
+                        "Pictures are drawn in Ghostty and kitty, and named elsewhere".to_owned(),
+                        false,
+                    );
+                }
+                self.show_pictures = !self.show_pictures;
+                self.kept = None;
+            }
             KeyCode::Char('m') => {
                 self.mouse_on = !self.mouse_on;
                 let now = if self.mouse_on {

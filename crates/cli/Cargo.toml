@@ -21,6 +21,7 @@ clap.workspace = true
 clap_complete.workspace = true
 pulldown-cmark.workspace = true
 ratatui.workspace = true
+resvg.workspace = true
 serde_json.workspace = true
 unicode-segmentation.workspace = true
 unicode-width.workspace = true
