@@ -23,6 +23,7 @@ use crate::note;
 use crate::passage::{self, Task};
 use crate::tags;
 use crate::todo;
+use crate::words::{self, Stem};
 
 /// How much of a matching line is shown, in characters.
 const LINE_LENGTH: usize = 160;
@@ -130,6 +131,74 @@ pub struct Results {
     pub found: Vec<Found>,
     /// How many notes matched in all.
     pub notes: usize,
+    /// The words that are in no note, each with the nearest that is, which was looked for in
+    /// its place. Empty when what was typed was found.
+    pub instead: Vec<(String, String)>,
+}
+
+impl Results {
+    /// What was looked for in place of what was typed, in words, or `None` for just what was
+    /// typed: `Nothing for “budgte”. Showing “budget”`.
+    pub fn instead_label(&self) -> Option<String> {
+        let list = |words: Vec<&String>| {
+            words
+                .iter()
+                .map(|word| format!("“{word}”"))
+                .collect::<Vec<_>>()
+                .join(" and ")
+        };
+        (!self.instead.is_empty()).then(|| {
+            format!(
+                "Nothing for {}. Showing {}",
+                list(self.instead.iter().map(|(typed, _)| typed).collect()),
+                list(self.instead.iter().map(|(_, used)| used).collect()),
+            )
+        })
+    }
+}
+
+/// A word that is looked for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Word {
+    /// In lower case.
+    text: String,
+    /// What its other forms have in common, unless it was typed in quotes.
+    stem: Option<Stem>,
+    /// It was typed in quotes: nothing else will do.
+    quoted: bool,
+}
+
+impl Word {
+    fn new(text: String, quoted: bool) -> Self {
+        let stem = words::stem(&text).filter(|_| !quoted);
+        Word { text, stem, quoted }
+    }
+
+    /// Whether `folded` has it as it was typed, on its own or in a longer word.
+    fn is_in(&self, folded: &str) -> bool {
+        folded.contains(self.text.as_str())
+    }
+
+    /// Whether `folded` has it, or another form of it.
+    fn or_a_form_is_in(&self, folded: &str) -> bool {
+        self.is_in(folded)
+            || self
+                .stem
+                .as_ref()
+                .is_some_and(|stem| !words::with_stem(folded, stem).is_empty())
+    }
+
+    /// Every place that has it or another form of it, in no order.
+    fn places(&self, folded: &str) -> Vec<Range<usize>> {
+        let mut places: Vec<Range<usize>> = folded
+            .match_indices(self.text.as_str())
+            .map(|(at, found)| at..at + found.len())
+            .collect();
+        if let Some(stem) = &self.stem {
+            places.extend(words::with_stem(folded, stem));
+        }
+        places
+    }
 }
 
 /// One note a search found.
@@ -308,7 +377,7 @@ impl Index {
     }
 
     /// The notes, without the saved web pages.
-    fn notes(&self) -> impl Iterator<Item = &Arc<Entry>> {
+    fn notes(&self) -> impl Iterator<Item = &Arc<Entry>> + Clone {
         self.entries.iter().filter(|entry| !entry.link)
     }
 
@@ -432,6 +501,11 @@ impl Index {
     /// together. A note matches when it holds every word, anywhere, whatever the case.
     /// The lines listed for it are the ones holding any of the words.
     ///
+    /// Another form of a word, `invoice` for `invoices`, will do, unless it was typed in
+    /// quotes. Notes with the words as they were typed come before those. A word that is in
+    /// no note in any form is taken for a slip, and the nearest that is in one is looked for
+    /// instead ([`Results::instead`]).
+    ///
     /// A word that is a tag, `#work`, matches the notes with that tag or one nested under
     /// it, written in the text or in the front matter, and not a note that only has the
     /// letters. With no other words, the lines listed are those where the tag is written.
@@ -448,59 +522,30 @@ impl Index {
 
     fn search_in<'a>(
         &self,
-        entries: impl Iterator<Item = &'a Arc<Entry>>,
+        entries: impl Iterator<Item = &'a Arc<Entry>> + Clone,
         typed: &str,
         limits: Limits,
     ) -> Results {
-        let words = words(typed);
+        let words = typed_words(typed);
         if words.is_empty() {
             return Results::default();
         }
-        let (tag_words, text_words): (Vec<String>, Vec<String>) = words
+        let (tag_words, mut text_words): (Vec<Word>, Vec<Word>) = words
             .into_iter()
-            .partition(|word| tags::searched(word).is_some());
-        let wanted_tags: Vec<String> = tag_words
-            .iter()
-            .filter_map(|word| tags::searched(word))
-            .collect();
-        // The words whose places are shown: the tags themselves when nothing else is
-        // looked for.
-        let shown_words = if text_words.is_empty() {
-            &tag_words
-        } else {
-            &text_words
-        };
-        let mut titled = Vec::new();
-        let mut others = Vec::new();
-        let mut notes = 0;
-        for entry in entries {
-            let in_title = |word: &String| entry.folded_title.contains(word.as_str());
-            if !wanted_tags.iter().all(|tag| entry.tag_keys.contains(tag))
-                || !text_words
-                    .iter()
-                    .all(|word| entry.folded.contains(word.as_str()) || in_title(word))
-            {
-                continue;
-            }
-            notes += 1;
-            let whole_title = !text_words.is_empty() && text_words.iter().all(in_title);
-            let list = if whole_title {
-                &mut titled
-            } else {
-                &mut others
-            };
-            // Past the limit the note is only counted. Notes whose title matched come
-            // first, so each list is kept to the limit on its own.
-            if list.len() < limits.notes {
-                list.push(entry.found(shown_words, limits.lines));
-            }
+            .partition(|word| tags::searched(&word.text).is_some());
+        let results = matching(entries.clone(), &tag_words, &text_words, limits);
+        if results.notes > 0 || text_words.is_empty() {
+            return results;
         }
-        titled.append(&mut others);
-        titled.truncate(limits.notes);
-        Results {
-            found: titled,
-            notes,
+        let instead = nearest(entries.clone(), &mut text_words);
+        if instead.is_empty() {
+            return results;
         }
+        let mut results = matching(entries, &tag_words, &text_words, limits);
+        if results.notes > 0 {
+            results.instead = instead;
+        }
+        results
     }
 
     // ----- Links ---------------------------------------------------------------------------
@@ -603,21 +648,20 @@ impl Entry {
         }
     }
 
-    fn found(&self, words: &[String], line_limit: usize) -> Found {
+    fn found(&self, words: &[Word], line_limit: usize) -> Found {
         let title_ranges = merged(
             words
                 .iter()
-                .flat_map(|word| {
-                    self.folded_title
-                        .match_indices(word.as_str())
-                        .map(|(at, found)| at..at + found.len())
-                })
+                .flat_map(|word| word.places(&self.folded_title))
                 .collect(),
         );
         // The heading that gives the note its title is shown as the title already.
         let title_line = note::title_line(&self.text);
         // The tags written in the note, read once, when a tag is searched for.
-        let written = if words.iter().any(|word| tags::searched(word).is_some()) {
+        let written = if words
+            .iter()
+            .any(|word| tags::searched(&word.text).is_some())
+        {
             tags::find(&self.text)
         } else {
             Vec::new()
@@ -626,11 +670,10 @@ impl Entry {
             words
                 .iter()
                 .flat_map(|word| {
-                    let tag = tags::searched(word).is_some();
+                    let tag = tags::searched(&word.text).is_some();
                     let written = &written;
-                    self.folded
-                        .match_indices(word.as_str())
-                        .map(|(at, found)| at..at + found.len())
+                    word.places(&self.folded)
+                        .into_iter()
                         // A tag is shown where it is written as a tag, or a tag nested
                         // in it: not `#work` inside `#workshop` or `[[Note#Work]]`.
                         .filter(move |found| !tag || self.is_tag_at(written, found.clone()))
@@ -685,6 +728,114 @@ impl Entry {
     }
 }
 
+/// The entries with every one of the words, those whose title has them first.
+fn matching<'a>(
+    entries: impl Iterator<Item = &'a Arc<Entry>>,
+    tag_words: &[Word],
+    text_words: &[Word],
+    limits: Limits,
+) -> Results {
+    let wanted_tags: Vec<String> = tag_words
+        .iter()
+        .filter_map(|word| tags::searched(&word.text))
+        .collect();
+    // The words whose places are shown: the tags themselves when nothing else is
+    // looked for.
+    let shown_words = if text_words.is_empty() {
+        tag_words
+    } else {
+        text_words
+    };
+    // In the title as typed, in the title in some form, in the note as typed, and in the
+    // note in some form.
+    let mut lists: [Vec<Found>; 4] = Default::default();
+    let mut notes = 0;
+    for entry in entries {
+        if !wanted_tags.iter().all(|tag| entry.tag_keys.contains(tag)) {
+            continue;
+        }
+        let (title, text) = (entry.folded_title.as_str(), entry.folded.as_str());
+        let as_typed = text_words
+            .iter()
+            .all(|word| word.is_in(text) || word.is_in(title));
+        if !as_typed
+            && !text_words
+                .iter()
+                .all(|word| word.or_a_form_is_in(text) || word.or_a_form_is_in(title))
+        {
+            continue;
+        }
+        notes += 1;
+        let list = if text_words.is_empty() {
+            2
+        } else if text_words.iter().all(|word| word.is_in(title)) {
+            0
+        } else if text_words.iter().all(|word| word.or_a_form_is_in(title)) {
+            1
+        } else if as_typed {
+            2
+        } else {
+            3
+        };
+        // Past the limit the note is only counted. Each list is kept to the limit on its
+        // own, since those of one come before all of the next.
+        if lists[list].len() < limits.notes {
+            lists[list].push(entry.found(shown_words, limits.lines));
+        }
+    }
+    let mut found: Vec<Found> = lists.into_iter().flatten().collect();
+    found.truncate(limits.notes);
+    Results {
+        found,
+        notes,
+        instead: Vec::new(),
+    }
+}
+
+/// Puts the nearest word there is in place of each that is in none of the entries, and says
+/// which. Nothing is changed when one of them has none near it, since the search would find
+/// nothing still.
+fn nearest<'a>(
+    entries: impl Iterator<Item = &'a Arc<Entry>> + Clone,
+    wanted: &mut [Word],
+) -> Vec<(String, String)> {
+    let mut instead = Vec::new();
+    let mut changed = wanted.to_vec();
+    for word in &mut changed {
+        let known = |entry: &Arc<Entry>| {
+            word.or_a_form_is_in(&entry.folded) || word.or_a_form_is_in(&entry.folded_title)
+        };
+        if entries.clone().any(known) {
+            continue;
+        }
+        let Some(mut to) = words::Nearest::new(&word.text).filter(|_| !word.quoted) else {
+            return Vec::new();
+        };
+        // How many slips each is away, and in how many notes it is.
+        let mut near: HashMap<&str, (usize, usize)> = HashMap::new();
+        for entry in entries.clone() {
+            let mut here = HashSet::new();
+            for candidate in words::words(&entry.folded).chain(words::words(&entry.folded_title)) {
+                if let Some(slips) = to.slips(candidate)
+                    && here.insert(candidate)
+                {
+                    near.entry(candidate).or_insert((slips, 0)).1 += 1;
+                }
+            }
+        }
+        let best = near.into_iter().min_by_key(|(candidate, (slips, notes))| {
+            (*slips, std::cmp::Reverse(*notes), *candidate)
+        });
+        let Some((best, _)) = best else {
+            return Vec::new();
+        };
+        let typed = std::mem::replace(word, Word::new(best.to_owned(), false));
+        instead.push((typed.text, best.to_owned()));
+    }
+    wanted.clone_from_slice(&changed);
+    instead
+}
+
 /// Every tag the entries have, as [`Index::tags`] gives them.
 fn count_tags(entries: &[Arc<Entry>]) -> Vec<TagCount> {
     let mut counts: BTreeMap<&str, (String, usize, usize)> = BTreeMap::new();
@@ -724,12 +875,13 @@ pub(crate) fn occurrences(text: &str, typed: &str) -> Vec<Range<usize>> {
         .collect()
 }
 
-/// The words of a search, in lower case. A part in double quotes is one word.
-fn words(typed: &str) -> Vec<String> {
-    let mut words = Vec::new();
+/// The words of a search. A part in double quotes is one word.
+fn typed_words(typed: &str) -> Vec<Word> {
+    let mut words: Vec<Word> = Vec::new();
     let mut rest = typed;
     while !rest.trim_start().is_empty() {
         rest = rest.trim_start();
+        let quoted = rest.starts_with('"');
         let (word, after) = match rest.strip_prefix('"') {
             Some(quoted) => match quoted.find('"') {
                 Some(close) => (&quoted[..close], &quoted[close + 1..]),
@@ -741,8 +893,8 @@ fn words(typed: &str) -> Vec<String> {
             }
         };
         let word = fold(word.trim());
-        if !word.is_empty() && !words.contains(&word) {
-            words.push(word);
+        if !word.is_empty() && !words.iter().any(|other| other.text == word) {
+            words.push(Word::new(word, quoted));
         }
         rest = after;
     }
@@ -940,6 +1092,8 @@ mod tests {
             "paragraph 300 fluke",
             "zzzz",
             "e",
+            "paragraphs",
+            "paragarph",
         ] {
             let (took, results) = best(5, || index.search(typed, Limits::default()));
             eprintln!(
@@ -993,6 +1147,120 @@ mod tests {
                 "{took:9.2} ms  work out a rename's links: {read} notes read from the disk, {changed} to change"
             );
         }
+    }
+
+    /// Searches as people type them, and the note each is for. With the words of a note
+    /// typed as they stand in it, search has always found it; these are the ones that miss.
+    const ASKED: [(&str, &str); 24] = [
+        ("invoices", "Money/Invoice for Acme.md"),
+        ("invoicing acme", "Money/Invoice for Acme.md"),
+        ("meetings", "Work/Meeting with Sam.md"),
+        ("planned holiday", "Home/Holiday plan.md"),
+        ("holidays", "Home/Holiday plan.md"),
+        ("batteries", "Home/Smoke alarm.md"),
+        ("recipes", "Home/Bread recipe.md"),
+        ("baking bread", "Home/Bread recipe.md"),
+        ("companies", "Money/Invoice for Acme.md"),
+        ("agreed", "Work/Meeting with Sam.md"),
+        ("booked flights", "Home/Holiday plan.md"),
+        ("running shoes", "Home/Fitness.md"),
+        ("boxes", "Home/Smoke alarm.md"),
+        ("exercises", "Home/Fitness.md"),
+        ("budgte", "Work/Meeting with Sam.md"),
+        ("invioce", "Money/Invoice for Acme.md"),
+        ("recipie", "Home/Bread recipe.md"),
+        ("holdiay", "Home/Holiday plan.md"),
+        ("accomodation", "Home/Holiday plan.md"),
+        ("excercise", "Home/Fitness.md"),
+        ("bred", "Home/Bread recipe.md"),
+        ("batery", "Home/Smoke alarm.md"),
+        ("landord", "Home/Smoke alarm.md"),
+        ("cafe", "Work/Meeting with Sam.md"),
+    ];
+
+    #[test]
+    fn a_slip_is_put_right_only_when_nothing_is_found_and_is_said() {
+        let index = asked();
+        let search = |typed: &str| index.search(typed, Limits::default());
+        let results = search("sams budgte");
+        assert_eq!(
+            results.instead,
+            [("budgte".to_owned(), "budget".to_owned())]
+        );
+        assert_eq!(
+            results.instead_label().as_deref(),
+            Some("Nothing for “budgte”. Showing “budget”")
+        );
+        assert_eq!(rels(&results), ["Work/Meeting with Sam.md"]);
+        assert_eq!(results.found[0].lines[0].ranges.len(), 2);
+        // Found as it is, or not near anything: nothing is changed.
+        assert!(search("invoices").instead.is_empty());
+        for nothing in [
+            "zzzzzz",
+            "budgte zzzzzz",
+            "bread invoice",
+            "\"budgte plan\"",
+        ] {
+            assert_eq!(search(nothing), Results::default(), "{nothing}");
+        }
+        // Quotes are for just what is in them.
+        assert_eq!(search("\"invoices\"").notes, 0);
+        assert_eq!(search("\"invoice\"").notes, 1);
+    }
+
+    #[test]
+    fn notes_with_the_word_as_typed_come_first() {
+        let index = Index::of_texts([
+            ("A.md", "# A\n\nOne plan.\n"),
+            ("B.md", "# B\n\nTwo plans.\n"),
+            ("C.md", "# Planning\n\nNone.\n"),
+            ("D.md", "# The plans\n\nNone.\n"),
+        ]);
+        let results = index.search("plans", Limits::default());
+        assert_eq!(rels(&results), ["D.md", "C.md", "B.md", "A.md"]);
+    }
+
+    fn asked() -> Index {
+        Index::of_texts([
+            (
+                "Money/Invoice for Acme.md",
+                "# Invoice for Acme\n\nThe company pays in thirty days. Send it on Monday.\n",
+            ),
+            (
+                "Work/Meeting with Sam.md",
+                "# Meeting with Sam\n\nWe agree the budget at the café. Sam writes it up.\n",
+            ),
+            (
+                "Home/Holiday plan.md",
+                "# Holiday plan\n\nBook a flight and accommodation in Lisbon.\n",
+            ),
+            (
+                "Home/Smoke alarm.md",
+                "# Smoke alarm\n\nNew battery in the box under the stairs. Ask the landlord.\n",
+            ),
+            (
+                "Home/Bread recipe.md",
+                "# Bread recipe\n\nMix, prove and bake at 230.\n",
+            ),
+            (
+                "Home/Fitness.md",
+                "# Fitness\n\nRun on Tuesday, exercise on Friday. A new shoe rubs.\n",
+            ),
+        ])
+    }
+
+    #[test]
+    fn what_people_type_finds_the_note_it_is_for() {
+        let index = asked();
+        let missed: Vec<&str> = ASKED
+            .iter()
+            .filter(|(typed, wanted)| {
+                let results = index.search(typed, Limits::default());
+                results.found.first().map(|found| found.rel.as_path()) != Some(Path::new(wanted))
+            })
+            .map(|(typed, _)| *typed)
+            .collect();
+        assert!(missed.is_empty(), "{} missed: {missed:?}", missed.len());
     }
 
     fn sample() -> Index {

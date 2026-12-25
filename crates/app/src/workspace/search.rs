@@ -464,14 +464,36 @@ impl Workspace {
                 format!("No notes contain “{}”", search.typed.trim()).into()
             ));
         }
+        let found = list(
+            search.list.clone(),
+            cx.processor(|this, index: usize, _, cx| this.render_found(index, cx)),
+        )
+        .flex_1()
+        .min_h_0();
+        let Some(instead) = results.instead_label() else {
+            return Some(found.into_any_element());
+        };
         Some(
-            list(
-                search.list.clone(),
-                cx.processor(|this, index: usize, _, cx| this.render_found(index, cx)),
-            )
-            .flex_1()
-            .min_h_0()
-            .into_any_element(),
+            div()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .id("search-instead")
+                        .role(Role::Status)
+                        .aria_label(SharedString::from(instead.clone()))
+                        .flex_none()
+                        .px(px(12.))
+                        .pt(px(4.))
+                        .pb(px(8.))
+                        .text_size(px(12.))
+                        .text_color(palette.muted)
+                        .child(instead),
+                )
+                .child(found)
+                .into_any_element(),
         )
     }
 

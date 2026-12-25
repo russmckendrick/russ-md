@@ -163,6 +163,8 @@ pub struct App {
     pub searching: bool,
     pub hits: Vec<Hit>,
     pub matched: usize,
+    /// What was searched for in place of a word with a slip in it.
+    pub instead: Vec<String>,
     pub hit: usize,
     pub hits_top: usize,
 
@@ -196,6 +198,7 @@ impl App {
             searching: false,
             hits: Vec::new(),
             matched: 0,
+            instead: Vec::new(),
             hit: 0,
             hits_top: 0,
             reader: None,
@@ -428,9 +431,11 @@ impl App {
                 })
                 .collect();
             self.matched = self.hits.len();
+            self.instead.clear();
         } else {
             let results = found.index.search(&typed, Limits::default());
             self.matched = results.notes;
+            self.instead = results.instead.into_iter().map(|(_, used)| used).collect();
             self.hits = results
                 .found
                 .into_iter()

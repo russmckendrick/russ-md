@@ -456,7 +456,10 @@ fn notes(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     };
 
     // The search field, with how many were found at its end.
-    let count = counted(app.matched, "note");
+    let mut count = counted(app.matched, "note");
+    if !app.instead.is_empty() {
+        count = format!("{count} for {}", app.instead.join(", "));
+    }
     let field = row(list, 0);
     let mut spans = vec![Span::styled(
         "/ ",

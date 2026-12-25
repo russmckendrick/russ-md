@@ -19,7 +19,7 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## Changed
 
-Nothing yet.
+- **Search is more forgiving.** `invoices` finds "invoice", and a word with a slip in it, `budgte`, finds the nearest word in your notes and says so. Put a word in double quotes to look for exactly that. The same goes for `russmd search` and AI assistants.
 
 ## Fixed
 

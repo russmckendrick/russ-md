@@ -185,6 +185,10 @@ pub fn todos_json(groups: &[Group]) -> String {
 pub fn found(results: &Results, output: Output) -> String {
     let look = output.look();
     let mut out = String::new();
+    if let Some(instead) = results.instead_label() {
+        output.line(&mut out, &Line::styled(instead, look.muted));
+        out.push('\n');
+    }
     for found in &results.found {
         let mut heading = marked(&found.title, &found.title_ranges, look.strong, &look);
         heading.push(Span::styled(format!("  {}", shown(&found.rel)), look.muted));
@@ -223,7 +227,15 @@ pub fn found_json(results: &Results) -> String {
             })
         })
         .collect();
-    as_json(&json!({ "notes": results.notes, "found": found }))
+    let mut said = json!({ "notes": results.notes, "found": found });
+    if !results.instead.is_empty() {
+        said["instead"] = results
+            .instead
+            .iter()
+            .map(|(typed, searched)| json!({ "typed": typed, "searched": searched }))
+            .collect();
+    }
+    as_json(&said)
 }
 
 fn as_json(value: &Value) -> String {

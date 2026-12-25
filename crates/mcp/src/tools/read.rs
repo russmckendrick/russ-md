@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use russmd_core::dates::{self, Date};
 use russmd_core::folders::Folders;
-use russmd_core::index::Limits;
+use russmd_core::index::{Limits, Results};
 use russmd_core::library::{self, Folder, Note, SavedLink};
 use russmd_core::reading::{self, LinkTarget};
 use russmd_core::{daily, due, links, note, passage, repeat, text};
@@ -85,12 +85,23 @@ pub fn search_notes(vault: &mut Vault, given: Value, _who: &str) -> Outcome {
         notes: usize::MAX,
         lines: SEARCH_LINES,
     };
-    let notes = open.index.search(&asked.query, limits()).found;
+    let mut notes = open.index.search(&asked.query, limits());
     // The saved web pages come after the notes, each with the address it is of.
-    let links = open.index.search_links(&asked.query, limits()).found;
+    let mut links = open.index.search_links(&asked.query, limits());
+    // What one of them has as it was typed is not taken for a slip in the other.
+    if notes.notes > 0 && notes.instead.is_empty() && !links.instead.is_empty() {
+        links = Results::default();
+    } else if links.notes > 0 && links.instead.is_empty() && !notes.instead.is_empty() {
+        notes = Results::default();
+    }
+    let mut instead = std::mem::take(&mut notes.instead);
+    instead.append(&mut links.instead);
+    instead.sort_unstable();
+    instead.dedup();
     let matching: Vec<Value> = notes
+        .found
         .into_iter()
-        .chain(links)
+        .chain(links.found)
         .filter_map(|found| {
             if folder
                 .as_deref()
@@ -128,6 +139,12 @@ pub fn search_notes(vault: &mut Vault, given: Value, _who: &str) -> Outcome {
         "total": page.total,
         "notes": page.items,
     });
+    if !instead.is_empty() && page.total > 0 {
+        reply["instead"] = instead
+            .into_iter()
+            .map(|(typed, searched)| json!({"typed": typed, "searched": searched}))
+            .collect();
+    }
     if let Some(next) = page.next {
         reply["next_cursor"] = json!(next);
     }
@@ -955,6 +972,16 @@ mod tests {
         // A word only the private note has finds nothing at all.
         let none = sample.ask("search_notes", json!({"query": "worry"}))?;
         assert_eq!(none["total"], 0);
+        // Nor is one near it given away.
+        let slip = sample.ask("search_notes", json!({"query": "wrory"}))?;
+        assert_eq!(slip["total"], 0);
+        assert!(slip.get("instead").is_none());
+        let slip = sample.ask("search_notes", json!({"query": "budgte"}))?;
+        assert_eq!(slip["total"], 3);
+        assert_eq!(
+            slip["instead"],
+            json!([{"typed": "budgte", "searched": "budget"}])
+        );
         assert!(sample.call("search_notes", json!({"query": "  "})).is_err());
         Ok(())
     }

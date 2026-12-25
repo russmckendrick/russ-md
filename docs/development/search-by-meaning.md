@@ -91,7 +91,7 @@ The first reading of such a folder at 5 ms a passage would be under a minute in 
 **A for now, with a test that would decide between B and C.**
 
 1. Make a test from sample notes: about 200, with 50 questions and the note each should find. Run the word search on it first. If that finds most of them in its first five, stop there.
-2. Improve the word search with what the test shows. Matching "invoices" to "invoice" and allowing for a slip in typing may be worth more than any model, and cost nothing to download.
+2. Improve the word search with what the test shows. Matching "invoices" to "invoice" and allowing for a slip in typing may be worth more than any model, and cost nothing to download. (Built on 25 December 2026, decision 65 of the plan. A set of 24 searches that found nothing before, for other forms of a word and for slips, now finds the right note first each time. Those were picked because they failed, so they say nothing about how often a real search does, and none is about meaning: the test in step 1 is still to be made.)
 3. Try `potion-base-8M` and `all-MiniLM-L6-v2` on the same test, mixed with the word search. Build B or C only if one finds clearly more.
 4. If it is built, start with `search_notes` for assistants, where a wrong extra result does least harm, and then the search panel.
 

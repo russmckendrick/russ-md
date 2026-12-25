@@ -27,6 +27,8 @@ Once you have typed something, the palette also has a **Tags** group of up to ei
 Press `⇧⌘F`, or choose **Edit → Search All Notes…**. A search field that says **Search all notes** takes the place of the name at the top of the note list, and the list below it shows the results.
 
 - A note matches when it holds every word you typed, in its text or its title, in any order and in any case. Put words in double quotes to keep them together.
+- Other forms of an English word count too: `invoices` finds a note that says "invoice". Notes with the word as you typed it come first.
+- If a word is in none of your notes, Russ.MD looks for the nearest one that is, and says so: "Nothing for “budgte”. Showing “budget”". Put a word in double quotes to look for exactly that.
 - A word that starts with `#`, such as `#work`, is read as a tag. It matches only the notes that have that tag, or a tag nested under it, in their text or their front matter, and not a note that only has the word. Use it with other words to narrow the search. See [Tags](#tags).
 - Notes whose title matches come first. After that, the most recently edited.
 - Each result shows the note's title, its folder and up to three matching lines, with the match in heavier type. It says how many more lines there are. The list stops at 200 notes.

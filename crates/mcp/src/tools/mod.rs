@@ -79,7 +79,10 @@ pub fn all() -> &'static [Spec] {
             level: AccessLevel::Read,
             description: "Search the text and titles of the user's notes. Every word given must \
                           be in a note for it to match; put a phrase in double quotes to keep it \
-                          together. A word written as a tag, #work, matches only the notes with \
+                          together and exactly as written. Other forms of a word match too: \
+                          invoices finds invoice. A word that is in no note is taken for a \
+                          misspelling, and \"instead\" says what was searched for in its place. \
+                          A word written as a tag, #work, matches only the notes with \
                           that tag or one nested under it, such as #work/clients. Notes whose \
                           title matches come first, then the most recently changed. Returns \
                           paths, titles and the matching lines, a page at a time. Can be limited \
