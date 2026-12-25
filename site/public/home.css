@@ -29,7 +29,7 @@ small { margin:14px 0 0; color:light-dark(#595859,#d1d6e1) }
   content:""; position:absolute; inset:0; filter:var(--land);
   background:url(/coast.svg) center/100% 100%;
 }
-:root[data-theme=dark] .stage { --night:brightness(.5) }
+:root[data-theme=dark] .stage { --night:brightness(.55) }
 :root[data-theme=dark] .beam { opacity:.8 }
 :root[data-theme=dark] .coast {
   --sky:linear-gradient(#131932,#20365c 38%,#78597a 52%);
@@ -38,7 +38,7 @@ small { margin:14px 0 0; color:light-dark(#595859,#d1d6e1) }
   --land:brightness(.6);
 }
 @media (prefers-color-scheme:dark) {
-  :root:not([data-theme=light]) .stage { --night:brightness(.5) }
+  :root:not([data-theme=light]) .stage { --night:brightness(.55) }
   :root:not([data-theme=light]) .beam { opacity:.8 }
   :root:not([data-theme=light]) .coast {
     --sky:linear-gradient(#131932,#20365c 38%,#78597a 52%);
@@ -47,16 +47,33 @@ small { margin:14px 0 0; color:light-dark(#595859,#d1d6e1) }
     --land:brightness(.6);
   }
 }
-/* Behind the top of the page: scenes in one place, of which one is showing. */
-.stage { position:absolute; z-index:-1; left:0; width:100%; top:clamp(-370px,-22vw,-230px); height:clamp(680px,65vw,1120px) }
-.backdrop { position:absolute; inset:0; overflow:hidden; mask-image:linear-gradient(transparent,black 34%,black 66%,transparent) }
+/* Behind the top of the page, from its very top: scenes in one place, of which one is
+   showing. The page goes under whatever a phone has at its sides, and the words do not. */
+.landing {
+  --left:env(safe-area-inset-left,0px); --right:env(safe-area-inset-right,0px); --vw:calc((100vw - var(--left) - var(--right)) / 100);
+  position:relative; isolation:isolate; padding:env(safe-area-inset-top,0px) var(--right) 0 var(--left);
+}
+.install { margin-inline:calc(var(--left) * -1) calc(var(--right) * -1) }
+.keep { padding-inline:var(--left) var(--right) }
+/* --ground is where the picture of the app begins, and the horizon is a little below it. */
+.stage {
+  --ground:calc(343px + clamp(42px,6vh,82px) + clamp(40px,6vh,72px) + 1.1 * clamp(60px,7vw,112px)); --tall:clamp(460px,65vw,1120px);
+  position:absolute; z-index:-1; inset:0 0 auto; height:calc(var(--ground) + min(32vw,460px));
+  --words:ellipse 44% 27% at 50% 32%;
+}
+.backdrop { position:absolute; inset:0; overflow:hidden; mask-image:linear-gradient(black 68%,transparent) }
 .backdrop:not(.on) { display:none }
-.backdrop > * { position:absolute }
-.stage .coast { inset:0; height:100%; mask-image:none }
-.puff { top:var(--up); left:0; width:var(--w); stroke:none; fill:light-dark(#ffffff9e,#8fa3cf2e); transform:translateX(var(--x)) }
-.puff:nth-of-type(1) { --up:21%; --w:190px; --x:12vw }
-.puff:nth-of-type(2) { --up:33%; --w:110px; --x:70vw }
-.puff:nth-of-type(3) { --up:27%; --w:150px; --x:86vw }
+.backdrop > *,.view > * { position:absolute }
+.view { inset-inline:0; top:calc(var(--ground) + 70px - .5125 * var(--tall)); height:var(--tall) }
+.shore { background:linear-gradient(light-dark(#b9d6f7,#0c1329),light-dark(#d6e5f5,#1a2b50) calc(var(--ground) * .55),light-dark(#ffe9ca,#4b4870) calc(var(--ground) * .92),light-dark(#ffcda7,#78597a) calc(var(--ground) + 70px)) }
+.sun { left:89%; top:31%; translate:-50% -50%; width:min(8vw,13vh); aspect-ratio:1 }
+.sun::before,.sun::after { content:""; position:absolute; inset:0; border-radius:50% }
+.sun::before { inset:-190%; background:radial-gradient(closest-side,light-dark(#ffb964,#7995cf) 18%,transparent) }
+.sun::after { background:light-dark(#fffbe8,#f1f6ff) }
+.puff { top:var(--up); left:0; width:var(--w); stroke:none; fill:light-dark(#ffffffa8,#8fa3cf26); transform:translateX(var(--x)) }
+.puff:nth-of-type(1) { --up:9%; --w:210px; --x:6vw }
+.puff:nth-of-type(2) { --up:33%; --w:120px; --x:70vw }
+.puff:nth-of-type(3) { --up:17%; --w:170px; --x:86vw }
 /* The lamp of the lighthouse in coast.svg, which is lit after dark. */
 .beam { left:5.95%; top:37%; width:46%; height:6.5%; transform-origin:0 50%; background:linear-gradient(90deg,#ffe9b0b8,transparent 92%); clip-path:polygon(0 47%,100% 0,100% 100%,0 53%); opacity:0 }
 .glint { inset:53% 0 22%; opacity:.5; background:radial-gradient(34px 1.2px at 60px 14px,#fff,transparent) 0 0/310px 57px,radial-gradient(22px 1px at 160px 30px,#fff,transparent) 0 0/230px 83px }
@@ -74,60 +91,60 @@ small { margin:14px 0 0; color:light-dark(#595859,#d1d6e1) }
 .slip .wash { fill:light-dark(#ffdf8a,#7b6430); transform-box:fill-box; transform-origin:0 50% }
 .slip .shape { fill:light-dark(#e4ecfb,#34415f); stroke:light-dark(#5b83d6,#7f9ff0); stroke-width:1.5 }
 .slip .join { stroke:light-dark(#9aa9c6,#65739a); stroke-width:1.8 }
-.slip:nth-child(1) { --x:2%; --y:39%; --w:12vw; --r:-9deg }
-.slip:nth-child(2) { --x:12%; --y:19%; --w:7vw; --r:8deg }
-.slip:nth-child(3) { --x:-3%; --y:64%; --w:13vw; --r:7deg }
-.slip:nth-child(4) { --x:21%; --y:31%; --w:6vw; --r:-5deg }
-.slip:nth-child(5) { --x:86%; --y:37%; --w:12vw; --r:8deg }
-.slip:nth-child(6) { --x:80%; --y:18%; --w:7vw; --r:-8deg }
-.slip:nth-child(7) { --x:90%; --y:62%; --w:13vw; --r:-6deg }
-.slip:nth-child(8) { --x:72%; --y:31%; --w:6vw; --r:6deg }
-.slip:nth-child(9) { --x:-2%; --y:17%; --w:8vw; --r:12deg }
-.slip:nth-child(10) { --x:94%; --y:13%; --w:8vw; --r:11deg }
+.slip:nth-child(1) { --x:2%; --y:54%; --w:12vw; --r:-9deg }
+.slip:nth-child(2) { --x:11%; --y:35%; --w:7vw; --r:8deg }
+.slip:nth-child(3) { --x:-3%; --y:78%; --w:13vw; --r:7deg }
+.slip:nth-child(4) { --x:21%; --y:50%; --w:6vw; --r:-5deg }
+.slip:nth-child(5) { --x:86%; --y:53%; --w:12vw; --r:8deg }
+.slip:nth-child(6) { --x:81%; --y:34%; --w:7vw; --r:-8deg }
+.slip:nth-child(7) { --x:90%; --y:77%; --w:13vw; --r:-6deg }
+.slip:nth-child(8) { --x:72%; --y:50%; --w:6vw; --r:6deg }
+.slip:nth-child(9) { --x:-1%; --y:17%; --w:8vw; --r:12deg }
+.slip:nth-child(10) { --x:92%; --y:14%; --w:8vw; --r:11deg }
 
-.aurora { background:linear-gradient(light-dark(#d9ecf5,#060f22),light-dark(#e2f3ec,#0b2c40) 40%,light-dark(#eee3f5,#2a4a63) 52%) }
+.aurora { background:linear-gradient(light-dark(#d3e8f5,#060f22),light-dark(#e2f3ec,#0b2c40) calc(var(--ground) * .8),light-dark(#eee3f5,#2a4a63) calc(var(--ground) + 70px)) }
 .curtain {
-  top:8%; width:62%; height:46%; filter:blur(18px); opacity:.75; transform:skewX(-14deg);
-  background:repeating-linear-gradient(90deg,transparent 0 5%,var(--a) 11%,transparent 16% 19%,var(--b) 27%,transparent 34%); mask-image:linear-gradient(transparent,black 45%,transparent);
+  top:-6%; width:62%; height:70%; filter:blur(20px); opacity:.62; transform:skewX(-14deg);
+  background:repeating-linear-gradient(90deg,transparent 0 5%,var(--a) 11%,transparent 16% 19%,var(--b) 27%,transparent 34%); mask-image:linear-gradient(#0009,black 45%,transparent);
 }
-.curtain:nth-child(1) { --a:light-dark(#8fe6c4,#4dffb0); --b:light-dark(#9fdce6,#2fd6c0); left:-8% }
-.curtain:nth-child(2) { --a:light-dark(#a5ead0,#38dfa0); --b:light-dark(#c3b8f5,#8f7bff); left:26%; opacity:.5 }
-.curtain:nth-child(3) { --a:light-dark(#96e8d2,#57f0c8); --b:light-dark(#dcb6f2,#b06bf0); left:52% }
+.curtain:nth-child(1) { --a:light-dark(#8fe6c4,#1fa577); --b:light-dark(#9fdce6,#157f78); left:-8% }
+.curtain:nth-child(2) { --a:light-dark(#a5ead0,#1a8a66); --b:light-dark(#c3b8f5,#5546b4); left:26%; opacity:.5 }
+.curtain:nth-child(3) { --a:light-dark(#96e8d2,#1f927a); --b:light-dark(#dcb6f2,#6f3fa6); left:52% }
 .land { inset:0; background:url(/coast.svg) center/100% 100% }
-.aurora .land { filter:var(--night) }
+.land { filter:var(--night,none) }
 
 .marks { background:linear-gradient(light-dark(#eef3fd,#141a2b),light-dark(#d6e2fa,#1c2a4d) 60%,light-dark(#c8d3f3,#2b2b55)) }
-.marks b { left:var(--x); top:var(--y); font:var(--f,700) clamp(26px,var(--w),150px)/1 var(--serif,Georgia),serif; white-space:pre; color:var(--c,light-dark(#4a74cb,#8aa8f5)); opacity:var(--o,.5); filter:blur(var(--blur,0)) }
+.marks b { left:var(--x); top:var(--y); font:var(--f,700) clamp(26px,var(--w),150px)/1.3 var(--serif,Georgia),serif; white-space:pre; color:var(--c,light-dark(#4a74cb,#8aa8f5)); opacity:var(--o,.5); filter:blur(var(--blur,0)) }
 .marks b:nth-child(3n) { --c:light-dark(#d98a45,#e6aa6c) }
 .marks b:nth-child(4n+1) { --c:light-dark(#8a63c4,#b796ee) }
-.marks b:nth-child(1) { --x:4%; --y:36%; --w:10vw; --t:21s }
-.marks b:nth-child(2) { --x:15%; --y:21%; --w:5vw; --t:16s }
-.marks b:nth-child(3) { --x:1%; --y:62%; --w:7vw; --t:18s }
-.marks b:nth-child(4) { --x:22%; --y:36%; --w:3.5vw; --t:23s; --o:.38 }
-.marks b:nth-child(5) { --x:10%; --y:53%; --w:2.6vw; --t:15s; --f:500 }
-.marks b:nth-child(6) { --x:89%; --y:33%; --w:9vw; --t:19s }
-.marks b:nth-child(7) { --x:77%; --y:24%; --w:5vw; --t:17s }
-.marks b:nth-child(8) { --x:92%; --y:60%; --w:7vw; --t:22s }
-.marks b:nth-child(9) { --x:71%; --y:36%; --w:3.5vw; --t:20s; --o:.38 }
-.marks b:nth-child(10) { --x:85%; --y:52%; --w:4vw; --t:14s }
-.marks b:nth-child(11) { --x:29%; --y:24%; --w:6vw; --t:25s; --o:.22; --blur:2px }
-.marks b:nth-child(12) { --x:87%; --y:73%; --w:2.6vw; --t:18s; --f:500 }
-.marks b:nth-child(13) { --x:66%; --y:20%; --w:5vw; --t:24s; --o:.2; --blur:2px }
-.marks b:nth-child(14) { --x:3%; --y:24%; --w:2.4vw; --t:17s; --f:500 }
-.marks b:nth-child(15) { --x:93%; --y:20%; --w:3vw; --t:21s; --f:500 }
-.marks b:nth-child(16) { --x:11%; --y:72%; --w:4vw; --t:20s }
+.marks b:nth-child(1) { --x:4%; --y:50%; --w:10vw; --t:21s }
+.marks b:nth-child(2) { --x:14%; --y:36%; --w:5vw; --t:16s }
+.marks b:nth-child(3) { --x:1%; --y:76%; --w:7vw; --t:18s }
+.marks b:nth-child(4) { --x:22%; --y:53%; --w:3.5vw; --t:23s; --o:.38 }
+.marks b:nth-child(5) { --x:11%; --y:69%; --w:2.6vw; --t:15s; --f:500 }
+.marks b:nth-child(6) { --x:89%; --y:46%; --w:9vw; --t:19s }
+.marks b:nth-child(7) { --x:80%; --y:38%; --w:5vw; --t:17s }
+.marks b:nth-child(8) { --x:92%; --y:74%; --w:7vw; --t:22s }
+.marks b:nth-child(9) { --x:73%; --y:53%; --w:3.5vw; --t:20s; --o:.38 }
+.marks b:nth-child(10) { --x:86%; --y:66%; --w:4vw; --t:14s }
+.marks b:nth-child(11) { --x:31%; --y:9%; --w:6vw; --t:25s; --o:.22; --blur:2px }
+.marks b:nth-child(12) { --x:87%; --y:84%; --w:2.6vw; --t:18s; --f:500 }
+.marks b:nth-child(13) { --x:64%; --y:10%; --w:5vw; --t:24s; --o:.2; --blur:2px }
+.marks b:nth-child(14) { --x:3%; --y:32%; --w:2.4vw; --t:17s; --f:500 }
+.marks b:nth-child(15) { --x:93%; --y:30%; --w:3vw; --t:21s; --f:500 }
+.marks b:nth-child(16) { --x:4%; --y:13%; --w:4vw; --t:20s }
 
 .blots { background:light-dark(#f7f1ea,#14172a) }
 .blots i { left:var(--x); top:var(--y); width:var(--w); aspect-ratio:1.15; border-radius:46% 54% 60% 40%/52% 44% 56% 48%; background:var(--c); filter:blur(42px); opacity:.62 }
-.blots i:nth-child(1) { --x:-8%; --y:24%; --w:38%; --c:light-dark(#8db3f7,#2f56b8) }
-.blots i:nth-child(2) { --x:70%; --y:18%; --w:36%; --c:light-dark(#ffbd96,#a14a5c) }
-.blots i:nth-child(3) { --x:18%; --y:48%; --w:34%; --c:light-dark(#c3a8f2,#5b3fa8) }
-.blots i:nth-child(4) { --x:54%; --y:46%; --w:38%; --c:light-dark(#8fdcca,#1f7a78) }
-.blots i:nth-child(5) { --x:34%; --y:22%; --w:26%; --c:light-dark(#ffe0a0,#3a3a80) }
-.blots i:nth-child(6) { --x:84%; --y:52%; --w:26%; --c:light-dark(#f5a5bd,#7a3b8f) }
+.blots i:nth-child(1) { --x:-8%; --y:4%; --w:38%; --c:light-dark(#8db3f7,#2f56b8) }
+.blots i:nth-child(2) { --x:68%; --y:-4%; --w:36%; --c:light-dark(#ffbd96,#a14a5c) }
+.blots i:nth-child(3) { --x:16%; --y:40%; --w:34%; --c:light-dark(#c3a8f2,#5b3fa8) }
+.blots i:nth-child(4) { --x:54%; --y:44%; --w:38%; --c:light-dark(#8fdcca,#1f7a78) }
+.blots i:nth-child(5) { --x:34%; --y:-6%; --w:26%; --c:light-dark(#ffe0a0,#3a3a80) }
+.blots i:nth-child(6) { --x:84%; --y:46%; --w:26%; --c:light-dark(#f5a5bd,#7a3b8f) }
 
 .graph { background:radial-gradient(ellipse at 50% 60%,light-dark(#dfeaf0,#1d2c44),light-dark(#f1f3ec,#141a29) 75%) }
-.graph svg { mask-image:radial-gradient(ellipse 31% 24% at 50% 17%,#0003 60%,black); inset:0; width:100%; height:100%; fill:none; stroke:none }
+.graph svg { mask-image:radial-gradient(var(--words),#0002 70%,black); inset:9% 0 0; width:100%; height:91%; fill:none; stroke:none }
 .graph .edge { stroke:light-dark(#9db4c9,#46587d); stroke-width:1.4 }
 .graph .spark { stroke:light-dark(#d98a45,#ffc98c); stroke-width:3; stroke-linecap:round; stroke-dasharray:5 200; stroke-dashoffset:6 }
 .graph .note { fill:light-dark(#6d92dc,#7f9ff0); transform-box:fill-box; transform-origin:center }
@@ -135,26 +152,28 @@ small { margin:14px 0 0; color:light-dark(#595859,#d1d6e1) }
 .graph .note:nth-of-type(5n) { fill:light-dark(#6db39a,#74c4a8) }
 .graph text { font:500 17px -apple-system,BlinkMacSystemFont,sans-serif; fill:light-dark(#50627c,#aebbd8) }
 
-.ruled { background:linear-gradient(90deg,transparent 8%,light-dark(#ef9a9a,#a85a6a) 8% calc(8% + 2px),transparent calc(8% + 2px)),linear-gradient(light-dark(#fffdf6,#181b27),light-dark(#f4f0e2,#20243a)) }
+.ruled { background:linear-gradient(90deg,transparent 7%,light-dark(#ef9a9a,#a85a6a) 7% calc(7% + 2px),transparent calc(7% + 2px)),linear-gradient(light-dark(#fffdf6,#181b27),light-dark(#f4f0e2,#20243a)) }
+/* Fainter where the words are. */
+.ruled::after { content:""; position:absolute; inset:0; background:radial-gradient(var(--words),light-dark(#fbf9efd0,#1c1f2dc4) 62%,transparent) }
 .rule { left:0; top:var(--y); width:200%; height:var(--h); fill:none; stroke:light-dark(#8fb2dd,#4a6396); stroke-width:1.6; overflow:visible }
 .rule path { vector-effect:non-scaling-stroke }
-.rule:nth-of-type(1) { --y:17%; --h:4px; --t:40s }
-.rule:nth-of-type(2) { --y:23%; --h:9px; --t:36s }
-.rule:nth-of-type(3) { --y:28.5%; --h:15px; --t:33s }
-.rule:nth-of-type(4) { --y:34%; --h:22px; --t:30s }
+.rule:nth-of-type(1) { --y:11%; --h:4px; --t:40s }
+.rule:nth-of-type(2) { --y:18%; --h:9px; --t:36s }
+.rule:nth-of-type(3) { --y:25%; --h:15px; --t:33s }
+.rule:nth-of-type(4) { --y:32%; --h:22px; --t:30s }
 .rule:nth-of-type(5) { --y:39%; --h:30px; --t:28s }
-.rule:nth-of-type(6) { --y:44%; --h:40px; --t:26s }
-.rule:nth-of-type(7) { --y:49%; --h:52px; --t:24s }
-.rule:nth-of-type(8) { --y:55%; --h:64px; --t:23s }
-.rule:nth-of-type(9) { --y:61%; --h:78px; --t:22s }
-.rule:nth-of-type(10) { --y:68%; --h:92px; --t:21s }
-.rule:nth-of-type(11) { --y:76%; --h:106px; --t:20s }
+.rule:nth-of-type(6) { --y:46%; --h:40px; --t:26s }
+.rule:nth-of-type(7) { --y:53%; --h:52px; --t:24s }
+.rule:nth-of-type(8) { --y:60%; --h:64px; --t:23s }
+.rule:nth-of-type(9) { --y:68%; --h:78px; --t:22s }
+.rule:nth-of-type(10) { --y:77%; --h:92px; --t:21s }
+.rule:nth-of-type(11) { --y:87%; --h:106px; --t:20s }
 .hand { left:var(--x); top:var(--y); width:clamp(110px,var(--w),260px); fill:none; stroke:light-dark(#2f4f9b,#a9bff7); stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round; overflow:visible }
 .hand path { stroke-dasharray:1 }
-.hand:nth-of-type(12) { --x:9.5%; --y:21%; --w:15vw }
-.hand:nth-of-type(13) { --x:77%; --y:29%; --w:18vw }
-.hand:nth-of-type(14) { --x:0%; --y:46%; --w:12vw }
-.hand:nth-of-type(15) { --x:85%; --y:51%; --w:13vw }
+.hand:nth-of-type(12) { --x:9%; --y:29%; --w:15vw }
+.hand:nth-of-type(13) { --x:76%; --y:37%; --w:18vw }
+.hand:nth-of-type(14) { --x:0%; --y:64%; --w:12vw }
+.hand:nth-of-type(15) { --x:86%; --y:66%; --w:13vw }
 
 .switcher {
   display:inline-flex; gap:2px; padding:5px; border-radius:36px; margin-bottom:24px;
@@ -181,7 +200,7 @@ figcaption { max-width:590px; margin:45px auto 0; padding:0 20px; font-size:18px
 .spread { display:grid; grid-template-columns:42% 53%; justify-content:space-between; align-items:center; text-align:left; padding:clamp(84px,10vw,154px) 3% }
 /* Saved links: a band of evening sky, with the pages dealt out over its edges. */
 .keep {
-  position:relative; isolation:isolate; overflow-x:clip; margin:0 0 clamp(110px,11vw,170px); color:#fff;
+  position:relative; isolation:isolate; overflow-x:clip; margin:0 calc(var(--right) * -1) clamp(110px,11vw,170px) calc(var(--left) * -1); color:#fff;
   background:#2d57a3;
 }
 .sky,.sky > * { position:absolute; inset:0 }
@@ -439,21 +458,44 @@ h3 { font:bold 29px/1.12 var(--serif); letter-spacing:-.03em }
   .desk { padding-block:68px }
 }
 @media (max-width:600px) {
-  h1 { font-size:clamp(52px,14vw,76px) }
+  h1 { font-size:clamp(52px,14 * var(--vw),76px) }
   h1 em { display:block }
   .lead { font-size:18px; margin:16px 0 22px }
   .actions { gap:13px; font-size:14px; flex-wrap:wrap }
   .download { padding:12px 15px; gap:7px; font-size:15px }
   small { font-size:12px }
-  .stage { height:460px; top:-178px }
+  .stage { --ground:calc(410px + clamp(42px,6vh,82px) + 2.2 * clamp(52px,14 * var(--vw),76px)); height:calc(var(--ground) + 42vw); --words:ellipse 82% 29% at calc(50% + (var(--left) - var(--right)) / 2) 36% }
+  .sun { left:calc(83% - var(--right)); top:13%; width:54px }
+  .sun::before { inset:-95% }
+  .graph svg { inset:13% 0 0; height:87%; mask-image:radial-gradient(ellipse 84% 40% at calc(50% + (var(--left) - var(--right)) / 2) 24%,#0001 78%,black) }
+  .rule { height:calc(var(--h) * .4) }
   .puff { width:calc(var(--w) * .5) }
   .slip { width:clamp(46px,var(--w),200px) }
   .slip:is(:nth-child(4),:nth-child(8)) { display:none }
+  .slip:nth-child(9) { --x:-7%; --y:14% }
+  .slip:nth-child(10) { --x:93%; --y:17% }
+  .slip:nth-child(2) { --x:3%; --y:58% }
+  .slip:nth-child(6) { --x:84%; --y:57% }
+  .slip:nth-child(1) { --x:-8%; --y:38% }
+  .slip:nth-child(5) { --x:95%; --y:37% }
+  .marks b { font-size:clamp(20px,var(--w),60px) }
+  .marks b:is(:nth-child(4),:nth-child(9),:nth-child(5),:nth-child(12)) { display:none }
+  .marks b:nth-child(1) { --x:4%; --y:60% }
+  .marks b:nth-child(2) { --x:1%; --y:37% }
+  .marks b:nth-child(6) { --x:88%; --y:58% }
+  .marks b:nth-child(7) { --x:66%; --y:61% }
+  .marks b:nth-child(10) { --x:92%; --y:40% }
+  .marks b:nth-child(14) { --x:24%; --y:62% }
+  .marks b:nth-child(15) { --x:90%; --y:14% }
+  .marks b:nth-child(16) { --x:2%; --y:15% }
+  .hand { width:88px }
+  .hand:nth-of-type(12) { --x:11%; --y:59% }
+  .hand:nth-of-type(13) { --x:68%; --y:61% }
   .showcase { margin-top:94px }
   .coast::before { width:10vw }
   .switcher::before { inset-block:4px }
   .switcher { margin-bottom:16px; max-width:98%; padding:4px; gap:0 }
-  .switcher button { font-size:clamp(11px,3.2vw,15px); padding:9px 2vw }
+  .switcher button { font-size:clamp(11px,3.2 * var(--vw),15px); padding:9px calc(2 * var(--vw)) }
   .window { width:92% }
   figcaption { margin-top:36px; font-size:16px }
   .spread { padding-inline:0 }
@@ -508,7 +550,7 @@ h3 { font:bold 29px/1.12 var(--serif); letter-spacing:-.03em }
 .chat input { flex:1; width:0; height:auto; border:0; background:none; font:inherit; color:inherit; padding:0 8px; outline:none }
 .chat form button { padding:7px; color:white; background:#315eb4; border-radius:50% }
 .chat small { text-align:center; font-size:12px }
-.install { position:relative; isolation:isolate; overflow:hidden; padding:60px 5% 160px }
+.install { position:relative; isolation:isolate; overflow:hidden; padding:60px calc(5% + var(--right)) 160px calc(5% + var(--left)) }
 .install .coast { inset:0; height:100%; mask-image:linear-gradient(transparent,black 32%,black 74%,transparent) }
 .install .coast::before { left:92% }
 .pier { margin:auto; width:min(100%,780px); border-radius:30px; padding:54px 32px; background:light-dark(#fffdf6e8,#191e29e8); backdrop-filter:blur(24px); box-shadow:inset 0 1px 1px #ffffff65,0 20px 50px #15274a30 }
@@ -539,7 +581,7 @@ h3 { font:bold 29px/1.12 var(--serif); letter-spacing:-.03em }
   .messages p { font-size:14px }
   .prompts button { font-size:12px; padding:7px }
   .pier { padding:32px 14px }
-  .install { padding:30px 5% 100px }
+  .install { padding:30px calc(5% + var(--right)) 100px calc(5% + var(--left)) }
   .routes code { font-size:11px }
   .routes > div { min-width:0 }
 }

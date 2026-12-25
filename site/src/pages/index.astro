@@ -22,7 +22,7 @@ const views = [
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Russ.MD · Markdown notes for Mac</title>
 <Social title="Russ.MD" description="Markdown notes for the Mac, kept as plain files in a folder you choose." path="/" />
 <link rel="canonical" href="https://russ.md/">
@@ -36,6 +36,8 @@ const views = [
 <link rel="stylesheet" href="/home.css">
 </head>
 <body class="landing">
+<Scenes />
+<script is:inline src="/scenes.js"></script>
 <Header />
 <main id="top">
   <section class="hero">
@@ -50,8 +52,6 @@ const views = [
     </div>
     <small><a href={`https://github.com/russmckendrick/russ-md/releases/tag/v${version}`}>v{version}</a> · macOS 15 or later · Apple silicon</small>
     <div class="showcase">
-      <Scenes />
-      <script is:inline src="/scenes.js"></script>
       <div class="switcher" role="group" aria-label="App preview" hidden>
 	{views.map(([id, label], i) => <button aria-pressed={i === 0 ? 'true' : 'false'} aria-controls={`view-${id}`}>{label}</button>)}
       </div>

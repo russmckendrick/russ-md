@@ -26,10 +26,8 @@ const script = 'M4 34c14-34 26-34 22-8-3 20 12 14 20-4 5-12 14-10 10 4-3 12 10 1
 ---
 <div class="stage" aria-hidden="true">
   <div class="backdrop shore on">
-    <div class="coast"></div>
-    <i class="beam"></i>
     {[1, 2, 3].map(() => <svg class="puff" viewBox="0 0 154 62"><path d={cloud} /></svg>)}
-    <i class="glint"></i><i class="glint"></i>
+    <div class="view"><i class="sun"></i><i class="land"></i><i class="beam"></i><i class="glint"></i><i class="glint"></i></div>
   </div>
 
   <div class="backdrop pages">
@@ -48,7 +46,7 @@ const script = 'M4 34c14-34 26-34 22-8-3 20 12 14 20-4 5-12 14-10 10 4-3 12 10 1
 
   <div class="backdrop aurora">
     <i class="curtain"></i><i class="curtain"></i><i class="curtain"></i>
-    <i class="land"></i>
+    <div class="view"><i class="land"></i></div>
   </div>
 
   <div class="backdrop marks">{marks.map(mark => <b>{mark}</b>)}</div>
