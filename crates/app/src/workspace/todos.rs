@@ -134,8 +134,8 @@ pub(super) struct Todos {
     /// The field at the top of the page that adds to today's todos.
     pub(super) field: Entity<InputState>,
     completing: Vec<Completion>,
-    /// The month on the calendar, or `None` for the one that has today in it.
-    month: Option<Date>,
+    /// A day in the month or the week on the calendar, or `None` for today.
+    shown: Option<Date>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -154,7 +154,7 @@ impl Todos {
             groups: Arc::default(),
             field,
             completing: Vec::new(),
-            month: None,
+            shown: None,
             _subscriptions: subscriptions,
         }
     }

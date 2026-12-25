@@ -477,6 +477,8 @@ pub struct Settings {
     pub todo_reminder_ahead: u16,
     /// The Todo view is a calendar and not a list.
     pub todos_as_calendar: bool,
+    /// That calendar has a week and not a month.
+    pub todos_by_week: bool,
     /// The order chosen for each list of notes, by [`ListKey`]. A list that is not here is
     /// in the usual order (the plan, section 3.1).
     pub list_orders: BTreeMap<String, ListOrder>,
@@ -540,6 +542,7 @@ impl Default for Settings {
             todo_reminder_time: due::clock(MORNING),
             todo_reminder_ahead: 0,
             todos_as_calendar: false,
+            todos_by_week: false,
             list_orders: BTreeMap::new(),
             check_for_updates: true,
             keep_history: true,

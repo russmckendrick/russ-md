@@ -331,7 +331,7 @@ actions!(
         /// Show every checkbox item in the notes on one page, the Todo view (the plan,
         /// section 3.14).
         ShowTodo,
-        /// Go to the month before in the Todo view's calendar, the month after, or the one
+        /// Go to the month or the week before in the Todo view's calendar, the one after, or the one
         /// that has today in it.
         PreviousTodoMonth,
         NextTodoMonth,
@@ -1038,6 +1038,13 @@ pub struct SetReminderAhead {
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
 pub struct SetTodosAsCalendar {
+    pub on: bool,
+}
+
+/// Show a week in the Todo view's calendar, or a month.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetTodosByWeek {
     pub on: bool,
 }
 
@@ -1756,6 +1763,14 @@ pub fn register(cx: &mut App) {
         // Chosen in the palette, it may be from another page.
         cx.dispatch_action(&ShowTodo);
     });
+    cx.on_action(|action: &SetTodosByWeek, cx| {
+        let on = action.on;
+        Session::change(cx, |session| {
+            session.settings.todos_by_week = on;
+            session.settings.todos_as_calendar = true;
+        });
+        cx.dispatch_action(&ShowTodo);
+    });
     cx.on_action(|_: &TryReminder, cx| reminders::try_one(cx));
     // From the menu bar while the main window is closed. With the main window in front
     // its workspace answers first.
@@ -2374,6 +2389,11 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         (
             "Show Todos as a Calendar",
             Box::new(SetTodosAsCalendar { on: true }),
+        ),
+        ("Show Todos by Week", Box::new(SetTodosByWeek { on: true })),
+        (
+            "Show Todos by Month",
+            Box::new(SetTodosByWeek { on: false }),
         ),
         (
             "Show Todos as a List",

@@ -1,10 +1,11 @@
 //! What macOS knows and GPUI does not report.
 
-#[cfg(feature = "driver")]
 use objc2::MainThreadMarker;
 #[cfg(feature = "driver")]
 use objc2_app_kit::NSApplication;
 use objc2_app_kit::NSWorkspace;
+use objc2_app_kit::{NSEvent, NSScreen};
+use objc2_foundation::{NSNumber, NSPoint, NSRect, ns_string};
 
 /// Whether Reduce Transparency is on (System Settings → Accessibility → Display). With it
 /// on the window's glass is solid, whatever the glass setting says (the design document,
@@ -24,6 +25,30 @@ pub fn increase_contrast() -> bool {
 /// slides and scales become short plain fades (the design document, section 9).
 pub fn reduce_motion() -> bool {
     NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
+}
+
+/// The number of the display the pointer is on, as macOS counts them.
+pub fn pointer_display() -> Option<u32> {
+    let screens = NSScreen::screens(MainThreadMarker::new()?);
+    let frames: Vec<NSRect> = screens.iter().map(|screen| screen.frame()).collect();
+    let screen = screens.objectAtIndex(holding(NSEvent::mouseLocation(), &frames)?);
+    screen
+        .deviceDescription()
+        .objectForKey(ns_string!("NSScreenNumber"))
+        .and_then(|number| number.downcast::<NSNumber>().ok())
+        .map(|number| number.unsignedIntValue())
+}
+
+/// Which of the frames a point is in. AppKit measures up, and gives a pointer pushed against
+/// the top of a screen the frame's own height, so that edge is in it and the bottom is not.
+fn holding(point: NSPoint, frames: &[NSRect]) -> Option<usize> {
+    frames.iter().position(|frame| {
+        let (left, bottom) = (frame.origin.x, frame.origin.y);
+        point.x >= left
+            && point.x < left + frame.size.width
+            && point.y > bottom
+            && point.y <= bottom + frame.size.height
+    })
 }
 
 /// Prints where macOS has each window's three buttons, in points from the window's top
@@ -339,5 +364,31 @@ pub fn wake_accessibility() {
                 window.title().to_string()
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use objc2_foundation::{NSPoint, NSRect, NSSize};
+
+    use super::holding;
+
+    #[test]
+    fn a_point_is_on_one_screen_at_most() {
+        let frame = |x: f64, y: f64, width: f64, height: f64| {
+            NSRect::new(NSPoint::new(x, y), NSSize::new(width, height))
+        };
+        // A laptop, a larger screen to its left and one above it.
+        let screens = [
+            frame(0., 0., 1512., 982.),
+            frame(-2560., -200., 2560., 1440.),
+            frame(0., 982., 1920., 1080.),
+        ];
+        let on = |x: f64, y: f64| holding(NSPoint::new(x, y), &screens);
+        assert_eq!(on(700., 500.), Some(0));
+        assert_eq!(on(-1., 500.), Some(1));
+        assert_eq!(on(0., 982.), Some(0));
+        assert_eq!(on(10., 983.), Some(2));
+        assert_eq!(on(1600., 500.), None);
     }
 }

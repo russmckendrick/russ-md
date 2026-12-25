@@ -462,7 +462,7 @@ A diagram under the pointer has Save in its top right corner in the read view. I
 As built in milestone 4:
 
 - The corner radius, the edge and the shadow are the ones macOS gives a panel with no title bar, not the radius of 18 and the `0 26 76` shadow above. GPUI offers a window neither. On macOS 27 the corners are a little tighter than 18 and the shadow is the system's own for a floating panel.
-- It is placed on the main display, centred, with its top edge a fifth of the way down the visible area. It is 141 high when empty: the 104 of the text area and a 37-point footer.
+- It is placed on the display the pointer is on, centred, with its top edge a fifth of the way down the visible area. It is 141 high when empty: the 104 of the text area and a 37-point footer.
 - The text area grows with its text from two lines to twelve, the panel growing downwards with it, and scrolls after that.
 - GPUI Kit's text area keeps 10 × 8 of padding of its own, so the padding around it is 16 × 14 to make the 26 × 22 above.
 - When a capture cannot be saved, the footer's two hints at the left give way to the reason in 11.5-point text in the error mark colour (section 5.2); a reason longer than the line wraps and the panel grows to hold it, as built with the menu bar's quick entry box (it was first cut short with an ellipsis); `esc Close` stays at the right. The text stays in the panel.
@@ -778,6 +778,8 @@ Added on 25 December 2026 (decision 64 of the plan). It is not in the mockup.
 - A day has its number at the top left in 12-point `secondary`, and `muted` outside the month. Today's is on a round of the accent, as in section 7.12.
 - A todo is one line of 12-point text on `field`, cut short with an ellipsis, with its time before it in `muted`; the time is left out when the sheet is too narrow for both, and is in the tooltip. Overdue is in the warning colour, a done one `muted` and struck through, and a day a todo will come round on is `muted` with the repeat mark and no ground.
 - A day under the pointer has the hover tint. While a todo is dragged over one it has the selection tint and the drop ring (section 8).
+- Month and Week are a pair of words in a `field` well beside Today, 22 high, the chosen one raised. A week is one row the height of the grid, its todos 37 high with two lines of name. Its title has the week's ends, "21 to 27 December 2026".
+- Todos with no day are under the grid, after "3 todos have no day" in `muted`: each as on a day, at most 200 wide, on up to two lines. The row takes the tint and the ring as a day does. Added on 25 December 2026 (decision 67).
 
 ### 7.16 Tooltips
 

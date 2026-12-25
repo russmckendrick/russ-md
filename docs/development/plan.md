@@ -95,6 +95,7 @@ Companion documents: the [design document](design.md) says how the app looks, [`
 | 64 | Finishing off todos | On 25 December 2026, asked what else could be added, the road map's remaining small things were offered in three sets and the user answered "Do 1,2 and 3". The first: putting a reminder off, one ahead of its time, and the Todo page as a calendar (section 3.14). Putting off is on the notification, for 10 minutes or an hour, and is kept with the app's data and not in the note. How long ahead is one setting for every todo with a time, so there is no more to write in a note. |
 | 65 | Other forms of a word, and slips, in search | The second of the three in "Do 1,2 and 3". The word search finds `invoice` for `invoices`, and the nearest word there is for one that is in no note, and says so (section 3.8). It is done with rules for English and a count of slips, with no dictionary and nothing to download. It is the step that [search-by-meaning.md](search-by-meaning.md) says to take before any model. |
 | 66 | Tags from a menu, a folder's template, and formulas in headings | The third of the three in "Do 1,2 and 3". A note's menu has Tags, for one note or for several (section 3.13). What is added goes in the note's text as `#tag`, never in front matter, so the rule that the app does not write front matter by itself has no new exception; taking a tag off changes front matter where the tag is there, which is removing a tag, as decision 46 has it, for the notes chosen and no others. A folder can have a template that its new notes begin from (section 3.22). A formula in a second-level heading is drawn (section 3.33). |
+| 67 | Six gaps | Asked "Any more gaps?", the answer on 25 December 2026 was a list of six, and the user said "Do all 6". They are milestone 21: quick capture on the screen in use (section 3.3), the Todo calendar by week and todos with no day on it (section 3.14), links brought in from Raindrop and browsers (section 3.31), saved searches (section 3.8), a note shown inside another (section 3.7) and folding headings (section 3.7). |
 
 ## 3. How it behaves
 
@@ -234,7 +235,7 @@ flowchart TB
 - Leaving a note saves it on a background thread. A capture into that same file waits for that write to finish before it reads, and a note being opened waits for a capture into its file to finish before it reads. So a capture sent in the moment a daily note is being left or opened is neither lost nor written over.
 - The panel closes when the entry has been saved. If it cannot be saved, the panel stays open with the text in it and says why in its footer, in the error colour. The exception is the first case above: the panel closes once the entry is in the editor, and a save that then fails is reported by the editor's own callout, where the text now is.
 
-**The panel.** It is a pop-up window (section 5.1) on the Mac's main display, a fifth of the way down, and grows downwards from two lines of text to twelve before it scrolls. Unsent text is kept when the panel closes and across a quit, in `capture-draft.md` in the app's Application Support folder. The capture shortcut pressed again closes the panel. So does a click anywhere outside it: a panel left open behind other windows would take the next thing typed. If no notes folder has been chosen yet, the shortcut shows the main window with the first-run choice instead.
+**The panel.** It is a pop-up window (section 5.1) on the display the pointer is on (the main one until 25 December 2026), a fifth of the way down, and grows downwards from two lines of text to twelve before it scrolls. Unsent text is kept when the panel closes and across a quit, in `capture-draft.md` in the app's Application Support folder. The capture shortcut pressed again closes the panel. So does a click anywhere outside it: a panel left open behind other windows would take the next thing typed. If no notes folder has been chosen yet, the shortcut shows the main window with the first-run choice instead.
 
 **The shortcuts.** They are registered with macOS when the app starts, through Carbon's hot key call, which needs no Accessibility permission. A shortcut needs `⌃` or `⌥` in it, or to be a function key, so that one cannot be set that takes an ordinary typing key or a standard `⌘` shortcut away from every other app. Either can be turned off. If macOS refuses one, because another app or a second copy of Russ.MD has it, the app says so in three places and carries on: on standard error, in a warning callout on the sheet, and beside the shortcut in Settings. Keys are matched by their position on a US keyboard, which is how the crate names them; on another layout the key that works is the one in that position.
 
@@ -737,12 +738,13 @@ The write follows the capture's rule of one writer per file (section 3.3): if to
 
 **The calendar** (decision 64, built 25 December 2026; `core::todo::by_day`, `workspace/todos/month.rs`). A switch in the Todo page's header, beside Show completed, has the page as a list or as a calendar, and the choice is a setting. The palette has both.
 
-- It is a month, Monday first, on the whole width of the sheet, with the field above it. Each day has the todos due on it: those with a time first, in order. What does not fit is "3 more", which opens a menu of the day's todos.
+- It is a month or a week (decision 67, the same day), as a second switch says, Monday first, on the whole width of the sheet, with the field above it. Each day has the todos due on it: those with a time first, in order. What does not fit is "3 more", which opens a menu of the day's todos.
 - One that repeats is also on the days it will come round, faint and with the repeat mark. Those cannot be moved: they are worked out from the todo as it is now, as ticking it would.
-- An overdue one is on the day it was due. How many have no day is said under the month, and a click there goes to the list.
+- An overdue one is on the day it was due. Those with no day are in a row under the days, seven at most with the number of the rest, and are dragged from there to a day. One dropped on the row loses its day. The count goes to the list.
 - A click on a todo opens its note, and a right click has Mark as Done and the menu of days and repeats. Dragging one to another day changes its day, by the path the menu uses.
 - A click on a day puts its date in the field, with the caret before it. The todo goes in today's note, as any added there does.
-- **Left out:** weeks and days as views, and dragging a todo that has no day on to one.
+- In a week a todo's name has two lines, and Today and the arrows go by weeks.
+- **Left out:** a single day as a view, and hours.
 
 **Times and repeats** (decision 61, built 25 December 2026; `core::due`, `core::repeat`).
 
@@ -1737,6 +1739,7 @@ Each milestone leaves something that runs. Sizes are relative (S, M, L), not dat
 | 18 | **Due dates, templates and small gaps** (built 25 December 2026, asked for by the user that day; decisions 58 to 60; notes below the table) | M | A day on a todo, and the Todo page in order of days; notes and daily notes made from templates, with a pane in Settings; find and replace; tags offered; saved pages searched; a Help menu; two tools for assistants. |
 | 19 | **Reminders, repeating todos and maths** (built 25 December 2026, asked for by the user that day; decisions 61 to 63; notes below the table) | M | A time and a repeat on a todo, reminders in the app's notifications and a Todos pane; formulas drawn in Inline, Read and exports. Search by meaning written up, not built. |
 | 20 | **Finishing off todos, a more forgiving search, and three small gaps** (built 25 December 2026, asked for by the user that day; decisions 64 to 66; notes below the table) | M | Reminders put off or ahead of time, and the Todo page as a calendar; other forms of a word and slips in search; tags from a menu, a template for a folder, and formulas in second-level headings. |
+| 21 | **Six gaps** (asked for by the user on 25 December 2026; decision 67; notes below the table) | L | Quick capture on the screen in use; the Todo calendar by week, and todos with no day dragged on to it; importing links; saved searches; a note inside a note; folding headings. |
 
 What is left of milestones 8 to 10 is gathered on one page, with the user's steps to release, the decisions that are the user's and the checks only a person can make: [milestones-8-and-9.md](milestones-8-and-9.md), written on 19 December 2026 at the user's request and kept to what is left. It decides nothing; this plan is the authority.
 
@@ -1866,7 +1869,7 @@ Settled here without being asked, because the plan left each open. Any of them c
 - A system-wide shortcut needs `⌃` or `⌥`, or to be a function key, and can be turned off.
 - The panel closes on a click outside it and on a second press of its shortcut, keeping the text. It stays open, saying why, when a capture cannot be saved.
 - Unsent text survives a quit, in the app's own folder.
-- The panel opens on the main display. Opening it on the display the pointer is on was not built.
+- The panel opens on the main display. Opening it on the display the pointer is on was not built. (Built on 25 December 2026, decision 67.)
 - A note saved to `Inbox` is the text as typed, with no heading added.
 - `⌘W` closes the main window and the app stays running, which is what the plan asks of the last window; there is no setting for it.
 

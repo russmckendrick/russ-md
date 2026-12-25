@@ -171,6 +171,20 @@ pub fn month_label(date: Date) -> String {
     format!("{} {}", month_name(date), date.year())
 }
 
+/// The week `date` is in, Monday to Sunday: `21 to 27 December 2026`, with the month and the
+/// year of its first day only where they are not those of its last.
+pub fn week_label(date: Date) -> String {
+    let [first, .., last] = week_of(date);
+    let end = format!("{} {}", last.day(), month_label(last));
+    if same_month(first, last) {
+        format!("{} to {end}", first.day())
+    } else if first.year() == last.year() {
+        format!("{} {} to {end}", first.day(), month_name(first))
+    } else {
+        format!("{} {} to {end}", first.day(), month_label(first))
+    }
+}
+
 /// The one-letter names over the calendar's columns, Monday first.
 pub const WEEKDAY_LETTERS: [&str; 7] = ["M", "T", "W", "T", "F", "S", "S"];
 
@@ -295,6 +309,19 @@ mod tests {
     fn a_monday_and_a_sunday_are_in_their_own_week() {
         assert_eq!(week_of(date(2026, 12, 14))[0], date(2026, 12, 14));
         assert_eq!(week_of(date(2026, 12, 20))[0], date(2026, 12, 14));
+    }
+
+    #[test]
+    fn a_week_is_named_by_its_ends() {
+        assert_eq!(week_label(date(2026, 12, 25)), "21 to 27 December 2026");
+        assert_eq!(
+            week_label(date(2026, 12, 1)),
+            "30 November to 6 December 2026"
+        );
+        assert_eq!(
+            week_label(date(2027, 1, 1)),
+            "28 December 2026 to 3 January 2027"
+        );
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! The Todo view as a calendar (the plan, section 3.14; the design document, section 7.15):
-//! a month of days on the sheet, each with the todos due on it. A todo can be dragged to
-//! another day, and a click on a day begins a new one that is due then.
+//! a month or a week of days on the sheet, each with the todos due on it, and under them the
+//! todos that have no day. A todo can be dragged from any of these to another, and a click on
+//! a day begins a new one that is due then.
 
 use std::path::PathBuf;
 
@@ -18,18 +19,29 @@ use russmd_core::todo::{self, Group, Item, OnDay};
 use super::due_menu;
 use crate::actions::{
     AddTodoOn, NextTodoMonth, OpenNote, PreviousTodoMonth, SetTodo, SetTodoDue, SetTodosAsCalendar,
-    ShowThisTodoMonth,
+    SetTodosByWeek, ShowThisTodoMonth,
 };
 use crate::assets::Icon;
 use crate::menus::{self, Entry};
+use crate::session::Session;
 use crate::theme::{Palette, SERIF};
 use crate::tip;
 use crate::workspace::{DragPreview, Workspace, icon};
 
 /// The least height of a day.
 const LEAST: f32 = 74.;
-/// The height of one todo on a day, with the space under it.
+/// The height of one todo on a day, with the space under it, and of one in a week, whose name
+/// has two lines.
 const ROW: f32 = 19.;
+const WEEK_ROW: f32 = 38.;
+/// The todos with no day: how many are shown, how wide one is at most, and the height that a
+/// line of them and what is over it take from the days.
+const UNDATED: usize = 7;
+const UNDATED_WIDTH: f32 = 200.;
+const UNDATED_HEIGHT: f32 = 34.;
+/// What another line of them takes, and how many are taken to fit on one.
+const UNDATED_LINE: f32 = 23.;
+const UNDATED_ACROSS: usize = 3;
 /// The day's number and the space above and below what is in it.
 const AROUND: f32 = 32.;
 /// What is above and below the weeks: the header, the month, the field and the letters.
@@ -39,6 +51,17 @@ const REST: f32 = 238.;
 /// name. With less, there would be no room for the name.
 const WITH_TIMES: f32 = 700.;
 
+/// How the days are drawn.
+#[derive(Clone, Copy)]
+struct Look {
+    /// How many todos there is room for on one.
+    room: usize,
+    /// There is room for a todo's time beside its name.
+    timed: bool,
+    /// The days are of one week.
+    week: bool,
+}
+
 /// A todo on its way to another day.
 #[derive(Clone)]
 struct DraggedTodo {
@@ -46,6 +69,17 @@ struct DraggedTodo {
     line: usize,
     text: SharedString,
     title: SharedString,
+}
+
+impl DraggedTodo {
+    fn due(&self, due: Option<Date>) -> SetTodoDue {
+        SetTodoDue {
+            note: self.note.clone(),
+            line: self.line,
+            text: self.text.clone(),
+            due,
+        }
+    }
 }
 
 /// How many of `count` todos are shown on a day with room for `room`, and how many are not.
@@ -60,10 +94,19 @@ fn fitting(count: usize, room: usize) -> (usize, usize) {
 }
 
 impl Workspace {
-    fn todo_month(&self) -> Date {
-        self.todos
-            .month
-            .unwrap_or_else(|| dates::month_of(self.today))
+    fn shown_todo_day(&self) -> Date {
+        self.todos.shown.unwrap_or(self.today)
+    }
+
+    /// Goes `by` months on, or weeks when the calendar has a week.
+    fn step_todo_calendar(&mut self, by: i32, cx: &mut Context<Self>) {
+        let day = self.shown_todo_day();
+        self.todos.shown = Some(if Session::global(cx).settings.todos_by_week {
+            dates::add_days(day, i64::from(by) * 7)
+        } else {
+            dates::add_months(day, by)
+        });
+        cx.notify();
     }
 
     pub(in crate::workspace) fn previous_todo_month(
@@ -72,8 +115,7 @@ impl Workspace {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.todos.month = Some(dates::add_months(self.todo_month(), -1));
-        cx.notify();
+        self.step_todo_calendar(-1, cx);
     }
 
     pub(in crate::workspace) fn next_todo_month(
@@ -82,8 +124,7 @@ impl Workspace {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.todos.month = Some(dates::add_months(self.todo_month(), 1));
-        cx.notify();
+        self.step_todo_calendar(1, cx);
     }
 
     pub(in crate::workspace) fn show_this_todo_month(
@@ -92,7 +133,7 @@ impl Workspace {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.todos.month = None;
+        self.todos.shown = None;
         cx.notify();
     }
 
@@ -122,7 +163,7 @@ impl Workspace {
         cx.notify();
     }
 
-    /// The month: its name with the arrows, and under the field its days.
+    /// The month or the week: its name with the arrows, and under the field its days.
     pub(super) fn render_todo_calendar(
         &self,
         field: AnyElement,
@@ -130,8 +171,18 @@ impl Workspace {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let month = self.todo_month();
-        let weeks = dates::month_weeks(month);
+        let by_week = Session::global(cx).settings.todos_by_week;
+        let month = self.shown_todo_day();
+        let weeks = if by_week {
+            vec![dates::week_of(month)]
+        } else {
+            dates::month_weeks(month)
+        };
+        let (label, previous, next) = if by_week {
+            (dates::week_label(month), "Previous week", "Next week")
+        } else {
+            (dates::month_label(month), "Previous month", "Next month")
+        };
         let range = match (
             weeks.first().and_then(|week| week.first()),
             weeks.last().and_then(|week| week.last()),
@@ -143,22 +194,32 @@ impl Workspace {
         let days = todo::by_day(&self.todos.groups, range, |group, item| {
             with_done || !item.done || self.todos.completion(group, item).is_some()
         });
-        let undated = self
+        let undated: Vec<(&Group, &Item)> = self
             .todos
             .groups
             .iter()
-            .flat_map(|group| &group.items)
-            .filter(|item| !item.done && item.due.is_none())
-            .count();
+            .flat_map(|group| group.items.iter().map(move |item| (group, item)))
+            .filter(|(_, item)| !item.done && item.due.is_none())
+            .collect();
 
-        let high = f32::from(window.viewport_size().height) - REST;
+        let under = match undated.len() {
+            0 => 0.,
+            1..=UNDATED_ACROSS => UNDATED_HEIGHT,
+            _ => UNDATED_HEIGHT + UNDATED_LINE,
+        };
+        let high = f32::from(window.viewport_size().height) - REST - under;
         let row = (high / weeks.len().max(1) as f32).max(LEAST);
-        let room = (((row - AROUND) / ROW).floor() as usize).max(1);
+        let each = if by_week { WEEK_ROW } else { ROW };
+        let room = (((row - AROUND) / each).floor() as usize).max(1);
 
         let frame = self.frame(window, cx);
         let wide =
             f32::from(window.viewport_size().width) - frame.sidebar_width() - frame.list_width();
-        let timed = wide >= WITH_TIMES;
+        let look = Look {
+            room,
+            timed: wide >= WITH_TIMES,
+            week: by_week,
+        };
 
         let title = div()
             .flex()
@@ -174,8 +235,9 @@ impl Workspace {
                     .text_size(px(28.))
                     .line_height(relative(1.18))
                     .text_color(palette.fg)
-                    .child(dates::month_label(month)),
+                    .child(label),
             )
+            .child(self.render_span_choice(by_week, palette))
             .child(
                 step("todo-today", palette)
                     .aria_label("Today")
@@ -189,20 +251,20 @@ impl Workspace {
             )
             .child(
                 step("todo-previous-month", palette)
-                    .aria_label("Previous month")
+                    .aria_label(previous)
                     .w(px(26.))
                     .child(icon(Icon::ChevronLeft, 13., palette.secondary))
-                    .tooltip(tip::plain("Previous month"))
+                    .tooltip(tip::plain(previous))
                     .on_click(|_, window, cx| {
                         window.dispatch_action(Box::new(PreviousTodoMonth), cx);
                     }),
             )
             .child(
                 step("todo-next-month", palette)
-                    .aria_label("Next month")
+                    .aria_label(next)
                     .w(px(26.))
                     .child(icon(Icon::ChevronRight, 13., palette.secondary))
-                    .tooltip(tip::plain("Next month"))
+                    .tooltip(tip::plain(next))
                     .on_click(|_, window, cx| {
                         window.dispatch_action(Box::new(NextTodoMonth), cx);
                     }),
@@ -233,41 +295,13 @@ impl Workspace {
                     })
                     .children(week.into_iter().enumerate().map(|(column, day)| {
                         let items = days.get(&day).map(Vec::as_slice).unwrap_or_default();
-                        self.render_todo_day(
-                            at * 7 + column,
-                            day,
-                            month,
-                            items,
-                            (room, timed),
-                            palette,
-                            cx,
-                        )
+                        self.render_todo_day(at * 7 + column, day, month, items, look, palette, cx)
                     }))
                     .into_any_element()
             })
             .collect();
 
-        let foot = (undated > 0).then(|| {
-            let label = match undated {
-                1 => "1 todo has no day".to_owned(),
-                count => format!("{count} todos have no day"),
-            };
-            let fg = palette.fg;
-            div()
-                .id("todos-undated")
-                .role(Role::Link)
-                .aria_label(SharedString::from(format!("{label}. Show the list")))
-                .mt(px(8.))
-                .px(px(7.))
-                .text_size(px(12.))
-                .text_color(palette.muted)
-                .cursor_pointer()
-                .hover(move |style| style.text_color(fg).underline())
-                .child(label)
-                .on_click(|_, window, cx| {
-                    window.dispatch_action(Box::new(SetTodosAsCalendar { on: false }), cx);
-                })
-        });
+        let foot = self.render_undated(&undated, palette, cx);
 
         div()
             .id("todo-calendar")
@@ -298,6 +332,128 @@ impl Workspace {
             .into_any_element()
     }
 
+    /// Month or week, beside the arrows.
+    fn render_span_choice(&self, by_week: bool, palette: &Palette) -> impl IntoElement + use<> {
+        let choice = |id: &'static str, label: &'static str, on: bool| {
+            let chosen = on == by_week;
+            div()
+                .id(id)
+                .role(Role::RadioButton)
+                .aria_label(label)
+                .aria_selected(chosen)
+                .h(px(22.))
+                .px(px(9.))
+                .flex()
+                .items_center()
+                .rounded(px(6.))
+                .text_size(px(12.))
+                .text_color(if chosen {
+                    palette.fg
+                } else {
+                    palette.secondary
+                })
+                .cursor_pointer()
+                .when(chosen, |choice| {
+                    choice.bg(palette.bg).shadow(palette.control_shadow())
+                })
+                .child(label)
+                .on_click(move |_, window, cx| {
+                    window.dispatch_action(Box::new(SetTodosByWeek { on }), cx);
+                })
+        };
+        div()
+            .id("todo-span")
+            .role(Role::RadioGroup)
+            .aria_label("How much the calendar shows")
+            .flex_none()
+            .flex()
+            .p(px(2.))
+            .mr(px(6.))
+            .rounded(px(8.))
+            .bg(palette.field)
+            .child(choice("todo-by-month", "Month", false))
+            .child(choice("todo-by-week", "Week", true))
+    }
+
+    /// The todos that have no day, to be dragged to one. One dropped here loses its day.
+    fn render_undated(
+        &self,
+        undated: &[(&Group, &Item)],
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        if undated.is_empty() {
+            return None;
+        }
+        let shown = undated.len().min(UNDATED);
+        let more = undated.len() - shown;
+        let label = match undated.len() {
+            1 => "1 todo has no day".to_owned(),
+            count => format!("{count} todos have no day"),
+        };
+        let (fg, tint, ring) = (palette.fg, palette.selection, palette.drop_ring_shadow());
+        let link = |id: &'static str, text: String| {
+            div()
+                .id(id)
+                .role(Role::Link)
+                .aria_label(SharedString::from(format!("{text}. Show the list")))
+                .flex_none()
+                .text_size(px(12.))
+                .text_color(palette.muted)
+                .cursor_pointer()
+                .hover(move |style| style.text_color(fg).underline())
+                .child(text)
+                .on_click(|_, window, cx| {
+                    window.dispatch_action(Box::new(SetTodosAsCalendar { on: false }), cx);
+                })
+        };
+        let look = Look {
+            room: UNDATED,
+            timed: true,
+            week: false,
+        };
+        let todos: Vec<AnyElement> = undated[..shown]
+            .iter()
+            .enumerate()
+            .map(|(at, (group, item))| {
+                let todo = (*group, *item, false);
+                div()
+                    .max_w(px(UNDATED_WIDTH))
+                    .child(self.render_todo_on_day(
+                        1_000_000 + at,
+                        todo,
+                        (false, look),
+                        palette,
+                        cx,
+                    ))
+                    .into_any_element()
+            })
+            .collect();
+        Some(
+            div()
+                .id("todos-undated")
+                .role(Role::Group)
+                .aria_label("Todos with no day")
+                .flex_none()
+                .mt(px(8.))
+                .px(px(7.))
+                .py(px(5.))
+                .rounded(px(8.))
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap_x(px(6.))
+                .gap_y(px(5.))
+                .drag_over::<DraggedTodo>(move |style, _, _, _| style.bg(tint).shadow(ring.clone()))
+                .on_drop(move |dragged: &DraggedTodo, window, cx| {
+                    window.dispatch_action(Box::new(dragged.due(None)), cx);
+                })
+                .child(link("todos-undated-count", label).mr(px(4.)))
+                .children(todos)
+                .children((more > 0).then(|| link("todos-undated-more", format!("{more} more")))),
+        )
+    }
+
     /// One day: its number, and what is due.
     #[allow(clippy::too_many_arguments)]
     fn render_todo_day(
@@ -306,12 +462,12 @@ impl Workspace {
         day: Date,
         month: Date,
         items: &[OnDay],
-        (room, timed): (usize, bool),
+        look: Look,
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let today = day == self.today;
-        let outside = !dates::same_month(day, month);
+        let outside = !look.week && !dates::same_month(day, month);
         let groups = &self.todos.groups;
         let items: Vec<(&Group, &Item, bool)> = items
             .iter()
@@ -320,7 +476,7 @@ impl Workspace {
                 Some((group, group.items.get(on.at.1)?, on.again))
             })
             .collect();
-        let (shown, more) = fitting(items.len(), room);
+        let (shown, more) = fitting(items.len(), look.room);
         let said = match items.len() {
             0 => dates::long_date(day),
             1 => format!("{}, 1 todo", dates::long_date(day)),
@@ -397,20 +553,14 @@ impl Workspace {
             .hover(move |style| style.bg(hover))
             .drag_over::<DraggedTodo>(move |style, _, _, _| style.bg(tint).shadow(ring.clone()))
             .on_drop(move |dragged: &DraggedTodo, window, cx| {
-                let action = SetTodoDue {
-                    note: dragged.note.clone(),
-                    line: dragged.line,
-                    text: dragged.text.clone(),
-                    due: Some(day),
-                };
-                window.dispatch_action(Box::new(action), cx);
+                window.dispatch_action(Box::new(dragged.due(Some(day))), cx);
             })
             .on_click(move |_, window, cx| {
                 window.dispatch_action(Box::new(AddTodoOn { date: day }), cx);
             })
             .child(div().flex().pb(px(3.)).child(number))
             .children(items[..shown].iter().enumerate().map(|(number, todo)| {
-                self.render_todo_on_day(at * 100 + number, *todo, (outside, timed), palette, cx)
+                self.render_todo_on_day(at * 100 + number, *todo, (outside, look), palette, cx)
             }))
             .children(more)
             .into_any_element()
@@ -422,7 +572,7 @@ impl Workspace {
         &self,
         id: usize,
         (group, item, again): (&Group, &Item, bool),
-        (outside, timed): (bool, bool),
+        (outside, look): (bool, Look),
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -461,7 +611,7 @@ impl Workspace {
             due_menu(&group.rel, item, self.today),
             open.clone(),
         );
-        let hint = match time.as_ref().filter(|_| !timed) {
+        let hint = match time.as_ref().filter(|_| !look.timed) {
             Some(time) => format!("{time} {name} · {}", emoji::shown(&group.title)),
             None => format!("{name} · {}", emoji::shown(&group.title)),
         };
@@ -470,7 +620,7 @@ impl Workspace {
             .role(Role::Link)
             .aria_label(SharedString::from(said))
             .flex_none()
-            .h(px(ROW - 1.))
+            .h(px(if look.week { WEEK_ROW } else { ROW } - 1.))
             .mb(px(1.))
             .px(px(5.))
             .flex()
@@ -482,7 +632,7 @@ impl Workspace {
             .cursor_pointer()
             .when(!again, |todo| todo.bg(palette.field))
             .children(again.then(|| icon(Icon::Repeat, 9., palette.muted)))
-            .children(time.filter(|_| timed).map(|time| {
+            .children(time.filter(|_| look.timed).map(|time| {
                 div()
                     .flex_none()
                     .text_size(px(11.))
@@ -492,7 +642,13 @@ impl Workspace {
             .child(
                 div()
                     .min_w_0()
-                    .truncate()
+                    .map(|text| {
+                        if look.week {
+                            text.line_height(px(15.)).line_clamp(2).text_ellipsis()
+                        } else {
+                            text.truncate()
+                        }
+                    })
                     .when(item.done, |text| text.line_through())
                     .child(name.clone()),
             )

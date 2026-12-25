@@ -6,7 +6,7 @@ What has changed on `main` since the last release. A change that a user of the a
 
 - **Due dates.** Give a todo a day by ending it with `due:tomorrow`, `due:friday` or a date. The Todo page puts what is overdue, due today and coming up above the rest, and a click on a day changes it. The day is written in the note as `due:2026-12-28`. A time, `at:15:30`, can go beside it.
 - **Reminders.** Russ.MD says what is due in a macOS notification: once a morning for the day's todos and what is overdue, and at its time for a todo that has one, with **Mark as Done** on it and a choice of being reminded again in 10 minutes or an hour. **Settings → Todos** has the switch, the time of the morning's, and how long before its time a todo is said. Reminders come while the app is running, which it is with its window closed.
-- **A calendar of todos.** The Todo page can be a month instead of a list. Drag a todo to another day to move it, and click a day to add one there.
+- **A calendar of todos.** The Todo page can be a month or a week instead of a list. Drag a todo to another day to move it, and click a day to add one there. Todos with no day are under it, to be dragged to one.
 - **Repeating todos.** End a todo with `every:week`, or a day, a weekday, `friday`, `2-months` or a year. When you tick it, the next one is written above it with its new day. The menu on a todo's day has **Repeat** too.
 - **Maths.** Write a formula between dollar signs, `$x^2$`, or by itself between lines of `$$`, in LaTeX's notation. It is drawn in Inline and Read, in web pages and in PDFs. Prices such as $5 and $10 stay as they are.
 - **Templates.** A note in the `Templates` folder is the start of others: **File → New from Template**. **Settings → Templates** shows yours, has four to begin with, and lets a template of your own be the layout of each new daily note. A folder can have one too, in **Customise Folder…**, that every new note in it starts from.
@@ -20,6 +20,7 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## Changed
 
+- Quick capture opens on the screen your pointer is on, and not always on the main one.
 - **Search is more forgiving.** `invoices` finds "invoice", and a word with a slip in it, `budgte`, finds the nearest word in your notes and says so. Put a word in double quotes to look for exactly that. The same goes for `russmd search` and AI assistants.
 
 ## Fixed

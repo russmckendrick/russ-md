@@ -67,6 +67,7 @@ use crate::note_window;
 use crate::session::Session;
 use crate::spelling::{PANEL, PanelChecker, Spelling};
 use crate::status_item::{self, Anchor};
+use crate::system;
 use crate::theme::{Palette, SANS, SERIF};
 use crate::workspace;
 use crate::workspace::images::{self as pasting, Linked};
@@ -447,14 +448,24 @@ fn place(form: Form, cx: &App) -> (Option<DisplayId>, gpui_kit::Point<gpui_kit::
         .unwrap_or_else(|| Bounds::new(point(px(0.), px(0.)), size(px(1440.), px(900.))));
     let primary = primary.map(|display| display.id());
     match form {
-        // On the main display, in its upper third and centred across it.
-        Form::Panel | Form::Todo | Form::Link => (
-            primary,
-            point(
-                screen.origin.x + (screen.size.width - px(form.width())) / 2.,
-                screen.origin.y + screen.size.height * FROM_TOP,
-            ),
-        ),
+        // On the display the pointer is on, which is the one in use, in its upper third and
+        // centred across it.
+        Form::Panel | Form::Todo | Form::Link => {
+            let pointed = system::pointer_display()
+                .map(|number| DisplayId::new(u64::from(number)))
+                .and_then(|id| cx.displays().into_iter().find(|display| display.id() == id));
+            let (display, screen) = match pointed {
+                Some(display) => (Some(display.id()), display.visible_bounds()),
+                None => (primary, screen),
+            };
+            (
+                display,
+                point(
+                    screen.origin.x + (screen.size.width - px(form.width())) / 2.,
+                    screen.origin.y + screen.size.height * FROM_TOP,
+                ),
+            )
+        }
         // Under the icon, on the display the icon is on.
         Form::Box => {
             let anchor = status_item::anchor();

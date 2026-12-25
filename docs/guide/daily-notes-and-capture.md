@@ -95,7 +95,7 @@ Reminders come only while Russ.MD is running. It goes on running with its window
 
 ### The calendar
 
-The two buttons at the top right of the Todo page show it as a list or as a calendar.
+The two buttons at the top right of the Todo page show it as a list or as a calendar. **Month** and **Week** choose how much of it you see.
 
 <p align="center">
   <picture>
@@ -109,7 +109,7 @@ The two buttons at the top right of the Todo page show it as a list or as a cale
 - Click a todo to open its note, or right-click it to mark it as done or change its day.
 - A repeating todo is shown faintly on the days it will come round again.
 
-Todos with no day are not on the calendar. The number of them is under it, and a click there shows the list.
+Todos with no day are in a row under the calendar. Drag one to a day to give it that day, or drag a todo to the row to take its day off.
 
 ### Repeating todos
 
@@ -135,7 +135,7 @@ This happens when a todo is ticked in Russ.MD, in the terminal or by an assistan
 
 ## The capture panel
 
-Press `⌃⌥Space` in any app. A small panel opens over whatever you are in, in the upper part of your main display. It has a text area and a line along the foot naming the keys. Type, then:
+Press `⌃⌥Space` in any app. A small panel opens over whatever you are in, in the upper part of the screen your pointer is on. It has a text area and a line along the foot naming the keys. Type, then:
 
 | Press | What happens |
 |-------|--------------|
