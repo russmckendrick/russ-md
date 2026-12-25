@@ -883,8 +883,9 @@ Added on 22 December 2026. One sheet for both, shown as the Customise Folder pan
 The command and the terminal version (the plan, section 3.30) follow the principles of section 2 with what a terminal has: one size of one typeface, and cells.
 
 - **The sheet.** The terminal version is painted in the `bg` and `fg` of its theme, Paper Dark unless another is chosen in Settings → Terminal, with `muted` for places, dates and keys and hairlines for the rules under the top line and beside the list. A terminal without 24-bit colour gets the nearest of its 256. With `NO_COLOR` set there is no colour at all, and bold, underline and reverse carry the meaning.
-- **The top line** has the three pages, the one on show in bold `fg` and the others `muted`, and the date at the right. The bottom line has the keys that work now, and is where a line is typed.
-- **The accent** is where section 5.5 has it: links, ticked boxes, the caret of the line being typed and what a search found. The selected row is the neutral selection tint.
+- **Three columns** (decision 68 of the plan): the sidebar, 26 cells wide, then the list and the note with a hairline between each. The first line of each has its name in bold `fg`, with a count or a date in `muted` at its right, over a rule. The bottom line has the keys that work now, and is where a line is typed.
+- **The sidebar's** sections are headed in `muted`. A folder or a tag that holds others has `▸` or `▾` before it.
+- **The accent** is where section 5.5 has it: links, ticked boxes, the caret of the line being typed and what a search found. The selected row of every column is the neutral selection tint, to the column's edges, and the one with the keyboard has a bar, `▌`, at its left.
 - **A note** is set in a column no wider than 88 cells. Headings are bold, a task has `☐` or `☑`, a done one is struck through and `muted`, code is on the code background, and a callout has a bar and its name in its status colour. An image or a diagram is named, not drawn.
 - **The commands** print on whatever background the terminal has, so they use the terminal's own named colours and not the theme's.
 - Nothing moves.

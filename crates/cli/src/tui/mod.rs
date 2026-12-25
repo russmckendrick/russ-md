@@ -174,7 +174,7 @@ fn main_loop(
         stale |= app.tick(notes.clock.today());
         if let Some(settings) = settings.changed() {
             app.restyle(Look::of_settings(&settings, &notes.data_dir));
-            app.searches = settings.searches;
+            app.keep_searches(settings.searches);
             stale = true;
         }
     }

@@ -83,7 +83,7 @@ pub fn run(command: Command, notes: &Notes, output: Output) -> Result<Ended, Str
             let limits = Limits {
                 notes: most,
                 lines: LINES,
-                today: None,
+                today: Some(notes.clock.today()),
             };
             let results = notes
                 .scan(&Index::default())?

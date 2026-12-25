@@ -12,7 +12,7 @@ What has changed on `main` since the last release. A change that a user of the a
 - **Templates.** A note in the `Templates` folder is the start of others: **File → New from Template**. **Settings → Templates** shows yours, has four to begin with, and lets a template of your own be the layout of each new daily note. A folder can have one too, in **Customise Folder…**, that every new note in it starts from.
 - **Find and replace** in a note, with `⌥⌘F`. Replace one match or all of them, and `⌘Z` takes it back.
 - **Bring your links with you.** **File → Import Links…** reads the bookmarks a browser or Raindrop exports. Folders become collections, and tags, notes and dates come too.
-- **Keep a search.** The bookmark in the search field keeps it in the sidebar under a name of its own. In `russmd`, `s` goes through them on the Notes page.
+- **Keep a search.** The bookmark in the search field keeps it in the sidebar under a name of its own. They are in the terminal version too.
 - **Search by when a note was changed**, with `changed:today`, `changed:week`, a month or a date.
 - **Tag notes from a menu.** Right-click a note, or several, and choose **Tags**. **Add Tag…** makes a new one.
 - **Tags are suggested** as you type `#`, with how many notes have each.
@@ -23,6 +23,7 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## Changed
 
+- **The terminal version has three columns**, as the app has: a sidebar with your folders, tags, kept searches and links, the list, and the note. `←` and `→` go between them, so the daily notes before and after are now `[` and `]`.
 - Quick capture opens on the screen your pointer is on, and not always on the main one.
 - **Search is more forgiving.** `invoices` finds "invoice", and a word with a slip in it, `budgte`, finds the nearest word in your notes and says so. Put a word in double quotes to look for exactly that. The same goes for `russmd search` and AI assistants.
 

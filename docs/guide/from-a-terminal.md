@@ -59,22 +59,29 @@ In a terminal a note is drawn, with its headings, boxes, tables and links. Image
 
 ## The terminal version
 
-Type `russmd` with nothing after it. It has three pages:
+Type `russmd` with nothing after it. It has the app's three columns:
 
-- **Today** is today's note. `←` and `→` go to the daily notes before and after.
-- **Todo** has every todo under its note. `space` ticks one. It stays on the page until you leave, so you can clear it again.
-- **Notes** lists every note, with the latest first. `/` searches them as you type. In a wide window the note is shown beside the list.
+- **The sidebar** has Today, All notes, Inbox, Todo and Links, then your folders, the [searches you have kept](finding-and-linking.md#keeping-a-search) and your tags. Moving to one lists what is in it.
+- **The list** has the notes, the days, the links or the todos. `space` ticks a todo. It stays on the page until you leave, so you can clear it again.
+- **The note** beside it is the one chosen in the list.
+
+In a narrower window the list and the note take turns, and in a very narrow one so does the sidebar. `←` and `→` go from one column to the next.
 
 | Keys | What it does |
 |------|--------------|
-| `1`, `2`, `3` or `tab` | Go to a page |
+| `←` and `→`, `h` and `l`, or `tab` | Go to another column. In the sidebar, `→` opens a folder or tag that has others in it and `←` closes it |
+| `↑` and `↓`, or `j` and `k` | Move, or scroll the note |
+| `1`, `2`, `3`, `4` | Go to Today, Todo, All notes or Links |
+| `/` | Search every note as you type, or on Links, every link |
 | `a`, `t`, `n` | Add an entry, a todo or a note in the Inbox. `tab` changes which while you type |
-| `↑` and `↓`, or `j` and `k` | Move |
-| `↩` | Read the chosen note. `esc` comes back |
+| `↩` and `esc` | Go to the note, and back to the list |
+| `space` | Read on in the note, tick a todo, or open a folder in the sidebar |
+| `[` and `]` | The daily note before and after |
 | `e` | Edit the note |
-| `o` | Open the note in the app |
+| `o` | Open the note in the app, or a link in your browser |
 | `c` | On Todo, show the completed ones |
-| `s` | On Notes, go to the next [search you have kept](finding-and-linking.md#keeping-a-search) in the app, and after the last to every note |
+| `s` | Go to the next search you have kept, and after the last to every note |
+| `b` | Hide the sidebar, or bring it back |
 | `?` | Show every key |
 | `q` | Quit |
 

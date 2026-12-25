@@ -1,17 +1,22 @@
 //! The state of the terminal version, and what each key does to it. Nothing here touches
 //! the disk or the terminal: a key gives back what is to be done as [`Ask`]s, and what
 //! came of them arrives as [`Told`].
+//!
+//! There are three columns, as in the app: the places notes are in, what is in the one that
+//! is chosen, and the note. The place and the row are the whole of the choice. The note is
+//! worked out from them, so it is never one that the list does not have.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use russmd_core::dates::Date;
 use russmd_core::index::{Limits, Line as FoundLine};
-use russmd_core::library::Note;
+use russmd_core::library::{Folder, INBOX_FOLDER, Note, SavedLink};
 use russmd_core::settings::KeptSearch;
 use russmd_core::todo::{Group, Item};
-use russmd_core::{address, daily, library};
+use russmd_core::{address, daily, dates, library, link, tags};
 
 use super::input::Input;
 use crate::look::Look;
@@ -21,23 +26,46 @@ use crate::render::{self, Drawn};
 /// How long what was said stays at the foot.
 const SAID_FOR: Duration = Duration::from_secs(4);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Page {
+/// A row of the sidebar that can be chosen: whose notes the list has.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Place {
     Today,
+    All,
     Todo,
-    Notes,
+    Links,
+    Folder(PathBuf),
+    /// A search kept in the app, by its words.
+    Search(String),
+    /// A tag, by its key.
+    Tag(String),
 }
 
-impl Page {
-    pub const ALL: [Page; 3] = [Page::Today, Page::Todo, Page::Notes];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Page::Today => "Today",
-            Page::Todo => "Todo",
-            Page::Notes => "Notes",
-        }
+impl Place {
+    fn inbox() -> Place {
+        Place::Folder(PathBuf::from(INBOX_FOLDER))
     }
+}
+
+/// A row of the sidebar.
+#[derive(Clone, Debug)]
+pub enum Side {
+    Gap,
+    Heading(&'static str),
+    Place {
+        place: Place,
+        name: String,
+        depth: usize,
+        count: Option<usize>,
+        /// Whether it is open, for one that has others in it.
+        open: Option<bool>,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Column {
+    Sidebar,
+    List,
+    Note,
 }
 
 /// Where a line typed at the foot goes.
@@ -99,15 +127,8 @@ pub struct Said {
 /// A row of the Todo page.
 #[derive(Clone, Debug)]
 pub enum Row {
-    Note {
-        rel: PathBuf,
-        title: String,
-        place: String,
-    },
-    Item {
-        rel: PathBuf,
-        item: Item,
-    },
+    Note { title: String, place: String },
+    Item { rel: PathBuf, item: Item },
     Gap,
 }
 
@@ -117,14 +138,17 @@ pub struct Hit {
     pub rel: PathBuf,
     pub title: String,
     pub title_ranges: Vec<std::ops::Range<usize>>,
-    /// The first line that matched, or with nothing searched for, how the note begins.
+    /// The first line that matched, when something is searched for.
     pub line: Option<FoundLine>,
-    pub snippet: String,
+    /// What is under the title otherwise.
+    pub under: String,
 }
 
-/// A note opened over the page.
-pub struct Reader {
+/// The note in the third column, and how far down it is.
+pub struct Shown {
     pub rel: PathBuf,
+    /// What led to it: the todo, or the words searched for. Another is another place in it.
+    by: String,
     pub scroll: usize,
     /// A place in the note to begin at, until it has been drawn once.
     pub from: Option<usize>,
@@ -144,14 +168,17 @@ pub struct App {
     /// The folder templates are in, whose boxes are not todos.
     pub templates: String,
     pub today: Date,
-    pub page: Page,
+    pub place: Place,
+    pub column: Column,
+    /// Whether the sidebar is on show, where there is room for it.
+    pub sidebar: bool,
+    /// The folders and tags whose rows are open.
+    open: HashSet<Place>,
+    pub side_top: usize,
     /// `None` until the folder has been read once.
     pub found: Option<Box<Found>>,
     scan: u64,
     kept: Option<Kept>,
-
-    pub day: Date,
-    pub day_scroll: usize,
 
     pub rows: Vec<Row>,
     pub row: usize,
@@ -171,12 +198,16 @@ pub struct App {
     pub hit: usize,
     pub hits_top: usize,
 
-    pub reader: Option<Reader>,
+    pub shown: Option<Shown>,
     pub typing: Option<(To, Input)>,
     pub help: bool,
+    /// How far down the list of keys is, in a window too short for it.
+    pub help_top: usize,
     pub said: Option<Said>,
-    /// How many lines the page had when it was last drawn, for the keys that turn a page.
-    pub height: usize,
+    /// How many lines the list and the note had when they were last drawn, for the keys that
+    /// turn a page.
+    pub list_height: usize,
+    pub note_height: usize,
 }
 
 impl App {
@@ -186,12 +217,14 @@ impl App {
             daily,
             templates: russmd_core::template::TEMPLATES_FOLDER.to_owned(),
             today,
-            page: Page::Today,
+            place: Place::Today,
+            column: Column::Note,
+            sidebar: true,
+            open: HashSet::new(),
+            side_top: 0,
             found: None,
             scan: 0,
             kept: None,
-            day: today,
-            day_scroll: 0,
             rows: Vec::new(),
             row: 0,
             rows_top: 0,
@@ -205,11 +238,13 @@ impl App {
             instead: Vec::new(),
             hit: 0,
             hits_top: 0,
-            reader: None,
+            shown: None,
             typing: None,
             help: false,
+            help_top: 0,
             said: None,
-            height: 1,
+            list_height: 1,
+            note_height: 1,
         }
     }
 
@@ -221,9 +256,8 @@ impl App {
 
     // ----- What there is ---------------------------------------------------------------------
 
-    /// The daily note on the Today page, whether it has been made or not.
-    pub fn day_rel(&self) -> PathBuf {
-        daily::rel(&self.daily, self.day)
+    fn today_rel(&self) -> PathBuf {
+        daily::rel(&self.daily, self.today)
     }
 
     pub fn has(&self, rel: &Path) -> bool {
@@ -234,21 +268,237 @@ impl App {
         self.found.as_ref()?.library.note_at(rel)
     }
 
-    /// The note the page is on: what `e` and `o` are for.
-    fn note_in_view(&self) -> Option<PathBuf> {
-        if let Some(reader) = &self.reader {
-            return Some(reader.rel.clone());
+    pub fn saved(&self, rel: &Path) -> Option<&SavedLink> {
+        self.found.as_ref()?.library.link_at(rel)
+    }
+
+    /// The day the note at `rel` is for, if it is a daily note.
+    pub fn day_of(&self, rel: &Path) -> Option<Date> {
+        library::daily_date(&self.daily, rel)
+    }
+
+    /// The note the third column is to show, what led to it and where in it to begin.
+    fn wanted(&self) -> Option<(PathBuf, String, Option<usize>)> {
+        if self.place == Place::Todo {
+            return match self.rows.get(self.row)? {
+                Row::Item { rel, item } => {
+                    let text = self.found.as_ref()?.index.text(rel);
+                    let from = text.map(|text| line_start(text, item.line));
+                    Some((rel.clone(), item.text.clone(), from))
+                }
+                Row::Note { .. } | Row::Gap => None,
+            };
         }
-        match self.page {
-            Page::Today => Some(self.day_rel()),
-            Page::Todo => self.rows[..self.rows.len().min(self.row + 1)]
+        let hit = self.hits.get(self.hit)?;
+        let from = hit.line.as_ref().map(|line| line.at.start);
+        Some((hit.rel.clone(), self.query.text(), from))
+    }
+
+    /// Turns the third column to the note that is chosen. One that is there already stays
+    /// where it was scrolled to.
+    fn aim(&mut self) {
+        let Some((rel, by, from)) = self.wanted() else {
+            self.shown = None;
+            return;
+        };
+        let same = |shown: &Shown| shown.rel == rel && shown.by == by;
+        if !self.shown.as_ref().is_some_and(same) {
+            self.shown = Some(Shown {
+                rel,
+                by,
+                scroll: 0,
+                from,
+            });
+        }
+    }
+
+    // ----- The sidebar -----------------------------------------------------------------------
+
+    /// The sidebar's rows, from the top.
+    pub fn side(&self) -> Vec<Side> {
+        let row = |place, name: &str, count: usize| Side::Place {
+            place,
+            name: name.to_owned(),
+            depth: 0,
+            count: (count > 0).then_some(count),
+            open: None,
+        };
+        let library = self.found.as_ref().map(|found| &found.library);
+        let notes = library.map_or(0, |library| library.notes.len());
+        let inbox = library.map_or(0, |library| {
+            let inbox = Path::new(INBOX_FOLDER);
+            let notes = library.notes.iter();
+            notes.filter(|note| note.rel.starts_with(inbox)).count()
+        });
+        let links = library.map_or(0, |library| library.links.len());
+        let mut rows = vec![
+            row(Place::Today, "Today", 0),
+            row(Place::All, "All notes", notes),
+            row(Place::inbox(), "Inbox", inbox),
+            row(Place::Todo, "Todo", self.open_todos().0),
+            row(Place::Links, "Links", links),
+        ];
+        let section = |rows: &mut Vec<Side>, name| rows.extend([Side::Gap, Side::Heading(name)]);
+        // The Inbox has its own row above.
+        let folders: Vec<&Folder> = library
+            .iter()
+            .flat_map(|library| &library.folders)
+            .filter(|folder| folder.rel != Path::new(INBOX_FOLDER))
+            .collect();
+        if !folders.is_empty() {
+            section(&mut rows, "Folders");
+            for folder in folders {
+                self.folder_rows(folder, 0, &mut rows);
+            }
+        }
+        if !self.searches.is_empty() {
+            section(&mut rows, "Searches");
+            rows.extend(
+                self.searches
+                    .iter()
+                    .map(|search| row(Place::Search(search.words.clone()), &search.name, 0)),
+            );
+        }
+        let all = self
+            .found
+            .as_ref()
+            .map_or(&[][..], |found| found.index.tags());
+        if !all.is_empty() {
+            section(&mut rows, "Tags");
+        }
+        for (at, tag) in all.iter().enumerate() {
+            // The key of a tag comes first of those it can be nested under, and is itself.
+            let hidden = tags::with_parents(&tag.key)
+                .any(|above| above != tag.key && !self.open.contains(&Place::Tag(above.into())));
+            if hidden {
+                continue;
+            }
+            let place = Place::Tag(tag.key.clone());
+            let parent = all
+                .get(at + 1)
+                .is_some_and(|next| tags::is_under(&next.key, &tag.key));
+            rows.push(Side::Place {
+                open: parent.then(|| self.open.contains(&place)),
+                place,
+                name: format!("#{}", tag.leaf()),
+                depth: tag.depth(),
+                count: Some(tag.notes + tag.links),
+            });
+        }
+        rows
+    }
+
+    fn folder_rows(&self, folder: &Folder, depth: usize, rows: &mut Vec<Side>) {
+        let place = Place::Folder(folder.rel.clone());
+        let open = self.open.contains(&place);
+        rows.push(Side::Place {
+            place,
+            name: folder.name.clone(),
+            depth,
+            count: None,
+            open: (!folder.children.is_empty()).then_some(open),
+        });
+        if open {
+            for child in &folder.children {
+                self.folder_rows(child, depth + 1, rows);
+            }
+        }
+    }
+
+    /// What the list is of.
+    pub fn place_name(&self) -> String {
+        match &self.place {
+            Place::Today => "Daily notes".to_owned(),
+            Place::All => "All notes".to_owned(),
+            Place::Todo => "Todo".to_owned(),
+            Place::Links => "Links".to_owned(),
+            Place::Folder(folder) => folder
                 .iter()
-                .rev()
-                .find_map(|row| match row {
-                    Row::Note { rel, .. } | Row::Item { rel, .. } => Some(rel.clone()),
-                    Row::Gap => None,
-                }),
-            Page::Notes => self.hits.get(self.hit).map(|hit| hit.rel.clone()),
+                .map(|part| part.to_string_lossy())
+                .collect::<Vec<_>>()
+                .join(" / "),
+            Place::Search(words) => self
+                .searches
+                .iter()
+                .find(|search| search.words == *words)
+                .map_or_else(|| words.clone(), |search| search.name.clone()),
+            Place::Tag(key) => format!("#{key}"),
+        }
+    }
+
+    /// Goes to a place. The keyboard goes with `column`.
+    fn go(&mut self, place: Place, column: Column) {
+        self.column = column;
+        if place == self.place && place != Place::Today && self.query.is_empty() {
+            return;
+        }
+        if place == Place::Todo && self.place != Place::Todo {
+            self.just_ticked.clear();
+            self.list_todos();
+            self.row = 0;
+            self.settle_row(true);
+        }
+        self.query = Input::default();
+        if let Place::Search(words) = &place {
+            self.query.insert(&words.replace(['\n', '\r'], " "));
+        }
+        self.place = place;
+        self.searched_anew();
+    }
+
+    /// Goes to the row of the sidebar `by` rows down.
+    fn move_side(&mut self, by: isize) {
+        let places: Vec<Place> = self
+            .side()
+            .into_iter()
+            .filter_map(|row| match row {
+                Side::Place { place, .. } => Some(place),
+                Side::Gap | Side::Heading(_) => None,
+            })
+            .collect();
+        let at = places.iter().position(|place| *place == self.place);
+        let to = at
+            .map_or(0, |at| at.saturating_add_signed(by))
+            .min(places.len().saturating_sub(1));
+        if let Some(place) = places.get(to)
+            && *place != self.place
+        {
+            self.go(place.clone(), Column::Sidebar);
+        }
+    }
+
+    /// Whether the chosen place has others in it, and is open.
+    fn branch(&self) -> Option<bool> {
+        self.side().into_iter().find_map(|row| match row {
+            Side::Place { place, open, .. } if place == self.place => open,
+            _ => None,
+        })
+    }
+
+    fn toggle_branch(&mut self) {
+        if self.branch().is_some() && !self.open.remove(&self.place) {
+            self.open.insert(self.place.clone());
+        }
+    }
+
+    /// `←` in the sidebar: closes what is open, or goes to what this is in.
+    fn close_branch(&mut self) {
+        if self.branch() == Some(true) {
+            self.open.remove(&self.place);
+            return;
+        }
+        let above = match &self.place {
+            Place::Folder(folder) => folder
+                .parent()
+                .filter(|above| !above.as_os_str().is_empty())
+                .map(|above| Place::Folder(above.to_path_buf())),
+            Place::Tag(key) => key
+                .rsplit_once('/')
+                .map(|(above, _)| Place::Tag(above.to_owned())),
+            _ => None,
+        };
+        if let Some(above) = above {
+            self.go(above, Column::Sidebar);
         }
     }
 
@@ -299,13 +549,19 @@ impl App {
                 self.found = Some(found);
                 self.scan += 1;
                 self.list_todos();
+                self.leave_what_has_gone();
                 self.search();
-                if let Some(reader) = &self.reader
-                    && !self.has(&reader.rel)
-                {
-                    self.reader = None;
+                // Today's need not be there.
+                let gone = self.shown.as_ref().is_some_and(|shown| {
+                    !self.has(&shown.rel)
+                        && self.saved(&shown.rel).is_none()
+                        && shown.rel != self.today_rel()
+                });
+                if gone && self.column == Column::Note {
+                    self.column = Column::List;
                     self.say("That note is no longer there".to_owned(), true);
                 }
+                self.aim();
             }
             Told::Did(Some(text)) => self.say(text, false),
             Told::Did(None) => {}
@@ -340,12 +596,16 @@ impl App {
         }
         if today != self.today {
             // A page left on today goes on to the new day at midnight.
-            if self.day == self.today {
-                self.day = today;
-                self.day_scroll = 0;
-            }
+            let was = self.today_rel();
+            let on_today = self.place == Place::Today
+                && self.hits.get(self.hit).is_some_and(|hit| hit.rel == was);
             self.today = today;
             self.list_todos();
+            if on_today {
+                self.hits.clear();
+            }
+            self.search();
+            self.aim();
             changed = true;
         }
         changed
@@ -375,7 +635,6 @@ impl App {
                 rows.push(Row::Gap);
             }
             rows.push(Row::Note {
-                rel: group.rel.clone(),
                 place: crate::print::place(&group, self.today),
                 title: group.title,
             });
@@ -415,29 +674,43 @@ impl App {
         .unwrap_or(0);
     }
 
+    /// A folder or a tag that is not there any more is not a place to be.
+    fn leave_what_has_gone(&mut self) {
+        let Some(found) = &self.found else {
+            return;
+        };
+        let there = match &self.place {
+            Place::Folder(folder) => {
+                folder == Path::new(INBOX_FOLDER) || is_folder(&found.library.folders, folder)
+            }
+            Place::Tag(key) => found.index.tags().iter().any(|tag| tag.key == *key),
+            _ => true,
+        };
+        if !there {
+            self.go(Place::All, self.column);
+        }
+    }
+
+    /// Lists what is in the place, or what is searched for.
     fn search(&mut self) {
         let Some(found) = &self.found else {
             return;
         };
         let chosen = self.hits.get(self.hit).map(|hit| hit.rel.clone());
         let typed = self.query.text();
+        self.instead.clear();
         if typed.trim().is_empty() {
-            self.hits = found
-                .library
-                .notes
-                .iter()
-                .map(|note| Hit {
-                    rel: note.rel.clone(),
-                    title: note.title.clone(),
-                    title_ranges: Vec::new(),
-                    line: None,
-                    snippet: note.snippet.clone(),
-                })
-                .collect();
+            self.hits = self.in_place(found);
             self.matched = self.hits.len();
-            self.instead.clear();
         } else {
-            let results = found.index.search(&typed, Limits::default());
+            let limits = Limits {
+                today: Some(self.today),
+                ..Limits::default()
+            };
+            let results = match self.place {
+                Place::Links => found.index.search_links(&typed, limits),
+                _ => found.index.search(&typed, limits),
+            };
             self.matched = results.notes;
             self.instead = results.instead.into_iter().map(|(_, used)| used).collect();
             self.hits = results
@@ -448,13 +721,91 @@ impl App {
                     title: found.title,
                     title_ranges: found.title_ranges,
                     line: found.lines.into_iter().next(),
-                    snippet: String::new(),
+                    under: String::new(),
                 })
                 .collect();
         }
+        let at = |rel: &Path| self.hits.iter().position(|hit| hit.rel == rel);
+        // The daily notes begin at today, which one written ahead is above.
         self.hit = chosen
-            .and_then(|rel| self.hits.iter().position(|hit| hit.rel == rel))
+            .and_then(|rel| at(&rel))
+            .or_else(|| at(&self.today_rel()).filter(|_| self.place == Place::Today))
             .unwrap_or(0);
+    }
+
+    /// The notes or the links of the place, with nothing searched for.
+    fn in_place(&self, found: &Found) -> Vec<Hit> {
+        let hit = |rel: &Path, title: &str, under: String| Hit {
+            rel: rel.to_path_buf(),
+            title: title.to_owned(),
+            title_ranges: Vec::new(),
+            line: None,
+            under,
+        };
+        let link = |saved: &SavedLink| {
+            let page = &saved.page;
+            let under = match (page.detail.is_empty(), page.about.is_empty()) {
+                (false, false) => format!("{} · {}", page.detail, page.about),
+                (false, true) => page.detail.clone(),
+                (true, _) => page.about.clone(),
+            };
+            hit(&saved.rel, &page.title, under)
+        };
+        let folder = match &self.place {
+            Place::Folder(folder) => folder.as_path(),
+            _ => Path::new(""),
+        };
+        // Where a note is, unless it is in the very folder the list is of.
+        let note = |note: &Note| {
+            let place = note.rel.parent().filter(|place| *place != folder);
+            let place = place.map(crate::notes::shown).unwrap_or_default();
+            let under = match (place.is_empty(), note.snippet.is_empty()) {
+                (false, false) => format!("{place} · {}", note.snippet),
+                (false, true) => place,
+                (true, _) => note.snippet.clone(),
+            };
+            hit(&note.rel, &note.title, under)
+        };
+        let library = &found.library;
+        match &self.place {
+            Place::Today => {
+                let mut days: Vec<(Date, Hit)> = library
+                    .notes
+                    .iter()
+                    .filter_map(|note| {
+                        let day = self.day_of(&note.rel)?;
+                        let title = dates::long_date(day);
+                        Some((day, hit(&note.rel, &title, note.snippet.clone())))
+                    })
+                    .collect();
+                // Today is one of them even when nothing is written in it yet.
+                if days.iter().all(|(day, _)| *day != self.today) {
+                    let nothing = "Nothing written yet".to_owned();
+                    let title = dates::long_date(self.today);
+                    days.push((self.today, hit(&self.today_rel(), &title, nothing)));
+                }
+                days.sort_by_key(|(day, _)| std::cmp::Reverse(*day));
+                days.into_iter().map(|(_, hit)| hit).collect()
+            }
+            Place::Links => library.links.iter().map(link).collect(),
+            Place::Tag(key) => {
+                let (tagged, pages) = (found.index.tagged(key), found.index.links_tagged(key));
+                let notes = library.notes.iter();
+                let links = library.links.iter();
+                notes
+                    .filter(|note| tagged.contains(&note.rel))
+                    .map(note)
+                    .chain(links.filter(|saved| pages.contains(&saved.rel)).map(link))
+                    .collect()
+            }
+            Place::Folder(folder) => library
+                .notes
+                .iter()
+                .filter(|note| note.rel.starts_with(folder))
+                .map(note)
+                .collect(),
+            Place::All | Place::Todo | Place::Search(_) => library.notes.iter().map(note).collect(),
+        }
     }
 
     // ----- Keys ------------------------------------------------------------------------------
@@ -473,9 +824,16 @@ impl App {
         self.hits.clear();
         self.hits_top = 0;
         self.search();
+        self.aim();
     }
 
     pub fn key(&mut self, key: KeyEvent) -> Option<Ask> {
+        let ask = self.act_on(key);
+        self.aim();
+        ask
+    }
+
+    fn act_on(&mut self, key: KeyEvent) -> Option<Ask> {
         let control = key.modifiers.contains(KeyModifiers::CONTROL);
         if control && key.code == KeyCode::Char('c') {
             // The first puts away what is being typed, so that a slip loses only that.
@@ -485,7 +843,13 @@ impl App {
             return Some(Ask::Quit);
         }
         if self.help {
-            self.help = false;
+            match key.code {
+                KeyCode::Down | KeyCode::Char('j') => self.help_top += 1,
+                KeyCode::Up | KeyCode::Char('k') => {
+                    self.help_top = self.help_top.saturating_sub(1);
+                }
+                _ => self.help = false,
+            }
             return None;
         }
         if self.typing.is_some() {
@@ -505,70 +869,87 @@ impl App {
         }
         match key.code {
             KeyCode::Char('q') => return Some(Ask::Quit),
-            KeyCode::Char('?') => self.help = true,
-            KeyCode::Char('1') => self.go(Page::Today),
-            KeyCode::Char('2') => self.go(Page::Todo),
-            KeyCode::Char('3') => self.go(Page::Notes),
+            KeyCode::Char('?') => {
+                self.help = true;
+                self.help_top = 0;
+            }
+            KeyCode::Char('1') => self.go(Place::Today, Column::Note),
+            KeyCode::Char('2') => self.go(Place::Todo, Column::List),
+            KeyCode::Char('3') => self.go(Place::All, Column::List),
+            KeyCode::Char('4') => self.go(Place::Links, Column::List),
             KeyCode::Tab => self.turn(1),
             KeyCode::BackTab => self.turn(2),
+            KeyCode::Char('b') => {
+                self.sidebar = !self.sidebar;
+                if !self.sidebar && self.column == Column::Sidebar {
+                    self.column = Column::List;
+                }
+            }
             KeyCode::Char('a') => self.typing = Some((To::Entry, Input::default())),
             KeyCode::Char('t') => self.typing = Some((To::Todo, Input::default())),
             KeyCode::Char('n') => self.typing = Some((To::Inbox, Input::default())),
             KeyCode::Char('/') => {
-                self.go(Page::Notes);
+                // Links have a search of their own. Anywhere else it is of every note.
+                if self.place != Place::Links {
+                    self.go(Place::All, Column::List);
+                }
+                self.column = Column::List;
                 self.searching = true;
             }
+            KeyCode::Char('s') => self.next_kept_search(),
+            KeyCode::Char('[') => self.other_day(1),
+            KeyCode::Char(']') => self.other_day(-1),
             KeyCode::Char('e') => return self.edit(),
-            KeyCode::Char('o') => return self.open_in_app(),
+            KeyCode::Char('o') => return self.open_elsewhere(),
             KeyCode::Up | KeyCode::Char('k') => self.move_by(-1),
             KeyCode::Down | KeyCode::Char('j') => self.move_by(1),
             KeyCode::PageUp => self.move_by(-self.whole()),
             KeyCode::PageDown => self.move_by(self.whole()),
             KeyCode::Home | KeyCode::Char('g') => self.move_by(isize::MIN / 2),
             KeyCode::End | KeyCode::Char('G') => self.move_by(isize::MAX / 2),
-            _ if self.reader.is_some() => match key.code {
-                KeyCode::Esc | KeyCode::Backspace | KeyCode::Left | KeyCode::Char('h') => {
-                    self.reader = None;
-                }
-                KeyCode::Char(' ') => self.move_by(self.whole()),
-                _ => {}
-            },
-            _ => return self.page_key(key),
+            _ => return self.column_key(key.code),
         }
         None
     }
 
-    fn page_key(&mut self, key: KeyEvent) -> Option<Ask> {
-        match (self.page, key.code) {
-            (Page::Today, KeyCode::Left | KeyCode::Char('h')) => self.other_day(false),
-            (Page::Today, KeyCode::Right | KeyCode::Char('l')) => self.other_day(true),
-            (Page::Today, KeyCode::Esc) => self.go(Page::Today),
-            (Page::Today, KeyCode::Char(' ')) => self.move_by(self.whole()),
-            (Page::Todo, KeyCode::Char(' ' | 'x')) => return self.tick_chosen(),
-            (Page::Todo, KeyCode::Char('c')) => {
+    /// The keys that do something else in each column.
+    fn column_key(&mut self, code: KeyCode) -> Option<Ask> {
+        use KeyCode::{Backspace, Char, Enter, Esc, Left, Right};
+        match (self.column, code) {
+            (Column::Sidebar, Right | Char('l')) if self.branch() == Some(false) => {
+                self.toggle_branch();
+            }
+            (Column::Sidebar, Char(' ')) => self.toggle_branch(),
+            (Column::Sidebar, Left | Char('h')) => self.close_branch(),
+            (Column::Sidebar, Right | Char('l') | Enter | Esc) => self.column = Column::List,
+
+            (Column::List, Char(' ' | 'x')) if self.place == Place::Todo => {
+                return self.tick_chosen();
+            }
+            (Column::List, Char('c')) if self.place == Place::Todo => {
                 self.show_done = !self.show_done;
                 self.just_ticked.clear();
                 self.list_todos();
             }
-            (Page::Notes, KeyCode::Char('s')) => self.next_kept_search(),
-            (Page::Notes, KeyCode::Esc) if !self.query.is_empty() => {
-                self.query = Input::default();
-                self.searched_anew();
+            // Reads on in the note beside the list.
+            (Column::List, Char(' ')) => self.scroll_note(self.whole_note()),
+            (Column::List, Right | Char('l') | Enter) if self.shown.is_some() => {
+                self.column = Column::Note;
             }
-            (Page::Todo | Page::Notes, KeyCode::Enter | KeyCode::Right | KeyCode::Char('l')) => {
-                self.read_chosen();
+            (Column::List, Esc) if !self.query.is_empty() => {
+                let place = match self.place {
+                    Place::Links => Place::Links,
+                    _ => Place::All,
+                };
+                self.go(place, Column::List);
             }
+            (Column::List, Left | Char('h')) if self.sidebar => self.column = Column::Sidebar,
+
+            (Column::Note, Esc | Backspace | Left | Char('h')) => self.column = Column::List,
+            (Column::Note, Char(' ')) => self.scroll_note(self.whole_note()),
             _ => {}
         }
         None
-    }
-
-    /// The kept search that is on show, by its place among them.
-    pub fn kept_search(&self) -> Option<usize> {
-        let typed = self.query.text();
-        self.searches
-            .iter()
-            .position(|search| search.words == typed.trim())
     }
 
     /// Goes to the next search kept in the app, and after the last to every note.
@@ -580,12 +961,23 @@ impl App {
             );
             return;
         }
-        let next = self.kept_search().map_or(0, |at| at + 1);
-        self.query = Input::default();
-        if let Some(search) = self.searches.get(next) {
-            self.query.insert(&search.words.replace(['\n', '\r'], " "));
+        let at = self
+            .searches
+            .iter()
+            .position(|search| self.place == Place::Search(search.words.clone()));
+        let next = self.searches.get(at.map_or(0, |at| at + 1));
+        let place = next.map_or(Place::All, |search| Place::Search(search.words.clone()));
+        self.go(place, Column::List);
+    }
+
+    /// The searches as the app has them now.
+    pub fn keep_searches(&mut self, searches: Vec<KeptSearch>) {
+        self.searches = searches;
+        if let Place::Search(words) = &self.place
+            && !self.searches.iter().any(|search| search.words == *words)
+        {
+            self.go(Place::All, self.column);
         }
-        self.searched_anew();
     }
 
     fn typing_key(&mut self, key: KeyEvent) -> Option<Ask> {
@@ -613,6 +1005,7 @@ impl App {
                 self.searching = false;
                 self.query = Input::default();
                 self.searched_anew();
+                self.column = Column::List;
             }
             KeyCode::Enter | KeyCode::Tab => self.searching = false,
             KeyCode::Down => self.move_by(1),
@@ -621,17 +1014,25 @@ impl App {
                 let before = self.query.text();
                 self.query.key(key);
                 if self.query.text() != before {
+                    if self.place != Place::Links {
+                        self.place = Place::All;
+                    }
                     self.searched_anew();
                 }
             }
         }
     }
 
+    fn whole_note(&self) -> isize {
+        isize::try_from(self.note_height.saturating_sub(2).max(1)).unwrap_or(1)
+    }
+
+    /// How far the keys that turn a page go.
     fn whole(&self) -> isize {
-        let rows = match (&self.reader, self.page) {
-            // Two lines to a note.
-            (None, Page::Notes) => self.height / 2,
-            _ => self.height,
+        let rows = match self.column {
+            Column::Note => return self.whole_note(),
+            Column::List if self.place != Place::Todo => self.list_height / 2,
+            Column::List | Column::Sidebar => self.list_height,
         };
         isize::try_from(rows.saturating_sub(2).max(1)).unwrap_or(1)
     }
@@ -640,45 +1041,38 @@ impl App {
         (self.whole() / 2).max(1)
     }
 
-    fn go(&mut self, page: Page) {
-        self.reader = None;
-        if self.page == Page::Today || page == Page::Today {
-            self.day = self.today;
-            self.day_scroll = 0;
-        }
-        if self.page != page {
-            self.just_ticked.clear();
-            self.list_todos();
-            self.row = 0;
-            self.settle_row(true);
-        }
-        self.page = page;
+    /// Goes round the columns there are.
+    fn turn(&mut self, by: usize) {
+        let columns = [Column::Sidebar, Column::List, Column::Note];
+        let columns = if self.sidebar {
+            &columns[..]
+        } else {
+            &columns[1..]
+        };
+        let at = columns.iter().position(|&column| column == self.column);
+        let by = if by == 1 { 1 } else { columns.len() - 1 };
+        self.column = columns[(at.unwrap_or(0) + by) % columns.len()];
     }
 
-    fn turn(&mut self, by: usize) {
-        let at = Page::ALL
-            .iter()
-            .position(|&page| page == self.page)
-            .unwrap_or(0);
-        self.go(Page::ALL[(at + by) % Page::ALL.len()]);
+    fn scroll_note(&mut self, by: isize) {
+        // Kept to the note when it is drawn, which is when its length is known.
+        if let Some(shown) = &mut self.shown {
+            shown.scroll = shown.scroll.saturating_add_signed(by);
+        }
     }
 
     fn move_by(&mut self, by: isize) {
-        // Scrolling is kept to the note when it is drawn, which is when its length is known.
-        if let Some(reader) = &mut self.reader {
-            reader.scroll = reader.scroll.saturating_add_signed(by);
-            return;
-        }
-        match self.page {
-            Page::Today => self.day_scroll = self.day_scroll.saturating_add_signed(by),
-            Page::Todo => {
+        match self.column {
+            Column::Sidebar => self.move_side(by),
+            Column::Note => self.scroll_note(by),
+            Column::List if self.place == Place::Todo => {
                 self.row = self
                     .row
                     .saturating_add_signed(by)
                     .min(self.rows.len().saturating_sub(1));
                 self.settle_row(by > 0);
             }
-            Page::Notes => {
+            Column::List => {
                 self.hit = self
                     .hit
                     .saturating_add_signed(by)
@@ -687,24 +1081,15 @@ impl App {
         }
     }
 
-    /// The daily note before or after the one on show. Today is one of them even when
-    /// nothing is written in it yet.
-    fn other_day(&mut self, on: bool) {
-        let days = self
-            .found
-            .iter()
-            .flat_map(|found| &found.library.notes)
-            .filter_map(|note| library::daily_date(&self.daily, &note.rel))
-            .chain([self.today]);
-        let next = if on {
-            days.filter(|&day| day > self.day).min()
-        } else {
-            days.filter(|&day| day < self.day).max()
-        };
-        if let Some(day) = next {
-            self.day = day;
-            self.day_scroll = 0;
+    /// The daily note `by` days further back, of those there are.
+    fn other_day(&mut self, by: isize) {
+        if self.place != Place::Today {
+            self.go(Place::Today, Column::Note);
         }
+        self.hit = self
+            .hit
+            .saturating_add_signed(by)
+            .min(self.hits.len().saturating_sub(1));
     }
 
     fn tick_chosen(&mut self) -> Option<Ask> {
@@ -736,45 +1121,43 @@ impl App {
         })
     }
 
-    fn read_chosen(&mut self) {
-        let (rel, from) = match self.page {
-            Page::Today => return,
-            Page::Todo => match self.rows.get(self.row) {
-                Some(Row::Item { rel, item }) => {
-                    let text = self.found.as_ref().and_then(|found| found.index.text(rel));
-                    (rel.clone(), text.map(|text| line_start(text, item.line)))
-                }
-                _ => return,
-            },
-            Page::Notes => match self.hits.get(self.hit) {
-                Some(hit) => (hit.rel.clone(), hit.line.as_ref().map(|line| line.at.start)),
-                None => return,
-            },
-        };
-        self.reader = Some(Reader {
-            rel,
-            scroll: 0,
-            from,
-        });
-    }
-
     fn edit(&mut self) -> Option<Ask> {
-        let rel = self.note_in_view()?;
+        let rel = self.shown.as_ref()?.rel.clone();
         // Today's note is made if it has to be. No other day's is.
-        if self.has(&rel) || rel == daily::rel(&self.daily, self.today) {
+        if self.has(&rel) || rel == self.today_rel() {
             return Some(Ask::Edit(rel));
+        }
+        if self.saved(&rel).is_some() {
+            self.say("A saved page is changed in Russ.MD".to_owned(), false);
         }
         None
     }
 
-    fn open_in_app(&mut self) -> Option<Ask> {
-        let rel = self.note_in_view()?;
+    /// Opens the note in the app, or a saved page in the browser.
+    fn open_elsewhere(&mut self) -> Option<Ask> {
+        let rel = self.shown.as_ref()?.rel.clone();
+        if let Some(saved) = self.saved(&rel) {
+            // It is read from a file, so it is looked at again: only the web is opened.
+            return match link::address(&saved.page.address) {
+                Ok(address) => Some(Ask::Open(address)),
+                Err(problem) => {
+                    self.say(problem.to_string(), true);
+                    None
+                }
+            };
+        }
         Some(Ask::Open(if self.has(&rel) {
             address::of_note(&rel)
         } else {
             format!("{}://today", address::SCHEME)
         }))
     }
+}
+
+fn is_folder(folders: &[Folder], rel: &Path) -> bool {
+    folders
+        .iter()
+        .any(|folder| folder.rel == rel || is_folder(&folder.children, rel))
 }
 
 /// Where line `number`, counted from 1, begins in `text`.

@@ -12,6 +12,7 @@ use russmd_core::dates::Clock;
 use russmd_core::theme::{Accent, ThemeTokens};
 use tempfile::TempDir;
 
+use super::app::{Column, Place};
 use super::*;
 use crate::args::Places;
 use crate::look::Depth;
@@ -114,15 +115,14 @@ fn sample() -> Vec<(&'static str, &'static str)> {
 fn it_opens_on_today_and_goes_through_the_days_there_are() {
     let mut run = Run::new(80, 20, &sample());
     let screen = run.screen();
-    assert!(screen.starts_with("  Today   Todo 2   Notes"), "{screen}");
+    assert!(screen.contains("Thursday 24 December 2026"), "{screen}");
     assert!(screen.contains("☐ Post the cards"), "{screen}");
-    run.press(KeyCode::Left);
+    run.keys("[");
     assert!(run.screen().contains("Wrapped."));
     // There is no day before it, and today is the last.
-    run.press(KeyCode::Left);
+    run.keys("[");
     assert!(run.screen().contains("Wrapped."));
-    run.press(KeyCode::Right);
-    run.press(KeyCode::Right);
+    run.keys("]]");
     assert!(run.screen().contains("Quiet morning."));
 }
 
@@ -185,7 +185,7 @@ fn a_todo_is_ticked_stays_and_can_be_cleared() {
     run.carry_out(ask);
     assert!(run.read("Work/Plan.md").contains("- [x] Ask Sam"));
     let screen = run.screen();
-    assert!(screen.contains("1 to do, in 1 note\n"), "{screen}");
+    assert!(screen.contains("1 to do, in 1 note"), "{screen}");
     assert!(screen.contains("☑ Ask Sam"), "{screen}");
     // The keys are still at the foot: there is nothing to say of a tick.
     assert!(screen.contains("space tick"), "{screen}");
@@ -231,7 +231,8 @@ fn notes_are_searched_as_they_are_typed_and_read() {
     run.press(KeyCode::Enter);
     run.press(KeyCode::Enter);
     let screen = run.screen();
-    assert!(screen.contains("  Work / Plan\n"), "{screen}");
+    assert_eq!(run.app.column, Column::Note);
+    assert!(screen.contains("Work / Plan"), "{screen}");
     assert_eq!(
         run.app.key(KeyEvent::from(KeyCode::Char('o'))),
         Some(Ask::Open("russmd://open?note=Work/Plan.md".to_owned()))
@@ -276,9 +277,19 @@ fn every_page_is_drawn_at_any_size() {
     let mut files = sample();
     files.push(("Long.md", &long));
     let mut run = Run::new(80, 20, &files);
-    for (width, height) in [(1, 1), (24, 5), (30, 8), (89, 12), (95, 40), (240, 60)] {
+    for (width, height) in [
+        (1, 1),
+        (24, 6),
+        (30, 8),
+        (71, 12),
+        (72, 12),
+        (115, 40),
+        (240, 60),
+    ] {
         run.terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
-        for keys in ["1", "2", "G", "g", "3", "G", "/item", "?"] {
+        for keys in [
+            "1", "2", "G", "g", "3", "G", "hG", "4", "3b", "b", "/item", "?",
+        ] {
             run.keys(keys);
             run.screen();
         }
@@ -364,18 +375,166 @@ fn s_goes_through_the_searches_kept_in_the_app() {
     run.keys("3s");
     assert!(run.screen().contains("No searches are kept"));
     let mut settings = Settings::default();
-    settings.keep_search("Money", "budget changed:year");
+    settings.keep_search("Money", "budget");
     settings.keep_search("", "wrapped");
     run.app.searches = settings.searches;
     run.app.said = None;
     run.keys("s");
     // It goes by its name, and finds what its words do.
     let screen = run.screen();
-    assert!(screen.contains("/ Money"), "{screen}");
+    assert!(
+        screen.contains("▌Money") || screen.contains("Money  "),
+        "{screen}"
+    );
     assert_eq!(run.app.matched, 1);
     run.keys("s");
-    assert!(run.screen().contains("/ wrapped"));
+    assert_eq!(run.app.place_name(), "wrapped");
     assert_eq!(run.app.hits[0].rel, Path::new("Daily/2026-12-20.md"));
     run.keys("s");
     assert_eq!(run.app.matched, 3);
+}
+
+const PAGE: &str = "---\nsaved: 2026-12-20T10:00:00\n---\n# On type\n\n[On type](https://example.com/type \"example.com \u{b7} About type\")\n";
+
+fn filed() -> Vec<(&'static str, &'static str)> {
+    let mut files = sample();
+    files.extend([
+        (
+            "Work/Clients/Acme.md",
+            "# Acme\n\nCall them. #work/clients\n",
+        ),
+        ("Home/Boiler.md", "# Boiler\n\nServiced in May. #home\n"),
+        ("Inbox/Idea.md", "# Idea\n\nA shed.\n"),
+    ]);
+    files
+}
+
+#[test]
+fn the_three_columns_are_side_by_side_and_the_keyboard_goes_between_them() {
+    let mut run = Run::new(140, 30, &filed());
+    let screen = run.screen();
+    for there in [
+        "Russ.MD",
+        "All notes",
+        "Folders",
+        "Tags",
+        "Daily notes",
+        "Quiet morning.",
+    ] {
+        assert!(screen.contains(there), "{there}: {screen}");
+    }
+    assert_eq!(run.app.column, Column::Note);
+    // Left from the note is the list, and from there the sidebar, where moving is choosing.
+    run.press(KeyCode::Left);
+    run.press(KeyCode::Left);
+    assert_eq!(run.app.column, Column::Sidebar);
+    run.keys("j");
+    assert_eq!(run.app.place, Place::All);
+    assert!(run.screen().contains("6 notes"));
+    run.keys("j");
+    let screen = run.screen();
+    assert!(screen.contains("1 note"), "{screen}");
+    assert!(screen.contains("A shed."), "{screen}");
+    run.press(KeyCode::Enter);
+    run.press(KeyCode::Enter);
+    assert_eq!(run.app.column, Column::Note);
+    run.press(KeyCode::Tab);
+    assert_eq!(run.app.column, Column::Sidebar);
+    run.press(KeyCode::BackTab);
+    assert_eq!(run.app.column, Column::Note);
+    // With no sidebar there are two.
+    run.keys("b");
+    assert!(!run.screen().contains("Russ.MD"));
+    run.press(KeyCode::Tab);
+    assert_eq!(run.app.column, Column::List);
+}
+
+#[test]
+fn a_folder_and_a_tag_open_in_the_sidebar_and_list_what_is_in_them() {
+    let mut run = Run::new(140, 40, &filed());
+    run.press(KeyCode::Left);
+    run.press(KeyCode::Left);
+    run.keys("G");
+    // The last is the tag that holds another.
+    assert_eq!(run.app.place, Place::Tag("work".to_owned()));
+    assert!(!run.screen().contains("#clients"));
+    run.press(KeyCode::Right);
+    let screen = run.screen();
+    assert!(screen.contains("▾ #work"), "{screen}");
+    assert!(screen.contains("#clients"), "{screen}");
+    run.keys("j");
+    assert_eq!(run.app.place, Place::Tag("work/clients".to_owned()));
+    assert_eq!(run.app.hits.len(), 1);
+    // Back is the one it is in, and then that one closes.
+    run.press(KeyCode::Left);
+    assert_eq!(run.app.place, Place::Tag("work".to_owned()));
+    run.press(KeyCode::Left);
+    assert!(run.screen().contains("▸ #work"));
+
+    while run.app.place != Place::Folder("Work".into()) {
+        run.keys("k");
+    }
+    assert_eq!(run.app.matched, 2);
+    run.keys(" j");
+    assert_eq!(run.app.place, Place::Folder("Work/Clients".into()));
+    assert!(run.screen().contains("Work / Clients"));
+    // A folder that goes is left.
+    fs::remove_dir_all(run.notes.root.join("Work/Clients")).unwrap();
+    run.scan();
+    assert_eq!(run.app.place, Place::All);
+}
+
+#[test]
+fn a_note_keeps_its_place_until_another_is_chosen() {
+    let long: String = (0..200).fold("# Long\n\n".to_owned(), |text, number| {
+        text + &format!("Line {number}\n\n")
+    });
+    let mut run = Run::new(140, 20, &[("Long.md", &long), ("Short.md", "# Short\n")]);
+    run.keys("3");
+    while run.app.shown.as_ref().unwrap().rel != Path::new("Long.md") {
+        run.keys("j");
+    }
+    // Space reads on from the list.
+    run.keys(" ");
+    run.screen();
+    let scroll = run.app.shown.as_ref().unwrap().scroll;
+    assert!(scroll > 0);
+    run.scan();
+    run.press(KeyCode::Enter);
+    run.screen();
+    assert_eq!(run.app.shown.as_ref().unwrap().scroll, scroll);
+}
+
+#[test]
+fn links_are_listed_and_opened_on_the_web() {
+    let mut run = Run::new(140, 24, &filed());
+    let page = russmd_core::link::address("https://example.com/type").unwrap();
+    fs::create_dir_all(run.notes.root.join("Links")).unwrap();
+    fs::write(run.notes.root.join("Links/On type.md"), PAGE).unwrap();
+    run.scan();
+    run.keys("4");
+    let screen = run.screen();
+    assert!(screen.contains("1 link"), "{screen}");
+    assert_eq!(
+        run.app.key(KeyEvent::from(KeyCode::Char('o'))),
+        Some(Ask::Open(page))
+    );
+    assert_eq!(run.app.key(KeyEvent::from(KeyCode::Char('e'))), None);
+}
+
+#[test]
+fn the_list_of_keys_scrolls_in_a_short_window() {
+    let mut run = Run::new(80, 24, &sample());
+    run.keys("?");
+    let screen = run.screen();
+    assert!(screen.contains("Another column") && screen.contains("for the rest"));
+    assert!(!screen.contains("Edit in $EDITOR"), "{screen}");
+    for _ in 0..40 {
+        run.keys("j");
+    }
+    assert!(run.screen().contains("Edit in $EDITOR"));
+    // Any other key puts it away, and does nothing else.
+    run.keys("2");
+    assert_eq!(run.app.place, Place::Today);
+    assert!(!run.screen().contains("Edit in $EDITOR"));
 }

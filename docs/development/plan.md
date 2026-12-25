@@ -96,6 +96,7 @@ Companion documents: the [design document](design.md) says how the app looks, [`
 | 65 | Other forms of a word, and slips, in search | The second of the three in "Do 1,2 and 3". The word search finds `invoice` for `invoices`, and the nearest word there is for one that is in no note, and says so (section 3.8). It is done with rules for English and a count of slips, with no dictionary and nothing to download. It is the step that [search-by-meaning.md](search-by-meaning.md) says to take before any model. |
 | 66 | Tags from a menu, a folder's template, and formulas in headings | The third of the three in "Do 1,2 and 3". A note's menu has Tags, for one note or for several (section 3.13). What is added goes in the note's text as `#tag`, never in front matter, so the rule that the app does not write front matter by itself has no new exception; taking a tag off changes front matter where the tag is there, which is removing a tag, as decision 46 has it, for the notes chosen and no others. A folder can have a template that its new notes begin from (section 3.22). A formula in a second-level heading is drawn (section 3.33). |
 | 67 | Six gaps | Asked "Any more gaps?", the answer on 25 December 2026 was a list of six, and the user said "Do all 6". They are milestone 21: quick capture on the screen in use (section 3.3), the Todo calendar by week and todos with no day on it (section 3.14), links brought in from Raindrop and browsers (section 3.31), saved searches (section 3.8), a note shown inside another (section 3.7) and folding headings (section 3.7). |
+| 68 | Three columns in the terminal | On 25 December 2026, while the six gaps were being built, the user asked: "Anything we can add to the terminal version too?" and then "Do a quick pass of the tui it's a little basic think we can have the thre columns etc etc". The terminal version has the app's sidebar, list and note side by side (section 3.30) in place of its three pages. |
 
 ## 3. How it behaves
 
@@ -1179,11 +1180,13 @@ Decision 52. `russmd` is a command that adds to the notes and reads them, and wi
 - If today's note is open in the app with typing not yet saved, which is so for up to 0.7 seconds after a key, a command's write is a change from outside and section 3.6 applies: nothing is lost, and the app's side is kept as a conflict copy.
 - Control characters in a note are not sent to the terminal, since a terminal acts on them and a note may hold text from anywhere.
 
-**The terminal version** has three pages, Today, Todo and Notes. It is in a theme of its own, Paper Dark to begin with, or in the app's (decision 53). It looks at the settings file once a second, so a theme chosen in Settings shows in a terminal that is open.
+**The terminal version** has three columns, as the app has (decision 68; until 25 December 2026 it had three pages, Today, Todo and Notes). It is in a theme of its own, Paper Dark to begin with, or in the app's (decision 53). It looks at the settings file once a second, so a theme chosen in Settings or a search kept in the app shows in a terminal that is open.
 
-- Today is the day's note, drawn. `←` and `→` go to the daily note before and after.
-- Todo is the Todo page: every open todo under its note, ticked with the space bar. One ticked by mistake stays where it is until the page is left.
-- Notes is every note with the latest edit first, and a search of them, with the note beside the list where there is room.
+- The sidebar has Today, All notes, Inbox, Todo and Links, then the folders, the kept searches and the tags. Moving in it chooses. A folder or a tag with others in it opens and closes.
+- The list has what is in the place: the daily notes with the latest first, notes with the latest edit first, saved pages, or every open todo under its note, ticked with the space bar. One ticked by mistake stays where it is until the page is left. A search takes the place of the list's name.
+- The note is the one chosen in the list, at the line that was found or the todo that is chosen. It is always worked out from the place and the row, so the three never disagree.
+- It opens on today's note. From 115 columns wide all three are side by side. Below that the list and the note take turns, and below 72 the sidebar does too. `b` hides the sidebar.
+- A saved page can be read there and `o` opens it in the browser, once its address has been checked to be one of the web. Links are saved and changed in the app.
 - `a`, `t` and `n` open a line at the foot for an entry, a todo or a new note. `e` opens the note in the editor that `$VISUAL` or `$EDITOR` names, and `o` in the app. There is no editor of its own, on purpose: the app has one.
 - It watches the folder, so a change made in the app or by a sync client appears by itself.
 
@@ -1263,7 +1266,7 @@ flowchart TD
 
 **For assistants** the level and the private folders of section 3.10 hold as they are, and a collection can be made private like any folder. `search_notes` and `read_note` cover links, and say that each is a link and to what address. `list_notes` gives links only when asked for the links folder or one inside it. There was no new tool until `save_link` was added on 25 December 2026 (decision 60).
 
-**In a terminal.** `russmd` and its terminal version leave links out for now.
+**In a terminal.** The terminal version lists and searches the links, shows a saved page and opens one in the browser (decision 68). The commands of `russmd` leave them out for now.
 
 **How it is built.** `core::library` puts links in a list of their own, `Library::links`, and not in `notes` with a mark on them, so that nothing that lists notes has to remember to leave them out. The index still reads them: tags need it, and so does deleting a note, which must not take a picture that a link still shows (section 3.5). A new module, `core::link`, reads and writes the file and changes one field of it. Pictures on the page are shown from copies made at the size of a card off the main thread, kept in memory and not on the disk, and only the cards on show have theirs.
 
