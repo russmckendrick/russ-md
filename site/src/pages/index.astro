@@ -6,10 +6,11 @@ import latest from '../latest.json';
 import AccessDemo from "../AccessDemo.astro";
 import Notebook from "../Notebook.astro";
 import LinksDemo from "../LinksDemo.astro";
+import Sky from "../Sky.astro";
 const {version} = latest;
 const views = [
   ['callouts', 'Writing', 'Write in Markdown, edit one paragraph at a time in Inline, or switch to Read for the finished page.', 'writing-notes'],
-  ['today', 'Today', 'Capture a thought from any app with ⌃⌥Space. Russ.MD adds it to today’s note under the time.', 'daily-notes-and-capture'],
+  ['today', 'Today', 'Capture a thought from any app with <span class="press"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>Space</kbd></span>. Russ.MD adds it to today’s note under the time.', 'daily-notes-and-capture'],
   ['saved', 'Links', 'Keep web pages beside your notes, sorted into collections. Open one to read it without a connection.', 'saving-links'],
   ['explore', 'Explore', 'Link notes with double brackets. Explore draws a map you can follow from one idea to the next.', 'finding-and-linking#explore'],
   ['editing', 'Diagrams', 'Select a shape and change its label. The drawing and the Mermaid text in your note stay in sync.', 'writing-notes'],
@@ -61,7 +62,7 @@ const views = [
 		<img src={`/images/${id}-light.png`} width="1600" height="1093" alt={`Russ.MD on Mac · ${label}`} loading={i ? "lazy" : "eager"} />
 	      </picture>
 	    </a>
-	    <figcaption>{text} <a class="more" href={`/guide/${guide}`}>Read the guide ›</a></figcaption>
+	    <figcaption><Fragment set:html={text} /> <a class="more" href={`/guide/${guide}`}>Read the guide ›</a></figcaption>
 	  </figure>
 	))}
       </div>
@@ -77,7 +78,8 @@ const views = [
     <Notebook />
   </section>
 
-  <section class="keep" id="saved-links">
+  <section class="keep" id="saved-links" data-sky="evening">
+    <Sky />
     <div class="spread">
     <div>
       <h2>Keep what <br><em>you find.</em></h2>
@@ -92,9 +94,12 @@ const views = [
     <h2>One folder. <em>More ways in.</em></h2>
     <div class="tools">
       <article>
-	<div class="keys" aria-hidden="true"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>A</kbd></div>
+	<div class="keys" aria-hidden="true">
+	  <kbd><b>⌃</b><i>control</i></kbd><kbd><b>⌥</b><i>option</i></kbd><kbd><b>A</b></kbd>
+	  <span class="caught">Check the tide</span>
+	</div>
 	<h3>Catch a task</h3>
-	<p>Press ⌃⌥A from any app to add a task to today’s note. Todo brings open tasks from all your notes together.</p>
+	<p>Press <span class="press"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>A</kbd></span> from any app to add a task to today’s note. Todo brings open tasks from all your notes together.</p>
 	<a class="more" href="/guide/daily-notes-and-capture">Daily notes and capture ›</a>
       </article>
       <article>

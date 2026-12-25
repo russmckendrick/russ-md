@@ -1,9 +1,15 @@
 // The saved pages on the home page: choose a collection, open a page, tilt the lot.
+// Each collection has a sky of its own, and All goes slowly through the four.
 const spill = document.querySelector('.spill');
 const cards = spill.querySelector('.cards');
 const pills = document.querySelector('.collections');
 const nudge = spill.querySelector('.nudge');
 let opened;
+
+const section = document.querySelector('.keep');
+const skies = {Cooking: 'ember', Design: 'night', Walking: 'morning'};
+const round = ['evening', ...Object.values(skies)];
+let chosen;
 
 pills.onclick = event => {
   const pill = event.target.closest('button');
@@ -11,6 +17,8 @@ pills.onclick = event => {
   if (opened) close();
   for (const other of pills.children) other.setAttribute('aria-pressed', other === pill);
   const {collection} = pill.dataset;
+  chosen = collection;
+  section.dataset.sky = skies[collection] || 'evening';
   // The others stay where they are, further back.
   for (const card of cards.children) card.inert = Boolean(collection) && card.dataset.collection !== collection;
 };
@@ -37,6 +45,12 @@ spill.onkeydown = event => {
 };
 
 const still = matchMedia('(prefers-reduced-motion: reduce)');
+setInterval(() => {
+  if (chosen || opened || still.matches || document.hidden || 'away' in section.dataset) return;
+  section.dataset.sky = round[(round.indexOf(section.dataset.sky) + 1) % round.length];
+}, 9000);
+// Nothing moves while it is out of sight.
+new IntersectionObserver(([entry]) => section.toggleAttribute('data-away', !entry.isIntersecting)).observe(section);
 spill.onpointermove = event => {
   if (event.pointerType !== 'mouse' || still.matches) return;
   const box = spill.getBoundingClientRect();

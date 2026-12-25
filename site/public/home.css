@@ -69,15 +69,44 @@ figcaption { max-width:590px; margin:45px auto 0; padding:0 20px; font-size:18px
 /* Saved links: a band of evening sky, with the pages dealt out over its edges. */
 .keep {
   position:relative; isolation:isolate; overflow-x:clip; margin:0 0 clamp(110px,11vw,170px); color:#fff;
+  background:#2d57a3;
+}
+.sky,.sky > * { position:absolute; inset:0 }
+.sky { z-index:-1; overflow:hidden }
+/* Every sky is there all the time, and the one that is wanted fades in. */
+.tone { opacity:0; transition:opacity 1.8s }
+.evening { background:linear-gradient(#17305f,#2d57a3 46%,#665fa8 78%,#c97f8d) }
+.ember { background:linear-gradient(#3a1c40,#86394f 46%,#a84d43 78%,#e39a60) }
+.night { background:linear-gradient(#0c1130,#232a68 48%,#483a86 80%,#8a5c9f) }
+.morning { background:linear-gradient(#113c4b,#1d6570 46%,#30766d 78%,#dcbb8c) }
+[data-sky=evening] .evening,[data-sky=ember] .ember,[data-sky=night] .night,[data-sky=morning] .morning { opacity:1 }
+.orb { --glow:#ffc58a; inset:auto auto -46% -6%; width:max(62%,560px); aspect-ratio:1.5; border-radius:50%; background:radial-gradient(closest-side,var(--glow),transparent); opacity:.85; transition:opacity 1.8s }
+.haze { inset:-60% -20% auto auto; width:75%; aspect-ratio:1; border-radius:50%; background:radial-gradient(closest-side,#9dbcff66,transparent) }
+[data-sky=night] .orb { opacity:.3 }
+.haze { transition:opacity 1.8s }
+:is([data-sky=ember],[data-sky=morning]) .haze { opacity:.4 }
+.stars {
+  opacity:var(--stars,.55); transition:opacity 1.8s;
   background:
-    radial-gradient(ellipse 60% 46% at 30% 112%,#ffc58a,#ffae7a99 45%,transparent),
-    linear-gradient(#17305f,#2d57a3 46%,#665fa8 78%,#c97f8d);
+    radial-gradient(#fff 1px,transparent 1.6px) 31px 22px/211px 173px,
+    radial-gradient(#ffffffb3 1px,transparent 1.5px) 120px 90px/157px 229px,
+    radial-gradient(#ffffff99 .8px,transparent 1.3px) 71px 133px/283px 131px;
+  mask-image:linear-gradient(black 15%,transparent 72%);
 }
-.keep::before {
-  content:""; position:absolute; inset:0; z-index:-1; opacity:.5;
-  background:radial-gradient(#fff .9px,transparent 1.2px) 0 0/26px 26px;
-  mask-image:linear-gradient(200deg,black,transparent 60%);
-}
+.stars.late { background-position:97px 61px,13px 171px,201px 40px; background-size:191px 239px,263px 151px,137px 307px }
+[data-sky=night] .stars { --stars:1 }
+[data-sky=morning] .stars { --stars:0 }
+.sky .comet { inset:12% auto auto 78%; width:150px; height:2px; border-radius:2px; background:linear-gradient(90deg,#fff,transparent); rotate:-24deg; opacity:0 }
+[data-sky=morning] .comet { visibility:hidden }
+.sky svg { stroke:none; fill:#fff }
+.sky .cloud { inset:var(--at) auto auto 0; width:var(--wide); opacity:.1; transform:translateX(var(--from)) }
+[data-sky=morning] .cloud { opacity:.22 }
+.sky .cloud { transition:opacity 1.8s }
+.cloud:nth-of-type(1) { --at:9%; --wide:190px; --from:8vw }
+.cloud:nth-of-type(2) { --at:34%; --wide:120px; --from:52vw }
+.cloud:nth-of-type(3) { --at:20%; --wide:260px; --from:80vw }
+.sky .wave { inset:auto auto -1px 0; width:200%; height:clamp(60px,8vw,110px); opacity:.16 }
+.sky .far { height:clamp(84px,11vw,150px); opacity:.1 }
 .keep .spread { grid-template-columns:55% 40%; padding-block:clamp(56px,6vw,86px) }
 .keep .spread > div:first-child { order:1 }
 .keep h2 em { color:#ffd3a1 }
@@ -143,9 +172,28 @@ h2 { font:bold clamp(46px,5vw,78px)/1.04 var(--serif); letter-spacing:-.048em }
 .desk { padding:90px 0; border-top:1px solid var(--line) }
 .tools { display:grid; grid-template-columns:repeat(2,1fr); gap:24px; margin-top:55px; text-align:left }
 .tools article { display:flex; flex-direction:column }
-.tools article > div { height:160px; display:flex; align-items:center; justify-content:center; border-radius:22px; margin-bottom:30px }
-.keys { background:linear-gradient(140deg,#b8d0f8,#e8effb); gap:8px }
-.keys kbd { font-size:26px; width:64px; line-height:60px; text-align:center; box-shadow:0 4px #acb4c5,0 10px 14px #182e5240; border-radius:12px }
+.tools article > div { height:200px; display:flex; align-items:center; justify-content:center; border-radius:22px; margin-bottom:30px }
+/* Keys, large on the tile and small in a sentence. */
+.keys { position:relative; gap:10px; padding-bottom:34px; background:radial-gradient(circle at 20% 0,light-dark(#ffffff8c,#ffffff1f),transparent 55%),linear-gradient(140deg,light-dark(#a9c5f7,#2b4270),light-dark(#f6dcc3,#5b4459)) }
+kbd { --cap:light-dark(#fffefb,#4a4f5c); --side:light-dark(#b9bfcd,#1d212b) }
+.keys kbd {
+  position:relative; width:76px; height:72px; padding:0; border:0; border-radius:14px; text-align:left; color:var(--ink);
+  background:linear-gradient(light-dark(#eef0f5,#3a3f4b),var(--cap)); box-shadow:inset 0 1px light-dark(#fff,#ffffff38),0 0 0 1px light-dark(#1b2b4a1f,#0006),0 6px var(--side),0 14px 20px #14264a4d;
+}
+.keys b { position:absolute; right:11px; top:6px; font:500 21px/1.3 -apple-system,BlinkMacSystemFont,sans-serif }
+.keys i { position:absolute; left:10px; bottom:8px; font:500 11px/1 -apple-system,BlinkMacSystemFont,sans-serif; color:var(--muted) }
+.keys kbd:nth-child(3) b { inset:0; text-align:center; line-height:70px; font-size:28px }
+.caught {
+  position:absolute; bottom:15px; left:50%; translate:-50% 0; white-space:nowrap; padding:6px 14px 6px 11px; border-radius:20px;
+  font-size:13px; font-weight:500; color:var(--ink); background:var(--paper); box-shadow:0 6px 16px #14264a40;
+}
+.caught::before { content:""; display:inline-block; width:12px; height:12px; margin-right:7px; vertical-align:-2px; border:1.5px solid var(--blue); border-radius:4px }
+.press { white-space:nowrap; margin-inline:.1em }
+.press kbd {
+  display:inline-block; min-width:1.75em; padding:.12em .45em .16em; margin:0 .11em; text-align:center; border:0; border-radius:.42em;
+  font-size:.82em; line-height:1.35; letter-spacing:0; vertical-align:.06em; color:var(--ink);
+  background:linear-gradient(light-dark(#f1f2f6,#3a3f4b),var(--cap)); box-shadow:inset 0 1px light-dark(#fff,#ffffff30),0 0 0 1px light-dark(#1b2b4a24,#0006),0 2.5px var(--side),0 4px 7px #14264a2e;
+}
 .shell { background:#202534; color:#fff; font-size:clamp(12px,1.1vw,16px) }
 .shell code::before { content:"$ "; color:#a3c9ff }
 .shell code::after { content:""; display:inline-block; width:.55em; height:1.15em; vertical-align:middle; background:#a3c9ff; margin-left:.3em }
@@ -180,10 +228,38 @@ h3 { font:bold 29px/1.12 var(--serif); letter-spacing:-.03em }
     .cards li { animation:deal linear backwards; animation-timeline:--shelf; animation-range:entry 20% contain 25% }
     @keyframes deal { from { translate:var(--pile); rotate:calc(var(--r) * -3); scale:.7 } }
   }
-  .keys kbd { transition:transform .2s, box-shadow .2s }
-  article:hover .keys kbd { transform:translateY(4px); box-shadow:0 1px #acb4c5,0 2px 5px #182e5230 }
-  .keys kbd:nth-child(2) { transition-delay:.07s }
-  .keys kbd:last-child { transition-delay:.14s }
+  .orb { animation:sink 19s ease-in-out infinite alternate }
+  .haze { animation:sway 27s ease-in-out infinite alternate }
+  .stars { animation:twinkle 5s ease-in-out infinite alternate }
+  .late { animation-delay:-5s }
+  .comet { animation:streak 11s 3s linear infinite }
+  .cloud { animation:drift 90s linear infinite }
+  .cloud:nth-of-type(1) { animation-delay:-24s }
+  .cloud:nth-of-type(2) { animation-duration:120s; animation-delay:-70s }
+  .cloud:nth-of-type(3) { animation-duration:150s; animation-delay:-124s }
+  .wave { animation:roll 26s linear infinite }
+  .far { animation-duration:44s; animation-direction:reverse }
+  [data-away] .sky * { animation-play-state:paused }
+  @keyframes sink { from { transform:translate(-6%,8%) scale(.92) } to { transform:translate(34%,-6%) scale(1.12) } }
+  @keyframes sway { to { transform:translate(-34%,16%) scale(1.2) } }
+  @keyframes twinkle { from { opacity:var(--stars,.55) } to { opacity:calc(var(--stars,.55) * .25) } }
+  @keyframes streak { 0% { transform:none; opacity:0 } 1.5% { opacity:.9 } 7%,100% { transform:translateX(-420px); opacity:0 } }
+  @keyframes drift { from { transform:translateX(-280px) } to { transform:translateX(105vw) } }
+  @keyframes roll { to { transform:translateX(-50%) } }
+  /* The three keys go down one after another and come up together, and the task is caught. */
+  .keys kbd { animation:control 6s ease-out infinite }
+  .keys kbd:nth-child(2) { animation-name:option }
+  .keys kbd:nth-child(3) { animation-name:letter }
+  .caught { animation:caught 6s ease-out infinite }
+  .keys { --down:inset 0 1px light-dark(#fff,#ffffff38),0 0 0 1px light-dark(#1b2b4a1f,#0006),0 1px var(--side),0 3px 6px #14264a4d }
+  @keyframes control { 8%,34%,100% { transform:none } 11%,30% { transform:translateY(5px); box-shadow:var(--down) } }
+  @keyframes option { 13%,34%,100% { transform:none } 16%,30% { transform:translateY(5px); box-shadow:var(--down) } }
+  @keyframes letter { 20%,34%,100% { transform:none } 23%,30% { transform:translateY(5px); box-shadow:var(--down) } }
+  @keyframes caught { 0%,25% { opacity:0; transform:translateY(12px) scale(.9) } 32%,90% { opacity:1; transform:none } 97%,100% { opacity:0; transform:translateY(-4px) } }
+  .press kbd { transition:transform .15s,box-shadow .15s }
+  .press:hover kbd { transform:translateY(2px); box-shadow:inset 0 1px light-dark(#fff,#ffffff30),0 0 0 1px light-dark(#1b2b4a24,#0006),0 .5px var(--side) }
+  .press:hover kbd:nth-child(2) { transition-delay:.07s }
+  .press:hover kbd:nth-child(3) { transition-delay:.14s }
   article:hover .shell code::after { animation:cursor .8s steps(1) 3 }
   @keyframes cursor { 50% { opacity:0 } }
   @keyframes lift { from { opacity:.4; transform:translateY(10px) } }

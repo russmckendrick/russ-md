@@ -1,0 +1,15 @@
+---
+// The sky behind the saved links. home.css has the four skies and moves them, links.js
+// chooses one. A wave is two lots of the same shape, so it goes round without a join.
+const wave = 'M0 60q150-52 300 0t300 0 300 0 300 0 300 0 300 0 300 0 300 0V140H0Z';
+const cloud = 'M22 60a20 20 0 0 1 3-40 33 33 0 0 1 62-7 27 27 0 0 1 44 13 18 18 0 0 1 2 34Z';
+---
+<div class="sky" aria-hidden="true">
+  <i class="tone evening"></i><i class="tone ember"></i><i class="tone night"></i><i class="tone morning"></i>
+  <i class="orb"></i><i class="haze"></i>
+  <i class="stars"></i><i class="stars late"></i>
+  <i class="comet"></i>
+  {[1, 2, 3].map(() => <svg class="cloud" viewBox="0 0 154 62"><path d={cloud} /></svg>)}
+  <svg class="wave far" viewBox="0 0 2400 140" preserveAspectRatio="none"><path d={wave} /></svg>
+  <svg class="wave" viewBox="0 0 2400 140" preserveAspectRatio="none"><path d={wave} /></svg>
+</div>
