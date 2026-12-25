@@ -142,6 +142,27 @@ objc2-image-io = { version = "=0.3.2", default-features = false, features = [
     "CGImageSource",
     "objc2-core-graphics",
 ] }
+# The text of PDFs and pictures (plan, section 3.34 and decision 71). Zlib, Apache-2.0 or
+# MIT, from the same project and at the same version as objc2-app-kit. They are the two
+# crates it adds to the lock file. Only what reads text is switched on. They link
+# frameworks that are part of macOS.
+objc2-pdf-kit = { version = "=0.3.2", default-features = false, features = [
+    "std",
+    "PDFDocument",
+    "PDFPage",
+    "PDFKitPlatform",
+    "objc2-core-graphics",
+] }
+objc2-vision = { version = "=0.3.2", default-features = false, features = [
+    "std",
+    "VNObservation",
+    "VNRecognizeTextRequest",
+    "VNRequest",
+    "VNRequestHandler",
+    "VNTypes",
+    "objc2-core-foundation",
+    "objc2-core-graphics",
+] }
 # A still from a video and how long it lasts (plan, section 3.21 and decision 49). Zlib,
 # Apache-2.0 or MIT, from the same project and at the same version as objc2-app-kit. Only
 # what makes a still is switched on. They link frameworks that are part of macOS.

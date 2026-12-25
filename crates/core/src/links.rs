@@ -844,6 +844,9 @@ pub struct Address {
     pub angled: bool,
     /// An image, `![alt](address)`.
     pub image: bool,
+    /// Inside a link, as the picture on the card of a web page is:
+    /// `[![alt](address)](https://…)`.
+    pub linked: bool,
 }
 
 /// The addresses of the ordinary links and images in a note, in order. Wiki links,
@@ -860,7 +863,15 @@ pub fn addresses(text: &str) -> Vec<Address> {
         return Vec::new();
     }
     let mut found = Vec::new();
+    // Links do not nest, but one by reference is a link too.
+    let mut in_link = false;
     for (event, range) in Parser::new_ext(body, options()).into_offset_iter() {
+        let linked = in_link;
+        match event {
+            Event::Start(Tag::Link { .. }) => in_link = true,
+            Event::End(TagEnd::Link) => in_link = false,
+            _ => {}
+        }
         let (image, dest_url) = match event {
             Event::Start(Tag::Link {
                 link_type: LinkType::Inline,
@@ -881,6 +892,7 @@ pub fn addresses(text: &str) -> Vec<Address> {
                 range: start + within.start..start + within.end,
                 angled,
                 image,
+                linked,
             });
         }
     }
@@ -893,8 +905,21 @@ pub fn addresses(text: &str) -> Vec<Address> {
 /// show, as paths inside the notes folder, each once, in the order they come. Images on
 /// the web and addresses that leave the notes folder are not among them.
 pub fn images_shown(text: &str, rel: &Path) -> Vec<PathBuf> {
+    shown(text, rel, |address| address.image)
+}
+
+/// The same without the pictures that are links, which are the cards of web pages and
+/// videos: the files that are the user's own.
+pub fn files_shown(text: &str, rel: &Path) -> Vec<PathBuf> {
+    shown(text, rel, |address| address.image && !address.linked)
+}
+
+fn shown(text: &str, rel: &Path, wanted: impl Fn(&Address) -> bool) -> Vec<PathBuf> {
     let mut shown: Vec<PathBuf> = Vec::new();
-    for address in addresses(text).into_iter().filter(|address| address.image) {
+    for address in addresses(text)
+        .into_iter()
+        .filter(|address| wanted(address))
+    {
         let plain = unescaped(&text[address.range.clone()]);
         if plain.is_empty()
             || crate::reading::scheme(&plain).is_some()

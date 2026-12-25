@@ -60,6 +60,8 @@ block2.workspace = true
 objc2-core-foundation.workspace = true
 objc2-core-graphics.workspace = true
 objc2-image-io.workspace = true
+objc2-pdf-kit.workspace = true
+objc2-vision.workspace = true
 
 [lints]
 workspace = true

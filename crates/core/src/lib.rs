@@ -69,6 +69,7 @@ pub mod error;
 pub mod explore;
 pub mod export;
 pub mod fetch;
+pub mod file_text;
 pub mod flipbook;
 pub mod folder_icons;
 pub mod folders;
