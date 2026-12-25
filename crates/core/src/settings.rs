@@ -422,6 +422,12 @@ pub struct Settings {
     pub links_folder: String,
     /// Where the collections of links are shown. Read it with [`Settings::collections`].
     pub links_collections: String,
+    /// What the links are in order of, and whether that is turned round. Read them with
+    /// [`Settings::links_order`].
+    pub links_sort: String,
+    pub links_reversed: bool,
+    /// The links are shown as a list and not as cards.
+    pub links_as_list: bool,
     /// Whether the app opens on the note that was open when it was last quit, in place
     /// of today's (the plan, section 3.2).
     pub reopen_last_note: bool,
@@ -479,6 +485,9 @@ impl Default for Settings {
             daily_folder: crate::dates::DAILY_FOLDER.to_owned(),
             links_folder: crate::link::LINKS_FOLDER.to_owned(),
             links_collections: Collections::default().id().to_owned(),
+            links_sort: crate::link::SortBy::default().id().to_owned(),
+            links_reversed: false,
+            links_as_list: false,
             reopen_last_note: false,
             editor_style: EditorStyle::default().id().to_owned(),
             show_done_todos: false,
@@ -834,6 +843,14 @@ impl Settings {
     /// the default, and the file is left as it is.
     pub fn collections(&self) -> Collections {
         Collections::from_id(&self.links_collections).unwrap_or_default()
+    }
+
+    /// The order the links are shown in.
+    pub fn links_order(&self) -> crate::link::Order {
+        crate::link::Order {
+            by: crate::link::SortBy::from_id(&self.links_sort).unwrap_or_default(),
+            reversed: self.links_reversed,
+        }
     }
 
     /// The folders a scan of the notes folder has to know by name.

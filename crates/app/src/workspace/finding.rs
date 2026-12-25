@@ -272,6 +272,10 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.shows_links() {
+            self.search_links(&crate::actions::SearchLinks, window, cx);
+            return;
+        }
         if self.doc.is_none() || !matches!(self.sheet, SheetState::Note) {
             return;
         }

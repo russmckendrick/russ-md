@@ -170,13 +170,13 @@ impl Order {
 /// A piece of a title: a run of digits is compared as the number it is, so that "Week 9"
 /// comes before "Week 10", as in the Finder.
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Piece {
+pub(crate) enum Piece {
     /// How many digits, without the zeros in front, and then the digits.
     Number(usize, String),
     Text(String),
 }
 
-fn title_key(title: &str) -> Vec<Piece> {
+pub(crate) fn title_key(title: &str) -> Vec<Piece> {
     let mut pieces = Vec::new();
     let title = title.to_lowercase();
     let mut rest = title.as_str();
@@ -302,6 +302,20 @@ impl Library {
     /// The saved web page at a path inside the notes folder.
     pub fn link_at(&self, rel: &Path) -> Option<&SavedLink> {
         self.links.iter().find(|link| link.rel == rel)
+    }
+
+    /// The collection of links at `rel`, at any depth.
+    pub fn collection_at(&self, rel: &Path) -> Option<&Folder> {
+        fn find<'a>(folders: &'a [Folder], rel: &Path) -> Option<&'a Folder> {
+            folders.iter().find_map(|folder| {
+                if folder.rel == rel {
+                    Some(folder)
+                } else {
+                    find(&folder.children, rel)
+                }
+            })
+        }
+        find(&self.collections, rel)
     }
 
     /// The daily note for `date`, if there is one.

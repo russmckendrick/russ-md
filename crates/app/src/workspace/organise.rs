@@ -68,7 +68,8 @@ impl Workspace {
             | Selection::Tag(_)
             | Selection::Trash
             | Selection::Todo
-            | Selection::Explore => PathBuf::from(INBOX_FOLDER),
+            | Selection::Explore
+            | Selection::Links(_) => PathBuf::from(INBOX_FOLDER),
         };
         self.create_note(folder, window, cx);
     }
@@ -293,9 +294,16 @@ impl Workspace {
 
     /// Puts a field in place of the folder's name in the sidebar. Return or leaving the
     /// field takes the new name; Escape leaves the old one.
-    fn name_folder(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        // The name is typed in the sidebar.
-        self.reveal_sidebar(window, cx);
+    pub(super) fn name_folder(
+        &mut self,
+        folder: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // The name is typed in the sidebar, or in the row of collections on the page.
+        if !(self.is_collection(&folder) && !self.collections_in_sidebar(cx)) {
+            self.reveal_sidebar(window, cx);
+        }
         let name = folder
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
@@ -351,7 +359,9 @@ impl Workspace {
 
     /// The keyboard goes back to the column the name was typed in.
     fn focus_after_naming(&self, renaming: &Renaming, window: &mut Window, cx: &mut Context<Self>) {
-        if renaming.folder {
+        if self.is_collection(&renaming.path) && self.shows_links() {
+            self.saved.focus.focus(window, cx);
+        } else if renaming.folder {
             self.columns.sidebar.focus(window, cx);
         } else {
             self.columns.list.focus(window, cx);
@@ -414,6 +424,7 @@ impl Workspace {
         {
             self.selection = Selection::Folder(selected);
         }
+        self.links_follow(from, to);
         self.expanded = self
             .expanded
             .drain()

@@ -48,7 +48,7 @@ const sets = [
     links: ['key escape', ...open('Project kickoff'), ...open('Explore Links of Note'), 'wait 2000'],
     info: [...open('Project kickoff'), ...read_view, 'key secondary-shift-i', 'wait 900'],
     history: [...open('Show Earlier Versions'), 'key down', 'wait 200', 'key down', 'wait 500', 'key enter', 'wait 700'],
-    folder: ['key escape', 'wait 400', 'key secondary-shift-i', 'wait 400', 'click 75 362', 'wait 400', ...open('Customise Folder')],
+    folder: ['key escape', 'wait 400', 'key secondary-shift-i', 'wait 400', 'click 75 394', 'wait 400', ...open('Customise Folder')],
     callouts: ['key escape', 'wait 300', ...open('Launch checklist'), 'key secondary-alt-3', 'wait 1500'],
   } },
 ];

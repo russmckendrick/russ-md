@@ -350,6 +350,11 @@ fn first_picture(addresses: &[String]) -> Result<Vec<u8>> {
 }
 
 impl Clip {
+    /// The picture the site gave, as it came.
+    pub fn picture(&self) -> Option<&[u8]> {
+        self.picture.as_deref()
+    }
+
     /// Saves the picture, if there is one, into the folder in `assets/` for `date`, named
     /// for the video or the page.
     pub fn save(&self, root: &Path, date: crate::dates::Date) -> Result<Option<Added>> {

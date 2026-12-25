@@ -35,9 +35,9 @@ use russmd_core::daily;
 use russmd_core::locations::{self, Location};
 use russmd_core::login::LoginItem;
 use russmd_core::settings::{
-    GLASS_DEFAULT, GLASS_MAX, GLASS_MIN, GLASS_STEP, Hotkey, KeptFor, LINE_WIDTH_DEFAULT,
-    LINE_WIDTH_MAX, LINE_WIDTH_MIN, LINE_WIDTH_STEP, NoteFont, QuickEntryDestination,
-    TEXT_SIZE_DEFAULT, TEXT_SIZE_MAX, TEXT_SIZE_MIN, ThemeSlot,
+    Collections, GLASS_DEFAULT, GLASS_MAX, GLASS_MIN, GLASS_STEP, Hotkey, KeptFor,
+    LINE_WIDTH_DEFAULT, LINE_WIDTH_MAX, LINE_WIDTH_MIN, LINE_WIDTH_STEP, NoteFont,
+    QuickEntryDestination, TEXT_SIZE_DEFAULT, TEXT_SIZE_MAX, TEXT_SIZE_MIN, ThemeSlot,
 };
 use russmd_core::shortcut::{Refused, Shortcut};
 use russmd_core::theme::{Accent, Appearance, Status};
@@ -49,11 +49,12 @@ use crate::actions::{
     InstallCommand, InstallUpdate, OpenAssistantInstructions, OpenLoginItems, OpenReleasePage,
     OpenThemesFolder, RecordHotkey, RemoveCommand, ResetGlass, ResetHotkey, ResetLineWidth,
     ResetTextSize, RestartToUpdate, RevealInFinder, SetAccent, SetAiAccess, SetAiAccessLevel,
-    SetAssistantFolder, SetCheckForUpdates, SetDailyFolder, SetDefaultQuickEntryDestination,
-    SetExportInCurrentTheme, SetFolderPrivate, SetFollowSystem, SetGlass, SetHistoryKeptFor,
-    SetHotkey, SetKeepHistory, SetLaunchAtLogin, SetLineWidth, SetMenuBarIcon, SetNoteFont,
-    SetOpenAfterQuickEntry, SetReopenLastNote, SetSpellChecking, SetTerminalFollowsApp,
-    SetTextSize, SetTheme, ShowNote, ToggleFullWidth,
+    SetAssistantFolder, SetCheckForUpdates, SetCollections, SetDailyFolder,
+    SetDefaultQuickEntryDestination, SetExportInCurrentTheme, SetFolderPrivate, SetFollowSystem,
+    SetGlass, SetHistoryKeptFor, SetHotkey, SetKeepHistory, SetLaunchAtLogin, SetLineWidth,
+    SetLinksAsList, SetLinksFolder, SetMenuBarIcon, SetNoteFont, SetOpenAfterQuickEntry,
+    SetReopenLastNote, SetSpellChecking, SetTerminalFollowsApp, SetTextSize, SetTheme, ShowNote,
+    ToggleFullWidth,
 };
 use crate::ai_access::{self, AiAccess, Client, Pending, Said, Step};
 use crate::assets::Icon;
@@ -231,6 +232,9 @@ pub struct SettingsView {
     /// The name of the daily folder, as it is typed, and why the last one was not taken.
     daily_folder: Entity<InputState>,
     daily_refused: Option<SharedString>,
+    /// The name of the folder saved links are in, and why the last one typed was refused.
+    links_folder: Entity<InputState>,
+    links_refused: Option<SharedString>,
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
     /// Looks, while the window is open, for what an assistant has changed.
@@ -294,6 +298,7 @@ impl SettingsView {
         );
         let settings = &Session::global(cx).settings;
         let (size, width) = (settings.text_size(), settings.line_width());
+        let named_links = settings.links_folder().to_owned();
         let named = settings.daily_folder().to_owned();
         let text_size = cx.new(|_| {
             SliderState::new()
@@ -331,6 +336,16 @@ impl SettingsView {
                     if points != Session::global(cx).settings.line_width() {
                         window.dispatch_action(Box::new(SetLineWidth { points }), cx);
                     }
+                }
+            },
+        );
+        let links_folder = cx.new(|cx| InputState::new(window, cx).default_value(named_links));
+        let links_typed = cx.subscribe_in(
+            &links_folder,
+            window,
+            |this, _, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                    this.name_links_folder(window, cx);
                 }
             },
         );
@@ -376,12 +391,15 @@ impl SettingsView {
             line_width,
             daily_folder,
             daily_refused: None,
+            links_folder,
+            links_refused: None,
             focus,
             _looking: looking,
             _subscriptions: vec![
                 folder_typed,
                 size_moved,
                 width_moved,
+                links_typed,
                 daily_typed,
                 cx.observe_global::<AiAccess>(|_, cx| cx.notify()),
                 cx.observe_global::<LoginState>(|_, cx| cx.notify()),
@@ -543,6 +561,30 @@ impl SettingsView {
             Err(why) => Some(sentence(why).into()),
         };
         cx.notify();
+    }
+
+    /// The same for the folder saved links are in.
+    fn name_links_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let typed = self.links_folder.read(cx).value().to_string();
+        let mut tried = Session::global(cx).settings.clone();
+        self.links_refused = match tried.set_links_folder(&typed) {
+            Ok(changed) => {
+                if changed {
+                    let name = tried.links_folder().to_owned().into();
+                    window.dispatch_action(Box::new(SetLinksFolder { name }), cx);
+                }
+                None
+            }
+            Err(why) => Some(sentence(why).into()),
+        };
+        cx.notify();
+    }
+
+    /// How many links are saved in the folder in use.
+    fn links_count(&self, cx: &App) -> usize {
+        cx.try_global::<LibraryCounts>()
+            .filter(|counts| Some(counts.root.as_path()) == Session::global(cx).notes_folder())
+            .map_or(0, |counts| counts.links)
     }
 
     /// What the AI access pane shows.
@@ -717,6 +759,11 @@ impl SettingsView {
                 .to_string(),
             daily_input: self.daily_folder.clone(),
             daily_refused: self.daily_refused.clone(),
+            links_input: self.links_folder.clone(),
+            links_refused: self.links_refused.clone(),
+            links_count: self.links_count(cx),
+            links_as_list: session.settings.links_as_list,
+            collections: session.settings.collections(),
             reopen_last_note: session.settings.reopen_last_note,
             updates: UpdatesModel {
                 install: Updates::global(cx).install.clone(),
@@ -812,6 +859,13 @@ struct Model {
     daily_today: String,
     daily_input: Entity<InputState>,
     daily_refused: Option<SharedString>,
+    /// The Links pane: the name of its folder, how many links are in it, how they are
+    /// shown, and where their collections are.
+    links_input: Entity<InputState>,
+    links_refused: Option<SharedString>,
+    links_count: usize,
+    links_as_list: bool,
+    collections: Collections,
     reopen_last_note: bool,
     updates: UpdatesModel,
     /// Whether the app opens at login, as macOS has it, and why the last change to that
@@ -970,6 +1024,11 @@ impl Render for SettingsView {
             .icon(IconName::Plus)
             .resettable(false)
             .group(group("When the quick entry box opens".into(), quick_add));
+        let links = SettingPage::new("Links")
+            .icon(pane_icon(Icon::Links))
+            .resettable(false)
+            .group(group("On the Links page".into(), links_page))
+            .group(group("Where links are kept".into(), links_kept));
         let notes_folder = SettingPage::new("Notes folder")
             .icon(IconName::Folder)
             .resettable(false)
@@ -1033,6 +1092,7 @@ impl Render for SettingsView {
                         .page(editor)
                         .page(shortcuts)
                         .page(quick_add)
+                        .page(links)
                         .page(notes_folder)
                         .page(terminal)
                         .page(ai_access),
@@ -1738,6 +1798,84 @@ fn daily_notes(model: &Model) -> AnyElement {
         "Folder name",
         caption(about, palette).text_color(colour),
         name_field(&model.daily_input, palette),
+    )
+    .into_any_element()
+}
+
+/// How the Links page shows what is saved (the plan, section 3.31).
+fn links_page(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let switch = |segments: Vec<AnyElement>| {
+        div()
+            .flex()
+            .flex_none()
+            .p(px(2.))
+            .rounded(px(8.))
+            .bg(palette.field)
+            .children(segments)
+    };
+    let places = Collections::ALL.map(|at| {
+        segment_shape(at.label(), at == model.collections, palette)
+            .on_click(move |_, window, cx| {
+                window.dispatch_action(Box::new(SetCollections { at }), cx);
+            })
+            .into_any_element()
+    });
+    let views = [("Cards", false), ("List", true)].map(|(label, on)| {
+        segment_shape(label, on == model.links_as_list, palette)
+            .on_click(move |_, window, cx| {
+                window.dispatch_action(Box::new(SetLinksAsList { on }), cx);
+            })
+            .into_any_element()
+    });
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(14.))
+        .child(setting_row(
+            "Collections",
+            match model.collections {
+                Collections::Top => "Above the links. The sidebar keeps Folders",
+                Collections::Sidebar => "In place of Folders, while Links is on show",
+            },
+            switch(places.into()),
+            palette,
+        ))
+        .child(setting_row(
+            "Show links as",
+            "The two buttons at the top of the page choose this as well",
+            switch(views.into()),
+            palette,
+        ))
+        .into_any_element()
+}
+
+/// The folder saved links are in. A new name moves nothing, and that is said before one is
+/// typed.
+fn links_kept(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let (about, colour): (SharedString, _) = match &model.links_refused {
+        Some(refused) => (refused.clone(), palette.status(Status::Warning).mark),
+        None => {
+            let kept = match model.links_count {
+                0 => "Each link is a file in this folder, inside the notes folder.".to_owned(),
+                1 => "The 1 link you have saved is a file in this folder.".to_owned(),
+                many => format!("The {many} links you have saved are files in this folder."),
+            };
+            (
+                format!(
+                    "{kept} A new name does not rename the folder or move them: links left \
+                     in the old folder become ordinary notes"
+                )
+                .into(),
+                palette.secondary,
+            )
+        }
+    };
+    labelled_row(
+        "Folder name",
+        caption(about, palette).text_color(colour),
+        name_field(&model.links_input, palette),
     )
     .into_any_element()
 }
@@ -2815,7 +2953,7 @@ fn note_path(rel: &Path) -> String {
 }
 
 /// A reason as `core` gives it, which starts in lower case, as a sentence of its own.
-fn sentence(reason: &str) -> String {
+pub(crate) fn sentence(reason: &str) -> String {
     let mut letters = reason.chars();
     match letters.next() {
         Some(first) => first.to_uppercase().chain(letters).collect(),

@@ -384,6 +384,27 @@ impl Palette {
         }]
     }
 
+    /// The edge and soft shadow of a card that lies on the glass: a saved link.
+    pub fn paper_shadow(&self) -> Vec<BoxShadow> {
+        let mut shadow = self.sheet_shadow();
+        if let Some(far) = shadow.get_mut(2) {
+            far.color = self.sheet_shadow_far.opacity(0.4);
+            far.offset = point(px(0.), px(3.));
+            far.blur_radius = px(10.);
+        }
+        shadow
+    }
+
+    /// The ring round the card that is chosen: 2 wide, in `fg` at 45%.
+    pub fn chosen_shadow(&self) -> Vec<BoxShadow> {
+        let mut shadow = self.paper_shadow();
+        if let Some(edge) = shadow.get_mut(0) {
+            edge.color = self.fg.opacity(0.45);
+            edge.spread_radius = px(2.);
+        }
+        shadow
+    }
+
     /// The ring round a folder that a dragged note is over: 1.5 wide.
     pub fn drop_ring_shadow(&self) -> Vec<BoxShadow> {
         vec![BoxShadow {

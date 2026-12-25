@@ -81,8 +81,10 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if matches!(self.selection, Selection::Todo | Selection::Explore)
-            || self.row_of(note).is_none()
+        if matches!(
+            self.selection,
+            Selection::Todo | Selection::Explore | Selection::Links(_)
+        ) || self.row_of(note).is_none()
         {
             self.select(other, window, cx);
         }

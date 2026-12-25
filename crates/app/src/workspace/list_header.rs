@@ -16,7 +16,7 @@ use crate::theme::Palette;
 use crate::tip;
 
 /// The name of a folder: the last part of its path.
-fn folder_name(folder: &Path) -> SharedString {
+pub(super) fn folder_name(folder: &Path) -> SharedString {
     folder
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
@@ -25,7 +25,7 @@ fn folder_name(folder: &Path) -> SharedString {
 }
 
 /// One of the header's buttons: an icon with nothing behind it until it is pointed at.
-fn button(
+pub(super) fn button(
     id: &'static str,
     label: &'static str,
     glyph: Icon,
@@ -62,6 +62,7 @@ impl Workspace {
             Selection::Trash => "Trash".into(),
             Selection::Todo => "Todo".into(),
             Selection::Explore => "Explore".into(),
+            Selection::Links(place) => super::saved::place_name(place),
         }
     }
 

@@ -15,12 +15,13 @@ use super::{Mode, Selection, SheetState, TREE_ROW, Workspace, pinning};
 use crate::actions::{
     CloseRow, FocusNextColumn, FocusNote, FocusNoteList, FocusPreviousColumn, FocusSidebar,
     OpenNote, OpenRow, SelectFirstRow, SelectLastRow, SelectNextRow, SelectPreviousRow,
-    ShowAllNotes, ShowExplore, ShowFolder, ShowInbox, ShowTag, ShowToday, ShowTodo, ShowTrash,
-    ShowTrashed, ToggleFolder, ToggleTag,
+    ShowAllNotes, ShowCollection, ShowExplore, ShowFolder, ShowInbox, ShowTag, ShowToday, ShowTodo,
+    ShowTrash, ShowTrashed, ToggleFolder, ToggleTag,
 };
 use crate::layout;
 use crate::theme::Palette;
 use russmd_core::library::Folder;
+use russmd_core::link::Place;
 
 /// The key context of the sidebar and of the note list while the column itself has the
 /// keyboard, and not a field in it.
@@ -108,6 +109,7 @@ impl Workspace {
     pub(super) fn sheet_takes_no_typing(&self, window: &Window, cx: &gpui_kit::App) -> bool {
         self.focus.is_focused(window)
             || self.explorer.focus.is_focused(window)
+            || self.saved.focus.is_focused(window)
             || self.reader.read(cx).focus_handle().is_focused(window)
     }
 
@@ -170,6 +172,7 @@ impl Workspace {
                 .field
                 .update(cx, |field, cx| field.focus(window, cx)),
             SheetState::Explore => self.explorer.focus.focus(window, cx),
+            SheetState::Links => self.saved.focus.focus(window, cx),
             _ => self.focus.focus(window, cx),
         }
         cx.notify();
@@ -393,12 +396,19 @@ impl Workspace {
             Selection::AllNotes,
             Selection::Inbox,
             Selection::Todo,
+            Selection::Links(Place::All),
             Selection::Explore,
         ] {
             add(selection, &mut top);
         }
         top += HEADING;
-        if !shown.folders_closed {
+        if self.collections_in_sidebar(cx) {
+            if !shown.folders_closed {
+                for place in self.collection_places() {
+                    add(Selection::Links(place), &mut top);
+                }
+            }
+        } else if !shown.folders_closed {
             let mut folders: Vec<(&Folder, usize)> = Vec::new();
             self.open_folders(&self.library.folders, 0, &mut folders);
             for (folder, _) in folders {
@@ -418,6 +428,12 @@ impl Workspace {
     fn step_sidebar(&mut self, step: Step, window: &mut Window, cx: &mut Context<Self>) {
         let rows = self.sidebar_rows(cx);
         let current = rows.iter().position(|(row, _)| *row == self.selection);
+        // A collection along the top of the page has no row of its own.
+        let current = current.or_else(|| {
+            let links = matches!(self.selection, Selection::Links(_));
+            rows.iter()
+                .position(|(row, _)| links && *row == Selection::Links(Place::All))
+        });
         if let Some(at) = stepped(current, rows.len(), step)
             && current != Some(at)
         {
@@ -454,6 +470,7 @@ impl Workspace {
             Selection::Inbox => Box::new(ShowInbox),
             Selection::Todo => Box::new(ShowTodo),
             Selection::Explore => Box::new(ShowExplore),
+            Selection::Links(place) => Box::new(ShowCollection { place }),
             Selection::Trash => Box::new(ShowTrash),
             Selection::Folder(folder) => Box::new(ShowFolder { folder }),
             Selection::Tag(tag) => Box::new(ShowTag { tag: tag.into() }),
@@ -504,6 +521,10 @@ impl Workspace {
                         .parent()
                         .filter(|above| !above.as_os_str().is_empty())
                         .map(|above| Selection::Folder(above.to_owned())),
+                    Selection::Links(Place::Collection(folder)) => folder
+                        .parent()
+                        .filter(|above| self.is_collection(above))
+                        .map(|above| Selection::Links(Place::Collection(above.to_owned()))),
                     Selection::Tag(tag) => tag
                         .rsplit_once('/')
                         .map(|(above, _)| Selection::Tag(above.to_owned())),
@@ -535,6 +556,18 @@ impl Workspace {
                 let parent = folders
                     .iter()
                     .any(|(row, _)| row.rel == *folder && !row.children.is_empty());
+                parent.then(|| {
+                    let toggle = ToggleFolder {
+                        folder: folder.clone(),
+                    };
+                    (
+                        Box::new(toggle) as Box<dyn gpui_kit::Action>,
+                        self.expanded.contains(folder),
+                    )
+                })
+            }
+            Selection::Links(Place::Collection(folder)) => {
+                let parent = !self.collection(folder)?.children.is_empty();
                 parent.then(|| {
                     let toggle = ToggleFolder {
                         folder: folder.clone(),

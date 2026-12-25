@@ -19,6 +19,7 @@
 //! moves to another folder and the same address starts from somewhere else. Both are
 //! put right in the same pass. See [`edits`].
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -737,20 +738,27 @@ impl Renames {
         &self.after
     }
 
-    /// Where the note now at `rel` was before the change.
+    /// Where the note now at `rel` was before the change. A saved link is not among the
+    /// names, and is known to have moved by the folder it is in.
     fn was(&self, rel: &Path) -> PathBuf {
-        self.moved
+        if let Some((from, _)) = self.moved.iter().find(|(_, to)| to == rel) {
+            return from.clone();
+        }
+        self.folders
             .iter()
-            .find(|(_, to)| to == rel)
-            .map_or_else(|| rel.to_path_buf(), |(from, _)| from.clone())
+            .find_map(|(from, to)| Some(from.join(rel.strip_prefix(to).ok()?)))
+            .unwrap_or_else(|| rel.to_path_buf())
     }
 
     /// Where the note that was at `rel` is now.
-    pub fn now<'a>(&'a self, rel: &'a Path) -> &'a Path {
-        self.moved
+    pub fn now<'a>(&'a self, rel: &'a Path) -> Cow<'a, Path> {
+        if let Some((_, to)) = self.moved.iter().find(|(from, _)| from == rel) {
+            return to.into();
+        }
+        self.folders
             .iter()
-            .find(|(from, _)| from == rel)
-            .map_or(rel, |(_, to)| to.as_path())
+            .find_map(|(from, to)| Some(to.join(rel.strip_prefix(from).ok()?).into()))
+            .unwrap_or_else(|| rel.into())
     }
 
     /// Where the file that was at `rel` is now, whether it is a note or anything else in
@@ -808,13 +816,13 @@ pub fn edits(text: &str, rel: &Path, renames: &Renames) -> Vec<(Range<usize>, St
             continue;
         };
         let wanted = renames.now(pointed_at);
-        if renames.after.resolve(rel, target) == Some(wanted) {
+        if renames.after.resolve(rel, target) == Some(&*wanted) {
             continue;
         }
         let (with_folders, with_extension) = written_with(target, pointed_at);
         let replacement = renames
             .after
-            .target_for(rel, wanted, with_folders, with_extension);
+            .target_for(rel, &wanted, with_folders, with_extension);
         if replacement != target {
             edits.push((link.target, replacement));
         }

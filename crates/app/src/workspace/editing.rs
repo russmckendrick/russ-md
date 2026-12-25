@@ -1145,7 +1145,10 @@ impl Workspace {
         self.leave_comparison(window, cx);
         if matches!(
             self.sheet,
-            super::SheetState::Trashed | super::SheetState::Todo | super::SheetState::Explore
+            super::SheetState::Trashed
+                | super::SheetState::Todo
+                | super::SheetState::Explore
+                | super::SheetState::Links
         ) {
             return;
         }

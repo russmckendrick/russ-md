@@ -5,15 +5,18 @@ use std::path::PathBuf;
 
 use gpui_kit::component::input::{Redo, SelectAll, Undo};
 use gpui_kit::{
-    Action, App, AppContext, KeyBinding, PathPromptOptions, SharedString, Window, actions,
+    Action, App, AppContext, ClipboardItem, KeyBinding, PathPromptOptions, SharedString, Window,
+    actions,
 };
 use russmd_core::access::AccessLevel;
 use russmd_core::attachment;
 use russmd_core::callout::Callout;
 use russmd_core::layout::InfoTab;
 use russmd_core::library::SortBy;
+use russmd_core::link::{self, Place};
 use russmd_core::settings::{
-    EditorStyle, GLASS_DEFAULT, Hotkey, LINE_WIDTH_DEFAULT, NoteFont, TEXT_SIZE_DEFAULT, ThemeSlot,
+    Collections, EditorStyle, GLASS_DEFAULT, Hotkey, LINE_WIDTH_DEFAULT, NoteFont,
+    TEXT_SIZE_DEFAULT, ThemeSlot,
 };
 use russmd_core::shortcut::Shortcut;
 use russmd_core::sketch::Family;
@@ -306,6 +309,41 @@ actions!(
         /// Show every checkbox item in the notes on one page, the Todo view (the plan,
         /// section 3.14).
         ShowTodo,
+        /// Show the Links page: the web pages that are saved (the plan, section 3.31).
+        ShowLinks,
+        /// Open the box that adds a link, over the Links page.
+        AddLink,
+        /// Open that box with the address on the clipboard in it: `⌘V` on the page.
+        PasteLink,
+        /// Save what the box says, or show the link that is saved for its address already.
+        SaveLink,
+        /// Put the box away, saving nothing: `esc`.
+        CloseAddLink,
+        /// Look for links on the page, and stop looking.
+        SearchLinks,
+        CloseLinkSearch,
+        /// Open the menu that says what the links are in order of.
+        ShowLinkSortMenu,
+        /// Go to the link that way.
+        LinkLeft,
+        LinkRight,
+        LinkAbove,
+        LinkBelow,
+        /// Open the page of the link the keyboard is on: `↩`.
+        OpenChosenLink,
+        /// Show the details of that link, or put them away: `space`.
+        ToggleLinkDetails,
+        /// Put the details away: `esc`.
+        CloseLinkDetails,
+        /// Move that link to the Trash.
+        TrashChosenLink,
+        /// Ask the page of the link whose details are shown for its picture again, and for
+        /// a title and a description if it has none.
+        FetchLinkAgain,
+        /// Choose the collection of the link whose details are shown, from a menu.
+        ShowLinkCollections,
+        /// Choose the collection a link that is being added goes in, from a menu.
+        ShowNewLinkCollections,
         /// Show the Explore page: the notes and the links between them (the plan, section
         /// 3.24).
         ShowExplore,
@@ -1187,6 +1225,99 @@ pub struct OpenClip {
     pub whole_card: bool,
 }
 
+/// Open the page of a saved link in the browser. The path is inside the notes folder.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct OpenSavedLink {
+    pub link: PathBuf,
+}
+
+/// Show the details of a saved link beside the others.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ShowLinkDetails {
+    pub link: PathBuf,
+}
+
+/// Put the address of a saved link on the clipboard.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct CopyLinkAddress {
+    pub address: SharedString,
+}
+
+/// Take a tag from the link whose details are shown, or from the one being added.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct RemoveLinkTag {
+    pub tag: SharedString,
+}
+
+/// Show the links of one collection, those in none, or every one.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ShowCollection {
+    pub place: Place,
+}
+
+/// Make a collection inside the links folder or another collection, and put `link` in it.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct NewCollection {
+    pub parent: Option<PathBuf>,
+    pub link: Option<PathBuf>,
+}
+
+/// Open the box that adds a link, to go in one collection.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct AddLinkTo {
+    pub folder: PathBuf,
+}
+
+/// Choose where a link that is being added goes. Without a folder, a collection is to be
+/// made for it, and its name typed.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetNewLinkFolder {
+    pub folder: Option<PathBuf>,
+}
+
+/// Choose what the links are in order of.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetLinkSort {
+    pub by: link::SortBy,
+}
+
+/// Turn the order of the links round, or back.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetLinksReversed {
+    pub on: bool,
+}
+
+/// Show the links as a list, or as cards.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetLinksAsList {
+    pub on: bool,
+}
+
+/// Choose where the collections of links are shown.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetCollections {
+    pub at: Collections,
+}
+
+/// Name the folder saved links are in.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetLinksFolder {
+    pub name: SharedString,
+}
+
 /// Registers the actions that change the app as a whole, and their keys. They are handled
 /// here, not in a view, so they work whichever window is in front and whatever has the
 /// keyboard focus.
@@ -1379,6 +1510,52 @@ pub fn register(cx: &mut App) {
         main_window::show_and(cx, |workspace, window, cx| {
             workspace.show_todo_page(window, cx);
         });
+    });
+    cx.on_action(|_: &ShowLinks, cx| {
+        main_window::show_and(cx, |workspace, window, cx| {
+            workspace.show_links_page(Place::All, window, cx);
+        });
+    });
+    cx.on_action(|_: &AddLink, cx| {
+        main_window::show_and(cx, |workspace, window, cx| {
+            workspace.add_link(&AddLink, window, cx);
+        });
+    });
+    // How the links are shown, and which folder they are in (the plan, section 3.31).
+    cx.on_action(|action: &SetLinkSort, cx| {
+        let by = action.by;
+        Session::change(cx, |session| {
+            session.settings.links_sort = by.id().to_owned();
+            session.settings.links_reversed = false;
+        });
+    });
+    cx.on_action(|action: &SetLinksReversed, cx| {
+        let on = action.on;
+        Session::change(cx, |session| session.settings.links_reversed = on);
+    });
+    cx.on_action(|action: &SetLinksAsList, cx| {
+        let on = action.on;
+        Session::change(cx, |session| session.settings.links_as_list = on);
+    });
+    cx.on_action(|action: &SetCollections, cx| {
+        let at = action.at;
+        Session::change(cx, |session| {
+            session.settings.links_collections = at.id().to_owned();
+        });
+    });
+    cx.on_action(|action: &SetLinksFolder, cx| {
+        // As with the daily folder: checked where it was typed, and nothing is moved.
+        let name = action.name.clone();
+        Session::change(cx, |session| {
+            let _ = session.settings.set_links_folder(&name);
+        });
+    });
+    cx.on_action(|action: &CopyLinkAddress, cx| {
+        if cfg!(feature = "driver") && std::env::var_os("RUSSMD_DRIVER_KEEP_CLIPBOARD").is_some() {
+            eprintln!("russmd: copied: {}", action.address);
+        } else {
+            cx.write_to_clipboard(ClipboardItem::new_string(action.address.to_string()));
+        }
     });
     cx.on_action(|_: &ShowExplore, cx| {
         main_window::show_and(cx, |workspace, window, cx| {
@@ -1608,6 +1785,25 @@ pub fn register(cx: &mut App) {
         KeyBinding::new("cmd-+", ExploreZoomIn, Some(workspace::EXPLORE_CONTEXT)),
         KeyBinding::new("cmd--", ExploreZoomOut, Some(workspace::EXPLORE_CONTEXT)),
         KeyBinding::new("cmd-0", ExploreWholeMap, Some(workspace::EXPLORE_CONTEXT)),
+        // The Links page (the plan, section 3.31).
+        KeyBinding::new("left", LinkLeft, Some(workspace::LINKS_KEYS)),
+        KeyBinding::new("right", LinkRight, Some(workspace::LINKS_KEYS)),
+        KeyBinding::new("up", LinkAbove, Some(workspace::LINKS_KEYS)),
+        KeyBinding::new("down", LinkBelow, Some(workspace::LINKS_KEYS)),
+        KeyBinding::new("enter", OpenChosenLink, Some(workspace::LINKS_KEYS)),
+        KeyBinding::new("space", ToggleLinkDetails, Some(workspace::LINKS_KEYS)),
+        KeyBinding::new("escape", CloseLinkDetails, Some(workspace::LINKS_CONTEXT)),
+        KeyBinding::new(
+            "cmd-backspace",
+            TrashChosenLink,
+            Some(workspace::LINKS_KEYS),
+        ),
+        KeyBinding::new("cmd-v", PasteLink, Some(workspace::LINKS_KEYS)),
+        KeyBinding::new("cmd-f", SearchLinks, Some(workspace::LINKS_CONTEXT)),
+        KeyBinding::new("/", SearchLinks, Some(workspace::LINKS_KEYS)),
+        KeyBinding::new("cmd-n", AddLink, Some(workspace::LINKS_CONTEXT)),
+        KeyBinding::new("escape", CloseAddLink, Some(workspace::ADD_LINK_CONTEXT)),
+        KeyBinding::new("cmd-enter", SaveLink, Some(workspace::ADD_LINK_CONTEXT)),
         // The keyboard in the columns (the plan, section 3.8).
         KeyBinding::new("cmd-alt-1", FocusSidebar, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-alt-2", FocusNoteList, Some(workspace::KEY_CONTEXT)),
@@ -1800,6 +1996,8 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Export as PDF…", Box::new(ExportPdf)),
         ("Quick Capture", Box::new(ToggleCapture)),
         ("Show Todo", Box::new(ShowTodo)),
+        ("Show Links", Box::new(ShowLinks)),
+        ("Add a Link…", Box::new(AddLink)),
         ("Explore Notes", Box::new(ShowExplore)),
         ("Explore Links of Note", Box::new(ExploreOpenNote)),
         ("Add a Todo…", Box::new(ToggleTodoCapture)),

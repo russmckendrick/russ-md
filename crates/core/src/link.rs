@@ -28,6 +28,7 @@ use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 
 use crate::clip::{self, BETWEEN, Clip};
 use crate::dates::{Date, LocalTime};
+use crate::library::SavedLink;
 use crate::vault::{self, Saved};
 use crate::{Error, Result, fs, images, library, links, note, page, passage, tags, text};
 
@@ -505,6 +506,144 @@ pub fn key(address: &str) -> String {
     format!("{host}{}", rest[end..].trim_end_matches('/'))
 }
 
+// ----- The page --------------------------------------------------------------------------
+
+/// Which links are shown.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Place {
+    #[default]
+    All,
+    /// Those in no collection: their files are in the links folder itself.
+    Unsorted,
+    /// A collection, as a path inside the notes folder, with the ones inside it.
+    Collection(PathBuf),
+}
+
+impl Place {
+    /// Whether a link is one of them. `folder` is the links folder.
+    pub fn holds(&self, link: &SavedLink, folder: &Path) -> bool {
+        match self {
+            Place::All => true,
+            Place::Unsorted => link.folder() == folder,
+            Place::Collection(collection) => link.rel.starts_with(collection),
+        }
+    }
+}
+
+/// What the links are in order of, in the order the menu shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SortBy {
+    /// When they were saved, the last one first.
+    #[default]
+    Saved,
+    Title,
+    /// The name of the server, and the last one saved first in each.
+    Site,
+}
+
+impl SortBy {
+    pub const ALL: [SortBy; 3] = [SortBy::Saved, SortBy::Title, SortBy::Site];
+
+    /// How it is written in the settings file.
+    pub fn id(self) -> &'static str {
+        match self {
+            SortBy::Saved => "saved",
+            SortBy::Title => "title",
+            SortBy::Site => "site",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            SortBy::Saved => "Date Saved",
+            SortBy::Title => "Title",
+            SortBy::Site => "Site",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|by| by.id() == id)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Order {
+    pub by: SortBy,
+    pub reversed: bool,
+}
+
+/// The links in `place` that `typed` finds, in this order, as places in `links`, which come
+/// with the last one saved first. `folder` is the links folder.
+pub fn listed(
+    links: &[SavedLink],
+    folder: &Path,
+    place: &Place,
+    order: Order,
+    typed: &str,
+) -> Vec<usize> {
+    let words: Vec<String> = typed.split_whitespace().map(str::to_lowercase).collect();
+    let mut listed: Vec<usize> = links
+        .iter()
+        .enumerate()
+        .filter(|(_, link)| place.holds(link, folder) && finds(&words, &link.page))
+        .map(|(at, _)| at)
+        .collect();
+    match order.by {
+        SortBy::Saved => {}
+        SortBy::Title => {
+            listed.sort_by_cached_key(|at| library::title_key(&links[*at].page.title));
+        }
+        SortBy::Site => listed.sort_by_cached_key(|at| {
+            let host = links[*at].page.host().to_lowercase();
+            host.strip_prefix("www.").map(str::to_owned).unwrap_or(host)
+        }),
+    }
+    if order.reversed {
+        listed.reverse();
+    }
+    listed
+}
+
+/// Whether every word is somewhere in what the link says. A word that begins with `#` is
+/// a tag, or one that a tag is nested in.
+fn finds(words: &[String], page: &Page) -> bool {
+    if words.is_empty() {
+        return true;
+    }
+    let said = [
+        &page.title,
+        &page.about,
+        &page.detail,
+        &page.address,
+        &page.words,
+    ]
+    .map(|part| part.to_lowercase());
+    let keys: Vec<String> = page.tags.iter().map(|tag| tags::key(tag)).collect();
+    words.iter().all(|word| match word.strip_prefix('#') {
+        Some(tag) => keys.iter().any(|key| key.starts_with(tag)),
+        None => {
+            said.iter().any(|part| part.contains(word.as_str()))
+                || keys.iter().any(|key| key.contains(word.as_str()))
+        }
+    })
+}
+
+/// The link that is saved for this address already, if one is.
+pub fn already<'a>(links: &'a [SavedLink], address: &str) -> Option<&'a SavedLink> {
+    let wanted = key(address);
+    links
+        .iter()
+        .find(|link| !link.cloud && key(&link.page.address) == wanted)
+}
+
+/// Makes a collection inside `parent`, which is the links folder or another collection, and
+/// returns its path inside the notes folder. It is called "New Collection", to be named.
+pub fn new_collection(root: &Path, parent: &Path) -> Result<PathBuf> {
+    let dir = vault::resolve(root, parent)?;
+    std::fs::create_dir_all(&dir).map_err(|error| Error::io("create", &dir, error))?;
+    vault::create_folder_called(root, parent, "New Collection")
+}
+
 // ----- Files -----------------------------------------------------------------------------
 
 /// A link to be made.
@@ -923,6 +1062,126 @@ mod tests {
         assert_eq!(change(root, &named, &Change::Title("x".into()))?, None);
         assert_eq!(library::read_note(&root.join(&named))?, "# Now a note\n");
         assert!(create(root, Path::new("../out"), &new("example.com"), when()).is_err());
+        Ok(())
+    }
+
+    fn saved(rel: &str, title: &str, address: &str, tags: &[&str], words: &str) -> SavedLink {
+        SavedLink {
+            path: PathBuf::from("/notes").join(rel),
+            rel: PathBuf::from(rel),
+            page: Page {
+                title: title.into(),
+                address: address.into(),
+                tags: tags.iter().map(|tag| (*tag).to_owned()).collect(),
+                words: words.into(),
+                ..Page::default()
+            },
+            modified: std::time::UNIX_EPOCH,
+            created: None,
+            cloud: false,
+        }
+    }
+
+    #[test]
+    fn links_are_listed_by_place_order_and_what_is_typed() {
+        let folder = Path::new("Links");
+        let links = [
+            saved(
+                "Links/B.md",
+                "Week 10",
+                "https://www.zed.dev",
+                &["Code/rust"],
+                "an \u{c9}clair",
+            ),
+            saved("Links/Design/A.md", "week 9", "https://alpha.com", &[], ""),
+            saved(
+                "Links/Design/Type/C.md",
+                "Type",
+                "https://mid.org/x",
+                &["design"],
+                "",
+            ),
+            saved(
+                "Links/Designs/D.md",
+                "Other",
+                "https://alpha.com/2",
+                &[],
+                "",
+            ),
+        ];
+        let list = |place: &Place, by, reversed, typed: &str| {
+            listed(&links, folder, place, Order { by, reversed }, typed)
+        };
+        let design = Place::Collection("Links/Design".into());
+        assert_eq!(list(&Place::All, SortBy::Saved, false, ""), [0, 1, 2, 3]);
+        assert_eq!(list(&Place::All, SortBy::Saved, true, ""), [3, 2, 1, 0]);
+        assert_eq!(list(&Place::Unsorted, SortBy::Saved, false, ""), [0]);
+        assert_eq!(list(&design, SortBy::Saved, false, ""), [1, 2]);
+        assert_eq!(list(&Place::All, SortBy::Title, false, ""), [3, 2, 1, 0]);
+        assert_eq!(list(&Place::All, SortBy::Site, false, ""), [1, 3, 2, 0]);
+        assert_eq!(list(&Place::All, SortBy::Saved, false, "WEEK zed"), [0]);
+        assert_eq!(list(&Place::All, SortBy::Saved, false, "\u{e9}clair"), [0]);
+        assert_eq!(list(&Place::All, SortBy::Saved, false, "#code"), [0]);
+        assert_eq!(
+            list(&Place::All, SortBy::Saved, false, "#rust"),
+            [0usize; 0]
+        );
+        assert_eq!(list(&design, SortBy::Saved, false, "zed"), [0usize; 0]);
+        assert_eq!(
+            already(&links, "http://zed.dev/#top").map(|link| link.rel.as_path()),
+            Some(Path::new("Links/B.md"))
+        );
+        assert!(already(&links, "https://zed.dev/other").is_none());
+    }
+
+    #[test]
+    fn a_collection_is_made_with_the_links_folder_if_need_be() -> Result<()> {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = Path::new("Links");
+        let first = new_collection(dir.path(), folder)?;
+        assert_eq!(first, Path::new("Links/New Collection"));
+        assert_eq!(
+            new_collection(dir.path(), folder)?,
+            Path::new("Links/New Collection 2")
+        );
+        assert!(dir.path().join(first).is_dir());
+        assert!(new_collection(dir.path(), Path::new("../x")).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_link_that_is_moved_still_shows_its_picture() -> Result<()> {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("assets")).unwrap();
+        std::fs::write(root.join("assets/one.png"), b"x").unwrap();
+        let picture = Some(PathBuf::from("assets/one.png"));
+        let new = New {
+            picture: picture.clone(),
+            ..new("https://example.com")
+        };
+        let from = create(root, Path::new("Links"), &new, when())?;
+        std::fs::create_dir_all(root.join("Links/A/B")).unwrap();
+        let places = library::Places::default();
+        let index = crate::index::Index::build(&library::scan(root, places)?);
+        let to = vault::move_note(root, &from, Path::new("Links/A/B"))?.unwrap();
+        let renames = links::Renames::new(index.names().clone(), vec![(from, to.clone())]);
+        assert!(!renames.is_empty());
+        links::rewrite_on_disk(root, index.linking(&renames), &renames, None);
+        let page = read(&library::read_note(&root.join(&to))?, &to).unwrap();
+        assert_eq!(page.picture, picture);
+        assert_eq!(page.address, "https://example.com");
+
+        // And when the collection it is in is moved.
+        let index = crate::index::Index::build(&library::scan(root, places)?);
+        let was = Path::new("Links/A/B");
+        let now = vault::move_folder(root, was, Path::new("Links"))?.unwrap();
+        let renames = links::Renames::folder(index.names().clone(), was, &now);
+        assert!(!renames.is_empty(), "{:?}", index.linking(&renames));
+        links::rewrite_on_disk(root, index.linking(&renames), &renames, None);
+        let to = now.join(to.file_name().unwrap());
+        let page = read(&library::read_note(&root.join(&to))?, &to).unwrap();
+        assert_eq!(page.picture, picture);
         Ok(())
     }
 }

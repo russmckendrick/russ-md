@@ -252,6 +252,46 @@ fn decode(bytes: Vec<u8>, renderer: SvgRenderer) -> Result<Arc<RenderImage>, Ima
         .map_err(|error| ImageCacheError::Asset(format!("{error:#}").into()))
 }
 
+/// The still picture of the image at `path`, no larger than it takes to cover `room`.
+/// `None` if there is none to be had. Blocks, so it is called off the main thread.
+pub fn small(path: &Path, renderer: SvgRenderer, room: (u32, u32)) -> Option<Arc<RenderImage>> {
+    small_of(read(path).ok()?, renderer, room)
+}
+
+/// The same, of an image that is not in a file yet.
+pub fn small_of(
+    bytes: Vec<u8>,
+    renderer: SvgRenderer,
+    room: (u32, u32),
+) -> Option<Arc<RenderImage>> {
+    let bytes = match drawing(&bytes).and_then(flipbook::still) {
+        Some(still) => still.into_bytes(),
+        None => bytes,
+    };
+    let whole = decode(bytes, renderer).ok()?;
+    let (wide, high) = size(&whole, 0);
+    let covers = covering((wide, high), room)?;
+    if covers == (wide, high) && whole.frame_count() == 1 {
+        return Some(whole);
+    }
+    let pixels = image::RgbaImage::from_raw(wide, high, whole.as_bytes(0)?.to_vec())?;
+    let small = image::imageops::thumbnail(&pixels, covers.0, covers.1);
+    picture(covers, small.into_raw())
+}
+
+/// The size at which a picture just covers `room`, or its own if it is smaller.
+fn covering((wide, high): (u32, u32), room: (u32, u32)) -> Option<(u32, u32)> {
+    if wide == 0 || high == 0 {
+        return None;
+    }
+    let by = (f64::from(room.0) / f64::from(wide)).max(f64::from(room.1) / f64::from(high));
+    if by >= 1. {
+        return Some((wide, high));
+    }
+    let side = |side: u32| ((f64::from(side) * by).round() as u32).max(1);
+    Some((side(wide), side(high)))
+}
+
 /// The text of a drawing, or `None` when the file is something else.
 fn drawing(bytes: &[u8]) -> Option<&str> {
     (Kind::sniff(bytes) == Some(Kind::Svg))
@@ -437,6 +477,14 @@ mod tests {
         let buffer = image::RgbaImage::from_pixel(3, 2, image::Rgba([shade, 1, 2, 255]));
         let delay = image::Delay::from_numer_denom_ms(milliseconds, 1);
         image::Frame::from_parts(buffer, 0, 0, delay)
+    }
+
+    #[test]
+    fn a_small_picture_covers_its_room_and_no_more() {
+        assert_eq!(covering((1200, 630), (600, 304)), Some((600, 315)));
+        assert_eq!(covering((400, 4000), (600, 304)), Some((400, 4000)));
+        assert_eq!(covering((3000, 1000), (600, 300)), Some((900, 300)));
+        assert_eq!(covering((0, 10), (600, 304)), None);
     }
 
     #[test]

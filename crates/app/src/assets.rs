@@ -50,6 +50,10 @@ const ICONS: &[(&str, &[u8])] = icons![
     "spark",
     "explore",
     "history",
+    "links",
+    "grid",
+    "rows",
+    "copy",
 ];
 
 /// The asset path of the icon of a callout in a note. The drawings are in `core`, which
@@ -136,6 +140,13 @@ pub enum Icon {
     Compare,
     /// A solid triangle: on the still of a video.
     Play,
+    /// Two links of a chain: the Links row under Todo.
+    Links,
+    /// Four squares, and three lines: the links as cards and as a list.
+    Grid,
+    Rows,
+    /// One sheet over another: copy a link's address.
+    Copy,
 }
 
 impl Icon {
@@ -170,6 +181,10 @@ impl Icon {
             Icon::Explore => "icons/explore.svg",
             Icon::History => "icons/history.svg",
             Icon::Compare => "icons/compare.svg",
+            Icon::Links => "icons/links.svg",
+            Icon::Grid => "icons/grid.svg",
+            Icon::Rows => "icons/rows.svg",
+            Icon::Copy => "icons/copy.svg",
         }
     }
 }

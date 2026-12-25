@@ -503,13 +503,18 @@ pub fn plain_folder_name(name: &str) -> std::result::Result<&str, &'static str> 
 /// Creates a folder called "New Folder" in `parent` (a path inside the notes folder;
 /// empty for the top) and returns its path inside the notes folder. A clash adds ` 2`.
 pub fn create_folder(root: &Path, parent: &Path) -> Result<PathBuf> {
+    create_folder_called(root, parent, NEW_FOLDER)
+}
+
+/// The same, called `name`, which is one of the app's own.
+pub(crate) fn create_folder_called(root: &Path, parent: &Path, name: &str) -> Result<PathBuf> {
     let dir = resolve(root, parent)?;
     let mut number = 1u32;
     loop {
         let name = if number == 1 {
-            NEW_FOLDER.to_owned()
+            name.to_owned()
         } else {
-            format!("{NEW_FOLDER} {number}")
+            format!("{name} {number}")
         };
         let path = dir.join(name);
         // `create_dir` fails if the name is taken.

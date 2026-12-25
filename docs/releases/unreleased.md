@@ -4,6 +4,10 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## New
 
+- **Links** is a section of its own for web pages you want to keep, under Todo in the sidebar. Press `⌘V` on the page, or click `+`, to save an address with its title, picture and description. A click on a card opens the page in your browser.
+- Links are shown as cards or as a list, sorted by date saved, title or site, and `⌘F` searches them. `space` shows the details of one, where you can change its title, tags, description and collection and write a note of your own.
+- **Collections** are groups of links. They are along the top of the page, or in the sidebar in place of Folders if you prefer.
+- **Settings → Links** has where collections go, cards or list, and the name of the folder links are kept in. Each link is a plain markdown file in that folder.
 - The address of a YouTube or Vimeo video, or of any web page, typed or pasted on a line of its own in the capture panel or the quick entry box becomes a card in the note once the entry is saved. The panel closes straight away and does not wait for the site.
 
 ## Changed

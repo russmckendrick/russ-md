@@ -37,6 +37,7 @@ mod palette;
 mod picking;
 mod pinning;
 mod reading;
+mod saved;
 mod search;
 mod sorting;
 mod tagging;
@@ -71,6 +72,7 @@ use russmd_core::emoji;
 use russmd_core::index::Index;
 use russmd_core::index::TagCount;
 use russmd_core::library::{self, Folder, INBOX_FOLDER, Library, Order, Places, Scope, SortBy};
+use russmd_core::link;
 use russmd_core::links::Renames;
 use russmd_core::markdown::Scan;
 use russmd_core::resume::LastNote;
@@ -110,6 +112,7 @@ pub use info::INFO_CONTEXT;
 pub use info::past::{COMPARISON_CONTEXT, VERSION_CONTEXT};
 pub use keyboard::{COLUMN_CONTEXT, SHEET_CONTEXT};
 pub use reading::DIAGRAM_CONTEXT;
+pub use saved::{ADD_LINK_CONTEXT, LINKS_CONTEXT, LINKS_KEYS};
 pub use search::SEARCH_FIELD_KEYS;
 pub use sorting::{directions, reversed};
 pub use tagging::TAG_PANEL_CONTEXT;
@@ -133,6 +136,7 @@ impl Current {
 pub struct LibraryCounts {
     pub root: PathBuf,
     pub notes: usize,
+    pub links: usize,
     pub folders: usize,
     /// Every folder, as a path inside the notes folder, in the order of the sidebar's
     /// tree. Settings lists them to choose the ones kept from assistants.
@@ -147,6 +151,19 @@ fn folder_paths(folders: &[russmd_core::library::Folder]) -> Vec<PathBuf> {
     for folder in folders {
         paths.push(folder.rel.clone());
         paths.extend(folder_paths(&folder.children));
+    }
+    paths
+}
+
+/// The folders that can be kept from assistants: every one in the tree, and the links
+/// folder with its collections, which is not in the tree while it holds only links.
+fn private_choices(library: &Library, links: &str) -> Vec<PathBuf> {
+    let links = Path::new(links);
+    let mut paths = folder_paths(&library.folders);
+    if !library.links.is_empty() || !library.collections.is_empty() {
+        paths.retain(|path| !path.starts_with(links));
+        paths.push(links.to_path_buf());
+        paths.extend(folder_paths(&library.collections));
     }
     paths
 }
@@ -169,6 +186,8 @@ enum Selection {
     Todo,
     /// The notes and the links between them (the plan, section 3.24).
     Explore,
+    /// The web pages that are saved, or those of one collection (the plan, section 3.31).
+    Links(link::Place),
 }
 
 impl Selection {
@@ -181,7 +200,8 @@ impl Selection {
             | Selection::Tag(_)
             | Selection::Trash
             | Selection::Todo
-            | Selection::Explore => Scope::All,
+            | Selection::Explore
+            | Selection::Links(_) => Scope::All,
             Selection::Inbox => Scope::inbox(),
             Selection::Folder(folder) => Scope::Folder(folder.clone()),
         }
@@ -278,6 +298,8 @@ enum SheetState {
     Todo,
     /// The Explore page, which takes the note list's place as well.
     Explore,
+    /// The Links page, which does too.
+    Links,
 }
 
 pub struct Workspace {
@@ -377,6 +399,7 @@ pub struct Workspace {
     todos: todos::Todos,
     /// The Explore page: the map of the notes, and where each is drawn.
     explorer: explore::Explorer,
+    saved: saved::Saved,
     /// Takes Copied off a code block's button when its moment is over.
     copied: Option<gpui_kit::Task<()>>,
     /// What the read view was last given, and the note it was made from.
@@ -539,6 +562,7 @@ impl Workspace {
                 } else {
                     // Another window may be about to change this note or its file.
                     this.save(window, cx);
+                    this.keep_link_details(window, cx);
                 }
                 // The columns step back while another window is in front.
                 cx.notify();
@@ -555,6 +579,10 @@ impl Workspace {
                     let library = this.library.clone();
                     this.refresh_list(Some(&library), cx);
                 }
+            }),
+            // How the links are shown was changed, here or in Settings.
+            cx.observe_global_in::<Session>(window, |this, window, cx| {
+                this.refresh_links(window, cx);
             }),
             // Another order was chosen for the list.
             cx.observe_global::<Session>(Self::order_may_have_changed),
@@ -579,6 +607,9 @@ impl Workspace {
                 if let Some(saving) = this.put_away(cx) {
                     cx.foreground_executor().block_on(saving);
                 }
+                if let Some(saving) = this.last_link_edits(cx) {
+                    cx.foreground_executor().block_on(saving);
+                }
                 async {}
             }),
             cx.on_release(|this, cx| {
@@ -587,6 +618,9 @@ impl Workspace {
                     return;
                 }
                 if let Some(saving) = this.put_away(cx) {
+                    saving.detach();
+                }
+                if let Some(saving) = this.last_link_edits(cx) {
                     saving.detach();
                 }
             }),
@@ -643,6 +677,7 @@ impl Workspace {
             trashed: trashed::Trashed::new(cx),
             todos: todos::Todos::new(window, cx),
             explorer: explore::Explorer::new(cx),
+            saved: saved::Saved::new(cx),
             copied: None,
             read: None,
             read_show: reading::Show::Editor,
@@ -780,6 +815,7 @@ impl Workspace {
                     let kept = this.update_in(cx, |this, window, cx| {
                         this.set_index(index, window, cx);
                         this.filing.has_read(reading);
+                        this.refresh_links(window, cx);
                     });
                     if kept.is_err() {
                         return;
@@ -818,8 +854,9 @@ impl Workspace {
         cx.set_global(LibraryCounts {
             root: self.root.clone(),
             notes: self.library.notes.len(),
+            links: self.library.links.len(),
             folders: self.library.folder_count(),
-            tree: folder_paths(&self.library.folders),
+            tree: private_choices(&self.library, &self.links_folder),
         });
 
         // A selected or open folder may have gone.
@@ -828,8 +865,10 @@ impl Workspace {
         {
             self.selection = Selection::AllNotes;
         }
+        self.refresh_links(window, cx);
         let library = self.library.clone();
-        self.expanded.retain(|folder| library.has_folder(folder));
+        self.expanded
+            .retain(|folder| library.has_folder(folder) || library.collection_at(folder).is_some());
         self.refresh_list(Some(&previous), cx);
         self.tidy_picked(window, cx);
         if let Some(at) = self
@@ -873,7 +912,10 @@ impl Workspace {
     /// Recomputes which notes the list shows. The scroll position is kept unless the
     /// notes themselves changed.
     fn refresh_list(&mut self, previous: Option<&Library>, cx: &App) {
-        if matches!(self.selection, Selection::Trash | Selection::Explore) {
+        if matches!(
+            self.selection,
+            Selection::Trash | Selection::Explore | Selection::Links(_)
+        ) {
             // The list shows what is in the Trash instead (`trashed`).
             self.visible.clear();
             self.pinned_shown = 0;
@@ -1061,6 +1103,9 @@ impl Workspace {
         if self.selection == Selection::Explore {
             return SheetState::Explore;
         }
+        if matches!(self.selection, Selection::Links(_)) {
+            return SheetState::Links;
+        }
         SheetState::Empty(
             match (&self.selection, self.visible.is_empty()) {
                 (Selection::AllNotes, true) => "This folder has no notes yet",
@@ -1121,6 +1166,9 @@ impl Workspace {
         }
         self.selection = selection;
         self.refresh_list(None, cx);
+        if !matches!(self.selection, Selection::Links(_)) {
+            self.leave_links(window, cx);
+        }
         // What was selected in the list before is not selected in this one.
         if !self.picked.notes.is_empty() {
             self.forget_picked();
@@ -1129,9 +1177,10 @@ impl Workspace {
         // The Todo page belongs to the Todo view, and goes with it.
         if (self.selection != Selection::Todo && matches!(self.sheet, SheetState::Todo))
             || (self.selection != Selection::Explore && self.exploring())
+            || (!matches!(self.selection, Selection::Links(_)) && self.shows_links())
         {
             // The keyboard does not go with the page, or no key would do anything.
-            if self.explorer.focus.is_focused(window) {
+            if self.explorer.focus.is_focused(window) || self.saved.has_keyboard(window, cx) {
                 self.focus.focus(window, cx);
             }
             self.sheet = self.empty_state();
@@ -1162,8 +1211,8 @@ impl Workspace {
             }
             return;
         }
-        // A note is on a sheet, and the Explore page has none.
-        if self.selection == Selection::Explore {
+        // A note is on a sheet, and the Explore and Links pages have none.
+        if matches!(self.selection, Selection::Explore | Selection::Links(_)) {
             self.select(Selection::AllNotes, window, cx);
         }
         if let Some(day) = self.daily_date(&note) {
@@ -1327,8 +1376,12 @@ impl Workspace {
                 .accepts_notes(PathBuf::from(INBOX_FOLDER), palette),
             )
             .child(self.render_todo_row(palette))
-            .child(self.render_explore_row(palette))
-            .child(
+            .child(self.render_links_row(palette, cx))
+            .child(self.render_explore_row(palette));
+        // Collections take the place of Folders on the Links page, if Settings says so.
+        let collections = self.collections_in_sidebar(cx);
+        if !collections {
+            rows = rows.child(
                 section_heading(
                     "Folders",
                     layout.folders_closed,
@@ -1337,8 +1390,14 @@ impl Workspace {
                 )
                 .accepts_folders(PathBuf::new(), palette),
             );
+        }
         let mut folders = Vec::new();
-        if !layout.folders_closed {
+        let mut above = 0;
+        if collections {
+            let (section, count) = self.render_collection_rows(palette, cx);
+            above = count;
+            rows = rows.child(section);
+        } else if !layout.folders_closed {
             self.open_folders(&self.library.folders, 0, &mut folders);
             let (mut section, range) = section_rows(&self.tree_scroll, 0, folders.len());
             for id in range {
@@ -1357,7 +1416,7 @@ impl Workspace {
             if !layout.tags_closed {
                 rows = rows.child(reveal_rows(
                     "tag-rows",
-                    self.tag_rows(folders.len(), palette),
+                    self.tag_rows(folders.len() + above, palette),
                 ));
             }
         }
@@ -2036,6 +2095,7 @@ impl Workspace {
                         SheetState::Trashed
                             | SheetState::Todo
                             | SheetState::Explore
+                            | SheetState::Links
                             | SheetState::Several
                             | SheetState::Elsewhere
                             | SheetState::Empty(_)
@@ -2306,7 +2366,8 @@ impl Workspace {
                         | SheetState::Several
                         | SheetState::Elsewhere
                         | SheetState::Todo
-                        | SheetState::Explore => None,
+                        | SheetState::Explore
+                        | SheetState::Links => None,
                     }
                     // In a box of its own, so that a long message takes a second line
                     // and is not cut off at both ends.
@@ -2491,6 +2552,32 @@ impl Workspace {
             .on_action(cx.listener(Self::show_tag))
             .on_action(cx.listener(Self::show_todo))
             .on_action(cx.listener(Self::show_explore))
+            .on_action(cx.listener(Self::show_links))
+            .on_action(cx.listener(Self::show_collection))
+            .on_action(cx.listener(Self::new_collection))
+            .on_action(cx.listener(Self::add_link))
+            .on_action(cx.listener(Self::add_link_to))
+            .on_action(cx.listener(Self::paste_link))
+            .on_action(cx.listener(Self::save_link))
+            .on_action(cx.listener(Self::close_add_link))
+            .on_action(cx.listener(Self::search_links))
+            .on_action(cx.listener(Self::close_link_search))
+            .on_action(cx.listener(Self::show_link_sort_menu))
+            .on_action(cx.listener(Self::link_left))
+            .on_action(cx.listener(Self::link_right))
+            .on_action(cx.listener(Self::link_above))
+            .on_action(cx.listener(Self::link_below))
+            .on_action(cx.listener(Self::open_chosen_link))
+            .on_action(cx.listener(Self::open_saved_link))
+            .on_action(cx.listener(Self::toggle_link_details))
+            .on_action(cx.listener(Self::show_link_details))
+            .on_action(cx.listener(Self::close_link_details))
+            .on_action(cx.listener(Self::trash_chosen_link))
+            .on_action(cx.listener(Self::fetch_link_again))
+            .on_action(cx.listener(Self::show_link_collections))
+            .on_action(cx.listener(Self::show_new_link_collections))
+            .on_action(cx.listener(Self::set_new_link_folder))
+            .on_action(cx.listener(Self::remove_link_tag))
             .on_action(cx.listener(Self::explore_note))
             .on_action(cx.listener(Self::explore_open_note))
             .on_action(cx.listener(Self::explore_every_note))
@@ -2681,6 +2768,8 @@ impl Render for Workspace {
                     .map(|rest| {
                         if self.exploring() {
                             rest.child(self.render_explore(&frame, &palette, window, cx))
+                        } else if self.shows_links() {
+                            rest.child(self.render_links(&frame, &palette, window, cx))
                         } else {
                             rest.child(frame.sheet_inset())
                                 .child(self.render_sheet(&frame, &palette, window, cx))
@@ -2692,6 +2781,7 @@ impl Render for Workspace {
             .children(self.render_info(&palette, window, cx))
             .children(self.render_folder_panel(&palette, window, cx))
             .children(self.render_tag_panel(&palette, cx))
+            .children(self.render_add_link(&palette, window, cx))
             .children(self.render_zoom(&palette, cx))
             .children(self.render_palette(&palette, cx))
     }

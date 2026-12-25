@@ -26,7 +26,7 @@ use russmd_core::history::{self, By};
 use russmd_core::index::Index;
 use russmd_core::retag::Retag;
 use russmd_core::vault::Saved;
-use russmd_core::{Error, Result, images, library, note, text, vault};
+use russmd_core::{Error, Result, images, library, link, note, text, vault};
 
 use super::linking::Moved;
 use super::{Selection, SheetState, Workspace, is_within, trashed};
@@ -40,7 +40,7 @@ use crate::versions;
 const STEPS: usize = 50;
 /// How often a job that is waiting looks again, and how long it waits at most: a folder
 /// that cannot be read again must not stop everything.
-const LOOK_AGAIN: Duration = Duration::from_millis(15);
+pub(super) const LOOK_AGAIN: Duration = Duration::from_millis(15);
 const WAIT_AT_MOST: Duration = Duration::from_secs(5);
 
 /// Something asked for.
@@ -160,6 +160,8 @@ struct Step {
 pub(super) struct Filing {
     waiting: VecDeque<Job>,
     running: bool,
+    /// A job has begun: what else writes files in the notes folder waits for it.
+    doing: bool,
     undo: Vec<Step>,
     redo: Vec<Step>,
     /// Counts what the app has changed on the disk, and how far the index has got with
@@ -177,7 +179,7 @@ pub(super) struct Filing {
 }
 
 /// Where a path that was at `from`, or in it, is now.
-fn followed(path: &Path, from: &Path, to: &Path) -> Option<PathBuf> {
+pub(super) fn followed(path: &Path, from: &Path, to: &Path) -> Option<PathBuf> {
     let inside = path.strip_prefix(from).ok()?;
     Some(if inside.as_os_str().is_empty() {
         to.to_path_buf()
@@ -191,6 +193,16 @@ impl Filing {
     pub(super) fn names(&self) -> (Option<&'static str>, Option<&'static str>) {
         let name = |steps: &[Step]| steps.last().map(|step| step.name);
         (name(&self.undo), name(&self.redo))
+    }
+
+    /// Whether a job is being done now. One that is waiting is not.
+    pub(super) fn is_doing(&self) -> bool {
+        self.doing
+    }
+
+    /// Whether the notes folder has been read since the app last changed it.
+    pub(super) fn is_up_to_date(&self) -> bool {
+        self.read >= self.changed
     }
 
     /// How far a reading of the folder that begins now will have got.
@@ -398,6 +410,8 @@ struct Tools {
     /// The text of the open note as it is being typed, which the index may not have yet.
     open_text: Option<String>,
     now: SystemTime,
+    /// The folder saved links are in.
+    links: PathBuf,
 }
 
 /// What came of a job.
@@ -409,6 +423,8 @@ struct Outcome {
     problems: Vec<Error>,
     /// The folders that went there, which leave their icons and descriptions behind.
     lost: Vec<PathBuf>,
+    /// The saved links among what was put back, which are not notes to show.
+    links: Vec<PathBuf>,
     /// What was put back: the entry it was in the Trash, and where it is.
     back: Vec<(String, PathBuf)>,
     /// What went to the Finder's Trash, by name.
@@ -637,6 +653,9 @@ impl Tools {
                         .filter_map(|note| followed(note, &rel, &back.rel)),
                 );
                 done.back.push((id, back.rel.clone()));
+                if !folder && self.is_link(&back.rel) {
+                    done.links.push(back.rel.clone());
+                }
                 if back.rel.file_name() != rel.file_name() {
                     done.renamed.push((rel, back.rel.clone(), folder));
                 }
@@ -646,6 +665,14 @@ impl Tools {
                 })
             }
         })
+    }
+
+    /// Whether the file at `rel` is a saved link.
+    fn is_link(&self, rel: &Path) -> bool {
+        rel.starts_with(&self.links)
+            && vault::resolve(&self.root, rel)
+                .and_then(|path| library::read_note(&path))
+                .is_ok_and(|text| link::read(&text, rel).is_some())
     }
 
     /// Puts `now` in the note, if it still holds `was`. Returns whether it did.
@@ -720,6 +747,7 @@ impl Workspace {
                 }
                 // A note that was open a moment ago may still be being saved.
                 let Ok(saves) = this.update_in(cx, |this, _, cx| {
+                    this.filing.doing = true;
                     let root = this.root.clone();
                     let paths = this
                         .filing
@@ -747,10 +775,14 @@ impl Workspace {
                 let next = this.update_in(cx, |this, window, cx| {
                     let next = this.filing.waiting.pop_front();
                     this.filing.running = next.is_some();
+                    this.filing.doing = next.is_some();
                     next.map(|job| this.begin(job, window, cx))
                 });
                 match next {
-                    Ok(Some(job)) => job.await,
+                    Ok(Some(job)) => {
+                        job.await;
+                        let _ = this.update(cx, |this, _| this.filing.doing = false);
+                    }
                     _ => return,
                 }
             }
@@ -761,6 +793,10 @@ impl Workspace {
     /// Whether the next job can begin. A deletion names no links, so it need not wait for
     /// the folder to have been read again; the open note's lock is enough for it.
     fn ready_to_file(&self) -> bool {
+        // A link that is being written may be the one to move, and may get another name.
+        if self.saved.is_writing() {
+            return false;
+        }
         if matches!(
             self.filing.waiting.front(),
             None | Some(Job::TrashNotes { .. } | Job::TrashFolder { .. })
@@ -827,6 +863,7 @@ impl Workspace {
     pub(super) fn undo_is_filing(&self, window: &Window) -> bool {
         self.columns.sidebar.is_focused(window)
             || self.columns.list.is_focused(window)
+            || self.saved.focus.is_focused(window)
             || (self.focus.is_focused(window) && !matches!(self.sheet, SheetState::Todo))
     }
 
@@ -924,6 +961,11 @@ impl Workspace {
             self.selection = Selection::AllNotes;
             self.refresh_list(None, cx);
         }
+        if let Selection::Links(link::Place::Collection(shown)) = &self.selection
+            && going(shown)
+        {
+            self.selection = Selection::Links(link::Place::All);
+        }
 
         let encode = |doc: &document::Document, text: &str| text::encode(text, doc.format);
         let text = self.editor.read(cx).value();
@@ -971,6 +1013,7 @@ impl Workspace {
             index: Arc::clone(&self.index),
             open_text: self.doc.is_some().then(|| text.to_string()),
             now: trashed::moment(cx),
+            links: PathBuf::from(&self.links_folder),
         };
         let history = versions::of(&self.root, cx);
         let work = cx.background_spawn(async move {
@@ -1049,7 +1092,8 @@ impl Workspace {
 
     fn discard(&self, rel: PathBuf, folder: bool, cx: &gpui_kit::App) -> Act {
         Act::Discard {
-            read: !self.library.note_at(&rel).is_some_and(|note| note.cloud),
+            read: !self.library.note_at(&rel).is_some_and(|note| note.cloud)
+                && !self.library.link_at(&rel).is_some_and(|link| link.cloud),
             pins: pins::with(cx, |pins| pins.at(&self.root, &rel)),
             rel,
             folder,
@@ -1290,12 +1334,14 @@ impl Workspace {
                         self.moved_to(to.clone(), cx);
                     }
                     self.placeholder_follows(from, to, cx);
+                    self.links_follow(from, to);
                     notes.push((from.clone(), to.clone()));
                 }
                 Change::Trashed {
                     id, rel, folder, ..
                 } => {
                     binned = true;
+                    self.links_go(rel, window, cx);
                     if *folder {
                         self.details_go(rel, Some(id), window, cx);
                         self.folder_trashed(rel, cx);
@@ -1305,7 +1351,7 @@ impl Workspace {
                 }
                 Change::Arrived { rel, folder } => {
                     binned = true;
-                    if !folder {
+                    if !folder && !done.links.contains(rel) {
                         arrived.push(rel.clone());
                     }
                 }
@@ -1472,6 +1518,7 @@ mod tests {
             index: Arc::default(),
             open_text: None,
             now: SystemTime::now(),
+            links: PathBuf::from("Links"),
         };
         let mut disk = Disk {
             rel: "Open.md".into(),
@@ -1521,6 +1568,7 @@ mod tests {
             index: Arc::default(),
             open_text: None,
             now: SystemTime::now(),
+            links: PathBuf::from("Links"),
         };
         // The open note goes with the others, with what was being typed in it.
         let mut disk = Disk {
