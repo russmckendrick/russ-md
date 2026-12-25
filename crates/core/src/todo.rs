@@ -21,6 +21,7 @@
 //!
 //! Nothing here reads a clock: the date is an argument.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use jiff::civil::Date;
@@ -30,7 +31,7 @@ use crate::library::{self, Library, Places};
 use crate::passage::{self, Task};
 use crate::repeat::{self, Every, Followed};
 use crate::vault::{self, Saved};
-use crate::{Error, Result, daily, due, note, template, text};
+use crate::{Error, Result, daily, dates, due, note, template, text};
 
 /// What the section is headed. A heading that says `Todo`, `To do`, `To-do` or `Todos`,
 /// in any case and at any level, is taken as the section.
@@ -574,6 +575,62 @@ pub fn dated(
         .collect()
 }
 
+/// An item on a day of the calendar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OnDay {
+    /// The place of its group in the list of them, and its own in that group.
+    pub at: (usize, usize),
+    /// It is not due that day yet: it repeats, and will be once it has been done until then.
+    pub again: bool,
+}
+
+/// The items that `listed` picks out, by the days from `first` to `last` that they are due.
+/// Those that repeat are on the days they will come round too, after the others of the day.
+/// On one day, those with a time come first, in the order of their times.
+pub fn by_day(
+    groups: &[Group],
+    (first, last): (Date, Date),
+    listed: impl Fn(&Group, &Item) -> bool,
+) -> BTreeMap<Date, Vec<OnDay>> {
+    let mut days: BTreeMap<Date, Vec<(bool, due::Time, OnDay)>> = BTreeMap::new();
+    for (group_at, group) in groups.iter().enumerate() {
+        for (item_at, item) in group.items.iter().enumerate() {
+            let Some(due) = item.due.filter(|_| listed(group, item)) else {
+                continue;
+            };
+            let time = item.time.unwrap_or((24, 0));
+            let mut put = |date: Date, again: bool| {
+                let at = (group_at, item_at);
+                let on = OnDay { at, again };
+                days.entry(date).or_default().push((again, time, on));
+            };
+            if (first..=last).contains(&due) {
+                put(due, false);
+            }
+            let Some(every) = item.every.filter(|_| !item.done) else {
+                continue;
+            };
+            // Passing over what is before the first day shown is `next`'s to do.
+            let mut date = every.next(due, first.max(dates::add_days(due, 1)));
+            while date > due && date <= last {
+                put(date, true);
+                // Counted from the day it is due, as `next` is when it is ticked.
+                let after = every.next(due, dates::add_days(date, 1));
+                if after <= date {
+                    break;
+                }
+                date = after;
+            }
+        }
+    }
+    days.into_iter()
+        .map(|(date, mut items)| {
+            items.sort_by_key(|(again, time, _)| (*again, *time));
+            (date, items.into_iter().map(|(_, _, on)| on).collect())
+        })
+        .collect()
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -584,6 +641,48 @@ mod tests {
 
     use super::*;
     use crate::library::Note;
+
+    #[test]
+    fn the_calendar_has_each_item_on_its_day_and_repeats_after_it() {
+        let groups = vec![Group {
+            rel: "Plan.md".into(),
+            title: "Plan".into(),
+            daily: None,
+            items: [
+                "No time due:2026-12-28",
+                "Late due:2026-12-28 at:17:00",
+                "Early due:2026-12-28 at:08:00",
+                "Weekly due:2026-12-21 every:week",
+                "Whenever",
+                "Far due:2027-03-01",
+                "End due:2026-10-31 every:month",
+            ]
+            .iter()
+            .enumerate()
+            .map(|(line, text)| Item::saying(line + 1, false, (*text).to_owned()))
+            .collect(),
+        }];
+        let range = (date(2026, 12, 21), date(2027, 1, 31));
+        let days = by_day(&groups, range, |_, _| true);
+        let on = |day: Date| -> Vec<(usize, bool)> {
+            days.get(&day)
+                .into_iter()
+                .flatten()
+                .map(|on| (on.at.1, on.again))
+                .collect()
+        };
+        assert_eq!(on(date(2026, 12, 21)), [(3, false)]);
+        assert_eq!(
+            on(date(2026, 12, 28)),
+            [(2, false), (1, false), (0, false), (3, true)]
+        );
+        assert_eq!(on(date(2027, 1, 25)), [(3, true)]);
+        // One overdue from before the days shown comes round on those it will.
+        assert_eq!(on(date(2026, 12, 31)), [(6, true)]);
+        assert_eq!(on(date(2027, 1, 31)), [(6, true)]);
+        assert_eq!(days.len(), 8);
+        assert!(by_day(&groups, range, |_, item| item.done).is_empty());
+    }
 
     fn added(note: &str, typed: &str) -> String {
         insertion(note, typed, date(2026, 12, 25))

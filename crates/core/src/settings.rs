@@ -472,6 +472,11 @@ pub struct Settings {
     /// When the day's reminder is given, as `09:00`. Read it with
     /// [`Settings::reminder_time`].
     pub todo_reminder_time: String,
+    /// How many minutes before its time a todo's own reminder is given. Read it with
+    /// [`Settings::reminder_rules`].
+    pub todo_reminder_ahead: u16,
+    /// The Todo view is a calendar and not a list.
+    pub todos_as_calendar: bool,
     /// The order chosen for each list of notes, by [`ListKey`]. A list that is not here is
     /// in the usual order (the plan, section 3.1).
     pub list_orders: BTreeMap<String, ListOrder>,
@@ -533,6 +538,8 @@ impl Default for Settings {
             show_done_todos: false,
             todo_reminders: true,
             todo_reminder_time: due::clock(MORNING),
+            todo_reminder_ahead: 0,
+            todos_as_calendar: false,
             list_orders: BTreeMap::new(),
             check_for_updates: true,
             keep_history: true,
@@ -727,6 +734,15 @@ impl Settings {
     /// When the day's reminder of todos is given.
     pub fn reminder_time(&self) -> due::Time {
         due::read_time(&self.todo_reminder_time).unwrap_or(MORNING)
+    }
+
+    /// When reminders of todos are given. More than a day ahead, which only a file written
+    /// by hand can say, is a day.
+    pub fn reminder_rules(&self) -> crate::remind::Rules {
+        crate::remind::Rules {
+            morning: self.reminder_time(),
+            ahead: self.todo_reminder_ahead.min(24 * 60),
+        }
     }
 
     pub fn quick_entry_destination(&self) -> QuickEntryDestination {

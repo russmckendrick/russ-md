@@ -261,6 +261,39 @@ fn files_to_drag(root: &Path, rels: &[PathBuf], folders: bool) -> ExternalDragPa
     ))
 }
 
+/// One of a choice of views in a header, such as cards or a list: `chosen` is raised.
+fn view_choice<A: Action>(
+    id: &'static str,
+    label: &'static str,
+    glyph: Icon,
+    chosen: bool,
+    action: A,
+    palette: &Palette,
+) -> impl IntoElement + use<A> {
+    let colour = if chosen {
+        palette.fg
+    } else {
+        palette.secondary
+    };
+    div()
+        .id(id)
+        .role(Role::RadioButton)
+        .aria_label(label)
+        .aria_selected(chosen)
+        .w(px(30.))
+        .h(px(24.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(6.))
+        .when(chosen, |view| {
+            view.bg(palette.bg).shadow(palette.control_shadow())
+        })
+        .child(icon(glyph, 14., colour))
+        .tooltip(tip::plain(label))
+        .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
+}
+
 /// What follows the pointer while a note is dragged.
 struct DragPreview {
     title: SharedString,
@@ -2171,6 +2204,10 @@ impl Workspace {
             .children(
                 matches!(self.sheet, SheetState::Todo).then(|| Self::render_show_done(palette, cx)),
             )
+            .children(
+                matches!(self.sheet, SheetState::Todo)
+                    .then(|| Self::render_todo_views(palette, cx)),
+            )
             // Something in the Trash can only be read, the Todo page is not a note, and
             // with no note selected there is nothing to switch.
             .children(comparing.then(|| self.render_comparison_controls(palette)))
@@ -2428,7 +2465,7 @@ impl Workspace {
                 .render_day_without_note(*day, palette)
                 .into_any_element(),
             SheetState::Trashed => self.render_trashed_page(palette, cx),
-            SheetState::Todo => self.render_todo_page(palette, cx),
+            SheetState::Todo => self.render_todo_page(palette, window, cx),
             SheetState::Several => self.render_several(palette).into_any_element(),
             SheetState::Elsewhere => self.render_elsewhere(palette).into_any_element(),
             state => div()
@@ -2692,6 +2729,10 @@ impl Workspace {
             .on_action(cx.listener(Self::set_todo))
             .on_action(cx.listener(Self::set_todo_due))
             .on_action(cx.listener(Self::set_todo_repeat))
+            .on_action(cx.listener(Self::previous_todo_month))
+            .on_action(cx.listener(Self::next_todo_month))
+            .on_action(cx.listener(Self::show_this_todo_month))
+            .on_action(cx.listener(Self::add_todo_on))
             .on_action(cx.listener(Self::toggle_tag))
             .on_action(cx.listener(|_, _: &ToggleFoldersSection, _, cx| {
                 crate::layout::change(cx, |layout| layout.folders_closed = !layout.folders_closed);

@@ -189,7 +189,7 @@ This list is complete. Adding to it is a design change, not a detail.
 - The text caret.
 - Links and wiki links, with an underline at 35% of the accent in the read view (40% as built; section 5.2).
 - Ticked checkboxes.
-- Today in the month calendar (section 7.12).
+- Today in the month calendar (section 7.12) and in the Todo page's calendar (section 7.15.1).
 - The icon of the selected sidebar row.
 - Selected text in the note, as a wash of the accent at 22% (section 8).
 - Find-in-note matches, as a wash of the accent, with the current match at 35% (section 8). Built in milestone 5 with the accent wash of section 5.2, 12%, in the edit view and the read view; the line a search result points at is marked the same way, at 35%.
@@ -747,7 +747,7 @@ Added on 20 December 2026 (decision 33 of the plan, section 3.14). Neither the r
 
 Asked for by the user on 20 December 2026 (decision 34 of the plan): what is not about the open note is said where macOS says such things, and not above the note. None of it is in the mockup; this is its specification. The plan's section 3.15 says when each is used for an update.
 
-- **A notification** is macOS's own, in Notification Centre, for what happened while the user was doing something else: a release the app found by itself, an update that is installed, an export that is written. Its title is a sentence without a full stop, as a callout's is; its text is ordinary sentences; it has at most one button. A click on the notification itself brings the main window forward. The buttons are Install Update, Copy Command, Restart, Show in Finder and Mark as Done. A click on a reminder shows the Todo page. A newer notification about an update takes the place of the one before. macOS draws it, so nothing here is themed.
+- **A notification** is macOS's own, in Notification Centre, for what happened while the user was doing something else: a release the app found by itself, an update that is installed, an export that is written. Its title is a sentence without a full stop, as a callout's is; its text is ordinary sentences; it has at most one button, except a reminder. A click on the notification itself brings the main window forward. The buttons are Install Update, Copy Command, Restart, Show in Finder, Mark as Done, Remind Me in 10 Minutes and Remind Me in an Hour. A click on a reminder shows the Todo page. A newer notification about an update takes the place of the one before. macOS draws it, so nothing here is themed.
 - **An alert** is the system's sheet on the window in front, or on the main window when none of the app's is, for the answer to something the user has just asked for: Check for Updates, an export that could not be made, a note put back under a new name. Its first button is the default; a button named Later or Cancel is pressed by `⎋`. With no window open it is said in a notification instead, without its buttons. Where a notification cannot be shown, in a development build, what it would say is said in an alert.
 - **What is said.**
   - A release: "Russ.MD 0.0.5 is available". As a notification, "You have 0.0.4." with Install Update, or "You have 0.0.4. Update it with Homebrew." with Copy Command. As an alert, the same with what Install Update does, or the command for Homebrew, and the buttons Install Update or Copy Command, Release Notes and Later.
@@ -755,7 +755,7 @@ Asked for by the user on 20 December 2026 (decision 34 of the plan): what is not
   - Up to date: "Russ.MD is up to date", "0.0.4 is the latest version."
   - A failed install: "Russ.MD 0.0.5 could not be installed", the reason, and OK, Try Again and Open Release Page. A failed look: "Russ.MD could not look for updates" and the reason.
   - An export: "Exported “Kitchen sink” as a PDF" (or "as a web page"), "It is at ~/Downloads/Kitchen sink.pdf.", with Show in Finder. When the export could not carry everything, the text goes on to say what was left out, each kind once with its count. One that could not be made is an alert: "Could not export “Kitchen sink” as a PDF", the reason and "Nothing was saved." Saving an image or a diagram is said the same way, "Saved the image".
-  - A reminder (decision 61). The day's: "2 todos due today, 1 overdue", with the text of up to three, each on a line, and no button. It takes the place of the day before's. One todo's, at its time: its text, "Due at 15:30 · Office move", with Mark as Done. It goes from Notification Centre once the todo is ticked.
+  - A reminder (decision 61). The day's: "2 todos due today, 1 overdue", with the text of up to three, each on a line, and Remind Me in an Hour. It takes the place of the day before's. One todo's, at its time: its text, "Due at 15:30 · Office move", with Mark as Done and the two that put it off. Ahead of its time it says how long is left: "Due at 15:30, in 10 minutes · Office move". It goes from Notification Centre once the todo is ticked.
   - The Trash: something sent to the Finder's Trash because the notes folder is on another disk is said in an alert. A note put back under another name because its own was taken is an alert, "“Ideas” was put back as “Ideas 2”", with OK and Open. Put back under its own name, nothing is said, as in the Finder.
 - **The update row** is the first row of the sidebar's foot (section 7.1), above Trash, from the moment a release is found until the update is done. It is built as the other rows are: the icon, the words, and at the right, where a count would be, the version or the progress in 11-point `muted`. The words give way, ending in an ellipsis, before what is at the right does. It is never drawn selected and its icon stays neutral; it uses no accent and no status colour.
 
@@ -768,6 +768,16 @@ Asked for by the user on 20 December 2026 (decision 34 of the plan): what is not
 | Failed | The warning triangle | Update failed | Nothing | The alert saying why |
 
 For assistive tools the row is a button labelled with its words and what is at the right, "Update available, 0.0.5", and while nothing can be done it has the status role instead.
+
+#### 7.15.1 The Todo page's calendar
+
+Added on 25 December 2026 (decision 64 of the plan). It is not in the mockup.
+
+- The switch in the header is the one the Links page has for cards and a list: two 30 by 24 icons in a `field` well, three lines and a calendar, the chosen one raised.
+- The month's name takes the place of the page's title, in the serif at 28 points bold, with Today and two arrows at its right. The field is under it, and the days fill the sheet's width and what is left of its height, in a hairline box with 8-point corners and hairlines between days. A week is at least 74 high, and the page scrolls when they do not fit.
+- A day has its number at the top left in 12-point `secondary`, and `muted` outside the month. Today's is on a round of the accent, as in section 7.12.
+- A todo is one line of 12-point text on `field`, cut short with an ellipsis, with its time before it in `muted`; the time is left out when the sheet is too narrow for both, and is in the tooltip. Overdue is in the warning colour, a done one `muted` and struck through, and a day a todo will come round on is `muted` with the repeat mark and no ground.
+- A day under the pointer has the hover tint. While a todo is dragged over one it has the selection tint and the drop ring (section 8).
 
 ### 7.16 Tooltips
 

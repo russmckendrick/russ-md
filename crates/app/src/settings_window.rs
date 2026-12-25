@@ -39,6 +39,7 @@ use russmd_core::dates::LocalTime;
 use russmd_core::due;
 use russmd_core::locations::{self, Location};
 use russmd_core::login::LoginItem;
+use russmd_core::remind;
 use russmd_core::settings::{
     Collections, GLASS_DEFAULT, GLASS_MAX, GLASS_MIN, GLASS_STEP, Hotkey, KeptFor,
     LINE_WIDTH_DEFAULT, LINE_WIDTH_MAX, LINE_WIDTH_MIN, LINE_WIDTH_STEP, NoteFont,
@@ -61,7 +62,7 @@ use crate::actions::{
     SetDefaultQuickEntryDestination, SetExportInCurrentTheme, SetFolderPrivate, SetFollowSystem,
     SetGlass, SetHistoryKeptFor, SetHotkey, SetKeepHistory, SetKeepPageText, SetLaunchAtLogin,
     SetLineWidth, SetLinksAsList, SetLinksFolder, SetMenuBarIcon, SetNoteFont,
-    SetOpenAfterQuickEntry, SetReminderTime, SetReopenLastNote, SetSpellChecking,
+    SetOpenAfterQuickEntry, SetReminderAhead, SetReminderTime, SetReopenLastNote, SetSpellChecking,
     SetTemplatesFolder, SetTerminalFollowsApp, SetTextSize, SetTheme, SetTodoReminders,
     ShowBookmark, ShowNote, ToggleFullWidth, TryReminder,
 };
@@ -878,6 +879,7 @@ impl SettingsView {
             quick_entry_destination: session.settings.quick_entry_destination(),
             open_after_quick_entry: session.settings.open_after_quick_entry,
             todo_reminders: session.settings.todo_reminders,
+            reminder_ahead: session.settings.todo_reminder_ahead,
             reminder_time: session.settings.reminder_time(),
             hotkeys: Hotkey::ALL
                 .into_iter()
@@ -991,6 +993,7 @@ struct Model {
     quick_entry_destination: QuickEntryDestination,
     open_after_quick_entry: bool,
     todo_reminders: bool,
+    reminder_ahead: u16,
     reminder_time: due::Time,
     hotkeys: Vec<HotkeyRow>,
     /// Whether this run takes the system-wide shortcuts at all.
@@ -2579,6 +2582,16 @@ fn quick_add(model: &Model) -> AnyElement {
         .into_any_element()
 }
 
+/// How long before its time a todo's reminder is, in words.
+fn ahead_label(minutes: u16) -> String {
+    match minutes {
+        0 => "At its time".to_owned(),
+        1 => "1 minute before".to_owned(),
+        60 => "1 hour before".to_owned(),
+        minutes => format!("{minutes} minutes before"),
+    }
+}
+
 /// Whether todos that are due are said, and when the day's are.
 fn todo_reminders(model: &Model) -> AnyElement {
     let palette = &model.palette;
@@ -2614,6 +2627,30 @@ fn todo_reminders(model: &Model) -> AnyElement {
                 .collect();
             menus::show(entries, event.position(), window, cx);
         });
+    let before = model.reminder_ahead;
+    let ahead = button_labelled("reminder-ahead", ahead_label(before).into(), None, palette)
+        .aria_label(format!("A todo with a time, {}", ahead_label(before)))
+        .text_color(palette.fg)
+        .cursor_pointer()
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .child(svg_icon(Icon::ChevronDown, 10., palette.secondary))
+        .on_click(move |event, window, cx| {
+            let mut choices = remind::AHEAD.to_vec();
+            if !choices.contains(&before) {
+                choices.push(before);
+                choices.sort_unstable();
+            }
+            let entries = choices
+                .into_iter()
+                .map(|minutes| {
+                    let action = SetReminderAhead { minutes };
+                    Entry::ticked(ahead_label(minutes), minutes == before, action)
+                })
+                .collect();
+            menus::show(entries, event.position(), window, cx);
+        });
     let try_one = button(
         "try-reminder",
         "Try It",
@@ -2633,9 +2670,16 @@ fn todo_reminders(model: &Model) -> AnyElement {
         .children(model.todo_reminders.then(|| {
             setting_row(
                 "The day’s todos at",
-                "One reminder for everything due that day and overdue. A todo with a time has \
-                 one of its own, then",
+                "One reminder for everything due that day and overdue",
                 time,
+                palette,
+            )
+        }))
+        .children(model.todo_reminders.then(|| {
+            setting_row(
+                "A todo with a time",
+                "Has a reminder of its own, which can be put off for 10 minutes or an hour",
+                ahead,
                 palette,
             )
         }))

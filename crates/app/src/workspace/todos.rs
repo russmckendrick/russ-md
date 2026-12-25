@@ -30,9 +30,12 @@ use russmd_core::repeat::{self, Every, Followed};
 use russmd_core::theme::Status;
 use russmd_core::todo::{self, Group, Item, Plan};
 
-use super::{Selection, SheetState, Workspace, daily::Waiting, icon, nav_row};
+use super::{
+    SWITCH_INSET, Selection, SheetState, Workspace, daily::Waiting, icon, nav_row, view_choice,
+};
 use crate::actions::{
-    AddTodo, OpenNote, SetShowDoneTodos, SetTodo, SetTodoDue, SetTodoRepeat, ShowTodo,
+    AddTodo, OpenNote, SetShowDoneTodos, SetTodo, SetTodoDue, SetTodoRepeat, SetTodosAsCalendar,
+    ShowTodo,
 };
 use crate::assets::Icon;
 use crate::document::{self, TodoChange};
@@ -41,6 +44,8 @@ use crate::motion;
 use crate::session::Session;
 use crate::theme::{NoteType, Palette, SERIF};
 use crate::tip;
+
+mod month;
 
 const COMPLETE_MS: u64 = 360;
 const TICK_END: f32 = super::reading::TICK as f32 / COMPLETE_MS as f32;
@@ -129,6 +134,8 @@ pub(super) struct Todos {
     /// The field at the top of the page that adds to today's todos.
     pub(super) field: Entity<InputState>,
     completing: Vec<Completion>,
+    /// The month on the calendar, or `None` for the one that has today in it.
+    month: Option<Date>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -147,6 +154,7 @@ impl Todos {
             groups: Arc::default(),
             field,
             completing: Vec::new(),
+            month: None,
             _subscriptions: subscriptions,
         }
     }
@@ -525,9 +533,39 @@ impl Workspace {
             })
     }
 
+    /// The choice between the list and the calendar.
+    pub(super) fn render_todo_views(palette: &Palette, cx: &App) -> impl IntoElement + use<> {
+        let calendar = Session::global(cx).settings.todos_as_calendar;
+        let views = [
+            ("todos-as-list", "List", Icon::Rows, false),
+            ("todos-as-calendar", "Calendar", Icon::Calendar, true),
+        ]
+        .map(|(id, label, glyph, on)| {
+            let action = SetTodosAsCalendar { on };
+            view_choice(id, label, glyph, on == calendar, action, palette)
+        });
+        div()
+            .flex()
+            .flex_none()
+            .ml(px(10.))
+            .p(px(SWITCH_INSET))
+            .rounded(px(8.))
+            .bg(palette.field)
+            .children(views)
+    }
+
     /// The sheet while the Todo view is on: the title, the field that adds to today's, and
     /// the items, a group to a note.
-    pub(super) fn render_todo_page(&self, palette: &Palette, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_todo_page(
+        &self,
+        palette: &Palette,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        if Session::global(cx).settings.todos_as_calendar {
+            let field = self.render_todo_field(12., palette);
+            return self.render_todo_calendar(field, palette, window, cx);
+        }
         let with_done = Self::with_done(cx);
         let width = NoteType::global(cx).width;
         // What has a day to be done by comes first, by how soon that is, and is not repeated
@@ -555,22 +593,7 @@ impl Workspace {
             .line_height(relative(1.18))
             .text_color(palette.fg)
             .child("Todo");
-        let field = div()
-            .mt(px(18.))
-            .h(px(34.))
-            .flex()
-            .items_center()
-            .px(px(4.))
-            .rounded(px(8.))
-            .bg(palette.field)
-            .child(
-                Input::new(&self.todos.field)
-                    .aria_label("Add a todo for today")
-                    .appearance(false)
-                    .bordered(false)
-                    .text_size(px(14.))
-                    .text_color(palette.fg),
-            );
+        let field = self.render_todo_field(18., palette);
 
         let first = dated.len();
         let body = if groups.is_empty() && dated.is_empty() {
@@ -647,6 +670,28 @@ impl Workspace {
                     .justify_center()
                     .px(px(48.))
                     .child(column().pb(px(48.)).child(body)),
+            )
+            .into_any_element()
+    }
+
+    /// The field that adds to today's todos, `above` under what is over it.
+    fn render_todo_field(&self, above: f32, palette: &Palette) -> AnyElement {
+        div()
+            .flex_none()
+            .mt(px(above))
+            .h(px(34.))
+            .flex()
+            .items_center()
+            .px(px(4.))
+            .rounded(px(8.))
+            .bg(palette.field)
+            .child(
+                Input::new(&self.todos.field)
+                    .aria_label("Add a todo for today")
+                    .appearance(false)
+                    .bordered(false)
+                    .text_size(px(14.))
+                    .text_color(palette.fg),
             )
             .into_any_element()
     }

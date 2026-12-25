@@ -92,6 +92,7 @@ Companion documents: the [design document](design.md) says how the app looks, [`
 | 61 | Reminders and repeating todos | On 25 December 2026, offered what was left of the road map, the user answered "Done 1 > 4", the first of which was reminders and repeats, and added: "Do forget to use the native notifications we already have setup", corrected to "Don't even". So a reminder is one of the app's own notifications (section 3.15), and nothing runs when the app does not. How often a todo comes round, and its time, are written in its line, as its day is. Section 3.14. |
 | 62 | Maths | The second of the four in "Done 1 > 4". Formulas are written in LaTeX's notation between dollar signs, as GitHub, Obsidian and Pandoc have it, and drawn by RaTeX, an MIT port of KaTeX in Rust, with KaTeX's fonts (SIL Open Font License) inside the app. The drawing is made by our own code, because RaTeX's looks through the system's fonts each time. `crates/web` has none of it. Section 3.33. |
 | 63 | Search by meaning | The third. Written up and not built: [search-by-meaning.md](search-by-meaning.md) has the models, their sizes and licences, what macOS's own can do, and what it means for privacy. It recommends a test before anything is built. |
+| 64 | Finishing off todos | On 25 December 2026, asked what else could be added, the road map's remaining small things were offered in three sets and the user answered "Do 1,2 and 3". The first: putting a reminder off, one ahead of its time, and the Todo page as a calendar (section 3.14). Putting off is on the notification, for 10 minutes or an hour, and is kept with the app's data and not in the note. How long ahead is one setting for every todo with a time, so there is no more to write in a note. |
 
 ## 3. How it behaves
 
@@ -724,7 +725,15 @@ The write follows the capture's rule of one writer per file (section 3.3): if to
 - **Words.** Where a todo is added, in the Todo page's field, the box, the menu bar, `russmd todo` or an assistant's tool, `due:today`, `due:tomorrow`, `due:next-week` (its Monday) and the names of the days, whole or in three letters, become the date as it is saved. A day's name is the next one after today. In a note the days are offered after `due:` and the date is written; a word left there is left alone, because the app does not change what somebody typed.
 - **The Todo page** puts Overdue, Due today and Upcoming first, by day and then in the page's order, each todo with its note's name under it. A todo shown there is not shown again under its note. A done one goes back to its note. Upcoming has every later day, not a week.
 - **Changing it.** A click on the day, or on a calendar that comes up beside a todo that has none, opens a native menu: today and the seven days after it, and No Due Date. It writes that one line, by the path that ticking uses, and undoes the same way.
-- **Left out:** a view of the days ahead as a calendar.
+
+**The calendar** (decision 64, built 25 December 2026; `core::todo::by_day`, `workspace/todos/month.rs`). A switch in the Todo page's header, beside Show completed, has the page as a list or as a calendar, and the choice is a setting. The palette has both.
+
+- It is a month, Monday first, on the whole width of the sheet, with the field above it. Each day has the todos due on it: those with a time first, in order. What does not fit is "3 more", which opens a menu of the day's todos.
+- One that repeats is also on the days it will come round, faint and with the repeat mark. Those cannot be moved: they are worked out from the todo as it is now, as ticking it would.
+- An overdue one is on the day it was due. How many have no day is said under the month, and a click there goes to the list.
+- A click on a todo opens its note, and a right click has Mark as Done and the menu of days and repeats. Dragging one to another day changes its day, by the path the menu uses.
+- A click on a day puts its date in the field, with the caret before it. The todo goes in today's note, as any added there does.
+- **Left out:** weeks and days as views, and dragging a todo that has no day on to one.
 
 **Times and repeats** (decision 61, built 25 December 2026; `core::due`, `core::repeat`).
 
@@ -739,11 +748,12 @@ The write follows the capture's rule of one writer per file (section 3.3): if to
 
 **Reminders** (decision 61; `core::remind` says what and when, `app::reminders` says it).
 
-- **The day's** is given once a day at the time in Settings, 09:00 by default, if anything is due that day or overdue. **One with a time** has its own then, with Mark as Done.
+- **The day's** is given once a day at the time in Settings, 09:00 by default, if anything is due that day or overdue. **One with a time** has its own then, or 5 to 60 minutes before, as Settings says (decision 64). It is said once, and says how long is left.
+- **Putting one off** (decision 64). A todo's has Mark as Done, Remind Me in 10 Minutes and Remind Me in an Hour, and the day's has the last. One put off is said again even past midnight, unless its todo has been done or changed.
 - They are the app's own notifications (section 3.15). A click shows the Todo page. One is withdrawn when its todo is ticked.
 - **Only while the app is running.** It runs with its window closed. The main window's todos are used while it is open; while it is closed the folder is read every five minutes, off the main thread. What was missed while it was quit is said when it opens, on the same day; an earlier day's is overdue and in the day's. Nothing is handed to macOS to be said later, because a todo can change in another app before then.
-- What has been said that day is in `reminders.json` with the app's data, never in the notes folder.
-- Left out: a reminder before the time, and putting one off.
+- What has been said that day, and what is put off and until when, is in `reminders.json` with the app's data, never in the notes folder.
+- Left out: how long ahead for one todo and not another.
 
 ```mermaid
 flowchart TD
@@ -755,6 +765,8 @@ flowchart TD
     look --> due{"Due and not yet said?"}
     due -->|"yes"| post["Notification"]
     post --> done["Mark as Done ticks it in its note"]
+    post --> later["Put off for 10 minutes or an hour"]
+    later --> look
     done --> notes
 ```
 

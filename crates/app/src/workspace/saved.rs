@@ -53,7 +53,7 @@ use super::keyboard::Focused;
 use super::list_header::{button as header_button, folder_name};
 use super::{
     DragPreview, Renaming, RowStyle, SWITCH_INSET, Selection, SheetState, TREE_ROW, Workspace,
-    can_move_folder, columns, files_to_drag, icon, icon_at, nav_row, section_heading,
+    can_move_folder, columns, files_to_drag, icon, icon_at, nav_row, section_heading, view_choice,
 };
 use crate::actions::{
     AddLink, AddLinkTo, CancelName, CheckLink, CheckLinks, CloseLinkSearch, CopyLinkAddress,
@@ -1629,31 +1629,14 @@ impl Workspace {
             ("links-as-list", "List", Icon::Rows, true),
         ]
         .map(|(id, label, glyph, on)| {
-            let chosen = on == as_list;
-            let colour = if chosen {
-                palette.fg
-            } else {
-                palette.secondary
-            };
-            div()
-                .id(id)
-                .role(Role::RadioButton)
-                .aria_label(label)
-                .aria_selected(chosen)
-                .w(px(30.))
-                .h(px(24.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(6.))
-                .when(chosen, |view| {
-                    view.bg(palette.bg).shadow(palette.control_shadow())
-                })
-                .child(icon(glyph, 14., colour))
-                .tooltip(tip::plain(label))
-                .on_click(move |_, window, cx| {
-                    window.dispatch_action(Box::new(SetLinksAsList { on }), cx);
-                })
+            view_choice(
+                id,
+                label,
+                glyph,
+                on == as_list,
+                SetLinksAsList { on },
+                palette,
+            )
         });
         div()
             .flex_none()

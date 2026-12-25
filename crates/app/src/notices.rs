@@ -49,14 +49,19 @@ pub enum Button {
     ShowInFinder,
     /// Ticks the todo a reminder is of.
     MarkAsDone,
+    /// Gives a reminder again a little later.
+    InTenMinutes,
+    InAnHour,
 }
 
-const BUTTONS: [Button; 5] = [
+const BUTTONS: [Button; 7] = [
     Button::InstallUpdate,
     Button::CopyCommand,
     Button::Restart,
     Button::ShowInFinder,
     Button::MarkAsDone,
+    Button::InTenMinutes,
+    Button::InAnHour,
 ];
 
 impl Button {
@@ -67,6 +72,8 @@ impl Button {
             Button::Restart => "restart",
             Button::ShowInFinder => "show-in-finder",
             Button::MarkAsDone => "mark-as-done",
+            Button::InTenMinutes => "in-ten-minutes",
+            Button::InAnHour => "in-an-hour",
         }
     }
 
@@ -77,6 +84,8 @@ impl Button {
             Button::Restart => "Restart",
             Button::ShowInFinder => "Show in Finder",
             Button::MarkAsDone => "Mark as Done",
+            Button::InTenMinutes => "Remind Me in 10 Minutes",
+            Button::InAnHour => "Remind Me in an Hour",
         }
     }
 
@@ -122,7 +131,9 @@ fn answered(tag: &str, button: Option<&str>, cx: &mut App) {
                 });
             }
         }
-        Some(Button::MarkAsDone) | None => cx.dispatch_action(&ShowMainWindow),
+        Some(Button::MarkAsDone | Button::InTenMinutes | Button::InAnHour) | None => {
+            cx.dispatch_action(&ShowMainWindow)
+        }
     }
 }
 

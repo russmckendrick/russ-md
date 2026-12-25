@@ -27,7 +27,7 @@ use jiff::civil::Date;
 use crate::{dates, repeat};
 
 /// What stands before the date.
-const MARK: &str = "due:";
+pub const MARK: &str = "due:";
 /// The same as Obsidian's Tasks plugin writes it.
 const TASKS_MARK: &str = "📅";
 /// What stands before the time.

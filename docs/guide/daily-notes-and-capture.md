@@ -80,7 +80,7 @@ Add `at:` and a time to a todo that has a day: `Call the landlord due:friday at:
 Russ.MD reminds you with macOS notifications:
 
 - Once a day, at 09:00, one notification lists what is due that day and says how much is overdue. Nothing is said on a day with nothing due.
-- A todo with a time has a notification of its own then. **Mark as Done** on it ticks the todo.
+- A todo with a time has a notification of its own then. **Mark as Done** on it ticks the todo, and **Remind Me in 10 Minutes** or **Remind Me in an Hour** puts it off.
 
 <p align="center">
   <picture>
@@ -89,9 +89,27 @@ Russ.MD reminds you with macOS notifications:
   </picture>
 </p>
 
-A click on a reminder opens the Todo page. **Settings → Todos** turns reminders off, changes the time of the daily one and has **Try It**, which gives you one to look at. macOS asks once whether Russ.MD may send notifications. If you said no, change it in System Settings → Notifications.
+A click on a reminder opens the Todo page. **Settings → Todos** turns reminders off, changes the time of the daily one, gives a todo’s own up to an hour ahead, and has **Try It**, which gives you one to look at. macOS asks once whether Russ.MD may send notifications. If you said no, change it in System Settings → Notifications.
 
 Reminders come only while Russ.MD is running. It goes on running with its window closed, as the menu bar icon shows. If you quit it, what you missed that day is said when you next open it, and what was due on an earlier day is counted as overdue.
+
+### The calendar
+
+The two buttons at the top right of the Todo page show it as a list or as a calendar.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/calendar-dark.png">
+    <img src="../images/calendar-light.png" alt="The Todo page as a calendar of the month, with todos on the days they are due">
+  </picture>
+</p>
+
+- Drag a todo to another day to change when it is due.
+- Click a day to add a todo due then. Type what it is and press `↩`. It goes in today’s note.
+- Click a todo to open its note, or right-click it to mark it as done or change its day.
+- A repeating todo is shown faintly on the days it will come round again.
+
+Todos with no day are not on the calendar. The number of them is under it, and a click there shows the list.
 
 ### Repeating todos
 

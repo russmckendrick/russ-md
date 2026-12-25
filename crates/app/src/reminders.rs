@@ -35,6 +35,9 @@ const READ_EVERY: Duration = Duration::from_secs(5 * 60);
 /// What the tag of every reminder starts with, so that a click on one is known.
 const TAG: &str = "todo:";
 
+/// The tag of the morning's.
+const DAY_TAG: &str = "todo:day";
+
 #[derive(Default)]
 struct Reminders {
     /// The notes folder the todos are of.
@@ -46,6 +49,9 @@ struct Reminders {
     read: Option<Instant>,
     reading: bool,
     said: Said,
+    /// What was said is being written, and has changed since that began.
+    saving: bool,
+    unsaved: bool,
     /// The reminders that may still be in Notification Centre, by their tags.
     given: HashMap<SharedString, Of>,
     /// Counts the reminders, so that each has a tag of its own.
@@ -97,18 +103,18 @@ fn look(cx: &mut App) {
         return;
     }
     let now = session.clock.now();
-    let morning = session.settings.reminder_time();
+    let rules = session.settings.reminder_rules();
     let dir = session.data_dir.clone();
     if !main_window::is_open(cx) {
         read_here(root.clone(), cx);
     }
-    let (due, done, said) = cx.update_global::<Reminders, _>(|reminders, _| {
+    let (due, done, changed) = cx.update_global::<Reminders, _>(|reminders, _| {
         // Until the notes have been read there may be todos that are not known of.
         if reminders.root.as_ref() != Some(&root) {
-            return (Vec::new(), Vec::new(), None);
+            return (Vec::new(), Vec::new(), false);
         }
         let before = reminders.said.clone();
-        let due = remind::now(&reminders.groups, &mut reminders.said, now, morning);
+        let due = remind::now(&reminders.groups, &mut reminders.said, now, rules);
         let done: Vec<SharedString> = reminders
             .given
             .iter()
@@ -125,7 +131,7 @@ fn look(cx: &mut App) {
                 // The morning's takes the place of the day before's.
                 let tag: SharedString = match &reminder.of {
                     Some(_) => format!("{TAG}{}", reminders.count).into(),
-                    None => format!("{TAG}day").into(),
+                    None => DAY_TAG.into(),
                 };
                 if let Some(of) = &reminder.of {
                     reminders.given.insert(tag.clone(), of.clone());
@@ -133,27 +139,63 @@ fn look(cx: &mut App) {
                 (tag, reminder)
             })
             .collect();
-        let said = (reminders.said != before).then(|| reminders.said.clone());
-        (due, done, said)
+        (due, done, reminders.said != before)
     });
     for tag in done {
         notices::withdraw(&tag, cx);
     }
     for (tag, reminder) in due {
         let buttons: &[Button] = match reminder.of {
-            Some(_) => &[Button::MarkAsDone],
-            None => &[],
+            Some(_) => &[Button::MarkAsDone, Button::InTenMinutes, Button::InAnHour],
+            None => &[Button::InAnHour],
         };
         notices::post(tag, reminder.title, reminder.body, buttons, cx);
     }
-    if let Some(said) = said {
-        cx.background_spawn(async move {
-            if let Err(problem) = said.save(&dir) {
+    if changed {
+        keep(dir, cx);
+    }
+}
+
+/// Writes what has been said, off the main thread. One write follows another, and each has
+/// what is so when it starts, so that an older one can never be the last.
+fn keep(dir: PathBuf, cx: &mut App) {
+    let writing = cx.update_global::<Reminders, _>(|reminders, _| {
+        reminders.unsaved = true;
+        std::mem::replace(&mut reminders.saving, true)
+    });
+    if writing {
+        return;
+    }
+    cx.spawn(async move |cx| {
+        loop {
+            let said = cx.update(|cx| {
+                cx.update_global::<Reminders, _>(|reminders, _| {
+                    let unsaved = std::mem::take(&mut reminders.unsaved);
+                    reminders.saving = unsaved;
+                    unsaved.then(|| reminders.said.clone())
+                })
+            });
+            let Some(said) = said else {
+                return;
+            };
+            let dir = dir.clone();
+            let saved = cx.background_spawn(async move { said.save(&dir) }).await;
+            if let Err(problem) = saved {
                 eprintln!("russmd: {problem}");
             }
-        })
-        .detach();
-    }
+        }
+    })
+    .detach();
+}
+
+/// Gives a reminder again after `minutes`: a todo's, or with none the morning's.
+fn put_off(of: Option<&Of>, minutes: u16, cx: &mut App) {
+    let session = Session::global(cx);
+    let (now, dir) = (session.clock.now(), session.data_dir.clone());
+    cx.update_global::<Reminders, _>(|reminders, _| {
+        reminders.said.put_off(of, now, minutes);
+    });
+    keep(dir, cx);
 }
 
 /// Reads the todos off the main thread, if it is time to.
@@ -220,21 +262,33 @@ fn find(groups: &[Group], of: &Of) -> Option<usize> {
         .min_by_key(|line| line.abs_diff(of.line))
 }
 
-/// Whether `tag` is a reminder's. A click on one shows the Todo page, and its button ticks
-/// the todo.
+/// Whether `tag` is a reminder's. A click on one shows the Todo page, and its buttons tick
+/// the todo or put the reminder off.
 pub fn answered(tag: &str, button: Option<Button>, cx: &mut App) -> bool {
     if !tag.starts_with(TAG) {
         return false;
     }
-    let todo = cx.update_global::<Reminders, _>(|reminders, _| {
-        let of = reminders.given.remove(tag)?;
-        let line = find(&reminders.groups, &of)?;
-        Some(SetTodo {
-            note: of.note,
-            line,
-            text: of.text.into(),
-            done: true,
-        })
+    let (of, line) = cx.update_global::<Reminders, _>(|reminders, _| {
+        let of = reminders.given.remove(tag);
+        let line = of.as_ref().and_then(|of| find(&reminders.groups, of));
+        (of, line)
+    });
+    let later = match button {
+        Some(Button::InTenMinutes) => Some(10),
+        Some(Button::InAnHour) => Some(60),
+        _ => None,
+    };
+    if let Some(minutes) = later
+        && (of.is_some() || tag == DAY_TAG)
+    {
+        put_off(of.as_ref(), minutes, cx);
+        return true;
+    }
+    let todo = of.zip(line).map(|(of, line)| SetTodo {
+        note: of.note,
+        line,
+        text: of.text.into(),
+        done: true,
     });
     match (button, todo) {
         (Some(Button::MarkAsDone), Some(todo)) => tick(todo, cx),

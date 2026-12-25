@@ -322,6 +322,11 @@ actions!(
         /// Show every checkbox item in the notes on one page, the Todo view (the plan,
         /// section 3.14).
         ShowTodo,
+        /// Go to the month before in the Todo view's calendar, the month after, or the one
+        /// that has today in it.
+        PreviousTodoMonth,
+        NextTodoMonth,
+        ShowThisTodoMonth,
         /// Show the Links page: the web pages that are saved (the plan, section 3.31).
         ShowLinks,
         /// Open the box that adds a link, over the Links page.
@@ -987,6 +992,27 @@ pub struct SetTodoReminders {
 #[action(namespace = russmd, no_json)]
 pub struct SetReminderTime {
     pub time: russmd_core::due::Time,
+}
+
+/// How many minutes before its time a todo's own reminder is given.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetReminderAhead {
+    pub minutes: u16,
+}
+
+/// Show the Todo view as a calendar, or as a list.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetTodosAsCalendar {
+    pub on: bool,
+}
+
+/// Begin a todo that is due on a day: a click on it in the Todo view's calendar.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct AddTodoOn {
+    pub date: russmd_core::dates::Date,
 }
 
 /// Show the items that are done in the Todo view, or hide them.
@@ -1687,6 +1713,16 @@ pub fn register(cx: &mut App) {
         let time = russmd_core::due::clock(action.time);
         Session::change(cx, |session| session.settings.todo_reminder_time = time);
     });
+    cx.on_action(|action: &SetReminderAhead, cx| {
+        let minutes = action.minutes;
+        Session::change(cx, |session| session.settings.todo_reminder_ahead = minutes);
+    });
+    cx.on_action(|action: &SetTodosAsCalendar, cx| {
+        let on = action.on;
+        Session::change(cx, |session| session.settings.todos_as_calendar = on);
+        // Chosen in the palette, it may be from another page.
+        cx.dispatch_action(&ShowTodo);
+    });
     cx.on_action(|_: &TryReminder, cx| reminders::try_one(cx));
     // From the menu bar while the main window is closed. With the main window in front
     // its workspace answers first.
@@ -2298,6 +2334,14 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Export as PDF…", Box::new(ExportPdf)),
         ("Quick Capture", Box::new(ToggleCapture)),
         ("Show Todo", Box::new(ShowTodo)),
+        (
+            "Show Todos as a Calendar",
+            Box::new(SetTodosAsCalendar { on: true }),
+        ),
+        (
+            "Show Todos as a List",
+            Box::new(SetTodosAsCalendar { on: false }),
+        ),
         ("Show Links", Box::new(ShowLinks)),
         ("Add a Link…", Box::new(AddLink)),
         ("Save from Your Browser…", Box::new(ShowBookmark)),

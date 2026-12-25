@@ -63,6 +63,7 @@ const sets = [
   } },
   { notes: plans, last: 'Tides.md', shots: {
     todo: ['wait 1200', ...open('Show Todo'), 'wait 600'],
+    calendar: [...open('Show Todos as a Calendar'), 'wait 600'],
     maths: [...open('How tall is the tide'), ...read_view, 'wait 400'],
   } },
   // Settings, at the size it has in the app.
