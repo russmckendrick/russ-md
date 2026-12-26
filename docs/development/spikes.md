@@ -16,7 +16,7 @@ Everything here was run on the development Mac: Apple silicon, macOS 27.3, the C
 | 3 | Does `TextView` render strikethrough, footnotes and local images, and can a plugin replace a code block? | Yes to all four. |
 | 4 | Can `merman` draw the six diagram types in theme colours, and how should they be painted? | Yes, from the nine tokens. Paint the SVG through GPUI's `resvg`. With default features only, some common Mermaid syntax is refused; one optional feature that adds no new crates fixes that and needs a decision. |
 | 5 | What would the inline editor take? | About 6,000 to 10,000 lines plus tests if built on a GPUI Kit API the plan did not know about; 25,000 to 35,000 if built from GPUI's text layout as the reference apps did. |
-| 6 | Can a GPUI Kit app on iOS open, edit and save a note, and keep hold of a folder outside the app? (Added 26 December 2026.) | Yes to the first, in the simulator, with `core` unchanged. A bookmark finds the folder again, but the simulator does not enforce the sandbox, so access needs a real iPhone to prove. The iOS backend is not ready to release on: the up arrow onto a blank line ends the app, and VoiceOver has nothing to read. |
+| 6 | Can a GPUI Kit app on iOS open, edit and save a note, and keep hold of a folder outside the app? (Added 26 December 2026.) | Yes to the first, in the simulator, with `core` unchanged. Yes to the second, on an iPhone, with a folder in iCloud Drive. The iOS backend is not ready to release on: the up arrow onto a blank line ends the app, and VoiceOver has nothing to read. |
 | - | Which bundled themes does GPUI Kit already ship? | None of the named ones. Its theme format can carry the nine tokens. |
 
 What a person still needs to check, and the decisions that are now needed, are listed at the [end](#not-verified).
@@ -322,22 +322,30 @@ Added on 26 December 2026, at the user's request, long after milestone 0. iOS is
 
 **What was tried.** The backend's file picker returns "not yet implemented", so the spike shows UIKit's own (`src/folder.rs`, about 200 lines). It keeps a bookmark made from the URL the picker gives, and on launch resolves it and asks for access before reading anything. The folder was made for the test in the simulator's On My iPhone storage, with 602 notes in it. Before it uses the bookmark the spike tries the folder by its plain path, as a control: iOS should refuse that.
 
-**Answer.** The bookmark leads back to the folder every time. Whether iOS then lets the app in is not settled, because **the control was not refused**: the simulator let the app read the folder with no access at all. A real iPhone is needed for that half.
+**Answer.** Yes. The simulator could not show it, because there **the control was not refused**: it let the app read the folder with no access at all. On an iPhone the control was refused and the bookmark let the app in, to a folder in iCloud Drive.
 
-**What worked.**
+**On an iPhone.** The user signed the spike and ran it on an iPhone Duo with iOS 27.3 on 26 December 2026, as a release build, and chose a folder of three sample notes in iCloud Drive. The app was then ended and started again from the Mac with `devicectl`.
+
+- The new process was refused the folder by its path alone, with "Operation not permitted". The bookmark, of 1,768 bytes, resolved in 4 ms and was not stale, access was granted, and `core` scanned the notes.
+- A note added to the folder on the Mac was noticed by `core`'s watcher on the phone about four seconds later.
+- That note was counted as not downloaded, from the same `SF_DATALESS` flag as on macOS, and the scan left it unread.
+- The phone allows an app 2,560 open files, as the simulator does. The spike could not count its own there, so its "0 files open" means nothing.
+- No edit made on the phone has been seen in the file yet. The notes were opened, and nothing was reported as saved or as failing to save.
+
+**What worked in the simulator.**
 
 - The picker opened over the GPUI window, and the chosen folder came back from it.
 - `core` scanned the 602 notes in 23 ms, and an edit was saved with its atomic write and left no temporary file behind. An edit after a restart was saved too.
 - The bookmark, of 1,228 bytes, resolved and access was granted after a relaunch, after installing the app again over itself, after a restart of the simulator, and after the folder was renamed while the app was closed. In the last case it gave the new name, where the old path no longer led anywhere.
 - `core`'s watcher noticed a new note in a subfolder and a change to an existing one, both made from outside the app.
 
-**What did not.** The watcher does not fit a large folder. On the Mac `notify` uses FSEvents; on iOS it uses `kqueue`, which opens every file it watches. With 603 notes the app had 622 files open. With 3,003 it reached the simulator's limit of 2,560 and `core::watch` returned an error. The app went on reading and saving, and the files were let go, but it no longer heard of changes. What a phone allows was not measured and may be lower. An iOS app would need another way, such as `NSFilePresenter`, or a scan each time it comes to the front.
+**What did not.** The watcher does not fit a large folder. On the Mac `notify` uses FSEvents; on iOS it uses `kqueue`, which opens every file it watches. With 603 notes the app had 622 files open. With 3,003 it reached the simulator's limit of 2,560 and `core::watch` returned an error. The app went on reading and saving, and the files were let go, but it no longer heard of changes. An iPhone has the same limit. An iOS app would need another way, such as `NSFilePresenter`, or a scan each time it comes to the front.
 
-**What it changes.** Nothing in the plan's scope. Of the two things that decide whether an iOS app is worth a milestone, the first is answered: the editor and `core` run there. The second, a folder of the user's in iCloud Drive, is half answered: the code is small and the bookmark holds, and what is left needs a real iPhone signed in to iCloud. `core` would also need to know there which files have not been downloaded, which `core::cloud` does only on macOS, and may need `NSFileCoordinator` around its reads and writes.
+**What it changes.** Nothing in the plan's scope. Of the two things that decide whether an iOS app is worth a milestone, the first is answered: the editor and `core` run there. The second, a folder of the user's in iCloud Drive, is nearly so: the app can be given one and get back into it, and what is left to see is an edit saved there from the phone. `core::cloud` would need to ask its question on iOS as it does on macOS, which the spike does for it through `library::scan_with`, and `core` may need `NSFileCoordinator` around its reads and writes.
 
-**Ready for an iPhone.** `ios/device.sh` opens a small Xcode project whose one step builds the spike with Cargo; Xcode then signs it with the team chosen there. The project builds for an iPhone without signing, and the same project's simulator build was run. It has not been signed or run on a phone. For that run the spike shows what it finds on a Report screen, with a button to copy it, since a relaunch from the Home Screen has no Xcode to write to. It scans and opens notes off the main thread, and it passes `library::scan_with` a check for files that have not been downloaded, which `core::cloud` makes only on macOS, so that listing a folder in iCloud Drive should not download it. In the simulator that check has only ever answered no.
+**How it is put on an iPhone.** `ios/device.sh` opens a small Xcode project whose one step builds the spike with Cargo; Xcode then signs it with the team chosen there. The spike shows what it finds on a Report screen, with a button to copy it, since an app opened from the Home Screen has no Xcode to write to. It scans and opens notes off the main thread, and it passes `library::scan_with` a check for files that have not been downloaded, which `core::cloud` makes only on macOS, so that listing a folder in iCloud Drive should not download it.
 
-**Not verified in either part.** A real iPhone or iPad, and so whether the bookmark gives access that iOS would otherwise refuse; a folder in iCloud Drive or another provider's; a release build; how typing and scrolling feel to a person; frame rates; the app's own inline editor and read view, which are in `crates/app` and were not built for iOS; `⌘` shortcuts; input methods for other languages; and dark mode, which the spike does not follow.
+**Not verified in either part.** Typing and saving on a real iPhone; opening a note that has not been downloaded; an iPad; a folder of another provider's; the bookmark after a restart of the phone or an update of the app; how typing and scrolling feel to a person; frame rates; the app's own inline editor and read view, which are in `crates/app` and were not built for iOS; `⌘` shortcuts; input methods for other languages; and dark mode, which the spike does not follow.
 
 ## Themes check
 
