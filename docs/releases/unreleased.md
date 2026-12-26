@@ -4,6 +4,7 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## New
 
+- **Edit markdown files that are not in your notes folder.** `⌘O`, Open With in Finder or a drop on the window opens one in a window of its own, with Source, Inline and Read, and saves it where it is. The file keeps its name, line endings and permissions, and if something else changes it while you are typing you are asked which to keep. Images cannot be added to it yet, and it is not searched, indexed or open to AI assistants. **Add to Inbox** copies it into your notes; images it links to are not copied.
 - **Search finds the words in PDFs and pictures.** `⇧⌘F` finds a note by what the PDFs, scans, screenshots and photos in it say, and shows the lines with the file's name and page. They are read on your Mac in the background, and nothing is sent anywhere. Settings → General → Search turns it off and deletes what was read. `russmd search` and the terminal version find what the app has read too.
 - **Pictures in the terminal version.** In Ghostty and kitty a note is drawn with its images and Mermaid diagrams in it. `p` shows their names instead. Other terminals name them, as before.
 - **More in the terminal version.** `tab` goes through the links and boxes in a note. `↩` follows a link and `esc` goes back, `space` ticks a box, and `L` lists the notes that link to this one.
@@ -13,6 +14,7 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## Changed
 
+- A markdown file from elsewhere that you open or drop on the window now opens to be edited, where before the app offered to copy it to your Inbox.
 - In the terminal version, `tab` in a note goes to its next link or box before it goes to the next column. `←` and `→` go from column to column as before.
 
 ## Fixed

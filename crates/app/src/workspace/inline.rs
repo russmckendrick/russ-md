@@ -2312,8 +2312,11 @@ impl Render for InlineEditor {
                 let current = text == workspace.text;
                 let (found, at) = workspace.found();
                 self.places = workspace.note_folder.clone();
-                if let Some(doc) = workspace.doc.as_ref() {
-                    workspace.note_folder.set(&workspace.root, &doc.rel);
+                let (root, note) = workspace
+                    .place_on_show()
+                    .unwrap_or_else(|| (workspace.root.clone(), Default::default()));
+                if workspace.doc.is_some() {
+                    workspace.note_folder.set(&root, &note);
                 }
                 Known {
                     folding: workspace.folding(&text, cx),
@@ -2330,12 +2333,8 @@ impl Render for InlineEditor {
                     },
                     found: if current { found.to_vec() } else { Vec::new() },
                     current: at.and_then(|at| found.get(at).cloned()).filter(|_| current),
-                    root: workspace.root.clone(),
-                    note: workspace
-                        .doc
-                        .as_ref()
-                        .map(|doc| doc.rel.clone())
-                        .unwrap_or_default(),
+                    root,
+                    note,
                     editing: workspace.mode == Mode::Edit,
                 }
             })

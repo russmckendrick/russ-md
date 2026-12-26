@@ -37,6 +37,7 @@ These are the keys you start with. You can change any of them in **Settings → 
 |------|--------------|------|
 | `⌘N` | Make a new note | **File → New Note** |
 | `⇧⌘N` | Make a new folder | **File → New Folder** |
+| `⌘O` | Open a markdown file from anywhere on the Mac ([how it behaves](links-and-other-apps.md#files-outside-your-notes-folder)) | **File → Open…** |
 | `⌘E` | Switch between Read and the last editor used (Source or Inline) | **View → Switch Between Edit and Read** |
 | `⌘P` | Print the note | **File → Print…** |
 | `⌘⌫` | Move the open note to the Trash. This works only when the caret is not in the note's text. See below | **File → Move to Trash** |

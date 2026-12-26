@@ -34,6 +34,7 @@ mod keyboard;
 mod linking;
 mod list_header;
 mod organise;
+mod outside;
 mod palette;
 mod picking;
 mod pinning;
@@ -358,6 +359,8 @@ pub struct Workspace {
     root: PathBuf,
     /// This is the sheet of a window with one note in it (`alone`).
     alone: bool,
+    /// That window's document is a file from outside the notes folder (`outside`).
+    outside: Option<outside::Outside>,
     /// It has been said that earlier versions could not be kept.
     history_failed: bool,
     /// What that window is called.
@@ -625,7 +628,11 @@ impl Workspace {
                 this.date_now(cx);
                 if window.is_window_active() {
                     if let Some(doc) = &this.doc {
-                        Spelling::set_current(Some(&doc.rel), cx);
+                        Spelling::set_current(Some(doc.place.key()), cx);
+                    }
+                    // The watch may have missed something while nobody was looking.
+                    if this.outside.is_some() {
+                        this.check_file(window, cx);
                     }
                 } else {
                     // Another window may be about to change this note or its file.
@@ -710,6 +717,7 @@ impl Workspace {
         Workspace {
             root,
             alone,
+            outside: None,
             named: SharedString::default(),
             daily_folder: Session::global(cx).settings.daily_folder().to_owned(),
             links_folder: Session::global(cx).settings.links_folder().to_owned(),
@@ -1452,7 +1460,7 @@ impl Workspace {
             !callout
                 .offers
                 .iter()
-                .any(|offer| *offer.note() == action.note)
+                .any(|offer| offer.note() == Some(&action.note))
         });
         self.show_note(action.note.clone(), window, cx);
     }
@@ -2228,6 +2236,10 @@ impl Workspace {
                     .text_size(px(12.))
                     .text_color(palette.secondary)
                     .children(match self.sheet {
+                        _ if self.outside.is_some() => self
+                            .outside
+                            .as_ref()
+                            .map(|outside| self.render_file_crumbs(outside, compact, palette, cx)),
                         SheetState::Todo => Some(
                             div()
                                 .px(px(5.))
@@ -2596,6 +2608,49 @@ impl Workspace {
         window.is_window_active() || (!self.alone && !crate::note_window::is_in_front(cx))
     }
 
+    /// What only a note has: pins, earlier versions, note info, its link, and images
+    /// kept in the notes folder. A file from elsewhere has none of these.
+    fn kept_note_actions(
+        &self,
+        root: gpui_kit::Stateful<gpui_kit::Div>,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::Stateful<gpui_kit::Div> {
+        root.on_action(cx.listener(Self::toggle_pin_open_note))
+            .on_action(cx.listener(Self::set_notes_pinned))
+            .on_action(cx.listener(Self::add_image_from_url))
+            .on_action(cx.listener(Self::close_image_bar))
+            .on_action(cx.listener(Self::share_open_note))
+            .on_action(cx.listener(Self::share_notes))
+            .on_action(cx.listener(Self::copy_note_link))
+            .on_action(cx.listener(Self::toggle_note_info))
+            .on_action(cx.listener(Self::close_note_info))
+            .on_action(cx.listener(Self::set_info_tab))
+            .on_action(cx.listener(Self::previous_info_tab))
+            .on_action(cx.listener(Self::next_info_tab))
+            .on_action(cx.listener(Self::previous_section))
+            .on_action(cx.listener(Self::next_section))
+            .on_action(cx.listener(Self::go_to_place))
+            .on_action(cx.listener(Self::open_backlink))
+            .on_action(cx.listener(Self::show_history))
+            .on_action(cx.listener(Self::compare_copy))
+            .on_action(cx.listener(Self::compare_conflict))
+            .on_action(cx.listener(Self::keep_this_note))
+            .on_action(cx.listener(Self::use_my_version))
+            .on_action(cx.listener(Self::show_version))
+            .on_action(cx.listener(Self::back_to_versions))
+            .on_action(cx.listener(Self::older_version))
+            .on_action(cx.listener(Self::newer_version))
+            .on_action(cx.listener(Self::show_this_change))
+            .on_action(cx.listener(Self::show_since_then))
+            .on_action(cx.listener(Self::restore_version))
+            .on_action(cx.listener(Self::copy_version))
+            .on_action(cx.listener(Self::open_comparison))
+            .on_action(cx.listener(Self::close_comparison))
+            .on_action(cx.listener(Self::comparison_page_up))
+            .on_action(cx.listener(Self::comparison_page_down))
+            .on_action(cx.listener(Self::clear_note_history))
+    }
+
     /// What is done to the note on the sheet, in any window that has one.
     fn note_actions(
         &self,
@@ -2648,8 +2703,6 @@ impl Workspace {
             .on_action(cx.listener(Self::align_table_column_centre))
             .on_action(cx.listener(Self::align_table_column_right))
             .on_action(cx.listener(Self::tidy_table))
-            .on_action(cx.listener(Self::toggle_pin_open_note))
-            .on_action(cx.listener(Self::set_notes_pinned))
             .on_action(cx.listener(Self::find_in_note))
             .on_action(cx.listener(Self::find_next))
             .on_action(cx.listener(Self::replace_in_note))
@@ -2659,41 +2712,9 @@ impl Workspace {
             .on_action(cx.listener(Self::close_find))
             .on_action(cx.listener(Self::follow_link))
             .on_action(cx.listener(Self::open_wiki_link))
-            .on_action(cx.listener(Self::add_image_from_url))
-            .on_action(cx.listener(Self::close_image_bar))
             .on_action(cx.listener(Self::export_html))
             .on_action(cx.listener(Self::export_pdf))
             .on_action(cx.listener(Self::print_note))
-            .on_action(cx.listener(Self::share_open_note))
-            .on_action(cx.listener(Self::share_notes))
-            .on_action(cx.listener(Self::copy_note_link))
-            .on_action(cx.listener(Self::toggle_note_info))
-            .on_action(cx.listener(Self::close_note_info))
-            .on_action(cx.listener(Self::set_info_tab))
-            .on_action(cx.listener(Self::previous_info_tab))
-            .on_action(cx.listener(Self::next_info_tab))
-            .on_action(cx.listener(Self::previous_section))
-            .on_action(cx.listener(Self::next_section))
-            .on_action(cx.listener(Self::go_to_place))
-            .on_action(cx.listener(Self::open_backlink))
-            .on_action(cx.listener(Self::show_history))
-            .on_action(cx.listener(Self::compare_copy))
-            .on_action(cx.listener(Self::compare_conflict))
-            .on_action(cx.listener(Self::keep_this_note))
-            .on_action(cx.listener(Self::use_my_version))
-            .on_action(cx.listener(Self::show_version))
-            .on_action(cx.listener(Self::back_to_versions))
-            .on_action(cx.listener(Self::older_version))
-            .on_action(cx.listener(Self::newer_version))
-            .on_action(cx.listener(Self::show_this_change))
-            .on_action(cx.listener(Self::show_since_then))
-            .on_action(cx.listener(Self::restore_version))
-            .on_action(cx.listener(Self::copy_version))
-            .on_action(cx.listener(Self::open_comparison))
-            .on_action(cx.listener(Self::close_comparison))
-            .on_action(cx.listener(Self::comparison_page_up))
-            .on_action(cx.listener(Self::comparison_page_down))
-            .on_action(cx.listener(Self::clear_note_history))
             // In a text field ⌘F and ⇧⌘F are GPUI Kit's keys for a search panel of its
             // own. No field here has one, so the field passes them up, and they mean
             // what they mean anywhere else in the window.
@@ -2904,6 +2925,7 @@ impl Render for Workspace {
         if self.alone {
             self.name_window(window);
         }
+
         self.settle_read_scroll(window, cx);
         self.advance_tick(window, cx);
         self.refresh_past(window, cx);
@@ -2939,9 +2961,13 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::paste_driver_image))
             .on_action(cx.listener(Self::drop_driver_files));
         let root = self.note_actions(root, cx);
-        let root = if self.alone {
+        let root = if self.outside.is_some() {
+            self.file_actions(root, cx)
+        } else if self.alone {
+            let root = self.kept_note_actions(root, cx);
             self.forwarded_actions(root, cx)
         } else {
+            let root = self.kept_note_actions(root, cx);
             self.main_actions(root, cx)
         };
         root.relative()

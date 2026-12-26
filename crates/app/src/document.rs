@@ -17,7 +17,7 @@ use russmd_core::history::{self, By, History};
 use russmd_core::library::Places;
 use russmd_core::text::Format;
 use russmd_core::vault::{self, Saved};
-use russmd_core::{Result, note};
+use russmd_core::{Result, note, outside};
 use russmd_core::{clip, daily, todo};
 
 use crate::session::Session;
@@ -319,10 +319,38 @@ impl SharedDisk {
     }
 }
 
+/// What a document is: a note, or a markdown file from elsewhere (the plan, section
+/// 3.35).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Place {
+    /// A note, by its path inside the notes folder.
+    Note(PathBuf),
+    /// A file outside it, by its full path.
+    File(PathBuf),
+}
+
+impl Place {
+    /// The note's path, if it is one. Everything that only a note has (its name following
+    /// its title, earlier versions, links, images in `assets/`) asks this.
+    pub fn note(&self) -> Option<&Path> {
+        match self {
+            Place::Note(rel) => Some(rel),
+            Place::File(_) => None,
+        }
+    }
+
+    /// What tells this document from any other. Joined to the notes folder it is the
+    /// file on the disk, a note or not, since a full path replaces what it is joined to.
+    pub fn key(&self) -> &Path {
+        match self {
+            Place::Note(path) | Place::File(path) => path,
+        }
+    }
+}
+
 /// The open note, as the workspace tracks it on the main thread.
 pub struct Document {
-    /// The note's path inside the notes folder.
-    pub rel: PathBuf,
+    pub place: Place,
     pub disk: SharedDisk,
     /// The file's contents when last read or written: the workspace's copy.
     pub on_disk: String,
@@ -366,10 +394,10 @@ pub struct Apart {
 }
 
 impl Document {
-    pub fn new(rel: PathBuf, on_disk: String, format: Format, text: &str) -> Self {
+    pub fn new(place: Place, on_disk: String, format: Format, text: &str) -> Self {
         Document {
-            disk: SharedDisk::new(rel.clone(), on_disk.clone()),
-            rel,
+            disk: SharedDisk::new(place.key().to_path_buf(), on_disk.clone()),
+            place,
             on_disk,
             format,
             dirty: false,
@@ -387,7 +415,8 @@ impl Document {
     /// The title the file name should follow, if it should: the title was edited here,
     /// gives a name, and the note is neither a daily note nor a template.
     pub fn title_to_follow(&self, places: Places, text: &str) -> Option<String> {
-        if !self.retitled || !vault::follows_title(places, &self.rel) {
+        let note = self.place.note()?;
+        if !self.retitled || !vault::follows_title(places, note) {
             return None;
         }
         note::title(text).filter(|title| note::file_stem(title).is_some())
@@ -399,6 +428,18 @@ pub fn save(root: &Path, disk: &SharedDisk, contents: &str) -> Result<Saved> {
     let mut disk = disk.hold();
     let saved = vault::save_note(&root.join(&disk.rel), contents, Some(&disk.contents))?;
     if saved == Saved::Written {
+        disk.contents = contents.to_owned();
+    }
+    Ok(saved)
+}
+
+/// Saves a file from outside the notes folder (the plan, section 3.35), unless it has
+/// changed or gone. With `remake` it is written whatever is there, and made if it is not.
+pub fn save_outside(disk: &SharedDisk, contents: &str, remake: bool) -> Result<outside::Saved> {
+    let mut disk = disk.hold();
+    let expected = (!remake).then_some(disk.contents.as_str());
+    let saved = outside::save(&disk.rel, contents, expected)?;
+    if saved == outside::Saved::Written {
         disk.contents = contents.to_owned();
     }
     Ok(saved)
@@ -793,7 +834,7 @@ mod tests {
     #[test]
     fn the_file_name_follows_a_title_edited_here_and_not_a_daily_note_s() {
         let mut document = Document::new(
-            "Inbox/Untitled.md".into(),
+            Place::Note("Inbox/Untitled.md".into()),
             "# ".into(),
             Format::default(),
             "# ",
@@ -815,7 +856,7 @@ mod tests {
         assert_eq!(document.title_to_follow(Places::default(), ""), None);
 
         let mut daily = Document::new(
-            "Daily/2026-12-19.md".into(),
+            Place::Note("Daily/2026-12-19.md".into()),
             "# Saturday\n".into(),
             Format::default(),
             "# Saturday\n",
@@ -825,5 +866,15 @@ mod tests {
             daily.title_to_follow(Places::default(), "# A better Saturday\n"),
             None
         );
+
+        // A file from elsewhere keeps its name, whatever its heading says.
+        let mut outside = Document::new(
+            Place::File("/work/README.md".into()),
+            "# Old\n".into(),
+            Format::default(),
+            "# Old\n",
+        );
+        outside.retitled = true;
+        assert_eq!(outside.title_to_follow(Places::default(), "# New\n"), None);
     }
 }

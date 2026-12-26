@@ -342,7 +342,10 @@ impl Workspace {
             }
         }
         cx.notify();
-        if self.doc.as_ref().is_some_and(|doc| doc.rel == action.note)
+        if self
+            .doc
+            .as_ref()
+            .is_some_and(|doc| doc.place.key() == action.note)
             && self.open.as_ref() == Some(&action.note)
         {
             self.set_todo_in_editor(action, window, cx);
@@ -403,7 +406,7 @@ impl Workspace {
             *item = Item::saying(line, item.done, new);
         }
         cx.notify();
-        if self.doc.as_ref().is_some_and(|doc| doc.rel == note)
+        if self.doc.as_ref().is_some_and(|doc| doc.place.key() == note)
             && self.open.as_deref() == Some(note)
         {
             let before = self.editor.read(cx).value().to_string();

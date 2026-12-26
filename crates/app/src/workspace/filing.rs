@@ -1001,7 +1001,7 @@ impl Workspace {
             && acts
                 .iter()
                 .filter_map(Act::touches)
-                .any(|touched| is_within(&doc.rel, touched))
+                .any(|touched| is_within(doc.place.key(), touched))
         {
             // The open note is moved and written under its own lock, so that a save goes
             // to the new place.
@@ -1165,7 +1165,7 @@ impl Workspace {
             retag,
         } = act
         {
-            let Some(doc) = self.doc.as_ref().filter(|doc| doc.rel == note) else {
+            let Some(doc) = self.doc.as_ref().filter(|doc| doc.place.key() == note) else {
                 return Some(Act::Rewrite {
                     note,
                     was,
@@ -1198,7 +1198,10 @@ impl Workspace {
         let (Act::Retitle { note, .. } | Act::TitleBack { note, .. }) = &act else {
             return Some(act);
         };
-        if self.doc.as_ref().is_none_or(|doc| doc.rel != *note)
+        if self
+            .doc
+            .as_ref()
+            .is_none_or(|doc| doc.place.key() != note.as_path())
             || template::is_template(&self.templates_folder, note)
         {
             return Some(act);
@@ -1341,7 +1344,11 @@ impl Workspace {
                     if from == to {
                         continue;
                     }
-                    if self.doc.as_ref().is_some_and(|doc| doc.rel == *from) {
+                    if self
+                        .doc
+                        .as_ref()
+                        .is_some_and(|doc| doc.place.key() == from.as_path())
+                    {
                         self.moved_to(to.clone(), cx);
                     }
                     self.placeholder_follows(from, to, cx);

@@ -3,7 +3,8 @@
 //!
 //! What each address means is settled in `core::address`. Nothing here changes a note: an
 //! address shows something, or puts words in a box for the user to save. A file outside
-//! the notes folder is never edited where it is; the user is asked whether to add a copy.
+//! the notes folder opens in a window of its own and is edited where it is (section
+//! 3.35).
 
 use std::path::PathBuf;
 
@@ -13,7 +14,8 @@ use russmd_core::{reading, vault};
 
 use crate::capture::{self, Form};
 use crate::main_window;
-use crate::notices::{self, Answer, Level};
+use crate::note_window;
+use crate::notices::{self, Level};
 use crate::session::Session;
 use crate::workspace::Start;
 
@@ -79,7 +81,8 @@ pub fn answer(addresses: Vec<String>, cx: &mut App) {
     files(paths, cx);
 }
 
-/// Opens files: one in the notes folder is shown, and a copy of any other is offered.
+/// Opens files: one in the notes folder is shown, and any other markdown file is opened
+/// where it is, in a window of its own.
 pub fn files(paths: Vec<PathBuf>, cx: &mut App) {
     if paths.is_empty() {
         return;
@@ -89,17 +92,24 @@ pub fn files(paths: Vec<PathBuf>, cx: &mut App) {
         main_window::show(cx);
         return;
     };
+    let notes = root.clone();
     let sorted = cx.background_spawn(async move {
         paths
             .into_iter()
-            .map(|path| (vault::inside(&root, &path), path))
+            .map(|path| {
+                let inside = vault::inside(&notes, &path);
+                // With its links resolved, so that one file has one window.
+                let found = std::fs::canonicalize(&path)
+                    .ok()
+                    .filter(|path| path.is_file());
+                (inside, found, path)
+            })
             .collect::<Vec<_>>()
     });
     cx.spawn(async move |cx| {
         let sorted = sorted.await;
         cx.update(|cx| {
-            let mut elsewhere = Vec::new();
-            for (inside, path) in sorted {
+            for (inside, found, path) in sorted {
                 let is_note = path
                     .extension()
                     .and_then(|extension| extension.to_str())
@@ -125,10 +135,24 @@ pub fn files(paths: Vec<PathBuf>, cx: &mut App) {
                             cx,
                         );
                     }),
-                    None => elsewhere.push(path),
+                    None => match found {
+                        Some(found) => note_window::open_file(root.clone(), found, cx),
+                        None => {
+                            let name = name_of(&path);
+                            main_window::show_and(cx, move |_, _, cx| {
+                                notices::alert(
+                                    Level::Info,
+                                    format!("“{name}” cannot be opened"),
+                                    "There is no file there.",
+                                    &[],
+                                    cx,
+                                    |_, _| {},
+                                );
+                            });
+                        }
+                    },
                 }
             }
-            offer_copies(elsewhere, cx);
         });
     })
     .detach();
@@ -138,39 +162,4 @@ fn name_of(path: &std::path::Path) -> String {
     path.file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default()
-}
-
-fn offer_copies(paths: Vec<PathBuf>, cx: &mut App) {
-    let (title, detail) = match paths.as_slice() {
-        [] => return,
-        [path] => (
-            format!("“{}” is not in your notes folder", name_of(path)),
-            "Russ.MD can add a copy to the Inbox. The file itself is left as it is.",
-        ),
-        several => (
-            format!("{} files are not in your notes folder", several.len()),
-            "Russ.MD can add copies to the Inbox. The files themselves are left as they are.",
-        ),
-    };
-    let add = if paths.len() == 1 {
-        "Add a Copy"
-    } else {
-        "Add Copies"
-    };
-    main_window::show_and(cx, move |_, _, cx| {
-        notices::alert(
-            Level::Info,
-            title,
-            detail,
-            &[Answer::Default(add), Answer::Cancel("Cancel")],
-            cx,
-            move |answer, cx| {
-                if answer == 0 {
-                    main_window::show_and(cx, move |workspace, window, cx| {
-                        workspace.bring_in(paths, window, cx);
-                    });
-                }
-            },
-        );
-    });
 }

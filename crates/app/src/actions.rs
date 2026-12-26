@@ -252,6 +252,15 @@ actions!(
         CloseCapture,
         /// Close the main window. The app keeps running.
         CloseWindow,
+        /// Choose a markdown file to open: File → Open…, `⌘O`.
+        OpenMarkdownFile,
+        /// In a file that was changed or moved under unsaved typing: put what is in the
+        /// editor into it.
+        KeepMyText,
+        /// The other answer: take what the file holds.
+        UseFileText,
+        /// Copy the file from outside the notes folder that is on the sheet into the Inbox.
+        AddFileToInbox,
         /// Show the main window, opening it if it was closed.
         ShowMainWindow,
         /// Open the About window, or bring it to the front.
@@ -2082,6 +2091,7 @@ pub fn register(cx: &mut App) {
             main_window::close(cx);
         }
     });
+    cx.on_action(|_: &OpenMarkdownFile, cx| choose_markdown_file(cx));
     cx.on_action(|action: &RecordHotkey, cx| {
         settings_window::record_hotkey(Some(action.hotkey), cx);
     });
@@ -2105,6 +2115,7 @@ pub fn register(cx: &mut App) {
         // On a day with no note, where nothing else has the keyboard.
         KeyBinding::new("enter", StartDayNote, Some(workspace::EMPTY_DAY_CONTEXT)),
         KeyBinding::new("cmd-q", Quit, None),
+        KeyBinding::new("cmd-o", OpenMarkdownFile, None),
         KeyBinding::new("cmd-h", HideApp, None),
         KeyBinding::new("cmd-alt-h", HideOtherApps, None),
         KeyBinding::new("cmd-m", MinimiseWindow, None),
@@ -2383,6 +2394,7 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
     vec![
         ("New Note", Box::new(NewNote)),
         ("New Folder", Box::new(NewFolder)),
+        ("Open Markdown File…", Box::new(OpenMarkdownFile)),
         ("New Template", Box::new(NewTemplate)),
         ("New Template for Daily Notes", Box::new(MakeDailyTemplate)),
         ("Customise Folder…", Box::new(CustomiseShownFolder)),
@@ -2776,6 +2788,29 @@ fn set_glass(percent: u8, cx: &mut App) {
         // As with the theme: a choice made in Settings replaces the option for this run.
         session.glass_override = None;
     });
+}
+
+/// Asks which markdown files to open, with the system's panel.
+fn choose_markdown_file(cx: &mut App) {
+    // A driver run cannot answer the system's panel, and names the file instead.
+    #[cfg(feature = "driver")]
+    if let Some(path) = std::env::var_os("RUSSMD_DRIVER_OPEN") {
+        crate::opening::files(vec![path.into()], cx);
+        return;
+    }
+    let chosen = cx.prompt_for_paths(PathPromptOptions {
+        files: true,
+        directories: false,
+        multiple: true,
+        prompt: Some("Open".into()),
+    });
+    cx.spawn(async move |cx| {
+        // Cancelled, or the panel could not be shown.
+        if let Ok(Ok(Some(paths))) = chosen.await {
+            cx.update(|cx| crate::opening::files(paths, cx));
+        }
+    })
+    .detach();
 }
 
 /// Asks for a notes folder with the system's folder panel.

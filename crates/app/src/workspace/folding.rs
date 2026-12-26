@@ -172,7 +172,7 @@ impl Workspace {
         };
         Folding {
             sections: self.sections.of(text),
-            folded: crate::folds::of(&self.root, &doc.rel, cx),
+            folded: crate::folds::of(&self.root, doc.place.key(), cx),
         }
     }
 
@@ -184,7 +184,7 @@ impl Workspace {
     }
 
     fn set_folded(&mut self, folding: Folding, cx: &mut Context<Self>) {
-        let Some(note) = self.doc.as_ref().map(|doc| doc.rel.clone()) else {
+        let Some(note) = self.doc.as_ref().map(|doc| doc.place.key().to_path_buf()) else {
             return;
         };
         let root = self.root.clone();
@@ -241,7 +241,7 @@ impl Workspace {
         if !folding.open_at(at) {
             return;
         }
-        let Some(note) = self.doc.as_ref().map(|doc| doc.rel.clone()) else {
+        let Some(note) = self.doc.as_ref().map(|doc| doc.place.key().to_path_buf()) else {
             return;
         };
         let root = self.root.clone();
@@ -368,7 +368,7 @@ impl Workspace {
     /// they scroll with it.
     pub(super) fn render_read_arrows(&self, cx: &App) -> Option<impl IntoElement + use<>> {
         let read = self.read.as_ref()?;
-        if self.mode != Mode::Read || self.doc.as_ref()?.rel != read.note() {
+        if self.mode != Mode::Read || self.doc.as_ref()?.place.key() != read.note() {
             return None;
         }
         let folding = self.folding(read.text(), cx);

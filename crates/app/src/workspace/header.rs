@@ -11,8 +11,8 @@ use russmd_core::library::{INBOX_FOLDER, Note};
 
 use super::{Workspace, icon};
 use crate::actions::{
-    ExportHtml, ExportPdf, PrintNote, ShowFolder, ShowHistory, ShowInbox, ShowNoteMenu,
-    ToggleNoteInfo,
+    AddFileToInbox, ExportHtml, ExportPdf, PrintNote, RevealInFinder, ShowFolder, ShowHistory,
+    ShowInbox, ShowNoteMenu, ToggleNoteInfo,
 };
 use crate::assets::Icon;
 use crate::menus::{self, Entry};
@@ -108,6 +108,24 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let Some(outside) = &self.outside {
+            let entries = vec![
+                Entry::item(
+                    "Show in Finder",
+                    RevealInFinder {
+                        path: outside.path().to_path_buf(),
+                    },
+                ),
+                Entry::item("Add a Copy to Inbox", AddFileToInbox),
+                Entry::Separator,
+                Entry::item("Print…", PrintNote),
+                Entry::item("Export as Web Page…", ExportHtml),
+                Entry::item("Export as PDF…", ExportPdf),
+            ];
+            let width = window.viewport_size().width;
+            menus::show(entries, point(width - px(54.), px(56.)), window, cx);
+            return;
+        }
         let Some(open) = self.open.clone() else {
             return;
         };
@@ -137,7 +155,8 @@ impl Workspace {
 
     /// Whether the sheet has a note the menu is about.
     pub(super) fn has_note_menu(&self) -> bool {
-        self.open.is_some() && matches!(self.sheet, super::SheetState::Note)
+        (self.open.is_some() || self.outside.is_some())
+            && matches!(self.sheet, super::SheetState::Note)
     }
 }
 

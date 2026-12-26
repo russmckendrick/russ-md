@@ -513,11 +513,11 @@ impl Workspace {
 
     /// Looks at the note again if it, or what links to it, has changed since.
     fn refresh_info(&mut self, cx: &mut Context<Self>) {
-        let Some(doc) = &self.doc else {
+        let Some(note) = self.doc.as_ref().and_then(|doc| doc.place.note()) else {
             return;
         };
         let now = Source {
-            note: doc.rel.clone(),
+            note: note.to_path_buf(),
             text: self.text.clone(),
             index: self.index.clone(),
         };

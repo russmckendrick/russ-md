@@ -37,6 +37,40 @@ pub fn watch(root: &Path, on_change: impl Fn() + Send + 'static) -> Result<Folde
     Ok(FolderWatcher { _watcher: watcher })
 }
 
+/// Calls `on_change` whenever the file at `path` is created, changed, renamed or removed.
+///
+/// The folder the file is in is watched and not the file, so that a save made by putting
+/// another file in its place is seen. Nothing below that folder is watched, and what
+/// happens to the other files in it is not passed on.
+pub fn watch_file(path: &Path, on_change: impl Fn() + Send + 'static) -> Result<FolderWatcher> {
+    let failed = |error: notify::Error| Error::Watch {
+        path: path.to_path_buf(),
+        detail: error.to_string(),
+    };
+    let folder = path.parent().unwrap_or(path);
+    let name = path.file_name().map(std::ffi::OsStr::to_owned);
+    let mut watcher =
+        notify::recommended_watcher(move |event: notify::Result<notify::Event>| match event {
+            Ok(event) if matches!(event.kind, EventKind::Access(_)) => {}
+            Ok(event) => {
+                let about = event.need_rescan()
+                    || event
+                        .paths
+                        .iter()
+                        .any(|path| path.file_name() == name.as_deref());
+                if about {
+                    on_change();
+                }
+            }
+            Err(_) => on_change(),
+        })
+        .map_err(failed)?;
+    watcher
+        .watch(folder, RecursiveMode::NonRecursive)
+        .map_err(failed)?;
+    Ok(FolderWatcher { _watcher: watcher })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -77,6 +111,31 @@ mod tests {
 
         fs::remove_file(&second).map_err(|e| Error::io("remove", &second, e))?;
         assert!(wait_for_change(&changes), "a deletion");
+        Ok(())
+    }
+
+    #[test]
+    fn a_change_to_one_file_is_seen_and_one_beside_it_is_not() -> Result<()> {
+        let dir = temporary()?;
+        let watched = dir.path().join("watched.md");
+        fs::write(&watched, "one").map_err(|e| Error::io("write", &watched, e))?;
+        // FSEvents can report what was just made after the watch starts.
+        std::thread::sleep(Duration::from_millis(500));
+        let (sender, changes) = mpsc::channel();
+        let _watcher = watch_file(&watched, move || {
+            let _ = sender.send(());
+        })?;
+        while changes.recv_timeout(Duration::from_millis(500)).is_ok() {}
+
+        let other = dir.path().join("other.md");
+        fs::write(&other, "two").map_err(|e| Error::io("write", &other, e))?;
+        assert!(
+            changes.recv_timeout(Duration::from_millis(800)).is_err(),
+            "another file"
+        );
+
+        fs::write(&watched, "three").map_err(|e| Error::io("write", &watched, e))?;
+        assert!(wait_for_change(&changes), "the file itself");
         Ok(())
     }
 

@@ -270,7 +270,7 @@ impl Workspace {
             .doc
             .as_ref()
             .filter(|_| self.has_note_menu())
-            .map(|doc| doc.rel.clone());
+            .and_then(|doc| doc.place.note().map(Path::to_path_buf));
         if self.past.note != note {
             self.past.turn_to(note.clone());
         }
@@ -790,10 +790,12 @@ impl Workspace {
     /// Whether the comparison on the sheet is of the conflict that `callout` tells of.
     pub(in crate::workspace) fn is_comparing_for(&self, callout: &Callout) -> bool {
         self.comparing()
-            && self
-                .past
-                .copy()
-                .is_some_and(|copy| callout.offers.iter().any(|offer| offer.note() == copy))
+            && self.past.copy().is_some_and(|copy| {
+                callout
+                    .offers
+                    .iter()
+                    .any(|offer| offer.note() == Some(copy))
+            })
     }
 
     /// Opens the note that a conflict copy came from, compared with the copy.
@@ -872,8 +874,12 @@ impl Workspace {
 
     /// The copy is of no more use: it goes to the Trash, and what was said of it goes.
     fn conflict_settled(&mut self, copy: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        self.callouts
-            .retain(|callout| !callout.offers.iter().any(|offer| *offer.note() == copy));
+        self.callouts.retain(|callout| {
+            !callout
+                .offers
+                .iter()
+                .any(|offer| offer.note() == Some(&copy))
+        });
         self.file(Job::TrashNotes { notes: vec![copy] }, window, cx);
     }
 
@@ -961,10 +967,11 @@ impl Workspace {
             .doc
             .as_ref()
             .filter(|_| self.has_note_menu())
-            .map(|doc| {
-                let listed = self.library.note_at(&doc.rel);
+            .and_then(|doc| doc.place.note())
+            .map(|rel| {
+                let listed = self.library.note_at(rel);
                 let title = listed.map(|note| note.title.clone()).unwrap_or_default();
-                (doc.rel.clone(), title)
+                (rel.to_path_buf(), title)
             })
         else {
             return;

@@ -419,6 +419,8 @@ On the Todo page the header holds the summary at the left, where a note's path w
 
 In a note's own window the strip starts past the traffic lights, which are level with it. A daily note's date has no chevrons there. In the main window, the sheet of a note that is open in its own window has the path and no buttons.
 
+The window of a markdown file from outside the notes folder (26 December 2026, plan section 3.35) has the same strip. It shows the folder, from `~` when it is under home, in the secondary colour and truncated first, then the file's name with its extension in the primary colour, never truncated away. A click on them shows the file in Finder. After them is a small button, Add to Inbox, or To Inbox when the window is narrow. The switch and the three dots follow; the menu has Show in Finder, Add a Copy to Inbox, Print and the two exports. The rest of the sheet is a note's. Its callouts (section 7.11) are warnings with two buttons, Keep Mine and Use the File’s, or Save It Again and Close Window.
+
 ### 7.4 Note switch
 
 Source, Inline and Read share a track in the field tint, radius 8, 2 padding. Segments are padded 3 × 13, radius 6, 12-point text in secondary colour. The active segment is the sheet colour with a `0 1 2` shadow at 16% black and text in `fg`. `⌘E` toggles Read and the last editor. In a narrow sheet the segment padding falls to 7 on each side.

@@ -358,7 +358,7 @@ impl Workspace {
         let typed = self
             .doc
             .as_ref()
-            .filter(|doc| doc.rel == note && !self.is_template(&note))
+            .filter(|doc| doc.place.key() == note && !self.is_template(&note))
             .and_then(|_| note::title(&self.editor.read(cx).value()));
         let title = typed
             .or_else(|| self.library.note_at(&note).map(|note| note.title.clone()))
@@ -551,7 +551,7 @@ impl Workspace {
             .drain()
             .map(|folder| moved(&folder).unwrap_or(folder))
             .collect();
-        if let Some(open) = self.doc.as_ref().and_then(|doc| moved(&doc.rel)) {
+        if let Some(open) = self.doc.as_ref().and_then(|doc| moved(doc.place.key())) {
             self.moved_to(open, cx);
         } else if let Some(open) = self.open.as_deref().and_then(moved) {
             self.linked.set_note(Some(open.clone()));

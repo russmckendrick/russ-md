@@ -45,8 +45,18 @@ pub struct Callout {
 /// folder, or compare a conflict copy with the note it came from. What used to offer other things, an update or an export, is now
 /// said in a notification or an alert (`crate::notices`).
 pub enum Offer {
-    Open { label: &'static str, note: PathBuf },
-    Compare { copy: PathBuf },
+    Open {
+        label: &'static str,
+        note: PathBuf,
+    },
+    Compare {
+        copy: PathBuf,
+    },
+    /// A button that sends an action of the window it is in.
+    Act {
+        label: &'static str,
+        action: Box<dyn Action>,
+    },
 }
 
 impl Offer {
@@ -55,9 +65,17 @@ impl Offer {
         Offer::Open { label, note }
     }
 
+    /// A button that does something to what is on the sheet.
+    pub fn act(label: &'static str, action: impl Action) -> Self {
+        Offer::Act {
+            label,
+            action: Box::new(action),
+        }
+    }
+
     pub fn label(&self) -> &'static str {
         match self {
-            Offer::Open { label, .. } => label,
+            Offer::Open { label, .. } | Offer::Act { label, .. } => label,
             Offer::Compare { .. } => "Compare",
         }
     }
@@ -67,6 +85,7 @@ impl Offer {
         match self {
             Offer::Open { note, .. } => Box::new(OpenNote { note: note.clone() }),
             Offer::Compare { copy } => Box::new(CompareCopy { copy: copy.clone() }),
+            Offer::Act { action, .. } => action.boxed_clone(),
         }
     }
 
@@ -78,17 +97,19 @@ impl Offer {
         ]
     }
 
-    /// The note it is about.
-    pub fn note(&self) -> &PathBuf {
+    /// The note it is about, if it is about one.
+    pub fn note(&self) -> Option<&PathBuf> {
         match self {
-            Offer::Open { note, .. } | Offer::Compare { copy: note } => note,
+            Offer::Open { note, .. } | Offer::Compare { copy: note } => Some(note),
+            Offer::Act { .. } => None,
         }
     }
 
     /// The note it offers has been renamed or moved.
     pub fn note_moved(&mut self, from: &Path, to: &Path) {
-        let (Offer::Open { note, .. } | Offer::Compare { copy: note }) = self;
-        if note == from {
+        if let Offer::Open { note, .. } | Offer::Compare { copy: note } = self
+            && note == from
+        {
             *note = to.to_path_buf();
         }
     }

@@ -90,6 +90,7 @@ pub mod markdown;
 pub mod marker;
 pub mod maths;
 pub mod note;
+pub mod outside;
 pub mod overview;
 pub mod page;
 pub mod paper;

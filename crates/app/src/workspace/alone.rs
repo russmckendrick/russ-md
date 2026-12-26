@@ -236,21 +236,27 @@ impl Workspace {
 
     // ----- In a note's window -----------------------------------------------------------
 
-    /// What a note's window has the main window do.
-    pub(super) fn forwarded_actions(
-        &self,
-        root: Stateful<Div>,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    /// Finding among the notes, which the main window does for any window with a sheet
+    /// alone.
+    pub(super) fn finding_actions(root: Stateful<Div>) -> Stateful<Div> {
         let root = forward::<ShowAllNotes>(root, true, Self::show_all);
-        let root = forward::<ExploreNote>(root, true, Self::explore_note);
         let root = forward::<ShowInbox>(root, true, Self::show_inbox);
         let root = forward::<ShowFolder>(root, true, Self::show_folder);
         let root = forward::<ShowTag>(root, true, Self::show_tag);
         let root = forward::<NewFolder>(root, true, Self::new_folder);
         let root = forward::<OpenPalette>(root, true, Self::open_palette);
         let root = forward::<SearchNotes>(root, true, Self::search_notes);
-        let root = forward::<EmptyTrash>(root, true, Self::empty_trash);
+        forward::<EmptyTrash>(root, true, Self::empty_trash)
+    }
+
+    /// What a note's window has the main window do.
+    pub(super) fn forwarded_actions(
+        &self,
+        root: Stateful<Div>,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let root = Self::finding_actions(root);
+        let root = forward::<ExploreNote>(root, true, Self::explore_note);
         let root = forward::<RenameNote>(root, true, Self::rename_note);
         let root = forward::<MoveNotes>(root, false, Self::move_notes);
         let root = forward::<DuplicateNotes>(root, true, Self::duplicate_notes);
@@ -297,10 +303,14 @@ impl Workspace {
 
     /// The window is named for its note, as Mission Control and the Window menu show it.
     pub(super) fn name_window(&mut self, window: &mut Window) {
-        let title: SharedString = note::title(&self.text)
-            .or_else(|| self.open.as_deref().map(super::filing::stem_of))
-            .unwrap_or_default()
-            .into();
+        // A file from elsewhere is known by its name, not by what its heading says.
+        let title: SharedString = match &self.outside {
+            Some(outside) => outside.name(),
+            None => note::title(&self.text)
+                .or_else(|| self.open.as_deref().map(super::filing::stem_of))
+                .unwrap_or_default()
+                .into(),
+        };
         if title != self.named {
             window.set_window_title(&title);
             self.named = title;
@@ -310,6 +320,10 @@ impl Workspace {
     /// The window has closed: the note is saved, and the main window is told that it can
     /// have it. It changes the links if the note was renamed on its way out.
     pub(super) fn let_go(&mut self, cx: &mut App) {
+        if self.outside.is_some() {
+            self.let_file_go(cx);
+            return;
+        }
         let Some(note) = self.open.clone() else {
             return;
         };

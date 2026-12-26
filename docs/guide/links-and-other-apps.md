@@ -4,10 +4,21 @@ Russ.MD can be reached from Finder, the Dock, Spotlight, Shortcuts and any app t
 
 ## Opening a markdown file
 
-In Finder, right-click a markdown file and choose **Open With → Russ.MD**. A file whose name ends in `.md` or `.markdown` can also be dropped on the note in the window.
+Press `⌘O` (**File → Open…**), or in Finder right-click a markdown file and choose **Open With → Russ.MD**. A file whose name ends in `.md` or `.markdown` can also be dropped on the note in the window.
 
 - A file in your notes folder is shown.
-- For a file anywhere else, the app asks whether to add a copy to your Inbox. The file itself is not changed. Russ.MD only edits notes in your notes folder.
+- A file anywhere else opens in a window of its own and is saved where it is.
+
+## Files outside your notes folder
+
+A file such as a project's `README.md` can be read and edited without bringing it into your notes. The window has Source, Inline and Read, and the strip above it shows where the file is; click that to see it in Finder.
+
+- Nothing is written until you type. The file keeps its name, whatever its heading says, and its line endings.
+- Images and links written relative to the file work. A link to another markdown file opens it too.
+- If another program changes the file while you have unsaved text, choose **Keep Mine** or **Use the File’s**. If you close the window without choosing, Russ.MD keeps your text and offers it the next time you open the file.
+- Images cannot be pasted or dropped into it.
+- It is not a note: it has no wiki links, backlinks, tags, todos or earlier versions, search does not find it, and AI assistants cannot reach it.
+- **Add to Inbox** copies it into your notes. Images it links to are not copied with it.
 
 Russ.MD does not make itself the app that opens markdown files. To choose that, select a markdown file in Finder, press `⌘I`, pick Russ.MD under **Open with** and click **Change All…**.
 

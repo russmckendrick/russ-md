@@ -62,7 +62,10 @@ impl Kind {
 /// One export, from the moment it is asked for.
 struct Export {
     kind: Kind,
-    /// The note, inside the notes folder.
+    /// The folder the note is looked for from: the notes folder, or for a file from
+    /// elsewhere its repository or its own folder.
+    root: PathBuf,
+    /// The note's path in it.
     rel: PathBuf,
     /// Its text, as the editor has it.
     text: String,
@@ -174,9 +177,8 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(doc) = self
-            .doc
-            .as_ref()
+        let Some((root, rel)) = self
+            .place_on_show()
             .filter(|_| matches!(self.sheet, SheetState::Note))
         else {
             notices::alert(
@@ -192,7 +194,6 @@ impl Workspace {
         if self.printing {
             return;
         }
-        let rel = doc.rel.clone();
         let text = self.editor.read(cx).value().to_string();
         let title = note::title(&text).unwrap_or_else(|| {
             rel.file_stem()
@@ -203,7 +204,6 @@ impl Workspace {
             ThemeTokens::paper_light(Session::global(cx).settings.accent.unwrap_or_default());
         // The page is the paper's own white, or the text would stand on a tinted patch.
         tokens.bg = Rgb::WHITE;
-        let root = self.root.clone();
         let embeds = Embeds::new(self.index.clone(), &rel);
         self.printing = true;
         let page = cx.background_spawn(async move {
@@ -300,7 +300,7 @@ impl Workspace {
         let stem = self
             .doc
             .as_ref()
-            .and_then(|doc| doc.rel.file_stem())
+            .and_then(|doc| doc.place.key().file_stem())
             .map(|stem| stem.to_string_lossy().into_owned())
             .unwrap_or_else(|| "Note".to_owned());
         self.save_as(
@@ -454,10 +454,9 @@ impl Workspace {
     /// Asks where the open note should be exported to, and exports it there.
     fn export(&mut self, kind: Kind, window: &mut Window, cx: &mut Context<Self>) {
         let open = self
-            .doc
-            .as_ref()
+            .place_on_show()
             .filter(|_| matches!(self.sheet, SheetState::Note));
-        let Some(doc) = open else {
+        let Some((root, rel)) = open else {
             notices::alert(
                 Level::Info,
                 "There is no note to export",
@@ -468,7 +467,6 @@ impl Workspace {
             );
             return;
         };
-        let rel = doc.rel.clone();
         let text = self.editor.read(cx).value().to_string();
         let stem = rel
             .file_stem()
@@ -477,6 +475,7 @@ impl Workspace {
         let export = Export {
             kind,
             title: note::title(&text).unwrap_or_else(|| stem.clone()),
+            root,
             rel,
             text,
         };
@@ -535,10 +534,10 @@ impl Workspace {
         let cache = session.cache_dir.join("exports");
         // The colours of a PDF's pages and of what is at their foot.
         let paper = (tokens.bg, tokens.muted);
-        let root = self.root.clone();
         self.export_folder = path.parent().map(Path::to_path_buf);
         let Export {
             kind,
+            root,
             rel,
             text,
             title,

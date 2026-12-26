@@ -272,7 +272,7 @@ impl Workspace {
                 };
                 match found {
                     Ok(true) => {
-                        let showing = this.doc.as_ref().is_some_and(|doc| doc.rel == rel);
+                        let showing = this.doc.as_ref().is_some_and(|doc| doc.place.key() == rel);
                         if caret && showing {
                             this.caret_to_end(window, cx);
                         } else if caret {
@@ -465,7 +465,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let rel = daily::rel(&self.daily_folder, capture.when.date);
-        if self.doc.as_ref().is_some_and(|doc| doc.rel == rel) {
+        if self.doc.as_ref().is_some_and(|doc| doc.place.key() == rel) {
             self.type_capture(&capture, window, cx);
             let _ = capture.told.try_send(Ok(()));
         } else if may_wait

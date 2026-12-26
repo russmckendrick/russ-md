@@ -32,7 +32,7 @@ use crate::actions::{
     DescribeImage, DismissCallout, EditImageMarkdown, IgnoreSpelling, SetNoteMode, ToggleEditRead,
 };
 use crate::callout::{self, Callout, Offer};
-use crate::document::{self, Document, InFlight, PutAway, sentence};
+use crate::document::{self, Document, InFlight, Place, PutAway, sentence};
 use crate::menus::Entry;
 use crate::session::Session;
 use crate::spelling::{Spelling, SystemChecker};
@@ -217,7 +217,12 @@ impl Workspace {
                         if let Some(parsed) = parsed {
                             this.inline.update(cx, |view, _| view.install(parsed));
                         }
-                        this.doc = Some(Document::new(open.clone(), contents, format, &text));
+                        this.doc = Some(Document::new(
+                            Place::Note(open.clone()),
+                            contents,
+                            format,
+                            &text,
+                        ));
                         Spelling::set_current(Some(&open), cx);
                         let end = text.len();
                         let caret = this
@@ -276,7 +281,12 @@ impl Workspace {
 
     /// Puts new text in the editor without moving the caret or the page, as far as the
     /// new text allows.
-    fn replace_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn replace_text(
+        &mut self,
+        text: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.editor.update(cx, |editor, cx| {
             let selection = editor.selected_range();
             let scroll = editor.scroll_y_f64();
@@ -365,7 +375,7 @@ impl Workspace {
             let first = self.misspelt.partition_point(|r| r.end <= line.start);
             let last = self.misspelt.partition_point(|r| r.start < old_end);
             let body = &text[line.clone()];
-            let words = Spelling::check(&doc.rel, body, &markdown::scan(body), cx);
+            let words = Spelling::check(doc.place.key(), body, &markdown::scan(body), cx);
             for range in &mut self.misspelt[last..] {
                 range.start = range.start.saturating_add_signed(delta);
                 range.end = range.end.saturating_add_signed(delta);
@@ -395,7 +405,7 @@ impl Workspace {
     fn check_spelling(&mut self, cx: &mut Context<Self>) {
         let on = Session::global(cx).settings.spell_check && self.mode == Mode::Edit;
         self.misspelt = match &self.doc {
-            Some(doc) if on => Spelling::check(&doc.rel, &self.text, &self.scan, cx),
+            Some(doc) if on => Spelling::check(doc.place.key(), &self.text, &self.scan, cx),
             _ => Vec::new(),
         };
         // GPUI Kit keeps what its checker last said about this text, and uses it for the
@@ -409,7 +419,7 @@ impl Workspace {
     }
 
     /// Draws the wavy lines, leaving out the word still being typed.
-    fn underline(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn underline(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let editor = self.editor.read(cx);
         let selection = editor.selected_range();
         let typing = selection.is_empty() && editor.focus_handle(cx).is_focused(window);
@@ -532,6 +542,10 @@ impl Workspace {
     /// Saves the open note if it has unsaved edits, off the main thread. If a job for the
     /// note is running, the save follows it.
     pub(super) fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.outside.is_some() {
+            self.save_file(window, cx);
+            return;
+        }
         let text = self.editor.read(cx).value();
         let Some(doc) = self.doc.as_mut() else {
             return;
@@ -545,7 +559,7 @@ impl Workspace {
             return;
         }
         doc.busy = true;
-        let rel = doc.rel.clone();
+        let rel = doc.place.key().to_path_buf();
         let revision = doc.revision;
         let contents = text::encode(&text, doc.format);
         let disk = doc.disk.clone();
@@ -563,7 +577,7 @@ impl Workspace {
             let saved = job.await;
             let _ = this.update_in(cx, |this, window, cx| {
                 // The workspace moved on to another note; putting this one away saved it.
-                let Some(doc) = this.doc.as_mut().filter(|doc| doc.rel == rel) else {
+                let Some(doc) = this.doc.as_mut().filter(|doc| doc.place.key() == rel) else {
                     return;
                 };
                 doc.busy = false;
@@ -657,7 +671,7 @@ impl Workspace {
             return;
         };
         doc.busy = true;
-        let rel = doc.rel.clone();
+        let rel = doc.place.key().to_path_buf();
         let disk = doc.disk.clone();
         let root = self.root.clone();
         let wanted = title.clone();
@@ -670,7 +684,7 @@ impl Workspace {
         cx.spawn_in(window, async move |this, cx| {
             let renamed = job.await;
             let _ = this.update_in(cx, |this, window, cx| {
-                let Some(doc) = this.doc.as_mut().filter(|doc| doc.rel == rel) else {
+                let Some(doc) = this.doc.as_mut().filter(|doc| doc.place.key() == rel) else {
                     return;
                 };
                 doc.busy = false;
@@ -706,7 +720,8 @@ impl Workspace {
         let Some(doc) = self.doc.as_mut() else {
             return;
         };
-        let from = std::mem::replace(&mut doc.rel, rel.clone());
+        let from = doc.place.key().to_path_buf();
+        doc.place = Place::Note(rel.clone());
         Spelling::renamed(&from, &rel, cx);
         Spelling::set_current(Some(&rel), cx);
         // A callout that offers this note goes on offering it.
@@ -732,6 +747,10 @@ impl Workspace {
     /// The open note's file may have changed, or gone. Reads it and decides (the plan,
     /// section 3.6).
     pub(super) fn check_disk(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.outside.is_some() {
+            self.check_file(window, cx);
+            return;
+        }
         let Some(doc) = self.doc.as_mut() else {
             // Still being read for the first time: that reading is as fresh as this.
             return;
@@ -740,13 +759,13 @@ impl Workspace {
             doc.check_disk = true;
             return;
         }
-        let rel = doc.rel.clone();
+        let rel = doc.place.key().to_path_buf();
         let path = self.root.join(&rel);
         let read = cx.background_spawn(async move { library::read_note(&path) });
         cx.spawn_in(window, async move |this, cx| {
             let contents = read.await;
             let _ = this.update_in(cx, |this, window, cx| {
-                let Some(doc) = this.doc.as_mut().filter(|doc| doc.rel == rel) else {
+                let Some(doc) = this.doc.as_mut().filter(|doc| doc.place.key() == rel) else {
                     return;
                 };
                 if doc.busy {
@@ -783,7 +802,11 @@ impl Workspace {
             return;
         }
         let history = versions::of(&self.root, cx);
-        let (rel, was, now) = (doc.rel.clone(), doc.on_disk.clone(), contents.clone());
+        let (rel, was, now) = (
+            doc.place.key().to_path_buf(),
+            doc.on_disk.clone(),
+            contents.clone(),
+        );
         cx.background_spawn(async move {
             history.found_changed(&rel, &was, &now, SystemTime::now(), true);
         })
@@ -817,7 +840,7 @@ impl Workspace {
             return;
         };
         doc.busy = true;
-        let rel = doc.rel.clone();
+        let rel = doc.place.key().to_path_buf();
         let revision = doc.revision;
         let mine = text::encode(&text, doc.format);
         let root = self.root.clone();
@@ -827,7 +850,7 @@ impl Workspace {
         cx.spawn_in(window, async move |this, cx| {
             let copied = job.await;
             let _ = this.update_in(cx, |this, window, cx| {
-                let Some(doc) = this.doc.as_mut().filter(|doc| doc.rel == rel) else {
+                let Some(doc) = this.doc.as_mut().filter(|doc| doc.place.key() == rel) else {
                     return;
                 };
                 doc.busy = false;
@@ -879,6 +902,10 @@ impl Workspace {
         &mut self,
         cx: &mut App,
     ) -> Option<Task<Option<(PathBuf, PutAway)>>> {
+        // A file from elsewhere is put away by `put_away_file`.
+        if self.outside.is_some() {
+            return None;
+        }
         let doc = self.doc.take()?;
         Spelling::set_current(None, cx);
         let text = self.editor.read(cx).value();
@@ -891,7 +918,7 @@ impl Workspace {
         let history = versions::of(&root, cx);
         // Listed, so that a capture for this note, or the note being opened again, waits
         // for this to finish and is not met as a change from outside.
-        let write = InFlight::begin(root.join(&doc.rel), cx);
+        let write = InFlight::begin(root.join(doc.place.key()), cx);
         Some(cx.background_spawn(async move {
             let _write = write;
             let done = history::writing(&history, By::You, || {
@@ -924,7 +951,7 @@ impl Workspace {
                 }
             }
             match done {
-                Ok(done) => Some((doc.rel, done)),
+                Ok(done) => Some((doc.place.key().to_path_buf(), done)),
                 Err(error) => {
                     eprintln!("russmd: {error}");
                     None
@@ -936,6 +963,12 @@ impl Workspace {
     /// Puts the open note away and waits for nothing. For the app quitting and the
     /// window closing, which have nowhere to show a callout.
     pub(super) fn put_away(&mut self, cx: &mut App) -> Option<Task<()>> {
+        if self.outside.is_some() {
+            let job = self.put_away_file(cx)?;
+            return Some(cx.background_spawn(async move {
+                job.await;
+            }));
+        }
         let job = self.put_away_job(cx)?;
         let library = self.library.clone();
         let alone = self.alone;
@@ -1267,11 +1300,11 @@ impl Workspace {
             return;
         };
         if let Some(misspelling) = self.editor.read(cx).context_menu_misspelling(cx) {
-            Spelling::ignore(&doc.rel, &misspelling.word, cx);
+            Spelling::ignore(doc.place.key(), &misspelling.word, cx);
         } else if let Some(word) = self.misspelt_at(self.editor.read(cx).cursor()) {
             // The inline style has no menu of the editor's: the word is the caret's.
             let word = word.to_owned();
-            Spelling::ignore(&doc.rel, &word, cx);
+            Spelling::ignore(doc.place.key(), &word, cx);
         }
     }
 

@@ -108,12 +108,18 @@ use gpui::FileDropEvent;
 impl Workspace {
     /// Whether an image can be put into what is on the sheet: a note, in the edit view.
     fn takes_images(&self) -> bool {
-        self.doc.is_some() && self.mode == Mode::Edit && matches!(self.sheet, SheetState::Note)
+        self.doc
+            .as_ref()
+            .is_some_and(|doc| doc.place.note().is_some())
+            && self.mode == Mode::Edit
+            && matches!(self.sheet, SheetState::Note)
     }
 
     /// Says why an image was not added, when the note is being read and not edited.
     fn say_images_need_the_edit_view(&mut self, cx: &mut Context<Self>) {
-        if self.doc.is_some() && matches!(self.sheet, SheetState::Note) {
+        if self.outside.is_some() {
+            self.say_no_images_here(cx);
+        } else if self.doc.is_some() && matches!(self.sheet, SheetState::Note) {
             self.call_out(
                 Status::Info,
                 "Images and files are added in the edit view",
@@ -143,6 +149,11 @@ impl Workspace {
             return true;
         }
         if !self.takes_images() {
+            // Text is pasted as in a note. An image would be lost, so it is said.
+            if self.outside.is_some() && !from_clipboard(item, cx).is_empty() {
+                self.say_no_images_here(cx);
+                return true;
+            }
             return false;
         }
         let sources = from_clipboard(item, cx);
@@ -167,7 +178,11 @@ impl Workspace {
         let Some(link) = item.text().and_then(|text| clip::pasted(&text)) else {
             return false;
         };
-        let Some(note) = self.doc.as_ref().map(|doc| doc.rel.clone()) else {
+        let Some(note) = self
+            .doc
+            .as_ref()
+            .and_then(|doc| doc.place.note().map(Path::to_path_buf))
+        else {
             return false;
         };
         let (text, selection) = {
@@ -215,7 +230,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<clip::Clip> {
-        if !self.doc.as_ref().is_some_and(|doc| doc.rel == note) {
+        if !self.doc.as_ref().is_some_and(|doc| doc.place.key() == note) {
             return Some(found);
         }
         // The latest entry is at the end of a daily note.
@@ -268,7 +283,7 @@ impl Workspace {
         cx: &App,
     ) -> Option<(std::ops::Range<usize>, String)> {
         let open = matches!(self.sheet, SheetState::Note)
-            && self.doc.as_ref().is_some_and(|doc| doc.rel == note);
+            && self.doc.as_ref().is_some_and(|doc| doc.place.key() == note);
         open.then(|| clip::put(&self.editor.read(cx).value(), &link.address, near, card))
             .flatten()
     }
@@ -385,7 +400,9 @@ impl Workspace {
         let Some(doc) = self.doc.as_ref() else {
             return;
         };
-        let note = doc.rel.clone();
+        let Some(note) = doc.place.note().map(Path::to_path_buf) else {
+            return;
+        };
         let root = self.root.clone();
         // The caret keeps the place while the files are copied, and moves with the text.
         if let Some(dropped) = dropped {
@@ -433,7 +450,7 @@ impl Workspace {
             return;
         }
         let still_open = matches!(self.sheet, SheetState::Note)
-            && self.doc.as_ref().is_some_and(|doc| doc.rel == note);
+            && self.doc.as_ref().is_some_and(|doc| doc.place.key() == note);
         if !still_open {
             let places = linked
                 .iter()
@@ -559,7 +576,9 @@ impl Workspace {
         let Some(doc) = self.doc.as_ref() else {
             return;
         };
-        let note = doc.rel.clone();
+        let Some(note) = doc.place.note().map(Path::to_path_buf) else {
+            return;
+        };
         let root = self.root.clone();
         if let Some(bar) = self.image_bar.as_mut() {
             bar.fetching = true;

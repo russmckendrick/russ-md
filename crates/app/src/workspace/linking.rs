@@ -537,6 +537,16 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.outside.is_some() {
+            self.call_out(
+                Status::Info,
+                "Wiki links are not followed here",
+                "They name notes, and this file is outside your notes folder.",
+                None,
+                cx,
+            );
+            return;
+        }
         let Some(from) = self.open.clone() else {
             return;
         };
@@ -664,7 +674,10 @@ impl Workspace {
             return;
         };
         let text = self.editor.read(cx).value();
-        let edits = links::edits(&text, &doc.rel, renames);
+        let Some(note) = doc.place.note() else {
+            return;
+        };
+        let edits = links::edits(&text, note, renames);
         if edits.is_empty() {
             return;
         }

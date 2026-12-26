@@ -125,7 +125,7 @@ impl Workspace {
             return;
         }
         self.jump = jump.map(|jump| (note.clone(), jump));
-        let on_sheet = self.doc.as_ref().is_some_and(|doc| doc.rel == note)
+        let on_sheet = self.doc.as_ref().is_some_and(|doc| doc.place.key() == note)
             && matches!(self.sheet, SheetState::Note);
         if on_sheet {
             self.take_jump(window, cx);
@@ -140,7 +140,7 @@ impl Workspace {
         let Some((note, jump)) = self.jump.take() else {
             return;
         };
-        if self.doc.as_ref().is_none_or(|doc| doc.rel != note) {
+        if self.doc.as_ref().is_none_or(|doc| doc.place.key() != note) {
             return;
         }
         self.landed_file = None;
@@ -169,7 +169,7 @@ impl Workspace {
             let at = range.start;
             cx.on_next_frame(window, move |_, window, cx| {
                 cx.on_next_frame(window, move |this, _, cx| {
-                    let same = this.doc.as_ref().is_some_and(|doc| doc.rel == note);
+                    let same = this.doc.as_ref().is_some_and(|doc| doc.place.key() == note);
                     this.editor.update(cx, |editor, cx| {
                         if same && editor.selected_range() == (at..at) {
                             editor.set_selected_range(at..at, cx);
@@ -249,7 +249,9 @@ impl Workspace {
             return;
         }
         let Some(read) = self.read.as_ref().filter(|read| {
-            self.doc.as_ref().is_some_and(|doc| doc.rel == read.note())
+            self.doc
+                .as_ref()
+                .is_some_and(|doc| doc.place.key() == read.note())
                 && read.text() == &self.text
                 && read.hidden() == self.folding(&self.text, cx).hidden()
                 && rendered.source() == read.source().text()

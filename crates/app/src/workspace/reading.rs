@@ -217,7 +217,7 @@ impl Workspace {
         let Some(doc) = &self.doc else {
             return;
         };
-        let note = doc.rel.clone();
+        let note = doc.place.key().to_path_buf();
         let text = self.text.clone();
         let painter = Diagrams::painter(cx);
         let theme = painter.key();
@@ -267,7 +267,9 @@ impl Workspace {
                     return;
                 }
                 let moved = this.read.as_ref().is_none_or(|read| read.note != note);
-                this.note_folder.set(&this.root, &note);
+                if let Some((root, rel)) = this.place_on_show() {
+                    this.note_folder.set(&root, &rel);
+                }
                 this.read_extensions =
                     reader::extensions(&painter, &this.note_folder, Palette::global(cx).marker());
                 this.reader.update(cx, |reader, cx| {
@@ -371,7 +373,10 @@ impl Workspace {
         let at = if action.drawn {
             // As for a task: a press on a view that is behind the note changes nothing.
             let Some(read) = self.read.as_ref().filter(|read| {
-                self.doc.as_ref().is_some_and(|doc| doc.rel == read.note) && read.text == text
+                self.doc
+                    .as_ref()
+                    .is_some_and(|doc| doc.place.key() == read.note)
+                    && read.text == text
             }) else {
                 return;
             };
@@ -403,7 +408,10 @@ impl Workspace {
         // The view may be a moment behind the note: another note is being read, or the
         // file changed on disk. A click on a stale view changes nothing.
         let Some(read) = self.read.as_ref().filter(|read| {
-            self.doc.as_ref().is_some_and(|doc| doc.rel == read.note) && read.text == text
+            self.doc
+                .as_ref()
+                .is_some_and(|doc| doc.place.key() == read.note)
+                && read.text == text
         }) else {
             return;
         };
@@ -545,6 +553,10 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.outside.is_some() {
+            self.open_file_link(action, window, cx);
+            return;
+        }
         let Some(note) = self.open.clone() else {
             return;
         };

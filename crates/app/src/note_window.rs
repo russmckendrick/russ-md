@@ -5,6 +5,10 @@
 //! A note is edited in one place at a time. This keeps the list of which notes have a
 //! window, which the main window looks at before it opens one, and carries word between
 //! the two.
+//!
+//! A markdown file from outside the notes folder (section 3.35) has such a window too.
+//! It is listed by its full path, which no note's path can be, so nothing done to notes
+//! touches it.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -108,15 +112,52 @@ pub fn reserve(note: PathBuf, cx: &mut App) {
         .push(Open { note, shown: None });
 }
 
+/// What a window here is opened for.
+enum Contents {
+    Note(Seed),
+    /// A file from outside the notes folder `root`.
+    File {
+        root: PathBuf,
+        path: PathBuf,
+    },
+}
+
 /// Opens the window of a note that has been reserved, beside the main window.
 pub fn open(seed: Seed, beside: Bounds<Pixels>, cx: &mut App) {
     let note = seed.note.clone();
+    open_for(note, Contents::Note(seed), Some(beside), cx);
+}
+
+/// Opens the window of the file at `path`, which is outside the notes folder `root`, or
+/// brings the one it has forward. `path` is its full path with no links in it.
+pub fn open_file(root: PathBuf, path: PathBuf, cx: &mut App) {
+    if has(&path, cx) {
+        show(&path, cx);
+        return;
+    }
+    reserve(path.clone(), cx);
+    let beside =
+        Current::get(cx).and_then(|(main, _)| main.update(cx, |_, window, _| window.bounds()).ok());
+    cx.activate(true);
+    open_for(path.clone(), Contents::File { root, path }, beside, cx);
+}
+
+/// Opens a window beside `beside`, or in the middle of the screen with no main window.
+fn open_for(key: PathBuf, contents: Contents, beside: Option<Bounds<Pixels>>, cx: &mut App) {
     let place = cx.default_global::<NoteWindows>().0.len().max(1);
     let off = px(STEP * (1 + (place - 1) % 8) as f32);
-    let bounds = Bounds::new(
-        point(beside.origin.x + off, beside.origin.y + off),
-        size(px(WIDTH), px(HEIGHT)),
-    );
+    let bounds = match beside {
+        Some(beside) => Bounds::new(
+            point(beside.origin.x + off, beside.origin.y + off),
+            size(px(WIDTH), px(HEIGHT)),
+        ),
+        None => {
+            let mut centred = Bounds::centered(None, size(px(WIDTH), px(HEIGHT)), cx);
+            centred.origin.x += off;
+            centred.origin.y += off;
+            centred
+        }
+    };
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: Some(TitlebarOptions {
@@ -131,15 +172,15 @@ pub fn open(seed: Seed, beside: Bounds<Pixels>, cx: &mut App) {
     };
     let opened = gpui_kit::open_window(options, cx, |window, cx| {
         window.defer(cx, theme::tint_window);
-        cx.new(|cx| NoteWindow::new(seed, window, cx))
+        cx.new(|cx| NoteWindow::new(contents, window, cx))
     });
     cx.spawn(async move |cx| {
         if let Err(error) = opened.await {
             eprintln!("russmd: could not open a window for the note: {error}");
             cx.update(|cx| {
-                forget(&note, cx);
+                forget(&key, cx);
                 tell_main(cx, move |main, window, cx| {
-                    main.note_came_back(&note, None, true, window, cx);
+                    main.note_came_back(&key, None, true, window, cx);
                 });
             });
         }
@@ -245,9 +286,14 @@ struct NoteWindow {
 }
 
 impl NoteWindow {
-    fn new(seed: Seed, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(contents: Contents, window: &mut Window, cx: &mut Context<Self>) -> Self {
         theme::refresh(cx);
-        let root = seed.root.clone();
+        // A note's window goes with the notes folder it is in. A file from elsewhere is
+        // not in one, and stays.
+        let root = match &contents {
+            Contents::Note(seed) => Some(seed.root.clone()),
+            Contents::File { .. } => None,
+        };
         let subscriptions = vec![
             cx.observe_window_appearance(window, |_, _, cx| theme::refresh(cx)),
             cx.observe_window_activation(window, |_, window, cx| {
@@ -262,13 +308,16 @@ impl NoteWindow {
             }),
             // The note is in the folder it was opened from. With another chosen, it goes.
             cx.observe_global_in::<Session>(window, move |_, window, cx| {
-                if Session::global(cx).notes_folder() != Some(root.as_path()) {
+                if root.is_some() && Session::global(cx).notes_folder() != root.as_deref() {
                     window.remove_window();
                 }
             }),
         ];
         NoteWindow {
-            view: cx.new(|cx| Workspace::alone(seed, window, cx)),
+            view: cx.new(|cx| match contents {
+                Contents::Note(seed) => Workspace::alone(seed, window, cx),
+                Contents::File { root, path } => Workspace::outside(root, path, window, cx),
+            }),
             _subscriptions: subscriptions,
         }
     }
