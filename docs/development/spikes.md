@@ -330,7 +330,7 @@ Added on 26 December 2026, at the user's request, long after milestone 0. iOS is
 - A note added to the folder on the Mac was noticed by `core`'s watcher on the phone about four seconds later.
 - That note was counted as not downloaded, from the same `SF_DATALESS` flag as on macOS, and the scan left it unread.
 - The phone allows an app 2,560 open files, as the simulator does. The spike could not count its own there, so its "0 files open" means nothing.
-- No edit made on the phone has been seen in the file yet. The notes were opened, and nothing was reported as saved or as failing to save.
+- The user typed a word into a note on the phone. It was saved, and was in the file on the Mac within a minute, with no conflict copy and no temporary file beside it.
 
 **What worked in the simulator.**
 
@@ -341,11 +341,11 @@ Added on 26 December 2026, at the user's request, long after milestone 0. iOS is
 
 **What did not.** The watcher does not fit a large folder. On the Mac `notify` uses FSEvents; on iOS it uses `kqueue`, which opens every file it watches. With 603 notes the app had 622 files open. With 3,003 it reached the simulator's limit of 2,560 and `core::watch` returned an error. The app went on reading and saving, and the files were let go, but it no longer heard of changes. An iPhone has the same limit. An iOS app would need another way, such as `NSFilePresenter`, or a scan each time it comes to the front.
 
-**What it changes.** Nothing in the plan's scope. Of the two things that decide whether an iOS app is worth a milestone, the first is answered: the editor and `core` run there. The second, a folder of the user's in iCloud Drive, is nearly so: the app can be given one and get back into it, and what is left to see is an edit saved there from the phone. `core::cloud` would need to ask its question on iOS as it does on macOS, which the spike does for it through `library::scan_with`, and `core` may need `NSFileCoordinator` around its reads and writes.
+**What it changes.** Nothing in the plan's scope. Of the two things that decide whether an iOS app is worth a milestone, the first is answered: the editor and `core` run there. The second, a folder of the user's in iCloud Drive, is answered too: the app can be given one, get back into it, and save a note there that reaches the Mac. That does not make the backend ready: the crash and the want of anything for VoiceOver stand. `core::cloud` would need to ask its question on iOS as it does on macOS, which the spike does for it through `library::scan_with`, and `core` may need `NSFileCoordinator` around its reads and writes.
 
 **How it is put on an iPhone.** `ios/device.sh` opens a small Xcode project whose one step builds the spike with Cargo; Xcode then signs it with the team chosen there. The spike shows what it finds on a Report screen, with a button to copy it, since an app opened from the Home Screen has no Xcode to write to. It scans and opens notes off the main thread, and it passes `library::scan_with` a check for files that have not been downloaded, which `core::cloud` makes only on macOS, so that listing a folder in iCloud Drive should not download it.
 
-**Not verified in either part.** Typing and saving on a real iPhone; opening a note that has not been downloaded; an iPad; a folder of another provider's; the bookmark after a restart of the phone or an update of the app; how typing and scrolling feel to a person; frame rates; the app's own inline editor and read view, which are in `crates/app` and were not built for iOS; `⌘` shortcuts; input methods for other languages; and dark mode, which the spike does not follow.
+**Not verified in either part.** Opening a note that has not been downloaded; an iPad; a folder of another provider's; the bookmark after a restart of the phone or an update of the app; how typing and scrolling feel to a person; frame rates; the app's own inline editor and read view, which are in `crates/app` and were not built for iOS; `⌘` shortcuts; input methods for other languages; and dark mode, which the spike does not follow.
 
 ## Themes check
 
