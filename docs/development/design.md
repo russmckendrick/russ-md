@@ -1141,3 +1141,7 @@ These entries supersede the earlier measurements and treatments where they diffe
 - 23g. Retain the original selection even when off screen. Typing edits there. Active plain paragraphs up to 8 KiB use parser offsets. Composition, selections and complex blocks retain full source.
 
 - 23h. Use the system font for Todo groups and both calendars. The compact list shows seven unscheduled items before expansion.
+
+- 23i. Use a 64 point saved link row, with the system title measured in the same font as it is drawn. Retain the Explore typography and layout.
+
+- 23j. Shared labelled buttons have a fine outline, 13 point labels and 7 point corners. Keep disabled actions muted.

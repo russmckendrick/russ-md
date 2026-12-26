@@ -23,7 +23,7 @@ use crate::menus::{self, Entry};
 use crate::motion;
 use crate::session::Session;
 use crate::settings_window::button;
-use crate::theme::{Palette, SERIF};
+use crate::theme::{Palette, SANS};
 use crate::tip;
 
 pub const KEEP_SEARCH_CONTEXT: &str = "KeepSearch";
@@ -400,7 +400,7 @@ impl Workspace {
                     .child(icon(Icon::Search, 18., palette.secondary))
                     .child(
                         div()
-                            .font_family(SERIF)
+                            .font_family(SANS)
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_size(px(17.))
                             .child(title),

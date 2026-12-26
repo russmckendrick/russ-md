@@ -14,7 +14,7 @@ use russmd_core::{dates, tags};
 
 use super::super::pinning::render_label;
 use super::super::{Selection, Workspace};
-use super::{SIDE, Shown, letter, said_from, serif, shot};
+use super::{SIDE, Shown, letter, link_title, said_from, shot};
 use crate::actions::ShowNote;
 use crate::theme::Palette;
 use russmd_core::emoji;
@@ -201,7 +201,7 @@ impl Workspace {
                             .flex()
                             .items_center()
                             .gap(px(14.))
-                            .child(serif(14.5).flex_1().min_w_0().truncate().child(title))
+                            .child(link_title(14.5).flex_1().min_w_0().truncate().child(title))
                             .child(
                                 div()
                                     .flex_none()
@@ -272,7 +272,7 @@ impl Workspace {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(serif(14.5).truncate().child(title))
+                    .child(link_title(14.5).truncate().child(title))
                     .child(
                         div()
                             .truncate()

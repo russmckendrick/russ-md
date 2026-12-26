@@ -80,6 +80,8 @@ Test an entirely unscheduled set, busy weeks, empty months, overdue and repeated
 
 ### 23i. Saved links, note tools and Explore
 
+- [x] Updated Links cards and rows, search, note details, version headings, tags and Trash. Retained Explore’s map and focused layout.
+
 Carry spacing, selection and controls through Links grid, list, collections, saved reader, link details, note info, backlinks, earlier versions, diagram editing and media overlays. Preserve the visible distinction between a saved page and a link between notes. Verify offline, missing picture, failed fetch and empty states, and version comparison and restore using disposable data.
 
 Use [the map](../images/explore-light.png) and [the focused view](../images/links-dark.png) as Explore references. Keep the open glass surface, small folder-coloured dots, restrained labels and links, footer legend, counts and zoom. Preserve existing positions and motion into the focused note, incoming links on the left, outgoing on the right, context excerpts and paging. Limit styling to proven legibility issues and shared controls. Omit the dotted panel and boxed labels from the prototype.
@@ -87,6 +89,8 @@ Use [the map](../images/explore-light.png) and [the focused view](../images/link
 Compare both modes at identical zoom and data before and after. Test pan, pinch, pointer-centred zoom, folder fading, keyboard traversal, Escape, a changed note and Reduce Motion. Repeat the existing 71-note and 5,001-note scenarios. Keep graph layout off the UI thread and retain drawing limits.
 
 ### 23j. Secondary windows and system surfaces
+
+- [x] Updated capture and quick entry, first run, customisation, shared buttons and Settings previews.
 
 Check capture, menu bar quick entry, standalone note windows, first run, folder chooser, import, templates, customisation, About, notices, updates, confirmations and errors. Reuse the typography, controls, focus treatment and disabled states. Keep native panels, menu actions, sharing and shortcut behaviour. Check dismiss and return focus, small displays, multi-display capture, unsent text, missing permissions and external file ownership. Use isolated data and simulated failures.
 

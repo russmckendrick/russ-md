@@ -30,7 +30,7 @@ use crate::assets::Icon;
 use crate::menus::{self, Entry};
 use crate::motion;
 use crate::settings_window::button;
-use crate::theme::{Palette, SANS, SERIF};
+use crate::theme::{Palette, SANS};
 use crate::tip;
 
 /// The sheet, and the room it takes from the links.
@@ -644,7 +644,7 @@ impl Workspace {
                     .appearance(false)
                     .bordered(false)
                     .p_0()
-                    .font_family(SERIF)
+                    .font_family(SANS)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_size(px(18.))
                     .line_height(px(23.)),

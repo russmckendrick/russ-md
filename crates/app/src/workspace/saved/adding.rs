@@ -29,7 +29,7 @@ use russmd_core::{dates, page, vault};
 use super::super::Workspace;
 use super::super::list_header::folder_name;
 use super::details::{TagField, ends_tag, picker, text_field};
-use super::{ADD_LINK_CONTEXT, What, collection_entries, label, letter, serif, shot};
+use super::{ADD_LINK_CONTEXT, What, collection_entries, label, letter, link_title, shot};
 use crate::actions::{
     AddLink, AddLinkTo, CloseAddLink, CopyBookmark, PasteLink, RemoveLinkTag, SaveLink,
     SetNewLinkFolder, ShowBookmark, ShowNewLinkCollections,
@@ -40,7 +40,7 @@ use crate::menus::{self, Entry};
 use crate::motion;
 use crate::session::Session;
 use crate::settings_window::button;
-use crate::theme::{MONO, Palette, SANS, SERIF};
+use crate::theme::{MONO, Palette, SANS};
 
 pub const WIDTH: f32 = 540.;
 const TOP: f32 = 104.;
@@ -575,7 +575,7 @@ impl LinkBox {
                 .px_0()
                 .py_0()
                 .h(px(27.))
-                .font_family(SERIF)
+                .font_family(SANS)
                 .text_size(px(19.))
                 // It goes in as it always does. That it was pasted is what lets the page
                 // be asked.
@@ -722,7 +722,7 @@ impl LinkBox {
                     .gap(px(12.))
                     .text_size(px(13.))
                     .line_height(px(20.))
-                    .child(serif(19.).child("Save from your browser"))
+                    .child(link_title(19.).child("Save from your browser"))
                     .child(div().text_color(palette.secondary).child(
                         "A bookmark that sends the page you are on to Russ.MD, with its title. \
                          Words you have selected come along as your note. Nothing is saved until \
@@ -874,7 +874,7 @@ impl LinkBox {
                     .h_full()
                     .flex()
                     .flex_col()
-                    .child(serif(15.).truncate().child(title))
+                    .child(link_title(15.).truncate().child(title))
                     .children((!about.is_empty()).then(|| {
                         div()
                             .mt(px(3.))

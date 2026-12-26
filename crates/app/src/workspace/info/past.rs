@@ -42,7 +42,7 @@ use crate::assets::Icon;
 use crate::callout::Callout;
 use crate::document::{Apart, Restored};
 use crate::session::Session;
-use crate::theme::{MONO, NoteType, Palette, SERIF, Tint};
+use crate::theme::{MONO, NoteType, Palette, SANS, Tint};
 use crate::tip;
 use crate::versions;
 
@@ -1778,9 +1778,9 @@ fn heading(
     level: u8,
     note_type: &NoteType,
 ) -> gpui_kit::Stateful<Div> {
-    let (size, serif, weight, above) = match level {
-        1 => (32., true, FontWeight::BOLD, 0.),
-        2 => (19., true, FontWeight::SEMIBOLD, 14.),
+    let (size, system, weight, above) = match level {
+        1 => (30., true, FontWeight::BOLD, 0.),
+        2 => (20., true, FontWeight::SEMIBOLD, 14.),
         3 => (17., true, FontWeight::SEMIBOLD, 10.),
         4 => (16., false, FontWeight::SEMIBOLD, 8.),
         5 => (14., false, FontWeight::SEMIBOLD, 8.),
@@ -1790,7 +1790,7 @@ fn heading(
         .text_size(note_type.scaled(size))
         .line_height(relative(1.25))
         .font_weight(weight)
-        .when(serif, |row| row.font_family(SERIF))
+        .when(system, |row| row.font_family(SANS))
 }
 
 fn highlight(look: Look, marked: Option<gpui_kit::Hsla>, palette: &Palette) -> HighlightStyle {

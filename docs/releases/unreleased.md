@@ -16,6 +16,8 @@ Nothing yet.
 - Inline and Read use system headings with space between sections.
 - Switching views carries the visible section across. Editing a paragraph in Inline hides surrounding Markdown marks.
 - Expand unscheduled todos below the calendar without leaving the month or week.
+- Links uses the same title style and selection tint as the note list. Earlier versions use the new heading sizes.
+- Quick capture, quick entry and the folder chooser use the system font.
 
 ## Fixed
 

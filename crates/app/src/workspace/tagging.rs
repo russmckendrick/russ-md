@@ -33,7 +33,7 @@ use crate::assets::Icon;
 use crate::motion;
 use crate::session::Session;
 use crate::settings_window::{button_labelled, counted};
-use crate::theme::{NoteType, Palette, SERIF};
+use crate::theme::{NoteType, Palette, SANS};
 
 mod adding;
 
@@ -605,7 +605,7 @@ impl Workspace {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .font_family(SERIF)
+                    .font_family(SANS)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_size(px(17.))
                     .child(title.clone()),
@@ -905,7 +905,7 @@ fn render_preview(
                 div()
                     .min_w_0()
                     .truncate()
-                    .font_family(SERIF)
+                    .font_family(SANS)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_size(px(13.))
                     .child(title.clone()),

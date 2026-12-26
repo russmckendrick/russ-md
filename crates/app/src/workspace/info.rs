@@ -46,7 +46,7 @@ use crate::assets::Icon;
 use crate::layout;
 use crate::motion;
 use crate::session::Session;
-use crate::theme::{Palette, SERIF};
+use crate::theme::{Palette, SANS};
 use crate::tip;
 
 /// The key context of the overlay while it has the keyboard.
@@ -1514,7 +1514,7 @@ fn render_stats(info: &Info, facts: &Facts, coming: bool, palette: &Palette) -> 
         .gap(px(8.))
         .child(figure("info-words", figures.words, info, coming, |said| {
             div()
-                .font_family(SERIF)
+                .font_family(SANS)
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_size(px(42.))
                 .line_height(relative(1.1))
@@ -1535,7 +1535,7 @@ fn render_stats(info: &Info, facts: &Facts, coming: bool, palette: &Palette) -> 
             .bg(palette.code_background)
             .child(figure(id, number, info, coming, |said| {
                 div()
-                    .font_family(SERIF)
+                    .font_family(SANS)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_size(px(18.))
                     .line_height(relative(1.2))

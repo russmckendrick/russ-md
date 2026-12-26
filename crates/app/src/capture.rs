@@ -68,7 +68,7 @@ use crate::session::Session;
 use crate::spelling::{PANEL, PanelChecker, Spelling};
 use crate::status_item::{self, Anchor};
 use crate::system;
-use crate::theme::{Palette, SANS, SERIF};
+use crate::theme::{Palette, SANS};
 use crate::workspace;
 use crate::workspace::images::{self as pasting, Linked};
 
@@ -1359,7 +1359,7 @@ impl Render for CaptureView {
                         })
                         .appearance(false)
                         .bordered(false)
-                        .font_family(SERIF)
+                        .font_family(SANS)
                         .text_size(px(form.text_size()))
                         .text_color(palette.fg),
                 )
@@ -1389,7 +1389,7 @@ impl Render for CaptureView {
                         .appearance(false)
                         .bordered(false)
                         .aria_label("Capture")
-                        .font_family(SERIF)
+                        .font_family(SANS)
                         .text_size(px(form.text_size()))
                         .line_height(relative(LINE_HEIGHT))
                         .text_color(palette.fg),
@@ -1415,7 +1415,7 @@ impl Render for CaptureView {
                         .bordered(false)
                         .disabled(unused)
                         .aria_label("Title")
-                        .font_family(SERIF)
+                        .font_family(SANS)
                         .text_size(px(form.text_size()))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(palette.fg),

@@ -29,7 +29,7 @@ use crate::assets::Icon;
 use crate::menus::Entry;
 use crate::motion;
 use crate::settings_window::{button_labelled, counted};
-use crate::theme::{Palette, SERIF};
+use crate::theme::{Palette, SANS};
 use crate::workspace::filing::{Job, stem_of};
 use crate::workspace::{Workspace, icon};
 
@@ -491,7 +491,7 @@ impl Workspace {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .font_family(SERIF)
+                            .font_family(SANS)
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_size(px(17.))
                             .child(title),

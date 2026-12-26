@@ -14,7 +14,7 @@ use russmd_core::locations::{self, Location};
 
 use crate::folder_choice;
 use crate::session::Session;
-use crate::theme::{Palette, SANS, SERIF};
+use crate::theme::{Palette, SANS};
 
 pub struct FirstRun {
     home: PathBuf,
@@ -75,7 +75,7 @@ impl Render for FirstRun {
                     .gap(px(8.))
                     .child(
                         div()
-                            .font_family(SERIF)
+                            .font_family(SANS)
                             .text_size(px(24.))
                             .line_height(relative(1.2))
                             .font_weight(FontWeight::BOLD)

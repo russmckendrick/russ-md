@@ -69,7 +69,7 @@ use crate::keeping::Kept;
 use crate::menus::{self, Entry};
 use crate::session::Session;
 use crate::settings_window::{button, counted};
-use crate::theme::{Palette, SANS, SERIF};
+use crate::theme::{Palette, SANS};
 use crate::tip;
 use crate::versions;
 
@@ -89,7 +89,7 @@ const PICTURE: f32 = 118.;
 /// From this size the pictures are read larger.
 const LARGE_CARD: f32 = 270.;
 /// A row of the list, and the picture in it.
-const ROW: f32 = 60.;
+const ROW: f32 = 64.;
 const THUMB: (f32, f32) = (66., 42.);
 const SIDE: f32 = 20.;
 const HEADER: f32 = 52.;
@@ -364,9 +364,9 @@ fn collection_entries(
 }
 
 /// The title of a card or a part of the page, in the note title's type.
-fn serif(size: f32) -> gpui_kit::Div {
+fn link_title(size: f32) -> gpui_kit::Div {
     div()
-        .font_family(SERIF)
+        .font_family(SANS)
         .font_weight(FontWeight::SEMIBOLD)
         .text_size(px(size))
         .line_height(relative(1.3))
@@ -395,7 +395,7 @@ fn letter(title: &str, size: f32, palette: &Palette) -> gpui_kit::Div {
         .flex()
         .items_center()
         .justify_center()
-        .font_family(SERIF)
+        .font_family(SANS)
         .font_weight(FontWeight::SEMIBOLD)
         .text_size(px(size))
         .text_color(palette.muted)
@@ -1900,7 +1900,7 @@ impl Workspace {
                 .children(everywhere)
         } else if nothing {
             page.child(
-                serif(20.)
+                link_title(20.)
                     .text_color(palette.secondary)
                     .child("Nothing saved yet"),
             )
@@ -2076,7 +2076,7 @@ impl Workspace {
             let wraps = title_width(&page.title, palette, window) > width - 24.;
             (14.5, 2, if wraps { 1 } else { 2 })
         };
-        let title = serif(size)
+        let title = link_title(size)
             .flex_none()
             .line_clamp(title_lines)
             .text_ellipsis()
@@ -2105,7 +2105,7 @@ impl Workspace {
                 .flex()
                 .flex_col()
                 .rounded(px(12.))
-                .bg(palette.bg)
+                .bg(if open { palette.selection } else { palette.bg })
                 .shadow(if open || on {
                     palette.chosen_shadow()
                 } else {
@@ -2194,7 +2194,7 @@ impl Workspace {
         let words = div()
             .flex_1()
             .min_w_0()
-            .child(serif(14.5).truncate().child(page.title.clone()))
+            .child(link_title(15.).truncate().child(page.title.clone()))
             .child(
                 div()
                     .flex()
@@ -2231,7 +2231,7 @@ impl Workspace {
                     .rounded(px(10.))
                     .map(|item| match (open, on) {
                         (true, _) => item.bg(palette.selection),
-                        (false, true) => item.shadow(palette.chosen_shadow()),
+                        (false, true) => item.bg(palette.selection).shadow(palette.chosen_shadow()),
                         _ => item.hover(move |style| style.bg(hover)),
                     }),
                 row,
@@ -2441,7 +2441,7 @@ impl Saved {
 }
 
 fn title_width(title: &str, palette: &Palette, window: &mut Window) -> f32 {
-    let mut face = font(SERIF);
+    let mut face = font(SANS);
     face.weight = FontWeight::SEMIBOLD;
     let run = TextRun {
         len: title.len(),

@@ -77,7 +77,7 @@ use crate::login_item::{self, LoginState};
 use crate::menus::{self, Entry};
 use crate::session::Session;
 use crate::terminal_command::{self, Found, TerminalCommand};
-use crate::theme::{self, MONO, Palette, SANS, SERIF};
+use crate::theme::{self, MONO, Palette, SANS};
 use crate::tip;
 use crate::updates::{Phase, Updates};
 use crate::versions::{self, Kept};
@@ -2291,7 +2291,7 @@ fn small_page(parts: &[(Part, String)], palette: &Palette) -> Div {
         };
         match part {
             Part::Title => line
-                .font_family(SERIF)
+                .font_family(SANS)
                 .font_weight(FontWeight::BOLD)
                 .text_size(px(11.)),
             Part::Heading => line
@@ -3912,9 +3912,11 @@ pub(crate) fn button_labelled(
         .px(px(11.))
         .flex()
         .items_center()
-        .rounded(px(6.))
+        .rounded(px(7.))
+        .border_1()
+        .border_color(palette.hairline)
         .bg(palette.field)
-        .text_size(px(12.5))
+        .text_size(px(13.))
         .font_weight(FontWeight::MEDIUM)
         .child(label);
     match action {

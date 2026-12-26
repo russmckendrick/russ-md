@@ -30,7 +30,7 @@ use crate::folders;
 use crate::menus::{self, Entry};
 use crate::motion;
 use crate::settings_window::{button, button_labelled};
-use crate::theme::{Palette, SERIF};
+use crate::theme::{Palette, SANS};
 use crate::tip;
 
 /// The key contexts of the panel, and of the colours and the icons in it, where the arrow
@@ -533,7 +533,7 @@ impl Workspace {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .font_family(SERIF)
+                    .font_family(SANS)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_size(px(17.))
                     .child(name.clone()),

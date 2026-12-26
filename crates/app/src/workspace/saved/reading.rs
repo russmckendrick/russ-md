@@ -22,7 +22,7 @@ use russmd_core::link::{self, Change};
 use russmd_core::theme::Accent;
 use russmd_core::{library, links, page};
 
-use super::{What, can_be_read, serif};
+use super::{What, can_be_read, link_title};
 use crate::actions::{
     CloseLinkDetails, FetchPageText, HighlightPassage, OpenClip, OpenSavedLink, ReadChosenLink,
     ReadSavedLink, RemoveHighlight, ScrollPage, ToggleLinkDetails,
@@ -884,7 +884,7 @@ fn render_nothing(why: &Why, link: &std::path::Path, palette: &Palette) -> AnyEl
         .justify_center()
         .gap(px(6.))
         .px(px(48.))
-        .child(serif(20.).child(title))
+        .child(link_title(20.).child(title))
         .child(
             div()
                 .max_w(px(420.))

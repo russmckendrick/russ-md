@@ -273,7 +273,7 @@ impl Workspace {
             .text_color(palette.muted)
             .child(
                 div()
-                    .font_family(crate::theme::SERIF)
+                    .font_family(crate::theme::SANS)
                     .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                     .text_size(px(20.))
                     .text_color(palette.secondary)
