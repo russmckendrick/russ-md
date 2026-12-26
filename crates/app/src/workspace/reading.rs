@@ -786,6 +786,7 @@ impl Workspace {
             .markdown_extensions(self.read_extensions.clone())
             .selectable(true)
             .scrollable(true)
+            .external_scrollbar(true)
             .image_source(move |address| reader::themed_image(&root, &note, &dark, address))
             // The language's name and Copy, in the block's corner (the design document,
             // section 7.6). They stand where the Kit would write the name alone.
@@ -846,6 +847,19 @@ impl Workspace {
                     .column()
                     .h_full()
                     .child(self.render_reader(palette, cx)),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .top(px(reader::PAGE_TOP))
+                    .bottom_0()
+                    .left_0()
+                    .right_0()
+                    .child(
+                        gpui_kit::base::Scrollbar::vertical(self.reader.read(cx).list_state())
+                            .id("read-page-scrollbar")
+                            .viewport_from_layout(),
+                    ),
             )
             // Over the view, which has drawn the box the tick is drawn in.
             .children(self.render_tick(palette, cx))

@@ -2,6 +2,8 @@
 
 Status: locked, 19 December 2026. This document describes how the app looks and why. The [plan](plan.md) says what the app does and in what order it is built.
 
+Use the toolbar to hide the sidebar and note list independently. Source shows fold arrows beside collapsible sections. Inline and Read keep the scrollbar at the edge of the pane.
+
 For areas changed by the [interface refresh](apple-notes-pro.md), the updated sections below take precedence. Elsewhere the visual source of truth is the mockup [`mockups/paper-glass.html`](mockups/paper-glass.html). Where this document and the mockup disagree, the mockup wins and this document should be corrected. Every number here was taken from it.
 
 ## 1. The idea in one paragraph

@@ -21,6 +21,8 @@ macro_rules! icons {
 }
 
 const ICONS: &[(&str, &[u8])] = icons![
+    "sidebar",
+    "note-list",
     "calendar",
     "compare",
     "notes",
@@ -111,6 +113,8 @@ pub enum Icon {
     Plus,
     /// A pen on a sheet: the button for a new note.
     Compose,
+    Sidebar,
+    NoteList,
     ChevronRight,
     ChevronLeft,
     ChevronDown,
@@ -177,6 +181,8 @@ impl Icon {
             Icon::Play => "icons/play.svg",
             Icon::Plus => "icons/plus.svg",
             Icon::Compose => "icons/compose.svg",
+            Icon::Sidebar => "icons/sidebar.svg",
+            Icon::NoteList => "icons/note-list.svg",
             Icon::ChevronRight => "icons/chevron-right.svg",
             Icon::ChevronLeft => "icons/chevron-left.svg",
             Icon::ChevronDown => "icons/chevron-down.svg",
@@ -291,6 +297,8 @@ mod tests {
             Icon::Play,
             Icon::Plus,
             Icon::Compose,
+            Icon::Sidebar,
+            Icon::NoteList,
             Icon::ChevronRight,
             Icon::ChevronLeft,
             Icon::ChevronDown,

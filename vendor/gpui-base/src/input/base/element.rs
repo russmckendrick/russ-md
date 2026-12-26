@@ -1,3 +1,4 @@
+// Changed by Russ.MD: see patches/gpui-base/ and vendor/README.md in its source.
 use crate::input::{
     DiagnosticColors, DiagnosticEntry, DiagnosticSeverity, DiagnosticTag, DisplayMap,
     EditorLineNumberRenderer, FoldRange, InputExtras as _, InputModeKind, OverviewRulerLane,
@@ -2664,7 +2665,6 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
     fn paint_fold_icons(
         &mut self,
         fold_icon_layout: &mut FoldIconLayout,
-        current_row: Option<usize>,
         window: &mut Window,
         cx: &mut App,
     ) {
@@ -2674,25 +2674,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
             gpui::CursorStyle::Arrow,
             &fold_icon_layout.line_number_hitbox,
         );
-        let is_hovered = fold_icon_layout.line_number_hitbox.is_hovered(window);
-        if !fold_icon_layout.icons.is_empty() {
-            // Mouse moves do not repaint the editor, so repaint when the pointer
-            // enters or leaves the gutter to show or hide the hover chevrons.
-            let hitbox = fold_icon_layout.line_number_hitbox.clone();
-            let entity_id = self.state.entity_id();
-            window.on_mouse_event(move |_: &MouseMoveEvent, phase, window, cx| {
-                if phase.bubble() && hitbox.is_hovered(window) != is_hovered {
-                    cx.notify(entity_id);
-                }
-            });
-        }
-        for (display_row, is_folded, icon) in fold_icon_layout.icons.iter_mut() {
-            let is_current_line = current_row == Some(*display_row);
-
-            if !is_hovered && !is_current_line && !*is_folded {
-                continue;
-            }
-
+        for (_, _, icon) in &mut fold_icon_layout.icons {
             icon.paint(window, cx);
         }
     }
@@ -5258,13 +5240,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             window.paint_quad(mark);
         }
 
-        // Paint fold icons (only visible on hover or for current line)
-        self.paint_fold_icons(
-            &mut prepaint.fold_icon_layout,
-            prepaint.active_row,
-            window,
-            cx,
-        );
+        self.paint_fold_icons(&mut prepaint.fold_icon_layout, window, cx);
 
         for (bounds, icon, color) in std::mem::take(&mut prepaint.line_decoration_layout.icons) {
             let _ = window.paint_svg(

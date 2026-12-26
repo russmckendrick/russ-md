@@ -3514,7 +3514,7 @@ impl Render for InlineEditor {
                             ),
                     ),
             )
-            // The read view's scroll bar, over the same column.
+            // The viewport spans the page, independently of the writing width.
             .child(
                 div()
                     .absolute()
@@ -3522,17 +3522,10 @@ impl Render for InlineEditor {
                     .bottom_0()
                     .left_0()
                     .right_0()
-                    .flex()
-                    .justify_center()
-                    .px(px(reader::PAGE_SIDE))
                     .child(
-                        note_type.column().relative().h_full().child(
-                            div().absolute().inset_0().child(
-                                Scrollbar::vertical(&self.scroll)
-                                    .id("inline-scrollbar")
-                                    .viewport_from_layout(),
-                            ),
-                        ),
+                        Scrollbar::vertical(&self.scroll)
+                            .id("inline-scrollbar")
+                            .viewport_from_layout(),
                     ),
             )
             .into_any_element()

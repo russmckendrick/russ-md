@@ -1648,6 +1648,7 @@ impl Workspace {
             .pl(px(14.))
             .pr(px(16.))
             .child(frame.beside_strip())
+            .child(Self::column_controls(frame, false, palette))
             .child(place)
             .child(
                 div()

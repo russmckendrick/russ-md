@@ -288,6 +288,7 @@ pub struct TextView {
     selectable: bool,
     selection_format: SelectionFormat,
     scrollable: bool,
+    external_scrollbar: bool,
     max_lines: Option<usize>,
     code_block_actions: Option<Arc<CodeBlockActionsFn>>,
     code_block_highlighter: Option<Arc<CodeBlockHighlighterFn>>,
@@ -342,6 +343,7 @@ impl TextView {
             selectable: true,
             selection_format: SelectionFormat::default(),
             scrollable: false,
+            external_scrollbar: false,
             max_lines: None,
             code_block_actions: None,
             code_block_highlighter: None,
@@ -373,6 +375,7 @@ impl TextView {
             selectable: true,
             selection_format: SelectionFormat::default(),
             scrollable: false,
+            external_scrollbar: false,
             max_lines: None,
             code_block_actions: None,
             code_block_highlighter: None,
@@ -404,6 +407,7 @@ impl TextView {
             selectable: true,
             selection_format: SelectionFormat::default(),
             scrollable: false,
+            external_scrollbar: false,
             max_lines: None,
             code_block_actions: None,
             code_block_highlighter: None,
@@ -491,6 +495,12 @@ impl TextView {
         F: Fn(Option<&TextViewSelection>, &mut Window, &mut App) + 'static,
     {
         self.selection_change_handler = Some(Rc::new(handler));
+        self
+    }
+
+    /// Let the host place a scrollbar outside the text column.
+    pub fn external_scrollbar(mut self, external: bool) -> Self {
+        self.external_scrollbar = external;
         self
     }
 
@@ -1058,7 +1068,7 @@ impl Element for TextView {
             })
             // Overlay controls must paint after the document, otherwise rich
             // content and selection backgrounds cover the thumb and hitbox.
-            .when(self.scrollable, |this| {
+            .when(self.scrollable && !self.external_scrollbar, |this| {
                 this.child(
                     div().absolute().inset_0().child(
                         crate::Scrollbar::vertical(&list_state)

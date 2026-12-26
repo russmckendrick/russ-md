@@ -2253,6 +2253,71 @@ impl Workspace {
 
     // ----- Sheet -----------------------------------------------------------------------
 
+    fn column_controls(
+        frame: &columns::Frame,
+        list: bool,
+        palette: &Palette,
+    ) -> impl IntoElement + use<> {
+        use crate::actions::{ToggleNoteList, ToggleSidebar};
+        let control = |id: &'static str,
+                       label: &'static str,
+                       symbol,
+                       shown,
+                       action: Box<dyn gpui_kit::Action>| {
+            let tip_action = action.boxed_clone();
+            let hover = palette.hover;
+            div()
+                .id(id)
+                .role(Role::Button)
+                .aria_label(label)
+                .size(px(27.))
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(7.))
+                .hover(move |s| s.bg(hover))
+                .child(icon(
+                    symbol,
+                    17.,
+                    if shown {
+                        palette.secondary
+                    } else {
+                        palette.muted
+                    },
+                ))
+                .tooltip(move |window, cx| tip::boxed(label, tip_action.as_ref(), window, cx))
+                .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
+        };
+        div()
+            .flex()
+            .flex_none()
+            .child(control(
+                "toggle-sidebar",
+                if frame.sidebar_shown {
+                    "Hide sidebar"
+                } else {
+                    "Show sidebar"
+                },
+                Icon::Sidebar,
+                frame.sidebar_shown,
+                Box::new(ToggleSidebar),
+            ))
+            .children(list.then(|| {
+                control(
+                    "toggle-note-list",
+                    if frame.list_shown {
+                        "Hide note list"
+                    } else {
+                        "Show note list"
+                    },
+                    Icon::NoteList,
+                    frame.list_shown,
+                    Box::new(ToggleNoteList),
+                )
+            }))
+    }
+
     fn render_note_header(
         &self,
         frame: &columns::Frame,
@@ -2283,6 +2348,7 @@ impl Workspace {
             .border_color(palette.hairline)
             // In focus mode the traffic lights are over the strip, and it starts past them.
             .child(frame.beside_strip())
+            .children((!self.alone).then(|| Self::column_controls(frame, true, palette)))
             .children(day.map(|date| {
                 if self.alone {
                     self.date_alone(date, compact, palette).into_any_element()

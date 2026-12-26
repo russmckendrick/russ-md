@@ -8,6 +8,7 @@ Nothing yet.
 
 ## Changed
 
+- Use the toolbar to hide the sidebar and note list independently. Source shows fold arrows beside collapsible sections. Inline and Read keep the scrollbar at the edge of the pane.
 - Note titles in the list, search results and Trash use the Mac system font. The selected note takes a tint of your accent colour.
 - New installations follow the Mac’s appearance with Pro Light and Pro Dark. The note fills its column, the sidebar has coloured icons and All notes returns to your note after Todo, Links or Explore. Paper remains available.
 - Use Search above the note list to jump to a note or run a command. The list shows folders and groups recent notes by date.

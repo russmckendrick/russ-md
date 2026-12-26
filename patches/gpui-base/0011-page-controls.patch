@@ -1,0 +1,112 @@
+Allow a page to host the scrollbar and keep folding controls visible in the editor gutter.
+
+diff --git a/src/text/text_view.rs b/src/text/text_view.rs
+--- a/src/text/text_view.rs
++++ b/src/text/text_view.rs
+@@ -287,6 +287,7 @@
+     selectable: bool,
+     selection_format: SelectionFormat,
+     scrollable: bool,
++    external_scrollbar: bool,
+     max_lines: Option<usize>,
+     code_block_actions: Option<Arc<CodeBlockActionsFn>>,
+     code_block_highlighter: Option<Arc<CodeBlockHighlighterFn>>,
+@@ -341,6 +342,7 @@
+             selectable: true,
+             selection_format: SelectionFormat::default(),
+             scrollable: false,
++            external_scrollbar: false,
+             max_lines: None,
+             code_block_actions: None,
+             code_block_highlighter: None,
+@@ -372,6 +374,7 @@
+             selectable: true,
+             selection_format: SelectionFormat::default(),
+             scrollable: false,
++            external_scrollbar: false,
+             max_lines: None,
+             code_block_actions: None,
+             code_block_highlighter: None,
+@@ -403,6 +406,7 @@
+             selectable: true,
+             selection_format: SelectionFormat::default(),
+             scrollable: false,
++            external_scrollbar: false,
+             max_lines: None,
+             code_block_actions: None,
+             code_block_highlighter: None,
+@@ -490,6 +494,12 @@
+         F: Fn(Option<&TextViewSelection>, &mut Window, &mut App) + 'static,
+     {
+         self.selection_change_handler = Some(Rc::new(handler));
++        self
++    }
++
++    /// Let the host place a scrollbar outside the text column.
++    pub fn external_scrollbar(mut self, external: bool) -> Self {
++        self.external_scrollbar = external;
+         self
+     }
+ 
+@@ -1057,7 +1067,7 @@
+             })
+             // Overlay controls must paint after the document, otherwise rich
+             // content and selection backgrounds cover the thumb and hitbox.
+-            .when(self.scrollable, |this| {
++            .when(self.scrollable && !self.external_scrollbar, |this| {
+                 this.child(
+                     div().absolute().inset_0().child(
+                         crate::Scrollbar::vertical(&list_state)
+diff --git a/src/input/base/element.rs b/src/input/base/element.rs
+--- a/src/input/base/element.rs
++++ b/src/input/base/element.rs
+@@ -2664,7 +2664,6 @@
+     fn paint_fold_icons(
+         &mut self,
+         fold_icon_layout: &mut FoldIconLayout,
+-        current_row: Option<usize>,
+         window: &mut Window,
+         cx: &mut App,
+     ) {
+@@ -2674,25 +2673,7 @@
+             gpui::CursorStyle::Arrow,
+             &fold_icon_layout.line_number_hitbox,
+         );
+-        let is_hovered = fold_icon_layout.line_number_hitbox.is_hovered(window);
+-        if !fold_icon_layout.icons.is_empty() {
+-            // Mouse moves do not repaint the editor, so repaint when the pointer
+-            // enters or leaves the gutter to show or hide the hover chevrons.
+-            let hitbox = fold_icon_layout.line_number_hitbox.clone();
+-            let entity_id = self.state.entity_id();
+-            window.on_mouse_event(move |_: &MouseMoveEvent, phase, window, cx| {
+-                if phase.bubble() && hitbox.is_hovered(window) != is_hovered {
+-                    cx.notify(entity_id);
+-                }
+-            });
+-        }
+-        for (display_row, is_folded, icon) in fold_icon_layout.icons.iter_mut() {
+-            let is_current_line = current_row == Some(*display_row);
+-
+-            if !is_hovered && !is_current_line && !*is_folded {
+-                continue;
+-            }
+-
++        for (_, _, icon) in &mut fold_icon_layout.icons {
+             icon.paint(window, cx);
+         }
+     }
+@@ -5258,13 +5239,7 @@
+             window.paint_quad(mark);
+         }
+ 
+-        // Paint fold icons (only visible on hover or for current line)
+-        self.paint_fold_icons(
+-            &mut prepaint.fold_icon_layout,
+-            prepaint.active_row,
+-            window,
+-            cx,
+-        );
++        self.paint_fold_icons(&mut prepaint.fold_icon_layout, window, cx);
+ 
+         for (bounds, icon, color) in std::mem::take(&mut prepaint.line_decoration_layout.icons) {
+             let _ = window.paint_svg(

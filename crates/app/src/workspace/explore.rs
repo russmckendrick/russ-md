@@ -1745,6 +1745,7 @@ impl Workspace {
                     .pl(px(16.))
                     .pr(px(20.))
                     .child(frame.beside_strip())
+                    .child(Self::column_controls(frame, false, palette))
                     .child(crumbs)
                     .children((middle.is_some() || !trail.is_empty()).then(|| {
                         let back = trail.last().cloned().filter(|_| middle.is_none());
