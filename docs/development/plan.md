@@ -1,6 +1,6 @@
 # Russ.MD — development plan
 
-Status as of 26 December 2026. Milestone 23 and its [Pro refinements](pro.md) are built. The [window preview](mockups/pro.html) shows the current app in Pro Light and Pro Dark.
+Status as of 26 December 2026. Milestone 23 and its [Pro refinements](pro.md) are built. The [window preview](mockups/pro.html) shows the current app in Pro Light and Pro Dark. The [brand sheet](mockups/brand.html) shows the Pro wordmark and the seven notebook colours with Graphite as the default.
 
 The design record below preserves decisions in their original order. Decision 75 incorporates the follow-up changes to navigation, calendars, Links, Explore and themes.
 

@@ -14,12 +14,12 @@ import { tools } from '../tools/tools.js';
       <a class={item.id} href={'/tools/' + item.id}>
 	<div class="illustration" aria-hidden="true">
 	  <div class="mini">
-	    {item.id === 'copy-markdown' && <><code>**Low tide**</code><b>Low tide</b></>}
-	    {item.id === 'preview' && <><b>Saturday</b><i></i><i></i><i></i></>}
-	    {item.id === 'tables' && <><b>Place</b><b>Time</b><span>Pier</span><span>10:00</span><span>Beach</span><span>11:20</span></>}
-	    {item.id === 'links' && <><span>Walk to the <u>coast</u></span><b>✓</b></>}
+	    {item.id === 'copy-markdown' && <><code>**Build**</code><b>Build</b></>}
+	    {item.id === 'preview' && <><b>Release</b><i></i><i></i><i></i></>}
+	    {item.id === 'tables' && <><b>Stage</b><b>Time</b><span>Test</span><span>10:00</span><span>Deploy</span><span>11:20</span></>}
+	    {item.id === 'links' && <><span>Read the <u>API docs</u></span><b>✓</b></>}
 	    {item.id === 'diagrams' && <svg viewBox="0 0 160 92"><path d="M80 29v15H33v18m47-18h47v18"/><rect x="47" y="2" width="66" height="27" rx="7"/><rect x="2" y="62" width="62" height="27" rx="7"/><rect x="96" y="62" width="62" height="27" rx="7"/></svg>}
-	    {item.id === 'front-matter' && <code>---<br/><b>title</b>: Saturday<br/><b>tags</b>: [walks]<br/>---</code>}
+	    {item.id === 'front-matter' && <code>---<br/><b>title</b>: Release<br/><b>tags</b>: [api]<br/>---</code>}
 	  </div>
 	</div>
 	<strong>{item.name}</strong>

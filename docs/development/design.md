@@ -193,7 +193,7 @@ This list is complete. Adding to it is a design change, not a detail.
 - The selected note in the list and Trash (sections 4 and 8).
 - Selected text in the note, as a wash of the accent at 22% (section 8).
 - Find-in-note matches, as a wash of the accent, with the current match at 35% (section 8). Built in milestone 5 with the accent wash of section 5.2, 12%, in the edit view and the read view; the line a search result points at is marked the same way, at 35%. A PDF or a picture that a search result points at has a ring in the accent (section 7.9), added on 25 December 2026.
-- The ".MD" and the underline of the word mark in the About window, where the website has its blue (section 14.2). Added on 20 December 2026, when the user asked for the website's word mark there. The window's link to the website is a link, which the list already has.
+- The small notebook cover in the About wordmark takes the accent. Its lettering stays white (section 14.2).
 - In the note info overlay (section 7.21): the mark beside the section in view, the frame round what is on the sheet and the heading of that section in the map, the bar for tasks done, and the ticked boxes and links the map draws, which are the note's own. Added on 22 December 2026 with the overlay, which the user asked to be shown pictures of and saw with the accent in these places.
 - On the Explore page and in the Links tab of note info (sections 7.21 and 7.22): the selection ring, its halo, the lines between linked notes, and in the tab the dot that is the note itself. The faint lines of the whole map are neutral. Added on 22 December 2026 with the page, whose mockup the user chose with the lines in the accent.
 
@@ -1091,44 +1091,17 @@ The mark is the same notebook as an outline, in one colour, drawn for the menu b
 - It was drawn for the menu bar, at 18 points on a half-point grid, so that every edge falls on a pixel of a Retina display: the outline 1.5 points thick, the band 1.5 points wide. That is also its smallest size. Larger, it is the same drawing scaled.
 - In its file it fills the height of its square, as a menu bar icon does. Set anywhere else, keep clear space of one eighth of its height on every side.
 - The menu bar icon is the mark at 18 points, drawn by the app from `assets/brand/mark.svg` as a template image, so that macOS colours it for the menu bar.
-- Where the name sits beside the mark in the window it is set as text, "Russ.MD", in the title serif. The website has a word mark, `assets/brand/website/wordmark.svg`: the name in a bold serif with ".MD" and a hand-drawn underline in its blue. Since 20 December 2026, at the user's request, the About window shows it under the website's tilted notebook, `notebook-tilted.svg`, in place of the app icon. The notebook is drawn as it is. The word mark takes the theme: its ink is `fg` and its ".MD" and underline the accent (section 5.5).
+- The Pro wordmark (03A) pairs the outlined name Russ with a blue notebook carrying .MD in white. The web header and footer follow the page foreground. The About window uses the theme foreground and accent under a separate Graphite notebook.
 
 ### 14.3 The app icon
 
-| Part | Default | Dark |
-|------|---------|------|
-| Tile | `#fdfbf6` at the top to `#ece3d3`, the light `bg` and `panel` warmed | `#262320` at the top to `#141210` |
-| Cover | The accent's light value as cloth: lighter at the top, darker at the foot | The same cloth, a shade deeper |
-| Groove by the spine, and the band | The accent, darker | The accent, darker |
-| Ribbon | Red, `#c4432e`; ochre, `#a8690f`, on the red cover | Red, `#f0705a`; ochre, `#e3b262`, on the red cover |
+The Pro icon (B) tilts the closed book seven degrees left. A light page edge, an elastic band and a red ribbon remain visible across all seven accents. The white lettering matches the small book in the wordmark. The Graphite cover is lighter on a dark tile to preserve its outline.
 
-- The icon has one notebook for each of the seven accents. The bundle's own icon, which Finder, Launchpad and the Dock show while the app is not running, is the graphite one, the user's choice. While the app runs, its Dock icon is the notebook in the accent chosen in Settings, in the default or the dark appearance as macOS is set, and it changes when either does. (The About panel showed the same until 20 December 2026, when an About window with the website's notebook replaced it; section 14.2.) The user asked for this on 20 December 2026. macOS lets a running app change its own icon but not the signed bundle's, so outside the running app the notebook is graphite whatever the accent. With the default accent, ink blue, the Dock shows a blue notebook while the app runs and the graphite one when it is closed.
-- The cover is the accent used as a fill, as cloth. This is the only place that happens; in the window the accent stays a mark (principle 2 and section 5.5).
-- The cover takes the accent's light value in both appearances, because a notebook does not change colour in the dark. Graphite is the exception: it is nearly the colour of the dark tile, so its cover is lifted there.
-- The shades of each part, and every value for every accent, are in `assets/brand/icon/README.md`.
-- Every shape was drawn for the icon as a plain path. No font was outlined.
-- macOS has four more appearances, clear and tinted, each light and dark, and makes them itself from a mono version of the icon. In the mono version the cover is white and everything else is a tone of grey.
+The bundle and the running app use Graphite by default. An explicit accent in Settings changes the running Dock icon. AppKit draws the corresponding SVG in the Mac’s appearance. Finder continues to show Graphite.
 
-### 14.4 Files and what is left
+### 14.4 Artwork
 
-```
-assets/brand/
-├── mark.svg               ink, for light grounds; the menu bar icon is drawn from it
-├── mark-reversed.svg      for dark grounds
-├── icon/
-│   ├── icon-default.svg   the bundle's icon, graphite, shape cut
-│   ├── icon-dark.svg
-│   ├── accents/           the icon in each accent, default and dark, for the Dock
-│   ├── icon-mono.svg      the values clear and tinted are made from
-│   ├── preview-*.svg      approximations of clear and tinted
-│   ├── layers/            four flat layers in three groups, for Icon Composer
-│   └── README.md          the colour of every part in every appearance
-└── concepts/              the drafts of the first round, 19 December 2026
-```
-
-`packaging/AppIcon.icns` is made from `icon/icon-default.svg` by `scripts/make-icon.sh`. The Dock icon of the running app is drawn by AppKit from the files in `icon/accents/` as they are (`crates/app/src/dock_icon.rs`).
-
-The Icon Composer file is not made, and was dropped on 22 December 2026 (decision 44 in the plan); the clear and tinted appearances have not been seen as macOS renders them: Icon Composer is not on the Mac this was drawn on. An Icon Composer icon would be the graphite notebook, as the `.icns` is; the accent reaches only the running app's Dock icon. Apple does not publish the corner radius or margin of the icon shape; the shape in the files that show it was traced from the system icons on macOS 27.3, and the layers do not depend on it.
+See the [artwork guide](../../assets/brand/README.md) for wordmarks, banners and standalone notebooks, the [icon sources](../../assets/brand/icon/README.md) for tile sizes, colours and build instructions and the [brand sheet](mockups/brand.html) for both appearances. The bundle uses `packaging/AppIcon.icns` as recorded in decision 44.
 
 ## Interface refresh
 

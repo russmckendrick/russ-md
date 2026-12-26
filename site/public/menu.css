@@ -24,8 +24,13 @@ header a { color:inherit; text-decoration:none }
 header nav svg { display:block; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
 .wordmark svg { display:block; width:142px; overflow:visible }
 @media (prefers-reduced-motion:no-preference) {
-  .wordmark path:last-child { stroke-dasharray:450; animation:underline 1s .25s backwards }
-  @keyframes underline { from { stroke-dashoffset:450 } }
+  header .wordmark-book { transform-box:fill-box; transform-origin:bottom center; animation:land .7s ease-out both }
+  header .wordmark-ribbon { transform-box:fill-box; transform-origin:top; animation:unroll .45s .35s both }
+  @keyframes land {
+    from { opacity:0; transform:translate(16px,-25px) rotate(16deg) }
+    60% { transform:rotate(-5deg) }
+  }
+  @keyframes unroll { from { transform:scaleY(.01) } 70% { transform:scaleY(1.15) } }
 }
 @media (max-width:860px) {
   header { height:78px }
@@ -37,10 +42,10 @@ header nav svg { display:block; fill:none; stroke:currentColor; stroke-width:1.8
 }
 
 /* Shared masthead and footer. */
-.landing { width:100%; background:light-dark(#fffefa,#171a21); overflow-x:clip }
+.landing { width:100%; background:light-dark(#fff,#202124); overflow-x:clip }
 .landing::before { display:none }
 .landing header { height:80px; margin:auto; width:min(90%,1120px) }
-.landing .wordmark svg { width:124px }
+.landing .wordmark svg { width:144px }
 @media (max-width:860px) {
   .landing header { height:70px }
 }
@@ -49,7 +54,7 @@ header nav svg { display:block; fill:none; stroke:currentColor; stroke-width:1.8
   .landing header { height:auto; flex-direction:column; gap:12px; padding:18px 0 0 }
   .landing header nav { width:100%; justify-content:space-between; gap:0 }
 }
-.landing { --blue:light-dark(#2f5aa8,#8fb0f0) }
+.landing { --blue:light-dark(#0068d4,#65b3ff) }
 .landing header { line-height:1.5 }
 .landing header nav a { transition:color .2s }
 .landing .site-foot {
@@ -69,6 +74,6 @@ header nav svg { display:block; fill:none; stroke:currentColor; stroke-width:1.8
   .landing header nav a { transition:none }
 }
 
-.landing h1 .wordmark { display:inline-block; vertical-align:-.29em; line-height:0 }
-.landing h1 .wordmark svg { position:static; width:4.36em; stroke:none; animation:none }
+.landing h1 .wordmark { display:inline-block; vertical-align:-.35em; line-height:0 }
+.landing h1 .wordmark svg { position:static; width:3.4em; stroke:none; animation:none }
 .landing .site-foot .wordmark svg { width:108px }

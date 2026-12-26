@@ -1,7 +1,7 @@
 import { formats, fromSheet, readTable, square } from './table.js';
 import { $, choices, copy, intake, kept, modes, save, say } from './window.js';
 
-const sample = { rows: [['Walk', 'Miles', 'Best in'], ['Coast path', '7.5', 'May'], ['Old railway', '4', 'Any month'], ['The long ridge', '11', 'September']], align: [null, 'right', null], header: true };
+const sample = { rows: [['Version', 'p99 (ms)', 'Environment'], ['1.7.0', '380', 'Production'], ['1.8.0', '760', 'Staging'], ['1.8.1', '365', 'Test']], align: [null, 'right', null], header: true };
 const grid = $('grid'), output = $('output');
 let table = sample, at = [0, 0], format = 'markdown', past = [], future = [];
 try { table = JSON.parse(kept.get('table')) ?? sample; } catch { /* the sample will do */ }

@@ -3,7 +3,7 @@ import { $, choices, copy, intake, kept, say } from './window.js';
 
 const box = $('matter'), today = new Date();
 const local = [today.getFullYear(), today.getMonth() + 1, today.getDate()].map(part => String(part).padStart(2, '0')).join('-');
-let data = { title: 'A walk along the coast', date: local, tags: ['walks', 'notes'], description: '', draft: true }, format = 'yaml';
+let data = { title: 'Search API release', date: local, tags: ['api', 'release'], description: '', draft: true }, format = 'yaml';
 try { data = JSON.parse(kept.get('matter')) ?? data; } catch { /* the sample will do */ }
 
 const grow = () => { box.style.height = 'auto'; box.style.height = box.scrollHeight + 'px'; };

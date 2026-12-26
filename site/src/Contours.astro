@@ -1,0 +1,31 @@
+---
+interface Props { position: 'top' | 'bottom' }
+const {position} = Astro.props;
+const gradient = 'contour-' + position;
+// Each line interpolates between two curves.
+const curves = Array.from({length: 80}, (_, i) => {
+  const t = i / 79;
+  if (position === 'bottom') {
+    // Dip below the install controls and turn up again at the far edge.
+    const y = (from: number, to: number) => Math.round(from + (to - from) * t);
+    return `M-80 ${y(170,500)} C330 ${y(760,245)} 435 ${y(490,720)} 780 ${y(575,545)} S1250 ${y(730,265)} 1520 ${y(185,465)}`;
+  }
+  return `M-80 ${Math.round(40+420*t)} C250 ${Math.round(110+90*t)} 175 ${Math.round(840-230*t)} 624 ${Math.round(608-72*t)} S1120 ${Math.round(70+525*t)} 1510 ${Math.round(330-260*t)}`;
+});
+---
+<div class:list={['field', position]} aria-hidden="true">
+  <div class="current">
+  <svg viewBox="0 0 1440 800" preserveAspectRatio="none">
+    <defs>
+      <linearGradient id={gradient} x2="1" y2=".3">
+        <stop class="start" />
+        <stop class="middle" offset=".5" />
+        <stop class="end" offset="1" />
+      </linearGradient>
+    </defs>
+    <g stroke={`url(#${gradient})`} fill="none">
+      {curves.map((d, i) => <path d={d} opacity={(0.25 + i * 0.006).toFixed(3)} />)}
+    </g>
+  </svg>
+  </div>
+</div>

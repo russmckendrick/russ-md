@@ -6,8 +6,7 @@
 //! 2026, because that panel can show only the app's icon and its name as plain text.
 //! The drawings are the website's own files in `assets/brand/website/`, so there is one
 //! copy of each. The notebook is drawn as it is. The word mark is drawn in the theme:
-//! its ink takes the theme's text colour and its ".MD" and underline the accent, as the
-//! website draws them in its ink and its blue.
+//! the lettering takes the text colour and the small cover takes the accent.
 
 use std::sync::Arc;
 
@@ -34,19 +33,19 @@ const COPYRIGHT: &str = "Copyright © 2026 Russ McKendrick. Released under the M
 const WIDTH: f32 = 300.;
 const HEIGHT: f32 = 392.;
 
-/// The notebook, tilted, as the website's About page shows it. Its drawing is 800 by
-/// 1,060, with room for its shadow.
+/// The notebook, tilted, as the website's About page shows it. Its drawing is 720 by
+/// 954, with room for its shadow.
 const NOTEBOOK: &str = include_str!("../../../assets/brand/website/notebook-tilted.svg");
-const NOTEBOOK_WIDTH: f32 = 116.;
-const NOTEBOOK_HEIGHT: f32 = NOTEBOOK_WIDTH * 1060. / 800.;
+const NOTEBOOK_WIDTH: f32 = 96.;
+const NOTEBOOK_HEIGHT: f32 = NOTEBOOK_WIDTH * 954. / 720.;
 
 /// The word mark, in the website's ink and blue, which are replaced with the theme's.
-/// Its drawing is 552 by 127.
+/// Its drawing is 396 by 154.
 const WORDMARK: &str = include_str!("../../../assets/brand/website/wordmark.svg");
-const WORDMARK_INK: &str = "#26221e";
-const WORDMARK_BLUE: &str = "#2f5aa8";
+const WORDMARK_INK: &str = "#1c2026";
+const WORDMARK_BLUE: &str = "#0068d4";
 const WORDMARK_WIDTH: f32 = 172.;
-const WORDMARK_HEIGHT: f32 = WORDMARK_WIDTH * 127. / 552.;
+const WORDMARK_HEIGHT: f32 = WORDMARK_WIDTH * 154. / 396.;
 
 /// The About window, while there is one.
 #[derive(Default)]

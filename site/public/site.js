@@ -17,25 +17,147 @@ copy.onclick = async () => {
 const book = document.querySelector('.book');
 const page = document.querySelector('#page');
 const cover = document.querySelector('.cover');
-function openNote(open) {
+const notebook = document.querySelector('#notebook');
+const shortcuts = [...notebook.querySelectorAll('.example-pages button')];
+const notes = shortcuts.map(button => document.getElementById(button.getAttribute('aria-controls')));
+let current = 0;
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const compact = matchMedia('(max-width: 860px)');
+const settle = 'cubic-bezier(.2,.82,.25,1)';
+const studio = notebook.querySelector('.studio');
+const stage = notebook.parentElement;
+let swing;
+
+// Measure the cover before changing the grid. The spine is the midpoint
+// of its left edge, including the tilt under the pointer.
+function measureCover() {
+  const rect = cover.getBoundingClientRect();
+  const matrix = new DOMMatrix(getComputedStyle(book).transform);
+  const width = cover.offsetWidth;
+  return {
+    x:rect.left + rect.width / 2 - matrix.a * width / 2,
+    y:rect.top + rect.height / 2 - matrix.b * width / 2,
+    width, height:cover.offsetHeight, matrix
+  };
+}
+
+function hinge(open, before) {
+  swing?.cancel();
+  if (reduced.matches) return;
+  if (compact.matches) {
+    swing = notebook.animate([{opacity:.25, translate:'0 10px'}, {opacity:1, translate:'0 0'}],
+      {duration:320, easing:settle});
+    return;
+  }
+  const closed = open ? before : measureCover();
+  const spread = open ? studio.getBoundingClientRect() : before;
+  const bounds = stage.getBoundingClientRect();
+  const binding = document.createElement('div');
+  binding.className = 'binding';
+  binding.inert = true;
+  const front = document.createElement('div');
+  front.className = 'book';
+  const face = document.createElement('div');
+  face.className = 'cover';
+  face.append(cover.querySelector('svg').cloneNode(true));
+  front.append(face);
+  const back = document.createElement('div');
+  back.className = 'lining';
+  binding.append(front, back);
+  Object.assign(binding.style, {
+    left:(spread.left - bounds.left) + 'px', top:(spread.top - bounds.top) + 'px',
+    width:spread.width + 'px', height:spread.height + 'px'
+  });
+  binding.style.setProperty('--cloth', getComputedStyle(notebook).getPropertyValue('--cloth'));
+  stage.append(binding);
+
+  const dx = closed.x - spread.left;
+  const dy = closed.y - spread.top - spread.height / 2;
+  const start = `translate(${dx}px,${dy}px) ${closed.matrix} scale(${closed.width/spread.width},${closed.height/spread.height})`;
+  const duration = open ? 780 : 580;
+  const timing = {duration, direction:open ? 'normal' : 'reverse'};
+  // Separate the change in size from the turn so the rotation never
+  // interpolates through a flattened perspective matrix.
+  swing = binding.animate([
+    {transform:start}, {transform:'none', offset:.7}, {transform:'none'}
+  ], {...timing, easing:settle});
+  // Stop the printed side edge-on. Even a browser that composites SVG
+  // descendants separately can never draw the lettering backwards.
+  const edge = .42;
+  const faceTiming = {...timing, fill:'both'};
+  front.animate([
+    {transform:'perspective(2200px) rotateY(0deg)', easing:'cubic-bezier(.42,0,.68,.42)'},
+    {transform:'perspective(2200px) rotateY(-90deg)', offset:edge},
+    {transform:'perspective(2200px) rotateY(-90deg)'}
+  ], faceTiming);
+  back.animate([
+    {transform:'perspective(2200px) rotateY(90deg) translateX(-100%)'},
+    {transform:'perspective(2200px) rotateY(90deg) translateX(-100%)', offset:edge,
+      easing:'cubic-bezier(.21,.53,.3,1)'},
+    {transform:'perspective(2200px) rotateY(0deg) translateX(-100%)'}
+  ], faceTiming);
+  front.animate([{opacity:1}, {opacity:1, offset:edge-.015}, {opacity:0, offset:edge}, {opacity:0}], faceTiming);
+  back.animate([{opacity:0}, {opacity:0, offset:edge}, {opacity:1, offset:edge+.015},
+    {opacity:1, offset:.65}, {opacity:0}], faceTiming);
+  const reveal = notebook.animate([{opacity:0}, {opacity:1}], {
+    duration:duration * .42, delay:open ? 0 : duration * .58, fill:'backwards', easing:settle
+  });
+  const copy = open && notebook.firstElementChild.animate([{opacity:0}, {opacity:1}],
+    {duration:260, delay:duration * .61, easing:settle, fill:'backwards'});
+  swing.onfinish = swing.oncancel = () => {
+    if (copy) copy.cancel();
+    binding.remove();
+    reveal.cancel();
+  };
+}
+
+function showPage(index, turn = true) {
+  const previous = current;
+  current = (index + notes.length) % notes.length;
+  notes.forEach((note, i) => {
+    note.hidden = i !== current;
+    shortcuts[i].setAttribute('aria-pressed', i === current && !page.inert);
+  });
+  if (!turn || previous !== current) page.querySelector('.notes').scrollTop = 0;
+  if (turn && previous !== current && !reduced.matches) {
+    const direction = index > previous ? 1 : -1;
+    const leaf = page.querySelector('.notes');
+    leaf.getAnimations().forEach(animation => animation.cancel());
+    leaf.animate([
+      {opacity:.15, transform:`perspective(1200px) translateX(${direction*22}px) rotateY(${direction*18}deg)`},
+      {opacity:1, transform:'none'}
+    ], {duration:430, easing:settle});
+  }
+  const title = notes[current].querySelector('strong').textContent;
+  page.querySelector('.filename').textContent = title + '.md';
+  page.querySelector('.turn span').textContent = (current + 1) + ' / ' + notes.length;
+}
+
+function openNote(open, index = 0) {
+  const changing = page.inert === open;
+  const before = changing && (open ? measureCover() : studio.getBoundingClientRect());
+  notebook.classList.toggle('reading-book', open);
   book.classList.toggle('open', open);
+  if (changing) book.getAnimations().forEach(animation => animation.cancel());
   cover.setAttribute('aria-expanded', open);
-  cover.setAttribute('aria-label', open ? 'Close sample note' : 'Open sample note');
   page.inert = !open;
-  const note = notes[current];
-  const target = open ? note.querySelector("input, button") || note : cover;
-  target.focus({preventScroll: true});
+  showPage(index, !changing);
+  if (changing) hinge(open, before);
+  (open ? notes[current] : cover).focus({preventScroll:true});
+  if (compact.matches) {
+    (open ? page : notebook).scrollIntoView({block:'nearest'});
+  }
 }
 cover.disabled = false;
-cover.onclick = () => openNote(page.inert);
+cover.onclick = () => openNote(true);
+document.querySelector('.hint').onclick = cover.onclick;
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && !page.inert) openNote(false);
 });
 
-const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const scene = document.querySelector('.scene');
 scene.onpointermove = event => {
-  if (event.pointerType !== 'mouse' || reduced.matches) return;
+  if (!page.inert || event.pointerType !== 'mouse' || reduced.matches) return;
   const rect = scene.getBoundingClientRect();
   book.style.setProperty('--x', (0.5 - (event.clientY - rect.top) / rect.height) * 22 + 'deg');
   book.style.setProperty('--y', ((event.clientX - rect.left) / rect.width - 0.5) * 26 + 'deg');
@@ -50,8 +172,8 @@ for (const button of colours) {
   button.setAttribute('aria-pressed', button.hasAttribute('aria-pressed'));
   button.onclick = () => {
     for (const colour of colours) colour.setAttribute('aria-pressed', button === colour);
-    book.style.setProperty('--cloth', getComputedStyle(button).getPropertyValue('--cloth'));
-    if (!reduced.matches) {
+    notebook.style.setProperty('--cloth', getComputedStyle(button).getPropertyValue('--cloth'));
+    if (page.inert && !reduced.matches) {
       book.animate([{translate: '0 0'}, {translate: '0 -4%', rotate: '-4deg'}, {translate: '0 0'}],
         {duration: 520, easing: 'ease-in-out'});
     }
@@ -59,54 +181,17 @@ for (const button of colours) {
 }
 for (const control of [copy, document.querySelector('.hint'), document.querySelector('.palette')]) control.hidden = false;
 
-const notes = Array.from(page.querySelectorAll('article'));
-// Each sheet keeps its own note, footer and reverse side throughout a turn.
-const navigation = page.querySelector('#navigation');
-const sheets = notes.map((note, index) => {
-  const sheet = document.createElement('div');
-  sheet.className = 'sheet';
-  // The sheets share 3.6px however many there are. The cover is at 4px, in style.css.
-  sheet.style.setProperty('--depth', (notes.length - index) / notes.length * 3.6 + 'px');
-  const face = document.createElement('div');
-  face.className = 'face';
-  note.replaceWith(sheet);
-  note.hidden = false;
-  sheet.append(face);
-  face.append(note, navigation.content.cloneNode(true));
-  face.querySelector('span[aria-live]').textContent = `${index + 1} / ${notes.length}`;
-  face.querySelector('.prev').onclick = () => turn(-1);
-  face.querySelector('.next').onclick = () => turn(1);
-  face.querySelector('.close').onclick = () => openNote(false);
-  return sheet;
-});
-let current = 0;
-function showPage(index) {
-  current = index;
-  sheets.forEach((sheet, i) => {
-    sheet.inert = i !== current;
-    sheet.classList.toggle('turned', i < current);
-  });
-}
-showPage(0);
-
-function turn(direction) {
-  showPage((current + direction + notes.length) % notes.length);
-  const control = sheets[current].querySelector(direction > 0 ? '.next' : '.prev');
-  control.focus({preventScroll: true});
-}
-
-for (const shortcut of scene.querySelectorAll('.shortcut')) {
-  shortcut.hidden = false;
-  shortcut.onclick = () => {
-    showPage(notes.indexOf(document.getElementById(shortcut.getAttribute('aria-controls'))));
-    openNote(true);
-  };
-}
+notebook.querySelector('.example-pages').hidden = false;
+shortcuts.forEach((button, i) => button.onclick = () => openNote(true, i));
+page.querySelector('.prev').onclick = () => showPage(current - 1);
+page.querySelector('.next').onclick = () => showPage(current + 1);
+page.querySelector('.close').onclick = () => openNote(false);
 
 page.onkeydown = event => {
   if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
     event.preventDefault();
-    turn(event.key === 'ArrowRight' ? 1 : -1);
+    showPage(current + (event.key === 'ArrowRight' ? 1 : -1));
+    notes[current].focus({preventScroll:true});
   }
 };
 
@@ -117,7 +202,21 @@ for (const source of page.querySelectorAll('.source')) {
     text.hidden = !text.hidden;
     source.nextElementSibling.hidden = !text.hidden;
     source.setAttribute('aria-expanded', !text.hidden);
+    if (!reduced.matches) (text.hidden ? source.nextElementSibling : text).animate(
+      [{opacity:.2, translate:'0 6px'}, {opacity:1, translate:'0 0'}], {duration:280, easing:settle});
     source.textContent = text.hidden ? 'Show source' : 'Show ' + source.dataset.shown;
+  };
+}
+
+// Keep the expanded instructions in view without scrolling the website.
+for (const section of page.querySelectorAll('#ai details')) {
+  section.ontoggle = () => {
+    if (!section.open || page.inert || section.closest('article').hidden) return;
+    const pane = page.querySelector('.notes');
+    const bounds = pane.getBoundingClientRect();
+    const rect = section.getBoundingClientRect();
+    const delta = Math.min(rect.top - bounds.top - 8, Math.max(0, rect.bottom - bounds.bottom + 8));
+    pane.scrollBy({top:delta, behavior:reduced.matches ? 'instant' : 'smooth'});
   };
 }
 
@@ -174,6 +273,9 @@ const systemDark = matchMedia('(prefers-color-scheme: dark)');
 function syncPreview() {
   const theme = document.documentElement.dataset.theme;
   const dark = theme === 'dark' || (theme === 'system' && systemDark.matches);
+  for (const source of document.querySelectorAll('.pier source, .shell source')) {
+    source.media = dark ? 'all' : 'not all';
+  }
   for (const preview of document.querySelectorAll('.window')) {
     const source = preview.querySelector('source');
     source.media = dark ? 'all' : 'not all';

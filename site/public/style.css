@@ -1,10 +1,10 @@
 :root {
   color-scheme: light dark;
-  --paper: light-dark(#fcfbf8, #211f1d);
-  --ink: light-dark(#26221e, #ebe5dd);
-  --muted: light-dark(#716b63, #bcb5ab);
+  --paper: light-dark(#ffffff, #202124);
+  --ink: light-dark(#1c2026, #f1f2f5);
+  --muted: light-dark(#5d6777, #aab4c5);
   --line: color-mix(in srgb, var(--ink) 14%, transparent);
-  --blue: light-dark(#2f5aa8, #8fb0f0);
+  --blue: light-dark(#0068d4, #65b3ff);
   --graphite: #413c37;
   --serif: Georgia, 'Times New Roman', serif;
 }
@@ -77,16 +77,14 @@ output { position: absolute; right: 0; top: 110%; font-size: 14px }
 /* The cover hinges at the spine. Keep the loose ribbon behind the pages. */
 .studio { width: 100%; max-width: 520px; justify-self: end }
 .scene { position: relative; aspect-ratio: 1; perspective: 1400px; container-type: inline-size }
-.sketch { position: absolute; width: 98%; color: var(--blue); stroke-width: 2.6; overflow: visible }
-.sketch path:nth-child(2) { animation: trail 7s linear infinite }
+#notebook { --cloth: var(--graphite) }
 .book {
-  --cloth: var(--graphite);
   position: absolute;
   inset: 8% 21% 12% 22%;
   transform: rotate(10deg) rotateX(var(--x, 0deg)) rotateY(var(--y, 0deg));
   transform-style: preserve-3d;
   transition: transform .65s;
-  animation: arrive 1s ease-out;
+
   border-radius: 4% 9% 9% 4%;
   background: var(--cloth);
   box-shadow: 2px 4px 3px #170c0238, 6px 15px 19px #26170230, 12px 32px 48px #33230b24;
@@ -101,40 +99,8 @@ output { position: absolute; right: 0; top: 110%; font-size: 14px }
   background: linear-gradient(#681907, #cc4027 55%, #b8301b);
   clip-path: polygon(0 0,100% 0,100% 100%,50% 74%,0 100%);
 }
-#page, .notes, .sheet, .face, .cover { position: absolute; border-radius: inherit }
-#page, .notes, .sheet {
-  inset: 0;
-  transform-style: preserve-3d;
-}
-.sheet {
-  inset: -1% 1% 3% 1%;
-  transform-origin: left;
-  transform: rotateY(0deg) translateZ(var(--depth));
-  transition: transform .72s cubic-bezier(.38,.1,.28,1);
-}
-.open .sheet.turned { transform: rotateY(-107deg) translateZ(var(--depth)) }
-.face, .sheet::after {
-  inset: 0;
-  backface-visibility: hidden;
-}
-.sheet::after {
-  content: "";
-  position: absolute;
-  border-radius: 9% 4% 4% 9%;
-  transform: rotateY(180deg);
-  background:
-    linear-gradient(90deg, transparent 65%, light-dark(#ab937460, #0006)),
-    repeating-linear-gradient(light-dark(#f7efdf, #36322e) 0 calc(5cqw - 1px), light-dark(#ded6c7, #494440) calc(5cqw - 1px) 5cqw);
-  box-shadow: inset 0 0 2px #907857, 0 1px 3px #432c1344;
-}
-.face {
-  padding: 9% 7% 3% 10%;
-  background: linear-gradient(90deg,light-dark(#cbbda5, #151311), light-dark(#fffaf0, #302d2a) 9%);
-  color: var(--ink);
-  box-shadow: 0 2px light-dark(#a5967e, #171513), 0 4px light-dark(#eee3cc, #544e49);
-  text-align: left; font-size: max(12px, 3.35cqw);
-}
-#page strong { font: bold 5.6cqw var(--serif) }
+.cover { position:absolute; border-radius:inherit }
+.book:not(.open) #page, .book.open .cover, .book.open::before, .book.open::after { display:none }
 #page label { display: flex; align-items: center; gap: 1cqw; padding: 1cqw 0; cursor: pointer }
 input { width: max(14px, 3.3cqw); height: max(14px, 3.3cqw); accent-color: light-dark(var(--cloth), var(--blue)) }
 input:checked + span { text-decoration: line-through; opacity: .6 }
@@ -177,12 +143,10 @@ input:checked + span { text-decoration: line-through; opacity: .6 }
   pointer-events: none;
   transition: transform .35s .52s, opacity .2s .52s;
 }
-.book.open { transform: translateX(11%) rotate(-3deg) }
-.open .cover { transform: rotateY(-110deg) translateZ(4px); transition-delay: 0s }
-.open::after { transform: translateX(360%); opacity: 0; transition-delay: 0s }
 .hint {
   position: absolute;
-  pointer-events: none;
+  padding: 12px 8px;
+  z-index: 1;
   right: 3%;
   bottom: 1%;
   transform: rotate(-8deg);
@@ -215,7 +179,7 @@ input:checked + span { text-decoration: line-through; opacity: .6 }
 
 @keyframes draw { from { stroke-dashoffset: 450 } }
 @keyframes trail { to { stroke-dashoffset: -48 } }
-@keyframes arrive { from { transform: translateY(-12%) rotate(-5deg) scale(.85); opacity: 0 } }
+
 @media (max-width: 860px) {
   body { width: min(90%, 520px) }
   main { grid-template-columns: 100%; padding: 30px 0 55px; text-align: center; gap: 46px }
@@ -238,27 +202,9 @@ input:checked + span { text-decoration: line-through; opacity: .6 }
   *, *::before, *::after { animation: none !important; transition: none !important }
 }
 
-.notes article {
-  height: 83%;
-  overflow: auto;
-  scrollbar-width: thin;
-}
 .notes ul { padding-left: 1.2em }
-.notes li { margin-bottom: .6em }
+.notes li { margin-bottom: .5em }
 .notes em, .source, .turn button { color: var(--blue) }
-.turn {
-  display: flex;
-  align-items: center;
-  height: 17%;
-  border-top: 1px solid var(--line);
-  font-variant-numeric: tabular-nums;
-}
-.turn button { width: 24%; height: 100%; font-size: max(20px, 5cqw); line-height: 1 }
-.turn span { flex: 1; text-align: center; white-space: nowrap }
-.turn button:hover { background: var(--line); border-radius: 25% }
-.close { margin-left: 4%; color: var(--muted) }
-.source { display: block; text-decoration: underline; padding: .3em 0 .6em }
-.notes pre { font: 3.4cqw/1.45 Menlo, monospace; margin: 0 }
 .chart { display: grid; justify-items: center; gap: 5.3cqw; padding-top: 1cqw }
 .chart span {
   position: relative;
@@ -280,48 +226,11 @@ input:checked + span { text-decoration: line-through; opacity: .6 }
   font-size: 4.4cqw;
   line-height: 5.3cqw;
 }
-.sketch path:nth-child(3) { animation: fly 1.6s ease-out backwards }
-.sketch path:last-child { animation: sparkle 4s infinite; transform-origin: 86% 66% }
 .hint { animation: appear .6s 1s backwards }
 .open + .hint { visibility: hidden }
 @keyframes appear { from { opacity: 0; translate: 0 6px } }
-@keyframes fly {
-  from { transform: translate(-99px,120px) rotate(-8deg); opacity: 0 }
-  60% { transform: translate(-17px,51px) }
-}
-@keyframes sparkle { 50% { transform: scale(.75) rotate(9deg) } }
-
-/* The ink drawings are shortcuts while the cover is shut. */
-.scene:has(.flow:not([hidden])) .rays { display: none }
-.shortcut {
-  position: absolute;
-  width: 17%;
-  color: var(--blue);
-  transition: opacity .25s, scale .3s, translate .35s, visibility .25s;
-}
-.shortcut svg { width: 100%; stroke-width: 3.6; overflow: visible }
-.shortcut:is(:hover, :focus-visible) { scale: 1.13; translate: 0 -4px }
-.scene:has(.open) .shortcut { opacity: 0; translate: -10px 0; visibility: hidden }
-.flow { top: 9%; left: 4%; rotate: -12deg }
-.flow rect { animation: pulse 4s ease-in-out infinite; fill: currentColor; fill-opacity: 0 }
-.flow rect:nth-of-type(2) { animation-delay: .52s }
-.flow rect:last-child { animation-delay: .78s }
-.robot { left: 0; top: 46%; rotate: -8deg }
-.robot svg { animation: hoverbot 4s ease-in-out infinite }
-.eyes { stroke-width: 6; transform-origin: 56px 39px; animation: blink 5s infinite }
-.wave { transform-origin: 40px 73px; animation: wave 4s infinite }
-.robot:hover .wave { animation-duration: 1.8s }
 .palette button:last-child::before { box-shadow: inset 0 0 0 1px var(--muted) }
 .palette button:last-child[aria-pressed=true]::before { outline-color: var(--ink) }
-@keyframes pulse { 12% { fill-opacity: .45 } 28%, 100% { fill-opacity: 0 } }
-@keyframes hoverbot { 50% { transform: translateY(-6px) rotate(2deg) } }
-@keyframes blink { 0%, 44%, 49%, 100% { scale: 1 } 46% { scale: 1 .1 } }
-@keyframes wave {
-  0%, 40%, 100% { rotate: -16deg }
-  10%, 30% { rotate: 22deg }
-  20% { rotate: -8deg }
-}
-
 kbd { font: 500 .9em -apple-system, BlinkMacSystemFont, sans-serif; padding: 1px 6px; border: 1px solid var(--line); border-radius: 6px; background: light-dark(#f6f4ef, #302e2b); white-space: nowrap }
 
 /* The Explore, Earlier versions and Markdown pages of the notebook, in the app's colours. */
@@ -351,14 +260,14 @@ kbd { font: 500 .9em -apple-system, BlinkMacSystemFont, sans-serif; padding: 1px
 .map :is(.near, [aria-pressed=true], :hover, :focus-visible) { opacity: 1 }
 .map [aria-pressed=true]::before { scale: 1.45 }
 /* The site's security policy ignores style attributes, so the places are here. */
-.map [data-note=saturday] { left: 50%; top: 10% }
-.map [data-note=path] { left: 50%; top: 47% }
-.map [data-note=tides] { left: 17%; top: 29% }
-.map [data-note=birds] { left: 83%; top: 29% }
-.map [data-note=camera] { left: 17%; top: 72% }
-.map [data-note=seals] { left: 82%; top: 70% }
-.map .walks { --dot: var(--blue) }
-.map .nature { --dot: var(--green) }
+.map [data-note=release] { left: 50%; top: 10% }
+.map [data-note=api] { left: 50%; top: 47% }
+.map [data-note=cache] { left: 17%; top: 29% }
+.map [data-note=metrics] { left: 83%; top: 29% }
+.map [data-note=tests] { left: 17%; top: 72% }
+.map [data-note=traces] { left: 82%; top: 70% }
+.map .service { --dot: var(--blue) }
+.map .telemetry { --dot: var(--green) }
 .map .kit { --dot: var(--ochre) }
 #links { margin: 0 }
 .changes { display: flex; gap: 1.2cqw; margin: 1.6cqw 0 2.4cqw }
@@ -385,19 +294,9 @@ kbd { font: 500 .9em -apple-system, BlinkMacSystemFont, sans-serif; padding: 1px
 .sample-note :is(p, ul) { margin: 0 }
 .sample-note li { margin: 0 }
 .sample-note a { color: var(--blue); text-decoration: underline; text-underline-offset: 3px }
-.sample-note code { font: 3cqw Menlo, monospace; padding: .5cqw 1.2cqw; border-radius: 1cqw; background: var(--line) }
+.sample-note code { font: 14px Menlo, monospace; padding: .5cqw 1.2cqw; border-radius: 1cqw; background: var(--line) }
 .notes pre { white-space: pre-wrap }
-.notes #markdown-source { font-size: 2.7cqw }
-.links { left: 1%; top: 80%; rotate: 7deg; width: 15% }
-.links circle { animation: pulse 5s ease-in-out infinite; fill: currentColor; fill-opacity: 0 }
-.links circle:nth-of-type(2) { animation-delay: .5s }
-.links circle:nth-of-type(3) { animation-delay: .9s }
-.links circle:nth-of-type(4) { animation-delay: 1.3s }
-.links circle:nth-of-type(5) { animation-delay: 1.7s }
-.chain { right: -3%; top: 31%; rotate: 9deg; width: 14% }
-.chain g:first-child { animation: tug 5s ease-in-out infinite }
-.chain g:last-child { animation: tug 5s ease-in-out infinite reverse }
-@keyframes tug { 0%, 70%, 100% { transform: none } 80% { transform: translate(4px, -4px) } 90% { transform: translate(-1px, 1px) } }
+
 .saved > div { display: grid; margin-top: 1.4cqw }
 .saved button {
   display: grid;
@@ -411,6 +310,6 @@ kbd { font: 500 .9em -apple-system, BlinkMacSystemFont, sans-serif; padding: 1px
 .saved b { font: bold 1.05em/1.2 var(--serif); align-self: end }
 .saved button span { color: var(--muted); font-size: max(9px, 2.5cqw); line-height: 1.3; align-self: start }
 .saved p { margin: 0 0 1cqw; padding: .4cqw 0 .4cqw 2cqw; border-left: 2px solid var(--ochre); font-size: .95em; line-height: 1.4 }
-.saved .tides { --art: radial-gradient(circle at 70% 30%, #fff3c9 16%, transparent 18%), linear-gradient(#35629a 58%, #7fb0d8 60%) }
-.saved .seals { --art: radial-gradient(ellipse at 45% 105%, #40484f 46%, transparent 48%), linear-gradient(#8fbfb4, #4d8f86) }
-.saved .flask { --art: linear-gradient(90deg, transparent 38%, #fff6e2 38% 62%, transparent 62%), linear-gradient(#d58a3c, #a9551f) }
+.saved .latency { --art: url(/links/latency.svg) center/cover }
+.saved .build { --art: url(/links/build.svg) center/cover }
+.saved .rollout { --art: url(/links/rollout.svg) center/cover }

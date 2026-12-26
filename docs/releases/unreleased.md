@@ -8,6 +8,7 @@ Nothing yet.
 
 ## Changed
 
+- The app icon and About window use the new notebook design. The Dock defaults to Graphite and follows an accent you select in Settings.
 - Pro replaces Paper. Saved light and dark choices keep their appearance and any custom accent. Printing and standard exports use Pro Light. The terminal starts in Pro Dark.
 - Large Explore maps appear while the layout finishes. Explore remembers positions between launches and recalculates only the parts affected by changes.
 - Links uses one solid surface for cards, lists and reading. Saved articles share the note reader’s layout and scrollbar at the edge of the page.

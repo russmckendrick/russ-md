@@ -1,6 +1,3 @@
----
-import Robot from './Robot.astro';
----
 <article class="access" id="access">
   <div class="access-copy">
     <h3>Ask <em>your notes.</em></h3>
@@ -9,9 +6,9 @@ import Robot from './Robot.astro';
   </div>
   <div class="playground" hidden>
     <div class="sample-paper">
-      <div class="sample-bar">Saturday.md <span>Sample note</span></div>
-      <strong>Walk to the coast</strong>
-      <p>Low tide is at 11:20. Meet at the lighthouse at 10:00.</p>
+      <div class="sample-bar">Release.md <span>Sample note</span></div>
+      <strong>Search API v1.8</strong>
+      <p>Deploy at 11:20. Send 5% of traffic to v1.8 and review after 15 minutes.</p>
       <ul aria-live="polite"></ul>
       <div class="permission">
 	<label for="permission">Assistant access</label>
@@ -24,13 +21,13 @@ import Robot from './Robot.astro';
       </div>
     </div>
     <div class="chat">
-      <div class="chat-head"><Robot /> Chat simulation <button type="button" id="restart">Reset</button></div>
+      <div class="chat-head"> Chat simulation <button type="button" id="restart">Reset</button></div>
       <div class="messages" role="log" tabindex="0" aria-label="Sample conversation"></div>
       <div class="prompts" aria-label="Suggested messages" role="group">
-	<button>What’s left?</button><button>Add sunscreen</button><button>Tick camera</button><button>Open my diary</button>
+	<button>What’s left?</button><button>Add rollback test</button><button>Tick smoke tests</button><button>Open private logs</button>
       </div>
       <form>
-	<input aria-label="Message the simulated assistant" maxlength="120" placeholder="Ask about the walk or add a task…" required autocomplete="off">
+	<input aria-label="Message the simulated assistant" maxlength="120" placeholder="Ask about the release or add a task…" required autocomplete="off">
 	<button aria-label="Send message"><svg viewBox="0 0 24 24" width="22" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
       </form>
       <small>Sample replies only. Nothing leaves this page.</small>

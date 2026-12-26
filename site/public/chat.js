@@ -1,4 +1,4 @@
-import { sample } from './walk.mjs';
+import { sample } from './release-demo.mjs';
 
 const demo = document.querySelector('.playground');
 const list = demo.querySelector('ul');
@@ -45,7 +45,7 @@ function reset() {
   field.value = '';
   access.value = 'add';
   draw();
-  send('When’s low tide?');
+  send('When do we deploy?');
 }
 
 form.onsubmit = event => {

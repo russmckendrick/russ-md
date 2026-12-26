@@ -1,23 +1,43 @@
-<!DOCTYPE html>
-<!-- The picture a link to russ.md is shown with, 1200 by 630. It is the home page's cover,
-     drawn larger so that it reads at the size of a card. docs/development/site.md says how
-     to make site/public/social-card.png from it. -->
+<!doctype html>
 <html lang="en-GB">
 <meta charset="utf-8">
 <title>Russ.MD social card</title>
-<style>
-  * { box-sizing: border-box; margin: 0 }
-  body { position: relative; width: 1200px; height: 630px; overflow: hidden; background: #fcfbf8; color: #26221e }
-  body::before { content: ""; position: absolute; inset: 0; background: radial-gradient(#26221e24 1.1px, transparent 1.4px) center / 28px 28px; mask-image: radial-gradient(ellipse 46% 80% at 80% 50%, black 25%, transparent) }
-  img { position: absolute }
-  p { position: absolute; left: 72px; top: 348px; font: 38px/1.36 -apple-system, BlinkMacSystemFont, sans-serif; letter-spacing: -.025em; -webkit-font-smoothing: antialiased }
-</style>
-<img src="wordmark.svg" style="left: 66px; top: 178px; width: 560px" alt="">
-<p>Markdown notes for the Mac.<br>Plain files in a folder you choose.</p>
-<img src="notebook-tilted.svg" style="left: 736px; top: 50px; height: 530px" alt="">
-<img src="flowchart.svg" style="left: 688px; top: 92px; width: 92px; transform: rotate(-8deg)" alt="">
-<img src="ai-robot.svg" style="left: 668px; top: 268px; width: 84px; transform: rotate(-6deg)" alt="">
-<img src="note-map.svg" style="left: 664px; top: 462px; width: 88px" alt="">
-<img src="paper-plane.svg" style="left: 1106px; top: 52px; width: 64px" alt="">
-<img src="sparkles.svg" style="left: 1096px; top: 400px; width: 62px" alt="">
+<style>body { margin:0 } svg { display:block }</style>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="sky" x2="1" y2="0.45">
+      <stop stop-color="#e3ecf8"/>
+      <stop offset=".45" stop-color="#fff"/>
+      <stop offset="1" stop-color="#c2cbff"/>
+    </linearGradient>
+    <linearGradient id="lines">
+      <stop stop-color="#1dbee2"/>
+      <stop offset=".45" stop-color="#b4d6ff"/>
+      <stop offset="1" stop-color="#5765ef"/>
+    </linearGradient>
+    <path id="line" d="M-20 430C245 590 465 673 726 469S1070 83 1220 111"/>
+    <g id="bundle">
+      <use href="#line"/>
+      <use href="#line" y="5"/>
+      <use href="#line" y="10"/>
+      <use href="#line" y="15"/>
+      <use href="#line" y="20"/>
+    </g>
+  </defs>
+  <rect width="1200" height="630" fill="url(#sky)"/>
+  <g stroke="url(#lines)" stroke-width="1.5" fill="none" opacity=".7">
+    <use href="#bundle"/>
+    <use href="#bundle" transform="rotate(2 750 470) translate(0 15)"/>
+    <use href="#bundle" transform="rotate(4 750 470) translate(0 30)"/>
+    <use href="#bundle" transform="rotate(6 750 470) translate(0 45)"/>
+    <use href="#bundle" transform="rotate(8 750 470) translate(0 60)"/>
+    <use href="#bundle" transform="rotate(10 750 470) translate(0 75)"/>
+  </g>
+  <image href="wordmark.svg" x="78" y="114" width="524" height="204"/>
+  <g fill="#273c58" font-family="Helvetica Neue, Arial, sans-serif" font-size="38">
+    <text x="85" y="374">Markdown notes for the Mac.</text>
+    <text x="85" y="427">Plain files in a folder you choose.</text>
+  </g>
+  <image href="../icon/icon-default.svg" x="708" y="86" width="458" height="458"/>
+</svg>
 </html>

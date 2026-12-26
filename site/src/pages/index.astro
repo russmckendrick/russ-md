@@ -6,8 +6,8 @@ import latest from '../latest.json';
 import AccessDemo from "../AccessDemo.astro";
 import Notebook from "../Notebook.astro";
 import LinksDemo from "../LinksDemo.astro";
-import Scenes from "../Scenes.astro";
-import Sky from "../Sky.astro";
+import Contours from "../Contours.astro";
+import Examples from "../Examples.astro";
 const {version} = latest;
 const views = [
   ['source-folded', 'Writing', 'Fold a section with the arrow beside its line number. Switch from Source to Inline or Read to see the same note formatted.', 'writing-notes#folding-headings'],
@@ -37,8 +37,8 @@ const views = [
 <link rel="stylesheet" href="/home.css">
 </head>
 <body class="landing">
-<Scenes />
 <script is:inline src="/scenes.js"></script>
+<Contours position="top" />
 <Header />
 <main id="top">
   <section class="hero">
@@ -72,25 +72,24 @@ const views = [
     </div>
   </section>
 
+  <div class="notebook-stage">
   <section class="spread" id="notebook">
     <div>
       <h2>Take a look <br><em>inside.</em></h2>
-      <p>Open the notebook and turn the pages. Tick off a task, read a saved page, follow a link on the map or see the Markdown behind a diagram.</p>
-      <a class="more" href="/tools/diagrams">Draw your own diagram ›</a>
+      <p>Follow a search API release from staging to production. Check off a task, trace a slow query through linked notes or view the Mermaid source for the deployment diagram.</p>
+      <Examples />
     </div>
     <Notebook />
   </section>
+  </div>
 
-  <section class="keep" id="saved-links" data-sky="evening">
-    <Sky />
-    <div class="spread">
-    <div>
-      <h2>Keep what <br><em>you find.</em></h2>
-      <p>Save a web page with its title, picture and words. Sort pages into collections, read them offline and highlight the parts worth keeping. Each one is a Markdown file in your folder.</p>
+  <section class="keep" id="saved-links">
+    <div class="keep-intro">
+      <h2>Keep what <em>you find.</em></h2>
+      <p>Save a post about a slow API and highlight the fix. Russ.MD keeps the article and your highlights in a Markdown file you can read offline.</p>
       <a class="more" href="/guide/saving-links">Saving links ›</a>
     </div>
     <LinksDemo />
-    </div>
   </section>
 
   <section class="desk">
@@ -99,7 +98,7 @@ const views = [
       <article>
 	<div class="keys" aria-hidden="true">
 	  <kbd><b>⌃</b><i>control</i></kbd><kbd><b>⌥</b><i>option</i></kbd><kbd><b>A</b></kbd>
-	  <span class="caught">Check the tide</span>
+	  <span class="caught">Test the rollback</span>
 	</div>
 	<h3>Catch a task</h3>
 	<p>Press <span class="press"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>A</kbd></span> from any app to add a task to today’s note. Todo brings open tasks from all your notes together.</p>
@@ -111,7 +110,7 @@ const views = [
 	    <source media="(prefers-color-scheme: dark)" srcset="/images/terminal-dark.png" />
 	    <img src="/images/terminal-light.png" width="1557" height="930" alt="Russ.MD in a terminal, with the sidebar, the list of notes and today’s note" loading="lazy" />
 	  </picture>
-	  <code>russmd todo Check the tide</code>
+	  <code>russmd todo Test the rollback</code>
 	</div>
 	<h3>From the terminal</h3>
 	<p>Add a thought from the command line, or run <code>russmd</code> for the sidebar, the list and the note in your terminal. It works with the Mac app closed.</p>
@@ -121,9 +120,15 @@ const views = [
     <AccessDemo />
   </section>
 
+</main>
+<div class="closing">
+  <Contours position="bottom" />
   <section class="install" id="install">
-    <div class="coast" aria-hidden="true"></div>
     <div class="pier">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="/icons/graphite-dark.svg" />
+        <img src="/icons/graphite-default.svg" width="90" height="110" alt="" />
+      </picture>
       <h2>Start with <em>today.</em></h2>
       <p>Free and open source for Mac. All you need is a folder.</p>
       <div class="routes">
@@ -144,7 +149,7 @@ const views = [
       </div>
     </div>
   </section>
-</main>
-<Footer />
+  <Footer />
+</div>
 </body>
 </html>

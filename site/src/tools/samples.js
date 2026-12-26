@@ -28,26 +28,26 @@ The move takes **about two hours**, most of it copying. Check there is [enough s
 du -sh ~/Pictures
 \`\`\`
 `;
-export const linked = `# Field guide
+export const linked = `# Release checklist
 
-Start with [what to pack](#what-to-pack), then read [the route](#the-rout).
+Start with [the build](#the-build), then check [the rollout](#rollot).
 
-## What to pack
+## The build
 
-- A map, from [the visitor centre](https://example.com/maps)
-- Boots, and something [for the rain](#Waterproofs)
+- Build the image using [CI](https://example.com/builds)
+- Run the [smoke tests](#Tests)
 
-![](tide-table.png)
+![](latency.png)
 
-## The route
+## Rollout
 
-Out along the coast path and back by [the old railway](#old-railway).
-
-## Notes
-
-The gate at the far end sticks.
+Compare p99 with [the previous release](#previous-release).
 
 ## Notes
 
-The café shuts at four. Book [a table](<tel:>) or [ring ahead]().
+Use the same search query for both versions.
+
+## Notes
+
+Check [the dashboard](<tel:>) or [read the logs]().
 `;

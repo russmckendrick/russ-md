@@ -1,45 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-35 -25 680 975">
-  <title>Russ.MD notebook in Graphite</title>
-  <g>
-  <defs>
-    <linearGradient id="cloth" x2="1" y2=".6">
-      <stop stop-color="#706b66"/>
-      <stop offset=".52" stop-color="#443f3a"/>
-      <stop offset="1" stop-color="#36312c"/>
-    </linearGradient>
-    <linearGradient id="spine">
-      <stop stop-color="#37322c"/>
-      <stop offset=".1" stop-color="#fff" stop-opacity=".12"/>
-      <stop offset=".68" stop-color="#fff" stop-opacity="0"/>
-      <stop offset=".8" stop-color="#211f1d" stop-opacity=".5"/>
-      <stop offset=".9" stop-color="#fff" stop-opacity=".17"/>
-      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
-    </linearGradient>
-    <linearGradient id="silk" x2="0" y2="1">
-      <stop stop-color="#681907"/>
-      <stop offset=".6" stop-color="#cc4027"/>
-      <stop offset="1" stop-color="#b8301b"/>
-    </linearGradient>
-    <pattern id="linen" width="4" height="4" patternUnits="userSpaceOnUse">
-      <path d="M0 1H4M1 0V4" stroke="white" stroke-opacity=".07"/>
-      <path d="M0 3H4M3 0V4" stroke="black" stroke-opacity=".07"/>
-    </pattern>
-    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
-      <feDropShadow dx="6" dy="11" stdDeviation="10" flood-color="#281e0e" flood-opacity=".28"/>
-    </filter>
-  </defs>
-  <path fill="url(#silk)" d="M162 800h66v138l-33-35-33 35Z"/>
-  <g filter="url(#shadow)">
-    <rect x="3" y="24" width="596" height="840" rx="48" fill="#413c37"/>
-    <rect x="8" y="23" width="583" height="836" rx="44" fill="#eee3cc" stroke="#ad9d86" stroke-width="3"/>
-    <rect x="8" y="20" width="583" height="832" rx="44" fill="#fffaf0" stroke="#d1bf9f" stroke-width="2"/>
-    <path id="cover" d="M24 0H548Q600 0 600 54V786Q600 840 548 840H24Q0 840 0 806V34Q0 0 24 0Z" fill="url(#cloth)" stroke="#332e2966" stroke-width="3"/>
-    <path d="M24 0H76V840H24Q0 840 0 806V34Q0 0 24 0Z" fill="url(#spine)"/>
-    <path d="M24 0H548Q600 0 600 54V786Q600 840 548 840H24Q0 840 0 806V34Q0 0 24 0Z" fill="url(#linen)"/>
-  </g>
-  <g fill="none" stroke="#efcf8c" stroke-width="4" transform="translate(186 362) scale(1.86)"><rect x="3" y="3" width="94" height="56" rx="6"/><path fill="#efcf8c" stroke="none" d="M17 46V16h10l10 13 10-13h10v30H47V30L37 43 27 30v16ZM72 16h10v16h8L77 47 64 32h8Z"/></g>
-  <rect x="494" y="0" width="39" height="863" rx="8" fill="#000" opacity=".25"/>
-  <rect x="491" y="-2" width="36" height="864" rx="6" fill="#231f1c"/>
-  <rect x="491" y="-2" width="36" height="864" rx="6" fill="url(#linen)"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="152 49 720 954">
+<title>Russ.MD notebook, Graphite</title>
+<defs>
+<linearGradient id="bg" x2="0.25" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#e0e9f6"/></linearGradient>
+<linearGradient id="book" x2="0.25" y2="1"><stop stop-color="#534d47"/><stop offset="1" stop-color="#312d29"/></linearGradient>
+<linearGradient id="rubber" x2="0.25" y2="1"><stop stop-color="#ffffff" stop-opacity=".25"/><stop offset="1" stop-color="#000000" stop-opacity=".13"/></linearGradient>
+<linearGradient id="red" x2="0.25" y2="1"><stop stop-color="#c12121"/><stop offset="1" stop-color="#ff5343"/></linearGradient>
+<filter id="shadow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="17"/></filter>
+
+</defs>
+ <g>
+
+ <g transform="rotate(0 512 495) translate(261 198)">
+  <rect x="1" y="25" width="503" height="599" rx="59" fill="#001233" opacity=".32" filter="url(#shadow)"/>
+  <rect y="34" width="502" height="568" rx="55" fill="#1e1b19"/>
+  <rect x="17" y="40" width="474" height="547" rx="44" fill="#d6deec"/>
+  <path d="M49 574H454" stroke="white" stroke-width="9" stroke-linecap="round"/>
+  <path d="M106 520H184V685L145 648L106 685Z" fill="url(#red)"/>
+  <rect width="502" height="568" rx="55" fill="url(#book)" stroke="#ffffff" stroke-opacity=".23" stroke-width="4"/>
+  <path stroke="#ffffff" opacity=".27" stroke-width="9" d="M37 5V564"/>
+  <path stroke="#001232" opacity=".16" stroke-width="5" d="M44 3V566"/>
+  <path fill="#1e1b19" d="M430 0H462V568H430Z"/>
+  <path fill="url(#rubber)" d="M430 0H462V568H430Z"/>
+  <path stroke="#ffffff" opacity=".3" stroke-width="4" d="M463 3V565"/><g transform="translate(56 198) scale(4.92)" fill="#fff"><path fill-rule="evenodd" d="M0 29a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0M10 32V0H18L25 17L32 0H40V32H33V12L27 26H23L17 12V32Z M45 32V0H56C77 0 77 32 56 32ZM52 26H56C68 26 68 6 56 6H52Z"/></g></g>
+
+</g></svg>

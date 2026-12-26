@@ -45,12 +45,12 @@ fi
 # The notebooks without the icon's tile: the tile, its clip and its edge are left out, and
 # the drawing is cropped to the notebook, its ribbon and its shadow.
 for f in assets/brand/icon/accents/*.svg; do
-    sed -e 's|viewBox="0 0 1024 1024" width="1024" height="1024"|viewBox="270 170 484 724"|' \
+    sed -e 's|viewBox="0 0 1024 1024" width="1024" height="1024"|viewBox="180 105 666 812"|' \
         -e 's|app icon, \(.*\) appearance|notebook, \1 appearance|' \
         -e '/<clipPath id="tile">/d' \
-        -e '/<rect id="background"/d' \
+        -e '/<path id="background"/d' \
         -e 's|<g clip-path="url(#tile)">|<g>|' \
-        -e '/stroke-width="2"\/>/d' \
+        -e '/id="edge"/d' \
         "$f" > "$assets/icons/$(basename "$f")"
 done
 cp target/site-inputs/apple-touch-icon.png "$assets/"

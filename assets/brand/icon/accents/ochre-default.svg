@@ -1,27 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-labelledby="t">
-  <title id="t">Russ.MD app icon, ochre, default appearance</title>
-  <defs>
-    <clipPath id="tile"><path d="M330 100H694C854 100 924 170 924 330V694C924 854 854 924 694 924H330C170 924 100 854 100 694V330C100 170 170 100 330 100Z"/></clipPath>
-    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#fdfbf6"/>
-      <stop offset="1" stop-color="#ece3d3"/>
-    </linearGradient>
-    <linearGradient id="cloth" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#c97d12"/>
-      <stop offset="1" stop-color="#955d0d"/>
-    </linearGradient>
-  </defs>
-  <g clip-path="url(#tile)">
-    <rect id="background" x="100" y="100" width="824" height="824" fill="url(#ground)"/>
-    <g id="stand-in-shadow">
-      <path d="M312 182L688 182C715.6 182 738 204.4 738 232L738 756C738 783.6 715.6 806 688 806L312 806C297.6 806 286 794.4 286 780L286 208C286 193.6 297.6 182 312 182Z" fill="#000000" fill-opacity="0.07"/>
-      <path d="M312 186L688 186C717.8 186 742 210.2 742 240L742 764C742 793.8 717.8 818 688 818L312 818C295.4 818 282 804.6 282 788L282 216C282 199.4 295.4 186 312 186Z" fill="#000000" fill-opacity="0.05"/>
-      <path d="M312 190L688 190C720 190 746 216 746 248L746 772C746 804 720 830 688 830L312 830C293.2 830 278 814.8 278 796L278 224C278 205.2 293.2 190 312 190Z" fill="#000000" fill-opacity="0.03"/>
-    </g>
-    <g id="ribbon"><path d="M432 700L486 700L486 890L459 858L432 890Z" fill="#c4432e"/></g>
-    <g id="cover"><path d="M312 176L688 176C713.4 176 734 196.6 734 222L734 746C734 771.4 713.4 792 688 792L312 792C299.8 792 290 782.2 290 770L290 198C290 185.8 299.8 176 312 176Z" fill="url(#cloth)"/></g>
-    <g id="groove"><path d="M334 176L344 176L344 792L334 792Z" fill="#87550c"/></g>
-    <g id="band"><path d="M640 176L670 176L670 792L640 792Z" fill="#623d09"/></g>
-  </g>
-  <path d="M330 100H694C854 100 924 170 924 330V694C924 854 854 924 694 924H330C170 924 100 854 100 694V330C100 170 170 100 330 100Z" fill="none" stroke="#000000" stroke-opacity="0.12" stroke-width="2"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<title>Russ.MD app icon, ochre, default appearance</title>
+<defs>
+<linearGradient id="bg" x2="0.25" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#e0e9f6"/></linearGradient>
+<linearGradient id="book" x2="0.25" y2="1"><stop stop-color="#d2871c"/><stop offset="1" stop-color="#88550c"/></linearGradient>
+<linearGradient id="rubber" x2="0.25" y2="1"><stop stop-color="#ffffff" stop-opacity=".25"/><stop offset="1" stop-color="#000000" stop-opacity=".13"/></linearGradient>
+<linearGradient id="red" x2="0.25" y2="1"><stop stop-color="#c12121"/><stop offset="1" stop-color="#ff5343"/></linearGradient>
+<filter id="shadow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="17"/></filter>
+<clipPath id="tile"><path d="M330 100H694C854 100 924 170 924 330V694C924 854 854 924 694 924H330C170 924 100 854 100 694V330C100 170 170 100 330 100Z"/></clipPath>
+</defs>
+ <g clip-path="url(#tile)">
+ <path id="background" fill="url(#bg)" d="M330 100H694C854 100 924 170 924 330V694C924 854 854 924 694 924H330C170 924 100 854 100 694V330C100 170 170 100 330 100Z"/>
+ <g transform="rotate(-7 512 495) translate(261 198)">
+  <rect x="1" y="25" width="503" height="599" rx="59" fill="#001233" opacity=".32" filter="url(#shadow)"/>
+  <rect y="34" width="502" height="568" rx="55" fill="#523307"/>
+  <rect x="17" y="40" width="474" height="547" rx="44" fill="#d6deec"/>
+  <path d="M49 574H454" stroke="white" stroke-width="9" stroke-linecap="round"/>
+  <path d="M106 520H184V685L145 648L106 685Z" fill="url(#red)"/>
+  <rect width="502" height="568" rx="55" fill="url(#book)" stroke="#ffffff" stroke-opacity=".23" stroke-width="4"/>
+  <path stroke="#ffffff" opacity=".27" stroke-width="9" d="M37 5V564"/>
+  <path stroke="#001232" opacity=".16" stroke-width="5" d="M44 3V566"/>
+  <path fill="#523307" d="M430 0H462V568H430Z"/>
+  <path fill="url(#rubber)" d="M430 0H462V568H430Z"/>
+  <path stroke="#ffffff" opacity=".3" stroke-width="4" d="M463 3V565"/><g transform="translate(56 198) scale(4.92)" fill="#fff"><path fill-rule="evenodd" d="M0 29a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0M10 32V0H18L25 17L32 0H40V32H33V12L27 26H23L17 12V32Z M45 32V0H56C77 0 77 32 56 32ZM52 26H56C68 26 68 6 56 6H52Z"/></g></g>
+<path d="M330 100H694C854 100 924 170 924 330V694C924 854 854 924 694 924H330C170 924 100 854 100 694V330C100 170 170 100 330 100Z" fill="none" id="edge" stroke="#8195b7" stroke-opacity=".35" stroke-width="7"/>
+</g></svg>

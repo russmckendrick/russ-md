@@ -3,7 +3,7 @@ import test from 'node:test';
 import {tools} from '../target/site-build/src/tools/tools.js';
 import assert from 'node:assert/strict';
 import {readFileSync, statSync} from 'node:fs';
-import {sample} from './public/walk.mjs';
+import {sample} from './public/release-demo.mjs';
 import {published, requireLatest} from './releases.mjs';
 
 test('only published releases with a complete Mac image appear in the guide', () => {
@@ -30,6 +30,7 @@ test('static pages have working internal links, section anchors and assets', () 
     assert.match(header, /class="wordmark"[^>]*><svg/, url);
     assert.match(html, /<footer class="site-foot">[\s\S]*?class="wordmark"[^>]*><svg/, url);
     assert.doesNotMatch(html, /<img[^>]+src="\/(?:apple-touch-icon|icons\/icon-)/, url);
+    assert.match(header, /class="wordmark-book"/, url);
     if (url === '/about' || url === '/guide' || url.startsWith('/guide/releases/')) {
       assert.match(html, /<h1[^>]*>[^<]*<span class="wordmark"[^>]*><svg/, url);
     }
@@ -59,10 +60,15 @@ test('static pages have working internal links, section anchors and assets', () 
 
 test('the home page uses each id once and every sample link opens a page', () => {
   const html = readFileSync('target/site/index.html', 'utf8');
+  assert.match(html, /<img src="\/icons\/graphite-default.svg"/);
+  assert.doesNotMatch(html, /Contour previews|data-variant=|class="sketch"/);
+  for (const position of ['top', 'bottom']) {
+    assert.ok(html.includes('id="contour-' + position + '"'));
+  }
   const ids = Array.from(html.matchAll(/\sid="([^"]+)"/g), match => match[1]);
   assert.deepEqual(ids.filter((id, i) => ids.indexOf(id) !== i), []);
-  const cards = Array.from(html.matchAll(/class="card" aria-controls="([^"]+)"/g), match => match[1]);
-  assert.ok(cards.length > 1);
+  const cards = Array.from(html.matchAll(/class="link-row" aria-controls="([^"]+)"/g), match => match[1]);
+  assert.equal(cards.length, 4);
   for (const id of cards) assert.ok(ids.includes(id), id);
 });
 
@@ -88,30 +94,36 @@ test('only the diagram page may run WebAssembly, under a policy that is otherwis
   assert.equal(policies[1][2].replace(" 'wasm-unsafe-eval'", ''), policies[0][2]);
 });
 
-test('the closed cover lies above every sheet of the notebook', () => {
-  const sheets = readFileSync('site/public/site.js', 'utf8').match(/\/ notes\.length \* ([\d.]+) \+ 'px'/);
-  const cover = readFileSync('site/public/style.css', 'utf8').match(/\n\.cover \{[^}]*translateZ\(([\d.]+)px\)/);
-  assert.ok(Number(sheets[1]) < Number(cover[1]), `${sheets[1]}px of sheets under a cover at ${cover[1]}px`);
+test('the notebook opens on Markdown and every shortcut has a page in reading order', () => {
+  const html = readFileSync('target/site/index.html', 'utf8');
+  assert.match(html, /<button class="hint" aria-controls="page"[^>]*>Open me<\/button>/);
+  assert.doesNotMatch(html, /Draw your own diagram|low tide|walk to the coast|sunscreen|focaccia/i);
+  assert.match(html, /Search API v1.8/);
+  const buttons = html.split('class="example-pages"')[1].split('</div>')[0];
+  const order = [...buttons.matchAll(/aria-controls="([^"]+)"/g)].map(match => match[1]);
+  assert.deepEqual(order, ['markdown', 'daily', 'tasks', 'saved', 'explore', 'mermaid', 'versions', 'ai']);
+  const pages = html.split('class="notes"')[1].split('class="turn"')[0];
+  assert.deepEqual([...pages.matchAll(/<article id="([^"]+)"/g)].map(match => match[1]), order);
 });
 
 test('the example respects read, append and editing permissions', () => {
   const {tasks, reply} = sample();
-  assert.match(reply('When is low tide?', 'off'), /off/);
-  assert.match(reply('When is low tide?', 'read'), /11:20/);
-  reply('Add sunscreen', 'read');
+  assert.match(reply('When do we deploy?', 'off'), /off/);
+  assert.match(reply('When do we deploy?', 'read'), /11:20/);
+  reply('Add rollback test', 'read');
   assert.equal(tasks.length, 2);
-  reply('Add sunscreen', 'add');
-  reply('Add sunscreen', 'add');
+  reply('Add rollback test', 'add');
+  reply('Add rollback test', 'add');
   assert.equal(tasks.length, 3);
-  reply('Tick camera', 'add');
+  reply('Tick smoke tests', 'add');
   assert.equal(tasks[0].done, false);
-  reply('Tick camera', 'edit');
+  reply('Tick smoke tests', 'edit');
   assert.equal(tasks[0].done, true);
-  assert.doesNotMatch(reply('What’s left?', 'read'), /camera/);
-  reply('Untick camera', 'edit');
+  assert.doesNotMatch(reply('What’s left?', 'read'), /smoke tests/);
+  reply('Untick smoke tests', 'edit');
   assert.equal(tasks[0].done, false);
-  assert.match(reply('Open my diary', 'edit'), /private/);
-  assert.match(reply('Delete Saturday.md', 'edit'), /can’t delete/);
+  assert.match(reply('Open private logs', 'edit'), /private/);
+  assert.match(reply('Delete Release.md', 'edit'), /can’t delete/);
   assert.equal(sample().tasks.length, 2);
 });
 
@@ -124,4 +136,35 @@ test('the tool switcher links every tool and marks only the current page', () =>
     assert.deepEqual(links.map(link => link[1]), paths);
     assert.deepEqual(links.filter(link => link[2].includes('aria-current="page"')).map(link => link[1]), [path]);
   }
+});
+
+test('the notebook reproduces the default Instructions.md with the standard folder names', () => {
+  const rust = readFileSync('crates/core/src/assistant.rs', 'utf8');
+  const template = rust.split('pub fn starting_instructions(')[1].split('format!(')[1].split('"')[1];
+  const expected = template.replaceAll('\\\n', '').replace(/ +/g, ' ').replaceAll('\\n', ' ')
+    .replaceAll('{folder}', 'AI').replaceAll('{daily}', 'Daily').replaceAll('{inbox}', 'Inbox')
+    .replace(/[`#]/g, '').replace(/- /g, '').replace(/\s+/g, ' ').trim();
+  const article = readFileSync('target/site/index.html', 'utf8').split('<article id="ai"')[1].split('</article>')[0];
+  const actual = article.slice(article.indexOf('>') + 1).replace(/<\/?code>/g, '')
+    .replace(/<[^>]+>/g, ' ').replaceAll('&#39;', "'").replace(/\s+/g, ' ').trim();
+  assert.equal(actual, expected);
+});
+
+test('the header varies on load, avoids consecutive repeats and works without storage', () => {
+  const script = new Script(readFileSync('target/site/scenes.js', 'utf8'));
+  function load(random, previous) {
+    const root = {dataset:{}, classList:{toggle() {}}, style:{setProperty() {}}};
+    const document = {documentElement:root, querySelector:() => ({content:''}), addEventListener() {}};
+    const sessionStorage = {getItem:() => previous, setItem:(_, name) => assert.equal(name, root.dataset.variant)};
+    script.runInNewContext({document, navigator:{userAgent:''}, visualViewport:null,
+      addEventListener() {}, IntersectionObserver:class {}, Math:{floor:Math.floor, random:() => random},
+      sessionStorage:previous === null ? undefined : sessionStorage});
+    return root.dataset.variant;
+  }
+  const names = [0, .5, .99].map(n => load(n));
+  assert.deepEqual(names, ['contour','tide','prism']);
+  for (const previous of names) {
+    for (const n of [0,.99]) assert.notEqual(load(n, previous), previous);
+  }
+  assert.equal(load(.5, null), 'tide');
 });
