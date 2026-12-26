@@ -4,7 +4,7 @@
 //! back after a relaunch the app keeps a bookmark made from that URL, resolves it, and asks
 //! for access before it touches a file.
 
-use std::{fs, path::PathBuf};
+use std::{fs, os::ios::fs::MetadataExt as _, path::PathBuf, time::Instant};
 
 use async_channel::{Receiver, Sender};
 use objc2::{
@@ -13,10 +13,14 @@ use objc2::{
     runtime::{Bool, NSObject, NSObjectProtocol, ProtocolObject},
 };
 use objc2_foundation::{
-    NSArray, NSData, NSURL, NSURLBookmarkCreationOptions, NSURLBookmarkResolutionOptions,
+    NSArray, NSData, NSProcessInfo, NSURL, NSURLBookmarkCreationOptions,
+    NSURLBookmarkResolutionOptions,
 };
 use objc2_ui_kit::{UIApplication, UIDocumentPickerDelegate, UIDocumentPickerViewController};
 use objc2_uniform_type_identifiers::UTTypeFolder;
+use russmd_core::cloud;
+
+use crate::report::tell;
 
 type Picked = Option<Retained<NSURL>>;
 
@@ -76,7 +80,7 @@ impl Access {
     pub fn start(url: Retained<NSURL>) -> Option<Self> {
         let granted = unsafe { url.startAccessingSecurityScopedResource() };
         let path = PathBuf::from(url.path()?.to_string());
-        eprintln!("folder: access granted: {granted}, {}", path.display());
+        tell!("folder: access granted: {granted}, {}", path.display());
         granted.then_some(Self { url, path })
     }
 }
@@ -84,7 +88,7 @@ impl Access {
 impl Drop for Access {
     fn drop(&mut self) {
         unsafe { self.url.stopAccessingSecurityScopedResource() };
-        eprintln!("folder: access given back");
+        tell!("folder: access given back");
     }
 }
 
@@ -111,12 +115,12 @@ pub fn keep(access: &Access) {
             let written = fs::create_dir_all(place.parent().unwrap_or(&place))
                 .and_then(|()| fs::write(&place, &bytes))
                 .and_then(|()| fs::write(kept("path"), access.path.to_string_lossy().as_bytes()));
-            eprintln!(
+            tell!(
                 "folder: bookmark of {} bytes kept: {written:?}",
                 bytes.len()
             );
         }
-        Err(error) => eprintln!("folder: no bookmark: {}", error.localizedDescription()),
+        Err(error) => tell!("folder: no bookmark: {}", error.localizedDescription()),
     }
 }
 
@@ -128,17 +132,18 @@ pub fn control() {
         return;
     };
     match fs::read_dir(&path) {
-        Ok(entries) => eprintln!(
+        Ok(entries) => tell!(
             "folder: CONTROL read {} entries by path alone, with no access",
             entries.count()
         ),
-        Err(error) => eprintln!("folder: CONTROL refused by path alone: {error}"),
+        Err(error) => tell!("folder: CONTROL refused by path alone: {error}"),
     }
 }
 
 /// Comes back to the folder chosen before, if there is one.
 pub fn resume() -> Option<Access> {
     let bytes = fs::read(kept("bookmark")).ok()?;
+    let start = Instant::now();
     let mut stale = Bool::NO;
     let resolved = unsafe {
         NSURL::initByResolvingBookmarkData_options_relativeToURL_bookmarkDataIsStale_error(
@@ -151,7 +156,11 @@ pub fn resume() -> Option<Access> {
     };
     match resolved {
         Ok(url) => {
-            eprintln!("folder: bookmark resolved, stale: {}", stale.as_bool());
+            tell!(
+                "folder: bookmark resolved in {:?}, stale: {}",
+                start.elapsed(),
+                stale.as_bool()
+            );
             let access = Access::start(url)?;
             if stale.as_bool() {
                 keep(&access);
@@ -159,7 +168,7 @@ pub fn resume() -> Option<Access> {
             Some(access)
         }
         Err(error) => {
-            eprintln!("folder: not resolved: {}", error.localizedDescription());
+            tell!("folder: not resolved: {}", error.localizedDescription());
             None
         }
     }
@@ -174,4 +183,27 @@ pub fn open_files() -> String {
     };
     unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) };
     format!("{open} files open of {} allowed", limit.rlim_cur)
+}
+
+/// Whether a file's contents have not been downloaded. `core::cloud` asks this only on macOS.
+pub fn in_cloud(metadata: &fs::Metadata) -> bool {
+    cloud::flags_are_dataless(metadata.st_flags())
+}
+
+/// What the spike is running on.
+pub fn system() -> String {
+    format!(
+        "{}, {}, {} build",
+        NSProcessInfo::processInfo().operatingSystemVersionString(),
+        if cfg!(target_abi = "sim") {
+            "simulator"
+        } else {
+            "DEVICE"
+        },
+        if cfg!(debug_assertions) {
+            "debug"
+        } else {
+            "release"
+        }
+    )
 }

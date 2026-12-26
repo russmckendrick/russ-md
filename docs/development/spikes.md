@@ -320,7 +320,7 @@ Added on 26 December 2026, at the user's request, long after milestone 0. iOS is
 
 **Question.** Can the app be given a notes folder of the user's, and get back into it after a relaunch?
 
-**What was tried.** The backend's file picker returns "not yet implemented", so the spike shows UIKit's own (`src/folder.rs`, about 180 lines). It keeps a bookmark made from the URL the picker gives, and on launch resolves it and asks for access before reading anything. The folder was made for the test in the simulator's On My iPhone storage, with 602 notes in it. Before it uses the bookmark the spike tries the folder by its plain path, as a control: iOS should refuse that.
+**What was tried.** The backend's file picker returns "not yet implemented", so the spike shows UIKit's own (`src/folder.rs`, about 200 lines). It keeps a bookmark made from the URL the picker gives, and on launch resolves it and asks for access before reading anything. The folder was made for the test in the simulator's On My iPhone storage, with 602 notes in it. Before it uses the bookmark the spike tries the folder by its plain path, as a control: iOS should refuse that.
 
 **Answer.** The bookmark leads back to the folder every time. Whether iOS then lets the app in is not settled, because **the control was not refused**: the simulator let the app read the folder with no access at all. A real iPhone is needed for that half.
 
@@ -334,6 +334,8 @@ Added on 26 December 2026, at the user's request, long after milestone 0. iOS is
 **What did not.** The watcher does not fit a large folder. On the Mac `notify` uses FSEvents; on iOS it uses `kqueue`, which opens every file it watches. With 603 notes the app had 622 files open. With 3,003 it reached the simulator's limit of 2,560 and `core::watch` returned an error. The app went on reading and saving, and the files were let go, but it no longer heard of changes. What a phone allows was not measured and may be lower. An iOS app would need another way, such as `NSFilePresenter`, or a scan each time it comes to the front.
 
 **What it changes.** Nothing in the plan's scope. Of the two things that decide whether an iOS app is worth a milestone, the first is answered: the editor and `core` run there. The second, a folder of the user's in iCloud Drive, is half answered: the code is small and the bookmark holds, and what is left needs a real iPhone signed in to iCloud. `core` would also need to know there which files have not been downloaded, which `core::cloud` does only on macOS, and may need `NSFileCoordinator` around its reads and writes.
+
+**Ready for an iPhone.** `ios/device.sh` opens a small Xcode project whose one step builds the spike with Cargo; Xcode then signs it with the team chosen there. The project builds for an iPhone without signing, and the same project's simulator build was run. It has not been signed or run on a phone. For that run the spike shows what it finds on a Report screen, with a button to copy it, since a relaunch from the Home Screen has no Xcode to write to. It scans and opens notes off the main thread, and it passes `library::scan_with` a check for files that have not been downloaded, which `core::cloud` makes only on macOS, so that listing a folder in iCloud Drive should not download it. In the simulator that check has only ever answered no.
 
 **Not verified in either part.** A real iPhone or iPad, and so whether the bookmark gives access that iOS would otherwise refuse; a folder in iCloud Drive or another provider's; a release build; how typing and scrolling feel to a person; frame rates; the app's own inline editor and read view, which are in `crates/app` and were not built for iOS; `⌘` shortcuts; input methods for other languages; and dark mode, which the spike does not follow.
 
@@ -386,3 +388,10 @@ The spikes are their own Cargo workspace and build into the repository's `target
 | iOS, in the simulator | `ios/build.sh`, then `xcrun simctl install booted ../target/spike-ios/SpikeIos.app` and `xcrun simctl launch booted md.russ.spike.ios` |
 
 The iOS spike needs Xcode with an iOS simulator, and `rustup target add aarch64-apple-ios-sim`. If Xcode is not the selected developer directory, put `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` before the `xcrun` commands; the script sets it for itself.
+
+To run it on an iPhone, add the target with `rustup target add aarch64-apple-ios`, turn on Developer Mode on the phone, and make a folder of sample notes in iCloud Drive; do not use real notes. Then:
+
+1. Run `ios/device.sh`. It copies the project to `target/spike-ios-device`, so that the team chosen next is not written into the repository, and opens it.
+2. In Xcode choose the Spike target, then a team under Signing & Capabilities, then the phone at the top of the window, and press Run. It is a release build.
+3. In the app tap Choose a folder, open the sample folder, and edit a note until it says Saved.
+4. Close the app from the app switcher, open it from the Home Screen, and tap Report. `CONTROL refused` followed by `access granted: true` is the result that was wanted: iOS keeps the app out of the folder until the bookmark lets it in.

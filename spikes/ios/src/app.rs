@@ -1,11 +1,13 @@
 use std::{
+    cell::Cell,
+    fs,
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
 
 use gpui_kit::{
-    AppContext, AppLifecyclePhase, Application, Autocapitalize, Context, Entity, FontWeight,
-    InteractiveElement, IntoElement, ParentElement, Render, SharedString,
+    AppContext, AppLifecyclePhase, Application, Autocapitalize, ClipboardItem, Context, Entity,
+    FontWeight, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
     StatefulInteractiveElement, Styled, Subscription, Task, TaskExt, Window, WindowOptions,
     base::text::TextView,
     component::{
@@ -19,7 +21,10 @@ use russmd_core::{
     vault, watch,
 };
 
-use crate::folder::{self, Access};
+use crate::{
+    folder::{self, Access},
+    report::{self, tell},
+};
 
 /// How long after the last keystroke a note is saved.
 const SAVE_AFTER: Duration = Duration::from_millis(800);
@@ -48,7 +53,7 @@ fn notes_folder() -> PathBuf {
             ("A long note.md", long_note()),
         ] {
             if let Err(error) = vault::save_note(&root.join(name), &text, Some("")) {
-                eprintln!("spike: could not write {name}: {error}");
+                tell!("spike: could not write {name}: {error}");
             }
         }
     }
@@ -61,23 +66,34 @@ struct Row {
     detail: SharedString,
 }
 
-/// The ten newest notes, about what fits, and what the scan found.
+/// The ten newest notes, about what fits, and what the scan found. Notes that are still in the
+/// cloud are counted and not read, since reading one downloads it.
 fn rows(root: &Path) -> (Vec<Row>, SharedString) {
     let start = Instant::now();
-    let library = match library::scan(root, Places::default()) {
+    let away = Cell::new(0);
+    let library = library::scan_with(root, Places::default(), &|_, metadata| {
+        let in_cloud = folder::in_cloud(metadata);
+        away.set(away.get() + usize::from(in_cloud));
+        in_cloud
+    });
+    let library = match library {
         Ok(library) => library,
         Err(error) => {
-            eprintln!("spike: {error}");
+            tell!("spike: SCAN FAILED: {error}");
             return (Vec::new(), error.to_string().into());
         }
     };
     let found = format!(
-        "{} notes, {} folders, {} problems",
+        "{} notes, {} not downloaded, {} folders, {} problems",
         library.notes.len(),
+        away.get(),
         library.folder_count(),
         library.problems.len()
     );
-    eprintln!("spike: scanned {found} in {:?}", start.elapsed());
+    tell!("spike: scanned {found} in {:?}", start.elapsed());
+    for problem in library.problems.iter().take(3) {
+        tell!("spike: problem: {problem}");
+    }
     let rows = library
         .notes
         .iter()
@@ -91,14 +107,13 @@ fn rows(root: &Path) -> (Vec<Row>, SharedString) {
     (rows, found.into())
 }
 
-/// Tells the app when something in the folder changes.
-fn watch_folder(root: &Path, cx: &mut Context<Spike>) -> Option<(watch::FolderWatcher, Task<()>)> {
+/// Starts telling `sender` when something in the folder changes.
+fn watch_folder(root: &Path, sender: async_channel::Sender<()>) -> Option<watch::FolderWatcher> {
     let start = Instant::now();
-    let (sender, changes) = async_channel::bounded(1);
     let watcher = watch::watch(root, move || {
         sender.try_send(()).ok();
     });
-    eprintln!(
+    tell!(
         "watch: {} in {:?}, {}",
         match &watcher {
             Ok(_) => "started".to_owned(),
@@ -107,23 +122,7 @@ fn watch_folder(root: &Path, cx: &mut Context<Spike>) -> Option<(watch::FolderWa
         start.elapsed(),
         folder::open_files()
     );
-    let task = cx.spawn(async move |this, cx| {
-        while changes.recv().await.is_ok() {
-            cx.background_executor()
-                .timer(Duration::from_millis(300))
-                .await;
-            while changes.try_recv().is_ok() {}
-            eprintln!("watch: something changed");
-            let told = this.update(cx, |this, cx| {
-                (this.rows, this.found) = rows(&this.root);
-                cx.notify();
-            });
-            if told.is_err() {
-                break;
-            }
-        }
-    });
-    Some((watcher.ok()?, task))
+    watcher.ok()
 }
 
 struct Open {
@@ -142,23 +141,28 @@ struct Spike {
     rows: Vec<Row>,
     found: SharedString,
     open: Option<Open>,
-    /// Dropped before the access it depends on.
-    _watching: Option<(watch::FolderWatcher, Task<()>)>,
+    reporting: bool,
+    /// Scans the folder and then watches it. It and the watcher are dropped before the access
+    /// they depend on.
+    looking: Option<Task<()>>,
+    rescan: Option<Task<()>>,
+    watcher: Option<watch::FolderWatcher>,
     access: Option<Access>,
     _lifecycle: Subscription,
 }
 
 impl Spike {
     fn new(cx: &mut Context<Self>) -> Self {
+        tell!("spike: {}", folder::system());
         folder::control();
         let access = folder::resume();
         let root = access
             .as_ref()
             .map_or_else(notes_folder, |access| access.path.clone());
-        eprintln!("spike: notes are in {}", root.display());
+        tell!("spike: notes are in {}", root.display());
         let this = cx.weak_entity();
         let lifecycle = cx.on_app_lifecycle(move |phase, cx| {
-            eprintln!("spike: lifecycle {phase:?}");
+            tell!("spike: lifecycle {phase:?}");
             if matches!(
                 phase,
                 AppLifecyclePhase::Inactive | AppLifecyclePhase::Background
@@ -167,16 +171,59 @@ impl Spike {
                     .ok();
             }
         });
-        let (rows, found) = rows(&root);
-        Self {
-            rows,
-            found,
-            _watching: watch_folder(&root, cx),
+        let mut spike = Self {
+            rows: Vec::new(),
+            found: "Looking".into(),
             root,
             open: None,
+            reporting: false,
+            looking: None,
+            rescan: None,
+            watcher: None,
             access,
             _lifecycle: lifecycle,
-        }
+        };
+        spike.look(cx);
+        spike
+    }
+
+    /// Reads the folder off the main thread, then watches it.
+    fn look(&mut self, cx: &mut Context<Self>) {
+        self.rescan(cx);
+        let root = self.root.clone();
+        let (sender, changes) = async_channel::bounded(1);
+        self.looking = Some(cx.spawn(async move |this, cx| {
+            let watcher = cx
+                .background_executor()
+                .spawn(async move { watch_folder(&root, sender) })
+                .await;
+            this.update(cx, |this, _| this.watcher = watcher).ok();
+            while changes.recv().await.is_ok() {
+                cx.background_executor()
+                    .timer(Duration::from_millis(300))
+                    .await;
+                while changes.try_recv().is_ok() {}
+                tell!("watch: something changed");
+                if this.update(cx, |this, cx| this.rescan(cx)).is_err() {
+                    break;
+                }
+            }
+        }));
+    }
+
+    fn rescan(&mut self, cx: &mut Context<Self>) {
+        let root = self.root.clone();
+        self.rescan = Some(cx.spawn(async move |this, cx| {
+            let found = cx
+                .background_executor()
+                .spawn(async move { rows(&root) })
+                .await;
+            this.update(cx, |this, cx| {
+                (this.rows, this.found) = found;
+                cx.notify();
+            })
+            .ok();
+        }));
     }
 
     fn choose(&mut self, cx: &mut Context<Self>) {
@@ -184,11 +231,11 @@ impl Spike {
             // Shown from here and not from the tap, so that UIKit does not call back into a
             // window GPUI is in the middle of.
             let Some((picked, _delegate)) = folder::choose() else {
-                eprintln!("folder: nothing to show the picker over");
+                tell!("folder: nothing to show the picker over");
                 return;
             };
             let Ok(Some(url)) = picked.recv().await else {
-                eprintln!("folder: none chosen");
+                tell!("folder: none chosen");
                 return;
             };
             let Some(access) = Access::start(url) else {
@@ -196,27 +243,47 @@ impl Spike {
             };
             folder::keep(&access);
             this.update(cx, |this, cx| {
-                this._watching = None;
+                this.looking = None;
+                this.rescan = None;
+                this.watcher = None;
                 this.root = access.path.clone();
                 this.access = Some(access);
-                (this.rows, this.found) = rows(&this.root);
-                this._watching = watch_folder(&this.root, cx);
-                cx.notify();
+                this.look(cx);
             })
             .ok();
         })
         .detach();
     }
 
+    /// Reads the note off the main thread, since one that is still in the cloud is downloaded
+    /// by being read.
     fn open(&mut self, rel: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        let start = Instant::now();
-        let text = match vault::read_whole(&self.root, &rel) {
-            Ok(text) => text,
-            Err(error) => {
-                eprintln!("spike: {error}");
-                return;
+        let root = self.root.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let (rel, text) = cx
+                .background_executor()
+                .spawn(async move {
+                    let start = Instant::now();
+                    let away = fs::metadata(root.join(&rel)).is_ok_and(|m| folder::in_cloud(&m));
+                    let text = vault::read_whole(&root, &rel);
+                    tell!(
+                        "spike: read a note in {:?}, not downloaded before: {away}",
+                        start.elapsed()
+                    );
+                    (rel, text)
+                })
+                .await;
+            match text {
+                Ok(text) => this
+                    .update_in(cx, |this, window, cx| this.show(rel, text, window, cx))
+                    .unwrap_or_default(),
+                Err(error) => tell!("spike: NOT READ: {error}"),
             }
-        };
+        })
+        .detach();
+    }
+
+    fn show(&mut self, rel: PathBuf, text: String, window: &mut Window, cx: &mut Context<Self>) {
         let editor = cx.new(|cx| {
             EditorState::new(window, cx)
                 .line_number(false)
@@ -242,7 +309,6 @@ impl Spike {
                 cx.notify();
             }
         });
-        eprintln!("spike: opened {} in {:?}", rel.display(), start.elapsed());
         self.open = Some(Open {
             rel,
             editor,
@@ -272,7 +338,7 @@ impl Spike {
             Ok(vault::Saved::Changed { .. }) => "Changed on disk, not saved".into(),
             Err(error) => format!("Not saved: {error}").into(),
         };
-        eprintln!("spike: {} after {why}", open.status);
+        tell!("spike: {} after {why}", open.status);
         cx.notify();
     }
 
@@ -280,7 +346,7 @@ impl Spike {
         self.save("Back", cx);
         window.blur(cx);
         self.open = None;
-        (self.rows, self.found) = rows(&self.root);
+        self.rescan(cx);
         cx.notify();
     }
 
@@ -315,11 +381,26 @@ impl Spike {
             )
             .child(
                 div()
-                    .id("choose")
-                    .py(px(14.))
+                    .flex()
+                    .justify_between()
                     .text_size(px(17.))
-                    .on_click(cx.listener(|this, _, _, cx| this.choose(cx)))
-                    .child("Choose a folder"),
+                    .child(
+                        div()
+                            .id("choose")
+                            .py(px(14.))
+                            .on_click(cx.listener(|this, _, _, cx| this.choose(cx)))
+                            .child("Choose a folder"),
+                    )
+                    .child(
+                        div()
+                            .id("report")
+                            .py(px(14.))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.reporting = true;
+                                cx.notify();
+                            }))
+                            .child("Report"),
+                    ),
             )
             .children(self.rows.iter().enumerate().map(|(at, row)| {
                 let rel = row.rel.clone();
@@ -339,6 +420,55 @@ impl Spike {
                             .child(row.detail.clone()),
                     )
             }))
+    }
+
+    /// Everything told since the app was launched, to be read on the phone or copied from it.
+    fn report(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .px(px(20.))
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .justify_between()
+                    .text_size(px(17.))
+                    .child(
+                        div()
+                            .id("report-back")
+                            .py(px(14.))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.reporting = false;
+                                cx.notify();
+                            }))
+                            .child("Back"),
+                    )
+                    .child(
+                        div()
+                            .id("report-copy")
+                            .py(px(14.))
+                            .on_click(|_, _, cx| {
+                                let text = report::lines().join("\n");
+                                cx.write_to_clipboard(ClipboardItem::new_string(text));
+                            })
+                            .child("Copy"),
+                    ),
+            )
+            .child(
+                div()
+                    .id("report-lines")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .text_size(px(13.))
+                    .children(
+                        report::lines()
+                            .into_iter()
+                            .map(|line| div().pb(px(8.)).child(line)),
+                    ),
+            )
     }
 
     fn note(&self, open: &Open, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -408,6 +538,7 @@ impl Render for Spike {
         let inset = window.insets().effective();
         let body = match &self.open {
             Some(open) => self.note(open, cx).into_any_element(),
+            None if self.reporting => self.report(cx).into_any_element(),
             None => self.list(cx).into_any_element(),
         };
         div()
