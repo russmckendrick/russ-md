@@ -27,6 +27,7 @@ use crate::actions::{
 use crate::assets::Icon;
 use crate::menus;
 use crate::motion;
+use crate::session::Session;
 use crate::theme::{Palette, SANS};
 
 /// The key context of the page while it has the keyboard.
@@ -175,6 +176,7 @@ pub(super) struct Explorer {
     pulse: Option<Task<()>>,
     /// The same as they are on the page, with the view taken into account.
     seen: Vec<Spot>,
+    refining: Option<(Instant, Vec<Spot>)>,
     page: (f32, f32),
     /// How the map is looked at now, and how it is to be.
     view: View,
@@ -214,6 +216,7 @@ impl Explorer {
             expanded: false,
             pulse: None,
             seen: Vec::new(),
+            refining: None,
             page: (0., 0.),
             view: View::WHOLE,
             wanted: View::WHOLE,
@@ -238,6 +241,7 @@ impl Explorer {
     }
 
     fn take(&mut self, map: Map) {
+        self.refining = None;
         let first = self.map.stars.is_empty();
         self.trail.retain(|note| map.find(note).is_some());
         if self
@@ -319,6 +323,20 @@ impl Explorer {
                 x: cx + self.view.x + project(x, lo.0, hi.0, cx.min(165. * span), 80.),
                 y: cy + self.view.y + project(y, lo.1, hi.1, (cy - STRIP).min(112. * span), 58.),
             };
+        }
+        if let Some((started, from)) = &self.refining {
+            let t = started.elapsed().as_secs_f32() / motion::lasting(180).as_secs_f32();
+            if still || t >= 1. || self.held.is_some() || self.view != self.wanted {
+                self.refining = None;
+            } else {
+                let part = t * t * (3. - 2. * t);
+                for &i in &self.most[..self.worth] {
+                    let to = &mut self.seen[i];
+                    to.x = from[i].x + (to.x - from[i].x) * part;
+                    to.y = from[i].y + (to.y - from[i].y) * part;
+                }
+                moving = true;
+            }
         }
         moving
     }
@@ -606,14 +624,39 @@ impl Workspace {
         self.explorer.stale = false;
         let (library, index) = (self.library.clone(), self.index.clone());
         let before = self.explorer.map.clone();
+        let cache = Session::global(cx).cache_dir.clone();
         self.explorer.making = Some(cx.spawn(async move |this, cx| {
-            let map = cx
-                .background_spawn(async move { Map::new(&library, &index, &before) })
-                .await;
-            let _ = this.update(cx, |this, cx| {
-                this.explorer.take(map);
-                cx.notify();
+            // Replacing the task drops its receiver. A superseded build can
+            // never publish a late result into the new library.
+            let (send, receive) = async_channel::unbounded();
+            let work = cx.background_spawn(async move {
+                let map = Map::progressive(&library, &index, &before, &cache, |snapshot| {
+                    send.try_send(snapshot).is_ok()
+                });
+                let _ = send.try_send(map);
             });
+            let mut first = true;
+            while let Ok(map) = receive.recv().await {
+                if this
+                    .update(cx, |this, cx| {
+                        let explorer = &mut this.explorer;
+                        if first {
+                            explorer.take(map);
+                            first = false;
+                        } else {
+                            // Refinements share the first frame's topology and order.
+                            explorer.refining = Some((Instant::now(), explorer.seen.clone()));
+                            explorer.map = Arc::new(map);
+                            explorer.made += 1;
+                        }
+                        cx.notify();
+                    })
+                    .is_err()
+                {
+                    return;
+                }
+            }
+            work.await;
         }));
     }
 

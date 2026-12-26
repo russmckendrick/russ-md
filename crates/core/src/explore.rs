@@ -10,6 +10,7 @@
 //! Making one reads every note's text in memory, so it runs off the main thread.
 
 use std::collections::{BTreeMap, HashMap};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 use crate::index::Index;
@@ -64,6 +65,42 @@ pub struct Link {
     pub line: String,
 }
 
+// Only opaque identifiers, neighbourhood fingerprints and coordinates go to disk.
+// A different hash implementation or layout version simply gives a cold start.
+fn key(value: impl Hash) -> u64 {
+    let mut h = DefaultHasher::new();
+    value.hash(&mut h);
+    h.finish()
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
+struct Position {
+    neighbours: u64,
+    xy: (f32, f32),
+}
+type Positions = HashMap<u64, Position>;
+
+fn read_positions(path: &Path) -> Option<Positions> {
+    let bytes = std::fs::read(path).ok()?;
+    let positions: Positions = serde_json::from_slice(&bytes).ok()?;
+    positions
+        .values()
+        .all(|p| p.xy.0.abs() < 1e6 && p.xy.1.abs() < 1e6)
+        .then_some(positions)
+}
+
+fn write_positions(path: &Path, positions: &Positions) {
+    // Concurrent windows in this process share write_atomic's temporary filename.
+    static WRITER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    if let Some(parent) = path.parent()
+        && let Ok(bytes) = serde_json::to_vec(positions)
+        && let Ok(_guard) = WRITER.lock()
+        && std::fs::create_dir_all(parent).is_ok()
+    {
+        let _ = crate::fs::write_atomic(path, &bytes);
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Map {
     /// In the order of the notes folder's scan: newest edit first.
@@ -71,13 +108,39 @@ pub struct Map {
     pub links: Vec<Link>,
     by_rel: HashMap<PathBuf, usize>,
     /// The places before they were fitted to -1 to 1, for the next map to start from.
-    loose: Vec<(f32, f32)>,
+    positions: Positions,
+    // In memory only. A missing entry denotes an unread note.
+    sources: Vec<Option<u64>>,
+    root: PathBuf,
 }
 
 impl Map {
     /// The map of the notes a scan found and the index read, starting from the places of
     /// the map `before`.
     pub fn new(library: &Library, index: &Index, before: &Map) -> Map {
+        Self::build(library, index, before, None, |_| true)
+    }
+
+    /// Publish a usable large map while the layout settles. Returning false
+    /// cancels refinement. Call on a worker, including cache access.
+    pub fn progressive(
+        library: &Library,
+        index: &Index,
+        before: &Map,
+        cache: &Path,
+        preview: impl FnMut(Map) -> bool,
+    ) -> Map {
+        let path = cache.join(format!("explore-v1-{:016x}.json", key(&library.root)));
+        Self::build(library, index, before, Some(&path), preview)
+    }
+
+    fn build(
+        library: &Library,
+        index: &Index,
+        before: &Map,
+        cache: Option<&Path>,
+        preview: impl FnMut(Map) -> bool,
+    ) -> Map {
         let mut stars: Vec<Star> = library
             .notes
             .iter()
@@ -98,30 +161,65 @@ impl Map {
             .collect();
         let texts: HashMap<&Path, &str> = index.texts().collect();
         let mut links = Vec::new();
+        let mut sources = vec![None; stars.len()];
+        // A change to the set of names can resolve a formerly missing or
+        // ambiguous target anywhere. Re-resolve all links in that case.
+        let same_names = before.root == library.root
+            && before.by_rel.len() == by_rel.len()
+            && by_rel.keys().all(|rel| before.by_rel.contains_key(rel));
         for from in 0..stars.len() {
-            let Some(text) = texts.get(stars[from].rel.as_path()) else {
+            let rel = &stars[from].rel;
+            let Some(&text) = texts.get(rel.as_path()) else {
                 continue;
             };
-            for (rel, at) in linked_from(index, &stars[from].rel, text) {
-                let Some(&to) = by_rel.get(rel) else {
-                    continue;
-                };
+            sources[from] = Some(key(text));
+            let previous = if same_names {
+                before
+                    .find(rel)
+                    .filter(|&old| before.sources[old] == sources[from])
+            } else {
+                None
+            };
+            let outgoing: Vec<_> = if let Some(old) = previous {
+                before
+                    .links_to(old)
+                    .map(|(to, link)| (by_rel[&before.stars[to].rel], link.line.clone()))
+                    .collect()
+            } else {
+                linked_from(index, rel, text)
+                    .into_iter()
+                    .filter_map(|(rel, at)| Some((*by_rel.get(rel)?, line_round(text, at))))
+                    .collect()
+            };
+            for (to, line) in outgoing {
                 stars[from].out.push(links.len());
                 stars[to].into.push(links.len());
-                links.push(Link {
-                    from,
-                    to,
-                    line: line_round(text, at),
-                });
+                links.push(Link { from, to, line });
             }
         }
         let mut map = Map {
             stars,
             links,
             by_rel,
-            loose: Vec::new(),
+            positions: Positions::new(),
+            sources,
+            root: library.root.clone(),
         };
-        map.settle(before);
+        let disk;
+        let previous =
+            if (cache.is_none() || before.root == library.root) && !before.positions.is_empty() {
+                &before.positions
+            } else {
+                disk = cache.and_then(read_positions).unwrap_or_default();
+                &disk
+            };
+        map.settle(previous, cache.is_some(), preview);
+        if let Some(path) = cache
+            && !map.positions.is_empty()
+            && &map.positions != previous
+        {
+            write_positions(path, &map.positions);
+        }
         map
     }
 
@@ -171,44 +269,79 @@ impl Map {
     }
 
     /// Finds a place for every note.
-    fn settle(&mut self, before: &Map) {
+    fn settle(
+        &mut self,
+        before: &Positions,
+        progressive: bool,
+        mut preview: impl FnMut(Map) -> bool,
+    ) {
         let count = self.stars.len();
         if count == 0 {
             return;
         }
-        let homes = self.homes();
-        let mut placed: HashMap<&Path, usize> = HashMap::new();
-        let mut at: Vec<(f32, f32)> = self
+        let ids: Vec<_> = self.stars.iter().map(|star| key(&star.rel)).collect();
+        // Layout forces depend on neighbours, not scan order, titles or excerpts.
+        let signatures: Vec<_> = self
             .stars
             .iter()
             .map(|star| {
-                if let Some(old) = before.find(&star.rel) {
-                    return before.loose[old];
-                }
-                // Out from the middle of its folder's patch, as the seeds of a sunflower
-                // are, which fills the patch evenly.
+                let mut neighbours: Vec<_> = star
+                    .out
+                    .iter()
+                    .map(|&i| (true, ids[self.links[i].to]))
+                    .chain(star.into.iter().map(|&i| (false, ids[self.links[i].from])))
+                    .collect();
+                neighbours.sort_unstable();
+                key(neighbours)
+            })
+            .collect();
+        let old: Vec<_> = ids.iter().map(|id| before.get(id)).collect();
+        let changed: Vec<_> = (0..count)
+            .filter(|&i| old[i].is_none_or(|p| p.neighbours != signatures[i]))
+            .collect();
+        if changed.is_empty() {
+            let at: Vec<_> = old.iter().flatten().map(|p| p.xy).collect();
+            self.fit(&at);
+            self.positions = ids
+                .into_iter()
+                .zip(old.into_iter().flatten().cloned())
+                .collect();
+            return;
+        }
+        let homes = self.homes();
+        let mut placed: HashMap<&Path, usize> = HashMap::new();
+        let mut at: Vec<_> = self
+            .stars
+            .iter()
+            .enumerate()
+            .map(|(i, star)| {
                 let nth = placed.entry(star.group.as_path()).or_default();
                 let turn = *nth as f32 * 2.399_963;
                 let out = (*nth as f32 + 0.5).sqrt() * APART * 0.6;
                 *nth += 1;
+                if let Some(p) = old[i] {
+                    return p.xy;
+                }
                 let (x, y) = homes[star.group.as_path()];
                 (x + turn.cos() * out, y + turn.sin() * out)
             })
             .collect();
-        // A note that had a place gives way to a new one, and otherwise keeps it.
-        let give: Vec<f32> = self
+        let known = old.iter().flatten().count();
+        let turns = if known * 2 > count { RESETTLE } else { SETTLE };
+        let mut active = vec![false; count];
+        for &i in &changed {
+            active[i] = true;
+        }
+        let links: Vec<_> = self
+            .links
+            .iter()
+            .filter(|l| active[l.from] || active[l.to])
+            .collect();
+        let hold: Vec<_> = self
             .stars
             .iter()
-            .map(|star| {
-                if before.find(&star.rel).is_some() {
-                    KEEP
-                } else {
-                    1.
-                }
-            })
+            .map(|star| 0.1 / (star.out.len() + star.into.len()).max(1) as f32)
             .collect();
-        let known = give.iter().filter(|give| **give < 1.).count();
-        let turns = if known * 2 > count { RESETTLE } else { SETTLE };
         let mut push = vec![(0f32, 0f32); count];
         let mut hubs: Vec<usize> = (0..count)
             .filter(|note| self.stars[*note].into.len() > 4)
@@ -218,31 +351,45 @@ impl Map {
         // A small folder has not the room for it.
         let hubs_apart = HUBS_APART.min((count as f32).sqrt() * 0.2).max(1.) * APART;
         let reach = APART * 2.;
-        for turn in 0..turns {
-            let cool = 1. - turn as f32 / turns as f32;
-            push.fill((0., 0.));
-            // Only the notes in the squares round about can be near enough to push.
-            let square =
-                |(x, y): (f32, f32)| ((x / reach).floor() as i32, (y / reach).floor() as i32);
-            let mut squares: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
-            for (note, place) in at.iter().enumerate() {
-                squares.entry(square(*place)).or_default().push(note);
+        // The fixed part of the spatial index is built once. Only changed
+        // endpoints move, but they can still feel their stationary neighbours.
+        let square = |(x, y): (f32, f32)| ((x / reach).floor() as i32, (y / reach).floor() as i32);
+        let mut fixed: HashMap<_, Vec<usize>> = HashMap::new();
+        for (i, &xy) in at.iter().enumerate() {
+            if !active[i] {
+                fixed.entry(square(xy)).or_default().push(i);
             }
-            for note in 0..count {
+        }
+        for turn in 0..turns {
+            if progressive && changed.len() >= 256 && matches!(turn, 6 | 48) {
+                let mut snapshot = self.clone();
+                snapshot.fit(&at);
+                if !preview(snapshot) {
+                    return;
+                }
+            }
+            let cool = 1. - turn as f32 / turns as f32;
+            let mut squares: HashMap<_, Vec<usize>> = HashMap::new();
+            for &note in &changed {
+                push[note] = (0., 0.);
+                squares.entry(square(at[note])).or_default().push(note);
+            }
+            for &note in &changed {
                 let (column, row) = square(at[note]);
                 for near in (-1..=1)
                     .flat_map(|x| (-1..=1).map(move |y| (column + x, row + y)))
-                    .filter_map(|near| squares.get(&near))
+                    .flat_map(|near| squares.get(&near).into_iter().chain(fixed.get(&near)))
                     .flatten()
                 {
                     if *near == note {
                         continue;
                     }
                     let (dx, dy) = (at[note].0 - at[*near].0, at[note].1 - at[*near].1);
-                    let far = dx.hypot(dy);
-                    if far >= reach {
+                    let squared = dx * dx + dy * dy;
+                    if squared >= reach * reach {
                         continue;
                     }
+                    let far = squared.sqrt();
                     // Two on one spot are parted by which comes first.
                     let (dx, dy, far) = if far < 1e-4 {
                         let turn = note as f32 * 2.399_963;
@@ -260,6 +407,9 @@ impl Map {
             }
             for (nth, one) in hubs.iter().enumerate() {
                 for other in &hubs[nth + 1..] {
+                    if !active[*one] && !active[*other] {
+                        continue;
+                    }
                     let (dx, dy) = (at[*one].0 - at[*other].0, at[*one].1 - at[*other].1);
                     let far = dx.hypot(dy);
                     if far >= hubs_apart || far < 1e-4 {
@@ -272,7 +422,7 @@ impl Map {
                     push[*other].1 -= dy * force;
                 }
             }
-            for link in &self.links {
+            for link in &links {
                 let (from, to) = (at[link.from], at[link.to]);
                 let (dx, dy) = (to.0 - from.0, to.1 - from.1);
                 let far = dx.hypot(dy);
@@ -280,17 +430,16 @@ impl Map {
                     continue;
                 }
                 // A note with many links is not dragged about by each of them.
-                let hold = |note: usize| {
-                    let star = &self.stars[note];
-                    0.1 / (star.out.len() + star.into.len()) as f32
-                };
                 let pull = (far - APART) / far;
-                push[link.from].0 += dx * pull * hold(link.from);
-                push[link.from].1 += dy * pull * hold(link.from);
-                push[link.to].0 -= dx * pull * hold(link.to);
-                push[link.to].1 -= dy * pull * hold(link.to);
+                push[link.from].0 += dx * pull * hold[link.from];
+                push[link.from].1 += dy * pull * hold[link.from];
+                push[link.to].0 -= dx * pull * hold[link.to];
+                push[link.to].1 -= dy * pull * hold[link.to];
             }
-            for ((place, push), give) in at.iter_mut().zip(&push).zip(&give) {
+            for &i in &changed {
+                let place = &mut at[i];
+                let push = push[i];
+                let give = if old[i].is_some() { KEEP } else { 1. };
                 let far = push.0.hypot(push.1);
                 let most = APART * (0.15 + 0.85 * cool);
                 let part = if far > most { most / far } else { 1. } * give;
@@ -298,12 +447,24 @@ impl Map {
                 place.1 += push.1 * part;
             }
         }
+        self.fit(&at);
+        self.positions = ids
+            .into_iter()
+            .zip(
+                signatures
+                    .into_iter()
+                    .zip(at)
+                    .map(|(neighbours, xy)| Position { neighbours, xy }),
+            )
+            .collect();
+    }
+
+    fn fit(&mut self, at: &[(f32, f32)]) {
         let across = spread(at.iter().map(|place| place.0));
         let down = spread(at.iter().map(|place| place.1));
         for (star, place) in self.stars.iter_mut().zip(across.into_iter().zip(down)) {
             star.place = place;
         }
-        self.loose = at;
     }
 
     /// The middle of each folder's patch of the map: the largest in the centre and the
@@ -586,6 +747,80 @@ mod tests {
             let moved = (now.place.0 - star.place.0).hypot(now.place.1 - star.place.1);
             assert!(moved < 0.35, "{} moved {moved}", star.title);
         }
+    }
+
+    #[test]
+    fn previews_are_complete_graphs_and_a_warm_open_needs_no_refinement() {
+        let dir = folder(&[]);
+        for i in 0..260 {
+            fs::write(
+                dir.path().join(format!("Topic {i}.md")),
+                format!("See [[Topic {}]]", (i + 1) % 260),
+            )
+            .expect("sample note");
+        }
+        let cache = folder(&[]);
+        let library =
+            crate::library::scan(dir.path(), crate::library::Places::default()).expect("scan");
+        let index = Index::build(&library);
+        let mut frames = Vec::new();
+        let build = |preview: &mut dyn FnMut(Map) -> bool| {
+            Map::progressive(&library, &index, &Map::default(), cache.path(), preview)
+        };
+        let _cancelled = build(&mut |_| false);
+        assert_eq!(fs::read_dir(cache.path()).expect("cache folder").count(), 0);
+        let cold = build(&mut |frame| {
+            frames.push(frame);
+            true
+        });
+        assert_eq!(frames.len(), 2);
+        for frame in frames {
+            assert_eq!(frame.links, cold.links);
+            assert_eq!(frame.by_rel, cold.by_rel);
+            assert!(frame.stars.iter().any(|s| s.place != (0., 0.)));
+        }
+        assert_eq!(cold, build(&mut |_| panic!("cache missed")));
+        let file = cache
+            .path()
+            .join(format!("explore-v1-{:016x}.json", key(&library.root)));
+        let contents = fs::read_to_string(&file).expect("cache");
+        assert!(!contents.contains("Topic"));
+        fs::write(&file, "broken").expect("damage cache");
+        assert_eq!(cold, build(&mut |_| true));
+    }
+
+    #[test]
+    fn edits_refresh_excerpts_and_only_changed_endpoints_move() {
+        let dir = folder(&[
+            ("A.md", "old [[B]]"),
+            ("B.md", "B"),
+            ("C.md", "[[D]]"),
+            ("D.md", "D"),
+        ]);
+        let first = map_of(dir.path(), &Map::default());
+        fs::write(dir.path().join("A.md"), "new [[B]]").expect("edit");
+        let second = map_of(dir.path(), &first);
+        assert_eq!(first.positions, second.positions);
+        assert!(second.links.iter().any(|l| l.line.contains("new")));
+        fs::write(dir.path().join("A.md"), "new [[C]]").expect("redirect");
+        let third = map_of(dir.path(), &second);
+        for name in ["A.md", "B.md", "C.md"] {
+            let id = key(Path::new(name));
+            assert_ne!(
+                second.positions[&id].neighbours,
+                third.positions[&id].neighbours
+            );
+        }
+        let d = key(Path::new("D.md"));
+        assert_eq!(second.positions[&d], third.positions[&d]);
+        fs::remove_file(dir.path().join("C.md")).expect("delete");
+        let last = map_of(dir.path(), &third);
+        assert!(last.links.is_empty());
+        assert_eq!(last.positions.len(), 3);
+        fs::write(dir.path().join("C.md"), "back").expect("restore target");
+        let restored = map_of(dir.path(), &last);
+        assert_eq!(restored.links.len(), 1);
+        assert_eq!(restored.stars[restored.links[0].to].rel, Path::new("C.md"));
     }
 
     /// The time a large folder takes: `cargo test --release -p russmd-core explore -- --ignored --nocapture`,

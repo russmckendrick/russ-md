@@ -8,6 +8,7 @@ Nothing yet.
 
 ## Changed
 
+- Large Explore maps appear while the layout finishes. Explore remembers positions between launches and recalculates only the parts affected by changes.
 - Links uses one solid surface for cards, lists and reading. Saved articles share the note reader’s layout and scrollbar at the edge of the page.
 - Month highlights today and shades weekends. The list below the calendar shows scheduled todos with their full names, due times and source notes.
 - Explore keeps notes in place as you follow links. The inspector shows incoming and outgoing links and lists notes without links separately. The selected note pulses gently unless Reduce Motion is on.

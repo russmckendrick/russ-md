@@ -881,7 +881,7 @@ Hidden, it leaves nothing behind. The button in the header, left of Share, has t
 
 Explore uses an opaque theme background. A hairline separates the inspector from the map.
 
-- **The map.** Fit the connected notes to the available space. Use folder colours and scale the markers by incoming and outgoing links and available room. Keep the layout stable during selection.
+- **The map.** Fit the connected notes to the available space. Use folder colours and scale the markers by incoming and outgoing links and available room. Selection leaves the layout alone. When at least 256 notes need placing, show the first layout after six passes and refine it in the background. Ease between layouts over 180 ms, or apply them immediately with Reduce Motion.
 - **Under the pointer** enlarge the marker. Highlight direct paths in the accent and soften distant notes. Keep the selection visible when the pointer leaves.
 - **The inspector** shows the most connected notes or the selection with its incoming and outgoing links. Expand the unlinked list to see notes without connections.
 - **Zoomed in,** the dots grow more slowly than the map does and more titles appear. The map stops short of the strip and the foot, which are for words.

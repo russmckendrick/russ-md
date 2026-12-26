@@ -178,7 +178,7 @@ To look closer at the map:
 
 More titles appear as you zoom in. Right-click a dot for the note's menu. The keys are in [Keyboard shortcuts](keyboard-shortcuts.md#in-explore).
 
-Explore is made from your notes each time, and nothing about it is saved in your notes folder. A link to a note that does not exist is not shown, and neither are links in a note that has not yet been downloaded from a sync service.
+Explore remembers positions in the app’s cache. On the first visit a large map can settle briefly as you look at it. Nothing is saved in your notes folder. Only links to existing, downloaded notes appear.
 
 ## Tags
 
