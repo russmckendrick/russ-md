@@ -507,7 +507,9 @@ impl Frame {
         let raw = part.raw.as_ref()?;
         let leaf = part.leaves.first()?;
         let geometry = self.leaves.get(&leaf.key)?;
-        let index = offset.clamp(raw.start, raw.end) - raw.start;
+        let index = leaf
+            .align
+            .to_drawn(offset.clamp(raw.start, raw.end) - raw.start);
         Some((ix, index.min(geometry.len()), geometry, raw.clone()))
     }
 
@@ -1030,7 +1032,15 @@ impl InlineEditor {
                 }
             } else if y >= bounds.top() && y <= bounds.bottom() {
                 let caret = geometry.caret_for_position(point(column, y));
-                (raw.start + caret.index, caret.affinity)
+                (
+                    raw.start
+                        + if frame.parts[ix].grid {
+                            caret.index
+                        } else {
+                            frame.parts[ix].leaves[0].align.to_source(caret.index)
+                        },
+                    caret.affinity,
+                )
             } else if frame.parts[ix].grid
                 && let Some(hit) = frame.parts[ix]
                     .bounds
@@ -1062,7 +1072,7 @@ impl InlineEditor {
         let head = self.editor.read(cx).cursor();
         let target = {
             let frame = self.frame.borrow();
-            let Some((_, index, geometry, raw)) = frame.raw_at(head) else {
+            let Some((ix, index, geometry, raw)) = frame.raw_at(head) else {
                 return false;
             };
             let at = geometry.position_for_caret(Caret {
@@ -1076,7 +1086,15 @@ impl InlineEditor {
                 bounds.left() - px(1.)
             };
             let caret = geometry.caret_for_position(point(x, at.y + geometry.line_height() / 2.));
-            (raw.start + caret.index, caret.affinity)
+            (
+                raw.start
+                    + if frame.parts[ix].grid {
+                        caret.index
+                    } else {
+                        frame.parts[ix].leaves[0].align.to_source(caret.index)
+                    },
+                caret.affinity,
+            )
         };
         self.move_to(target.0, target.1, extend, cx);
         self.column = None;
@@ -2716,6 +2734,24 @@ impl Render for InlineEditor {
                 }
             }
             let grid = grids[ix].as_ref();
+            // Keep complex blocks, selections and composition fully editable.
+            let focused = shown.as_ref().and_then(|range| {
+                if grid.is_some()
+                    || composing.is_some()
+                    || !selection.is_empty()
+                    || part.pending
+                    || !matches!(part.kind, Kind::Heading(_) | Kind::Text)
+                    || part.leaves.len() != 1
+                    || part.leaves[0].task.is_some()
+                {
+                    return None;
+                }
+                inline::focused_markup(
+                    &text[range.clone()],
+                    head.saturating_sub(range.start),
+                    matches!(part.kind, Kind::Heading(_)),
+                )
+            });
             let leaves: Vec<ShownLeaf> = match (grid, shown) {
                 (Some(cells), _) => cells
                     .rows
@@ -2737,7 +2773,11 @@ impl Render for InlineEditor {
                 (None, Some(range)) => vec![ShownLeaf {
                     key: part.raw_key,
                     base: range.start,
-                    align: Arc::new(Alignment::same(range.len())),
+                    align: Arc::new(
+                        focused
+                            .as_ref()
+                            .map_or_else(|| Alignment::same(range.len()), |(_, map)| map.clone()),
+                    ),
                     task: None,
                     links: Arc::default(),
                 }],
@@ -2865,8 +2905,17 @@ impl Render for InlineEditor {
                 // as the source view does both.
                 let mut styled: Vec<(Range<usize>, markdown::Style)> = Vec::new();
                 if let Some(scan) = &known.scan {
-                    let dimmed;
+                    let mut dimmed;
                     (styled, dimmed) = styles_in(scan, range, &palette);
+                    if let Some((_, map)) = &focused {
+                        for (r, _) in &mut styled {
+                            *r = map.drawn_range(r);
+                        }
+                        for (r, _) in &mut dimmed {
+                            *r = map.drawn_range(r);
+                        }
+                        dimmed.retain(|(r, _)| !r.is_empty());
+                    }
                     if part.kind == Kind::FrontMatter {
                         context = std::mem::replace(&mut context, RenderContext::from_app(cx))
                             .with_foreground_ranges(
@@ -2880,7 +2929,9 @@ impl Render for InlineEditor {
                 }
                 raw_node(
                     part.kind,
-                    &text[range.clone()],
+                    focused
+                        .as_ref()
+                        .map_or(&text[range.clone()], |(s, _)| s.as_str()),
                     part.raw_key,
                     composing,
                     &styled,
@@ -2896,7 +2947,9 @@ impl Render for InlineEditor {
                 caret = Some((
                     part.raw_key,
                     Caret {
-                        index: head - range.start,
+                        index: focused.as_ref().map_or(head - range.start, |(_, map)| {
+                            map.to_drawn(head - range.start)
+                        }),
                         affinity: self.affinity,
                     },
                 ));
@@ -4049,9 +4102,14 @@ impl EntityInputHandler for InlineEditor {
         let start = inline::from_utf16(&text, range_utf16.start);
         let end = inline::from_utf16(&text, range_utf16.end);
         let frame = self.frame.borrow();
-        let (_, index, geometry, raw) = frame.raw_at(start)?;
+        let (ix, index, geometry, raw) = frame.raw_at(start)?;
         let from = geometry.position_for_index(index);
         let last = end.clamp(raw.start, raw.end) - raw.start;
+        let last = if frame.parts[ix].grid {
+            last
+        } else {
+            frame.parts[ix].leaves.first()?.align.to_drawn(last)
+        };
         let to = geometry.position_for_caret(Caret::upstream(last.min(geometry.len())));
         // A stretch that runs over a row's end is answered with its first row.
         let right = if to.y == from.y {

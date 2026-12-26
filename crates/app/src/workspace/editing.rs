@@ -277,7 +277,14 @@ impl Workspace {
                         // The caret starts below the front matter and any opening HTML,
                         // so that these are drawn as the read view draws them and not
                         // as their markdown.
-                        let body = passage::opening_caret(&text);
+                        let mut body = passage::opening_caret(&text);
+                        // Start Inline in the title itself. The hash is reachable
+                        // with Left, without shifting the title on open.
+                        if Session::global(cx).settings.editor_style() == EditorStyle::Inline
+                            && text[body..].starts_with("# ")
+                        {
+                            body += 2;
+                        }
                         this.editor.update(cx, |editor, cx| {
                             editor.set_value(text, window, cx);
                             if body > 0 && editor.selected_range() == (0..0) {
@@ -1303,6 +1310,16 @@ impl Workspace {
             return;
         };
         if Session::global(cx).settings.editor_style() != style {
+            if self.mode == Mode::Edit {
+                if style == EditorStyle::Source {
+                    if let Some(anchor) = self.inline.read(cx).top() {
+                        self.show_source_place(anchor, 0, window, cx);
+                    }
+                } else if let Some(anchor) = self.source_top(cx) {
+                    self.inline
+                        .update(cx, |inline, cx| inline.scroll_to(anchor, cx));
+                }
+            }
             if style == EditorStyle::Source {
                 self.inline.update(cx, |inline, _| inline.leave());
                 self.mode_anchor = None;
@@ -1332,8 +1349,7 @@ impl Workspace {
         if self.mode == mode {
             return;
         }
-        // The inline view and the read view keep the same text at the top across the
-        // switch. (The source style keeps a place of its own.)
+        // Carry the visible block across modes without moving the insertion point.
         if Session::global(cx).settings.editor_style() == EditorStyle::Inline {
             match mode {
                 Mode::Read if self.read_show == super::reading::Show::Editor => {
@@ -1351,6 +1367,13 @@ impl Workspace {
                 }
                 _ => {}
             }
+        } else if mode == Mode::Read {
+            self.mode_anchor = self.source_top(cx);
+            self.read_scroll = None;
+        } else if self.read_show == super::reading::Show::Reader
+            && let Some(anchor) = self.read_top(cx)
+        {
+            self.show_source_place(anchor, 0, window, cx);
         }
         self.previous_segment = self.active_segment(cx);
         self.mode = mode;

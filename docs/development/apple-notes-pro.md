@@ -56,11 +56,15 @@ Test Unicode, composed characters, tabs, CRLF, wrapped lines, hidden ranges, ver
 
 ### 23f. Read and Inline layout
 
+- [x] Unified screen headings and removed rules in Inline and Read.
+
 Give `reader.rs`, `workspace/reading.rs` and `workspace/inline.rs` one scale for headings, paragraphs, blank lines, lists, task rows and code. Use the same column from `NoteType::column()` for the content and scrollbar. Replace repetitive heading rules with spacing. Show one document title. Retain daily navigation and calendar access. Keep tags and links legible, checkboxes consistent and controls available to the keyboard. Keep formatting contextual.
 
 Compare the daily note and Kitchen sink at the same width in both views. Check tables, callouts, maths, diagrams, quotes, media, attachments, footnotes, embeds, folded sections and full width. Compare print, PDF and HTML output separately so a shared renderer cannot silently change an export.
 
 ### 23g. Editing and view transitions
+
+- [x] Mapped simple Inline spans to source and reused the file viewport anchor between modes.
 
 Start with the two reproduced failures. Clicking bold text in Kitchen sink should reveal only the relevant formatting. A heading marker must not displace the title. Scrolling to a Rust sample in Read then choosing Source should keep that section visible even when the last edit was at the top. Track a source range and its viewport offset independently of the saved selection. Define behaviour when the old caret is off screen and test the first keystroke explicitly.
 

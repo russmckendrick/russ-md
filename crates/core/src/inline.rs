@@ -1120,3 +1120,106 @@ mod tests {
         assert_eq!(caret(&buffer), 5);
     }
 }
+
+/// Display the formatting around the caret, leaving other inline syntax
+/// hidden. All offsets remain byte offsets into the shared editor buffer.
+pub fn focused_markup(text: &str, caret: usize, heading: bool) -> Option<(String, Alignment)> {
+    use pulldown_cmark::{Event, Options, Parser, Tag};
+    if text.len() > 8192 {
+        return None;
+    }
+    let mut hide = Vec::new();
+    if heading {
+        let hashes = text.bytes().take_while(|&b| b == b'#').count();
+        if (1..=6).contains(&hashes) && text.as_bytes().get(hashes) == Some(&b' ') && caret > hashes
+        {
+            hide.push(0..hashes + 1);
+        }
+    }
+    let options =
+        Options::ENABLE_STRIKETHROUGH | Options::ENABLE_WIKILINKS | Options::ENABLE_FOOTNOTES;
+    for (event, span) in Parser::new_ext(text, options).into_offset_iter() {
+        if (span.start..=span.end).contains(&caret) {
+            continue;
+        }
+        let chunk = &text[span.clone()];
+        let (left, right) = match event {
+            Event::Start(Tag::Link { .. }) if chunk.starts_with('<') && chunk.ends_with('>') => {
+                (1, 1)
+            }
+            Event::InlineHtml(_) if matches!(chunk, "<kbd>" | "</kbd>") => {
+                hide.push(span);
+                continue;
+            }
+            Event::FootnoteReference(_) if chunk.starts_with("[^") => (2, 1),
+            Event::Start(Tag::Emphasis) => (1, 1),
+            Event::Start(Tag::Strong) => (2, 2),
+            Event::Start(Tag::Strikethrough) => {
+                let n = if chunk.starts_with("~~") { 2 } else { 1 };
+                (n, n)
+            }
+            Event::Code(_) => {
+                let n = chunk.bytes().take_while(|&b| b == b'`').count();
+                (n, n)
+            }
+            Event::Start(Tag::Link { .. }) if chunk.starts_with("[[") && chunk.ends_with("]]") => {
+                (chunk.find('|').map_or(2, |i| i + 1), 2)
+            }
+            Event::Start(Tag::Link { .. }) if chunk.starts_with('[') && chunk.ends_with(')') => {
+                let Some(end) = chunk.find("](") else {
+                    continue;
+                };
+                (1, chunk.len() - end)
+            }
+            _ => continue,
+        };
+        if left + right < chunk.len() && left > 0 {
+            hide.push(span.start..span.start + left);
+            hide.push(span.end - right..span.end);
+        }
+    }
+    if hide.is_empty() {
+        return None;
+    }
+    hide.sort_unstable_by_key(|r| r.start);
+    let mut output = String::new();
+    let mut segments = Vec::new();
+    let mut cursor = 0;
+    for r in hide
+        .into_iter()
+        .chain(std::iter::once(text.len()..text.len()))
+    {
+        if cursor < r.start {
+            let start = output.len();
+            output.push_str(text.get(cursor..r.start)?);
+            segments.push((start..output.len(), cursor..r.start, true));
+        }
+        cursor = cursor.max(r.end);
+    }
+    let map = Alignment::from_segments(text, &output, segments);
+    Some((output, map))
+}
+
+#[cfg(test)]
+mod focused_tests {
+    use super::*;
+    #[test]
+    fn only_the_active_marks_show_and_offsets_still_address_the_original()
+    -> std::result::Result<(), &'static str> {
+        let text = "**same** and *same* 🐈 [site](https://example.org) [[Note]]";
+        let (drawn, map) = focused_markup(text, 3, false).ok_or("missing mapping")?;
+        assert_eq!(drawn, "**same** and same 🐈 site Note");
+        for (i, c) in drawn.char_indices() {
+            let at = map.to_source(i);
+            assert_eq!(text[at..].chars().next(), Some(c));
+            assert_eq!(map.to_drawn(at), i);
+        }
+        let (keys, _) = focused_markup("Tap <kbd>E</kbd> <https://example.com>", 0, false)
+            .ok_or("missing keys")?;
+        assert_eq!(keys, "Tap E https://example.com");
+        let (title, map) = focused_markup("## René", 5, true).ok_or("missing title")?;
+        assert_eq!(title, "René");
+        assert_eq!(map.to_source(0), 3);
+        Ok(())
+    }
+}

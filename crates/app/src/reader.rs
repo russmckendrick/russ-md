@@ -61,7 +61,7 @@ use crate::assets::{Icon, callout_icon, file_icon};
 use crate::film::{self, Stills};
 use crate::keeping::Kept;
 use crate::preview::Looks;
-use crate::theme::{MONO, NoteType, Palette, SANS, SERIF};
+use crate::theme::{MONO, NoteType, Palette, SANS};
 
 /// The space below the last line of a note: 60, less the gap the last block leaves.
 const SPACE_BELOW: f32 = 54.;
@@ -79,9 +79,9 @@ pub const PAGE_TOP: f32 = 30.;
 pub const PAGE_SIDE: f32 = 48.;
 pub const CODE_SIDE: f32 = 16.;
 pub const BODY_LEADING: f32 = 1.72;
-const SECTION_SIZE: f32 = 19.;
+const SECTION_SIZE: f32 = 20.;
 const SECTION_LEADING: f32 = 1.3;
-const SECTION_TOP: f32 = 30. - BLOCK_GAP;
+const SECTION_TOP: f32 = 26. - BLOCK_GAP;
 
 pub fn body<T: Styled>(view: T, note_type: &NoteType) -> T {
     view.font_family(note_type.family)
@@ -1764,7 +1764,7 @@ impl HeadingLine {
     ) -> AnyElement {
         // Where the line of the text is in the box it is set in, from the bottom.
         let texts = window.text_system();
-        let mut font = gpui_kit::font(SERIF);
+        let mut font = gpui_kit::font(SANS);
         font.weight = FontWeight::SEMIBOLD;
         let font = texts.resolve_font(&font);
         let (ascent, descent) = (
@@ -2059,15 +2059,15 @@ impl MarkdownPlugin for HeadingPlugin {
                 })
                 .into_any_element()
         };
-        // 30 above and 6 below (the design document, section 6.2); the block before
-        // leaves 6 of the 30 and the view adds the 6 below.
+        // 26 above and 6 below. The block before
+        // leaves 6 of the 26 and the view adds the 6 below.
         div()
             .w_full()
             .pt(line.top())
             .flex()
             .items_center()
             .gap(px(12.))
-            .font_family(SERIF)
+            .font_family(SANS)
             .text_size(NoteType::global(cx).scaled(SECTION_SIZE))
             .line_height(relative(SECTION_LEADING))
             .font_weight(FontWeight::SEMIBOLD)
@@ -2098,7 +2098,6 @@ impl MarkdownPlugin for HeadingPlugin {
                         .inset_0(),
                     ),
             )
-            .child(div().flex_1().min_w_0().h(px(1.)).bg(palette.hairline))
     }
 }
 
@@ -2403,8 +2402,8 @@ pub fn style(palette: &Palette, cx: &App) -> TextViewStyle {
             let heading = StyleRefinement::default();
             match level {
                 1 => heading
-                    .font_family(SERIF)
-                    .text_size(note_type.scaled(32.))
+                    .font_family(SANS)
+                    .text_size(note_type.scaled(30.))
                     .line_height(relative(1.18))
                     .font_weight(FontWeight::BOLD)
                     // The gap between blocks is all that follows the title: the mockup's
@@ -2413,12 +2412,12 @@ pub fn style(palette: &Palette, cx: &App) -> TextViewStyle {
                 // Second-level headings are drawn by the plugin; this is what one inside
                 // a list or a quotation falls back to.
                 2 => heading
-                    .font_family(SERIF)
+                    .font_family(SANS)
                     .text_size(note_type.scaled(SECTION_SIZE))
                     .line_height(relative(SECTION_LEADING))
                     .font_weight(FontWeight::SEMIBOLD),
                 3 => heading
-                    .font_family(SERIF)
+                    .font_family(SANS)
                     .text_size(note_type.scaled(17.))
                     .line_height(relative(1.35))
                     .font_weight(FontWeight::SEMIBOLD),

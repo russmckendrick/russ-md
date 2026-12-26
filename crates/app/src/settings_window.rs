@@ -2543,7 +2543,7 @@ fn note_text(model: &Model) -> AnyElement {
         .gap(px(14.))
         .child(setting_row(
             "Font",
-            "The body of a note. Headings stay in the serif and code in the monospace",
+            "For Inline and Read. Headings use the system font and code uses monospace",
             font,
             palette,
         ))

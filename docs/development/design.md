@@ -1135,3 +1135,7 @@ These entries supersede the earlier measurements and treatments where they diffe
 - 23d. Keep the eleven Settings panes. Source follows the window by default with optional Pro Light or Dark.
 
 - 23e. Source uses 14 pt system monospace by default, 1.6 line height and a narrow gutter. Columns count Unicode scalar values from one.
+
+- 23f. Use 30, 20 and 17 point headings scaled with note size. Leave 26 points above second-level headings.
+
+- 23g. Retain the original selection even when off screen. Typing edits there. Active plain paragraphs up to 8 KiB use parser offsets. Composition, selections and complex blocks retain full source.

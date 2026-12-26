@@ -250,7 +250,7 @@ impl Workspace {
 
     /// The place at the top of the source view: the row there, and how far into it the
     /// view starts.
-    fn source_top(&self, cx: &App) -> Option<Anchor> {
+    pub(super) fn source_top(&self, cx: &App) -> Option<Anchor> {
         let editor = self.editor.read(cx);
         let line = f64::from(f32::from(editor.line_height()?));
         let down = (-editor.scroll_y_f64()).max(0.);
@@ -290,14 +290,25 @@ impl Workspace {
 
     /// Scrolls the source view to `anchor` once it has been laid out, which it has to be
     /// before it can be scrolled.
-    fn show_source_place(
+    pub(super) fn show_source_place(
         &mut self,
         anchor: Anchor,
         frames: usize,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let note = self.doc.as_ref().map(|doc| doc.place.key().to_owned());
+        let selection = self.editor.read(cx).selected_range();
+        let text = self.text.clone();
         cx.on_next_frame(window, move |this, window, cx| {
+            if this.mode != Mode::Edit
+                || this.doc.as_ref().map(|doc| doc.place.key().to_owned()) != note
+                || this.text != text
+                || this.editor.read(cx).selected_range() != selection
+                || Session::global(cx).settings.editor_style() != EditorStyle::Source
+            {
+                return;
+            }
             let Some(line) = this.editor.read(cx).line_height() else {
                 if frames < 30 {
                     this.show_source_place(anchor, frames + 1, window, cx);

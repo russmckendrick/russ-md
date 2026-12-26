@@ -13,6 +13,8 @@ Nothing yet.
 - Use Search above the note list to jump to a note or run a command. The list shows folders and groups recent notes by date.
 - Choose the Source font, size and appearance separately in Settings → Editor.
 - Source uses the full column, with line numbers and a line and column indicator. Both can be hidden.
+- Inline and Read use system headings with space between sections.
+- Switching views carries the visible section across. Editing a paragraph in Inline hides surrounding Markdown marks.
 
 ## Fixed
 
