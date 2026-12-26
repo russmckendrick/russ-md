@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use russmd_core::clip::{self, Clip};
 use russmd_core::dates::Clock;
 use russmd_core::file_text::{self, Texts};
+use russmd_core::folders::Folders;
 use russmd_core::history::{self, By, History};
 use russmd_core::index::Index;
 use russmd_core::library::{self, Library};
@@ -100,6 +101,12 @@ impl Notes {
 
     fn as_the_user<T>(&self, job: impl FnOnce() -> russmd_core::Result<T>) -> Result<T, String> {
         history::writing(&self.history, By::You, job).map_err(|problem| problem.to_string())
+    }
+
+    /// What the app has been told of the folders. With none, or a file that cannot be read,
+    /// they are as they come.
+    pub fn folders(&self) -> Folders {
+        Folders::load(&self.data_dir).unwrap_or_default()
     }
 
     /// Adds an entry to today's note. `None` when there was nothing but white space, as

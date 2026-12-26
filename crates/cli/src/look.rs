@@ -12,6 +12,13 @@ use russmd_core::markdown::colour::Colour;
 use russmd_core::settings::Settings;
 use russmd_core::theme::{self, Accent, Appearance, MARKER, ThemeTokens, Themes};
 
+/// How much of a callout's colour is behind it.
+const CARD: f32 = 0.09;
+
+fn nth_of<T: PartialEq>(all: &[T], one: T) -> Option<usize> {
+    all.iter().position(|other| *other == one)
+}
+
 /// How many colours the terminal has.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Depth {
@@ -26,7 +33,20 @@ pub struct Look {
     /// The sheet, and running text on it.
     pub text: Style,
     pub strong: Style,
+    /// Between text and what is muted: the smaller headings of a note.
+    pub secondary: Style,
     pub muted: Style,
+    /// What stands over a section of the sidebar or a group of the list.
+    pub label: Style,
+    pub accent: Style,
+    /// The tones under the sidebar and the foot, and under the list.
+    pub sidebar: Style,
+    pub list: Style,
+    /// Whether those can be told from the sheet and from each other. When they cannot,
+    /// lines part the columns.
+    pub toned: bool,
+    /// The field that is searched in, over the list.
+    pub field: Style,
     pub link: Style,
     pub tag: Style,
     pub code: Style,
@@ -40,8 +60,15 @@ pub struct Look {
     pub ticked: Style,
     pub done: Style,
     pub rule: Style,
-    /// The row that is chosen.
+    /// The row that is chosen: on the sheet, in the sidebar, and in the list, where it is a
+    /// note and takes the accent.
     pub chosen: Style,
+    pub chosen_place: Style,
+    pub chosen_note: Style,
+    /// The day of a todo that has passed.
+    pub overdue: Style,
+    /// Beside and under a box over the page.
+    pub shadow: Style,
     /// What a search found.
     pub found: Style,
     /// The caret of a line being typed.
@@ -50,6 +77,9 @@ pub struct Look {
     /// The theme itself, for drawing diagrams in.
     pub tokens: Option<ThemeTokens>,
     callouts: [Style; 5],
+    /// Behind a callout, if it is on a card.
+    washes: Option<[Style; 5]>,
+    accents: [Style; 7],
 }
 
 /// Whether the user has asked for no colour (<https://no-color.org>).
@@ -139,12 +169,24 @@ impl Look {
         let derived = tokens.derived();
         let ink = |colour: Rgb| Style::new().fg(depth.colour(colour));
         // A colour that can be seen through, as it looks on the sheet.
-        let laid = |colour: Rgba| depth.colour(colour.rgb.mix(tokens.bg, colour.alpha));
+        let laid_on = |under: Rgb, colour: Rgba| depth.colour(colour.rgb.mix(under, colour.alpha));
+        let laid = |colour: Rgba| laid_on(tokens.bg, colour);
+        // The app lets the desktop through these two. A terminal has them as they are.
+        let list = tokens.list_panel();
+        let tones = [tokens.bg, tokens.panel, list].map(|tone| depth.colour(tone));
+        let accents = Accent::ALL.map(|accent| ink(accent.colour(tokens.appearance)));
         let text = ink(tokens.fg).bg(depth.colour(tokens.bg));
         Look {
             text,
             strong: ink(tokens.fg).add_modifier(Modifier::BOLD),
+            secondary: ink(derived.secondary),
             muted: ink(tokens.muted),
+            label: ink(tokens.muted).add_modifier(Modifier::BOLD),
+            accent: ink(tokens.accent),
+            sidebar: ink(tokens.fg).bg(tones[1]),
+            list: ink(tokens.fg).bg(tones[2]),
+            toned: tones[0] != tones[1] && tones[0] != tones[2] && tones[1] != tones[2],
+            field: Style::new().bg(laid_on(list, derived.field)),
             link: ink(tokens.accent).add_modifier(Modifier::UNDERLINED),
             tag: ink(derived.secondary).bg(laid(derived.field)),
             // The code background is too near the sheet to be seen behind one word.
@@ -157,6 +199,10 @@ impl Look {
             done: ink(tokens.muted).add_modifier(Modifier::CROSSED_OUT),
             rule: Style::new().fg(laid(derived.hairline)),
             chosen: Style::new().bg(laid(derived.selection)),
+            chosen_place: Style::new().bg(laid_on(tokens.panel, derived.selection)),
+            chosen_note: Style::new().bg(laid_on(list, derived.selected_note)),
+            overdue: ink(Accent::Ochre.colour(tokens.appearance)),
+            shadow: Style::new().bg(laid(derived.panel_shadow)),
             found: Style::new().bg(laid(tokens.accent.alpha(0.35))),
             caret: Style::new()
                 .fg(depth.colour(tokens.bg))
@@ -164,6 +210,11 @@ impl Look {
             trouble: ink(Callout::Caution.accent().colour(tokens.appearance)),
             tokens: Some(tokens.clone()),
             callouts: Callout::ALL.map(|callout| ink(callout.accent().colour(tokens.appearance))),
+            washes: Some(Callout::ALL.map(|callout| {
+                let colour = callout.accent().colour(tokens.appearance);
+                Style::new().bg(laid(colour.alpha(CARD)))
+            })),
+            accents,
         }
     }
 
@@ -202,7 +253,14 @@ impl Look {
         Look {
             text: plain,
             strong: plain.add_modifier(Modifier::BOLD),
+            secondary: plain,
             muted: plain,
+            label: plain,
+            accent: plain,
+            sidebar: plain,
+            list: plain,
+            toned: false,
+            field: plain,
             link: plain.add_modifier(Modifier::UNDERLINED),
             tag: plain,
             code: plain,
@@ -214,11 +272,17 @@ impl Look {
             done: plain.add_modifier(Modifier::CROSSED_OUT),
             rule: plain,
             chosen: plain.add_modifier(Modifier::REVERSED),
+            chosen_place: plain.add_modifier(Modifier::REVERSED),
+            chosen_note: plain.add_modifier(Modifier::REVERSED),
+            overdue: plain.add_modifier(Modifier::BOLD),
+            shadow: plain,
             found: plain.add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
             caret: plain.add_modifier(Modifier::REVERSED),
             trouble: plain.add_modifier(Modifier::BOLD),
             tokens: None,
             callouts: [plain.add_modifier(Modifier::BOLD); 5],
+            washes: None,
+            accents: [plain; 7],
         }
     }
 
@@ -246,10 +310,29 @@ impl Look {
     }
 
     pub fn callout(&self, callout: Callout) -> Style {
-        Callout::ALL
-            .iter()
-            .position(|&other| other == callout)
-            .map_or(self.text, |index| self.callouts[index])
+        nth_of(&Callout::ALL, callout).map_or(self.text, |index| self.callouts[index])
+    }
+
+    /// What is behind a callout, where one is drawn as a card.
+    pub fn wash(&self, callout: Callout) -> Option<Style> {
+        Some(self.washes?[nth_of(&Callout::ALL, callout)?])
+    }
+
+    /// One of the seven accents, whichever is chosen for the theme.
+    pub fn ink(&self, accent: Accent) -> Style {
+        nth_of(&Accent::ALL, accent).map_or(self.accent, |index| self.accents[index])
+    }
+
+    /// `colour` as it is under the scrim of a box over the page.
+    pub fn dimmed(&self, colour: Color) -> Color {
+        let scrim = self.tokens.as_ref().map(|tokens| tokens.derived().scrim);
+        match (colour, scrim) {
+            (Color::Rgb(r, g, b), Some(scrim)) => {
+                let under = Rgb { r, g, b };
+                Depth::Full.colour(scrim.rgb.mix(under, scrim.alpha))
+            }
+            _ => colour,
+        }
     }
 }
 

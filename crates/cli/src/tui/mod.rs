@@ -25,6 +25,7 @@ use ratatui::crossterm::event::{
 use ratatui::crossterm::execute;
 use russmd_core::clip::Clip;
 use russmd_core::file_text::Texts;
+use russmd_core::folders::Folders;
 use russmd_core::index::Index;
 use russmd_core::settings::{self, Settings};
 use russmd_core::watch;
@@ -71,6 +72,8 @@ pub fn run(notes: Notes) -> Result<(), String> {
     );
     app.templates = notes.settings.templates_folder().to_owned();
     app.searches = notes.settings.searches.clone();
+    app.root.clone_from(&notes.root);
+    app.folders = notes.folders();
     app.sidebar = notes.settings.terminal_sidebar;
     app.list = notes.settings.terminal_list;
     let (jobs, todo) = mpsc::channel();
@@ -328,16 +331,18 @@ fn main_loop(
                 (app.sidebar, app.list) = chosen;
             }
             app.keep_searches(settings.searches);
+            app.folders = notes.folders();
             stale = true;
         }
     }
 }
 
-/// Watches for the settings being saved: another theme, or another search kept.
+/// Watches for the settings being saved: another theme, another search kept, or another
+/// colour for a folder, which has a file of its own.
 struct SettingsWatch {
     data_dir: PathBuf,
     looked: Instant,
-    saved: Option<SystemTime>,
+    saved: [Option<SystemTime>; 2],
 }
 
 impl SettingsWatch {
@@ -345,8 +350,12 @@ impl SettingsWatch {
         SettingsWatch {
             data_dir: data_dir.to_path_buf(),
             looked: Instant::now(),
-            saved: saved(data_dir),
+            saved: SettingsWatch::saved(data_dir),
         }
+    }
+
+    fn saved(data_dir: &Path) -> [Option<SystemTime>; 2] {
+        [saved(data_dir), modified(&Folders::file(data_dir))]
     }
 
     /// The settings, once they have been saved again.
@@ -355,7 +364,7 @@ impl SettingsWatch {
             return None;
         }
         self.looked = Instant::now();
-        let saved = saved(&self.data_dir);
+        let saved = SettingsWatch::saved(&self.data_dir);
         if saved == self.saved {
             return None;
         }
@@ -388,7 +397,11 @@ fn follow_file_texts(notes: &Notes, tell: &Sender<Told>) {
 }
 
 fn saved(data_dir: &Path) -> Option<SystemTime> {
-    std::fs::metadata(settings::file(data_dir))
+    modified(&settings::file(data_dir))
+}
+
+fn modified(file: &Path) -> Option<SystemTime> {
+    std::fs::metadata(file)
         .and_then(|file| file.modified())
         .ok()
 }

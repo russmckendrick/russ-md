@@ -129,7 +129,7 @@ cp target/screenshots/*.png docs/images/
 git add docs/images/
 ```
 
-`terminal-light.png` and `terminal-dark.png`, the terminal version, are not made by the script. They were made on 25 December 2026 with [terminal-svg](https://github.com/russmckendrick/terminal-svg): `russmd` recorded at 130 by 36 on the notes of `writePlans`, with `terminal_theme` set to each paper theme, and a still of the first screen written with a theme file of the same paper and ink, `--margin 0 --no-shadow --scale 1.4`. Make them again when that version looks different.
+`terminal-light.png` and `terminal-dark.png`, the terminal version, are not made by the script. They were last made on 26 December 2026 with [terminal-svg](https://github.com/russmckendrick/terminal-svg): `russmd` recorded at 130 by 36 on the notes of `writePlans`, with `terminal_theme` set to each Pro theme, the folder colours of `screenshot-notes.mjs` in `folders.json`, and a still of the first screen written with a theme file of the same background and text, `--margin 0 --no-shadow --scale 1.4`. Make them again when that version looks different.
 
 ## Publishing
 

@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod drawing;
+mod dressing;
 mod files;
 mod reaching;
 
@@ -238,7 +239,13 @@ fn notes_are_searched_as_they_are_typed_and_read() {
     run.press(KeyCode::Enter);
     let screen = run.screen();
     assert_eq!(run.app.column, Column::Note);
-    assert!(screen.contains("Work / Plan"), "{screen}");
+    assert!(!screen.contains("Work / Plan"), "{screen}");
+    // Its name is over it once its title has gone out of view.
+    let long = format!("{PLAN}{}", "\nMore.\n".repeat(40));
+    fs::write(run.notes.root.join("Work/Plan.md"), long).unwrap();
+    run.scan();
+    run.keys("G");
+    assert!(run.screen().contains("Work / Plan"));
     assert_eq!(
         run.app.key(KeyEvent::from(KeyCode::Char('o'))),
         Some(Ask::Open("russmd://open?note=Work/Plan.md".to_owned()))

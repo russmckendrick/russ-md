@@ -1126,7 +1126,7 @@ impl Workspace {
                         ..
                     } => return None,
                 };
-                dates::local(timestamp).map(|when| pinning::date_group(when.date, today))
+                dates::local(timestamp).map(|when| dates::group_label(when.date, today).into())
             })
             .or_else(|| (!links.is_empty()).then(|| "NOTES".into()))
         });

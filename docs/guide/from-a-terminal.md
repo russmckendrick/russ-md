@@ -78,9 +78,9 @@ Type `russmd` with nothing after it. It has the app's three columns:
   </picture>
 </p>
 
-- **The sidebar** has Today, All notes, Inbox, Todo and Links, then your folders, the [searches you have kept](finding-and-linking.md#keeping-a-search) and your tags. Moving to one lists what is in it.
-- **The list** has the notes, the days, the links or the todos. `space` ticks a todo, and `d` changes the day it is due. A todo you have ticked stays on the page until you leave, so you can clear it again.
-- **The note** beside it is the one chosen in the list.
+- **The sidebar** has Today, All notes, Inbox, Todo and Links, then your folders in the colours they have in the app, the [searches you have kept](finding-and-linking.md#keeping-a-search) and your tags. Moving to one lists what is in it.
+- **The list** has the notes by when they were changed, the days by month, the links or the todos. Click **Search** at the top, or press `/`, to search. On Todo, what is overdue, due today and coming up is listed first, and then the rest by note. `space` ticks a todo, and `d` changes the day it is due. A todo you have ticked stays on the page until you leave, so you can clear it again.
+- **The note** beside it is the one chosen in the list. When you go to another place and come back, the note you were on is still chosen. Today always opens today's note.
 
 In a narrower window the list and the note take turns, and in a very narrow one so does the sidebar. `←` and `→` go from one column to the next.
 
@@ -117,7 +117,7 @@ Press `tab` in a note to go to its first link or box in view, and `↩` to follo
 
 ### Using the mouse
 
-Click a place, a note or a todo to choose it, and click it again to go to it. Click a box to tick it, a link to follow it, and the arrow beside a folder to open it. The wheel scrolls the column it is over.
+Click a place, a note or a todo to choose it, and click it again to go to it. Click a box to tick it, a link to follow it, the arrow beside a folder to open it, and **Search** to search. The wheel scrolls the column it is over.
 
 While the terminal version has the mouse, the terminal does not select text with it. Press `m` first, or hold the key your terminal has for this: `fn` in Terminal and `⌥` in iTerm2.
 

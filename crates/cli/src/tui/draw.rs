@@ -2,12 +2,15 @@
 //! are scrolled, which can be settled only when the size of the page is known.
 
 use ratatui::Frame;
-use ratatui::layout::Rect;
+use ratatui::layout::{Offset, Rect};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Clear, Paragraph};
+use ratatui::widgets::{Block, BorderType, Clear, Paragraph, Shadow};
 use russmd_core::dates;
+use russmd_core::due::When;
 use russmd_core::library::INBOX_FOLDER;
+use russmd_core::theme::Accent;
+use russmd_core::todo::Item;
 use unicode_width::UnicodeWidthStr;
 
 use super::app::{App, Column, Hit, Place, Row, Side, Spot};
@@ -22,6 +25,8 @@ const SIDEBAR: u16 = 26;
 const ROOM_FOR_SIDEBAR: u16 = 72;
 /// How wide what is left is before the list and the note are side by side.
 const WIDE: u16 = 88;
+/// How tall a column is before there is a blank line under what is at its top.
+const AIRY: u16 = 16;
 /// The lines kept between the chosen row and the edge of the page.
 const NEAR: usize = 2;
 
@@ -87,11 +92,9 @@ struct Columns {
 }
 
 impl Columns {
-    fn of(app: &App, area: Rect) -> Columns {
-        let whole = Rect {
-            height: area.height - 2,
-            ..area
-        };
+    /// `whole` is the window without its foot.
+    fn of(app: &App, whole: Rect) -> Columns {
+        let area = whole;
         // From `from` on, `width` wide.
         let part = |from: u16, width: u16| Rect {
             x: whole.x + from,
@@ -147,22 +150,15 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
         frame.render_widget(Paragraph::new("Make this wider"), area);
         return;
     }
-    let columns = Columns::of(app, area);
     let look = app.look.clone();
-    rule(frame, row(area, 1), &look);
-    rule(frame, row(area, usize::from(area.height) - 2), &look);
-    let first = [columns.sidebar, columns.list, columns.note]
-        .into_iter()
-        .flatten()
-        .min_by_key(|column| column.x);
-    for column in [columns.sidebar, columns.list, columns.note]
-        .into_iter()
-        .flatten()
-    {
-        if Some(column) != first {
-            edge(frame, area, column.x - 1, &look);
-        }
-    }
+    // The foot is known by its tone, or by a line over it.
+    let foot_height = if look.toned { 1 } else { 2 };
+    let page = Rect {
+        height: area.height - foot_height,
+        ..area
+    };
+    let columns = Columns::of(app, page);
+    surfaces(frame, area, page, &columns, &look);
     for (area, column) in [
         (columns.sidebar, Column::Sidebar),
         (columns.list, Column::List),
@@ -181,7 +177,7 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     if let Some(column) = columns.note {
         note(app, frame, column, &look);
     }
-    foot(app, frame, area);
+    foot(app, frame, row(area, usize::from(area.height) - 1));
     if app.picker.is_some() {
         picker(app, frame, area);
     }
@@ -190,13 +186,45 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     }
 }
 
-/// The line between two columns, joined to the rules it meets.
-fn edge(frame: &mut Frame<'_>, area: Rect, x: u16, look: &Look) {
+/// What is under the columns: a tone each for the sidebar and the list, and the sheet for
+/// the note with a hairline at its edge. Where the tones cannot be told apart, lines do it.
+fn surfaces(frame: &mut Frame<'_>, area: Rect, page: Rect, columns: &Columns, look: &Look) {
+    let foot = usize::from(area.height) - 1;
+    frame.buffer_mut().set_style(row(area, foot), look.sidebar);
+    if !look.toned {
+        rule(frame, row(area, foot - 1), look);
+    }
+    if let Some(sidebar) = columns.sidebar {
+        // It goes on to the list, and stops short of the sheet.
+        let more = u16::from(columns.list.is_some());
+        let under = Rect {
+            width: sidebar.width + more,
+            ..sidebar
+        };
+        frame.buffer_mut().set_style(under, look.sidebar);
+    }
+    if let Some(list) = columns.list {
+        frame.buffer_mut().set_style(list, look.list);
+        if list.x > page.x && !look.toned {
+            edge(frame, area, list.x - 1, false, look);
+        }
+    }
+    if let Some(note) = columns.note {
+        rule(frame, row(note, 1), look);
+        if note.x > page.x {
+            edge(frame, area, note.x - 1, true, look);
+        }
+    }
+}
+
+/// The line between two columns, joined to the rules it meets. `ruled` is whether what is
+/// at its right has a rule under its top line.
+fn edge(frame: &mut Frame<'_>, area: Rect, x: u16, ruled: bool, look: &Look) {
     let last = usize::from(area.height) - 2;
     for at in 0..=last {
         let mark = match at {
-            1 => "┼",
-            at if at == last => "┴",
+            1 if ruled => "├",
+            at if at == last && !look.toned => "┴",
             _ => "│",
         };
         let cell = Rect {
@@ -232,22 +260,42 @@ fn inside(area: Rect) -> Rect {
     }
 }
 
-/// The part of a column under its heading.
+/// The part of a column under its top two lines, and under a blank one if there is room.
 fn body(column: Rect) -> Rect {
+    let top = if column.height >= AIRY { 3 } else { 2 };
     Rect {
-        y: column.y + 2,
-        height: column.height.saturating_sub(2),
+        y: column.y + top,
+        height: column.height.saturating_sub(top),
         ..column
     }
 }
 
-/// Marks the row that is chosen. The column that has the keyboard has a bar at its edge.
-fn choose(frame: &mut Frame<'_>, area: Rect, keyboard: bool, look: &Look) {
-    frame.buffer_mut().set_style(area, look.chosen);
+/// Marks the row that is chosen, in the tint of what it is on. The column that has the keyboard has a bar at its edge.
+fn choose(frame: &mut Frame<'_>, area: Rect, keyboard: bool, tint: Style, look: &Look) {
+    frame.buffer_mut().set_style(area, tint);
     if keyboard {
         let cell = Rect { width: 1, ..area };
         put(frame, cell, Line::styled("▌", look.strong));
-        frame.buffer_mut().set_style(cell, look.chosen);
+        frame.buffer_mut().set_style(cell, tint);
+    }
+}
+
+/// How much of what is in a column is above and below, at its right-hand edge. `top` is the
+/// first of its `lines` that is in view. Nothing, when all of them are.
+fn thumb(frame: &mut Frame<'_>, area: Rect, top: usize, lines: usize, look: &Look) {
+    let height = usize::from(area.height);
+    if height == 0 || lines <= height || area.width < 2 {
+        return;
+    }
+    let long = (height * height / lines).max(1);
+    let from = top.min(lines - height) * (height - long) / (lines - height);
+    for at in from..from + long {
+        let cell = Rect {
+            x: area.x + area.width - 1,
+            width: 1,
+            ..row(area, at)
+        };
+        put(frame, cell, Line::styled("▐", look.rule));
     }
 }
 
@@ -278,14 +326,12 @@ fn rule(frame: &mut Frame<'_>, area: Rect, look: &Look) {
     put(frame, area, Line::styled(line, look.rule));
 }
 
-fn foot(app: &App, frame: &mut Frame<'_>, area: Rect) {
-    let last = usize::from(area.height) - 1;
+fn foot(app: &App, frame: &mut Frame<'_>, foot: Rect) {
     let line = Rect {
-        x: area.x + 2,
-        width: area.width - 4,
-        ..row(area, last)
+        x: foot.x + 2,
+        width: foot.width - 4,
+        ..foot
     };
-    rule(frame, row(area, last - 1), &app.look);
     let look = &app.look;
     if let Some((to, input)) = &app.typing {
         let label = format!("{}  ", to.label());
@@ -308,102 +354,124 @@ fn foot(app: &App, frame: &mut Frame<'_>, area: Rect) {
         let style = if said.trouble {
             look.trouble
         } else {
-            look.text
+            Style::new()
         };
         put(frame, line, Line::styled(clean(&said.text), style));
         return;
     }
-    let keys: &[(&str, &str)] = if app.searching {
-        &[("↩", "to the list"), ("↑ ↓", "choose"), ("esc", "clear")]
-    } else if app.picker.is_some() {
-        &[("↩", "choose"), ("↑ ↓", "move"), ("esc", "close")]
-    } else {
-        let on = match app.column {
-            Column::Note => app.chosen_mark().map(|mark| &mark.goes),
-            Column::Sidebar | Column::List => None,
-        };
-        match (app.column, &app.place) {
-            (Column::Note, _) if matches!(on, Some(Goes::Box(_))) => &[
-                ("space", "tick"),
-                ("d", "day"),
-                ("tab", "next"),
-                ("esc", "back"),
-                ("?", "keys"),
-                ("q", "quit"),
-            ],
-            (Column::Note, _) if on.is_some() => &[
-                ("↩", "follow"),
-                ("tab", "next"),
-                ("L", "links here"),
-                ("esc", "back"),
-                ("?", "keys"),
-                ("q", "quit"),
-            ],
-            (Column::Sidebar, _) => &[
-                ("→", "list"),
-                ("space", "open"),
-                ("/", "search"),
-                ("a", "add"),
-                ("t", "todo"),
-                ("?", "keys"),
-                ("q", "quit"),
-            ],
-            (Column::List, Place::Todo) => &[
-                ("space", "tick"),
-                ("d", "day"),
-                ("t", "add"),
-                ("↩", "read"),
-                ("c", "completed"),
-                ("?", "keys"),
-                ("q", "quit"),
-            ],
-            (Column::List, Place::Links) => &[
-                ("↩", "read"),
-                ("o", "open in the browser"),
-                ("u", "save one"),
-                ("/", "search"),
-                ("?", "keys"),
-                ("q", "quit"),
-            ],
-            (Column::List, Place::LinksTo(_)) => {
-                &[("↩", "read"), ("esc", "back"), ("?", "keys"), ("q", "quit")]
-            }
-            (Column::List, _) => &[
-                ("↩", "read"),
-                ("/", "search"),
-                ("n", "new"),
-                ("e", "edit"),
-                ("o", "open in Russ.MD"),
-                ("?", "keys"),
-                ("q", "quit"),
-            ],
-            (Column::Note, Place::Today) if !app.is_visiting() => &[
-                ("a", "add"),
-                ("t", "todo"),
-                ("[ ]", "days"),
-                ("tab", "links"),
-                ("e", "edit"),
-                ("←", "back"),
-                ("?", "keys"),
-                ("q", "quit"),
-            ],
-            (Column::Note, _) => &[
-                ("esc", "back"),
-                ("space", "read on"),
-                ("tab", "links"),
-                ("e", "edit"),
-                ("o", "open"),
-                ("?", "keys"),
-                ("q", "quit"),
-            ],
-        }
+    let (keys, always) = keys_of(app);
+    let end = hints(always, look);
+    let width = usize::from(line.width);
+    let mut room = width.saturating_sub(end.width() + 3);
+    // As many as fit whole, so that none is cut in two.
+    let fit = keys.iter().take_while(|(key, what)| {
+        let wide = key.width() + what.width() + 4;
+        let fits = wide <= room + 3;
+        room = room.saturating_sub(wide);
+        fits
+    });
+    let fit = fit.count();
+    put(frame, line, hints(&keys[..fit], look));
+    let at = Rect {
+        x: line.x + line.width - u16::try_from(end.width()).unwrap_or(0).min(line.width),
+        ..line
     };
+    let at = Rect {
+        width: line.x + line.width - at.x,
+        ..at
+    };
+    put(frame, at, end);
+}
+
+/// Keys with what they do, as the foot says them.
+type Keys = &'static [(&'static str, &'static str)];
+
+fn hints(keys: &[(&'static str, &'static str)], look: &Look) -> Line<'static> {
     let mut spans = Vec::new();
     for (key, what) in keys {
+        if !spans.is_empty() {
+            spans.push(Span::raw("   "));
+        }
         spans.push(Span::styled(*key, look.strong));
-        spans.push(Span::styled(format!(" {what}   "), look.muted));
+        spans.push(Span::styled(format!(" {what}"), look.muted));
     }
-    put(frame, line, Line::from(spans));
+    Line::from(spans)
+}
+
+/// The keys that do something where the keyboard is, and those that do wherever it is, which
+/// are at the right.
+fn keys_of(app: &App) -> (Keys, Keys) {
+    if app.searching {
+        return (
+            &[("↩", "to the list"), ("↑ ↓", "choose"), ("esc", "clear")],
+            &[],
+        );
+    }
+    if app.picker.is_some() {
+        return (&[("↩", "choose"), ("↑ ↓", "move"), ("esc", "close")], &[]);
+    }
+    let on = match app.column {
+        Column::Note => app.chosen_mark().map(|mark| &mark.goes),
+        Column::Sidebar | Column::List => None,
+    };
+    let keys: Keys = match (app.column, &app.place) {
+        (Column::Note, _) if matches!(on, Some(Goes::Box(_))) => &[
+            ("space", "tick"),
+            ("d", "day"),
+            ("tab", "next"),
+            ("esc", "back"),
+        ],
+        (Column::Note, _) if on.is_some() => &[
+            ("↩", "follow"),
+            ("tab", "next"),
+            ("L", "links here"),
+            ("esc", "back"),
+        ],
+        (Column::Sidebar, _) => &[
+            ("→", "list"),
+            ("space", "open"),
+            ("/", "search"),
+            ("a", "add"),
+            ("t", "todo"),
+        ],
+        (Column::List, Place::Todo) => &[
+            ("space", "tick"),
+            ("d", "day"),
+            ("t", "add"),
+            ("↩", "read"),
+            ("c", "completed"),
+        ],
+        (Column::List, Place::Links) => &[
+            ("↩", "read"),
+            ("o", "open in the browser"),
+            ("u", "save one"),
+            ("/", "search"),
+        ],
+        (Column::List, Place::LinksTo(_)) => &[("↩", "read"), ("esc", "back")],
+        (Column::List, _) => &[
+            ("↩", "read"),
+            ("/", "search"),
+            ("n", "new"),
+            ("e", "edit"),
+            ("o", "open in Russ.MD"),
+        ],
+        (Column::Note, Place::Today) if !app.is_visiting() => &[
+            ("a", "add"),
+            ("t", "todo"),
+            ("[ ]", "days"),
+            ("tab", "links"),
+            ("e", "edit"),
+            ("←", "back"),
+        ],
+        (Column::Note, _) => &[
+            ("esc", "back"),
+            ("space", "read on"),
+            ("tab", "links"),
+            ("e", "edit"),
+            ("o", "open"),
+        ],
+    };
+    (keys, &[("?", "keys"), ("q", "quit")])
 }
 
 fn line_end(line: Rect, text: &str) -> Rect {
@@ -435,19 +503,7 @@ fn page_of(
     for (at, drawn) in lines.iter().skip(scroll).take(height).enumerate() {
         put(frame, row(area, at), with_found(&drawn.line, words, look));
     }
-    // How much of a long note is above and below, at its edge.
-    if height > 0 && lines.len() > height && area.width > 1 {
-        let thumb = (height * height / lines.len()).max(1);
-        let from = scroll * (height - thumb) / (lines.len() - height);
-        for at in from..from + thumb {
-            let cell = Rect {
-                x: area.x + area.width - 1,
-                width: 1,
-                ..row(area, at)
-            };
-            put(frame, cell, Line::styled("▐", look.rule));
-        }
-    }
+    thumb(frame, area, scroll, lines.len(), look);
     scroll
 }
 
@@ -523,7 +579,12 @@ fn sidebar(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
         look,
     );
     let rows = app.side();
-    let area = body(column);
+    // Nothing is under its name but what is in it, so there is always a blank line there.
+    let area = Rect {
+        y: column.y + 2,
+        height: column.height.saturating_sub(2),
+        ..column
+    };
     let height = usize::from(area.height);
     let on = |row: &Side| matches!(row, Side::Place { place, .. } if *place == app.place);
     let chosen = rows.iter().position(on);
@@ -535,7 +596,7 @@ fn sidebar(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
         let place = row(area, at - app.side_top);
         match listed {
             Side::Gap => {}
-            Side::Heading(name) => put(frame, inside(place), Line::styled(*name, look.muted)),
+            Side::Heading(name) => put(frame, inside(place), Line::styled(*name, look.label)),
             Side::Place {
                 place: to,
                 name,
@@ -544,31 +605,29 @@ fn sidebar(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
                 open,
                 ..
             } => {
-                // A folder that has none in it is level with one that has.
-                let in_section = match to {
-                    Place::Folder(folder) => folder != std::path::Path::new(INBOX_FOLDER),
-                    Place::Search(_) | Place::Tag(_) => true,
-                    Place::Today | Place::All | Place::Todo | Place::Links | Place::LinksTo(_) => {
-                        false
-                    }
-                };
-                let mark = match open {
-                    Some(true) => "▾ ",
-                    Some(false) => "▸ ",
-                    None if in_section => "  ",
-                    None => "",
-                };
                 let is_chosen = chosen == Some(at);
-                let style = if is_chosen { look.strong } else { look.text };
-                let name = clean(name);
+                let style = if is_chosen { look.strong } else { Style::new() };
                 let line = inside(place);
                 let end = count.map(|count| count.to_string()).unwrap_or_default();
-                let room = usize::from(line.width).saturating_sub(end.width() + 1);
-                let written = cut_to(&format!("{}{mark}{name}", "  ".repeat(*depth)), room);
-                put(frame, line, Line::styled(written, style));
+                let before = "  ".repeat(*depth);
+                let (mark, tint) = mark_of(app, to, *open);
+                let used = before.width() + mark.width() + end.width() + 1;
+                let room = usize::from(line.width).saturating_sub(used);
+                let written = Line::from(vec![
+                    Span::raw(before),
+                    Span::styled(mark, tint),
+                    Span::styled(cut_to(&clean(name), room), style),
+                ]);
+                put(frame, line, written);
                 put(frame, line_end(line, &end), Line::styled(end, look.muted));
                 if is_chosen {
-                    choose(frame, place, app.column == Column::Sidebar, look);
+                    choose(
+                        frame,
+                        place,
+                        app.column == Column::Sidebar,
+                        look.chosen_place,
+                        look,
+                    );
                 }
                 app.drew(place, Spot::Place(to.clone()));
                 if open.is_some() {
@@ -583,6 +642,56 @@ fn sidebar(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
             }
         }
     }
+    thumb(frame, area, app.side_top, rows.len(), look);
+}
+
+/// The two cells before a place in the sidebar, and their colour: the app's own for the
+/// fixed rows (the design document, section 7.1), and the user's for a folder that has one.
+/// One that holds others has the arrow that opens it there.
+fn mark_of(app: &App, place: &Place, open: Option<bool>) -> (&'static str, Style) {
+    let look = &app.look;
+    let arrow = open.map(|open| if open { "▾ " } else { "▸ " });
+    match place {
+        Place::Today => ("● ", look.ink(Accent::Red)),
+        Place::All => ("≡ ", look.accent),
+        Place::Todo => ("✓ ", look.ink(Accent::Forest)),
+        Place::Links => ("↗ ", look.ink(Accent::Petrol)),
+        Place::Folder(folder) if folder == std::path::Path::new(INBOX_FOLDER) => {
+            ("↓ ", look.accent)
+        }
+        Place::Folder(folder) => {
+            let colour = app.folder_colour(folder);
+            let style = colour.map_or(look.accent, |colour| look.ink(colour));
+            (arrow.unwrap_or("■ "), style)
+        }
+        Place::Search(_) => ("/ ", look.muted),
+        Place::Tag(_) | Place::LinksTo(_) => (arrow.unwrap_or("  "), look.muted),
+    }
+}
+
+/// Spans in no more than `width` cells, with `…` for what is left out.
+fn cut_spans(spans: Vec<Span<'static>>, width: usize) -> Line<'static> {
+    let mut line = Line::from(spans);
+    if line.width() <= width {
+        return line;
+    }
+    let mut room = width;
+    let mut fits = 0;
+    for span in &mut line.spans {
+        fits += 1;
+        if span.width() >= room {
+            // One cell of it is for the mark, though the text itself may just have fitted.
+            let mut short = cut_to(&span.content, room.saturating_sub(1));
+            if !short.ends_with('…') {
+                short.push('…');
+            }
+            span.content = short.into();
+            break;
+        }
+        room -= span.width();
+    }
+    line.spans.truncate(fits);
+    line
 }
 
 /// `text` in no more than `width` cells, with `…` for what is left out.
@@ -603,55 +712,80 @@ fn cut_to(text: &str, width: usize) -> String {
 fn list(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
     let area = body(column);
     app.list_height = usize::from(area.height);
-    if app.place == Place::Todo {
-        let (open, in_notes) = app.open_todos();
-        let summary = match open {
-            0 => String::new(),
-            _ => format!("{open} to do, in {}", counted(in_notes, "note")),
-        };
-        let name = Line::styled("Todo", look.strong);
-        heading(frame, column, name, &summary, look);
-        if app.found.is_some() && app.rows.is_empty() {
-            say(frame, inside(area), "Everything is done", look);
-        } else {
-            todo(app, frame, area, look);
+    let count = if app.place == Place::Todo {
+        match app.open_todos() {
+            (0, _) => String::new(),
+            (open, in_notes) => format!("{open} to do, in {}", counted(in_notes, "note")),
         }
     } else {
         let what = match app.place {
             Place::Links => "link",
             _ => "note",
         };
-        let mut count = counted(app.matched, what);
-        if !app.instead.is_empty() {
-            count = format!("{count} for {}", app.instead.join(", "));
-        }
-        let kept = matches!(app.place, Place::Search(_));
-        let name = if app.searching {
-            // The field, in the place of the name.
-            let line = inside(row(column, 0));
-            let room = usize::from(line.width).saturating_sub(count.width() + 4);
-            let mut spans = vec![Span::styled("/ ", look.strong)];
-            spans.extend(app.query.draw(room, look));
-            Line::from(spans)
-        } else if app.query.is_empty() || kept {
-            Line::styled(clean(&app.place_name()), look.strong)
+        let count = counted(app.matched, what);
+        if app.instead.is_empty() {
+            count
         } else {
-            Line::styled(format!("/ {}", clean(&app.query.text())), look.strong)
-        };
-        heading(frame, column, name, &count, look);
-        hits(app, frame, area, look);
-    }
+            format!("{count} for {}", app.instead.join(", "))
+        }
+    };
+    let name = Line::styled(clean(&app.place_name()), look.strong);
+    heading(frame, column, name, &count, look);
+    field(app, frame, row(column, 1), look);
     if app.found.is_none() {
         say(frame, inside(area), "Reading your notes…", look);
+    } else if app.place != Place::Todo {
+        hits(app, frame, area, look);
+    } else if app.rows.is_empty() {
+        say(frame, inside(area), "Everything is done", look);
+    } else {
+        todo(app, frame, area, look);
     }
+}
+
+/// The field over the list: what is searched for, or the key that begins a search.
+fn field(app: &mut App, frame: &mut Frame<'_>, line: Rect, look: &Look) {
+    let filled = Rect {
+        x: line.x + 1,
+        width: line.width.saturating_sub(2),
+        ..line
+    };
+    frame.buffer_mut().set_style(filled, look.field);
+    let text = Rect {
+        x: filled.x + 1,
+        width: filled.width.saturating_sub(2),
+        ..filled
+    };
+    let room = usize::from(text.width).saturating_sub(2);
+    if app.searching {
+        let mut spans = vec![Span::styled("/ ", look.strong)];
+        spans.extend(app.query.draw(room, look));
+        put(frame, text, Line::from(spans));
+    } else if app.query.is_empty() {
+        let what = match app.place {
+            Place::Links => "Search links",
+            _ => "Search",
+        };
+        put(frame, text, Line::styled(what, look.muted));
+        put(frame, line_end(text, "/"), Line::styled("/", look.muted));
+    } else {
+        let typed = cut_to(&clean(&app.query.text()), room);
+        let spans = vec![Span::styled("/ ", look.muted), Span::raw(typed)];
+        put(frame, text, Line::from(spans));
+    }
+    app.drew(filled, Spot::Search);
 }
 
 /// The note that is chosen, or the day.
 fn note(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
     let area = body(column);
+    // The column of text is in the middle of the pane, and the scroll mark at its edge.
+    let room = area.width.saturating_sub(2);
+    let text = u16::try_from(COLUMN).unwrap_or(u16::MAX);
+    let set_in = room.saturating_sub(2).saturating_sub(text) / 2;
     let page = Rect {
-        x: area.x + 2,
-        width: area.width.saturating_sub(2),
+        x: area.x + 2 + set_in,
+        width: room - set_in.min(room),
         ..area
     };
     app.note_height = usize::from(page.height);
@@ -663,9 +797,7 @@ fn note(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
         return;
     };
     let (rel, from, mut scroll) = (shown.rel.clone(), shown.from, shown.scroll);
-    let (name, end) = about(app, &rel);
-    let name = Line::styled(cut_to(&name, usize::from(page.width)), look.strong);
-    heading(frame, column, name, &end, look);
+    let about = about(app, &rel);
     let mut words = sought(&app.query.text());
     // A file that led here is marked by its name, which is what is drawn of it.
     words.extend(
@@ -676,12 +808,19 @@ fn note(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
     );
     let chosen = shown_mark(app);
     let mut spots = Vec::new();
+    let mut titled = false;
     match app.drawn(&rel, width_of(page)) {
         Some(lines) => {
             if let Some(from) = from {
                 scroll = line_at(lines, from).saturating_sub(usize::from(page.height) / 3);
             }
             scroll = page_of(frame, page, lines, scroll, &words, look);
+            // Tags can be above the title.
+            titled = lines
+                .iter()
+                .skip(scroll)
+                .take(4)
+                .any(|drawn| !about.name.is_empty() && drawn.line.to_string() == about.name);
             let mut barred = false;
             for (at, drawn) in lines
                 .iter()
@@ -702,8 +841,9 @@ fn note(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
                         frame.buffer_mut().set_style(whole, look.chosen);
                         if !barred {
                             let edge = Rect {
+                                x: page.x - 2,
                                 width: 1,
-                                ..row(area, at)
+                                ..row(page, at)
                             };
                             put(frame, edge, Line::styled("▌", look.strong));
                             barred = true;
@@ -715,6 +855,7 @@ fn note(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
         }
         None => say(frame, page, not_here(app, &rel), look),
     }
+    about.draw(frame, column, titled, look);
     app.spots.extend(spots);
     if let Some(shown) = &mut app.shown {
         shown.scroll = scroll;
@@ -738,24 +879,60 @@ fn cells(line: Rect, cells: &std::ops::Range<usize>) -> Rect {
     }
 }
 
-/// What a note goes by over its column, and when it was last changed or saved.
-fn about(app: &App, rel: &std::path::Path) -> (String, String) {
+/// What is over a note: where it is, what it is called, and when it was last changed or saved.
+#[derive(Default)]
+struct About {
+    place: String,
+    name: String,
+    end: String,
+}
+
+impl About {
+    /// The name is left out while the page itself begins with it (`titled`).
+    fn draw(&self, frame: &mut Frame<'_>, column: Rect, titled: bool, look: &Look) {
+        let name = if titled { "" } else { self.name.as_str() };
+        let place = match (self.place.is_empty(), name.is_empty()) {
+            (false, false) => format!("{} / ", self.place),
+            _ => self.place.clone(),
+        };
+        let room = usize::from(inside(column).width);
+        let spans = vec![
+            Span::styled(place, look.muted),
+            Span::styled(name.to_owned(), look.strong),
+        ];
+        heading(frame, column, cut_spans(spans, room), &self.end, look);
+    }
+}
+
+fn about(app: &App, rel: &std::path::Path) -> About {
+    let when = |when| dates::relative_label(when, app.today);
+    let place = rel.parent().into_iter().flatten();
+    let place: Vec<String> = place.map(|part| clean(&part.to_string_lossy())).collect();
+    let place = place.join(" / ");
     if app.place == Place::Today
         && let Some(day) = app.day_of(rel)
     {
-        let near = dates::relative_day(day, app.today);
-        return (dates::long_date(day), near);
+        return About {
+            place,
+            name: dates::long_date(day),
+            end: dates::relative_day(day, app.today),
+        };
     }
-    let when = |when| dates::relative_label(when, app.today);
     if let Some(note) = app.listed(rel) {
-        let changed = dates::local(note.modified).map(when);
-        return (clean(&note.crumb()), changed.unwrap_or_default());
+        return About {
+            place,
+            name: clean(&note.title),
+            end: dates::local(note.modified).map(when).unwrap_or_default(),
+        };
     }
     if let Some(saved) = app.saved(rel) {
-        let host = saved.page.host();
-        return (clean(&host), saved.when().map(when).unwrap_or_default());
+        return About {
+            place: String::new(),
+            name: clean(&saved.page.host()),
+            end: saved.when().map(when).unwrap_or_default(),
+        };
     }
-    (String::new(), String::new())
+    About::default()
 }
 
 /// How far down a list has to begin for the chosen row to be in view.
@@ -777,25 +954,84 @@ fn todo(app: &mut App, frame: &mut Frame<'_>, list: Rect, look: &Look) {
     let mut spots = Vec::new();
     for (at, listed) in app.rows.iter().skip(app.rows_top).take(height).enumerate() {
         let place = row(list, at);
-        let line = match listed {
+        let line = inside(place);
+        let nth = app.rows_top + at;
+        // The item a row is of. The note under one is part of it.
+        let item_at = match listed {
             Row::Gap => continue,
-            Row::Note { title, place, .. } => Line::from(vec![
-                Span::styled(clean(title), look.strong),
-                Span::styled(format!("  {place}"), look.muted),
-            ]),
-            Row::Item { item, .. } => crate::print::item(item, app.today, look),
-        };
-        put(frame, inside(place), line);
-        if matches!(listed, Row::Item { .. }) {
-            let nth = app.rows_top + at;
-            if nth == app.row {
-                choose(frame, place, app.column == Column::List, look);
+            Row::Head { title, place } => {
+                let spans = vec![
+                    Span::styled(clean(title), look.strong),
+                    Span::styled(format!("  {place}"), look.muted),
+                ];
+                put(frame, line, cut_spans(spans, usize::from(line.width)));
+                continue;
             }
-            spots.push((place, Spot::Row(nth)));
-            spots.push((cells(inside(place), &(0..2)), Spot::RowBox(nth)));
+            Row::From(title) => {
+                // The day goes here, so that a long todo has its whole line.
+                let end = match app.rows.get(nth - 1) {
+                    Some(Row::Item { item, .. }) => due_at(line, item, app.today, frame, look),
+                    _ => 0,
+                };
+                let room = usize::from(line.width).saturating_sub(end + 2);
+                let name = Line::styled(cut_to(&clean(title), room), look.muted);
+                put(frame, cells(line, &(2..room + 2)), name);
+                nth - 1
+            }
+            Row::Item { item, .. } => {
+                let end = match app.rows.get(nth + 1) {
+                    Some(Row::From(_)) => 0,
+                    _ => due_at(line, item, app.today, frame, look),
+                };
+                let (mark, mark_style, style) = if item.done {
+                    ("☑ ", look.ticked, look.done)
+                } else {
+                    ("☐ ", look.muted, Style::new())
+                };
+                let spans = vec![
+                    Span::styled(mark, mark_style),
+                    Span::styled(clean(&item.shown), style),
+                ];
+                let room = usize::from(line.width).saturating_sub(end);
+                put(frame, line, cut_spans(spans, room));
+                spots.push((cells(line, &(0..2)), Spot::RowBox(nth)));
+                nth
+            }
+        };
+        if item_at == app.row {
+            let keyboard = app.column == Column::List;
+            choose(frame, place, keyboard, look.chosen_note, look);
         }
+        // Under the box, which is a spot of its own.
+        spots.insert(0, (place, Spot::Row(item_at)));
     }
+    thumb(frame, list, app.rows_top, app.rows.len(), look);
     app.spots.extend(spots);
+}
+
+/// The day a todo is due, at the end of `line`, with `↻` before it if it comes round. Gives
+/// back the cells that takes, with the room before it.
+fn due_at(
+    line: Rect,
+    item: &Item,
+    today: dates::Date,
+    frame: &mut Frame<'_>,
+    look: &Look,
+) -> usize {
+    let (Some(due), Some(mut label)) = (item.due, item.due_label(today)) else {
+        return 0;
+    };
+    if item.every.is_some() {
+        label.insert_str(0, "↻ ");
+    }
+    let style = if !item.done && When::of(due, today) == When::Overdue {
+        look.overdue
+    } else {
+        look.muted
+    };
+    let wide = label.width() + 2;
+    put(frame, line_end(line, &label), Line::styled(label, style));
+    wide
 }
 
 fn hits(app: &mut App, frame: &mut Frame<'_>, area: Rect, look: &Look) {
@@ -820,14 +1056,44 @@ fn hits(app: &mut App, frame: &mut Frame<'_>, area: Rect, look: &Look) {
     }
     let mut from = 0;
     for (nth, hit) in app.hits.iter().enumerate().skip(app.hits_top) {
+        // The blank line before a group is not wanted at the top.
+        let label_at = hit.group.as_ref().map(|_| from + usize::from(from > 0));
+        let title_at = label_at.map_or(from, |at| at + 1);
         // One that is cut off at the foot is left out, unless it is all there is.
-        if from >= height || (from > 0 && from + hit.height() > height) {
+        if from >= height || (from > 0 && title_at + hit.lines() > height) {
             break;
         }
-        let title = row(area, from);
+        if let (Some(group), Some(at)) = (&hit.group, label_at) {
+            let label = Line::styled(group.clone(), look.label);
+            put(frame, inside(row(area, at)), label);
+        }
+        // First the tint, so that what a search found can be seen on it.
+        let mut whole = Rect {
+            height: 0,
+            ..row(area, title_at)
+        };
+        for at in title_at..title_at + hit.lines() {
+            let line = row(area, at);
+            if nth == app.hit {
+                let keyboard = app.column == Column::List;
+                choose(frame, line, keyboard, look.chosen_note, look);
+            }
+            whole.height += line.height;
+        }
+        let title = inside(row(area, title_at));
+        let wide = usize::from(title.width);
+        // When it was gives way to what it is called.
+        let named = clean(&hit.title).width();
+        let when = if named + hit.when.width() + 2 <= wide || hit.when.width() * 4 < wide {
+            hit.when.as_str()
+        } else {
+            ""
+        };
+        let taken = if when.is_empty() { 0 } else { when.width() + 2 };
         let heading = marked(&hit.title, &hit.title_ranges, look.strong, look);
-        put(frame, inside(title), Line::from(heading));
-        let under = inside(row(area, from + 1));
+        put(frame, title, cut_spans(heading, wide.saturating_sub(taken)));
+        put(frame, line_end(title, when), Line::styled(when, look.muted));
+        let under = inside(row(area, title_at + 1));
         match (&hit.file, &hit.line) {
             (Some(file), _) => {
                 let page = file.page.map(|page| format!("page {page}"));
@@ -842,25 +1108,24 @@ fn hits(app: &mut App, frame: &mut Frame<'_>, area: Rect, look: &Look) {
                 );
                 let mut spans = vec![Span::raw("  ")];
                 spans.extend(marked(&file.text, &file.ranges, look.muted, look));
-                put(frame, inside(row(area, from + 2)), Line::from(spans));
+                let last = inside(row(area, title_at + 2));
+                put(frame, last, cut_spans(spans, wide));
             }
             (None, Some(line)) => {
                 let spans = marked(&line.text, &line.ranges, look.muted, look);
-                put(frame, under, Line::from(spans));
+                put(frame, under, cut_spans(spans, wide));
             }
-            (None, None) => put(frame, under, Line::styled(clean(&hit.under), look.muted)),
-        }
-        let rows = (from..from + hit.height()).map(|at| row(area, at));
-        let mut whole = Rect { height: 0, ..title };
-        for line in rows {
-            if nth == app.hit {
-                choose(frame, line, app.column == Column::List, look);
+            (None, None) => {
+                let text = cut_to(&clean(&hit.under), wide);
+                put(frame, under, Line::styled(text, look.muted));
             }
-            whole.height += line.height;
         }
         spots.push((whole, Spot::Hit(nth)));
-        from += hit.height();
+        from = title_at + hit.lines();
     }
+    let lines = |hits: &[Hit]| hits.iter().map(Hit::height).sum::<usize>();
+    let (above, all) = (lines(&app.hits[..app.hits_top]), lines(&app.hits));
+    thumb(frame, area, above, all, look);
     app.spots.extend(spots);
 }
 
@@ -879,13 +1144,38 @@ fn first_that_fits(hits: &[Hit], height: usize) -> usize {
 /// How far down the results have to begin for the chosen one to be in view, with a few on
 /// either side of it. They are not all of one height, which is what [`kept_in_view`] is for.
 fn hit_in_view(top: usize, chosen: usize, height: usize, hits: &[Hit]) -> usize {
-    const TALLEST: usize = 3;
-    let near = NEAR.min((height / TALLEST).saturating_sub(1) / 2);
+    let tallest = hits.iter().map(Hit::height).max().unwrap_or(1);
+    let near = NEAR.min((height / tallest).saturating_sub(1) / 2);
     let to = (chosen + near + 1).min(hits.len());
     let least = first_that_fits(&hits[..to], height);
     let most = chosen.saturating_sub(near);
     top.clamp(least.min(most), most)
 }
+
+/// A box over the page, with the page dimmed under it and a shadow beside it, as the app's
+/// panels have. Gives back the room in it.
+fn raise<'a>(frame: &mut Frame<'_>, over: Rect, look: &Look, dress: Dress<'a>) -> Rect {
+    for cell in &mut frame.buffer_mut().content {
+        cell.bg = look.dimmed(cell.bg);
+    }
+    let block = Block::bordered()
+        .border_type(BorderType::Rounded)
+        .border_style(look.rule)
+        .style(look.text)
+        .shadow(
+            Shadow::overlay()
+                .style(look.shadow)
+                .offset(Offset::new(1, 1)),
+        );
+    let block = dress(block);
+    let page = block.inner(over);
+    frame.render_widget(Clear, over);
+    frame.render_widget(block, over);
+    page
+}
+
+/// What a box has on its border.
+type Dress<'a> = Box<dyn FnOnce(Block<'a>) -> Block<'a> + 'a>;
 
 /// The box that offers a few things: what is typed, over what fits it.
 fn picker(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
@@ -908,16 +1198,9 @@ fn picker(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
         width,
         height,
     };
-    frame.render_widget(Clear, over);
-    let block = ratatui::widgets::Block::bordered()
-        .border_style(look.rule)
-        .style(look.text)
-        .title(Line::styled(
-            format!(" {} ", cut_to(&picker.title, usize::from(width) - 6)),
-            look.strong,
-        ));
-    let page = block.inner(over);
-    frame.render_widget(block, over);
+    let title = format!(" {} ", cut_to(&picker.title, usize::from(width) - 6));
+    let title = Line::styled(title, look.strong);
+    let page = raise(frame, over, &look, Box::new(|block| block.title(title)));
     let mut spots = vec![(over, Spot::Over)];
     let field = inside(row(page, 0));
     let mut spans = picker.input.draw(usize::from(field.width), &look);
@@ -947,7 +1230,7 @@ fn picker(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
             Line::styled(offer.about.clone(), look.muted),
         );
         if nth == picker.at {
-            choose(frame, place, true, &look);
+            choose(frame, place, true, look.chosen, &look);
         }
         spots.push((place, Spot::Offer(nth)));
     }
@@ -955,22 +1238,51 @@ fn picker(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
 }
 
 fn help(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
+    const KEY: usize = 20;
     let look = &app.look.clone();
-    let mut lines = Vec::new();
-    for (group, keys) in KEYS {
-        if !lines.is_empty() {
-            lines.push(Line::default());
-        }
-        lines.push(Line::styled(group, look.strong));
-        for (key, what) in keys {
+    let group = |(name, keys): &(&'static str, Keys)| {
+        let mut lines = vec![Line::styled(*name, look.label)];
+        for (key, what) in *keys {
             lines.push(Line::from(vec![
-                Span::styled(format!("  {key:<22}"), Style::new()),
-                Span::styled(*what, look.muted),
+                Span::styled(format!("{key:<KEY$}"), look.strong),
+                Span::styled(*what, look.secondary),
             ]));
         }
-    }
-    let wide = lines.iter().map(Line::width).max().unwrap_or(0) + 4;
-    let width = u16::try_from(wide).unwrap_or(area.width).min(area.width);
+        lines.push(Line::default());
+        lines
+    };
+    let part = |keys: &[(&'static str, Keys)]| {
+        let mut lines: Vec<Line<'static>> = keys.iter().flat_map(group).collect();
+        lines.pop();
+        lines
+    };
+    // Side by side where there is room for that, so that there is nothing to scroll.
+    let (first, second) = (part(&KEYS[..2]), part(&KEYS[2..]));
+    let wide = |lines: &[Line<'_>]| lines.iter().map(Line::width).max().unwrap_or(0);
+    let left = wide(&first) + 4;
+    let mut lines = if left + wide(&second) + 4 <= usize::from(area.width) {
+        (0..first.len().max(second.len()))
+            .map(|at| {
+                let mut line = first.get(at).cloned().unwrap_or_default();
+                // A whole line's style is its text's, not that of what comes to be beside it.
+                let style = std::mem::take(&mut line.style);
+                for span in &mut line.spans {
+                    span.style = style.patch(span.style);
+                }
+                line.push_span(" ".repeat(left - line.width()));
+                let beside = second.get(at).cloned().unwrap_or_default();
+                for span in beside.spans {
+                    line.push_span(Span::styled(span.content, beside.style.patch(span.style)));
+                }
+                line
+            })
+            .collect()
+    } else {
+        part(&KEYS)
+    };
+    let width = u16::try_from(wide(&lines) + 4)
+        .unwrap_or(area.width)
+        .min(area.width);
     let height = u16::try_from(lines.len() + 2)
         .unwrap_or(area.height)
         .min(area.height);
@@ -980,18 +1292,22 @@ fn help(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
         width,
         height,
     };
-    frame.render_widget(Clear, over);
-    let block = ratatui::widgets::Block::bordered()
-        .border_style(look.rule)
-        .style(look.text)
-        .padding(ratatui::widgets::Padding::horizontal(1));
     let hidden = (lines.len() + 2).saturating_sub(usize::from(height));
     app.help_top = app.help_top.min(hidden);
-    let block = if hidden > 0 {
-        block.title_bottom(Line::styled(" ↑ ↓ for the rest ", look.muted).right_aligned())
-    } else {
-        block
-    };
+    let more = Line::styled(" ↑ ↓ for the rest ", look.muted).right_aligned();
+    let page = raise(
+        frame,
+        over,
+        look,
+        Box::new(move |block| {
+            let block = block.padding(ratatui::widgets::Padding::horizontal(1));
+            if hidden > 0 {
+                block.title_bottom(more)
+            } else {
+                block
+            }
+        }),
+    );
     let lines = lines.split_off(app.help_top);
-    frame.render_widget(Paragraph::new(lines).block(block), over);
+    frame.render_widget(Paragraph::new(lines), page);
 }

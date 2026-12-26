@@ -8,8 +8,11 @@ Nothing yet.
 
 ## Changed
 
-Nothing yet.
+- The terminal version has the look of the Pro window: the sidebar, list and note each on their own background, coloured marks in the sidebar with your folder colours, and the chosen note in your accent colour.
+- In the terminal version, the list groups notes by date and daily notes by month, shows when each was changed, and has a search field you can click. Todo lists what is overdue, due today and coming up first.
+- Notes in the terminal version sit in the middle of the pane, with more space between sections, callouts on cards and the language named over code. The list of keys fits a wide window without scrolling.
+- In the terminal version, going back to a list returns to the note you were on.
 
 ## Fixed
 
-Nothing yet.
+- In the terminal version, words found by a search are marked on the chosen row too, long lines in the list end in “…”, and the keys at the foot are no longer cut off in a narrow window.

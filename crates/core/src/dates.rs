@@ -171,6 +171,18 @@ pub fn month_label(date: Date) -> String {
     format!("{} {}", month_name(date), date.year())
 }
 
+/// The group a note edited or made on `day` is in when a list is in order of dates: today,
+/// yesterday, the rest of the last seven days, and before that its month.
+pub fn group_label(day: Date, today: Date) -> String {
+    // Days of the calendar keep the boundaries correct across daylight saving changes.
+    match day.until(today).map(|span| span.get_days()) {
+        Ok(0) => "Today".to_owned(),
+        Ok(1) => "Yesterday".to_owned(),
+        Ok(2..=7) => "Previous 7 days".to_owned(),
+        _ => month_label(day),
+    }
+}
+
 /// The week `date` is in, Monday to Sunday: `21 to 27 December 2026`, with the month and the
 /// year of its first day only where they are not those of its last.
 pub fn week_label(date: Date) -> String {
@@ -291,6 +303,20 @@ mod tests {
             date: date(year, month, day),
             hour,
             minute,
+        }
+    }
+
+    #[test]
+    fn date_groups_span_the_year_boundary() {
+        let today = date(2027, 1, 2);
+        for (ago, name) in [
+            (0, "Today"),
+            (1, "Yesterday"),
+            (2, "Previous 7 days"),
+            (7, "Previous 7 days"),
+            (8, "December 2026"),
+        ] {
+            assert_eq!(group_label(add_days(today, -ago), today), name);
         }
     }
 

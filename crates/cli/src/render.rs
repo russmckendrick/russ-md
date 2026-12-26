@@ -4,8 +4,8 @@
 use std::ops::Range;
 
 use pulldown_cmark::{
-    Alignment, BlockQuoteKind, CodeBlockKind, Event, LinkType, Options, Parser, Tag, TagEnd,
-    TextMergeWithOffset,
+    Alignment, BlockQuoteKind, CodeBlockKind, Event, HeadingLevel, LinkType, Options, Parser, Tag,
+    TagEnd, TextMergeWithOffset,
 };
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
@@ -109,6 +109,11 @@ struct Renderer<'a> {
     lists: Vec<Option<u64>>,
     /// A blank line is owed before the next block.
     gap: bool,
+    /// How many lines there were when the note's title had been drawn.
+    titled: Option<usize>,
+    /// Where each quotation that is open begins: its first line, how far in it is set, and
+    /// what is behind it.
+    cards: Vec<(usize, usize, Option<Style>)>,
     table: Option<Table>,
     code: Option<Vec<(String, usize)>>,
     /// The language its fence names.
@@ -158,6 +163,8 @@ pub fn render<'a>(
         styles: vec![look.text],
         lists: Vec::new(),
         gap: false,
+        titled: None,
+        cards: Vec::new(),
         table: None,
         code: None,
         language: String::new(),
@@ -336,14 +343,36 @@ impl Renderer<'_> {
     fn start(&mut self, tag: Tag<'_>, range: Range<usize>) {
         match tag {
             Tag::Paragraph => self.before_block(),
-            Tag::Heading { .. } => {
+            Tag::Heading { level, .. } => {
+                let under_title = self.titled == Some(self.out.len());
                 self.before_block();
-                self.styles.push(self.look.strong);
+                // A section stands apart from the one before it, on a page that has room.
+                if self.look.filled
+                    && level == HeadingLevel::H2
+                    && self.insets.is_empty()
+                    && !self.out.is_empty()
+                    && !under_title
+                {
+                    self.gap = true;
+                    self.before_block();
+                }
+                // There is one size of type, so the smaller ones are quieter.
+                let style = match level {
+                    HeadingLevel::H1 | HeadingLevel::H2 | HeadingLevel::H3 => self.look.strong,
+                    HeadingLevel::H4 | HeadingLevel::H5 => {
+                        self.look.secondary.add_modifier(Modifier::BOLD)
+                    }
+                    HeadingLevel::H6 => self.look.muted.add_modifier(Modifier::BOLD),
+                };
+                self.styles.push(style);
             }
             Tag::BlockQuote(kind) => {
                 self.before_block();
                 let kind = kind.map(callout);
                 let style = kind.map_or(self.look.muted, |kind| self.look.callout(kind));
+                let set_in = self.insets.iter().map(|inset| wide(&inset.rest)).sum();
+                let wash = kind.and_then(|kind| self.look.wash(kind));
+                self.cards.push((self.out.len(), set_in, wash));
                 self.insets.push(Inset {
                     first: None,
                     rest: vec![Span::styled("▎ ", style)],
@@ -456,11 +485,19 @@ impl Renderer<'_> {
                 self.styles.pop();
                 self.flush();
                 // The title stands apart; what is under any other heading is close to it.
-                self.gap = level == pulldown_cmark::HeadingLevel::H1;
+                self.gap = level == HeadingLevel::H1;
+                self.titled = self.gap.then_some(self.out.len());
             }
             TagEnd::BlockQuote(_) | TagEnd::FootnoteDefinition => {
                 self.flush();
                 self.insets.pop();
+                if matches!(tag, TagEnd::BlockQuote(_))
+                    && let Some((from, set_in, Some(wash))) = self.cards.pop()
+                {
+                    for drawn in &mut self.out[from..] {
+                        lay_on_card(&mut drawn.line, set_in, self.width, wash, self.look);
+                    }
+                }
                 self.gap = true;
             }
             TagEnd::CodeBlock => self.code_block(),
@@ -721,6 +758,7 @@ impl Renderer<'_> {
             return;
         };
         let width = self.inner();
+        let mut label = visible(&self.language);
         if let Some(at) = self.diagram.take() {
             let source: String = code.iter().map(|(text, _)| text.as_str()).collect();
             let pictures = self.pictures.as_mut();
@@ -729,10 +767,24 @@ impl Renderer<'_> {
                 self.gap = true;
                 return;
             }
-            let label = Span::styled("Diagram", self.look.muted);
-            self.draw(vec![label], at);
+            if self.look.filled {
+                label = "Diagram".to_owned();
+            } else {
+                self.draw(vec![Span::styled("Diagram", self.look.muted)], at);
+            }
         }
         let room = width.saturating_sub(2).max(1);
+        // The bar over the code, which says what it is in.
+        if self.look.filled && !label.is_empty() {
+            let at = code.first().map_or_else(
+                || self.out.last().map_or(0, |drawn| drawn.at),
+                |(_, at)| *at,
+            );
+            let label = cut(&label, room).swap_remove(0);
+            let fill = " ".repeat(room.saturating_sub(label.width()) + 1);
+            let style = self.look.block.patch(self.look.muted);
+            self.draw(vec![Span::styled(format!(" {label}{fill}"), style)], at);
+        }
         // The block as it will be shown, so that the colours are of what is drawn.
         let mut shown = String::new();
         let mut lines = Vec::new();
@@ -846,6 +898,21 @@ impl Renderer<'_> {
                 self.draw(vec![Span::styled(rule.join("─┼─"), self.look.rule)], at);
             }
         }
+    }
+}
+
+/// Puts a line of a callout on its card: from `from` cells in to the edge of the column. What
+/// has a background of its own, as code does, keeps it.
+fn lay_on_card(line: &mut Line<'static>, from: usize, width: usize, wash: Style, look: &Look) {
+    let mut at = 0;
+    for span in &mut line.spans {
+        if at >= from && (span.style.bg.is_none() || span.style.bg == look.text.bg) {
+            span.style = span.style.patch(wash);
+        }
+        at += span.content.width();
+    }
+    if at < width {
+        line.spans.push(Span::styled(" ".repeat(width - at), wash));
     }
 }
 
@@ -1127,6 +1194,63 @@ mod tests {
                 " flowchart LR",
             ]
         );
+    }
+
+    /// What the terminal version draws in.
+    fn dressed() -> Look {
+        let tokens = russmd_core::theme::ThemeTokens::pro_dark(None);
+        Look::theme(&tokens, crate::look::Depth::Full)
+    }
+
+    #[test]
+    fn a_page_has_room_between_its_sections_and_names_its_code() {
+        let note =
+            "# T\n\n## One\n\nWords.\n\n## Two\n\n```rust\nfn a() {}\n```\n\n```\nplain\n```\n";
+        let look = dressed();
+        let lines = plain(&render(note, 20, &look, None));
+        assert_eq!(
+            lines,
+            [
+                "T",
+                "",
+                "One",
+                "Words.",
+                "",
+                "",
+                "Two",
+                " rust",
+                " fn a() {}",
+                "",
+                " plain"
+            ]
+        );
+        // The bar cannot be used to say something to the terminal.
+        let sly = render("```a\u{1b}[2J\nb\n```\n", 20, &look, None);
+        assert!(!plain(&sly)[0].contains('\u{1b}'));
+    }
+
+    #[test]
+    fn a_callout_is_on_a_card_as_wide_as_the_column() {
+        let look = dressed();
+        let lines = render("- a\n\n  > [!TIP]\n  > b `c`\n\nd\n", 20, &look, None);
+        let wash = look.wash(Callout::Tip).and_then(|wash| wash.bg);
+        assert!(wash.is_some());
+        let card: Vec<_> = lines
+            .iter()
+            .filter(|drawn| drawn.line.spans.iter().any(|span| span.style.bg == wash))
+            .collect();
+        assert_eq!(card.len(), 2);
+        for drawn in card {
+            assert_eq!(drawn.line.width(), 20);
+            // What it is set in by is not part of it, and code keeps what is behind it.
+            assert_ne!(drawn.line.spans[0].style.bg, wash);
+            for span in &drawn.line.spans {
+                assert!(span.content != "c" || span.style.bg == look.code.bg);
+            }
+        }
+        // A plain quotation has no card, and nor has anything a command prints.
+        assert!(look.wash(Callout::Note) != look.wash(Callout::Tip));
+        assert!(Look::terminal().wash(Callout::Tip).is_none());
     }
 
     #[test]

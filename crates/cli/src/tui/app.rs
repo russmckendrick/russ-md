@@ -10,22 +10,24 @@ mod going;
 mod mouse;
 mod picking;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
-use russmd_core::dates::Date;
+use russmd_core::dates::{Date, LocalTime};
 use russmd_core::embed::{self, Embeds};
 use russmd_core::file_text::{Kind, Texts};
+use russmd_core::folders::Folders;
 use russmd_core::index::{self, Limits, Line as FoundLine};
 use russmd_core::library::{Folder, INBOX_FOLDER, Note, SavedLink};
 use russmd_core::links::{self, NewNote};
 use russmd_core::settings::KeptSearch;
+use russmd_core::theme::Accent;
 use russmd_core::todo::{Group, Item, Plan};
-use russmd_core::{address, daily, dates, library, link, tags};
+use russmd_core::{address, daily, dates, library, link, tags, todo};
 
 use self::going::Before;
 pub use self::mouse::{Spot, matters};
@@ -170,8 +172,17 @@ pub struct Said {
 /// A row of the Todo page.
 #[derive(Clone, Debug)]
 pub enum Row {
-    Note { title: String, place: String },
-    Item { rel: PathBuf, item: Item },
+    /// What stands over a group: when its items are due, or the note they are in.
+    Head {
+        title: String,
+        place: String,
+    },
+    Item {
+        rel: PathBuf,
+        item: Item,
+    },
+    /// The note of the item above it, in a group that is not of one note.
+    From(String),
     Gap,
 }
 
@@ -187,6 +198,10 @@ pub struct Hit {
     pub file: Option<HitFile>,
     /// What is under the title otherwise.
     pub under: String,
+    /// When it was last changed, or saved, in as few words as say it.
+    pub when: String,
+    /// The group that begins with it, in a list that is parted by date.
+    pub group: Option<String>,
 }
 
 /// A PDF or a picture that a note was found by, with the first line of it that matched.
@@ -201,6 +216,19 @@ pub struct HitFile {
 }
 
 impl Hit {
+    fn plain(rel: &Path, title: &str, under: String) -> Hit {
+        Hit {
+            rel: rel.to_path_buf(),
+            title: title.to_owned(),
+            title_ranges: Vec::new(),
+            line: None,
+            file: None,
+            under,
+            when: String::new(),
+            group: None,
+        }
+    }
+
     fn of(found: index::Found) -> Hit {
         let line = found.lines.into_iter().next();
         let wanted = found.by_files || line.is_none();
@@ -224,13 +252,43 @@ impl Hit {
             line: line.filter(|_| file.is_none()),
             file,
             under: String::new(),
+            when: String::new(),
+            group: None,
         }
     }
 
     /// How many rows of the list it takes: its title and a line, and the name of the file
     /// between them when the line is from one.
-    pub fn height(&self) -> usize {
+    pub fn lines(&self) -> usize {
         if self.file.is_some() { 3 } else { 2 }
+    }
+
+    /// The same with what stands over it: the name of the group it begins, and a blank row
+    /// before that.
+    pub fn height(&self) -> usize {
+        self.lines() + if self.group.is_some() { 2 } else { 0 }
+    }
+}
+
+/// When something was, in a cell or two: `14:32`, `Tue`, `12 Dec`. `parted` is for a list
+/// whose groups already say which day yesterday is.
+fn briefly(when: LocalTime, today: Date, parted: bool) -> String {
+    let short = |name: &str| name.chars().take(3).collect::<String>();
+    let day = when.date;
+    match day.until(today).map(|span| span.get_days()) {
+        Ok(0) => format!("{:02}:{:02}", when.hour, when.minute),
+        Ok(1) if parted => format!("{:02}:{:02}", when.hour, when.minute),
+        Ok(1) => "Yesterday".to_owned(),
+        Ok(2..=6) => short(dates::day_name(day)),
+        _ if day.year() == today.year() => {
+            format!("{} {}", day.day(), short(dates::month_name(day)))
+        }
+        _ => format!(
+            "{} {} {}",
+            day.day(),
+            short(dates::month_name(day)),
+            day.year()
+        ),
     }
 }
 
@@ -270,6 +328,11 @@ pub struct App {
     pub list: bool,
     /// The folders and tags whose rows are open.
     open: HashSet<Place>,
+    /// The notes folder, and what the app has been told of the folders in it.
+    pub root: PathBuf,
+    pub folders: Folders,
+    /// The note that was chosen in each place when it was left.
+    left: HashMap<Place, PathBuf>,
     pub side_top: usize,
     /// `None` until the folder has been read once.
     pub found: Option<Box<Found>>,
@@ -339,6 +402,9 @@ impl App {
             sidebar: true,
             list: true,
             open: HashSet::new(),
+            root: PathBuf::new(),
+            folders: Folders::default(),
+            left: HashMap::new(),
             side_top: 0,
             found: None,
             file_texts: Texts::default(),
@@ -435,7 +501,7 @@ impl App {
                     let from = text.map(|text| line_start(text, item.line));
                     Some(shown(rel, item.text.clone(), from))
                 }
-                Row::Note { .. } | Row::Gap => None,
+                Row::Head { .. } | Row::From(_) | Row::Gap => None,
             };
         }
         let hit = self.hits.get(self.hit)?;
@@ -563,6 +629,11 @@ impl App {
         }
     }
 
+    /// The colour the user has given a folder's icon in the app.
+    pub fn folder_colour(&self, folder: &Path) -> Option<Accent> {
+        self.folders.get(&self.root, folder)?.colour
+    }
+
     /// What the list is of.
     pub fn place_name(&self) -> String {
         match &self.place {
@@ -602,12 +673,24 @@ impl App {
             self.row = 0;
             self.settle_row(true);
         }
+        if self.query.is_empty()
+            && let Some(hit) = self.hits.get(self.hit)
+        {
+            self.left.insert(self.place.clone(), hit.rel.clone());
+        }
         self.query = Input::default();
         if let Place::Search(words) = &place {
             self.query.insert(&words.replace(['\n', '\r'], " "));
         }
         self.place = place;
         self.searched_anew();
+        // Back to the note that was read there. Today always begins at today.
+        if self.place != Place::Today
+            && let Some(rel) = self.left.get(&self.place)
+            && let Some(at) = self.hits.iter().position(|hit| hit.rel == *rel)
+        {
+            self.hit = at;
+        }
     }
 
     /// Goes to the row of the sidebar `by` rows down.
@@ -821,17 +904,41 @@ impl App {
     fn list_todos(&mut self) {
         let before = self.rows.get(self.row).cloned();
         let mut rows = Vec::new();
-        for group in self.groups() {
+        let groups = self.groups();
+        // One that has just been ticked stays where it is until the page is left.
+        let to_do = |group: &Group, item: &Item| {
+            !item.done
+                || self
+                    .just_ticked
+                    .iter()
+                    .any(|(rel, text)| *rel == group.rel && *text == item.text)
+        };
+        // What has a day to be done by comes first, by how soon that is, as in the app, and
+        // is not repeated under its note.
+        for (when, places) in todo::dated(&groups, self.today, to_do) {
+            if !rows.is_empty() {
+                rows.push(Row::Gap);
+            }
+            rows.push(Row::Head {
+                title: when.label().to_owned(),
+                place: String::new(),
+            });
+            for (group, item) in places {
+                let group = &groups[group];
+                rows.push(Row::Item {
+                    rel: group.rel.clone(),
+                    item: group.items[item].clone(),
+                });
+                rows.push(Row::From(group.title.clone()));
+            }
+        }
+        for group in &groups {
             let items: Vec<Item> = group
                 .items
                 .iter()
                 .filter(|item| {
-                    !item.done
-                        || self.show_done
-                        || self
-                            .just_ticked
-                            .iter()
-                            .any(|(rel, text)| *rel == group.rel && *text == item.text)
+                    let to_do = to_do(group, item);
+                    (self.show_done || to_do) && !(to_do && item.due.is_some())
                 })
                 .cloned()
                 .collect();
@@ -841,9 +948,9 @@ impl App {
             if !rows.is_empty() {
                 rows.push(Row::Gap);
             }
-            rows.push(Row::Note {
-                place: crate::print::place(&group, self.today),
-                title: group.title,
+            rows.push(Row::Head {
+                place: crate::print::place(group, self.today),
+                title: group.title.clone(),
             });
             rows.extend(items.into_iter().map(|item| Row::Item {
                 rel: group.rel.clone(),
@@ -909,6 +1016,7 @@ impl App {
         self.instead.clear();
         if typed.trim().is_empty() {
             self.hits = self.in_place(found);
+            self.part();
             self.matched = self.hits.len();
         } else {
             let limits = Limits {
@@ -921,7 +1029,21 @@ impl App {
             };
             self.matched = results.notes;
             self.instead = results.instead.into_iter().map(|(_, used)| used).collect();
-            self.hits = results.found.into_iter().map(Hit::of).collect();
+            // Beside what was found, what the lists say of it.
+            let known = |rel: &Path| match self.listed(rel) {
+                Some(note) => Some(self.note_hit(note, Path::new(""), false)),
+                None => self.saved(rel).map(|saved| self.link_hit(saved)),
+            };
+            let hits = results.found.into_iter().map(|result| {
+                let known = known(&result.rel);
+                let (under, when) = known.map(|hit| (hit.under, hit.when)).unwrap_or_default();
+                Hit {
+                    under,
+                    when,
+                    ..Hit::of(result)
+                }
+            });
+            self.hits = hits.collect();
         }
         let at = |rel: &Path| self.hits.iter().position(|hit| hit.rel == rel);
         // The daily notes begin at today, which one written ahead is above.
@@ -931,40 +1053,72 @@ impl App {
             .unwrap_or(0);
     }
 
+    /// Names the groups of the list, as the app does: the daily notes by month, and notes by
+    /// when they were last changed. Links are one list, and in a tag come after its notes.
+    fn part(&mut self) {
+        let mut last = None;
+        for at in 0..self.hits.len() {
+            let rel = &self.hits[at].rel;
+            let group = match self.place {
+                Place::Today => self.day_of(rel).map(dates::month_label),
+                Place::All | Place::Folder(_) | Place::Tag(_) => match self.listed(rel) {
+                    Some(note) => dates::local(note.modified)
+                        .map(|when| dates::group_label(when.date, self.today)),
+                    None => Some("Links".to_owned()),
+                },
+                _ => None,
+            };
+            if group != last {
+                self.hits[at].group.clone_from(&group);
+            }
+            last = group;
+        }
+    }
+
+    /// A row for a note, in a list of `folder`. `parted` is as for [`briefly`].
+    fn note_hit(&self, note: &Note, folder: &Path, parted: bool) -> Hit {
+        // Where it is, unless it is in the very folder the list is of.
+        let place = note.rel.parent().filter(|place| *place != folder);
+        let place = place.map(crate::notes::shown).unwrap_or_default();
+        let under = match (place.is_empty(), note.snippet.is_empty()) {
+            (false, false) => format!("{place} · {}", note.snippet),
+            (false, true) => place,
+            (true, _) => note.snippet.clone(),
+        };
+        let when = dates::local(note.modified);
+        Hit {
+            when: when
+                .map(|when| briefly(when, self.today, parted))
+                .unwrap_or_default(),
+            ..Hit::plain(&note.rel, &note.title, under)
+        }
+    }
+
+    fn link_hit(&self, saved: &SavedLink) -> Hit {
+        let page = &saved.page;
+        let under = match (page.detail.is_empty(), page.about.is_empty()) {
+            (false, false) => format!("{} · {}", page.detail, page.about),
+            (false, true) => page.detail.clone(),
+            (true, _) => page.about.clone(),
+        };
+        Hit {
+            when: saved
+                .when()
+                .map(|when| briefly(when, self.today, false))
+                .unwrap_or_default(),
+            ..Hit::plain(&saved.rel, &page.title, under)
+        }
+    }
+
     /// The notes or the links of the place, with nothing searched for.
     fn in_place(&self, found: &Found) -> Vec<Hit> {
-        let hit = |rel: &Path, title: &str, under: String| Hit {
-            rel: rel.to_path_buf(),
-            title: title.to_owned(),
-            title_ranges: Vec::new(),
-            line: None,
-            file: None,
-            under,
-        };
-        let link = |saved: &SavedLink| {
-            let page = &saved.page;
-            let under = match (page.detail.is_empty(), page.about.is_empty()) {
-                (false, false) => format!("{} · {}", page.detail, page.about),
-                (false, true) => page.detail.clone(),
-                (true, _) => page.about.clone(),
-            };
-            hit(&saved.rel, &page.title, under)
-        };
         let folder = match &self.place {
             Place::Folder(folder) => folder.as_path(),
             _ => Path::new(""),
         };
-        // Where a note is, unless it is in the very folder the list is of.
-        let note = |note: &Note| {
-            let place = note.rel.parent().filter(|place| *place != folder);
-            let place = place.map(crate::notes::shown).unwrap_or_default();
-            let under = match (place.is_empty(), note.snippet.is_empty()) {
-                (false, false) => format!("{place} · {}", note.snippet),
-                (false, true) => place,
-                (true, _) => note.snippet.clone(),
-            };
-            hit(&note.rel, &note.title, under)
-        };
+        let hit = Hit::plain;
+        let link = |saved: &SavedLink| self.link_hit(saved);
+        let note = |note: &Note| self.note_hit(note, folder, true);
         let library = &found.library;
         match &self.place {
             Place::Today => {
@@ -974,14 +1128,28 @@ impl App {
                     .filter_map(|note| {
                         let day = self.day_of(&note.rel)?;
                         let title = dates::long_date(day);
-                        Some((day, hit(&note.rel, &title, note.snippet.clone())))
+                        // The title has the day. These two are what is worth saying again.
+                        let near = [self.today, dates::add_days(self.today, -1)].contains(&day);
+                        let day_hit = Hit {
+                            when: if near {
+                                dates::relative_day(day, self.today)
+                            } else {
+                                String::new()
+                            },
+                            ..hit(&note.rel, &title, note.snippet.clone())
+                        };
+                        Some((day, day_hit))
                     })
                     .collect();
                 // Today is one of them even when nothing is written in it yet.
                 if days.iter().all(|(day, _)| *day != self.today) {
                     let nothing = "Nothing written yet".to_owned();
                     let title = dates::long_date(self.today);
-                    days.push((self.today, hit(&self.today_rel(), &title, nothing)));
+                    let today = Hit {
+                        when: dates::relative_day(self.today, self.today),
+                        ..hit(&self.today_rel(), &title, nothing)
+                    };
+                    days.push((self.today, today));
                 }
                 days.sort_by_key(|(day, _)| std::cmp::Reverse(*day));
                 days.into_iter().map(|(_, hit)| hit).collect()
@@ -1040,6 +1208,15 @@ impl App {
             self.query.insert(&text.replace(['\n', '\r'], " "));
             self.searched_anew();
         }
+    }
+
+    fn begin_search(&mut self) {
+        // Links have a search of their own. Anywhere else it is of every note.
+        if self.place != Place::Links {
+            self.go(Place::All, Column::List);
+        }
+        self.column = Column::List;
+        self.searching = true;
     }
 
     fn searched_anew(&mut self) {
@@ -1151,14 +1328,7 @@ impl App {
                 };
                 self.say(now.to_owned(), false);
             }
-            KeyCode::Char('/') => {
-                // Links have a search of their own. Anywhere else it is of every note.
-                if self.place != Place::Links {
-                    self.go(Place::All, Column::List);
-                }
-                self.column = Column::List;
-                self.searching = true;
-            }
+            KeyCode::Char('/') => self.begin_search(),
             KeyCode::Char('s') => self.next_kept_search(),
             KeyCode::Char('[') => self.other_day(1),
             KeyCode::Char(']') => self.other_day(-1),

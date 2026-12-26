@@ -18,6 +18,8 @@ pub enum Spot {
     Place(Place),
     /// The mark before a folder or a tag that opens it.
     Opens(Place),
+    /// The field over the list.
+    Search,
     Hit(usize),
     Row(usize),
     RowBox(usize),
@@ -98,6 +100,7 @@ impl App {
                     self.open.insert(place);
                 }
             }
+            Spot::Search => self.begin_search(),
             // A click on the one that is chosen goes to the note, which is how it is read in
             // a window too narrow for both.
             Spot::Hit(hit) => {
