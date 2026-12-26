@@ -126,6 +126,7 @@
 		5B1CE000000000000000000B /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
 				ONLY_ACTIVE_ARCH = YES;
 			};
 			name = Debug;
@@ -133,6 +134,7 @@
 		5B1CE000000000000000000C /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
 				ARCHS = arm64;
 			};
 			name = Release;
