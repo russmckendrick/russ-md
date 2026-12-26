@@ -95,7 +95,7 @@ The app computes the rest. A theme cannot override them.
 | Derived | Formula |
 |---------|---------|
 | Sidebar glass | `panel` at 70% opacity by default |
-| Glass | 40% `panel` mixed with 60% `bg`, at the same opacity. The note list, the gaps round the sheet, Explore and a note's own window. It lies between two colours the theme's text is already read on |
+| Glass | 40% `panel` mixed with 60% `bg`, at the same opacity. The note list, the gaps round the sheet and a note's own window. It lies between two colours the theme's text is already read on |
 | Secondary text | 76% `fg` mixed with 24% `bg`. It was 64% until 22 December 2026 (section 13) |
 | Hairline | `fg` at 10% |
 | Selection | `fg` at 8% |
@@ -200,7 +200,7 @@ This list is complete. Adding to it is a design change, not a detail.
 - Find-in-note matches, as a wash of the accent, with the current match at 35% (section 8). Built in milestone 5 with the accent wash of section 5.2, 12%, in the edit view and the read view; the line a search result points at is marked the same way, at 35%. A PDF or a picture that a search result points at has a ring in the accent (section 7.9), added on 25 December 2026.
 - The ".MD" and the underline of the word mark in the About window, where the website has its blue (section 14.2). Added on 20 December 2026, when the user asked for the website's word mark there. The window's link to the website is a link, which the list already has.
 - In the note info overlay (section 7.21): the mark beside the section in view, the frame round what is on the sheet and the heading of that section in the map, the bar for tasks done, and the ticked boxes and links the map draws, which are the note's own. Added on 22 December 2026 with the overlay, which the user asked to be shown pictures of and saw with the accent in these places.
-- On the Explore page and in the Links tab of note info (sections 7.21 and 7.22): the lines between a note and the ones it is linked to, and in the tab the dot that is the note itself. The faint lines of the whole map are neutral. Added on 22 December 2026 with the page, whose mockup the user chose with the lines in the accent.
+- On the Explore page and in the Links tab of note info (sections 7.21 and 7.22): the selection ring, its halo, the lines between linked notes, and in the tab the dot that is the note itself. The faint lines of the whole map are neutral. Added on 22 December 2026 with the page, whose mockup the user chose with the lines in the accent.
 
 Selected text and find matches were in the states table of section 8 from the start and were missing from this list, which made the two sections disagree. Asked on 19 December 2026 which held, the user said: "keep them in the accent". Selected text was already built that way in milestone 2.
 
@@ -869,7 +869,7 @@ The tabs:
 - **Contents.** The headings, each in a 23-point row and indented by its level, beside the map. A rail runs down the left with a mark in the accent at the section in view. A click goes to the heading.
 - **The map** draws each line of the note as a row of small bars, one for each word: headings in the text colour, prose in a fainter one, code in the theme's code colours, links and ticked boxes in the accent. The frame round the part on the sheet is a wash of the accent. A press goes to that place and a drag follows the pointer. A long note's map slides as the note scrolls.
 - **Stats.** The words in large serif figures, then minutes to read, characters, sections and links in four boxes on the field tint, and a bar for the tasks done when there are any.
-- **Links.** The note is a dot of radius 8 in the accent, with the notes that link to it on the left and those it links to on the right, each a dot of radius 4 in its folder's colour with its title at 11.5 points. Lines in the accent join them, as on the Explore page. With notes on one side only, the note moves to the other edge to give the titles the room. A side has up to seven rows, and the last says how many more there are and opens the Explore page. A day is written as the note list writes it. A title that is cut short has a tooltip. A click opens the note. **Explore**, at the bottom right, opens the page with this note in the middle.
+- **Links.** The note is a dot of radius 8 in the accent, with the notes that link to it on the left and those it links to on the right, each a dot of radius 4 in its folder's colour with its title at 11.5 points. Lines in the accent join them, as on the Explore page. With notes on one side only, the note moves to the other edge to give the titles the room. A side has up to seven rows, and the last says how many more there are and opens the Explore page. A day is written as the note list writes it. A title that is cut short has a tooltip. A click opens the note. **Explore**, at the bottom right, opens the page with this note selected.
 - **History.** When the note was made and last changed, and what AI assistants did to it, newest first, on a rail. An assistant's entry has a spark in a disc and its name. Since later the same day (decision 45) each change that has a version from before it can be clicked, and has at its right how many lines it added and took away, + and −, in the colours of section 5.2. The rows are under the names of their days, with the note as it is now at the top. The mockup is [`mockups/note-history.html`](mockups/note-history.html).
 - **A version,** in the panel, in the place of the tabs: a back button, whose change it was and when, then a segmented control, This change and Since then, with the figures at its right. Under a hairline are the lines that differ at 11.5 points, each with a + or − in the margin and a wash behind it, one unchanged line either side in the secondary colour, and "6 unchanged lines" for what is left out. Restore, Copy and Open Comparison are at the foot. The panel does not shrink while a version is open in it.
 - **The two sides of a conflict** are shown as the comparison below is, without the segmented control. The bar has two halves of a box for its icon, "Two versions of this note", "− Only in this note" and "+ Only in your version", and the buttons Keep This Note and Use My Version.
@@ -879,11 +879,11 @@ Hidden, it leaves nothing behind. The button in the header, left of Share, has t
 
 ### 7.22 Explore
 
-Added on 22 December 2026. Explore has a lighter tint of the glass. Links uses a single opaque sheet for its grid, list and article views. The article and note reader share the text layout, margins and page-edge scrollbar.
+Explore uses an opaque theme background. A hairline separates the inspector from the map.
 
-- **The map.** A dot for each note, larger the more notes link to it, in its folder's colour: the one the user gave it, or one of the accents that is left. Daily notes and Inbox are `muted`. The links are faint lines in the text colour, bowed a little so that two between the same places part. Maps with up to 40 notes keep a compact layout and show every title that fits, with a folder for duplicate names. Larger maps prioritise linked titles. Labels use the system font at 12.5 points. With more than 250 notes a title has the glass colour behind it.
-- **Under the pointer,** a note and those it is linked to stay lit with their titles, the lines between them are in the accent, and the rest fade.
-- **A note in the middle** shows the folder, title and opening text on a card up to 360 points wide. Related notes sit in columns under their link counts, each up to 260 by 90 with folder, title and link context. The map fades away. If all links run one way, the two columns centre together. The strip along the top has the way here, each name of which can be clicked, and **Show every note**.
+- **The map.** Fit the connected notes to the available space. Use folder colours and scale the markers by incoming and outgoing links and available room. Keep the layout stable during selection.
+- **Under the pointer** enlarge the marker. Highlight direct paths in the accent and soften distant notes. Keep the selection visible when the pointer leaves.
+- **The inspector** shows the most connected notes or the selection with its incoming and outgoing links. Expand the unlinked list to see notes without connections.
 - **Zoomed in,** the dots grow more slowly than the map does and more titles appear. The map stops short of the strip and the foot, which are for words.
 - **The foot of the map** has the folders with their colours, the number of notes and links, and the zoom: −, the percentage, which shows the whole map, and +. The folder on show is on the pressed tint and the others are at 60%. The notes in other folders are at 10%.
 
@@ -920,7 +920,7 @@ The command and the terminal version (the plan, section 3.30) follow the princip
 Added on 25 December 2026 (decision 56 of the plan, section 3.31). The page, its details, the Add box, the Settings pane and the buttons on cards in notes are built. The mockup is [`mockups/links.html`](mockups/links.html), and wins over this section as section 1's does over the rest.
 
 - **The row** is under Todo: two links of a chain, "Links", and how many there are in `muted`.
-- **The page** is on the glass, in the place of the note list and the sheet, as Explore is. The links on it are paper. The header is the note list's (section 7.2) at 52 high: the name of what is shown, which opens the order menu, and the count in 12-point `muted`; then search, a slider 96 wide for the size of the cards while they are shown, a segmented control for cards or a list, and a `+`, each as the header's other buttons are. A collection's description is under it in 12.5-point secondary text.
+- **The page** uses one opaque sheet for the grid, list and article. The article and note reader share the text layout, margins and page-edge scrollbar. The header is the note list's (section 7.2) at 52 high: the name of what is shown, which opens the order menu, and the count in 12-point `muted`; then search, a slider 96 wide for the size of the cards while they are shown, a segmented control for cards or a list, and a `+`, each as the header's other buttons are. A collection's description is under it in 12.5-point secondary text.
 - **A card** is 222 high and at least 196 wide unless the slider says otherwise, as many to a row as fit, 16 apart, radius 12, on the sheet colour with a soft shadow. Every card is the same size, so a long page is cheap to draw. The picture is the top 118, cut to fill it, on the code tint with a hairline under it. Below, padded 9, 12 and 10: the title in the note title's type, two lines at most; what the page says it is about in 12.5-point secondary text, in the lines that are left; and along the bottom in 11-point `muted` a 7-point dot in the collection's colour, the server's name and the date. The dot is left out while that collection is shown.
 - **With no picture** the words have the whole card, with the title at 17 points. No picture is made up.
 - **Pointing at a card** deepens its shadow and brings up Read, Copy Address and Details at its top right, on a small bar of the sheet colour. A card with no picture has the bar at the right above its last line, clear of the title. A click anywhere else opens the page. The card whose details are shown, and the one the keyboard is on, have a ring of 2 in `fg` at 45%.
@@ -968,7 +968,7 @@ Added on 25 December 2026 (the plan, decision 67 and section 3.7). A heading tha
 
 ## 9. Motion
 
-Short and functional. Nothing moves for decoration: on the Explore page the notes travel so that the eye can follow one from its place on the map to its place beside another, and once they are there nothing moves.
+Movement indicates what changed. In Explore a slow pulse identifies the selected note while the window is active. Reduce Motion keeps the ring and paths still.
 
 | Change | Motion |
 |--------|--------|
@@ -981,7 +981,7 @@ Short and functional. Nothing moves for decoration: on the Explore page the note
 | Note info overlay | Rises and fades in over 260 ms, its rows arriving one after another and the map writing itself in; goes in 160 ms. Between its two sizes, 240 ms |
 | Note info tabs | The active segment slides as the edit/read switch does, the contents cross-fade and the figures count up over 620 ms |
 | Links in the overlay | The lines draw themselves out from the note, one after another, over 620 ms, and the titles arrive as the other rows do |
-| Explore, going to a note or back to the map | Each note springs from where it is to where it belongs, and grows into a card or shrinks to a dot. The cards set off 28 ms apart. The lines draw themselves from 160 ms, 45 ms apart, each in 480 ms |
+| Explore, selecting a note | Trace links in their source direction for 540 ms. After the initial 580 ms pulse, vary the halo radius by 2.5 points over a four-second cycle |
 | Explore, zooming | Eases to where it is going. A pinch or a drag moves the map with the hand. With Reduce Motion both, and the notes, are in place at once |
 | Going to a place from the overlay | The note glides there in 340 ms |
 | An image that plays | As the file has it, while its window is in use. With Reduce Motion it is a still picture |

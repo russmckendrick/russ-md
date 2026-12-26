@@ -10,7 +10,7 @@ Nothing yet.
 
 - Links uses one solid surface for cards, lists and reading. Saved articles share the note reader’s layout and scrollbar at the edge of the page.
 - Month highlights today and shades weekends. The list below the calendar shows scheduled todos with their full names, due times and source notes.
-- Explore in the sidebar starts with the open note. Linked notes show their folders and the words around each link. Small maps show more titles. Links and Explore have softer backgrounds and shadows.
+- Explore keeps notes in place as you follow links. The inspector shows incoming and outgoing links and lists notes without links separately. The selected note pulses gently unless Reduce Motion is on.
 - Week shows a row for each day, with due times and links to the source notes. Busy days expand to show every task.
 - Use the toolbar to hide the sidebar and note list independently. Source shows fold arrows beside collapsible sections. Inline and Read keep the scrollbar at the edge of the pane.
 - Note titles in the list, search results and Trash use the Mac system font. The selected note takes a tint of your accent colour.

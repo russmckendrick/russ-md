@@ -2946,7 +2946,7 @@ impl Workspace {
             .on_action(cx.listener(Self::explore_zoom_out))
             .on_action(cx.listener(Self::explore_whole_map))
             .on_action(cx.listener(Self::explore_folder))
-            .on_action(cx.listener(Self::explore_more))
+            .on_action(cx.listener(Self::explore_unlinked))
             .on_action(cx.listener(Self::explore_go))
             .on_action(cx.listener(Self::explore_left))
             .on_action(cx.listener(Self::explore_right))

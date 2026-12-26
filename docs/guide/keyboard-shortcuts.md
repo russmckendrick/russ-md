@@ -106,12 +106,12 @@ Click a row, or use `⌥⌘1` or `⌥⌘2`, to give the column the keyboard. A r
 | Keys | What it does |
 |------|--------------|
 | `←` `→` `↑` `↓` | Choose the nearest note that way |
-| `↩` | Go to the note chosen. With none chosen, open the note in the middle |
+| `↩` | Select the highlighted note or open the selected note |
 | `⌫` | Go back to the note before |
 | `=` or `⌘=` | Zoom in |
 | `-` or `⌘−` | Zoom out |
 | `0` or `⌘0` | Show the whole map |
-| `esc` | Show every note. On the map, show all the folders and the whole map |
+| `esc` | Clear the selection, then reset zoom and folder filters |
 
 ### In a diagram
 

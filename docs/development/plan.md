@@ -967,14 +967,14 @@ Added on 22 December 2026 (decision 42). How it looks and moves is in the design
 
 Added on 22 December 2026 (decision 43). How it looks and moves is in the design document, section 7.22.
 
-- **Showing it.** The **Explore** row in the sidebar starts from the open note when there is one. **Go → Explore** and **Explore Notes** in the palette resume the previous view. **Explore Links** in a note's menu, **Explore Links of Note** in the palette and **Explore** in the Links tab of note info open it with that note in the middle. It takes the place of the note list and the sheet.
-- **The map** has a dot for every note, near the others in its folder and drawn towards those it is linked to. A link counts if it is a wiki link to a note that is there. Several between the same two notes are one.
+- **Showing it.** The sidebar selects the open note. **Go → Explore** and **Explore Notes** resume the previous view. The note menu, palette and Links tab of note info can start from a specific note.
+- **The map** fits connected notes to the available area. The inspector lists unlinked notes separately. Each distinct source and destination pair counts once.
 - **The places** depend on nothing but the notes, so the map is the same each time the app opens. It is not saved. A map made after a change starts from the places of the one before, so saving a note does not rearrange it.
-- **A note in the middle** has the notes that link to it on the left and those it links to on the right, each with the words its link is in. One that does both is on the right. Up to seven are on a side at once, fewer in a low window, and the rest are a click away. A click on one goes to it, and a click on the note itself opens it.
-- **Zooming** is on the map only: a pinch, the wheel of a mouse, `⌘` with two fingers, `=` and `-`, or the buttons at its foot. It keeps what is under the pointer where it is. Two fingers, or either button of a mouse, move it. `0` shows the whole map. `⌘+`, `⌘−` and `⌘0` do the same here, and not the text size.
-- **A folder** at the foot fades the notes that are not in it. `esc` shows every note again, and the whole map.
-- **Thousands of notes.** `Map` in `core` (`explore.rs`) is made off the main thread. A frame draws at most 1,000 of the links and 60 titles, those of the notes most linked to in view, and zooming in brings out the others. The dots are painted in one layer, because GPUI otherwise compares each with all that is under it. In an optimised build with 5,001 notes and 16,592 links, a frame took about 1 to 7 ms to prepare and paint, and making the map took 0.63 s, or 0.14 s after a change, measured before the most linked notes were spaced out.
-- **Checked** with a driver build in Paper Light and Paper Dark, with 71 notes and with 5,001, and with Reduce Motion. The driver cannot pinch or use the right button, so a pinch, a drag with that button and the menu of a dot were not checked by it.
+- **Selection** highlights direct links in place. The inspector shows the note, incoming and outgoing links with their context, and a button to open it. Double-clicking a marker opens the note.
+- **Zooming** works with or without a selection using a pinch, the wheel of a mouse, `⌘` with two fingers, `=` and `-`, or the buttons at its foot. It keeps what is under the pointer where it is. Two fingers, or either button of a mouse, move it. `0` shows the whole map. `⌘+`, `⌘−` and `⌘0` do the same here, and not the text size.
+- **A folder** at the foot fades the notes that are not in it. `esc` clears a selection first, then restores all folders and the whole map.
+- **Thousands of notes.** The map is made off the main thread. Draw up to 1,000 background paths, 64 highlighted links and 60 ordinary titles, with fewer labels in dense views. Virtual lists keep every link available in the inspector.
+- **Scale checks.** The driver opened synthetic libraries with 5,000 linked notes and 20,000 links, and with 4,999 backlinks to one note. The sample daily note was separate. At 1200 × 760 with motion on, selecting the first inspector row took 23 ms and 18 ms respectively, and zooming took 20 ms and 19 ms. These are single command round trips with the optimised driver, with debug assertions enabled for the app, GPUI Kit and its macros. They exclude the initial scan and layout.
 
 ### 3.25 Earlier versions of a note
 
@@ -1742,7 +1742,7 @@ russ-md/
 │       │   ├── palette    the `⌘K` palette: notes and commands (built)
 │       │   ├── search     full-text search in the note list's column (built)
 │       │   ├── finding    find in note, in both views, and going to a line or a heading of a note (built)
-│       │   ├── explore    the Explore page: its map, the note in the middle, and what note info draws its links with (built)
+│       │   ├── explore    the Explore page: its map, the inspector, and what note info draws its links with (built)
 │       │   ├── linking    wiki links in the window: what is offered after `[[`, following, making, rewriting on a rename (built)
 │       │   ├── alone      the workspace of a note's own window, and what the main window shows in the note's place (built)
 │       │   ├── asked      what an address or an opened file asks of the window, sharing, and copying a note's address (built)

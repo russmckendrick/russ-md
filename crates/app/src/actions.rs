@@ -402,7 +402,7 @@ actions!(
         /// Show the Explore page: the notes and the links between them (the plan, section
         /// 3.24).
         ShowExplore,
-        /// Show the open note in the middle of the Explore page.
+        /// Select the open note in Explore.
         ExploreOpenNote,
         /// On the Explore page, show the map of every note, or go back from it to the
         /// last note.
@@ -1346,7 +1346,7 @@ pub struct ShareNotes {
     pub notes: Vec<PathBuf>,
 }
 
-/// Show a note in the middle of the Explore page. The path is inside the notes folder.
+/// Select a note in Explore. The path is inside the notes folder.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
 pub struct ExploreNote {
@@ -1361,13 +1361,10 @@ pub struct ExploreFolder {
     pub folder: PathBuf,
 }
 
-/// Show the next notes on a side of the Explore page that has more than fit: the ones that
-/// link here, or the ones linked to.
+/// Toggle the list of notes without links.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
-pub struct ExploreMore {
-    pub here: bool,
-}
+pub struct ExploreUnlinked {}
 
 /// Put a note's `russmd://` address on the clipboard.
 #[derive(Clone, Debug, PartialEq, Action)]

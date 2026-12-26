@@ -1,15 +1,6 @@
-//! The Explore page (the plan, section 3.24; the design document, section 7.22): one note
-//! in the middle, the notes that link to it on its left and the ones it links to on its
-//! right, with every other note a dot behind them. Without a note in the middle it is the
-//! map of them all.
-//!
-//! `core::explore` works out the links and the places, off the main thread and only while
-//! the page is on show. Here each note has a [`Spot`], which springs to where the page
-//! wants it, so going from one note to the next, or out to the map, is the same notes
-//! moving and never a new picture. Frames are asked for only while something moves.
-
-use gpui::prelude::FluentBuilder;
-use std::cell::{Cell, RefCell};
+//! Explore keeps the connected notes in place. Selection changes the highlighted
+//! paths and the inspector, leaving the camera alone.
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -21,15 +12,16 @@ use gpui_kit::{
     Hsla, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, ParentElement, Path as Drawn, PathBuilder, PinchEvent, Pixels, Point, Role,
     ScrollDelta, ScrollEvent, ShapedLine, SharedString, StatefulInteractiveElement, Styled, Task,
-    TextAlign, TextRun, Window, canvas, div, fill, font, point, px, relative, size,
+    TextAlign, TextRun, Window, canvas, div, fill, font, point, px, size,
 };
+use russmd_core::dates;
 use russmd_core::explore::{Map, Star};
 use russmd_core::theme::Accent;
 
 use super::{Selection, SheetState, Workspace, columns, nav_row};
 use crate::actions::{
-    ExploreBack, ExploreDown, ExploreEveryNote, ExploreFolder, ExploreGo, ExploreLeft, ExploreMore,
-    ExploreNote, ExploreOpenNote, ExploreRight, ExploreUp, ExploreWholeMap, ExploreZoomIn,
+    ExploreBack, ExploreDown, ExploreEveryNote, ExploreFolder, ExploreGo, ExploreLeft, ExploreNote,
+    ExploreOpenNote, ExploreRight, ExploreUnlinked, ExploreUp, ExploreWholeMap, ExploreZoomIn,
     ExploreZoomOut, OpenNote, ShowExplore,
 };
 use crate::assets::Icon;
@@ -40,27 +32,8 @@ use crate::theme::{Palette, SANS};
 /// The key context of the page while it has the keyboard.
 pub const EXPLORE_CONTEXT: &str = "Explore";
 
-/// The cards beside the note, and the note's own, which is as high as it needs to be.
-const CARD: f32 = 196.;
-const CARD_HEIGHT: f32 = 90.;
-const NOTE: f32 = 276.;
-/// How far apart the cards on one side are, from middle to middle.
-const GAP: f32 = 106.;
-const CLOSEST: f32 = 98.;
-/// The most cards on a side.
-const MOST: usize = 7;
-/// The strip along the top, all that is above the cards, and the line along the foot.
 const STRIP: f32 = 50.;
-const HEAD: f32 = 96.;
 const FOOT: f32 = 52.;
-/// How stiff the springs are, and how soon they come to rest.
-const STIFF: f32 = 120.;
-const DAMP: f32 = 18.;
-/// When a line starts to be drawn after the notes set off, how much later each next one
-/// does, and how long each takes, in milliseconds.
-const LINES_AFTER: f32 = 160.;
-const LINE_EACH: f32 = 45.;
-const LINE_TAKES: f32 = 480.;
 /// Small maps can show every title that fits without collisions.
 const SMALL_MAP: usize = 40;
 /// How many notes can have their titles on the map, and from how many notes on the map is
@@ -69,13 +42,11 @@ const MOST_LINKED: usize = 60;
 const CROWDED: usize = 250;
 /// The most faint lines drawn. More are a fog that says nothing and takes long to draw,
 /// so in a large folder they are the ones between the notes most linked to; the rest show
-/// under the pointer, and beside a note in the middle.
+/// on hover or selection.
 const MANY_LINKS: usize = 1000;
 /// How far the map can be zoomed into, and how much closer each step is.
 const CLOSEST_ZOOM: f32 = 16.;
 const ZOOM_STEP: f32 = 1.6;
-/// From how far in every note in view can have its title, and not only those linked to.
-const EVERY_TITLE: f32 = 2.5;
 /// How much of a dot is left when another folder is the one on show.
 const FADED: f32 = 0.1;
 /// The accents a folder without a colour of its own is given on the map.
@@ -88,17 +59,10 @@ const SPARE: [Accent; 6] = [
     Accent::Petrol,
 ];
 
-/// Where a note is drawn now, and how much of a card it is: 0 is a dot.
 #[derive(Clone, Copy, Default)]
 struct Spot {
     x: f32,
     y: f32,
-    vx: f32,
-    vy: f32,
-    w: f32,
-    h: f32,
-    card: f32,
-    shown: f32,
 }
 
 /// How the map is looked at: how close, and how far its middle is from the page's.
@@ -164,35 +128,29 @@ impl View {
     }
 }
 
-/// Where the page wants a note.
-#[derive(Clone, Copy)]
-struct Aim {
-    x: f32,
-    y: f32,
-    card: Option<Card>,
-    shown: f32,
-    /// How long it waits before it sets off, in milliseconds.
-    wait: f32,
+// Reserve room for a marker, title and the paths around them.
+fn label_budget(page: (f32, f32), connected: usize, zoom: f32) -> usize {
+    let area = page.0 * (page.1 - STRIP - FOOT).max(0.);
+    let visible = connected as f32 / zoom.powi(2);
+    let space = if visible > CROWDED as f32 {
+        42000.
+    } else {
+        24000.
+    };
+    (area / space).clamp(4., MOST_LINKED as f32) as usize
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Card {
-    Middle,
-    /// Beside the note: -1 for the left and 1 for the right.
-    Side(f32),
+fn degree(star: &Star) -> usize {
+    star.into.len() + star.out.len()
 }
 
-/// A note beside the one in the middle.
-#[derive(Clone)]
-struct Neighbour {
-    at: usize,
-    side: f32,
-    order: usize,
-    line: SharedString,
-    /// Each of the two links to the other.
-    both: bool,
+/// The opening pulse settles into a slow, small change in the outer halo.
+fn halo(seconds: f32) -> f32 {
+    if seconds < 0.58 {
+        return 4. * (std::f32::consts::PI * seconds / 0.58).sin();
+    }
+    1.25 * (1. - ((seconds - 0.58) * std::f32::consts::FRAC_PI_2).cos())
 }
-
 /// The lines between the dots, once the dots are at rest.
 type Kept = Rc<RefCell<Option<([u32; 7], Drawn)>>>;
 
@@ -208,13 +166,13 @@ pub(super) struct Explorer {
     stale: bool,
     made: usize,
     making: Option<Task<()>>,
-    /// The note in the middle, or none for the map of every note.
+    /// Selected note, or none for the overview.
     middle: Option<PathBuf>,
     /// The notes gone through to get here, the last of them the latest.
     trail: Vec<PathBuf>,
-    /// Which cards are on show when a side has more than fit: left and right.
-    pages: [usize; 2],
-    spots: Vec<Spot>,
+    expanded: bool,
+
+    pulse: Option<Task<()>>,
     /// The same as they are on the page, with the view taken into account.
     seen: Vec<Spot>,
     page: (f32, f32),
@@ -231,10 +189,13 @@ pub(super) struct Explorer {
     /// When the notes last set off, and when the last frame was.
     since: Instant,
     last: Option<Instant>,
-    /// How wide the note's card is, and the ones beside it: less on a narrow page.
-    widths: (f32, f32),
-    note_height: Rc<Cell<f32>>,
     kept: Kept,
+}
+
+#[derive(Clone, Copy)]
+enum Rows {
+    Isolated,
+    Links(usize, bool),
 }
 
 impl Explorer {
@@ -250,8 +211,8 @@ impl Explorer {
             making: None,
             middle: None,
             trail: Vec::new(),
-            pages: [0, 0],
-            spots: Vec::new(),
+            expanded: false,
+            pulse: None,
             seen: Vec::new(),
             page: (0., 0.),
             view: View::WHOLE,
@@ -262,8 +223,6 @@ impl Explorer {
             hot: None,
             since: Instant::now(),
             last: None,
-            widths: (NOTE, CARD),
-            note_height: Rc::new(Cell::new(200.)),
             kept: Rc::default(),
         }
     }
@@ -278,19 +237,8 @@ impl Explorer {
         self.last = None;
     }
 
-    /// Takes a new map: each note stays where it is drawn, and sets off from there.
     fn take(&mut self, map: Map) {
         let first = self.map.stars.is_empty();
-        self.spots = map
-            .stars
-            .iter()
-            .map(|star| {
-                self.map
-                    .find(&star.rel)
-                    .and_then(|old| self.spots.get(old).copied())
-                    .unwrap_or_default()
-            })
-            .collect();
         self.trail.retain(|note| map.find(note).is_some());
         if self
             .middle
@@ -299,12 +247,15 @@ impl Explorer {
         {
             self.middle = self.trail.last().cloned();
         }
-        let count = |note: usize| map.stars[note].into.len();
-        let worth = |note: usize| !map.stars[note].daily && count(note) > 0;
+        let count = |note: usize| degree(&map.stars[note]);
+        let worth = |note: usize| count(note) > 0;
         self.most = (0..map.stars.len()).collect();
         self.most
             .sort_by_key(|note| (!worth(*note), std::cmp::Reverse(count(*note)), *note));
         self.worth = self.most.iter().filter(|note| worth(**note)).count();
+        if self.worth == 0 {
+            self.expanded = true;
+        }
         self.faint = (0..map.links.len()).collect();
         self.faint.sort_by_key(|link| {
             let ends = &map.links[*link];
@@ -317,7 +268,7 @@ impl Explorer {
             self.only = None;
         }
         self.map = Arc::new(map);
-        self.seen = self.spots.clone();
+        self.seen = vec![Spot::default(); self.map.stars.len()];
         self.made += 1;
         self.hot = None;
         self.last = None;
@@ -326,118 +277,11 @@ impl Explorer {
         }
     }
 
-    /// How many cards fit on a side.
-    fn room(height: f32) -> usize {
-        (((height - HEAD - FOOT) / CLOSEST) as usize).clamp(1, MOST)
-    }
-
-    /// The notes beside `middle` that are on show, and how many there are on each side.
-    fn neighbours(&self, middle: usize, height: f32) -> (Vec<Neighbour>, [usize; 2]) {
-        let map = &self.map;
-        let out: Vec<_> = map.links_to(middle).collect();
-        let here: Vec<_> = map
-            .links_here(middle)
-            .into_iter()
-            .filter(|(from, _)| !out.iter().any(|(to, _)| to == from))
-            .collect();
-        let room = Self::room(height);
-        let mut beside = Vec::new();
-        for (side, list) in [&here, &out].into_iter().enumerate() {
-            let pages = list.len().div_ceil(room).max(1);
-            let first = self.pages[side] % pages * room;
-            for (order, (at, link)) in list.iter().skip(first).take(room).enumerate() {
-                beside.push(Neighbour {
-                    at: *at,
-                    side: if side == 0 { -1. } else { 1. },
-                    order,
-                    line: link.line.clone().into(),
-                    both: side == 1 && map.links_to(*at).any(|(to, _)| to == middle),
-                });
-            }
-        }
-        (beside, [here.len(), out.len()])
-    }
-
-    fn side_distance(&self, width: f32) -> f32 {
-        (width / 2. - self.widths.1 / 2. - 14.).min((width * 0.32).clamp(350., 440.))
-    }
-
-    // Centre the pair of columns when all links run in one direction.
-    fn focus_x(&self, counts: [usize; 2]) -> f32 {
-        let shift = (self.side_distance(self.page.0) + (self.widths.1 - self.widths.0) / 2.) / 2.;
-        self.page.0 / 2.
-            + match counts {
-                [0, 0] => 0.,
-                [0, _] => -shift,
-                [_, 0] => shift,
-                _ => 0.,
-            }
-    }
-
-    /// Where every note belongs on a page this size.
-    fn aims(&self, beside: &[Neighbour], counts: [usize; 2], width: f32, height: f32) -> Vec<Aim> {
-        let (cx, cy) = (width / 2., (HEAD + height - FOOT) / 2.);
-        let middle = self.middle();
-        let spread = if middle.is_some() { 1.22 } else { 1. };
-        let mut extent = (
-            (cx - 70.).max(40.),
-            ((height - HEAD - FOOT) / 2. - 16.).max(40.),
-        );
-        if self.map.stars.len() <= SMALL_MAP {
-            extent = (extent.0.min(540.), extent.1.min(340.));
-        }
-        let mut aims: Vec<Aim> = self
-            .map
-            .stars
-            .iter()
-            .map(|star| Aim {
-                x: cx + star.place.0 * extent.0 * spread,
-                y: cy + star.place.1 * extent.1 * spread,
-                card: None,
-                shown: match middle {
-                    Some(_) => 0.,
-                    None if self.is_on_show(star) => 1.,
-                    None => FADED,
-                },
-                wait: 0.,
-            })
-            .collect();
-        let Some(middle) = middle else {
-            return aims;
-        };
-        let cx = self.focus_x(counts);
-        aims[middle] = Aim {
-            x: cx,
-            y: cy,
-            card: Some(Card::Middle),
-            shown: 1.,
-            wait: 0.,
-        };
-        let out = self.side_distance(width);
-        for card in beside {
-            let count = beside
-                .iter()
-                .filter(|other| other.side == card.side)
-                .count();
-            let gap = ((height - HEAD - FOOT) / count as f32).min(GAP);
-            let down = (card.order as f32 - (count as f32 - 1.) / 2.) * gap;
-            aims[card.at] = Aim {
-                x: cx + card.side * out,
-                y: cy + down,
-                card: Some(Card::Side(card.side)),
-                shown: 1.,
-                wait: card.order as f32 * 28.,
-            };
-        }
-        aims
-    }
-
-    /// Moves every note towards its place. Whether any has still to arrive.
-    fn advance(&mut self, aims: &[Aim], width: f32, height: f32) -> bool {
+    /// Fit only connected notes. Selection never changes the bounds.
+    fn advance(&mut self) -> bool {
         let still = motion::still();
         let slowed = motion::lasting(1000).as_secs_f32();
         let now = Instant::now();
-        let age = now.duration_since(self.since).as_secs_f32() * 1000. / slowed;
         let passed = self
             .last
             .replace(now)
@@ -445,17 +289,9 @@ impl Explorer {
                 now.duration_since(last).as_secs_f32() / slowed
             })
             .min(0.064);
-        let steps = (passed / 0.008).ceil().max(1.);
-        let step = passed / steps;
-        let near = 1. - (-9. * passed).exp();
+
+        let to = self.wanted;
         let mut moving = false;
-        // With a note in the middle the page is not zoomed. The map is as it was left on
-        // the way back out.
-        let to = if self.middle().is_some() {
-            View::WHOLE
-        } else {
-            self.wanted
-        };
         let apart = (self.view.zoom / to.zoom - 1.).abs() * 400.
             + (self.view.x - to.x).abs()
             + (self.view.y - to.y).abs();
@@ -465,70 +301,30 @@ impl Explorer {
             self.view = self.view.towards(to, 1. - (-14. * passed).exp());
             moving = true;
         }
-        for (spot, aim) in self.spots.iter_mut().zip(aims) {
-            let (w, h) = match aim.card {
-                Some(Card::Middle) => (self.widths.0, self.note_height.get()),
-                Some(Card::Side(_)) => (self.widths.1, CARD_HEIGHT),
-                None => (spot.w, spot.h),
-            };
-            let card = if aim.card.is_some() { 1. } else { 0. };
-            if spot.w == 0. {
-                // Not drawn before: it comes out from the middle of the page.
-                spot.x = width / 2. + (aim.x - width / 2.) * 0.12;
-                spot.y = height / 2. + (aim.y - height / 2.) * 0.12;
-                (spot.w, spot.h) = if card > 0. {
-                    (w, h)
-                } else {
-                    (CARD, CARD_HEIGHT)
-                };
-            }
-            if still {
-                (spot.x, spot.y, spot.w, spot.h) = (aim.x, aim.y, w, h);
-                (spot.vx, spot.vy, spot.card, spot.shown) = (0., 0., card, aim.shown);
-                continue;
-            }
-            if age >= aim.wait {
-                for _ in 0..steps as usize {
-                    spot.vx += ((aim.x - spot.x) * STIFF - spot.vx * DAMP) * step;
-                    spot.vy += ((aim.y - spot.y) * STIFF - spot.vy * DAMP) * step;
-                    spot.x += spot.vx * step;
-                    spot.y += spot.vy * step;
-                }
-            }
-            spot.w += (w - spot.w) * near;
-            spot.h += (h - spot.h) * near;
-            spot.card += (card - spot.card) * near;
-            spot.shown += (aim.shown - spot.shown) * near;
-            let far = (aim.x - spot.x).abs().max((aim.y - spot.y).abs());
-            let turning = (spot.card - card).abs().max((spot.shown - aim.shown).abs());
-            let growing = (spot.w - w).abs().max((spot.h - h).abs());
-            if far > 0.2
-                || spot.vx.abs().max(spot.vy.abs()) > 2.
-                || turning > 0.004
-                || growing > 0.3
-            {
-                moving = true;
-            } else {
-                (spot.x, spot.y, spot.w, spot.h) = (aim.x, aim.y, w, h);
-                (spot.vx, spot.vy, spot.card, spot.shown) = (0., 0., card, aim.shown);
-            }
-        }
+
         let (cx, cy) = self.centre();
-        self.seen.clone_from(&self.spots);
-        for spot in &mut self.seen {
-            spot.x = cx + (spot.x - cx) * self.view.zoom + self.view.x;
-            spot.y = cy + (spot.y - cy) * self.view.zoom + self.view.y;
+        let (mut lo, mut hi) = ((1f32, 1f32), (-1f32, -1f32));
+        for &i in &self.most[..self.worth] {
+            let (x, y) = self.map.stars[i].place;
+            lo = (lo.0.min(x), lo.1.min(y));
+            hi = (hi.0.max(x), hi.1.max(y));
         }
-        let moving = moving || (!still && age < LINES_AFTER + LINE_EACH * MOST as f32 + LINE_TAKES);
-        if !moving {
-            self.last = None;
+        let project = |v: f32, a: f32, b: f32, half: f32, pad: f32| {
+            (v - (a + b) * 0.5) * 2. * (half - pad).max(0.) / (b - a).max(0.15) * self.view.zoom
+        };
+        let span = (self.worth as f32).sqrt();
+        for &i in &self.most[..self.worth] {
+            let (x, y) = self.map.stars[i].place;
+            self.seen[i] = Spot {
+                x: cx + self.view.x + project(x, lo.0, hi.0, cx.min(165. * span), 80.),
+                y: cy + self.view.y + project(y, lo.1, hi.1, (cy - STRIP).min(112. * span), 58.),
+            };
         }
         moving
     }
-
     /// The middle of the part of the page the map is on.
     fn centre(&self) -> (f32, f32) {
-        (self.page.0 / 2., (HEAD + self.page.1 - FOOT) / 2.)
+        (self.page.0 / 2., (STRIP + self.page.1 - FOOT) / 2.)
     }
 
     fn is_on_show(&self, star: &Star) -> bool {
@@ -543,6 +339,22 @@ impl Explorer {
 
     fn label(&self, at: usize) -> String {
         let star = &self.map.stars[at];
+
+        if star.daily
+            && let Some(date) = star
+                .rel
+                .file_stem()
+                .and_then(|f| f.to_str())
+                .and_then(dates::parse_daily_stem)
+            && star.title == dates::long_date(date)
+        {
+            return format!(
+                "{} {} {}",
+                dates::day_name(date).chars().take(3).collect::<String>(),
+                date.day(),
+                dates::month_name(date).chars().take(3).collect::<String>()
+            );
+        }
         if self.map.stars.len() <= SMALL_MAP
             && self
                 .map
@@ -560,12 +372,7 @@ impl Explorer {
     /// The notes in view that can have their titles beside them, the most linked to
     /// first.
     fn named(&self) -> Vec<usize> {
-        let from = if self.view.zoom < EVERY_TITLE && self.map.stars.len() > SMALL_MAP {
-            self.worth
-        } else {
-            self.most.len()
-        };
-        self.most[..from]
+        self.most[..self.worth]
             .iter()
             .copied()
             .filter(|at| self.is_on_show(&self.map.stars[*at]) && self.in_view(*at))
@@ -575,11 +382,11 @@ impl Explorer {
 
     /// Zooms about a place on the page, or the chosen note, or the middle of the page.
     fn zoom(&mut self, by: f32, about: Option<(f32, f32)>) {
-        if self.middle().is_some() {
-            return;
-        }
         let centre = self.centre();
-        let chosen = self.hot.map(|at| (self.seen[at].x, self.seen[at].y));
+        let chosen = self
+            .hot
+            .or_else(|| self.middle().filter(|&i| self.in_view(i)))
+            .map(|at| (self.seen[at].x, self.seen[at].y));
         let (x, y) = about.or(chosen).unwrap_or(centre);
         self.wanted = self
             .wanted
@@ -592,43 +399,23 @@ impl Explorer {
         self.view = self.wanted;
     }
 
-    /// How much of the line to the `order`th card is drawn.
-    fn line_drawn(&self, order: usize) -> f32 {
-        if motion::still() {
-            return 1.;
-        }
-        let slowed = motion::lasting(1000).as_secs_f32();
-        let age = self.since.elapsed().as_secs_f32() * 1000. / slowed;
-        let part = ((age - LINES_AFTER - LINE_EACH * order as f32) / LINE_TAKES).clamp(0., 1.);
-        1. - (1. - part).powi(3)
-    }
-
     fn radius(&self, at: usize) -> f32 {
-        // Smaller where there are many, so that they do not run together.
-        let part = (300. / self.map.stars.len() as f32).sqrt().clamp(0.45, 1.);
-        let base = if self.map.stars.len() <= SMALL_MAP {
-            4.5
-        } else {
-            3.
-        };
-        (base + (self.map.stars[at].into.len() as f32).sqrt().min(5.) * 2.7)
-            * part
-            * self.view.zoom.powf(0.4)
+        let density = (self.page.0 * self.page.1 / (self.worth.max(1) as f32)).sqrt();
+        let scale = (density / 125. * self.view.zoom).clamp(0.25, 1.);
+        (4. + (degree(&self.map.stars[at]) as f32).sqrt().min(4.) * 2.6) * scale
     }
-
-    /// The dot nearest a point, if one is near enough to be meant.
     fn nearest(&self, x: f32, y: f32) -> Option<usize> {
-        if self.middle().is_some() {
-            return None;
-        }
-        self.seen
+        self.most[..self.worth]
             .iter()
-            .enumerate()
-            .filter(|(at, spot)| spot.card < 0.5 && self.is_on_show(&self.map.stars[*at]))
-            .map(|(at, spot)| (at, (spot.x - x).hypot(spot.y - y)))
-            .filter(|(_, far)| *far < 26.)
+            .copied()
+            .filter(|&i| self.is_on_show(&self.map.stars[i]) && self.in_view(i))
+            .map(|i| {
+                let spot = self.seen[i];
+                (i, (spot.x - x).hypot(spot.y - y))
+            })
+            .filter(|(_, d)| *d < 24.)
             .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(at, _)| at)
+            .map(|p| p.0)
     }
 }
 
@@ -653,10 +440,7 @@ fn along(curve: &[(f32, f32); 4], t: f32) -> [(f32, f32); 4] {
 /// The line between two dots, bowed a little so that lines between the same places part.
 fn bowed(path: &mut PathBuilder, from: (f32, f32), to: (f32, f32), origin: Point<Pixels>) {
     let place = |(x, y): (f32, f32)| origin + point(px(x), px(y));
-    let bend = (
-        (from.0 + to.0) / 2. + (to.1 - from.1) * 0.16,
-        (from.1 + to.1) / 2. - (to.0 - from.0) * 0.16,
-    );
+    let bend = control(from, to);
     path.move_to(place(from));
     path.curve_to(place(to), place(bend));
 }
@@ -669,6 +453,7 @@ pub(super) struct Picture {
     /// The key the faint lines are kept under while nothing moves.
     keep: Option<[u32; 7]>,
     kept: Kept,
+    trace: Option<f32>,
     lit: Vec<((f32, f32), (f32, f32))>,
     accent: Hsla,
     dots: Vec<(f32, f32, f32, Hsla)>,
@@ -690,6 +475,7 @@ impl Picture {
             faint_colour: accent,
             keep: None,
             kept: Rc::default(),
+            trace: None,
             lit: Vec::new(),
             accent,
             dots,
@@ -727,6 +513,25 @@ impl Picture {
             }
             if let Ok(path) = path.build() {
                 window.paint_path(path, self.accent.opacity(0.6));
+            }
+        }
+        if let Some(t) = self.trace {
+            let mut flash = PathBuilder::stroke(px(2.2));
+            for &(a, b) in &self.lit {
+                let bend = control(a, b);
+                let pos = |v: f32| {
+                    let u = 1. - v;
+                    origin
+                        + point(
+                            px(u * u * a.0 + 2. * u * v * bend.0 + v * v * b.0),
+                            px(u * u * a.1 + 2. * u * v * bend.1 + v * v * b.1),
+                        )
+                };
+                flash.move_to(pos((t - 0.09).max(0.)));
+                flash.line_to(pos((t + 0.09).min(1.)));
+            }
+            if let Ok(path) = flash.build() {
+                window.paint_path(path, self.accent.opacity((t * std::f32::consts::PI).sin()));
             }
         }
         let dot = |x: f32, y: f32, radius: f32, colour: Hsla, window: &mut Window| {
@@ -772,6 +577,12 @@ impl Picture {
     }
 }
 
+fn control(from: (f32, f32), to: (f32, f32)) -> (f32, f32) {
+    (
+        (from.0 + to.0) * 0.5 + (to.1 - from.1) * 0.11,
+        (from.1 + to.1) * 0.5 - (to.0 - from.0) * 0.11,
+    )
+}
 impl Workspace {
     pub(super) fn exploring(&self) -> bool {
         matches!(self.sheet, SheetState::Explore)
@@ -837,7 +648,7 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Puts a note in the middle.
+    /// Select a note without changing the map layout.
     pub(super) fn explore_note(
         &mut self,
         action: &ExploreNote,
@@ -853,7 +664,7 @@ impl Workspace {
             None => explorer.trail.push(action.note.clone()),
         }
         explorer.middle = Some(action.note.clone());
-        explorer.pages = [0, 0];
+        explorer.expanded = explorer.worth == 0;
         explorer.set_off();
         cx.notify();
     }
@@ -956,19 +767,16 @@ impl Workspace {
         cx.notify();
     }
 
-    /// The next cards on a side that has more than fit.
-    pub(super) fn explore_more(
+    pub(super) fn explore_unlinked(
         &mut self,
-        action: &ExploreMore,
+        _: &ExploreUnlinked,
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.explorer.pages[usize::from(!action.here)] += 1;
-        self.explorer.set_off();
+        self.explorer.expanded = !self.explorer.expanded;
         cx.notify();
     }
-
-    /// `↩`: goes to the note that is chosen, and opens the one in the middle when none is.
+    /// Return selects the highlighted note or opens the selection.
     pub(super) fn explore_go(
         &mut self,
         _: &ExploreGo,
@@ -980,11 +788,13 @@ impl Workspace {
             .hot
             .and_then(|at| self.explorer.map.stars.get(at));
         let action: Box<dyn Action> = match (chosen, &self.explorer.middle) {
-            (Some(star), _) => Box::new(ExploreNote {
-                note: star.rel.clone(),
-            }),
-            (None, Some(note)) => Box::new(OpenNote { note: note.clone() }),
-            (None, None) => return,
+            (Some(star), _) if Some(&star.rel) != self.explorer.middle.as_ref() => {
+                Box::new(ExploreNote {
+                    note: star.rel.clone(),
+                })
+            }
+            (_, Some(note)) => Box::new(OpenNote { note: note.clone() }),
+            (_, None) => return,
         };
         window.dispatch_action(action, cx);
     }
@@ -1013,16 +823,14 @@ impl Workspace {
     fn hold_map(&mut self, event: &MouseDownEvent, _: &mut Window, _: &mut Context<Self>) {
         let explorer = &mut self.explorer;
         explorer.dragged = false;
-        let can = explorer.middle().is_none() && !explorer.wanted.is_whole();
+        let can = !explorer.wanted.is_whole();
         explorer.held = can.then_some(event.position);
     }
 
-    /// Chooses the nearest note that way: among the cards with a note in the middle, and
-    /// among them all on the map.
     fn explore_step(&mut self, across: f32, down: f32, cx: &mut Context<Self>) {
         let explorer = &self.explorer;
         let middle = explorer.middle();
-        let from = explorer.hot.or(middle);
+        let from = explorer.hot.or(middle).filter(|&at| explorer.in_view(at));
         let (x, y) = match from {
             Some(at) => (explorer.seen[at].x, explorer.seen[at].y),
             None => explorer.named().first().map_or(explorer.centre(), |at| {
@@ -1031,21 +839,16 @@ impl Workspace {
         };
         // Among thousands of dots the next is rarely the one wanted, so it is the next
         // of those with a title that is gone to.
-        let named =
-            (middle.is_none() && explorer.map.stars.len() > CROWDED).then(|| explorer.named());
+        let named = (middle.is_none() && explorer.worth > CROWDED).then(|| explorer.named());
         let next = explorer
             .seen
             .iter()
             .enumerate()
-            .filter(|(at, spot)| {
-                let can = match (middle, &named) {
-                    (Some(_), _) => spot.card > 0.5,
-                    (None, Some(named)) => named.contains(at),
-                    (None, None) => {
-                        explorer.is_on_show(&explorer.map.stars[*at]) && explorer.in_view(*at)
-                    }
-                };
-                can && Some(*at) != from && Some(*at) != middle
+            .filter(|(at, _)| {
+                Some(*at) != from
+                    && explorer.in_view(*at)
+                    && explorer.is_on_show(&explorer.map.stars[*at])
+                    && named.as_ref().is_none_or(|names| names.contains(at))
             })
             .filter_map(|(at, spot)| {
                 let (dx, dy) = (spot.x - x, spot.y - y);
@@ -1110,8 +913,6 @@ impl Workspace {
             .collect()
     }
 
-    /// The page, in the place of the note list and the sheet. It is on the glass, and the
-    /// notes on it are paper.
     pub(super) fn render_explore(
         &mut self,
         frame: &columns::Frame,
@@ -1125,26 +926,39 @@ impl Workspace {
         } else {
             0.
         };
-        let width = f32::from(view.width) - frame.sidebar_width() - list;
+        let width = (f32::from(view.width) - frame.sidebar_width() - list).max(1.);
         let height = f32::from(view.height);
+
+        let panel = (width * 0.27).clamp(255., 320.).min(width * 0.43);
+        let total = width;
+        let width = width - panel;
         self.explorer.page = (width, height);
-        self.explorer.widths = (
-            (width * 0.31).clamp(NOTE, 360.).min(width * 0.34),
-            (width * 0.22).clamp(CARD, 260.).min(width * 0.24),
-        );
         let middle = self.explorer.middle();
-        let (beside, counts) = middle.map_or_else(Default::default, |middle| {
-            self.explorer.neighbours(middle, height)
+        let moving = self.explorer.advance();
+        let animate = middle.is_some_and(|at| self.explorer.in_view(at))
+            && !motion::still()
+            && motion::plays_in(window);
+        let seconds = animate.then(|| {
+            self.explorer.since.elapsed().as_secs_f32() / motion::lasting(1000).as_secs_f32()
         });
-        let aims = self.explorer.aims(&beside, counts, width, height);
-        let moving = self.explorer.advance(&aims, width, height);
-        if moving {
+        if moving || seconds.is_some_and(|t| t < 0.58) {
             window.request_animation_frame();
+        } else if animate && self.explorer.pulse.is_none() {
+            self.explorer.pulse = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(66))
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    this.explorer.pulse = None;
+                    if this.exploring() {
+                        cx.notify();
+                    }
+                });
+            }));
         }
-        let clear = middle.is_none();
         let colours = self.folder_colours(self.explorer.map.groups().into_keys(), palette, cx);
-        let picture =
-            self.explore_picture(&beside, &colours, moving, (width, height), palette, window);
+
+        let picture = self.explore_picture(seconds, &colours, moving, palette, window);
         let page = div()
             .id("explore")
             .role(Role::Group)
@@ -1158,7 +972,7 @@ impl Workspace {
             .overflow_hidden()
             .on_mouse_move(
                 cx.listener(move |this, event: &MouseMoveEvent, window, cx| {
-                    let left = f32::from(window.viewport_size().width) - width;
+                    let left = f32::from(window.viewport_size().width) - total;
                     let (x, y) = (f32::from(event.position.x), f32::from(event.position.y));
                     let explorer = &mut this.explorer;
                     if !matches!(
@@ -1208,23 +1022,18 @@ impl Workspace {
                 }),
             )
             .on_pinch(cx.listener(move |this, event: &PinchEvent, window, cx| {
-                let left = f32::from(window.viewport_size().width) - width;
+                let left = f32::from(window.viewport_size().width) - total;
                 let about = (
                     f32::from(event.position.x) - left,
                     f32::from(event.position.y),
                 );
                 this.explorer.zoom(1. + event.delta, Some(about));
-                if this.explorer.middle().is_none() {
-                    // The map is under the fingers, and does not follow after them.
-                    this.explorer.view = this.explorer.wanted;
-                }
+                // The map is under the fingers, and does not follow after them.
+                this.explorer.view = this.explorer.wanted;
                 cx.notify();
             }))
             .on_scroll(cx.listener(move |this, event: &ScrollEvent, window, cx| {
-                if this.explorer.middle().is_some() {
-                    return;
-                }
-                let left = f32::from(window.viewport_size().width) - width;
+                let left = f32::from(window.viewport_size().width) - total;
                 let about = (
                     f32::from(event.position.x) - left,
                     f32::from(event.position.y),
@@ -1248,80 +1057,112 @@ impl Workspace {
             .on_hover(cx.listener(move |this, over: &bool, window, cx| {
                 // A key press is taken for the pointer leaving, and is not: it stays where
                 // it was, and the note chosen with the keys stays chosen.
-                let inside = window.mouse_position().x > window.viewport_size().width - px(width);
+                let inside = window.mouse_position().x > window.viewport_size().width - px(total)
+                    && window.mouse_position().x < window.viewport_size().width - px(panel);
                 if !over && !inside && this.explorer.hot.take().is_some() {
                     cx.notify();
                 }
             }))
-            .on_click(cx.listener(|this, _, window, cx| {
-                if std::mem::take(&mut this.explorer.dragged) {
-                    return;
-                }
-                if let Some(star) = this
-                    .explorer
-                    .hot
-                    .and_then(|at| this.explorer.map.stars.get(at))
-                {
-                    let note = star.rel.clone();
-                    window.dispatch_action(Box::new(ExploreNote { note }), cx);
-                }
-            }));
+            .on_click(
+                cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+                    if std::mem::take(&mut this.explorer.dragged) {
+                        return;
+                    }
+
+                    let pos = event.position();
+                    let x = f32::from(pos.x) - f32::from(window.viewport_size().width) + total;
+                    let y = f32::from(pos.y);
+                    if !(STRIP..height - FOOT).contains(&y) {
+                        return;
+                    }
+                    if let Some(at) = this.explorer.nearest(x, y) {
+                        let note = this.explorer.map.stars[at].rel.clone();
+                        if event.click_count() == 2 {
+                            window.dispatch_action(Box::new(OpenNote { note }), cx);
+                        } else {
+                            window.dispatch_action(Box::new(ExploreNote { note }), cx);
+                        }
+                    } else if this.explorer.middle.is_some() {
+                        window.dispatch_action(Box::new(ExploreEveryNote), cx);
+                    }
+                }),
+            );
+        let page = if self.explorer.worth == 0
+            && !self.explorer.stale
+            && !self.explorer.map.stars.is_empty()
+        {
+            page.child(
+                div()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .text_color(palette.muted)
+                    .gap(px(7.))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(palette.fg)
+                            .child("No connections yet"),
+                    )
+                    .child("Link two notes with [[a note title]]"),
+            )
+        } else {
+            page
+        };
         let page = if self.explorer.hot.is_some() {
             page.cursor_pointer()
         } else {
             page
         };
-        let mut cards: Vec<usize> = (0..self.explorer.spots.len())
-            .filter(|at| self.explorer.spots[*at].card > 0.03)
-            .collect();
-        cards.sort_by_key(|at| Some(*at) == middle);
-        let cards: Vec<AnyElement> = cards
-            .into_iter()
-            .map(|at| self.render_explore_card(at, middle, &beside, palette, cx))
-            .collect();
-        page.child(
-            canvas(
-                |_, _, _| (),
-                move |bounds, _, window, cx| {
-                    // The strip along the top and the foot are for words, so a map that is
-                    // zoomed into stops short of them.
-                    let map = if clear {
-                        Bounds::from_corners(
+
+        let page = page
+            .child(
+                canvas(
+                    |_, _, _| (),
+                    move |bounds, _, window, cx| {
+                        let map = Bounds::from_corners(
                             bounds.origin + point(px(0.), px(STRIP)),
                             bounds.bottom_right() - point(px(0.), px(FOOT * 0.9)),
-                        )
-                    } else {
-                        bounds
-                    };
-                    window.with_content_mask(Some(ContentMask { bounds: map }), |window| {
-                        picture.paint(bounds, window, cx)
-                    });
-                },
+                        );
+                        window.with_content_mask(Some(ContentMask { bounds: map }), |window| {
+                            picture.paint(bounds, window, cx)
+                        });
+                    },
+                )
+                .absolute()
+                .size_full(),
             )
-            .absolute()
-            .size_full(),
-        )
-        .children(cards)
-        .child(self.render_explore_head(frame, middle, counts, height, palette))
-        .child(self.render_explore_foot(&colours, palette))
-        .into_any_element()
+            .child(self.render_explore_head(frame, middle, palette))
+            .child(self.render_explore_foot(&colours, palette));
+        div()
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .bg(palette.bg)
+            .child(page)
+            .child(self.connections(panel, palette, cx))
+            .into_any_element()
     }
-
     fn explore_picture(
         &self,
-        beside: &[Neighbour],
+        seconds: Option<f32>,
         colours: &HashMap<PathBuf, Hsla>,
         moving: bool,
-        (width, height): (f32, f32),
         palette: &Palette,
         window: &mut Window,
     ) -> Picture {
         let explorer = &self.explorer;
         let (map, spots) = (&explorer.map, &explorer.seen);
         let middle = explorer.middle();
-        let hot = explorer.hot;
+
+        let (width, height) = explorer.page;
+        let focus = middle
+            .filter(|&i| degree(&map.stars[i]) > 0)
+            .or(explorer.hot);
         let place = |at: usize| (spots[at].x, spots[at].y);
-        let shown = spots.iter().map(|spot| spot.shown).fold(0., f32::max);
         let faint = explorer
             .faint
             .iter()
@@ -1332,86 +1173,75 @@ impl Workspace {
                         && (explorer.view.is_whole() || explorer.in_view(*at))
                 })
             })
-            .take(if middle.is_none() { MANY_LINKS } else { 0 })
+            .take(MANY_LINKS)
             .map(|link| (place(link.from), place(link.to)))
             .collect();
-        let strength = match (middle, hot) {
-            (Some(_), _) => 0.05,
-            (None, Some(_)) => 0.06,
-            (None, None) => 0.19,
+        let dense = explorer.worth as f32 / explorer.view.zoom.powi(2) > CROWDED as f32;
+        let strength = match (dense, focus.is_some()) {
+            (true, true) => 0.018,
+            (true, false) => 0.05,
+            (false, true) => 0.11,
+            _ => 0.23,
         };
-        let lit: Vec<_> = hot
-            .map(|at| {
-                map.beside(at)
-                    .filter(|other| Some(*other) != middle)
-                    .map(|other| (place(at), place(other)))
-                    .collect()
-            })
-            .filter(|_| middle.is_none())
-            .unwrap_or_default();
-        let near: Vec<usize> = hot.map(|at| map.beside(at).collect()).unwrap_or_default();
-        let dots = spots
-            .iter()
-            .enumerate()
-            .filter_map(|(at, spot)| {
-                let radius = explorer
-                    .radius(at)
-                    .max(if hot == Some(at) { 5. } else { 0. })
-                    * (1. - spot.card);
-                let out = spot.x < -radius || spot.x > width + radius;
-                if radius < 0.3 || out || spot.y < -radius || spot.y > height + radius {
-                    return None;
+        let mut near = std::collections::HashSet::new();
+        // Limit overdraw at hubs. The inspector lists every edge.
+        let mut lit = Vec::new();
+        if let Some(i) = focus {
+            near.insert(i);
+            for &idx in map.stars[i].out.iter().chain(&map.stars[i].into) {
+                let edge = &map.links[idx];
+                near.extend([edge.from, edge.to]);
+                if lit.len() < 64 && (explorer.in_view(edge.from) || explorer.in_view(edge.to)) {
+                    lit.push((place(edge.from), place(edge.to)));
                 }
-                let star = &map.stars[at];
-                let colour = if star.daily {
-                    palette.muted
-                } else {
-                    colours.get(&star.group).copied().unwrap_or(palette.muted)
-                };
-                let aside =
-                    middle.is_none() && hot.is_some() && hot != Some(at) && !near.contains(&at);
-                let lifted = if hot == Some(at) { 1. } else { spot.shown };
-                Some((
-                    spot.x,
-                    spot.y,
-                    radius,
-                    colour.opacity(lifted * if aside { 0.25 } else { 1. }),
-                ))
-            })
-            .collect();
-        let strands = middle
-            .map(|middle| {
-                let note = spots[middle];
-                beside
-                    .iter()
-                    .map(|card| {
-                        let spot = spots[card.at];
-                        let from = (
-                            note.x + card.side * note.w / 2. * note.card,
-                            note.y + (spot.y - note.y) * 0.13,
-                        );
-                        let to = (spot.x - card.side * spot.w / 2. * spot.card, spot.y);
-                        let bend = (to.0 - from.0) * 0.55;
-                        let strong = hot == Some(card.at);
-                        let there = hot.is_some_and(|hot| beside.iter().any(|card| card.at == hot));
-                        Strand {
-                            curve: [from, (from.0 + bend, from.1), (to.0 - bend, to.1), to],
-                            drawn: explorer.line_drawn(card.order),
-                            width: if strong { 2.4 } else { 1.5 },
-                            colour: palette.accent.opacity(if there && !strong {
-                                0.3
-                            } else {
-                                0.8
-                            }),
-                            ends: (card.side < 0. || card.both, card.side > 0.),
-                        }
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+            }
+        }
+        let mut dots = Vec::new();
+        for i in explorer.most[..explorer.worth]
+            .iter()
+            .rev()
+            .copied()
+            .filter(|&i| Some(i) != focus)
+            .chain(focus.filter(|&i| degree(&map.stars[i]) > 0))
+        {
+            if !explorer.in_view(i) {
+                continue;
+            }
+            let star = &map.stars[i];
+            let colour = colours.get(&star.group).copied().unwrap_or(palette.muted);
+            let (x, y) = place(i);
+            let radius = explorer
+                .radius(i)
+                .max(if focus == Some(i) { 7. } else { 0. })
+                * if explorer.hot == Some(i) { 1.12 } else { 1. };
+            if middle == Some(i) {
+                let ring = radius + 5.;
+                dots.push((
+                    x,
+                    y,
+                    ring + 5. + seconds.map_or(0., halo),
+                    palette.accent.opacity(0.12),
+                ));
+                dots.push((x, y, ring, palette.accent));
+                dots.push((x, y, ring - 2., palette.bg));
+            } else if radius > 4. {
+                dots.push((x, y, radius + 2., palette.bg));
+            }
+            let opacity = if !explorer.is_on_show(star) {
+                FADED
+            } else if focus.is_some() && !near.contains(&i) {
+                if dense { 0.2 } else { 0.44 }
+            } else if dense && !near.contains(&i) {
+                0.66
+            } else {
+                1.
+            };
+            dots.push((x, y, radius, colour.opacity(opacity)));
+        }
+        let trace = seconds.filter(|t| *t < 0.54).map(|t| t / 0.54);
         Picture {
             faint,
-            faint_colour: palette.fg.opacity(strength * shown.min(1.)),
+            faint_colour: palette.fg.opacity(strength),
             keep: (!moving).then_some([
                 explorer.made as u32,
                 middle.map_or(0, |at| at as u32 + 1),
@@ -1426,46 +1256,56 @@ impl Workspace {
             lit,
             accent: palette.accent,
             dots,
-            strands,
+            strands: Vec::new(),
+            trace,
             labels: self.explore_labels(&near, palette, window),
-            behind: (map.stars.len() > CROWDED).then(|| palette.bg.opacity(0.85)),
+            behind: Some(palette.bg),
         }
     }
-
-    /// The titles beside the dots: of the notes most linked to, as many as there is room
-    /// for, or of the note under the pointer and the ones it is linked with.
     fn explore_labels(
         &self,
-        near: &[usize],
+        near: &std::collections::HashSet<usize>,
         palette: &Palette,
         window: &mut Window,
     ) -> Vec<(f32, f32, ShapedLine)> {
         let explorer = &self.explorer;
         let hot = explorer.hot;
         let middle = explorer.middle();
-        let wanted: Vec<usize> = match (hot, middle) {
-            (Some(at), Some(_)) if explorer.seen[at].card < 0.5 => vec![at],
-            (_, Some(_)) => return Vec::new(),
-            (Some(at), None) => std::iter::once(at)
-                .chain(near.iter().copied().take(40))
-                .collect(),
-            (None, None) => explorer.named(),
-        };
-        let slowed = motion::lasting(1000).as_secs_f32();
-        let strength = if motion::still() || hot.is_some() {
-            1.
-        } else {
-            ((explorer.since.elapsed().as_secs_f32() / slowed - 0.25) / 0.4).clamp(0., 1.)
-        };
-        if strength <= 0. {
-            return Vec::new();
+
+        let budget = label_budget(explorer.page, explorer.worth, explorer.view.zoom);
+        let mut wanted = explorer.named();
+        if wanted.len() > budget {
+            if let Some(i) = middle
+                .or(hot)
+                .filter(|&i| degree(&explorer.map.stars[i]) > 0)
+            {
+                wanted = explorer
+                    .map
+                    .beside(i)
+                    .filter(|&n| explorer.in_view(n))
+                    .take(budget)
+                    .collect();
+            } else {
+                wanted.sort_by_key(|&i| explorer.map.stars[i].daily);
+                wanted.truncate(budget);
+            }
+        }
+        for i in [middle, hot].into_iter().flatten() {
+            if explorer.in_view(i) {
+                wanted.retain(|n| *n != i);
+                wanted.insert(0, i);
+            }
         }
         let mut taken: Vec<[f32; 4]> = Vec::new();
         let mut labels = Vec::new();
         for at in &wanted {
             let spot = explorer.seen[*at];
             let mut face = font(SANS);
-            face.weight = FontWeight::SEMIBOLD;
+            face.weight = if middle == Some(*at) {
+                FontWeight::SEMIBOLD
+            } else {
+                FontWeight::MEDIUM
+            };
             let mut title = explorer.label(*at).replace('\n', " ");
             if title.chars().count() > 34 {
                 title = title
@@ -1479,7 +1319,11 @@ impl Workspace {
             let run = TextRun {
                 len: title.len(),
                 font: face,
-                color: palette.fg.opacity(strength),
+                color: if near.is_empty() || near.contains(at) || hot == Some(*at) {
+                    palette.fg
+                } else {
+                    palette.muted
+                },
                 background_color: None,
                 underline: None,
                 strikethrough: None,
@@ -1488,8 +1332,10 @@ impl Workspace {
                 .text_system()
                 .shape_line(title.into(), px(12.5), &[run], None);
             let half = f32::from(line.width) / 2. + 4.;
-            let radius = explorer.radius(*at);
-            for top in [spot.y - radius - 19., spot.y + radius + 3.] {
+            let radius = explorer
+                .radius(*at)
+                .max(if middle == Some(*at) { 7. } else { 0. });
+            for top in [spot.y + radius + 9., spot.y - radius - 25.] {
                 // Whole, beside a dot that is near the edge of the page.
                 let x = spot.x.min(explorer.page.0 - half - 6.).max(half + 6.);
                 let place = [x - half, top, x + half, top + 16.];
@@ -1506,7 +1352,10 @@ impl Workspace {
                         || dot.y + radius < place[1]
                         || dot.y - radius > place[3]
                 });
-                if clear || hot == Some(*at) {
+                if top >= STRIP
+                    && top + 16. <= explorer.page.1 - FOOT
+                    && (clear || hot == Some(*at) || middle == Some(*at))
+                {
                     taken.push(place);
                     labels.push((place[0] + 4., top, line));
                     break;
@@ -1516,202 +1365,216 @@ impl Workspace {
         labels
     }
 
-    fn render_explore_card(
-        &self,
-        at: usize,
-        middle: Option<usize>,
-        beside: &[Neighbour],
-        palette: &Palette,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let explorer = &self.explorer;
-        let spot = explorer.seen[at];
-        let star = &explorer.map.stars[at];
+    fn connection_row(&self, at: usize, line: String, p: &Palette) -> AnyElement {
+        let hover = p.hover;
+        let e = &self.explorer;
+        let map = &e.map;
+        let star = &map.stars[at];
         let note = star.rel.clone();
-        let is_middle = Some(at) == middle;
-        let neighbour = beside.iter().find(|card| card.at == at);
-        let there = is_middle || neighbour.is_some();
-        let hot = explorer.hot == Some(at) && !is_middle;
-        // It opens out of its dot, and closes back into it.
-        let dot = explorer.radius(at) * 2.;
-        let (w, h) = (
-            dot + (spot.w - dot) * spot.card,
-            dot + (spot.h - dot) * spot.card,
-        );
-        let full = if is_middle {
-            explorer.widths.0
-        } else {
-            explorer.widths.1
-        };
-        let title = div()
-            .font_family(SANS)
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(palette.fg)
-            .child(star.title.clone());
-        let folder = star
-            .rel
-            .parent()
-            .filter(|folder| !folder.as_os_str().is_empty())
-            .map_or("Notes".to_owned(), |folder| {
-                folder.to_string_lossy().replace('/', " / ")
-            });
-        let content = if is_middle {
-            let snippet = self
-                .library
-                .note_at(&star.rel)
-                .map(|note| note.snippet.clone())
-                .unwrap_or_default();
-            let measured = explorer.note_height.clone();
-            div()
-                .w(px(full))
-                .on_children_prepainted(move |children, window, _| {
-                    let height = children
-                        .first()
-                        .map_or(200., |all| f32::from(all.size.height));
-                    if (measured.replace(height) - height).abs() > 0.5 {
-                        window.request_animation_frame();
-                    }
-                })
-                .child(
-                    div()
-                        .px(px(22.))
-                        .py(px(20.))
-                        .child(
-                            div()
-                                .truncate()
-                                .text_size(px(11.5))
-                                .text_color(palette.muted)
-                                .child(folder),
-                        )
-                        .child(
-                            title
-                                .mt(px(4.))
-                                .text_size(px(23.))
-                                .line_height(relative(1.18))
-                                .line_clamp(3)
-                                .text_ellipsis(),
-                        )
-                        .when(
-                            star.into.is_empty() && explorer.map.links_to(at).next().is_none(),
-                            |note| {
-                                note.child(
-                                    div()
-                                        .mt(px(8.))
-                                        .text_size(px(12.))
-                                        .text_color(palette.muted)
-                                        .child("No linked notes"),
-                                )
-                            },
-                        )
-                        .children((!snippet.is_empty()).then(|| {
-                            div()
-                                .mt(px(9.))
-                                .text_size(px(13.5))
-                                .line_height(relative(1.55))
-                                .text_color(palette.secondary)
-                                .line_clamp(6)
-                                .text_ellipsis()
-                                .child(snippet)
-                        })),
-                )
-        } else {
-            div()
-                .w(px(full))
-                .px(px(12.))
-                .py(px(9.))
-                .child(
-                    div()
-                        .truncate()
-                        .text_size(px(11.))
-                        .line_height(px(17.))
-                        .text_color(palette.muted)
-                        .child(folder),
-                )
-                .child(
-                    title
-                        .text_size(px(14.))
-                        .line_height(relative(1.25))
-                        .truncate(),
-                )
-                .children(neighbour.map(|card| {
-                    div()
-                        .mt(px(2.))
-                        .text_size(px(12.))
-                        .line_height(relative(1.35))
-                        .text_color(palette.muted)
-                        .line_clamp(2)
-                        .text_ellipsis()
-                        .child(card.line.clone())
-                }))
-        };
-        let card = div()
-            .id(("explore-card", at))
+        div()
+            .id(("connection", at))
             .role(Role::Button)
             .aria_label(SharedString::from(star.title.clone()))
-            .absolute()
-            .left(px(spot.x - w / 2.))
-            .top(px(spot.y - h / 2.))
-            .w(px(w))
-            .h(px(h))
-            .rounded(px((if is_middle { 12f32 } else { 10. }).min(h / 2.)))
-            .bg(palette.raised)
-            .shadow(if is_middle {
-                palette.paper_shadow()
-            } else {
-                palette.control_shadow()
-            })
-            .overflow_hidden()
-            .opacity((spot.card * 1.3).min(1.))
+            .flex_none()
+            .rounded(px(7.))
+            .px(px(9.))
+            .py(px(8.))
+            .hover(move |style| style.bg(hover))
             .child(
                 div()
-                    .absolute()
-                    .top_0()
-                    .left(px((w - full) / 2.))
-                    .opacity(((spot.card - 0.35) / 0.65).clamp(0., 1.))
-                    .child(content),
-            );
-        if !there {
-            return card.into_any_element();
-        }
-        let action: Box<dyn Action> = if is_middle {
-            Box::new(OpenNote { note: note.clone() })
-        } else {
-            Box::new(ExploreNote { note: note.clone() })
-        };
-        let card = if hot {
-            card.border_1().border_color(palette.accent)
-        } else {
-            card
-        };
-        card.cursor_pointer()
-            .occlude()
-            .on_mouse_move(cx.listener(move |this, _, _, cx| {
-                let hot = (!is_middle).then_some(at);
-                if this.explorer.hot != hot {
-                    this.explorer.hot = hot;
-                    cx.notify();
-                }
-            }))
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                    let menu = this.note_menu(std::slice::from_ref(&note), cx);
-                    menus::show(menu, event.position, window, cx);
-                }),
+                    .truncate()
+                    .text_color(p.fg)
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(e.label(at)),
             )
+            .child(div().mt(px(3.)).truncate().child(line))
             .on_click(move |_, window, cx| {
-                cx.stop_propagation();
-                window.dispatch_action(action.boxed_clone(), cx);
+                window.dispatch_action(Box::new(ExploreNote { note: note.clone() }), cx)
             })
+            .h(px(52.))
             .into_any_element()
     }
 
+    // Keep large fan-in and unlinked lists virtualised.
+    fn connections(&self, width: f32, p: &Palette, cx: &Context<Self>) -> AnyElement {
+        let e = &self.explorer;
+        let map = &e.map;
+        let hover = p.hover;
+        let rows = |id: &'static str, count: usize, source: Rows| {
+            let palette = p.clone();
+            gpui_kit::uniform_list(
+                id,
+                count,
+                cx.processor(move |this, range: std::ops::Range<usize>, _, _| {
+                    let e = &this.explorer;
+                    let map = &e.map;
+                    range
+                        .filter_map(|n| {
+                            let (at, line) = match source {
+                                Rows::Isolated => {
+                                    let &at = e.most.get(e.worth + n)?;
+                                    (at, map.stars[at].group.display().to_string())
+                                }
+                                Rows::Links(i, incoming) => {
+                                    let star = map.stars.get(i)?;
+                                    let idx = if incoming {
+                                        star.into.get(n)
+                                    } else {
+                                        star.out.get(n)
+                                    }?;
+                                    let link = &map.links[*idx];
+                                    (
+                                        if incoming { link.from } else { link.to },
+                                        link.line.clone(),
+                                    )
+                                }
+                            };
+                            Some(this.connection_row(at, line, &palette))
+                        })
+                        .collect::<Vec<_>>()
+                }),
+            )
+            .h(px(52. * count.min(9) as f32))
+            .w_full()
+            .flex_none()
+        };
+        let heading = |text: String| {
+            div()
+                .flex_none()
+                .px(px(9.))
+                .mt(px(18.))
+                .mb(px(6.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(text)
+        };
+        let mut pane = div()
+            .id(("connections", e.middle().map_or(0, |i| i + 1)))
+            .w(px(width))
+            .flex_none()
+            .h_full()
+            .overflow_y_scroll()
+            .border_l_1()
+            .border_color(p.hairline)
+            .px(px(12.))
+            .py(px(18.))
+            .text_size(px(12.))
+            .text_color(p.muted);
+        if let Some(i) = e.middle() {
+            let star = &map.stars[i];
+            let note = star.rel.clone();
+            let folder = note
+                .parent()
+                .filter(|f| !f.as_os_str().is_empty())
+                .map_or_else(|| "Notes".to_string(), |f| f.display().to_string());
+            pane = pane.child(
+                div()
+                    .px(px(9.))
+                    .child(div().truncate().child(folder))
+                    .child(
+                        div()
+                            .mt(px(6.))
+                            .text_size(px(20.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(p.fg)
+                            .child(star.title.clone()),
+                    )
+                    .child(
+                        div()
+                            .mt(px(8.))
+                            .text_size(px(13.))
+                            .text_color(p.secondary)
+                            .child(
+                                self.library
+                                    .note_at(&note)
+                                    .map(|n| n.snippet.clone())
+                                    .unwrap_or_default(),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .id("open-selected")
+                            .role(Role::Button)
+                            .mt(px(14.))
+                            .py(px(5.))
+                            .text_center()
+                            .rounded(px(7.))
+                            .bg(p.field)
+                            .text_color(p.fg)
+                            .hover(move |style| style.bg(hover))
+                            .child("Open note")
+                            .on_click(move |_, window, cx| {
+                                window
+                                    .dispatch_action(Box::new(OpenNote { note: note.clone() }), cx)
+                            }),
+                    ),
+            );
+            for (label, indices, incoming) in [
+                ("Links here", &star.into, true),
+                ("Links to", &star.out, false),
+            ] {
+                if indices.is_empty() {
+                    continue;
+                }
+                pane = pane
+                    .child(heading(format!("{label}   {}", indices.len())))
+                    .child(rows(label, indices.len(), Rows::Links(i, incoming)));
+            }
+            if degree(star) == 0 {
+                pane = pane.child(heading("No links yet".into()));
+            }
+        } else {
+            pane = pane.child(
+                div()
+                    .px(px(9.))
+                    .text_color(p.fg)
+                    .text_size(px(17.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child("Connections"),
+            );
+            if e.worth > 0 {
+                pane = pane.child(heading("Most connected".into())).children(
+                    e.most[..e.worth].iter().take(6).map(|&i| {
+                        let star = &map.stars[i];
+                        self.connection_row(
+                            i,
+                            format!("{} incoming · {} outgoing", star.into.len(), star.out.len()),
+                            p,
+                        )
+                    }),
+                );
+            }
+        }
+        let count = map.stars.len() - e.worth;
+        if count > 0 {
+            let expanded = e.expanded;
+            pane = pane.child(
+                div()
+                    .id("unlinked")
+                    .role(Role::Button)
+                    .mt(px(16.))
+                    .p(px(9.))
+                    .rounded(px(7.))
+                    .hover(move |style| style.bg(hover))
+                    .child(format!(
+                        "{}  {count} {} without links",
+                        if expanded { "⌄" } else { "›" },
+                        if count == 1 { "note" } else { "notes" }
+                    ))
+                    .on_click(|_, window, cx| {
+                        window.dispatch_action(Box::new(ExploreUnlinked {}), cx)
+                    }),
+            );
+            if expanded {
+                pane = pane.child(rows("isolated", count, Rows::Isolated));
+            }
+        }
+        pane.into_any_element()
+    }
     fn render_explore_head(
         &self,
         frame: &columns::Frame,
         middle: Option<usize>,
-        counts: [usize; 2],
-        height: f32,
         palette: &Palette,
     ) -> impl IntoElement + use<> {
         let explorer = &self.explorer;
@@ -1764,104 +1627,47 @@ impl Workspace {
                     .child("Explore"),
             );
         }
-        let room = Explorer::room(height);
-        let heading = |here: bool| {
-            let side = usize::from(!here);
-            let count = counts[side];
-            let label = if here { "Links here" } else { "Links to" };
-            let first = explorer.pages[side] % count.div_ceil(room).max(1) * room;
-            let words = if count > room {
-                format!(
-                    "{label}, {} to {} of {count}",
-                    first + 1,
-                    (first + room).min(count)
-                )
-            } else {
-                format!("{label} · {count}")
-            };
-            let visible = (count - first).clamp(1, room) as f32;
-            let down = (visible - 1.) / 2. * ((height - HEAD - FOOT) / visible).min(GAP);
-            let x = explorer.focus_x(counts);
-            let y = explorer.centre().1;
-            let distance = explorer.side_distance(explorer.page.0);
-            let heading = div()
-                .absolute()
-                .left(px(
-                    x + if here { -distance } else { distance } - explorer.widths.1 / 2.
-                ))
-                .top(px((y - down - CARD_HEIGHT / 2. - 31.).max(STRIP)))
-                .id(label)
-                .px(px(7.))
-                .py(px(3.))
-                .rounded(px(6.))
-                .text_size(px(12.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(palette.muted)
-                .child(words);
-            if count > room {
-                heading
-                    .role(Role::Button)
-                    .aria_label("Show more links")
-                    .hover(move |style| style.bg(hover))
-                    .on_click(move |_, window, cx| {
-                        window.dispatch_action(Box::new(ExploreMore { here }), cx)
-                    })
-            } else if count == 0 {
-                heading.invisible()
-            } else {
-                heading
-            }
-        };
         let pressed = palette.pressed;
-        div()
-            .absolute()
-            .top_0()
-            .left_0()
-            .right_0()
-            .child(
-                div()
-                    .h(px(STRIP))
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .pl(px(16.))
-                    .pr(px(20.))
-                    .child(frame.beside_strip())
-                    .child(Self::column_controls(frame, false, palette))
-                    .child(crumbs)
-                    .children((middle.is_some() || !trail.is_empty()).then(|| {
-                        let back = trail.last().cloned().filter(|_| middle.is_none());
-                        div()
-                            .id("explore-every-note")
-                            .role(Role::Button)
-                            .flex_none()
-                            .px(px(11.))
-                            .py(px(4.))
-                            .rounded(px(7.))
-                            .bg(palette.field)
-                            .hover(move |style| style.bg(pressed))
-                            .child(if middle.is_some() {
-                                "Show every note"
-                            } else {
-                                "Back to the note"
-                            })
-                            .on_click(move |_, window, cx| {
-                                window.dispatch_action(
-                                    match &back {
-                                        Some(note) => Box::new(ExploreNote { note: note.clone() }),
-                                        None => Box::new(ExploreEveryNote),
-                                    },
-                                    cx,
-                                )
-                            })
-                    })),
-            )
-            .when(middle.is_some(), |head| {
-                head.child(heading(true)).child(heading(false))
-            })
+        div().absolute().top_0().left_0().right_0().child(
+            div()
+                .h(px(STRIP))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .pl(px(16.))
+                .pr(px(20.))
+                .child(frame.beside_strip())
+                .child(Self::column_controls(frame, false, palette))
+                .child(crumbs)
+                .children((middle.is_some() || !trail.is_empty()).then(|| {
+                    let back = trail.last().cloned().filter(|_| middle.is_none());
+                    div()
+                        .id("explore-every-note")
+                        .role(Role::Button)
+                        .flex_none()
+                        .px(px(11.))
+                        .py(px(4.))
+                        .rounded(px(7.))
+                        .bg(palette.field)
+                        .hover(move |style| style.bg(pressed))
+                        .child(if middle.is_some() {
+                            "Clear selection"
+                        } else {
+                            "Back to the note"
+                        })
+                        .on_click(move |_, window, cx| {
+                            window.dispatch_action(
+                                match &back {
+                                    Some(note) => Box::new(ExploreNote { note: note.clone() }),
+                                    None => Box::new(ExploreEveryNote),
+                                },
+                                cx,
+                            )
+                        })
+                })),
+        )
     }
 
-    /// What the colours are, on the map, or what the keys do, with a note in the middle.
     fn render_explore_foot(
         &self,
         colours: &HashMap<PathBuf, Hsla>,
@@ -1870,11 +1676,7 @@ impl Workspace {
         let map = &self.explorer.map;
         let foot = div()
             .absolute()
-            .left(px(if self.explorer.middle.is_some() {
-                23.
-            } else {
-                14.
-            }))
+            .left(px(14.))
             .right(px(20.))
             .bottom(px(13.))
             .flex()
@@ -1890,11 +1692,6 @@ impl Workspace {
                     "Reading the notes…"
                 },
             );
-        }
-        if self.explorer.middle.is_some() {
-            return foot.child(div().truncate().child(
-                "← ↑ ↓ →  Select     ↩  Follow link or open centre note     ⌫  Back     esc  Show every note",
-            ));
         }
         let mut named: Vec<(&Path, usize)> = map
             .groups()
@@ -2021,6 +1818,21 @@ mod tests {
 
     const PAGE: (f32, f32) = (1000., 800.);
 
+    #[test]
+    fn labels_follow_the_available_space_and_zoom() {
+        assert!(label_budget(PAGE, 5000, 1.) < label_budget(PAGE, 5000, 8.));
+        assert!(label_budget(PAGE, 60, 1.) < 60);
+        assert!(label_budget(PAGE, 60, 1.) > label_budget((540., 480.), 60, 1.));
+        assert!(label_budget(PAGE, 13, 1.) >= 13);
+    }
+
+    #[test]
+    fn halo_settles_into_a_smaller_four_second_cycle() {
+        assert!(halo(0.29) > 3.9);
+        assert_eq!(halo(0.58), 0.);
+        assert!((halo(2.58) - 2.5).abs() < 0.001);
+        assert!(halo(4.58).abs() < 0.001);
+    }
     #[test]
     fn what_is_under_the_pointer_stays_there_as_the_map_is_zoomed() {
         // Where a place on the map is on the page, from its middle.

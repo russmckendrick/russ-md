@@ -145,7 +145,7 @@ Images and other attached files are not kept in earlier versions.
 
 ## Explore
 
-Explore is a map of your notes and the wiki links between them. Click **Explore** in the sidebar to see the links of the open note. Choose **Show every note** to see the whole map. **Go → Explore** resumes the previous view.
+Explore shows the wiki links between your notes. Click **Explore** in the sidebar to start with the open note. **Go → Explore** resumes the previous view. The map fits the connected notes to the window. Expand **notes without links** in the inspector to find the others.
 
 Each dot is a note, in the colour of its folder, and the more notes link to it the larger it is. Notes in one folder are near one another, and linked notes are drawn together. Point at a dot to see its title and what it is linked to.
 
@@ -156,12 +156,12 @@ Each dot is a note, in the colour of its folder, and the more notes link to it t
   </picture>
 </p>
 
-Click a dot to put that note in the middle. The notes that link to it are on the left and the notes it links to are on the right, each with the words the link is in. Click one of those to go to it in turn, or click the note in the middle to open it. The way you came is along the top, and each name in it can be clicked. **Show every note** goes back to the map.
+Click a dot to highlight its connections. The map stays in place. **Links here** lists notes that mention the selection and **Links to** lists notes it mentions. Each row shows the words around the link. Click a row to follow it, or a name at the top to go back. Double-click a dot or choose **Open note** to read the note. **Clear selection** returns to the overview.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../images/links-dark.png">
-    <img src="../images/links-light.png" alt="A note in the middle of Explore, with the notes that link to it on the left and those it links to on the right">
+    <img src="../images/links-light.png" alt="Selected note on the map with its links in the inspector on the right">
   </picture>
 </p>
 
