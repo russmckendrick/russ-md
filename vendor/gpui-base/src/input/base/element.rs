@@ -3676,7 +3676,8 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                             visible_byte_range,
                         )
                     })
-                    .flatten();
+                    .flatten()
+                    .map(|styles| clip_styles_to_lines(styles, text, visible_buffer_lines));
             }
         };
         let Some(highlighter) = highlighter.as_mut() else {
@@ -3688,7 +3689,8 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                         visible_byte_range,
                     )
                 })
-                .flatten();
+                .flatten()
+                .map(|styles| clip_styles_to_lines(styles, text, visible_buffer_lines));
         };
 
         let mut styles = Vec::with_capacity(visible_buffer_lines.len());
@@ -5393,6 +5395,29 @@ impl<'a> RunIndex<'a> {
             &(start - skipped..line_offset + range.end - skipped),
         )
     }
+}
+
+/// Clip `styles` to the bytes of `lines`, which are in order and skip the lines hidden in a
+/// fold. The runs made from the styles cover the drawn lines only (see `layout_lines`), so a
+/// style over hidden text would shift every run after the fold.
+fn clip_styles_to_lines(
+    styles: Vec<(Range<usize>, HighlightStyle)>,
+    text: &Rope,
+    lines: &[usize],
+) -> Vec<(Range<usize>, HighlightStyle)> {
+    let mut ranges: Vec<Range<usize>> = Vec::new();
+    for (ix, &line) in lines.iter().enumerate() {
+        // +1 for the `\n`
+        let end = text.line_end_offset(line) + 1;
+        match ranges.last_mut() {
+            Some(last) if lines[ix - 1] + 1 == line => last.end = end,
+            _ => ranges.push(text.line_start_offset(line)..end),
+        }
+    }
+    if ranges.len() < 2 {
+        return styles;
+    }
+    clip_styles_to_ranges(styles, &ranges)
 }
 
 /// Clip sorted `styles` to the sorted, disjoint `ranges`, splitting styles
@@ -10552,6 +10577,18 @@ mod tests {
         // Undershooting runs keep the shortfall (the tail is left unshaped,
         // matching `runs_for_range` clipping).
         assert_eq!(align_runs_to_char_boundaries(text, &runs(&[3, 3])), None);
+    }
+
+    #[test]
+    fn test_clip_styles_to_lines_leaves_out_folded_text() {
+        let style = HighlightStyle::default();
+        let text = Rope::from("# a\nhidden\n# b\nc");
+        // Nothing hidden: the styles are as they were.
+        let whole = clip_styles_to_lines(vec![(0..15, style)], &text, &[0, 1, 2, 3]);
+        assert_eq!(whole, vec![(0..15, style)]);
+        // Line 1 is in a fold: what is left is as long as the lines drawn.
+        let folded = clip_styles_to_lines(vec![(0..15, style)], &text, &[0, 2, 3]);
+        assert_eq!(folded, vec![(0..4, style), (11..15, style)]);
     }
 
     #[test]

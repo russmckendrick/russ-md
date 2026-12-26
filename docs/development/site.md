@@ -4,7 +4,7 @@ russ.md is a home page with a Mac download, a Homebrew command and links to the 
 
 Astro builds the pages in `site/src/pages/` with the assets in `site/public/`. The page and the notes follow the system appearance by default. The appearance button cycles through System, Light and Dark. The choice follows the reader across pages in the same tab. The home page shows seven views of the Mac app using the guide screenshots, with Writing first. The preview and its full-size link follow the chosen appearance. The Contour drawing extends behind the navigation.
 
-The home page preview uses the same captures as the guide. Writing shows the Source gutter with Todo folded. Today shows the same note in Read. Todo uses Week and Explore shows the link inspector. The appearance switch changes both the preview and the full-size image. The window buttons are drawn in CSS over the preview only.
+The home page preview uses the same captures as the guide. Writing shows the Source gutter with Todo folded. Today shows the same note in Read. Calendar shows the daily notes by month. Todo uses Week and Explore shows the link inspector. The appearance switch changes both the preview and the full-size image. The window buttons are drawn in CSS over the preview only.
 
 The [notebook](../../site/src/Notebook.astro) opens from the cover, the Open me button or one of eight [shortcuts](../../site/src/Examples.astro). Markdown comes first. MCP opens the app’s default instructions. Wide screens show two leaves. On small screens the shortcuts sit above the note. During a turn the printed face stops edge-on and a plain lining completes the movement. Reduce Motion opens the page immediately.
 
@@ -98,7 +98,7 @@ There are 29 screens in each appearance. Open the [Pro reference](mockups/pro.ht
 | Files | What to look for |
 |---|---|
 | `today`, `inline` | Same date, heading, checkboxes and code in Read and Inline |
-| `source`, `source-folded` | Gutter arrows visible at rest. Line 2 folds lines 3–5, with the next section still visible. Check the bottom-right cursor position. |
+| `source`, `source-folded` | Gutter arrows visible at rest. The colours below the fold on the right words. Line 2 folds lines 3–5, with the next section still visible. Check the bottom-right cursor position. |
 | `sidebar`, `list`, `focus` | Independent column controls, empty space for native traffic lights, no outer paper border |
 | `appearance` | Pro Light and Pro Dark selected under Follow the system |
 | `week`, `calendar` | Seven daily rows in Week and a grid with the scheduled agenda below it in Month |

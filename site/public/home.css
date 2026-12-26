@@ -309,7 +309,7 @@ figcaption{color:var(--muted);font-size:16px}
 .landing header{height:auto;padding-bottom:10px}.landing .wordmark svg{width:128px}
 .hero h1{font-size:clamp(45px,10vw,64px)}.hero h1 em{display:block}
 .lead{font-size:17px}.actions{gap:14px;flex-wrap:wrap}.download{font-size:14px;padding:11px 16px}.actions .more{font-size:14px}
-.switcher button{padding:8px 1.19vw;font-size:clamp(10px,2.9vw,14px)}
+.switcher button{padding:8px .95vw;font-size:clamp(9px,2.7vw,14px)}
 .switcher{gap:0}.showcase{margin-top:30px}
 .pier img{width:90px;height:auto}.landing header nav{font-size:13px}.spread h2,.desk h2,.install h2,.access h3{font-size:42px}
 }
