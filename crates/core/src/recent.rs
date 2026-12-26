@@ -19,6 +19,32 @@ const FILE_NAME: &str = "outside.json";
 /// How many files Open Recent offers.
 pub const MOST: usize = 10;
 
+/// What a window was showing: the view, and how far down the file it was.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct View {
+    /// The Read view, and not the editor. Which editor is a setting of the app's.
+    pub reading: bool,
+    /// The byte of the file that was at the top. A place in the text, so that it holds in
+    /// another view and at another width.
+    pub at: usize,
+    /// How far into what starts there the top of the view was, in points.
+    pub within: f32,
+}
+
+/// Whether `path` is on a drive that is not connected. macOS has a folder in `/Volumes`
+/// for each drive and share, and takes it away when the drive goes.
+pub fn is_away(path: &Path) -> bool {
+    is_away_from(path, Path::new("/Volumes"))
+}
+
+fn is_away_from(path: &Path, volumes: &Path) -> bool {
+    path.strip_prefix(volumes)
+        .ok()
+        .and_then(|rest| rest.components().next())
+        .is_some_and(|drive| !volumes.join(drive).exists())
+}
+
 /// A window that is open on such a file.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct OpenWindow {
@@ -26,6 +52,9 @@ pub struct OpenWindow {
     /// Where it is and how big, once the window has said.
     #[serde(default)]
     pub frame: Option<Frame>,
+    /// What it was showing when the app was last quit.
+    #[serde(default)]
+    pub view: Option<View>,
 }
 
 /// The files opened and the windows open.
@@ -132,9 +161,27 @@ impl Recent {
                 self.windows.push(OpenWindow {
                     path: path.to_path_buf(),
                     frame,
+                    view: None,
                 });
                 true
             }
+        }
+    }
+
+    /// What is remembered of a window on the file: one that is open, or one from before
+    /// that has not come back.
+    pub fn remembered(&self, path: &Path) -> Option<&OpenWindow> {
+        self.windows.iter().find(|open| open.path == path)
+    }
+
+    /// What the window on the file is showing.
+    pub fn showing(&mut self, path: &Path, view: View) -> bool {
+        match self.window(path) {
+            Some(open) if open.view != Some(view) => {
+                open.view = Some(view);
+                true
+            }
+            _ => false,
         }
     }
 
@@ -219,6 +266,37 @@ mod tests {
 
         assert!(recent.window_closed(a));
         assert_eq!(open(&recent), [b]);
+    }
+
+    #[test]
+    fn what_a_window_shows_is_remembered_with_it() {
+        let mut recent = Recent::default();
+        let a = Path::new("/p/a.md");
+        let view = View {
+            reading: true,
+            at: 120,
+            within: 4.,
+        };
+        assert!(!recent.showing(a, view), "there is no window");
+        recent.window_at(a, Some(frame(10.)));
+        assert!(recent.showing(a, view));
+        assert!(!recent.showing(a, view));
+        recent.window_at(a, Some(frame(30.)));
+        assert_eq!(recent.remembered(a).and_then(|w| w.view), Some(view));
+        recent.window_closed(a);
+        assert_eq!(recent.remembered(a), None);
+    }
+
+    #[test]
+    fn a_file_on_a_drive_that_has_gone_is_away_and_not_deleted() {
+        let dir = tempfile::tempdir().unwrap_or_else(|error| panic!("no folder: {error}"));
+        let volumes = dir.path();
+        assert!(fs::create_dir(volumes.join("Stick")).is_ok());
+        let away = |path: PathBuf| is_away_from(&path, volumes);
+        assert!(!away(volumes.join("Stick/notes/a.md")), "deleted, not away");
+        assert!(away(volumes.join("Card/notes/a.md")));
+        assert!(!away(PathBuf::from("/Users/me/a.md")));
+        assert!(!away(volumes.to_path_buf()));
     }
 
     #[test]

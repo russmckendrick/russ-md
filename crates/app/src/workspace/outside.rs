@@ -16,11 +16,13 @@ use gpui_kit::{
     div, px,
 };
 use russmd_core::reading::{self, LinkTarget};
+use russmd_core::recent::View;
 use russmd_core::theme::Status;
 use russmd_core::watch::{self, FolderWatcher};
 use russmd_core::{library, outside, passage, settings::EditorStyle, text};
 
 use super::finding::Jump;
+use super::inline::Anchor;
 use super::{Mode, SETTLE, SheetState, Workspace};
 use crate::actions::{
     AddFileToInbox, CloseWindow, KeepMyText, OpenFile, OpenLink, OpenWikiLink, RevealInFinder,
@@ -45,6 +47,8 @@ pub(super) struct Outside {
     clash: Option<Clash>,
     /// The callout that asks it.
     asking: Option<u64>,
+    /// What the window showed in the last run, until the file is read.
+    resume: Option<View>,
     /// The next save makes the file again: it has gone, and the user wants it back.
     remake: bool,
     watcher: Option<FolderWatcher>,
@@ -84,6 +88,7 @@ impl Workspace {
     pub fn outside(
         root: PathBuf,
         path: PathBuf,
+        resume: Option<View>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -94,6 +99,7 @@ impl Workspace {
             path: path.clone(),
             clash: None,
             asking: None,
+            resume,
             remake: false,
             watcher: None,
         });
@@ -206,6 +212,9 @@ impl Workspace {
                             }
                             this.ask(Clash::Unsaved(theirs), cx);
                         }
+                        if let Some(view) = this.outside.as_mut().and_then(|o| o.resume.take()) {
+                            this.show_as_before(view, window, cx);
+                        }
                     }
                     Err(error) => this.sheet = SheetState::Problem(sentence(&error)),
                 }
@@ -213,6 +222,98 @@ impl Workspace {
             });
         })
         .detach();
+    }
+
+    // ----- As it was ---------------------------------------------------------------------
+
+    /// What the window shows, to be shown again at the next launch. `None` until the
+    /// file is there to be looked at.
+    pub fn file_view(&self, cx: &App) -> Option<View> {
+        let outside = self.outside.as_ref()?;
+        if self.doc.is_none() || outside.resume.is_some() {
+            return None;
+        }
+        let reading = self.mode == Mode::Read;
+        let top = if reading {
+            self.read_top(cx)
+        } else if Session::global(cx).settings.editor_style() == EditorStyle::Inline {
+            self.inline.read(cx).top()
+        } else {
+            self.source_top(cx)
+        };
+        Some(View {
+            reading,
+            at: top.map_or(0, |top| top.at),
+            within: top.map_or(0., |top| f32::from(top.within)),
+        })
+    }
+
+    /// The place at the top of the source view: the row there, and how far into it the
+    /// view starts.
+    fn source_top(&self, cx: &App) -> Option<Anchor> {
+        let editor = self.editor.read(cx);
+        let line = f64::from(f32::from(editor.line_height()?));
+        let down = (-editor.scroll_y_f64()).max(0.);
+        // A hair over, so that a row that starts exactly at the top is that row.
+        let row = (down / line + 0.01).floor();
+        Some(Anchor {
+            at: editor
+                .display_map()
+                .display_row_column_to_offset(row as usize, 0),
+            within: px((down - row * line).max(0.) as f32),
+        })
+    }
+
+    /// Puts the view and the place back as `view` has them.
+    fn show_as_before(&mut self, view: View, window: &mut Window, cx: &mut Context<Self>) {
+        // The file may have changed since, and the place be inside a character now.
+        let text = self.editor.read(cx).value();
+        let mut at = view.at.min(text.len());
+        while !text.is_char_boundary(at) {
+            at -= 1;
+        }
+        let anchor = Anchor {
+            at,
+            within: px(view.within),
+        };
+        if view.reading {
+            self.set_mode(Mode::Read, window, cx);
+            // Taken up once the read view has the text the place is in.
+            self.mode_anchor = Some(anchor);
+        } else if Session::global(cx).settings.editor_style() == EditorStyle::Inline {
+            self.inline
+                .update(cx, |inline, cx| inline.scroll_to(anchor, cx));
+        } else {
+            self.show_source_place(anchor, 0, window, cx);
+        }
+    }
+
+    /// Scrolls the source view to `anchor` once it has been laid out, which it has to be
+    /// before it can be scrolled.
+    fn show_source_place(
+        &mut self,
+        anchor: Anchor,
+        frames: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        cx.on_next_frame(window, move |this, window, cx| {
+            let Some(line) = this.editor.read(cx).line_height() else {
+                if frames < 30 {
+                    this.show_source_place(anchor, frames + 1, window, cx);
+                }
+                return;
+            };
+            this.editor.update(cx, |editor, cx| {
+                let line = f64::from(f32::from(line));
+                let row = editor.display_map().offset_to_display_row(anchor.at, false);
+                let height = f64::from(f32::from(editor.input_bounds().size.height));
+                let lowest = (editor.content_height_f64() - height).max(0.);
+                let down = row as f64 * line + f64::from(f32::from(anchor.within));
+                editor.set_scroll_y_f64(-down.min(lowest), cx);
+            });
+        });
+        cx.notify();
     }
 
     /// Looks at the file again whenever something happens to it.

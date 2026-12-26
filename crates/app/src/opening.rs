@@ -10,6 +10,7 @@ use std::path::PathBuf;
 
 use gpui_kit::{App, AppContext, Task};
 use russmd_core::address::{self, Asked};
+use russmd_core::recent::is_away;
 use russmd_core::{reading, vault};
 
 use crate::capture::{self, Form};
@@ -105,14 +106,15 @@ pub fn files(paths: Vec<PathBuf>, cx: &mut App) {
                 let found = std::fs::canonicalize(&path)
                     .ok()
                     .filter(|path| path.is_file());
-                (inside, found, path)
+                let away = found.is_none() && is_away(&path);
+                (inside, found, away, path)
             })
             .collect::<Vec<_>>()
     });
     cx.spawn(async move |cx| {
         let sorted = sorted.await;
         cx.update(|cx| {
-            for (inside, found, path) in sorted {
+            for (inside, found, away, path) in sorted {
                 let is_note = path
                     .extension()
                     .and_then(|extension| extension.to_str())
@@ -141,16 +143,26 @@ pub fn files(paths: Vec<PathBuf>, cx: &mut App) {
                     None => match found {
                         Some(found) => {
                             recent::opened(&found, cx);
-                            note_window::open_file(root.clone(), found, cx);
+                            // One that could not come back at launch comes back as it was.
+                            let was = recent::remembered(&found, cx);
+                            note_window::open_file(root.clone(), found, was, cx).detach();
                         }
                         None => {
-                            recent::forget(&path, cx);
+                            // A file on a drive that is not there is offered still.
+                            if !away {
+                                recent::forget(&path, cx);
+                            }
+                            let why = if away {
+                                "The drive it is on is not connected."
+                            } else {
+                                "There is no file there."
+                            };
                             let name = name_of(&path);
                             main_window::show_and(cx, move |_, _, cx| {
                                 notices::alert(
                                     Level::Info,
                                     format!("“{name}” cannot be opened"),
-                                    "There is no file there.",
+                                    why,
                                     &[],
                                     cx,
                                     |_, _| {},

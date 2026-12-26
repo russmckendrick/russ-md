@@ -20,8 +20,8 @@ use gpui_kit::{
     size,
 };
 use russmd_core::index::Index;
-use russmd_core::layout::Frame;
 use russmd_core::library::Library;
+use russmd_core::recent::{OpenWindow, View};
 
 use crate::actions::{CloseWindow, MinimiseWindow, ToggleFullScreen, ZoomWindow};
 use crate::layout;
@@ -92,6 +92,16 @@ fn all(cx: &App) -> Vec<(PathBuf, AnyWindowHandle, Entity<Workspace>)> {
         .unwrap_or_default()
 }
 
+/// The windows of files from outside the notes folder, each with its workspace.
+pub fn files(cx: &App) -> Vec<(PathBuf, Entity<Workspace>)> {
+    all(cx)
+        .into_iter()
+        // A note is listed by its path in the notes folder, a file by its full path.
+        .filter(|(path, ..)| path.is_absolute())
+        .map(|(path, _, workspace)| (path, workspace))
+        .collect()
+}
+
 /// Whether one of these windows is in front.
 pub fn is_in_front(cx: &App) -> bool {
     let front = cx.active_window();
@@ -122,6 +132,8 @@ enum Contents {
     File {
         root: PathBuf,
         path: PathBuf,
+        /// What it showed in the last run, if it is coming back.
+        view: Option<View>,
     },
 }
 
@@ -132,14 +144,10 @@ pub fn open(seed: Seed, beside: Bounds<Pixels>, cx: &mut App) {
 }
 
 /// Opens the window of the file at `path`, which is outside the notes folder `root`, or
-/// brings the one it has forward. `path` is its full path with no links in it.
-pub fn open_file(root: PathBuf, path: PathBuf, cx: &mut App) {
-    open_file_at(root, path, None, cx).detach();
-}
-
-/// As [`open_file`], with the window where it was before if `frame` says and it can
-/// still be seen there. The job is done when the window is open.
-pub fn open_file_at(root: PathBuf, path: PathBuf, frame: Option<Frame>, cx: &mut App) -> Task<()> {
+/// brings the one it has forward. `path` is its full path with no links in it. If how the
+/// window `was` before is remembered, it opens where it was, if it can still be seen
+/// there, and shows what it showed. The job is done when the window is open.
+pub fn open_file(root: PathBuf, path: PathBuf, was: Option<OpenWindow>, cx: &mut App) -> Task<()> {
     if has(&path, cx) {
         show(&path, cx);
         return Task::ready(());
@@ -147,10 +155,18 @@ pub fn open_file_at(root: PathBuf, path: PathBuf, frame: Option<Frame>, cx: &mut
     reserve(path.clone(), cx);
     let beside =
         Current::get(cx).and_then(|(main, _)| main.update(cx, |_, window, _| window.bounds()).ok());
-    let was =
-        frame.and_then(|frame| layout::bounds_on_show(frame, (MINIMUM_WIDTH, MINIMUM_HEIGHT), cx));
+    let bounds = was
+        .as_ref()
+        .and_then(|was| was.frame)
+        .and_then(|frame| layout::bounds_on_show(frame, (MINIMUM_WIDTH, MINIMUM_HEIGHT), cx));
+    let view = was.and_then(|was| was.view);
     cx.activate(true);
-    open_for(path.clone(), Contents::File { root, path }, beside, was, cx)
+    let contents = Contents::File {
+        root,
+        path: path.clone(),
+        view,
+    };
+    open_for(path, contents, beside, bounds, cx)
 }
 
 /// Opens a window at `was`, or beside `beside`, or in the middle of the screen with no
@@ -349,7 +365,9 @@ impl NoteWindow {
         NoteWindow {
             view: cx.new(|cx| match contents {
                 Contents::Note(seed) => Workspace::alone(seed, window, cx),
-                Contents::File { root, path } => Workspace::outside(root, path, window, cx),
+                Contents::File { root, path, view } => {
+                    Workspace::outside(root, path, view, window, cx)
+                }
             }),
             _subscriptions: subscriptions,
         }

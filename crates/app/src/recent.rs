@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use gpui_kit::{App, AppContext, Global, Task};
 use russmd_core::layout::Frame;
-use russmd_core::recent::Recent;
+use russmd_core::recent::{OpenWindow, Recent, View, is_away};
 use russmd_core::vault;
 
 use crate::main_window;
@@ -44,7 +44,14 @@ pub fn init(recent: Recent, cx: &mut App) {
         unsaved: false,
         quitting: false,
     });
+    // Registered before there is any window, so that it looks at them first.
     cx.on_app_quit(|cx| {
+        // What each window shows is looked at once, now: scrolling tells nobody.
+        for (path, workspace) in note_window::files(cx) {
+            if let Some(view) = workspace.read(cx).file_view(cx) {
+                showing(&path, view, cx);
+            }
+        }
         let state = cx.global_mut::<Store>();
         state.quitting = true;
         // The waiting write is given up for one made now.
@@ -158,6 +165,16 @@ pub fn window_at(path: &Path, frame: Frame, cx: &mut App) {
     change(cx, |recent| recent.window_at(path, Some(frame)));
 }
 
+/// What the window on this file is showing.
+fn showing(path: &Path, view: View, cx: &mut App) {
+    change(cx, |recent| recent.showing(path, view));
+}
+
+/// What is remembered of a window on this file.
+pub fn remembered(path: &Path, cx: &App) -> Option<OpenWindow> {
+    cx.try_global::<Store>()?.recent.remembered(path).cloned()
+}
+
 /// The window on this file has been closed.
 pub fn window_closed(path: &Path, cx: &mut App) {
     change(cx, |recent| recent.window_closed(path));
@@ -166,6 +183,15 @@ pub fn window_closed(path: &Path, cx: &mut App) {
 /// The window on this file has come to the front, or with `None` another of the app's.
 pub fn brought_forward(path: Option<&Path>, cx: &mut App) {
     change(cx, |recent| recent.brought_forward(path));
+}
+
+/// What has become of the file of a window from the last run.
+enum Found {
+    Outside,
+    /// On a drive that is not connected.
+    Away,
+    /// Deleted or moved, or in the notes folder that is chosen now, where it is a note.
+    Gone,
 }
 
 /// Opens again the windows that were open when the app was last quit, each where it was,
@@ -190,9 +216,14 @@ pub fn reopen(cx: &mut App) -> Task<()> {
         windows
             .into_iter()
             .map(|open| {
-                // Gone, or in the notes folder that is chosen now, where it is a note.
-                let outside = open.path.is_file() && vault::inside(&notes, &open.path).is_none();
-                (open, outside)
+                let found = if is_away(&open.path) {
+                    Found::Away
+                } else if open.path.is_file() && vault::inside(&notes, &open.path).is_none() {
+                    Found::Outside
+                } else {
+                    Found::Gone
+                };
+                (open, found)
             })
             .collect::<Vec<_>>()
     });
@@ -201,17 +232,16 @@ pub fn reopen(cx: &mut App) -> Task<()> {
         let (opening, last) = cx.update(|cx| {
             let mut opening = Vec::new();
             let mut last = None;
-            for (open, outside) in looked {
-                if outside {
-                    last = Some(open.path.clone());
-                    opening.push(note_window::open_file_at(
-                        root.clone(),
-                        open.path,
-                        open.frame,
-                        cx,
-                    ));
-                } else {
-                    window_closed(&open.path, cx);
+            for (open, found) in looked {
+                match found {
+                    Found::Outside => {
+                        let path = open.path.clone();
+                        last = Some(path.clone());
+                        opening.push(note_window::open_file(root.clone(), path, Some(open), cx));
+                    }
+                    // It stays remembered, for when the drive is there.
+                    Found::Away => {}
+                    Found::Gone => window_closed(&open.path, cx),
                 }
             }
             (opening, last)
