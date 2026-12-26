@@ -91,9 +91,7 @@ const LARGE_CARD: f32 = 270.;
 /// A row of the list, and the picture in it.
 const ROW: f32 = 64.;
 const THUMB: (f32, f32) = (66., 42.);
-const PAGE_INSET: f32 = 10.;
 const SIDE: f32 = 20.;
-const HEADER: f32 = 52.;
 
 type OnMouseDown = Box<dyn Fn(&MouseDownEvent, &mut Window, &mut App)>;
 
@@ -1506,11 +1504,7 @@ impl Workspace {
         }
         let as_list = Session::global(cx).settings.links_as_list;
         let size = CardSize::of(cx);
-        let across = if as_list {
-            1
-        } else {
-            size.across(width - 2. * PAGE_INSET)
-        };
+        let across = if as_list { 1 } else { size.across(width) };
         if !as_list && self.saved.size != size {
             self.saved.keep_place(size, across, window, cx);
         }
@@ -1524,7 +1518,7 @@ impl Workspace {
         let nothing = self.library.links.is_empty() && self.library.collections.is_empty();
         let along_top = !nothing && !self.collections_in_sidebar(cx);
         if self.saved.reading.is_some() {
-            let page = self.render_page(frame, palette, cx);
+            let page = self.render_page(frame, width, palette, cx);
             return self.links_box(PAGE_CONTEXT, page, details, palette);
         }
         let page = div()
@@ -1533,7 +1527,8 @@ impl Workspace {
             .h_full()
             .flex()
             .flex_col()
-            .child(self.render_links_header(frame, as_list, palette, window, cx))
+            .child(self.render_links_header(frame, as_list, width, palette, window, cx))
+            .child(div().flex_none().h(px(10.)))
             .children(along_top.then(|| self.render_pills(palette, cx)))
             .children(description.map(|description| {
                 div()
@@ -1578,18 +1573,11 @@ impl Workspace {
             .h_full()
             .flex()
             .overflow_hidden()
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .m(px(PAGE_INSET))
-                    .flex()
-                    .overflow_hidden()
-                    .rounded(px(12.))
-                    .bg(palette.bg)
-                    .shadow(palette.control_shadow())
-                    .child(page),
-            )
+            // The sheet that every other page is on.
+            .border_l_1()
+            .border_color(palette.hairline)
+            .bg(palette.bg)
+            .child(page)
             .children(details)
             .into_any_element()
     }
@@ -1598,6 +1586,7 @@ impl Workspace {
         &self,
         frame: &columns::Frame,
         as_list: bool,
+        width: f32,
         palette: &Palette,
         window: &Window,
         cx: &App,
@@ -1655,16 +1644,7 @@ impl Workspace {
                 palette,
             )
         });
-        div()
-            .flex_none()
-            .h(px(HEADER))
-            .flex()
-            .items_center()
-            .gap(px(4.))
-            .pt(px(6.))
-            .pl(px(14.))
-            .pr(px(16.))
-            .child(frame.beside_strip())
+        Self::top_bar(frame, width < 620., palette)
             .child(Self::column_controls(frame, false, palette))
             .child(place)
             .child(
@@ -1680,14 +1660,14 @@ impl Workspace {
                     }),
             )
             .child(search)
-            .children((!as_list && !self.saved.shown.is_empty()).then(|| {
-                div()
-                    .flex_none()
-                    .w(px(96.))
-                    .ml(px(8.))
-                    .mr(px(4.))
-                    .child(Slider::new(&self.saved.slider).accessibility_label("Size of the cards"))
-            }))
+            // Beside the details in a small window, the name needs the room more.
+            .children(
+                (!as_list && width >= 440. && !self.saved.shown.is_empty()).then(|| {
+                    div().flex_none().w(px(96.)).ml(px(8.)).mr(px(4.)).child(
+                        Slider::new(&self.saved.slider).accessibility_label("Size of the cards"),
+                    )
+                }),
+            )
             .child(
                 div()
                     .flex()
@@ -2123,8 +2103,9 @@ impl Workspace {
                 .flex()
                 .flex_col()
                 .rounded(px(12.))
+                // The tint alone would let the card's own shadow through.
                 .bg(if open {
-                    palette.selection
+                    palette.raised.blend(palette.selection)
                 } else {
                     palette.raised
                 })

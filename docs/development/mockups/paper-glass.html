@@ -103,29 +103,12 @@ html[data-tag=on] .side a[data-tagrow].pick .ic{color:var(--accent)}
 
 .side{padding:16px 8px 12px 12px;display:flex;flex-direction:column;gap:2px}
 .side .lights{padding:2px 4px 22px}
-/* the foot of the sidebar, fixed below the folder tree: Settings last of all. The calendar is a popover that the
-   chevron on Today opens (every day of the month, a dot under the days that have a daily note) */
+/* the foot of the sidebar, fixed below the folder tree: Settings last of all. The
+   chevron on Today opens the daily calendar on the sheet, which is not drawn here */
 .side .foot{margin-top:auto;padding-top:8px;display:flex;flex-direction:column;gap:2px}
-.cal{position:absolute;z-index:5;left:12px;top:84px;width:208px;padding:10px;border-radius:12px;background:var(--bg);box-shadow:var(--shadow)}
-.side:not(.calopen) .cal{display:none}
 .side a [data-cal]{all:unset;margin:-2px -5px -2px auto;width:20px;height:20px;border-radius:5px;display:grid;place-items:center}
 .side a [data-cal]:hover{background:var(--sel)}
-.side a [data-cal] .ic{width:10px;height:10px;color:var(--ink3);transform:rotate(90deg)}
-.cal header{display:flex;align-items:center;height:28px;padding:0 1px 6px 6px}
-.cal header b{flex:1;font:600 14px var(--serif)}
-.cal .nav{all:unset;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;color:var(--ink3)}
-.cal .nav .ic{width:11px;height:11px}
-.cal .nav.back .ic{transform:rotate(180deg)}
-.cal .grid{display:grid;grid-template-columns:repeat(7,1fr);justify-items:center;row-gap:1px}
-.cal small{height:18px;display:grid;place-items:center;font-size:10px;font-weight:600;letter-spacing:.06em;color:var(--ink3)}
-.cal i{font-style:normal;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;position:relative;font-size:12px;font-variant-numeric:tabular-nums;color:var(--ink2)}
-.cal i.has{color:var(--ink);font-weight:600}
-.cal i.has::after{content:"";position:absolute;bottom:2px;width:3px;height:3px;border-radius:50%;background:var(--ink3)}
-.cal i.next{color:var(--ink3)}
-.cal i.out{color:var(--ink3);opacity:.5}
-.cal i.sel{background:var(--sel)}
-.cal i.on{background:var(--accent);color:var(--bg);font-weight:600}
-.cal i.on::after{display:none}
+.side a [data-cal] .ic{width:10px;height:10px;color:var(--ink3)}
 .side a{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:7px;font-size:13px}
 .side a .ic{color:var(--ink2)}
 .side a.on{background:var(--sel);font-weight:600}
@@ -331,11 +314,7 @@ html[data-capture=on] .cap{display:flex}
   <div class="win">
     <aside class="side">
       <div class="lights"><i></i><i></i><i></i><button class="gear" data-prefs title="Settings ⌘,"><svg class="ic"><use href="#i-set"/></svg></button></div>
-      <a><svg class="ic"><use href="#i-cal"/></svg>Today<button data-cal title="Show calendar"><svg class="ic"><use href="#i-ch"/></svg></button></a>
-        <div class="cal">
-          <header><b>December 2026</b><button class="nav back" title="Previous month"><svg class="ic"><use href="#i-ch"/></svg></button><button class="nav" title="Next month"><svg class="ic"><use href="#i-ch"/></svg></button></header>
-          <div class="grid"><small>M</small><small>T</small><small>W</small><small>T</small><small>F</small><small>S</small><small>S</small><i class="out">30</i><i class="has">1</i><i class="has">2</i><i class="has">3</i><i class="has">4</i><i>5</i><i>6</i><i class="has">7</i><i class="has">8</i><i class="has">9</i><i class="has">10</i><i class="has">11</i><i>12</i><i>13</i><i class="has">14</i><i class="has">15</i><i class="has">16</i><i class="has">17</i><i class="has">18</i><i class="has on">19</i><i class="next">20</i><i class="next">21</i><i class="next">22</i><i class="next">23</i><i class="next">24</i><i class="next">25</i><i class="next">26</i><i class="next">27</i><i class="next">28</i><i class="next">29</i><i class="next">30</i><i class="next">31</i><i class="out">1</i><i class="out">2</i><i class="out">3</i></div>
-        </div>
+      <a><svg class="ic"><use href="#i-cal"/></svg>Today<button data-cal title="Show daily calendar"><svg class="ic"><use href="#i-ch"/></svg></button></a>
       <a class="on nav"><svg class="ic"><use href="#i-all"/></svg>All notes<span class="n">128</span></a>
       <a><svg class="ic"><use href="#i-in"/></svg>Inbox<span class="n">3</span></a>
       <details open><summary><svg class="ic"><use href="#i-ch"/></svg>Folders</summary>
@@ -378,7 +357,7 @@ html[data-capture=on] .cap{display:flex}
     <main class="sheet">
       <header class="note-head">
         <button class="nav back" data-step="-1" title="Previous day"><svg class="ic"><use href="#i-ch"/></svg></button>
-        <button class="date" title="Show in calendar">Saturday 19 December 2026</button>
+        <button class="date" title="Show daily calendar">Saturday 19 December 2026</button>
         <button class="nav" data-step="1" title="Next day"><svg class="ic"><use href="#i-ch"/></svg></button>
         <div class="seg"><button data-set="mode" data-val="edit">Source</button><button data-set="mode" data-val="inline">Inline</button><button data-set="mode" data-val="read">Read</button></div>
         <button class="act" title="More"><svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M5.300 8h.1M8 8h.1M10.700 8h.1"/></svg></button>
@@ -455,7 +434,7 @@ html[data-capture=on] .cap{display:flex}
 
 <div class="about">
   <div><h3>The design</h3>Three columns, system titles in the list and serif titles in the document, with day arrows on daily notes. The whole window is frosted glass, a tone deeper under the sidebar, the folders and note list sit on it, and only the note is a solid sheet. The selected note in the list is a soft, translucent tint, so it reads as picked out without competing with the sheet.</div>
-  <div><h3>The Pro theme</h3><ul><li>Sidebar selection and hover use neutral tints. The selected note takes a tint of the accent</li><li>The accent appears on the caret, links, ticked boxes, today in the sidebar calendar, the selected sidebar icon, and as a wash behind selected text and find matches in the note</li><li>Dates, counts and icons are neutral</li><li>Each theme starts with its own accent. Settings offers seven other choices</li></ul></div>
+  <div><h3>The Pro theme</h3><ul><li>Sidebar selection and hover use neutral tints. The selected note takes a tint of the accent</li><li>The accent appears on the caret, links, ticked boxes, today in the calendars, the selected sidebar icon, and as a wash behind selected text and find matches in the note</li><li>Dates, counts and icons are neutral</li><li>Each theme starts with its own accent. Settings offers seven other choices</li></ul></div>
   <div><h3>Things to judge</h3><ul><li>A #tag in a note is a chip, in neutral colours; a click on it, or on its row under Tags, lists its notes. "Tag #design" in the bar above shows that</li><li>Choose Theme default to return to the current theme’s accent</li><li>The glass picks up whatever is behind the window, so it will look different over your wallpaper</li><li>The date on a daily note reveals the month in the sidebar</li></ul></div>
 </div>
 
@@ -513,7 +492,6 @@ set('mode',r.dataset.mode);fromHash();
 addEventListener('hashchange',fromHash);addEventListener('resize',fit);
 const sampleDay=new Date(2026,11,19);
 document.addEventListener('click',e=>{
-  if(e.target.closest('.note-head .date')){document.querySelector('.side').classList.remove('calshut');return;}
   const step=e.target.closest('[data-step]');
   if(step){
     sampleDay.setDate(sampleDay.getDate()+Number(step.dataset.step));
@@ -523,7 +501,6 @@ document.addEventListener('click',e=>{
   }
   const s=e.target.closest('[data-acc]');if(s){acc=s.dataset.acc;theme(cur);return;}
   const b=e.target.closest('[data-set]');if(b){set(b.dataset.set,b.dataset.val);return;}
-  const g=e.target.closest('[data-cal]');if(g){g.closest('.side').classList.toggle('calopen');return;}
   const c=e.target.closest('.cb');if(c){c.classList.toggle('on');c.parentElement.classList.toggle('done');return;}
   if(e.target.closest('[data-tag-toggle]')){document.getElementById('tags').open=true;r.dataset.tag=r.dataset.tag==='on'?'off':'on';document.querySelectorAll('button[data-tag-toggle]').forEach(b=>b.classList.toggle('on',r.dataset.tag==='on'));return;}
   if(e.target.closest('[data-tagrow].pick')){r.dataset.tag='on';document.querySelectorAll('button[data-tag-toggle]').forEach(b=>b.classList.add('on'));return;}

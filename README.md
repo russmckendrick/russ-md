@@ -42,7 +42,7 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 
 **Through the day**
 
-- The app opens on today's note, `Daily/YYYY-MM-DD.md`, and makes it the first time it is needed. The arrows above the note move between days, and a calendar under Today in the sidebar shows which days have notes.
+- The app opens on today's note, `Daily/YYYY-MM-DD.md`, and makes it the first time it is needed. The arrows above the note move between days. The arrow beside Today in the sidebar opens a calendar of what you wrote, by the week or the month.
 - `⌃⌥Space` in any app opens a small capture panel. What you type is added to today's note under the time, or saved as a new note in `Inbox`.
 - An icon in the menu bar opens a quick entry box that does the same. The app keeps running when its window is closed, so both keep working.
 
@@ -77,7 +77,7 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 - `[[Wiki links]]` connect notes. Typing `[[` offers the notes there are, and renaming or moving a note updates every link that points to it.
 - Notes can be tagged as in Bear. A `#tag` in a note, a nested `#work/clients`, or a tag in its front matter lists the note under that tag in the sidebar. A tag is drawn as a chip that lists its notes when clicked, and a note's front matter is drawn as a row of its tags. `#tag` in the search finds the notes with that tag.
 - Links keeps web pages as cards with a picture and a description, in collections. Save one with `⌃⌥L` in any app, with a bookmark in your browser, or from a card in a note. Each is a markdown file, and links share tags with your notes.
-- Explore is a map of the notes and the links between them. Select a note to see its links in the inspector. Follow a link without moving the map, or double-click a note to open it.
+- Explore is a map of the notes and the links between them, with an area of its own colour for each folder. Click a note to bring it and the notes it is linked to closer, or double-click it to open it.
 - `⇧⌘I` shows a note's contents, figures, links and history.
 - Russ.MD keeps what a note said before each change, on this Mac only. You can see which lines and words changed and who changed them, and put an earlier version back.
 - Notes live in ordinary folders. Folders can be dragged into one another, and each can have an icon, a colour and a description. Notes can be pinned to the top of the list.
@@ -85,7 +85,7 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/explore-dark.png">
-    <img src="docs/images/explore-light.png" alt="Explore showing the notes as dots in their folders' colours, with lines for the links between them">
+    <img src="docs/images/explore-light.png" alt="Explore showing the notes as a map, each folder an area of its own colour with contour lines round its notes">
   </picture>
 </p>
 

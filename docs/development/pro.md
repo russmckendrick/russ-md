@@ -90,11 +90,11 @@ Test an entirely unscheduled set, busy weeks, empty months, overdue and repeated
 
 ### 23i. Saved links, note tools and Explore
 
-- [x] Links uses a single solid content pane. Saved pages share the note reader. Explore keeps the map in place while the inspector follows the selection.
+- [x] Links uses a single solid content pane. Saved pages share the note reader. Explore keeps its layout while the inspector follows the selection.
 
 Carry spacing, selection and controls through Links grid, list, collections, saved reader, link details, note info, backlinks, earlier versions, diagram editing and media overlays. Preserve the visible distinction between a saved page and a link between notes. Verify offline, missing picture, failed fetch and empty states, and version comparison and restore using disposable data.
 
-Fit the connected map to the available space. Size markers by connectivity and available room. Highlight the selection and direct paths. A short trace gives way to a gentle pulse while active. Reduce Motion keeps the selection still. The inspector lists incoming and outgoing links with context and separates unlinked notes. Show an early layout, cache positions outside the notes and settle changed neighbourhoods off the main thread. See [plan §3.24](plan.md#324-explore) for drawing limits and measurements.
+Fit the connected map to the available space. Size markers by connectivity and available room. Highlight the selection and direct paths. Since 26 December 2026 the notes stand on a ground of their folders' colours, and choosing one brings it nearer ([design §7.22](design.md#722-explore)). Reduce Motion keeps the map still. The inspector lists incoming and outgoing links with context and separates unlinked notes. Show an early layout, cache positions outside the notes and settle changed neighbourhoods off the main thread. See [plan §3.24](plan.md#324-explore) for drawing limits and measurements.
 
 Compare both modes at identical zoom and data before and after. Test pan, pinch, pointer-centred zoom, folder fading, keyboard traversal, Escape, a changed note and Reduce Motion. Repeat the existing 71-note and 5,001-note scenarios. Keep graph layout off the UI thread and retain drawing limits.
 

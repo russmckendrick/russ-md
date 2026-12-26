@@ -29,9 +29,18 @@ pub fn keyed(
     label: &'static str,
     action: impl Action,
 ) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    keyed_in(label, action, KEY_CONTEXT)
+}
+
+/// The same, for a key that the window has only while `context` is part of its own.
+pub fn keyed_in(
+    label: &'static str,
+    action: impl Action,
+    context: &'static str,
+) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
     move |window, cx| {
         Tooltip::new(label)
-            .action(&action, Some(KEY_CONTEXT))
+            .action(&action, Some(context))
             .build(window, cx)
     }
 }

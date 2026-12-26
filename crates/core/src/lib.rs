@@ -117,6 +117,7 @@ pub mod stray;
 pub mod table;
 pub mod tags;
 pub mod template;
+pub mod terrain;
 pub mod text;
 pub mod theme;
 pub mod theme_file;

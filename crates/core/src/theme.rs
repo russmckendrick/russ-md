@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::colour::{Rgb, Rgba};
+use crate::terrain::{COLOURS, Inks};
 use crate::theme_file::{self, ThemeFile};
 use crate::{Error, Result};
 
@@ -617,6 +618,56 @@ impl ThemeTokens {
         self.panel.mix(self.bg, LIST_GLASS)
     }
 
+    /// The colours of the Explore page's map (the design document, section 5.7): the dots,
+    /// one colour for each of the folders the map tells apart and last the one for notes
+    /// in none of them.
+    ///
+    /// They are the colours of the three drawings along the top of russ.md, as the user
+    /// asked on 26 December 2026, and the same in every theme of an appearance. Each two of
+    /// the first four can be told apart with red-green colour blindness; the last two are
+    /// for a fifth and a sixth folder and lean on the names beside the dots.
+    pub fn map_dots(&self) -> [Rgb; COLOURS] {
+        let light = [0x338eff, 0xee526f, 0x7834ea, 0x006558, 0x283782, 0x009581];
+        let dark = [0x338eff, 0xee526f, 0xbeabff, 0x67e4ce, 0x5462f3, 0x009581];
+        let dots = match self.appearance {
+            Appearance::Light => light,
+            Appearance::Dark => dark,
+        };
+        let mut all = [self.muted; COLOURS];
+        for (dot, colour) in all.iter_mut().zip(dots) {
+            *dot = Rgb::hex(colour);
+        }
+        all
+    }
+
+    /// The wash over the ground of the map and the lines round it, in the order of
+    /// [`ThemeTokens::map_dots`].
+    pub fn map_inks(&self, contrast: Contrast) -> Inks {
+        let line = [
+            0x0079e7, 0xee526f, 0x7834ea, 0x009581, 0x5462f3, 0x36c5d4, 0x8d99ad,
+        ];
+        let light = [
+            0x9ce0ff, 0xffd4cc, 0xd5b9ff, 0x86ecd6, 0xb9bdff, 0xa4e5ec, 0xd9dee6,
+        ];
+        let dark = [
+            0x0d4773, 0x763553, 0x4c318f, 0x006558, 0x283782, 0x15535c, 0x4a5160,
+        ];
+        let (wash, wash_strength, line_strength) = match self.appearance {
+            Appearance::Light => (light, 0.72, 0.95),
+            Appearance::Dark => (dark, 0.8, 0.8),
+        };
+        Inks {
+            page: self.bg,
+            wash: wash.map(Rgb::hex),
+            line: line.map(Rgb::hex),
+            wash_strength,
+            line_strength: match contrast {
+                Contrast::Standard => line_strength,
+                Contrast::Increased => line_strength * 1.5,
+            },
+        }
+    }
+
     /// The colours the app computes from the nine. A theme cannot override them.
     pub fn derived(&self) -> Derived {
         self.derived_at(Contrast::Standard)
@@ -919,15 +970,15 @@ mod tests {
         assert_eq!(dark.count(), 10);
     }
 
-    /// The table of the design document's section 5.6, read from the document itself:
-    /// each row as a theme's name and its nine colours.
-    fn design_table() -> Vec<(String, Vec<String>)> {
+    /// The table of a section of the design document, read from the document itself: each
+    /// row as its first cell, such as a theme's name, and its colours.
+    fn design_table(heading: &str) -> Vec<(String, Vec<String>)> {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/development/design.md");
         let text = fs::read_to_string(path).unwrap_or_default();
         let section = text
-            .split("### 5.6 Bundled themes")
+            .split(heading)
             .nth(1)
-            .and_then(|rest| rest.split("\n## ").next())
+            .and_then(|rest| rest.split("\n##").next())
             .unwrap_or_default();
         section
             .lines()
@@ -944,7 +995,7 @@ mod tests {
 
     #[test]
     fn the_bundled_themes_are_the_design_document_s_table_value_for_value() {
-        let table = design_table();
+        let table = design_table("### 5.6 Bundled themes");
         assert_eq!(table.len(), 15, "the table of section 5.6 was not found");
         let themes = Themes::bundled();
         let bundled: Vec<&ThemeInfo> = themes
@@ -971,6 +1022,29 @@ mod tests {
                 .to_vec()
             });
             assert_eq!(got.as_ref(), Some(colours), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_colours_of_the_map_are_the_design_document_s_table_value_for_value() {
+        let table = design_table("### 5.7 The colours of the map");
+        assert_eq!(table.len(), 5, "the table of section 5.7 was not found");
+        let themes = Themes::bundled();
+        for theme in themes.list() {
+            let Some(tokens) = themes.tokens(&theme.id, None) else {
+                panic!("{} has no colours", theme.name);
+            };
+            let inks = tokens.map_inks(Contrast::Standard);
+            let (dots, wash) = match tokens.appearance {
+                Appearance::Light => (0, 3),
+                Appearance::Dark => (1, 4),
+            };
+            let hex = |colours: [Rgb; COLOURS]| colours.map(|colour| colour.to_string());
+            assert_eq!(table[dots].1[..6], hex(tokens.map_dots())[..6]);
+            assert_eq!(table[dots].1[6], "muted");
+            assert_eq!(tokens.map_dots()[6], tokens.muted);
+            assert_eq!(table[2].1, hex(inks.line));
+            assert_eq!(table[wash].1, hex(inks.wash));
         }
     }
 

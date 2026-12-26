@@ -49,11 +49,6 @@ actions!(
         PreviousDay,
         /// Show the daily note of the day after the one on the sheet.
         NextDay,
-        /// Open the calendar on the month of the daily note on the sheet, or on this
-        /// month: View → Show Calendar, and a click on the date above a daily note.
-        ShowDayInCalendar,
-        /// Open the calendar, or close it: a click on the chevron of the Today row.
-        ToggleCalendar,
         /// Give the tag on show another name, or take it out of the notes.
         RenameShownTag,
         RemoveShownTag,
@@ -85,8 +80,6 @@ actions!(
         /// Choose the colour beside the one chosen in the panel.
         PreviousFolderColour,
         NextFolderColour,
-        /// Close the calendar: `esc` in it.
-        CloseCalendar,
         /// Hide the sidebar, or show it.
         ToggleSidebar,
         /// Hide the note list, or show it.
@@ -231,13 +224,6 @@ actions!(
         AlignTableColumnRight,
         /// Pad every column of the table to its widest cell.
         TidyTable,
-        /// Show the month before the one the calendar shows.
-        PreviousMonth,
-        /// Show the month after the one the calendar shows.
-        NextMonth,
-        /// Put the calendar back on the month that has today in it: a click on
-        /// the month's name.
-        ShowThisMonth,
         /// Make the daily note for the day on the sheet, which has none, and start writing.
         StartDayNote,
         /// Bring the main window forward on today's note, with the caret at its end.
@@ -350,6 +336,10 @@ actions!(
         ToggleUndatedTodos,
         /// Show the daily notes as a calendar on the sheet (the plan, section 3.2).
         ShowDays,
+        /// Leave a daily note for that calendar, unless something over the note is open to
+        /// be closed first: `esc`. It is not `ShowDays`, which is in a menu: a menu that
+        /// showed `esc` would take the key from everything else in the app.
+        BackToDays,
         /// Go to the month or the week before in that calendar, the one after, or the one
         /// that has today in it.
         PreviousDays,
@@ -2179,6 +2169,9 @@ pub fn register(cx: &mut App) {
         KeyBinding::new("cmd-w", CloseWindow, Some(workspace::KEY_CONTEXT)),
         // On a day with no note, where nothing else has the keyboard.
         KeyBinding::new("enter", StartDayNote, Some(workspace::EMPTY_DAY_CONTEXT)),
+        // From a daily note. What is in the window has its own uses for the key, and they
+        // come first: the editor, the list with several notes selected, a panel.
+        KeyBinding::new("escape", BackToDays, Some(workspace::DAY_CONTEXT)),
         KeyBinding::new("cmd-q", Quit, None),
         KeyBinding::new("cmd-o", OpenMarkdownFile, None),
         KeyBinding::new("cmd-h", HideApp, None),
@@ -2198,7 +2191,6 @@ pub fn register(cx: &mut App) {
         KeyBinding::new("cmd-shift-n", NewFolder, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-e", ToggleEditRead, Some(workspace::KEY_CONTEXT)),
         KeyBinding::new("cmd-backspace", TrashOpenNote, Some(workspace::KEY_CONTEXT)),
-        KeyBinding::new("escape", CloseCalendar, Some(workspace::CALENDAR_CONTEXT)),
         KeyBinding::new(
             "escape",
             CloseFolderPanel,
@@ -2485,7 +2477,6 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ),
         ("Previous Day", Box::new(PreviousDay)),
         ("Next Day", Box::new(NextDay)),
-        ("Show Calendar", Box::new(ShowDayInCalendar)),
         ("Show or Hide Sidebar", Box::new(ToggleSidebar)),
         ("Show or Hide Note List", Box::new(ToggleNoteList)),
         ("Enter or Exit Focus Mode", Box::new(ToggleFocusMode)),

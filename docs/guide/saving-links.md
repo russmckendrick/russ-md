@@ -60,7 +60,7 @@ Select a card with the arrow keys and press `space`, or right-click it, to see i
 
 ## Reading a page in the app
 
-Russ.MD saves the words of a page with its link, so you can read it without the menus and adverts round it, and without a connection. Point at a card and click the open book, or select the card and press `⌘E`. `⌘E` or `esc` takes you back.
+Russ.MD saves the words of a page with its link, so you can read it without the menus and adverts round it, and without a connection. Point at a card and click the open book, or select the card and press `⌘E`. `⌘E`, `esc` or the arrow at the top left takes you back. **Open in Browser** and the button for the link's details are at the top right.
 
 <p align="center">
   <picture>
@@ -101,7 +101,7 @@ Collections are along the top of the page. To have them in the sidebar, where Fo
 - `⌘K` offers links as well as notes. Choosing one opens the page.
 - Links and notes share [tags](finding-and-linking.md#tags). A tag in the sidebar lists both, and so does a search for `#tag` with `⇧⌘F`. Any other search with `⇧⌘F` is of your notes only.
 
-The buttons at the top of the page sort the links and switch between cards and a list. The slider makes the cards larger or smaller.
+Click the name at the top of the page to choose the order of the links. The buttons at the top right switch between cards and a list, and the slider beside them makes the cards larger or smaller. The magnifier opens the search, and `+` saves a link.
 
 ## Finding dead links
 

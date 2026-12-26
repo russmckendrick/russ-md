@@ -133,7 +133,7 @@ Click a change to see it. Lines that were added have a **+** and a green backgro
 - **This change** shows what that one change did. **Since then** shows everything from before it to the note as it is now.
 - **Restore** puts the note back to what it said before that change. If there were later changes, they are undone too, and the comparison says how many. `⌘Z` takes the restore back, and what the note said is kept as a version as well.
 - **Copy** copies the text from before that change, so you can take only a part of it.
-- **Open Comparison** shows the whole note with the changes marked. Press `esc` to go back to your note.
+- **Open Comparison** shows the whole note with the changes marked. **This change**, **Since then**, **Copy** and **Restore** are then at the top right of the note. Press `esc`, or click the cross beside them, to go back to your note.
 
 `↑` and `↓` go to the change after and the change before, `←` and `→` switch between **This change** and **Since then**, and `↩` opens the comparison.
 
@@ -147,21 +147,23 @@ Images and other attached files are not kept in earlier versions.
 
 Explore shows the wiki links between your notes. Click **Explore** in the sidebar to start with the open note. **Go → Explore** resumes the previous view. The map fits the connected notes to the window. Expand **notes without links** in the inspector to find the others.
 
-Each dot is a note, in the colour of its folder, and its size reflects both incoming and outgoing links. Notes in one folder are near one another, and linked notes are drawn together. Point at a dot to see its title and what it is linked to.
+Each dot is a note, and its size reflects both incoming and outgoing links. The notes of a folder stand together on ground of that folder's colour, and the lines round them close in where a folder ends. The names of the folders are along the bottom. Point at a dot to see its title and what it is linked to. Daily notes are not on the map. Their links are listed at the right with the others.
+
+The lines move slowly while the window is in front. Turn on Reduce Motion in macOS to keep them still.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../images/explore-dark.png">
-    <img src="../images/explore-light.png" alt="Explore showing the notes as dots in their folders' colours, with lines for the links between them">
+    <img src="../images/explore-light.png" alt="Explore showing the notes as a map, each folder an area of its own colour with contour lines round its notes">
   </picture>
 </p>
 
-Click a dot to highlight its connections. The map stays in place. A gentle pulse marks your selection while the window is active. Turn on Reduce Motion in macOS to stop it. **Links here** lists notes that mention the selection and **Links to** lists notes it mentions. Each row shows the words around the link. Click a row to follow it, or a name at the top to go back. Double-click a dot or choose **Open note** to read the note. **Clear selection** returns to the overview.
+Click a dot to look closer at it. The map moves in until the note and those it is linked to fill the page, with a line to each, and the other notes fade. Click an empty part of the map, or press `esc`, to go back to how it was. **Links here** lists notes that mention the selection and **Links to** lists notes it mentions. Each row shows the words around the link. Click a row to follow it, or a name at the top to go back. Double-click a dot or choose **Open note** to read the note. **Clear selection** does the same as `esc`.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../images/links-dark.png">
-    <img src="../images/links-light.png" alt="Selected note on the map with its links in the inspector on the right">
+    <img src="../images/links-light.png" alt="A note chosen on the map with the notes it is linked to, the others faded, and its links listed on the right">
   </picture>
 </p>
 
@@ -171,7 +173,7 @@ To look closer at the map:
 
 | To do this | Use |
 |---|---|
-| Zoom in or out | The wheel of a mouse, a pinch on a trackpad, `⌘` with two fingers, `=` and `-`, or the buttons at the bottom right |
+| Zoom in or out | The wheel of a mouse, a pinch on a trackpad, `⌘` with two fingers, `=` and `-`, or the buttons at the top right |
 | Move the map, once zoomed in | Drag with either mouse button, or two fingers on a trackpad |
 | See the whole map | `0`, or click the percentage |
 | See one folder's notes | Click the folder at the bottom left. Other folders fade. Click again to restore them |
@@ -294,7 +296,7 @@ The sidebar has the keyboard afterwards, so `⌘Z` takes the whole change back. 
 
 - **All notes**, **Inbox** and each folder in the sidebar list their notes, most recently edited first. The daily notes are under **Today** and not in **All notes**.
 - Each tag under **TAGS** in the sidebar lists the notes that have it.
-- **Today**, the arrows on a daily note and the calendar under **Today** find daily notes by their date, and the [daily calendar](daily-notes-and-capture.md#the-daily-calendar) shows what is in them. See [Daily notes and capture](daily-notes-and-capture.md).
+- **Today** and the [daily calendar](daily-notes-and-capture.md#the-daily-calendar) find daily notes by their date, and the calendar shows what is in them. See [Daily notes and capture](daily-notes-and-capture.md).
 - Pinned notes stay at the top of the list. See [Writing notes](writing-notes.md#pinning).
 
 ## Wiki links

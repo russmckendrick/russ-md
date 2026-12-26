@@ -21,8 +21,7 @@ Daily notes keep their date as their file name whatever you change the heading t
 
 - Press `⌘T`, click **Today** in the sidebar, or choose **Go → Today**, to show today's note. The note list shows every daily note by its date, newest first, with a divider for each month. See [The order of the list](writing-notes.md#the-order-of-the-list).
 - Press `⌥⌘←` for the day before and `⌥⌘→` for the day after. These step one calendar day at a time from the day on the page, whether or not that day has a note. **Go → Previous Day** and **Go → Next Day** do the same.
-- Use the arrows above a daily note to step through days. Click the calendar button between them to show the month. On a day without a note, click the date between the arrows.
-- Click the arrow at the end of **Today** in the sidebar to open a month calendar. **View → Show Calendar** also opens it. It starts with Monday. A day you have written on has a dot under it, and today is filled with colour. Click a day to open its note, and the calendar closes. `esc` or a click outside closes it without going anywhere. The arrows move a month at a time, and a click on the month's name comes back to this month.
+- Use the arrows above a daily note to step through days. Click the calendar button between them, or press `esc`, to see the day in the [daily calendar](#the-daily-calendar). On a day without a note, click the date between the arrows.
 
 On a day with no note the page says **No note for** that day, with a **Start it** button. Press `↩` or click the button to make it. Nothing is written until you do, so looking back through a week leaves no empty files behind.
 
@@ -32,7 +31,9 @@ If the app is open at midnight, **Today**, the calendar and the shortcuts go by 
 
 ### The daily calendar
 
-The daily calendar shows what you wrote on each day of a month or a week. To open it, click the calendar button above the list of daily notes, click **Open daily calendar** in the small calendar under **Today**, or choose **Go → Daily Calendar**.
+The daily calendar shows what you wrote on each day of a month or a week. To open it, click the arrow at the end of **Today** in the sidebar, click the calendar button above a daily note, or choose **Go → Daily Calendar**. In a daily note, `esc` goes to it.
+
+It opens on the week until you choose **Month**. The controls are together at the top left: the arrows go to the week or month before and after, and **Today** between them comes back to this one.
 
 <p align="center">
   <picture>
@@ -47,7 +48,7 @@ The daily calendar shows what you wrote on each day of a month or a week. To ope
 - **Week** gives each day a row with everything written out in full.
 - Right-click a day for the menu of its note.
 
-Click the calendar button again to go back to today's note.
+Click **Today** in the sidebar to go back to today's note.
 
 <p align="center">
   <picture>
@@ -123,7 +124,7 @@ Reminders come only while Russ.MD is running. It goes on running with its window
 
 ### The calendar
 
-Use the buttons at the top right of **Todo** to switch from the list to the calendar. Choose **Month** for an overview or **Week** to plan seven days in detail.
+Use the buttons at the top right of **Todo** to switch from the list to the calendar. It opens on **Week**, to plan seven days in detail. Choose **Month** for an overview. The arrows, **Today**, **Month** and **Week** are at the top left, as on the daily calendar.
 
 <p align="center">
   <picture>

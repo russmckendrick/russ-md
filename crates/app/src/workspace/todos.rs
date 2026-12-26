@@ -522,20 +522,40 @@ impl Workspace {
     }
 
     /// The choice of showing what is done, in the header where a note has its switch.
-    pub(super) fn render_show_done(palette: &Palette, cx: &App) -> impl IntoElement + use<> {
+    pub(super) fn render_show_done(
+        palette: &Palette,
+        available: f32,
+        cx: &App,
+    ) -> impl IntoElement + use<> {
+        // The header of the calendar has the most in it: the words go before a control does.
+        let label = if available >= 620. {
+            Some("Show completed")
+        } else if available >= 500. {
+            Some("Completed")
+        } else {
+            None
+        };
         let with_done = Self::with_done(cx);
-        Checkbox::new("show-done-todos")
+        let checkbox = Checkbox::new("show-done-todos")
             .accessibility_label("Show completed")
             .checked(with_done)
-            .child(
+            .children(label.map(|label| {
                 div()
                     .text_size(px(12.))
                     .text_color(palette.secondary)
-                    .child("Show completed"),
-            )
+                    .child(label)
+            }))
             .on_click(|on, window, cx| {
                 window.dispatch_action(Box::new(SetShowDoneTodos { on: *on }), cx);
+            });
+        div()
+            .id("show-done")
+            .flex_none()
+            .ml(px(10.))
+            .when(label != Some("Show completed"), |shown| {
+                shown.tooltip(tip::plain("Show completed"))
             })
+            .child(checkbox)
     }
 
     /// The choice between the list and the calendar.

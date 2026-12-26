@@ -33,12 +33,12 @@ use crate::actions::{
     NewFromTemplate, NewNote, NewTemplate, NextDay, OpenGuide, OpenMarkdownFile, OpenNoteWindow,
     OpenPalette, OpenReleaseNotes, OpenSettings, OpenShortcutsGuide, OpenTroubleshooting,
     PreviousDay, PrintNote, Quit, RenameOpenNote, ReplaceInNote, ResetTextSize, SearchNotes,
-    SetListReversed, SetNoteSort, ShareOpenNote, ShowAbout, ShowAllApps, ShowDayInCalendar,
-    ShowDays, ShowExplore, ShowHistory, ShowLinks, ShowMainWindow, ShowToday, ShowTodo, TidyTable,
-    ToggleBold, ToggleCapture, ToggleCode, ToggleEditRead, ToggleFocusMode, ToggleFullWidth,
-    ToggleHighlight, ToggleItalic, ToggleLinkCapture, ToggleNoteInfo, ToggleNoteList,
-    TogglePinOpenNote, ToggleSidebar, ToggleStrikethrough, ToggleTaskAtCaret, ToggleTodoCapture,
-    TrashOpenNote, UnfoldAllHeadings, UnfoldHeading, ZoomWindow,
+    SetListReversed, SetNoteSort, ShareOpenNote, ShowAbout, ShowAllApps, ShowDays, ShowExplore,
+    ShowHistory, ShowLinks, ShowMainWindow, ShowToday, ShowTodo, TidyTable, ToggleBold,
+    ToggleCapture, ToggleCode, ToggleEditRead, ToggleFocusMode, ToggleFullWidth, ToggleHighlight,
+    ToggleItalic, ToggleLinkCapture, ToggleNoteInfo, ToggleNoteList, TogglePinOpenNote,
+    ToggleSidebar, ToggleStrikethrough, ToggleTaskAtCaret, ToggleTodoCapture, TrashOpenNote,
+    UnfoldAllHeadings, UnfoldHeading, ZoomWindow,
 };
 use crate::actions::{ClearRecentFiles, OpenRecentFile};
 use crate::layout;
@@ -433,7 +433,6 @@ fn menus(shown: Shown) -> Vec<Menu> {
                 MenuItem::separator(),
                 MenuItem::action(show_or_hide(shown.info, "Note Info"), ToggleNoteInfo),
                 MenuItem::action("Show Earlier Versions", ShowHistory),
-                MenuItem::action("Show Calendar", ShowDayInCalendar),
                 // AppKit appends its own Full Screen command when View opens.
                 // The GPUI shortcut and palette action still work independently.
             ],
@@ -837,7 +836,6 @@ mod tests {
                 "-",
                 "Show Note Info",
                 "Show Earlier Versions",
-                "Show Calendar",
             ]
         );
         let sheet_alone = Shown {
@@ -869,7 +867,6 @@ mod tests {
                 "-",
                 "Hide Note Info",
                 "Show Earlier Versions",
-                "Show Calendar",
             ]
         );
         let list_only = Shown {

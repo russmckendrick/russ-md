@@ -14,7 +14,6 @@
 
 mod alone;
 mod asked;
-mod calendar;
 mod cloud;
 mod columns;
 mod customise;
@@ -26,6 +25,7 @@ mod exporting;
 mod filing;
 mod finding;
 mod folding;
+mod foot;
 mod formatting;
 mod header;
 pub(crate) mod images;
@@ -108,7 +108,9 @@ pub const KEY_CONTEXT: &str = "Workspace";
 /// Added to the window's key context while the sheet shows a day that has no note, where
 /// `↩` starts one.
 pub const EMPTY_DAY_CONTEXT: &str = "DayWithoutNote";
-pub use calendar::CALENDAR_CONTEXT;
+/// Added to it while the sheet shows a day, with a note or without, where `esc` goes to the
+/// calendar of the days.
+pub const DAY_CONTEXT: &str = "Day";
 pub use customise::{FOLDER_COLOURS_CONTEXT, FOLDER_ICONS_CONTEXT, FOLDER_PANEL_CONTEXT};
 pub use explore::EXPLORE_CONTEXT;
 pub use finding::FIND_FIELD_KEYS;
@@ -421,10 +423,6 @@ pub struct Workspace {
     /// The day being gone to, while the disk is asked whether it has a note, and whether
     /// the caret is to go to the end of the note.
     going_to: Option<(Date, bool)>,
-    /// The first day of the month the calendar shows.
-    month: Date,
-    /// The calendar, while it is open.
-    calendar: Option<calendar::Calendar>,
     /// The panel a folder is given an icon and a description in, while it is open.
     folder_panel: Option<customise::FolderPanel>,
     tag_panel: Option<tagging::TagPanel>,
@@ -767,8 +765,6 @@ impl Workspace {
             today: Session::global(cx).clock.today(),
             day: None,
             going_to: None,
-            calendar: None,
-            month: dates::month_of(Session::global(cx).clock.today()),
             slide: None,
             waiting: Vec::new(),
             editor,
@@ -1470,9 +1466,7 @@ impl Workspace {
                 self.list_the_days(cx);
             }
         }
-        if let Some(day) = day {
-            self.calendar_follows(day);
-        } else {
+        if day.is_none() {
             self.list_the_notes(&note, cx);
         }
         // It may have been chosen in the palette, a calendar or another note.
@@ -1634,7 +1628,7 @@ impl Workspace {
                     Box::new(ShowToday),
                     palette,
                 )
-                .child(self.calendar_chevron(palette)),
+                .child(self.days_chevron(palette)),
             )
             .child(nav_row(
                 "all",
@@ -2471,6 +2465,24 @@ impl Workspace {
             }))
     }
 
+    /// The bar along the top of every page, 50 high with a hairline under it. What goes in it
+    /// is in one order (the design document, section 7.3): the buttons of the columns, what
+    /// moves about, words, and at the right what the page can be told to do.
+    fn top_bar(frame: &columns::Frame, compact: bool, palette: &Palette) -> gpui_kit::Div {
+        div()
+            .h(px(TOP_BAR))
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .pl(px(if compact { 6. } else { 18. }))
+            .pr(px(if compact { 6. } else { 16. }))
+            .border_b_1()
+            .border_color(palette.hairline)
+            // In focus mode the traffic lights are over the bar, and it starts past them.
+            .child(frame.beside_strip())
+    }
+
     fn render_note_header(
         &self,
         frame: &columns::Frame,
@@ -2481,6 +2493,11 @@ impl Workspace {
         let available =
             f32::from(window.viewport_size().width) - frame.sidebar_width() - frame.list_width();
         let compact = available < 620.;
+        let calendar = self.calendar_steps(cx);
+        let span = calendar
+            .as_ref()
+            .map(|steps| todos::month::span_choice(steps.by_week, steps.by, compact, palette));
+        let todo_calendar = calendar.is_some();
         let day = self.day_on_show();
         let comparing = self.comparing();
         let note = self.has_note_menu() && !comparing && !self.is_unwritten();
@@ -2489,18 +2506,7 @@ impl Workspace {
             .as_ref()
             .and_then(|open| self.library.note_at(open));
 
-        div()
-            .h(px(50.))
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap(px(4.))
-            .pl(px(if compact { 6. } else { 18. }))
-            .pr(px(if compact { 6. } else { 16. }))
-            .border_b_1()
-            .border_color(palette.hairline)
-            // In focus mode the traffic lights are over the strip, and it starts past them.
-            .child(frame.beside_strip())
+        Self::top_bar(frame, compact, palette)
             .children((!self.alone).then(|| Self::column_controls(frame, true, palette)))
             .children(day.map(|date| {
                 if self.alone {
@@ -2515,6 +2521,9 @@ impl Workspace {
                     .into_any_element()
                 }
             }))
+            // In the same place, so that they do not move between a day and the calendar.
+            .children(calendar.map(|steps| todos::month::span_steps(steps, palette)))
+            .children(span)
             .child(
                 div()
                     .flex_1()
@@ -2528,6 +2537,8 @@ impl Workspace {
                             .outside
                             .as_ref()
                             .map(|outside| self.render_file_crumbs(outside, compact, palette, cx)),
+                        // Cut to a digit or two, it would say nothing. The sidebar has the number.
+                        SheetState::Todo if compact && todo_calendar => None,
                         SheetState::Todo => Some(
                             div()
                                 .px(px(5.))
@@ -2540,6 +2551,9 @@ impl Workspace {
                                 .child(self.days_summary(cx))
                                 .into_any_element(),
                         ),
+                        SheetState::Trashed => self.trashed_words().map(|words| {
+                            div().px(px(5.)).truncate().child(words).into_any_element()
+                        }),
                         _ => open_note.filter(|_| day.is_none()).map(|note| {
                             self.render_crumbs(note, palette, !frame.list_shown || self.alone)
                                 .into_any_element()
@@ -2547,7 +2561,8 @@ impl Workspace {
                     }),
             )
             .children(
-                matches!(self.sheet, SheetState::Todo).then(|| Self::render_show_done(palette, cx)),
+                matches!(self.sheet, SheetState::Todo)
+                    .then(|| Self::render_show_done(palette, available, cx)),
             )
             .children(
                 matches!(self.sheet, SheetState::Todo)
@@ -2555,7 +2570,11 @@ impl Workspace {
             )
             // Something in the Trash can only be read, the Todo page is not a note, and
             // with no note selected there is nothing to switch.
-            .children(comparing.then(|| self.render_comparison_controls(palette)))
+            .children(comparing.then(|| self.render_comparison_controls(compact, palette)))
+            .children(
+                matches!(self.sheet, SheetState::Trashed)
+                    .then(|| self.render_trashed_controls(palette)),
+            )
             .children(
                 (!comparing
                     && !matches!(
@@ -3073,6 +3092,7 @@ impl Workspace {
             .on_action(cx.listener(Self::show_tag))
             .on_action(cx.listener(Self::show_todo))
             .on_action(cx.listener(Self::show_days))
+            .on_action(cx.listener(Self::back_to_days))
             .on_action(cx.listener(Self::previous_days))
             .on_action(cx.listener(Self::next_days))
             .on_action(cx.listener(Self::show_these_days))
@@ -3210,12 +3230,6 @@ impl Workspace {
             .on_action(cx.listener(Self::next_day))
             .on_action(cx.listener(Self::show_day_clicked))
             .on_action(cx.listener(Self::start_day_note))
-            .on_action(cx.listener(Self::show_day_in_calendar))
-            .on_action(cx.listener(Self::toggle_calendar))
-            .on_action(cx.listener(Self::close_calendar))
-            .on_action(cx.listener(Self::previous_month))
-            .on_action(cx.listener(Self::next_month))
-            .on_action(cx.listener(Self::show_this_month))
             .on_action(cx.listener(Self::toggle_sidebar))
             .on_action(cx.listener(Self::focus_sidebar))
             .on_action(cx.listener(Self::focus_note_list))
@@ -3271,6 +3285,9 @@ impl Render for Workspace {
         context.add(KEY_CONTEXT);
         if matches!(self.sheet, SheetState::EmptyDay(_)) {
             context.add(EMPTY_DAY_CONTEXT);
+        }
+        if self.shows_a_day() {
+            context.add(DAY_CONTEXT);
         }
         if self.sheet_takes_no_typing(window, cx) {
             context.add(SHEET_CONTEXT);
@@ -3349,7 +3366,6 @@ impl Render for Workspace {
                     }),
             )
             .children(self.render_dividers(&frame))
-            .children(self.render_calendar(&palette, cx))
             .children(self.render_info(&palette, window, cx))
             .children(self.render_folder_panel(&palette, window, cx))
             .children(self.render_tag_panel(&palette, cx))
@@ -3533,6 +3549,8 @@ fn under_title(text: SharedString, colour: Hsla) -> impl IntoElement {
 
 /// The room between a switch's edge and its segments, and the room either side of a
 /// segment's label (the design document, section 7.4).
+/// How high the bar along the top of a page is.
+const TOP_BAR: f32 = 50.;
 const SWITCH_INSET: f32 = 2.;
 const SEGMENT_PADDING: f32 = 13.;
 const SEGMENT_TEXT: f32 = 12.;

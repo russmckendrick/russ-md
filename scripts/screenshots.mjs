@@ -61,7 +61,7 @@ const sets = [
   } },
   { notes: linked, last: 'Projects/Launch checklist.md', shots: {
     explore: ['wait 1200', ...open('Explore Notes'), 'wait 2500'],
-    links: ['key escape', ...open('Project kickoff'), ...open('Explore Links of Note'), 'wait 2000'],
+    links: ['key escape', ...open('Project kickoff'), ...open('Explore Links of Note'), 'wait 1200', 'key escape', 'wait 400', 'click 784 25', 'wait 1500'],
     info: [...open('Project kickoff'), ...read_view, 'key secondary-shift-i', 'wait 900'],
     history: [...open('Show Earlier Versions'), 'key down', 'wait 200', 'key down', 'wait 500', 'key enter', 'wait 700'],
     folder: ['key escape', 'wait 400', 'key secondary-shift-i', 'wait 400', 'click 75 394', 'wait 400', ...open('Customise Folder')],
@@ -71,7 +71,7 @@ const sets = [
     saved: ['wait 1200', ...open('Show Links'), 'wait 1500'],
     reading: ['key space', 'wait 500', 'key secondary-e', 'wait 1200'],
   } },
-  { notes: plans, last: 'Tides.md', shots: {
+  { notes: plans, last: 'Tides.md', settings: {todos_by_week: false}, shots: {
     todo: ['wait 1200', ...open('Show Todo'), 'wait 600'],
     calendar: [...open('Show Todos as a Calendar'), 'wait 600'],
     maths: [...open('How tall is the tide'), ...read_view, 'wait 400'],
@@ -88,7 +88,7 @@ const sets = [
   { notes: plans, last: 'Daily/' + day + '.md', settings: {todos_by_week: true}, shots: {
     week: ['wait 1200', ...open('Show Todo'), ...open('Show Todos as a Calendar'), 'wait 600'],
   } },
-  { notes: diary, last: 'Daily/' + day + '.md', shots: {
+  { notes: diary, last: 'Daily/' + day + '.md', settings: {days_by_week: false}, shots: {
     days: ['wait 1200', ...open('Show Daily Notes as a Calendar'), 'wait 600'],
     'days-week': [...open('Show Daily Notes by Week'), 'wait 600'],
   } },

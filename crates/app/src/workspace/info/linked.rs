@@ -2,12 +2,11 @@
 //! and those it links to on the right. It is the Explore page with a note in the middle,
 //! drawn by the same code, with only the titles, since that is what there is room for.
 
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    Animation, AnimationExt, AnyElement, Context, FontWeight, InteractiveElement, IntoElement,
+    Animation, AnimationExt, AnyElement, FontWeight, InteractiveElement, IntoElement,
     ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, canvas, div, px,
 };
 use russmd_core::index::{Backlink, Index};
@@ -49,8 +48,6 @@ pub(super) struct Linked {
 #[derive(Default)]
 pub(super) struct Around {
     sides: [Vec<Linked>; 2],
-    /// The folders at the top of the notes folder, which have a colour each.
-    groups: BTreeSet<PathBuf>,
 }
 
 impl Around {
@@ -80,13 +77,7 @@ impl Around {
             })
             .collect();
         here.retain(|link| !out.iter().any(|other| other.note == link.note));
-        Around {
-            sides: [here, out],
-            groups: index
-                .titles()
-                .map(|(rel, _)| explore::group_of(rel))
-                .collect(),
-        }
+        Around { sides: [here, out] }
     }
 
     pub(super) fn is_empty(&self) -> bool {
@@ -121,7 +112,6 @@ impl Workspace {
         facts: &Facts,
         coming: bool,
         palette: &Palette,
-        cx: &mut Context<Self>,
     ) -> AnyElement {
         let around = &facts.around;
         if around.is_empty() {
@@ -135,7 +125,6 @@ impl Workspace {
         let width = WIDTH - 2. * (PADDING + 2.);
         let height = info.height - TABS - HEAD - FOOT - PADDING;
         let room = ((height / GAP) as usize).clamp(1, MOST);
-        let colours = self.folder_colours(around.groups.iter().map(PathBuf::as_path), palette, cx);
         let [here, out] = &around.sides;
         let (middle, reach) = across(width, !here.is_empty(), !out.is_empty());
         let centre = (middle, height / 2.);
@@ -155,7 +144,7 @@ impl Workspace {
                 let (x, y) = (centre.0 + side * (reach - bow), centre.1 + down);
                 let link = list.get(order).filter(|_| order < few);
                 if let Some(link) = link {
-                    let colour = colours.get(&link.group).copied().unwrap_or(palette.muted);
+                    let colour = self.map_colour(&link.group, palette);
                     dots.push((x, y, DOT, colour));
                     let from = (centre.0 + side * NOTE, centre.1 + down * 0.06);
                     let to = (x - side * (DOT + 2.), y);
@@ -341,6 +330,5 @@ mod tests {
         };
         assert_eq!(titles(0), [("Four", false)]);
         assert_eq!(titles(1), [("Two", true), ("Three", false)]);
-        assert_eq!(around.groups.len(), 3);
     }
 }

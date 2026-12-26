@@ -13,6 +13,7 @@ use gpui_kit::{
 use russmd_core::callout::Callout;
 use russmd_core::colour;
 use russmd_core::settings::NoteFont;
+use russmd_core::terrain::{COLOURS, Inks};
 use russmd_core::theme::{Accent, Appearance, Contrast, MARKER, Status, ThemeTokens};
 
 use crate::reader::Diagrams;
@@ -124,6 +125,10 @@ pub struct Palette {
     /// The accents as the theme shows them, in the order of `Accent::ALL`, for the icons of
     /// folders that have been given one.
     folder_colours: [Hsla; Accent::ALL.len()],
+    /// The Explore page's map: the dots, a colour for each folder it tells apart and last
+    /// the plain one, and what the ground under them is drawn in.
+    pub map_dots: [Hsla; COLOURS],
+    pub map_inks: Inks,
     /// Code in the note info overlay's map: plain text, then the theme's keyword,
     /// function, type and string colours.
     pub code_colours: [Hsla; 5],
@@ -158,6 +163,12 @@ pub struct Tint {
 
 pub fn solid(colour: colour::Rgb) -> Hsla {
     translucent(colour.opaque())
+}
+
+/// A colour that was mixed from the theme's, at an opacity: the lines of the Explore page's
+/// map.
+pub fn shade(colour: colour::Rgb, opacity: f32) -> Hsla {
+    translucent(colour.alpha(opacity))
 }
 
 fn translucent(colour: colour::Rgba) -> Hsla {
@@ -219,6 +230,8 @@ impl Palette {
             code_background: solid(derived.code_background),
             misspelling: solid(Accent::Red.colour(theme.appearance)),
             folder_colours: Accent::ALL.map(|accent| solid(accent.colour(theme.appearance))),
+            map_dots: theme.map_dots().map(solid),
+            map_inks: theme.map_inks(contrast),
             code_colours: [
                 theme.fg,
                 theme.keyword,

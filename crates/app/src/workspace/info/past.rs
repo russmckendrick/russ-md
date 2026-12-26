@@ -1420,9 +1420,11 @@ impl Workspace {
 
     // ----- The comparison on the sheet -------------------------------------------------
 
-    /// What the strip over the sheet has in place of the switch of modes.
+    /// What the bar has in place of the switch of modes: all that can be done with the
+    /// comparison. What it is, is said under the bar.
     pub(in crate::workspace) fn render_comparison_controls(
         &self,
+        compact: bool,
         palette: &Palette,
     ) -> impl IntoElement + use<> {
         let hover = palette.hover;
@@ -1430,13 +1432,42 @@ impl Workspace {
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(8.))
+            .gap(px(if compact { 4. } else { 8. }))
             .children(
                 self.past
                     .copy()
                     .is_none()
                     .then(|| self.render_since_switch(palette)),
             )
+            .children(if self.past.copy().is_some() {
+                [
+                    button(
+                        "keep-this-note",
+                        "Keep This Note",
+                        KeepThisNote,
+                        26.,
+                        palette,
+                    ),
+                    button(
+                        "use-my-version",
+                        "Use My Version",
+                        UseMyVersion,
+                        26.,
+                        palette,
+                    ),
+                ]
+            } else {
+                [
+                    self.render_copy_button("comparison-copy", 26., palette),
+                    button(
+                        "comparison-restore",
+                        "Restore",
+                        RestoreVersion,
+                        26.,
+                        palette,
+                    ),
+                ]
+            })
             .child(
                 div()
                     .id("close-comparison")
@@ -1530,31 +1561,6 @@ impl Workspace {
                             }),
                     ),
             );
-        let bar = if conflict {
-            bar.child(button(
-                "keep-this-note",
-                "Keep This Note",
-                KeepThisNote,
-                26.,
-                palette,
-            ))
-            .child(button(
-                "use-my-version",
-                "Use My Version",
-                UseMyVersion,
-                26.,
-                palette,
-            ))
-        } else {
-            bar.child(self.render_copy_button("comparison-copy", 26., palette))
-                .child(button(
-                    "comparison-restore",
-                    "Restore",
-                    RestoreVersion,
-                    26.,
-                    palette,
-                ))
-        };
         let note_type = NoteType::global(cx);
         let body = match ready {
             Some(shown) => {
@@ -1838,7 +1844,7 @@ fn task_box(done: bool, side: f32, palette: &Palette) -> Div {
         })
 }
 
-/// A quiet button that sends an action, as the bar over something in the Trash has them.
+/// A quiet button that sends an action, as the bar along the top has them.
 pub(in crate::workspace) fn button(
     id: &'static str,
     label: &'static str,

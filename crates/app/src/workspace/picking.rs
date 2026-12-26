@@ -182,7 +182,12 @@ impl Workspace {
         let at = self.ends().1.and_then(|lead| self.row_of(&lead));
         let to = match at {
             Some(at) => at.saturating_add_signed(step),
-            None => 0,
+            // From today's row, whose note has no file yet to be selected.
+            None => match self.today_unwritten().filter(|_| self.is_unwritten()) {
+                Some((above, _)) if step < 0 => above.saturating_sub(1),
+                Some((above, _)) => above,
+                None => 0,
+            },
         };
         if let Some(note) = self
             .visible

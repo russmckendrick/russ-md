@@ -33,6 +33,7 @@ use crate::reader::{self, Diagrams, NoteFolder};
 use crate::settings_window::{button, counted};
 use crate::theme::Palette;
 use crate::tip;
+use crate::workspace::info::past;
 use crate::workspace::list_header::button as header_button;
 use crate::workspace::{Workspace, columns, finding, icon};
 
@@ -704,6 +705,7 @@ impl Workspace {
     pub(super) fn render_page(
         &self,
         frame: &columns::Frame,
+        width: f32,
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -729,17 +731,8 @@ impl Workspace {
             }
             None => host,
         };
-        let header = div()
-            .flex_none()
-            .h(px(48.))
-            .flex()
-            .items_center()
-            .gap(px(4.))
-            .pl(px(10.))
-            .pr(px(12.))
-            .border_b_1()
-            .border_color(palette.hairline)
-            .child(frame.beside_strip())
+        let header = Self::top_bar(frame, width < 620., palette)
+            .child(Self::column_controls(frame, false, palette))
             .child(
                 header_button(
                     "close-page",
@@ -767,13 +760,8 @@ impl Workspace {
                 } else {
                     "Highlight"
                 };
-                button(
-                    "highlight-passage",
-                    label,
-                    Some(Box::new(HighlightPassage)),
-                    palette,
-                )
-                .tooltip(tip::keyed(label, HighlightPassage))
+                past::button("highlight-passage", label, HighlightPassage, 26., palette)
+                    .tooltip(tip::keyed(label, HighlightPassage))
             }))
             .child(
                 header_button("page-details", "Details", Icon::Info, palette)
@@ -782,12 +770,13 @@ impl Workspace {
                         window.dispatch_action(Box::new(ToggleLinkDetails), cx);
                     }),
             )
-            .child(button(
+            .child(past::button(
                 "open-page",
                 "Open in Browser",
-                Some(Box::new(OpenSavedLink {
+                OpenSavedLink {
                     link: reading.link.clone(),
-                })),
+                },
+                26.,
                 palette,
             ));
         let body = match (&reading.drawn, &reading.why) {

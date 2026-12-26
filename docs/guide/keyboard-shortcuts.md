@@ -63,6 +63,7 @@ These are the keys you start with. You can change any of them in **Settings → 
 | `⌥⌘←` | Go to the day before | **Go → Previous Day** |
 | `⌥⌘→` | Go to the day after | **Go → Next Day** |
 | `↩` | When a day has no note, start it | |
+| `esc` | In a daily note, go to the [daily calendar](daily-notes-and-capture.md#the-daily-calendar). It closes note info or the find bar first | |
 | `⌥⌘1` | Go to the sidebar | **Go → Sidebar** |
 | `⌥⌘2` | Go to the note list | **Go → Note List** |
 | `⌥⌘3` | Go to the note | **Go → Note** |
@@ -111,7 +112,7 @@ Click a row, or use `⌥⌘1` or `⌥⌘2`, to give the column the keyboard. A r
 | `=` or `⌘=` | Zoom in |
 | `-` or `⌘−` | Zoom out |
 | `0` or `⌘0` | Show the whole map |
-| `esc` | Clear the selection, then reset zoom and folder filters |
+| `esc` | Clear the selection and go back to how the map was, then reset zoom and folder filters |
 
 ### In a diagram
 

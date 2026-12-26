@@ -90,7 +90,7 @@ The window opens with three columns. The sidebar has the strongest tint, the not
 
 The sliders beside the window controls open [Settings](themes-and-settings.md). You can also press `⌘,`.
 
-- **Today** shows today's note, with the daily notes in the list. The arrow at the end of the row opens a month calendar. See [Daily notes and capture](daily-notes-and-capture.md).
+- **Today** shows today's note, with the daily notes in the list. The arrow at the end of the row opens the [daily calendar](daily-notes-and-capture.md#the-daily-calendar). See [Daily notes and capture](daily-notes-and-capture.md).
 - **All notes** lists every note except the daily ones, which are under **Today**. It shows how many there are. To list the daily notes there too, click the name at the top of the list and choose **Show Daily Notes**.
 - **Inbox** lists the notes in the `Inbox` folder, and shows how many when there are any.
 - **Todo** gathers tasks from all your notes. See them in a [list or calendar](daily-notes-and-capture.md#todos).
@@ -115,7 +115,7 @@ Pinned notes stay at the top. When sorting by date, look for groups such as **To
 
 The note is on the right, on a solid page.
 
-- Use the arrows above a daily note to move a day at a time. The calendar button between them shows the month. Other notes show their folder path.
+- Use the arrows above a daily note to move a day at a time. The calendar button between them, or `esc`, opens the daily calendar. Other notes show their folder path.
 - Choose **Source**, **Inline** or **Read** on the right. The three dots open the note menu for sharing, note info and exports.
 - Below is the note. Messages about the note, such as a conflict or a finished export, appear above it with a button where there is something to do.
 
@@ -156,7 +156,7 @@ These windows are not opened again when you next start the app.
 | **File** | **New Note**, **New from Template**, **New Folder**, **Quick Capture**, **Open Note in New Window**, **Close Window**, **Share…**, **Export as Web Page…**, **Export as PDF…**, **Print…**, **Import from Bear…**, **Import Links…**, **Pin Note** or **Unpin Note**, **Rename Note**, **Duplicate Note**, **Add Tag…**, **Move to Trash**, **Empty Trash** |
 | **Edit** | **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Select All**, **Add Image from Address…**, **Find in Note…**, **Find and Replace…**, **Find Next**, **Find Previous**, **Search All Notes…** |
 | **Format** | **Bold**, **Italic**, **Highlight**, **Strikethrough**, **Code**, **Link**, **Toggle Task** |
-| **View** | **Switch Between Edit and Read**, **Edit as Source**, **Edit Inline**, **Read Note**, **Make Text Bigger**, **Make Text Smaller**, **Actual Size**, the sidebar, note list and focus mode items, **Sort Notes By**, and the calendar and full screen items |
+| **View** | **Switch Between Edit and Read**, **Edit as Source**, **Edit Inline**, **Read Note**, **Make Text Bigger**, **Make Text Smaller**, **Actual Size**, the sidebar, note list and focus mode items, **Sort Notes By**, and the note info, earlier versions and full screen items |
 | **Go** | **Go to Note or Command…**, **Follow Link**, **Today**, **Daily Calendar**, **Previous Day**, **Next Day** |
 | **Window** | **Minimise**, **Zoom**, and **Russ.MD** to open the window again after it has been closed |
 | **Help** | **Russ.MD Guide**, **Keyboard Shortcuts**, **Troubleshooting** and **Release Notes**, which open in your browser |

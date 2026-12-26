@@ -21,6 +21,7 @@ use russmd_core::deleted::{Entry, Trash};
 use russmd_core::history::{self, By};
 use russmd_core::{dates, library, reading};
 
+use super::info::past::button;
 use super::saved::{DraggedCollection, DraggedLink};
 use super::{
     DraggedFolder, DraggedNotes, RowStyle, Selection, SheetState, Workspace, columns, icon, nav_row,
@@ -801,6 +802,35 @@ impl Workspace {
             .into_any_element()
     }
 
+    /// What the bar says of what is on the sheet.
+    pub(super) fn trashed_words(&self) -> Option<String> {
+        let entry = self.trashed.shown_entry()?;
+        let when = in_a_sentence(&deleted_label(entry, self.today));
+        let place = place_in_a_sentence(&entry.rel);
+        Some(format!("In the Trash, deleted {when} from {place}"))
+    }
+
+    /// What can be done with it, at the right of the bar.
+    pub(super) fn render_trashed_controls(&self, palette: &Palette) -> impl IntoElement + use<> {
+        let id = self.trashed.shown_entry().map(|entry| entry.id.clone());
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(8.))
+            .children(
+                id.map(|id| {
+                    let back = PutBack { id: id.clone() };
+                    [
+                        button("put-back", "Put Back", back, 26., palette),
+                        button("delete-now", "Delete Now", DeleteNow { id }, 26., palette),
+                    ]
+                })
+                .into_iter()
+                .flatten(),
+            )
+    }
+
     /// The sheet while something in the Trash is on it: a bar that says so, with Put
     /// Back and Delete Now, over the note as the read view draws it, or what a folder
     /// held.
@@ -812,79 +842,6 @@ impl Workspace {
         let Some(entry) = self.trashed.shown_entry() else {
             return div().flex_1().into_any_element();
         };
-        let when = deleted_label(entry, self.today);
-        let place = place_in_a_sentence(&entry.rel);
-        let (selection, pressed) = (palette.selection, palette.pressed);
-        let button = |id: &'static str, label: &'static str, action: Box<dyn Action>| {
-            div()
-                .id(id)
-                .role(Role::Button)
-                .aria_label(label)
-                .h(px(26.))
-                .px(px(11.))
-                .flex_none()
-                .flex()
-                .items_center()
-                .rounded(px(6.))
-                .bg(palette.field)
-                .text_size(px(12.5))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(palette.fg)
-                .hover(move |style| style.bg(selection))
-                .active(move |style| style.bg(pressed))
-                .child(label)
-                .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
-        };
-        let bar = div()
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap(px(10.))
-            .px(px(20.))
-            .py(px(10.))
-            .border_b(px(1.))
-            .border_color(palette.hairline)
-            .child(icon(Icon::Trash, 16., palette.secondary))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .text_size(px(13.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(palette.fg)
-                            .child(if entry.folder {
-                                "This folder is in the Trash"
-                            } else {
-                                "This note is in the Trash"
-                            }),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(palette.secondary)
-                            .truncate()
-                            .child(format!("Deleted {} from {place}", in_a_sentence(&when))),
-                    ),
-            )
-            .child(button(
-                "put-back",
-                "Put Back",
-                Box::new(PutBack {
-                    id: entry.id.clone(),
-                }),
-            ))
-            .child(button(
-                "delete-now",
-                "Delete Now",
-                Box::new(DeleteNow {
-                    id: entry.id.clone(),
-                }),
-            ));
-
         let body = if entry.folder {
             div()
                 .flex_1()
@@ -958,7 +915,6 @@ impl Workspace {
             .min_h_0()
             .flex()
             .flex_col()
-            .child(bar)
             .child(body)
             .into_any_element()
     }

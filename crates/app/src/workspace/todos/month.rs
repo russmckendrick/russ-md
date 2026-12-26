@@ -19,14 +19,17 @@ use russmd_core::todo::{self, Group, Item, OnDay};
 use super::due_menu;
 use crate::actions::{
     AddTodoOn, NextTodoMonth, OpenNote, PreviousTodoMonth, SetTodo, SetTodoDue, SetTodosAsCalendar,
-    SetTodosByWeek, ShowThisTodoMonth,
+    ShowThisTodoMonth,
 };
 use crate::assets::Icon;
 use crate::menus::{self, Entry};
 use crate::session::Session;
 use crate::theme::{Palette, SANS};
 use crate::tip;
-use crate::workspace::{DragPreview, Workspace, icon};
+use crate::workspace::daily::header_arrow;
+use crate::workspace::{
+    DragPreview, SEGMENT_PADDING, SWITCH_INSET, Workspace, icon, segment_label,
+};
 
 /// The least height of a day.
 const LEAST: f32 = 76.;
@@ -230,17 +233,7 @@ impl Workspace {
             week: by_week,
         };
 
-        let title = span_title(
-            label,
-            SpanSteps {
-                by_week,
-                by: |on| Box::new(SetTodosByWeek { on }),
-                now: Box::new(ShowThisTodoMonth),
-                back: Box::new(PreviousTodoMonth),
-                on: Box::new(NextTodoMonth),
-            },
-            palette,
-        );
+        let title = span_title(label, palette);
 
         // Keep every date in Week. In Month the grid already covers empty
         // days, so only repeat scheduled dates from the month underneath.
@@ -842,7 +835,7 @@ fn named(item: &Item) -> String {
     }
 }
 
-/// What the buttons beside the name of a month or a week do.
+/// The way to other weeks or months from the one that a calendar shows.
 pub(in crate::workspace) struct SpanSteps {
     /// It is a week that is on show.
     pub by_week: bool,
@@ -854,105 +847,89 @@ pub(in crate::workspace) struct SpanSteps {
     pub on: Box<dyn Action>,
 }
 
-/// The name of the month or the week, with the choice of the two and the way to others at its
-/// right: the head of the Todo calendar and of the one of the daily notes.
-pub(in crate::workspace) fn span_title(
-    label: String,
+/// The arrows of a calendar, with Today between them. They are in the header, where a daily
+/// note has the arrows to the days either side.
+pub(in crate::workspace) fn span_steps(
     steps: SpanSteps,
     palette: &Palette,
-) -> gpui_kit::Div {
-    let (previous, next) = if steps.by_week {
-        ("Previous week", "Next week")
+) -> impl IntoElement + use<> {
+    let (previous, next, now) = if steps.by_week {
+        ("Previous week", "Next week", "Go to this week")
     } else {
-        ("Previous month", "Next month")
+        ("Previous month", "Next month", "Go to this month")
     };
-    let arrow = |id: &'static str, label: &'static str, glyph: Icon, action: Box<dyn Action>| {
-        step(id, palette)
-            .aria_label(label)
-            .w(px(26.))
-            .child(icon(glyph, 13., palette.secondary))
-            .tooltip(tip::plain(label))
-            .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
-    };
-    let now = steps.now;
+    let to_now = steps.now;
     div()
         .flex()
         .items_center()
+        .flex_none()
         .gap(px(2.))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .truncate()
-                .font_family(SANS)
-                .font_weight(FontWeight::BOLD)
-                .text_size(px(28.))
-                .line_height(relative(1.18))
-                .text_color(palette.fg)
-                .child(label),
-        )
-        .child(span_choice(steps.by_week, steps.by, palette))
+        .child(header_arrow(
+            "span-previous",
+            previous,
+            false,
+            steps.back,
+            palette,
+        ))
         .child(
             step("span-today", palette)
                 .aria_label("Today")
+                .aria_description(now)
+                .h(px(28.))
                 .px(px(8.))
-                .text_size(px(12.))
-                .text_color(palette.secondary)
+                .text_size(px(13.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(palette.fg)
                 .child("Today")
-                .on_click(move |_, window, cx| window.dispatch_action(now.boxed_clone(), cx)),
+                .tooltip(tip::plain(now))
+                .on_click(move |_, window, cx| window.dispatch_action(to_now.boxed_clone(), cx)),
         )
-        .child(arrow(
-            "span-previous",
-            previous,
-            Icon::ChevronLeft,
-            steps.back,
-        ))
-        .child(arrow("span-next", next, Icon::ChevronRight, steps.on))
+        .child(header_arrow("span-next", next, true, steps.on, palette))
 }
 
-/// Month or week, beside the arrows.
-fn span_choice(
+/// The name of the month or the week: the head of the Todo calendar and of the one of the
+/// daily notes.
+pub(in crate::workspace) fn span_title(label: String, palette: &Palette) -> gpui_kit::Div {
+    div()
+        // Cut short sideways, never by a page that is taller than the window.
+        .flex_none()
+        .truncate()
+        .font_family(SANS)
+        .font_weight(FontWeight::BOLD)
+        .text_size(px(28.))
+        .line_height(relative(1.18))
+        .text_color(palette.fg)
+        .child(label)
+}
+
+/// Month or week, in the header beside the arrows, in the same place over both calendars. `by`
+/// shows a week, or a month.
+pub(in crate::workspace) fn span_choice(
     by_week: bool,
     by: fn(bool) -> Box<dyn Action>,
+    compact: bool,
     palette: &Palette,
 ) -> impl IntoElement + use<> {
-    let choice = |id: &'static str, label: &'static str, on: bool| {
+    let choices = [("Month", false), ("Week", true)].map(|(label, on)| {
         let chosen = on == by_week;
-        div()
-            .id(id)
-            .role(Role::RadioButton)
-            .aria_label(label)
-            .aria_selected(chosen)
-            .h(px(22.))
-            .px(px(9.))
-            .flex()
-            .items_center()
-            .rounded(px(6.))
-            .text_size(px(12.))
-            .text_color(if chosen {
-                palette.fg
-            } else {
-                palette.secondary
-            })
-            .cursor_pointer()
+        segment_label(label, chosen, palette)
+            .px(px(if compact { 7. } else { SEGMENT_PADDING }))
             .when(chosen, |choice| {
                 choice.bg(palette.bg).shadow(palette.control_shadow())
             })
-            .child(label)
             .on_click(move |_, window, cx| window.dispatch_action(by(on), cx))
-    };
+    });
     div()
         .id("span")
         .role(Role::RadioGroup)
         .aria_label("How much the calendar shows")
         .flex_none()
         .flex()
-        .p(px(2.))
-        .mr(px(6.))
+        .ml(px(4.))
+        .p(px(SWITCH_INSET))
         .rounded(px(8.))
         .bg(palette.field)
-        .child(choice("span-month", "Month", false))
-        .child(choice("span-week", "Week", true))
+        .children(choices)
 }
 
 /// The names of the days over a month, short ones where the page is narrow.

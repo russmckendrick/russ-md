@@ -477,7 +477,20 @@ impl Workspace {
         if !self.alone {
             layout::change(cx, |layout| layout.info_tab = tab);
         }
+        self.map_for_links(cx);
         cx.notify();
+    }
+
+    /// The Links tab has the colours the folders have on the Explore page's map, which is
+    /// made for it if that page has not been looked at yet.
+    fn map_for_links(&mut self, cx: &mut Context<Self>) {
+        if self
+            .info
+            .as_ref()
+            .is_some_and(|info| info.tab == InfoTab::Links)
+        {
+            self.make_map(cx);
+        }
     }
 
     fn step_info_tab(&mut self, forward: bool, cx: &mut Context<Self>) {
@@ -565,6 +578,7 @@ impl Workspace {
                     info.facts = Some(Rc::new(facts));
                     cx.notify();
                 }
+                this.map_for_links(cx);
             });
         }));
     }
@@ -1257,7 +1271,7 @@ impl Workspace {
         match tab {
             InfoTab::Contents => self.render_contents(info, &facts, coming, palette, cx),
             InfoTab::Stats => render_stats(info, &facts, coming, palette),
-            InfoTab::Links => self.render_linked(info, &facts, coming, palette, cx),
+            InfoTab::Links => self.render_linked(info, &facts, coming, palette),
             InfoTab::History => self.render_history(info, coming, palette, cx),
         }
     }

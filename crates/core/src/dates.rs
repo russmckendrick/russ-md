@@ -197,9 +197,6 @@ pub fn week_label(date: Date) -> String {
     }
 }
 
-/// The one-letter names over the calendar's columns, Monday first.
-pub const WEEKDAY_LETTERS: [&str; 7] = ["M", "T", "W", "T", "F", "S", "S"];
-
 /// The week strip's name for a day: MON to SUN.
 pub fn short_day_name(date: Date) -> &'static str {
     const NAMES: [&str; 7] = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];

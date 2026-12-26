@@ -15,12 +15,13 @@ use super::{Mode, Selection, SheetState, TREE_ROW, Workspace, pinning};
 use crate::actions::{
     CloseRow, FocusNextColumn, FocusNote, FocusNoteList, FocusPreviousColumn, FocusSidebar,
     OpenNote, OpenRow, SelectFirstRow, SelectLastRow, SelectNextRow, SelectPreviousRow,
-    ShowAllNotes, ShowCollection, ShowExplore, ShowFolder, ShowInbox, ShowSearch, ShowTag,
+    ShowAllNotes, ShowCollection, ShowDay, ShowExplore, ShowFolder, ShowInbox, ShowSearch, ShowTag,
     ShowToday, ShowTodo, ShowTrash, ShowTrashed, ToggleFolder, ToggleTag,
 };
 use crate::layout;
 use crate::session::Session;
 use crate::theme::Palette;
+use russmd_core::dates::Date;
 use russmd_core::library::Folder;
 use russmd_core::link::Place;
 
@@ -303,6 +304,27 @@ impl Workspace {
             }
             return;
         }
+        // Today's row is there before its note has a file, and is not one of the notes. It is
+        // stepped to and from as if it were.
+        if let Some((above, today)) = self.today_unwritten()
+            && self.picked.lead.is_none()
+        {
+            let on_today = self.is_unwritten();
+            let current = if on_today {
+                Some(above)
+            } else {
+                self.open_row().map(|at| at + usize::from(at >= above))
+            };
+            match stepped(current, self.visible.len() + 1, step) {
+                Some(to) if current == Some(to) => {}
+                Some(to) if to == above => {
+                    window.dispatch_action(Box::new(ShowDay { date: today }), cx);
+                }
+                Some(to) => self.go_to_row(to - usize::from(to > above), window, cx),
+                None => {}
+            }
+            return;
+        }
         // With several selected, on from the last one a run was taken to.
         let current = match &self.picked.lead {
             Some(lead) => self.row_of(lead),
@@ -313,6 +335,20 @@ impl Workspace {
         {
             self.go_to_row(at, window, cx);
         }
+    }
+
+    /// Today, when its row is in the list and its note has no file yet, with how many notes
+    /// are above it.
+    pub(super) fn today_unwritten(&self) -> Option<(usize, Date)> {
+        let mut above = 0;
+        for row in &self.rows {
+            match row {
+                pinning::Row::Note(_) => above += 1,
+                pinning::Row::Unwritten(day) => return Some((above, *day)),
+                _ => {}
+            }
+        }
+        None
     }
 
     /// Where the open note is among the notes the list shows.

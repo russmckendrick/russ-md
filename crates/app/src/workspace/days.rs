@@ -13,18 +13,19 @@ use std::rc::Rc;
 
 use gpui_kit::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
-    ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, px,
+    ParentElement, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window,
+    div, point, prelude::FluentBuilder, px,
 };
 use russmd_core::dates::{self, Date};
 use russmd_core::{day, emoji};
 
 use super::finding::Jump;
 use super::todos::month::{SpanSteps, day_letters, day_number, fitting, span_title};
-use super::{Selection, SheetState, Workspace, icon, list_header};
+use super::{Selection, SheetState, Workspace, icon};
 use crate::actions::{
-    NextDays, PreviousDays, SetDaysByWeek, SetDaysInAllNotes, ShowDay, ShowDayEntry, ShowDays,
-    ShowTheseDays, ShowToday,
+    BackToDays, CloseFind, CloseNoteInfo, NextDays, NextTodoMonth, PreviousDays, PreviousTodoMonth,
+    SetDaysByWeek, SetDaysInAllNotes, SetTodosByWeek, ShowDay, ShowDayEntry, ShowDays,
+    ShowTheseDays, ShowThisTodoMonth,
 };
 use crate::assets::Icon;
 use crate::menus::{self, Entry};
@@ -54,6 +55,11 @@ const TALLEST: usize = 3;
 pub(super) struct Days {
     /// A day in the month or the week on show, or `None` for the one with today in it.
     shown: Option<Date>,
+    /// The day that was opened from the page, which goes back to the month or the week it was
+    /// opened from. That is not always the day's own: a month has days of the ones either side.
+    opened: Option<Date>,
+    /// How far down the page is, for when it is gone back to.
+    scroll: ScrollHandle,
     /// What each day that has been drawn says, until the notes are read again.
     read: RefCell<HashMap<Date, Option<Rc<Written>>>>,
 }
@@ -112,16 +118,35 @@ impl Workspace {
         self.show_days_page(window, cx);
     }
 
+    /// Whether the sheet shows a day, with a note or without, that `esc` leaves.
+    pub(super) fn shows_a_day(&self) -> bool {
+        !self.alone
+            && matches!(self.sheet, SheetState::Note | SheetState::EmptyDay(_))
+            && self.day_on_show().is_some()
+    }
+
+    /// `esc` on a day. What is open over the note goes first, one thing at a time.
+    pub(super) fn back_to_days(
+        &mut self,
+        _: &BackToDays,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.info_is_open() {
+            self.close_note_info(&CloseNoteInfo, window, cx);
+        } else if self.find.is_some() {
+            self.close_find(&CloseFind, window, cx);
+        } else {
+            self.show_days_page(window, cx);
+        }
+    }
+
     /// The calendar of the daily notes on the sheet, with the days in the list. It begins at
-    /// the day that was on the sheet, or at the month the small calendar was on.
+    /// the day that was on the sheet. From a day that was opened on the page, it is as it was
+    /// left.
     pub fn show_days_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let today = self.date_now(cx);
-        let day = if self.calendar.is_some() {
-            Some(self.month)
-        } else {
-            self.day_on_show()
-        };
-        self.put_away_calendar(window, cx);
+        let day = self.day_on_show();
         if matches!(self.sheet, SheetState::Days) && day.is_none() {
             return;
         }
@@ -134,13 +159,29 @@ impl Workspace {
         if self.open.is_some() {
             self.close_note(window, cx);
         }
-        self.days.shown = day.filter(|day| !dates::same_month(*day, today));
+        let by_week = Session::global(cx).settings.days_by_week;
+        let opened = self.days.opened.take();
+        let as_left = day.filter(|day| opened == Some(*day)).is_some_and(|day| {
+            let (_, weeks, _) = self.weeks_of_days(cx);
+            weeks.iter().flatten().any(|shown| *shown == day)
+        });
+        if !as_left {
+            self.days.shown = opens_at(day, today, by_week);
+            self.days.scroll.set_offset(point(px(0.), px(0.)));
+        }
         self.sheet = SheetState::Days;
         // The keyboard was in the note that has gone.
         if !self.columns.sidebar.is_focused(window) && !self.columns.list.is_focused(window) {
             self.focus.focus(window, cx);
         }
         cx.notify();
+    }
+
+    /// A day is being gone to, perhaps from the page, which `esc` then goes back to.
+    pub(super) fn leave_days_for(&mut self, day: Date) {
+        if matches!(self.sheet, SheetState::Days) {
+            self.days.opened = Some(day);
+        }
     }
 
     /// A click on an entry, or on a todo: its note, at the line it is on.
@@ -154,6 +195,9 @@ impl Workspace {
             line: action.line,
             column: 0..0,
         };
+        if let Some(day) = self.daily_date(&action.note) {
+            self.leave_days_for(day);
+        }
         self.go_to_note(action.note.clone(), Some(jump), window, cx);
     }
 
@@ -288,25 +332,52 @@ impl Workspace {
 
     // ----- Drawing ---------------------------------------------------------------------
 
-    /// The button over the list of the days: their calendar, and back to today's note.
-    pub(super) fn render_days_button(&self, palette: &Palette) -> impl IntoElement + use<> {
-        let on = matches!(self.sheet, SheetState::Days);
-        let label = if on {
-            "Hide daily calendar"
-        } else {
-            "Show daily calendar"
-        };
-        let tint = palette.selection;
-        list_header::button("days-calendar", label, Icon::Calendar, palette)
-            .aria_selected(on)
-            .when(on, |button| button.bg(tint))
-            .tooltip(tip::plain(label))
-            .on_click(move |_, window, cx| {
-                if on {
-                    window.dispatch_action(Box::new(ShowToday), cx);
-                } else {
-                    window.dispatch_action(Box::new(ShowDays), cx);
-                }
+    /// The way to other weeks or months, for the header, while a calendar is on the sheet: this
+    /// one or the Todo page's.
+    pub(super) fn calendar_steps(&self, cx: &gpui_kit::App) -> Option<SpanSteps> {
+        let settings = &Session::global(cx).settings;
+        match self.sheet {
+            SheetState::Days => Some(SpanSteps {
+                by_week: settings.days_by_week,
+                by: |on| Box::new(SetDaysByWeek { on }),
+                now: Box::new(ShowTheseDays),
+                back: Box::new(PreviousDays),
+                on: Box::new(NextDays),
+            }),
+            SheetState::Todo if settings.todos_as_calendar => Some(SpanSteps {
+                by_week: settings.todos_by_week,
+                by: |on| Box::new(SetTodosByWeek { on }),
+                now: Box::new(ShowThisTodoMonth),
+                back: Box::new(PreviousTodoMonth),
+                on: Box::new(NextTodoMonth),
+            }),
+            _ => None,
+        }
+    }
+
+    /// The chevron at the end of the Today row, a button of its own: on to the calendar.
+    pub(super) fn days_chevron(&self, palette: &Palette) -> impl IntoElement + use<> {
+        let hover = palette.hover;
+        div()
+            .id("days-chevron")
+            .role(Role::Button)
+            .aria_label("Show daily calendar")
+            .ml_auto()
+            // Its 20 points take no more of the row than the 10 of the chevron.
+            .mr(px(-5.))
+            .my(px(-2.))
+            .size(px(20.))
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(5.))
+            .hover(move |style| style.bg(hover))
+            .child(icon(Icon::ChevronRight, 10., palette.muted))
+            .tooltip(tip::plain("Show daily calendar"))
+            .on_click(|_, window, cx| {
+                cx.stop_propagation();
+                window.dispatch_action(Box::new(ShowDays), cx);
             })
     }
 
@@ -322,17 +393,7 @@ impl Workspace {
         } else {
             dates::month_label(shown)
         };
-        let title = span_title(
-            label,
-            SpanSteps {
-                by_week,
-                by: |on| Box::new(SetDaysByWeek { on }),
-                now: Box::new(ShowTheseDays),
-                back: Box::new(PreviousDays),
-                on: Box::new(NextDays),
-            },
-            palette,
-        );
+        let title = span_title(label, palette);
         let frame = self.frame(window, cx);
         let view = window.viewport_size();
         let wide = f32::from(view.width) - frame.sidebar_width() - frame.list_width();
@@ -341,6 +402,7 @@ impl Workspace {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
+            .track_scroll(&self.days.scroll)
             .px(px(28.))
             .py(px(20.))
             .flex()
@@ -721,6 +783,18 @@ fn render_more(at: usize, more: usize, written: &Rc<Written>, palette: &Palette)
         .into_any_element()
 }
 
+/// The day that the page opens at from `day`, or `None` for the month or the week with today
+/// in it, which goes on to the next one when today does.
+fn opens_at(day: Option<Date>, today: Date, by_week: bool) -> Option<Date> {
+    day.filter(|day| {
+        if by_week {
+            !dates::week_of(today).contains(day)
+        } else {
+            !dates::same_month(*day, today)
+        }
+    })
+}
+
 /// What a line is called in a menu, which would be as wide as the longest of them.
 fn menu_name(line: &Line) -> String {
     const LONGEST: usize = 60;
@@ -755,6 +829,19 @@ mod tests {
         assert_eq!(line(None, "A walk", None).said(), "A walk");
         assert_eq!(line(None, "Post it", Some(true)).said(), "Post it, done");
         assert_eq!(line(None, "Post it", Some(false)).said(), "Post it, to do");
+    }
+
+    #[test]
+    fn the_page_opens_at_the_week_or_the_month_of_the_day() {
+        let day = |month, day| Date::new(2026, month, day).ok();
+        let today = Date::constant(2026, 12, 26);
+        assert_eq!(opens_at(None, today, false), None);
+        assert_eq!(opens_at(day(12, 10), today, false), None);
+        assert_eq!(opens_at(day(11, 30), today, false), day(11, 30));
+        // A day of this month is in another week of it.
+        assert_eq!(opens_at(day(12, 10), today, true), day(12, 10));
+        assert_eq!(opens_at(day(12, 21), today, true), None);
+        assert_eq!(opens_at(None, today, true), None);
     }
 
     #[test]

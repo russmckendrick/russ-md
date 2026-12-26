@@ -15,7 +15,7 @@
 use std::time::Duration;
 
 use gpui_kit::{
-    AppContext, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Role,
+    Action, AppContext, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Role,
     SharedString, StatefulInteractiveElement, Styled, Window, div, px,
 };
 use russmd_core::dates::{self, Date, LocalTime};
@@ -24,7 +24,9 @@ use russmd_core::theme::Status;
 use russmd_core::{Result, daily, todo, vault};
 
 use super::{Selection, SheetState, Workspace, icon};
-use crate::actions::{NextDay, PreviousDay, ShowDay, ShowDayInCalendar, ShowToday, StartDayNote};
+use crate::actions::{
+    BackToDays, NextDay, PreviousDay, ShowDay, ShowDays, ShowToday, StartDayNote,
+};
 use crate::assets::Icon;
 use crate::document::{self, Outcome};
 use crate::hotkeys::Hotkeys;
@@ -93,7 +95,6 @@ impl Workspace {
     pub(super) fn date_now(&mut self, cx: &mut Context<Self>) -> Date {
         let today = Session::global(cx).clock.today();
         if today != self.today {
-            self.calendar_at_midnight(self.today, today);
             self.today = today;
             self.refresh_list(None, cx);
             cx.notify();
@@ -228,7 +229,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.date_now(cx);
-        self.put_away_calendar(window, cx);
+        self.leave_days_for(action.date);
         self.list_the_days(cx);
         self.show_day(action.date, false, false, window, cx);
     }
@@ -320,7 +321,6 @@ impl Workspace {
 
     /// Shows the sheet for a day that has no note, with the offer to start one.
     fn show_day_without_note(&mut self, date: Date, window: &mut Window, cx: &mut Context<Self>) {
-        self.calendar_follows(date);
         self.day = Some(date);
         self.close_note(window, cx);
         // `↩` belongs to the sheet now; the keyboard must be in the window for it.
@@ -335,15 +335,6 @@ impl Workspace {
             editor.set_selected_range(end..end, cx);
             editor.focus(window, cx);
         });
-    }
-
-    pub(super) fn show_day_in_calendar(
-        &mut self,
-        _: &ShowDayInCalendar,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.open_calendar(window, cx);
     }
 
     /// The day of a note in its own window, which has no way to the days either side.
@@ -368,6 +359,8 @@ impl Workspace {
             .child(label.to_owned())
     }
 
+    /// The arrows to the days either side, and between them the way to the daily calendar: an
+    /// icon over a note, which says the day in its title, and the date where there is none.
     pub(super) fn date_controls(
         &self,
         day: Date,
@@ -387,12 +380,18 @@ impl Workspace {
             .items_center()
             .flex_none()
             .gap(px(2.))
-            .child(day_arrow(false, palette))
+            .child(header_arrow(
+                "previous-day",
+                "Previous day",
+                false,
+                Box::new(PreviousDay),
+                palette,
+            ))
             .child(
                 div()
                     .id("header-date")
                     .role(Role::Button)
-                    .aria_label(format!("Show {name} in calendar"))
+                    .aria_label(format!("Show {name} in the daily calendar"))
                     .w(px(if has_title {
                         28.
                     } else if compact {
@@ -414,12 +413,20 @@ impl Workspace {
                     } else {
                         label.to_owned().into_any_element()
                     })
-                    .tooltip(tip::words(format!("Show {name} in calendar").into()))
-                    .on_click(|_, window, cx| {
-                        window.dispatch_action(Box::new(ShowDayInCalendar), cx)
-                    }),
+                    .tooltip(tip::keyed_in(
+                        "Show daily calendar",
+                        BackToDays,
+                        super::DAY_CONTEXT,
+                    ))
+                    .on_click(|_, window, cx| window.dispatch_action(Box::new(ShowDays), cx)),
             )
-            .child(day_arrow(true, palette))
+            .child(header_arrow(
+                "next-day",
+                "Next day",
+                true,
+                Box::new(NextDay),
+                palette,
+            ))
     }
 
     /// The sheet for a day that has no note: one line, and the key that starts one (the
@@ -565,12 +572,21 @@ impl Workspace {
     }
 }
 
-fn day_arrow(forward: bool, palette: &Palette) -> impl IntoElement + use<> {
+/// One of the two arrows of the header: to the day either side, or, over a calendar, to the
+/// week or the month.
+pub(super) fn header_arrow(
+    id: &'static str,
+    label: &'static str,
+    forward: bool,
+    action: Box<dyn Action>,
+    palette: &Palette,
+) -> impl IntoElement + use<> {
     let hover = palette.hover;
-    let arrow = div()
-        .id(if forward { "next-day" } else { "previous-day" })
+    let tip_action = action.boxed_clone();
+    div()
+        .id(id)
         .role(Role::Button)
-        .aria_label(if forward { "Next day" } else { "Previous day" })
+        .aria_label(label)
         .size(px(24.))
         .flex_none()
         .flex()
@@ -587,16 +603,6 @@ fn day_arrow(forward: bool, palette: &Palette) -> impl IntoElement + use<> {
             13.,
             palette.muted,
         ))
-        .on_click(move |_, window, cx| {
-            if forward {
-                window.dispatch_action(Box::new(NextDay), cx);
-            } else {
-                window.dispatch_action(Box::new(PreviousDay), cx);
-            }
-        });
-    if forward {
-        arrow.tooltip(tip::keyed("Next day", NextDay))
-    } else {
-        arrow.tooltip(tip::keyed("Previous day", PreviousDay))
-    }
+        .tooltip(move |window, cx| tip::boxed(label, tip_action.as_ref(), window, cx))
+        .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
 }
