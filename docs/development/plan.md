@@ -27,7 +27,7 @@ Companion documents: the [design document](design.md) says how the app looks, [`
 - Sync of our own. The folder can live in iCloud Drive, OneDrive or anything else that syncs files; the app only has to behave well when files change underneath it.
 - Renaming or removing a tag across notes. The first version read tags and changed none (decision 31). It was built on 22 December 2026 (decision 46, section 3.13).
 - More than one notes folder open at a time. The folder can be switched in Settings.
-- iOS, Windows or Linux builds. GPUI runs on Windows and Linux, so the core is kept portable, but only macOS is targeted.
+- iOS, Windows or Linux builds. GPUI runs on Windows and Linux, so the core is kept portable, but only macOS is targeted. On 26 December 2026 the user asked for a throwaway iOS app, which opened, edited and saved a note in the simulator ([spike 6](spikes.md#spike-6-a-note-on-ios)); iOS stays out of scope.
 - Collaboration, publishing, plugins.
 - AI features inside the app (chat, summarising, writing for you). The app makes notes available to the AI tools you already use; it does not call a model itself and needs no API key.
 

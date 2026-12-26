@@ -4,7 +4,7 @@ Written 19 December 2026, at the end of milestone 0 of the [development plan](pl
 
 Each section gives the question, what was tried, the answer, the evidence (what was run and what was seen), and what it changes in the plan. The spike code is in [`spikes/`](../../spikes/) and is throwaway.
 
-Everything here was run on the development Mac: Apple silicon, macOS 27.3, the Command Line Tools without Xcode, Rust 1.100, `gpui` 0.3.0 and `gpui-kit` 1.0.0.
+Everything here was run on the development Mac: Apple silicon, macOS 27.3, the Command Line Tools without Xcode, Rust 1.100, `gpui` 0.3.0 and `gpui-kit` 1.0.0. Spike 6 came later and needs Xcode.
 
 ## Summary
 
@@ -16,6 +16,7 @@ Everything here was run on the development Mac: Apple silicon, macOS 27.3, the C
 | 3 | Does `TextView` render strikethrough, footnotes and local images, and can a plugin replace a code block? | Yes to all four. |
 | 4 | Can `merman` draw the six diagram types in theme colours, and how should they be painted? | Yes, from the nine tokens. Paint the SVG through GPUI's `resvg`. With default features only, some common Mermaid syntax is refused; one optional feature that adds no new crates fixes that and needs a decision. |
 | 5 | What would the inline editor take? | About 6,000 to 10,000 lines plus tests if built on a GPUI Kit API the plan did not know about; 25,000 to 35,000 if built from GPUI's text layout as the reference apps did. |
+| 6 | Can a GPUI Kit app on iOS open, edit and save a note? (Added 26 December 2026.) | Yes, in the simulator, with `core` unchanged. The iOS backend is not ready to release on: the up arrow onto a blank line ends the app, and VoiceOver has nothing to read. |
 | - | Which bundled themes does GPUI Kit already ship? | None of the named ones. Its theme format can carry the nine tokens. |
 
 What a person still needs to check, and the decisions that are now needed, are listed at the [end](#not-verified).
@@ -289,6 +290,36 @@ Route B is the one that matches the plan's description at a size that fits one m
 
 **What it changes.** Stage 3 of section 5.2 names `editor_host` as the route and keeps the milestone at size L, with a one-paragraph proof as its first step. The Velotype figure in the plan (37,000 lines, from its announcement) is replaced by the measured one.
 
+## Spike 6: a note on iOS
+
+Added on 26 December 2026, at the user's request, long after milestone 0. iOS is not in the plan's scope (section 1), and this spike does not change that.
+
+**Question.** Can a GPUI Kit app on iOS open one of our notes, take typing and save it, with `core` as it is?
+
+**What was tried.** [`spikes/ios`](../../spikes/ios/) is a small app on the versions the Mac app is pinned to: `gpui-kit` 1.0.0, `gpui` 0.3.0 and its iOS backend, `gpui_platform_ios` 0.3.0. It lists the notes in its own Documents folder, opens one in the stock `Editor`, saves 800 ms after the last keystroke and on leaving the app, and can show the note in `TextView`. Titles, reading and saving are `russmd-core`'s. It writes two sample notes the first time it runs. It was run as a debug build on Xcode 27.3, in the iOS 27.3 simulator as an iPhone 18 Pro, and driven with taps and key presses.
+
+**Answer.** Yes, and `core` needed no change. The backend is not ready to release on: pressing the up arrow on a hardware keyboard to reach a blank line ends the app, and VoiceOver has nothing to read.
+
+**What worked.**
+
+- `core` built for `aarch64-apple-ios-sim` with its default features and no edits. So did all of GPUI Kit.
+- A tapped note opened, a tap placed the caret, the on-screen keyboard came up, and what was typed was in the file on the simulator's disk.
+- Text typed just before going to the Home Screen was saved, and was still there after the app was killed. The save starts when the app becomes inactive, and it was seen on disk within a second.
+- Tapping `t`, `e`, `h` and space gave "The": iOS's autocorrection and capitals work once `EditorState` is told to allow them. They are off by default.
+- A long press selected a word, with handles and a menu of Cut, Copy, Paste and Select All.
+- In a note of 6,002 lines a flick scrolled with momentum, and a tap low on the screen moved the caret's line above the keyboard. The spike pads its view by `window.insets()`.
+- `TextView` drew headings, tasks, emphasis, code and a quote. Japanese, accents and emoji were drawn in both views.
+
+**What did not.**
+
+- **The up arrow onto a blank line aborts the app.** It happened three times out of three, in the short note and the long one. In the two runs whose output was kept it panicked with `messsaging isKindOfClass: to nil`. The editor's `character_index_for_point` finds no character on a blank line and returns nothing; the backend passes that on as `nil`; UIKit hands the `nil` to `comparePosition:toPosition:`, which `gpui_platform_ios` declares as never `nil` (`src/ios/text_input.rs`, line 358). The panic cannot cross into UIKit, so the process ends. `gpui-pre-ios` 0.3.12 and `gpui-fast-ios` 0.1.24 have the same lines. Moving between two lines with text at that point worked. From the code, a move to a line shorter than the caret's column should fail in the same way; that was not tried. The fix looks small, and was not tried either.
+- **There is nothing for VoiceOver.** The accessibility tree held the application's name and nothing else.
+- Holding the space bar and dragging did not move the caret. The gesture was a scripted one, so this may be the test and not the app.
+
+**What it changes.** Nothing in the plan's scope. It answers the first of the two things that decide whether an iOS app is worth a milestone, which is whether the editor and `core` run there at all. The second is still open: whether an app can be given a folder in iCloud Drive and keep it. The backend's file picker returns "not yet implemented", so that needs code of ours over UIKit's document picker.
+
+**Not verified.** A real iPhone or iPad; a release build; how typing and scrolling feel to a person; frame rates; the app's own inline editor and read view, which are in `crates/app` and were not built for iOS; `⌘` shortcuts; input methods for other languages; dark mode, which the spike does not follow; and a folder in iCloud Drive.
+
 ## Themes check
 
 **Question.** Which of the bundled themes in section 4.1 does GPUI Kit already ship, and can its theme format carry the nine design tokens?
@@ -335,3 +366,6 @@ The spikes are their own Cargo workspace and build into the repository's `target
 | Read view | `cargo run -p spike-textview -- textview/sample/Daily/2026-12-19.md` |
 | Diagrams, no window | `cargo run -p spike-diagrams --bin render -- probe` |
 | Diagrams, painted | `cargo run -p spike-diagrams --features parity -- --theme paper-dark --route svg` |
+| iOS, in the simulator | `ios/build.sh`, then `xcrun simctl install booted ../target/spike-ios/SpikeIos.app` and `xcrun simctl launch booted md.russ.spike.ios` |
+
+The iOS spike needs Xcode with an iOS simulator, and `rustup target add aarch64-apple-ios-sim`. If Xcode is not the selected developer directory, put `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` before the `xcrun` commands; the script sets it for itself.
