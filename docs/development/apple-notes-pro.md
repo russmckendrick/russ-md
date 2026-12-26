@@ -1,18 +1,28 @@
-# Russ.MD interface refresh
+# Russ.MD Pro design scope
 
-Agreed direction, 26 December 2026. Apple Notes Pro is the working name for the design. The product stays Russ.MD. This plan covers the native Mac app. The website, command, terminal, MCP protocol, Markdown format and published export styles keep their existing contracts.
+The Pro interface was built on 26 December 2026. Apple Notes Pro was the working name. The product remains Russ.MD. This scope records the Mac interface and subsequent refinements. Notes, shortcuts, file formats and AI permissions keep their existing contracts.
 
-## What to build
+## Current reference
 
 Keep navigation, note list and document side by side. Give navigation a subtle material, the list a quieter surface and the document an uninterrupted background. Use the Mac system face for the interface, a user-chosen reading face and a proper monospaced Source editor. The selected note should be obvious even when the caret is in the document. Preserve the user's themes and accent.
 
 Keep the sliders button at the top of the sidebar by the traffic lights. Keep the three-way Source, Inline and Read control. Omit document tabs, the decorative illustration, journal label, permanent formatting strip and redundant title or path. Inline and Read should be recognisably the same page. Only Source gets a gutter and editor status.
 
-Two live app surfaces take precedence over the proposed mockup. Settings stays a separate window with the current navigation and groups. Explore stays the existing moving map on glass, including its focused view. The mockup's appearance switch and page picker were for comparing designs. Do not ship them as controls above the window. Keep native menus, shortcuts and existing features even when the mockup used a placeholder.
+The [Pro reference](mockups/pro.html) uses 27 pairs of Mac captures. Choose the same screen in either appearance. Settings remains a separate window. The screen and appearance selectors belong to the preview only. The [design specification](design.md) describes the parts a still image cannot show.
+
+| Area | Detail to check |
+|---|---|
+| [Window chrome](mockups/pro.html#today) | Keep the native traffic lights clear in [list only](mockups/pro.html#list), [sidebar only](mockups/pro.html#sidebar) and [focus mode](mockups/pro.html#focus). Check the top alignment, resize edges and pane divider. |
+| [Source gutter](mockups/pro.html#source/light/detail) | Fold Todo and expand it again. The chevron changes direction, line numbers retain their source positions and the next heading stays visible. |
+| [Reading](mockups/pro.html#inline) | Compare Inline and Read at the same width. The body and headings stay aligned. The scrollbar belongs at the pane edge. |
+| [Calendar](mockups/pro.html#week) | Compare all seven rows with [Month](mockups/pro.html#calendar) and its agenda. Empty days remain available in Week. |
+| [Saved pages](mockups/pro.html#saved) | Opening an [article](mockups/pro.html#reading) keeps the solid pane. Details reduce the space available to the reader. |
+| [Explore](mockups/pro.html#explore) | Compare the overview and [selection](mockups/pro.html#links). Check motion and the 5,000-note case in the app. |
+| [Settings](mockups/pro.html#appearance) | Pro Light and Dark lead the picker. Existing Paper settings migrate by appearance and explicit accent choices survive. |
 
 ## Delivery
 
-Milestone 23 is split into independently runnable parts. Work through them in order. Each part includes its own design updates, tests, release note for visible changes and reviewed screenshots. Keep the work separate from outstanding earlier features. Prefer one small change to the existing components over parallel implementations of the app.
+Parts 23a–k are built. The requirements below are also the regression checklist. The verification record distinguishes completed checks from work still to try.
 
 ### 23a. Note list hierarchy
 
@@ -24,9 +34,9 @@ Check the title against a long daily date, emoji, a cloud placeholder and multi-
 
 ### 23b. Window, sidebar and navigation
 
-- [x] Pro Light and Pro Dark are the new defaults. Existing theme choices stay in force. The window keeps day and folder navigation, with the last note restored on returning to All notes from Todo, Links or Explore.
+- [x] Pro Light and Pro Dark replace Paper. Returning to All notes from Todo, Links or Explore restores the last note.
 
-Align the sidebar controls, list title, compose and search controls, day navigation, mode switch and note menu along one toolbar baseline. Reduce the inset and shadow around the document. Preserve native traffic-light clearance and draggable space in every column configuration. Keep Settings at the top and Trash at the foot. Use existing theme-derived colours to distinguish destinations, preserve custom folder icons and colours, and separate counts from names. Keep folders and tags independently collapsible.
+Use one continuous top edge. Reserve the native controls at the leading corner, with Settings at the top of the sidebar and Trash at its foot. Give the list its title and compose button with Search below. Place both column controls in the note toolbar. Keep the document flush with the window. Sidebar and list can each be hidden or resized. Preserve custom folder colours, saved searches, tags and the distinction between destination and note selection.
 
 Use `main_window.rs`, `workspace/columns.rs`, `header.rs`, `list_header.rs` and the shared navigation row. Verify narrow split windows, full screen, focus mode, resizes, saved column widths, external files, standalone notes, inactive windows and restored sessions. Clicking a destination must preserve its useful selection when returning. A folder and its namesake destination must remain distinguishable.
 
@@ -44,13 +54,13 @@ Test keyboard and pointer navigation across group boundaries, rename, multi-sele
 
 Use the current `settings_window.rs` and its eleven pages in order. Keep General, Appearance, Editor, Shortcuts, Quick add, Todos, Links, Templates, Notes folder, Terminal and AI access. Preserve the existing theme previews, custom themes, accent picker, grouped forms, explanations and system appearance following. Keep the app menu, ⌘, and sidebar button on the same action.
 
-Add a Source group to Editor. Offer a monospaced face and size, line numbers, status visibility and a theme that initially follows the window. Keep reading width and font independent. Add each preference with its working feature in 23e. Test old settings files and round trips before exposing new controls. A Source theme change must leave the sidebar, rendered document, terminal and exports alone. Check every pane at the current window size and larger text, including keyboard traversal and disabled controls. Leave AI permissions unchanged.
+Source has independent font, size, line number, status and appearance controls. Switching its appearance leaves navigation, rendered notes, the terminal and exports alone. Test old settings and round trips. Check keyboard traversal and disabled controls in all panes.
 
 ### 23e. Source
 
-- [x] Added a full-width Source editor with logical line numbers, fold candidates and cursor position.
+- [x] Source uses the whole pane. Its gutter shows logical line numbers and visible fold arrows. The current line and cursor position help you find your place.
 
-First prove that the editor can supply visible line positions and folds without duplicating its buffer. Use the existing syntax scan, code tokens, folding actions and editor selection. Resolve the Source font, width and palette independently of the reader. Align line numbers with logical lines, leaving soft-wrap continuations unnumbered. Add a quiet current-line wash, fold controls and optional line and column status. Distinguish heading marks, links, front matter and fenced languages. Keep file tabs out.
+Use the existing buffer and syntax scan. Keep the gutter arrow visible at rest for a foldable heading, fenced block or front matter. The arrow points down while open and right when folded. Preserve the closing fence and the next heading. The active line number takes the stronger text colour. Wrapping adds no line numbers. Keep the status at the bottom right. [Compare the folded gutter](mockups/pro.html#source-folded/dark/detail).
 
 Test Unicode, composed characters, tabs, CRLF, wrapped lines, hidden ranges, very long lines, scrolling, find, spelling, writing tools, input methods and undo. Verify line and column values against the caret. Opening a note and switching views must not edit it. Profile a large file with the gutter enabled and disabled. Resolve any editor limitation explicitly before changing a vendored dependency.
 
@@ -58,7 +68,7 @@ Test Unicode, composed characters, tabs, CRLF, wrapped lines, hidden ranges, ver
 
 - [x] Unified screen headings and removed rules in Inline and Read.
 
-Give `reader.rs`, `workspace/reading.rs` and `workspace/inline.rs` one scale for headings, paragraphs, blank lines, lists, task rows and code. Use the same column from `NoteType::column()` for the content and scrollbar. Replace repetitive heading rules with spacing. Show one document title. Retain daily navigation and calendar access. Keep tags and links legible, checkboxes consistent and controls available to the keyboard. Keep formatting contextual.
+Give `reader.rs`, `workspace/reading.rs` and `workspace/inline.rs` one scale for headings, paragraphs, blank lines, lists, task rows and code. Constrain the content with `NoteType::column()` inside a pane-wide scroll area. Share that layout with saved articles. Replace repetitive heading rules with spacing. Show one document title. Retain daily navigation and calendar access. Keep tags and links legible, checkboxes consistent and controls available to the keyboard. Keep formatting contextual.
 
 Compare the daily note and Kitchen sink at the same width in both views. Check tables, callouts, maths, diagrams, quotes, media, attachments, footnotes, embeds, folded sections and full width. Compare print, PDF and HTML output separately so a shared renderer cannot silently change an export.
 
@@ -72,19 +82,19 @@ Use parser ranges for source-to-display mappings. Preserve one editor buffer, un
 
 ### 23h. Today, Todo and calendars
 
-- [x] Refined Today and Todo typography, quick entry and the calendar’s unscheduled list.
+- [x] Week and Month share the agenda rows, due times, source notes and expandable Unscheduled list.
 
-Retain Today, its popover calendar and day navigation. Improve quick entry and group headings. Share the tick animation with both document views. Keep completion independent of saving and hide finished rows only in Todo. Preserve due dates, repeats, snooze, reminders, filters and existing shortcuts. Give unscheduled tasks a readable, expandable list beside or below the calendar according to available width.
+Keep Today and its calendar separate from task scheduling. Week has seven rows, growing to fit. Month marks today and weekends and repeats scheduled days below the grid so clipped text remains readable. Dragging a task changes the due day. Retain filters, reminders and repeats. Only Todo hides completed rows after the tick finishes.
 
 Test an entirely unscheduled set, busy weeks, empty months, overdue and repeated items, drag onto a date, reversal during animation, Reduce Motion and opening the originating note. Compare month and week views with the same selected day.
 
 ### 23i. Saved links, note tools and Explore
 
-- [x] Updated Links cards and rows, search, note details, version headings, tags and Trash. Retained Explore’s map and focused layout.
+- [x] Links uses a single solid content pane. Saved pages share the note reader. Explore keeps the map in place while the inspector follows the selection.
 
 Carry spacing, selection and controls through Links grid, list, collections, saved reader, link details, note info, backlinks, earlier versions, diagram editing and media overlays. Preserve the visible distinction between a saved page and a link between notes. Verify offline, missing picture, failed fetch and empty states, and version comparison and restore using disposable data.
 
-Use [the map](../images/explore-light.png) and [the focused view](../images/links-dark.png) as Explore references. Keep the open glass surface, small folder-coloured dots, restrained labels and links, footer legend, counts and zoom. Preserve existing positions and motion into the focused note, incoming links on the left, outgoing on the right, context excerpts and paging. Limit styling to proven legibility issues and shared controls. Omit the dotted panel and boxed labels from the prototype.
+Fit the connected map to the available space. Size markers by connectivity and available room. Highlight the selection and direct paths. A short trace gives way to a gentle pulse while active. Reduce Motion keeps the selection still. The inspector lists incoming and outgoing links with context and separates unlinked notes. Show an early layout, cache positions outside the notes and settle changed neighbourhoods off the main thread. See [plan §3.24](plan.md#324-explore) for drawing limits and measurements.
 
 Compare both modes at identical zoom and data before and after. Test pan, pinch, pointer-centred zoom, folder fading, keyboard traversal, Escape, a changed note and Reduce Motion. Repeat the existing 71-note and 5,001-note scenarios. Keep graph layout off the UI thread and retain drawing limits.
 
@@ -96,7 +106,7 @@ Check capture, menu bar quick entry, standalone note windows, first run, folder 
 
 ### 23k. Whole-app review
 
-- [x] Reviewed the running app and refreshed the 38 Mac guide images. See the verification record below for remaining manual checks.
+- [x] Reviewed the running app and refreshed the Mac guide images. The verification record lists the outstanding manual checks.
 
 Compare all six combinations of view and appearance on the same daily note and a complex note. Review Settings and Explore against their original windows. Check all bundled themes, custom theme fallback, accent choices, VoiceOver, keyboard-only operation, Increase Contrast, Reduce Transparency and Reduce Motion. Confirm no clipping, stale focus, unintended text changes or scroll jumps. Record measurements, screenshots, known gaps and manual checks still outstanding.
 
@@ -110,8 +120,14 @@ The checkboxes record implementation. The test lists above describe the intended
 - Used isolated driver folders. Compared the same daily note and Kitchen sink in Source, Inline and Read in both Pro appearances. Checked Paper Light and Dark and sampled Source in the other thirteen bundled themes. Checked Increase Contrast with the gutter and cursor status turned off and dark Source in a light window.
 - Checked that the Source shortcut folded and reopened a section. The editor keeps the boundary rows visible, so headings end one row beyond the last line they hide. The first heading that names the note is exempt. Source folds are temporary. Checked the cursor display after a click and movement.
 - Clicked bold text and the title in Inline. With the Rust block on screen in Read, Source still showed the sample. The exact top row varies with block layout and wrapping. Typing goes to the existing selection and scrolls back to it. Undo restored the original Kitchen sink bytes in both appearances. Some markup, including unresolved footnotes, can still show while editing.
-- Compared Month and Week and expanded 30 unscheduled tasks. Checked Links with and without saved pages, both layouts, the saved reader, note info, history and the folder chooser. Reviewed all eleven Settings panes at 720 × 620 in Pro Light and Dark, first launch and quick capture. Checked Explore with 71 and 5,001 notes and the focused view in the guide. The graph layout and the Settings navigation were retained.
-- Regenerated and reviewed 19 pairs of guide images with the driver. The untracked local review gallery is in `target/refresh-check/index.html`. The guide images in `docs/images` are the durable record.
+- Compared Month and Week and expanded 30 unscheduled tasks. Checked Links with and without saved pages, both layouts, the saved reader, note info, history and the folder chooser. Reviewed all eleven Settings panes at 720 × 620 in Pro Light and Dark, first launch and quick capture. Checked Explore with 71 and 5,001 notes and the focused view in the guide. The subsequent Explore changes are recorded below.
+- The follow-up review covers 27 screen pairs. It includes the four column layouts, Source with Todo open and folded, Inline, Read, Week, Month and Appearance. The driver renders the navigation glass opaque and omits native traffic lights. The [preview](mockups/pro.html) supplies the buttons for placement only.
+
+### Follow-up checks
+
+The optimised Explore driver showed the 5,000-note, 20,000-link map after 179 ms cold and 119 ms with cached positions. These are individual first-visible-frame observations after indexing. They exclude application launch. See [the scale checks](plan.md#324-explore) for the second graph and interaction timings.
+
+The picker and open note matched in captures made with the old and new theme names. Standard exports and print use Pro Light, the terminal starts in Pro Dark and the web diagram editor uses the Pro pair. The other thirteen themes and user themes remain available.
 
 ### Long note
 

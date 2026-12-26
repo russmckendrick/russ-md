@@ -63,7 +63,25 @@ There is no Save command. A note is saved less than a second after you stop typi
 
 By default the editor shows your markdown as written, with the marks kept in view: headings and bold in bold, and headings, link text, addresses, inline code, HTML and the code in fenced blocks in your theme's colours. A code block inside a quotation is not coloured there.
 
+Source uses the full pane. Fold arrows beside headings let you hide and reveal sections. The line numbers and the line and column indicator can be turned off separately in [Settings → Editor](themes-and-settings.md#editor).
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/source-dark.png">
+    <img src="../images/source-light.png" alt="Source with numbered Markdown lines, fold arrows and the cursor position">
+  </picture>
+</p>
+
 Choose **Source** or **Inline** at the top of the note, in the View menu or through `⌘K`. Inline shows the formatting marks around the words you are editing. Selections, complex blocks and long paragraphs can show the whole block’s Markdown. The app remembers your choice. **Read** shows the rendered note and `⌘E` switches between Read and your last editor.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/inline-dark.png">
+    <img src="../images/inline-light.png" alt="The same daily note in Inline with formatted headings, checkboxes and code">
+  </picture>
+</p>
+
+Switching views keeps the same section in sight. The insertion point stays where you left it. If you scroll away and start typing, the editor returns to it.
 
 Choose **View → Use Full Width** to use the space between the page margins in Inline and Read. Source always uses the available width. **Use Saved Line Width** restores your previous width. You can also change this in **Settings → Editor**.
 
@@ -79,7 +97,18 @@ The keys for writing work the same in both styles.
 
 ### Folding headings
 
-In Inline and Read you can fold a heading to put away what is under it. Rest the pointer on the heading and click the arrow to its left. Click it again to bring the text back.
+In **Source**, look beside the line numbers. A down arrow is visible even before you move the pointer over a section. Click it to hide the section. The arrow now points right. Click again to reopen it. You can also fold fenced code and front matter.
+
+In this example the Todo heading stays on line 2. The next visible line is 6 because the three tasks are folded. The file is unchanged.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/source-folded-dark.png">
+    <img src="../images/source-folded-light.png" alt="Source with a right-facing arrow at line 2 and the three Todo lines hidden">
+  </picture>
+</p>
+
+In **Inline** and **Read**, move the pointer over an open heading to reveal its arrow. A folded heading keeps its arrow visible.
 
 `⌥⌘[` folds the heading you are writing under. Press it again to fold the one above that. `⌥⌘]` opens the heading the caret is on. **View → Headings** has both, with **Fold All** and **Unfold All**.
 

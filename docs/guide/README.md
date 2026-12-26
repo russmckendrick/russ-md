@@ -5,7 +5,7 @@ Russ.MD is a notes app for the Mac. Each note is an ordinary markdown file in a 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../images/today-dark.png">
-    <img src="../images/today-light.png" alt="Russ.MD showing today's note: the sidebar, the list of notes, and the note with its week strip, tasks and a code block">
+    <img src="../images/today-light.png" alt="Russ.MD showing today's note: the sidebar, the list of notes, and the daily note with day controls, tasks and a code block">
   </picture>
 </p>
 

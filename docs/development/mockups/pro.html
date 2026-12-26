@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en-GB">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Russ.MD · Pro window reference</title>
+<style>
+:root{color-scheme:light dark;font:14px/1.45 system-ui,sans-serif;background:light-dark(#eef2f7,#111317);color:light-dark(#1c2026,#f1f2f5);--soft:light-dark(#515c6c,#b6c1d0);--rule:light-dark(#ccd4dd,#393e45)}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:1440px;padding:clamp(12px,3vw,42px)}
+header,nav,footer{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+header{justify-content:space-between}
+h1{font-size:18px;letter-spacing:-.04em;margin:0}h1 span{font-weight:400;color:var(--soft)}
+nav{margin:18px 0;gap:6px}
+button,select{font:inherit;border:1px solid var(--rule);border-radius:9px;background:light-dark(white,#23262c);color:inherit;padding:7px 12px;cursor:pointer;max-width:100%}
+button[aria-pressed=true]{color:light-dark(#fff,#151c26);background:light-dark(#175db4,#92c7ff);border-color:transparent}
+figure{margin:0 auto;max-width:1260px;position:relative;container-type:inline-size;border-radius:1.4cqw;overflow:hidden;box-shadow:0 1px 4px #0002,0 16px 48px #1017241a}
+figure.settings{max-width:720px}
+img{width:100%;display:block}
+figure::after{position:absolute;content:"";top:1.429cqw;left:1.27cqw;width:1.111cqw;height:1.111cqw;background:#ff6059;box-shadow:1.825cqw 0 #ffbd44,3.65cqw 0 #29c840;border-radius:50%;pointer-events:none}
+figure.settings::after{top:1.667cqw;left:1.806cqw;width:1.94cqw;height:1.94cqw;box-shadow:3.19cqw 0 #ffbd44,6.39cqw 0 #29c840}
+#fold{position:absolute;top:10.52%;left:40%;width:1.8%;height:2.55%;padding:0;background:transparent;border:none}
+#fold:hover{background:#6495ed40}
+figure.detail{aspect-ratio:1.84}
+figure.detail img{width:202%;margin-left:-76.7%}
+figure.detail::after{display:none}
+figure.detail #fold{left:4.1%;top:26.7%;width:3.6%;height:6.5%}
+footer{margin-top:24px;justify-content:space-between;color:var(--soft)}p{margin:0;max-width:75ch}a{color:inherit}
+@media(max-width:560px){button,select{min-height:44px}nav{gap:4px}button{padding:6px 9px}}
+</style>
+<header>
+<h1>Russ.MD <span> / Pro window reference</span></h1>
+<select id="scheme" aria-label="Appearance"><option value="light">Pro Light</option><option value="dark">Pro Dark</option></select>
+</header>
+<nav aria-label="Screen">
+<select id="screen" aria-label="Screen">
+<optgroup label="Window">
+<option value="today">Three columns</option>
+<option value="sidebar">Sidebar and note</option>
+<option value="list">List and note</option>
+<option value="focus">Focus mode</option>
+<option value="search">Search</option>
+</optgroup>
+<optgroup label="Note">
+<option value="source">Source</option><option value="source-folded">Source · folded</option>
+<option value="inline">Inline</option><option value="folding">Read · folded</option>
+<option value="diagram">Diagram</option><option value="editing">Diagram editor</option>
+<option value="callouts">Callouts</option><option value="maths">Maths</option><option value="embed">Embeds</option>
+</optgroup>
+<optgroup label="Todo"><option value="todo">List</option><option value="week">Week</option><option value="calendar">Month</option></optgroup>
+<optgroup label="Links"><option value="saved">Saved pages</option><option value="reading">Article and details</option></optgroup>
+<optgroup label="Explore"><option value="explore">Map</option><option value="links">Link inspector</option></optgroup>
+<optgroup label="Note tools"><option value="info">Note info</option><option value="history">Earlier versions</option><option value="folder">Folder</option></optgroup>
+<optgroup label="Settings"><option value="appearance">Appearance</option><option value="templates">Templates</option><option value="todos">Todos</option></optgroup>
+</select>
+<button data-page="source">Source</button><button data-page="inline">Inline</button><button data-page="today">Read</button>
+<button id="toggle">Fold Todo</button><button id="zoom">Gutter detail</button>
+</nav>
+<figure><img id="shot" alt=""><button id="fold" aria-label="Toggle Todo heading"></button></figure>
+<footer><p id="caption" aria-live="polite"></p><a id="full">Full resolution ↗</a></footer>
+<script>
+const get=id=>document.getElementById(id);
+const scheme=get('scheme'), menu=get('screen'), shot=get('shot'), frame=shot.parentElement;
+const captions={
+ today:'Read · Both column controls stay beside the day navigation. The reading column is centred inside the solid pane.',
+ sidebar:'The sidebar stays beside the document when the note list is hidden.',
+ list:'With the sidebar hidden, the list title and compose button move below the window controls.',
+ focus:'Both columns are hidden. The toolbar leaves room for the window buttons.',
+ source:'The arrows stay visible beside foldable headings and code. Click the arrow on line 2 to fold Todo.',
+ 'source-folded':'The right-facing arrow keeps the heading visible. Lines 3–5 are tucked away. Click the arrow again to expand.',
+ inline:'The same note and measure as Read, with editing available in place.',
+ week:'Seven daily rows grow to fit the tasks. Times and source notes stay beside each task.',
+ calendar:'Month pairs a compact grid with a dated agenda below.',
+ saved:'Links keeps collections and cards on one opaque surface.',
+ reading:'The article shares the note reader. Details sit beside the reading pane.',
+ explore:'Connected notes fit the available space. The inspector also lists notes without links.',
+ links:'Selecting a note highlights its direct links in place. The inspector shows both directions.',
+ appearance:'Follow the system switches between the selected light and dark themes.'
+};
+function show(){
+ const [page,tone,zoom]=location.hash.slice(1).split('/');
+ menu.value=page||'today'; if(!menu.value)menu.value='today';
+ scheme.value=['light','dark'].includes(tone)?tone:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+ const id=menu.value, source=id==='source'||id==='source-folded', folded=id==='source-folded', detail=source&&zoom==='detail';
+ const label=menu.selectedOptions[0].textContent;
+ document.documentElement.style.colorScheme=scheme.value;
+ frame.classList.toggle('settings',['appearance','templates','todos'].includes(id));
+ frame.classList.toggle('detail',detail);
+ shot.alt='Russ.MD · '+label+' · '+scheme.selectedOptions[0].textContent;
+ shot.src=get('full').href='../../images/'+id+'-'+scheme.value+'.png';
+ get('caption').textContent=captions[id]||label;
+ for(const b of document.querySelectorAll('[data-page]'))b.setAttribute('aria-pressed',b.dataset.page===(source?'source':id));
+ get('fold').hidden=get('toggle').hidden=get('zoom').hidden=!source;
+ get('toggle').textContent=folded?'Expand Todo':'Fold Todo';
+ get('zoom').textContent=detail?'Whole window':'Gutter detail';
+ document.title=shot.alt;
+}
+function go(id,detail=false){location.hash=id+'/'+scheme.value+(detail?'/detail':'')}
+menu.onchange=()=>go(menu.value);
+scheme.onchange=()=>go(menu.value,frame.classList.contains('detail'));
+get('toggle').onclick=get('fold').onclick=()=>go(menu.value==='source'?'source-folded':'source',frame.classList.contains('detail'));
+get('zoom').onclick=()=>go(menu.value,!frame.classList.contains('detail'));
+for(const b of document.querySelectorAll('[data-page]'))b.onclick=()=>go(b.dataset.page);
+addEventListener('hashchange',show); show();
+</script>
+</html>

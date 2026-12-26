@@ -147,7 +147,7 @@ Images and other attached files are not kept in earlier versions.
 
 Explore shows the wiki links between your notes. Click **Explore** in the sidebar to start with the open note. **Go → Explore** resumes the previous view. The map fits the connected notes to the window. Expand **notes without links** in the inspector to find the others.
 
-Each dot is a note, in the colour of its folder, and the more notes link to it the larger it is. Notes in one folder are near one another, and linked notes are drawn together. Point at a dot to see its title and what it is linked to.
+Each dot is a note, in the colour of its folder, and its size reflects both incoming and outgoing links. Notes in one folder are near one another, and linked notes are drawn together. Point at a dot to see its title and what it is linked to.
 
 <p align="center">
   <picture>
@@ -156,7 +156,7 @@ Each dot is a note, in the colour of its folder, and the more notes link to it t
   </picture>
 </p>
 
-Click a dot to highlight its connections. The map stays in place. **Links here** lists notes that mention the selection and **Links to** lists notes it mentions. Each row shows the words around the link. Click a row to follow it, or a name at the top to go back. Double-click a dot or choose **Open note** to read the note. **Clear selection** returns to the overview.
+Click a dot to highlight its connections. The map stays in place. A gentle pulse marks your selection while the window is active. Turn on Reduce Motion in macOS to stop it. **Links here** lists notes that mention the selection and **Links to** lists notes it mentions. Each row shows the words around the link. Click a row to follow it, or a name at the top to go back. Double-click a dot or choose **Open note** to read the note. **Clear selection** returns to the overview.
 
 <p align="center">
   <picture>
@@ -174,7 +174,7 @@ To look closer at the map:
 | Zoom in or out | The wheel of a mouse, a pinch on a trackpad, `⌘` with two fingers, `=` and `-`, or the buttons at the bottom right |
 | Move the map, once zoomed in | Drag with either mouse button, or two fingers on a trackpad |
 | See the whole map | `0`, or click the percentage |
-| See one folder's notes | Click the folder at the bottom left. Click it again to see them all |
+| See one folder's notes | Click the folder at the bottom left. Other folders fade. Click again to restore them |
 
 More titles appear as you zoom in. Right-click a dot for the note's menu. The keys are in [Keyboard shortcuts](keyboard-shortcuts.md#in-explore).
 

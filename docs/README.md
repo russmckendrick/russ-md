@@ -32,7 +32,8 @@ These documents are for anyone changing the code. Read [AGENTS.md](../AGENTS.md)
 |----------|-----------------|
 | [Development plan](development/plan.md) | What the app does, the decisions already made, the stack and its versions, the milestones and the risks |
 | [Design](development/design.md) | How the app looks: surfaces, colours, themes, type, components, states and motion |
-| [The mockup](development/mockups/paper-glass.html) | The clickable visual reference. Where it and the design disagree, the mockup wins |
+| [Pro design scope](development/apple-notes-pro.md) | Completed work, regression checks, scale measurements and manual checks still open |
+| [Pro window preview](development/mockups/pro.html) | Compare layouts, editors, calendars, Links, Explore and Settings in both appearances. [Inspect Source folding](development/mockups/pro.html#source/light/detail). |
 | [Building, signing and releasing](development/release.md) | How the app is bundled, checked and signed, the workflows on GitHub, and what a run costs |
 | [Search by meaning](development/search-by-meaning.md) | A feature that is not built: the models, their sizes and licences, privacy, and what to try first |
 | [Milestones 8 to 10](development/milestones-8-and-9.md) | What was left after milestone 7, as it was planned and then built |

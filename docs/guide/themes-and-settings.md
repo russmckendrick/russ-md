@@ -41,6 +41,13 @@ The theme picker shows each theme as a small preview in its own colours. Click o
 
 **Follow the system** is on to begin with. It uses one theme while macOS is light and another while it is dark. With it on there are two rows, **When macOS is light** and **When macOS is dark**, each offering the themes of that kind. With it off there is one choice from every theme.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/appearance-dark.png">
+    <img src="../images/appearance-light.png" alt="Appearance settings with Pro Light and Pro Dark selected for the two system appearances">
+  </picture>
+</p>
+
 New installations follow your Mac with Pro Light and Pro Dark. If you used Paper Light or Paper Dark, you now get the matching Pro theme. Your accent choice stays the same. You can also choose from these thirteen themes.
 
 | Light | Dark |
@@ -122,7 +129,7 @@ With macOS **Reduce Transparency** on, the window is solid whatever the slider s
 
 Choose [Source or Inline](writing-notes.md#the-two-editor-styles) at the top of a note. The Editor pane has separate text controls for Source. Spelling applies to both editors.
 
-Under **Source**, choose SF Mono or Menlo and a size from 12 to 18 points. **Window** follows your theme. **Light** and **Dark** use the corresponding Pro theme in Source alone. You can hide line numbers or the cursor position. A wrapped line counts once.
+Under **Source**, choose SF Mono or Menlo and 12, 14, 16 or 18 points. The default is SF Mono at 14 points. **Window** follows your theme. **Light** and **Dark** use the corresponding Pro theme in Source alone. You can hide line numbers or the cursor position. A wrapped line counts once. The [folding arrows](writing-notes.md#folding-headings) mark sections you can collapse.
 
 The **Text** group controls Inline and Read.
 

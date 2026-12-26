@@ -37,7 +37,9 @@ test('static pages have working internal links, section anchors and assets', () 
       const active = url === '/about' ? 'About' : url.startsWith('/tools') ? 'Tools' : url.startsWith('/guide/releases/') ? 'Releases' : 'Guide';
       assert.ok(header.includes('aria-current="page">' + active + '</a>'), url);
     }
-    assert.doesNotMatch(html, /GUIDESHOT|class="diagram-error"|&lt;picture&gt;|<script(?![^>]*src=)/);
+    assert.doesNotMatch(html, /GUIDESHOT|class="diagram-error"|<script(?![^>]*src=)/, url);
+    // The HTML guide deliberately names the picture element in inline code.
+    assert.doesNotMatch(html.replaceAll('<code>&lt;picture&gt;</code>', ''), /&lt;picture&gt;/, url);
     // The policy in _headers blocks inline styles, which a plain local server does not show.
     assert.doesNotMatch(html, /<style|<[^>]*\sstyle=/, url);
     const says = name => html.match(new RegExp('<meta (?:property|name)="' + name + '" content="([^"]*)"'))?.[1];

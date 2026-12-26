@@ -10,7 +10,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/today-dark.png">
-    <img src="docs/images/today-light.png" alt="Russ.MD showing today's note: the sidebar, the list of notes, and the note with its week strip, tasks and a code block">
+    <img src="docs/images/today-light.png" alt="Russ.MD showing today's note: the sidebar, the list of notes, and the daily note with day controls, tasks and a code block">
   </picture>
 </p>
 
@@ -26,13 +26,13 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 **Writing**
 
 - Notes are saved as you type, as plain `.md` files. Nothing is kept in a database.
-- Choose Source, Inline or Read at the top of a note. Source keeps the markdown visible. Inline shows the markdown of the block you are editing and draws the rest as it appears in Read.
+- Choose **Source** for Markdown with syntax colours and line numbers, **Inline** to edit formatted text, or **Read** to see the finished page. The views keep the same section in sight.
 - `⌘B`, `⌘I` and `⌘L` make text bold, italic or a task. Misspelt words are underlined by the macOS spelling checker.
 - An image or any other file pasted into a note, or dropped on it from the Finder, is saved into the folder's `assets/`, filed by year and month, and linked from the note. A PDF is shown as a card with its first page.
 - In the Inline view, flowcharts, sequence, state, class and entity relationship diagrams and mind maps are edited where they are drawn, and kept in the note as Mermaid text.
 - Callouts and emoji are written as on GitHub: `> [!TIP]` and `:tada:`. A formula goes between dollar signs, in LaTeX's notation, and is drawn.
 - A note in the `Templates` folder is the start of others, and can be the layout of each new daily note.
-- A heading can be folded to put away what is under it.
+- In [Source](docs/guide/writing-notes.md#folding-headings), the arrows beside the line numbers fold headings, front matter and code blocks. [Compare the open and folded editor](docs/development/mockups/pro.html#source).
 - **File → Import from Bear…** brings in a backup or an export from Bear.
 
 **Reading**
@@ -42,11 +42,11 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 
 **Through the day**
 
-- The app opens on today's note, `Daily/YYYY-MM-DD.md`, and makes it the first time it is needed. Arrows beside the date move between days, and a calendar under Today in the sidebar shows which days have notes.
+- The app opens on today's note, `Daily/YYYY-MM-DD.md`, and makes it the first time it is needed. The arrows above the note move between days, and a calendar under Today in the sidebar shows which days have notes.
 - `⌃⌥Space` in any app opens a small capture panel. What you type is added to today's note under the time, or saved as a new note in `Inbox`.
 - An icon in the menu bar opens a quick entry box that does the same. The app keeps running when its window is closed, so both keep working.
 
-- Todo gathers the open todos of every note. Give one a day, a time or a repeat, such as `due:friday at:15:30 every:week`, and macOS reminds you of it. The page can be a list or a calendar.
+- Todo gathers the open todos of every note. Give one a day, a time or a repeat, such as `due:friday at:15:30 every:week`, and macOS reminds you of it. Week gives each day room for its tasks. Month shows a calendar with the full agenda below.
 
 <p align="center">
   <picture>
@@ -77,7 +77,7 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 - `[[Wiki links]]` connect notes. Typing `[[` offers the notes there are, and renaming or moving a note updates every link that points to it.
 - Notes can be tagged as in Bear. A `#tag` in a note, a nested `#work/clients`, or a tag in its front matter lists the note under that tag in the sidebar. A tag is drawn as a chip that lists its notes when clicked, and a note's front matter is drawn as a row of its tags. `#tag` in the search finds the notes with that tag.
 - Links keeps web pages as cards with a picture and a description, in collections. Save one with `⌃⌥L` in any app, with a bookmark in your browser, or from a card in a note. Each is a markdown file, and links share tags with your notes.
-- Explore is a map of the notes and the links between them. Click a note to put it in the middle, and go from one to the next.
+- Explore is a map of the notes and the links between them. Select a note to see its links in the inspector. Follow a link without moving the map, or double-click a note to open it.
 - `⇧⌘I` shows a note's contents, figures, links and history.
 - Russ.MD keeps what a note said before each change, on this Mac only. You can see which lines and words changed and who changed them, and put an earlier version back.
 - Notes live in ordinary folders. Folders can be dragged into one another, and each can have an icon, a colour and a description. Notes can be pinned to the top of the list.
@@ -93,7 +93,7 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 
 - Pro Light and Pro Dark, made for the app, follow the system's appearance. Thirteen familiar themes, from Dracula to Solarized, are included, and a theme of your own is a small file of nine colours.
 - Every theme can use its own accent or one of seven. While the app runs, the notebook in the Dock is the same colour.
-- The note's font, size and line width can be set. `⌘\` hides the sidebar and `⇧⌘\` leaves the note alone in the window.
+- Hide the sidebar and note list independently in the toolbar. Source has its own font, size and appearance, line numbers, visible [fold arrows](docs/guide/writing-notes.md#folding-headings) and cursor position. `⌘\` hides the sidebar and `⇧⌘\` leaves the note alone in the window.
 - It follows Reduce Transparency, Increase Contrast and Reduce Motion, and its controls are labelled for VoiceOver.
 
 **AI assistants**
@@ -280,7 +280,7 @@ russ-md/
 - [Documentation](docs/README.md): where to find each document, for using the app and for working on it.
 - [User guide](docs/guide/README.md): how to use the app, page by page, from installing it to every keyboard shortcut.
 - [Development plan](docs/development/plan.md): what the app does, the decisions behind it, and the milestones.
-- [Design document](docs/development/design.md) and [the mockup](docs/development/mockups/paper-glass.html): how it looks and why.
+- [Design document](docs/development/design.md) and [the Pro window preview](docs/development/mockups/pro.html): how it looks and why.
 - [Release guide](docs/development/release.md): how the app is bundled, signed, notarised and released.
 - [AGENTS.md](AGENTS.md): working rules for contributors and coding agents.
 

@@ -21,8 +21,8 @@ Daily notes keep their date as their file name whatever you change the heading t
 
 - Press `⌘T`, click **Today** in the sidebar, or choose **Go → Today**, to show today's note. The note list shows every daily note by its date, newest first, with a divider for each month. See [The order of the list](writing-notes.md#the-order-of-the-list).
 - Press `⌥⌘←` for the day before and `⌥⌘→` for the day after. These step one calendar day at a time from the day on the page, whether or not that day has a note. **Go → Previous Day** and **Go → Next Day** do the same.
-- Click the arrows beside the date on a daily note to move one day at a time. Click the date itself to show its month in the sidebar.
-- Click the arrow at the end of **Today** in the sidebar to open a month calendar. **View → Show Calendar** and a click on the date above a daily note open it too. It starts with Monday. A day with a note has a dot under it, and today is filled with colour. Click a day to open its note, and the calendar closes. `esc` or a click outside closes it without going anywhere. The arrows move a month at a time, and a click on the month's name comes back to this month.
+- Use the arrows above a daily note to step through days. Click the calendar button between them to show the month. On a day without a note, click the date between the arrows.
+- Click the arrow at the end of **Today** in the sidebar to open a month calendar. **View → Show Calendar** also opens it. It starts with Monday. A day with a note has a dot under it, and today is filled with colour. Click a day to open its note, and the calendar closes. `esc` or a click outside closes it without going anywhere. The arrows move a month at a time, and a click on the month's name comes back to this month.
 
 On a day with no note the page says **No note for** that day, with a **Start it** button. Press `↩` or click the button to make it. Nothing is written until you do, so looking back through a week leaves no empty files behind.
 
@@ -95,12 +95,23 @@ Reminders come only while Russ.MD is running. It goes on running with its window
 
 ### The calendar
 
-The two buttons at the top right of the Todo page show it as a list or as a calendar. **Week** lists all seven days. **Month** shows a grid and lists the days with scheduled todos below it. Both lists show due times and the notes the todos come from.
+Use the buttons at the top right of **Todo** to switch from the list to the calendar. Choose **Month** for an overview or **Week** to plan seven days in detail.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../images/calendar-dark.png">
     <img src="../images/calendar-light.png" alt="The Todo page as a calendar of the month, with todos on the days they are due">
+  </picture>
+</p>
+
+In **Month**, today's date is highlighted and weekends are shaded. If a title is cut short in a day cell, scroll below the grid to see the full task with its time and source note.
+
+**Week** gives each day a row, including days with nothing due. A busy day grows to show all its tasks.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/week-dark.png">
+    <img src="../images/week-light.png" alt="Week showing the seven days, times, source notes and unscheduled tasks">
   </picture>
 </p>
 

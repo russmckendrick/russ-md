@@ -9,13 +9,12 @@ Nothing yet.
 ## Changed
 
 - Pro replaces Paper. Saved light and dark choices keep their appearance and any custom accent. Printing and standard exports use Pro Light. The terminal starts in Pro Dark.
-
 - Large Explore maps appear while the layout finishes. Explore remembers positions between launches and recalculates only the parts affected by changes.
 - Links uses one solid surface for cards, lists and reading. Saved articles share the note reader’s layout and scrollbar at the edge of the page.
 - Month highlights today and shades weekends. The list below the calendar shows scheduled todos with their full names, due times and source notes.
 - Explore keeps notes in place as you follow links. The inspector shows incoming and outgoing links and lists notes without links separately. The selected note pulses gently unless Reduce Motion is on.
 - Week shows a row for each day, with due times and links to the source notes. Busy days expand to show every task.
-- Use the toolbar to hide the sidebar and note list independently. Source shows fold arrows beside collapsible sections. Inline and Read keep the scrollbar at the edge of the pane.
+- Use the toolbar to hide the sidebar and note list independently. Source keeps fold arrows visible beside headings, code blocks and front matter that can be collapsed. Inline and Read keep the scrollbar at the edge of the pane.
 - Note titles in the list, search results and Trash use the Mac system font. The selected note takes a tint of your accent colour.
 - New installations follow the Mac’s appearance with Pro Light and Pro Dark. The note fills its column, the sidebar has coloured icons and All notes returns to your note after Todo, Links or Explore.
 - Use Search above the note list to jump to a note or run a command. The list shows folders and groups recent notes by date.

@@ -45,8 +45,16 @@ const read_view = ['key secondary-e', 'wait 350'];
 // keys went where they were meant to.
 const sets = [
   { notes, last: diagram, shots: {
-    today: ['wait 800', ...read_view],
-    diagram: open('Diagrams'),
+    inline: ['wait 1000'],
+    source: open('Edit as Source'),
+    // Fold the daily note's Todo heading in the Source gutter, then restore it.
+    'source-folded': ['click 515 101', 'move 620 40', 'wait 450'],
+    today: ['click 515 101', 'wait 350', ...open('Edit Inline'), ...read_view],
+    sidebar: open('Show or Hide Note List'),
+    focus: open('Show or Hide Sidebar'),
+    list: open('Show or Hide Note List'),
+    // Restore both columns before using document coordinates below.
+    diagram: [...open('Show or Hide Sidebar'), ...open('Diagrams')],
     editing: [...read_view, 'click 808 391', 'wait 400'],
   } },
   { notes: linked, last: 'Projects/Launch checklist.md', shots: {
@@ -75,9 +83,13 @@ const sets = [
   ]}, shots: {
     search: ['wait 1200', ...open('Project kickoff'), ...read_view, ...open('Search: Suppliers'), 'wait 400'],
   } },
+  { notes: plans, last: 'Daily/' + day + '.md', settings: {todos_by_week: true}, shots: {
+    week: ['wait 1200', ...open('Show Todo'), ...open('Show Todos as a Calendar'), 'wait 600'],
+  } },
   // Settings, at the size it has in the app.
   { notes: plans, last: 'Daily/' + day + '.md', size: '720x620', settings: {daily_template: 'Day.md'}, shots: {
-    templates: ['wait 1200', 'key secondary-,', 'wait 900', 'target Settings', 'click label:Templates', 'wait 900'],
+    appearance: ['wait 1200', 'key secondary-,', 'wait 900', 'target Settings', 'click label:Appearance', 'wait 900'],
+    templates: ['click label:Templates', 'wait 900'],
     todos: ['click label:Todos', 'wait 600'],
   } },
 ];

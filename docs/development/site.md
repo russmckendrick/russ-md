@@ -4,6 +4,8 @@ russ.md is a home page with a Mac download, a Homebrew command and links to the 
 
 Astro builds the pages in `site/src/pages/` with the assets in `site/public/`. The page and the notes follow the system appearance by default. The appearance button cycles through System, Light and Dark. The choice follows the reader across pages in the same tab. The home page shows seven views of the Mac app using the guide screenshots, with Writing first. The preview and its full-size link follow the chosen appearance. The coastal drawing in `site/public/coast.svg` sits over a sky drawn in `home.css`, so the sun and moon stay round at any width.
 
+The home page preview uses the same captures as the guide. Writing shows the Source gutter with Todo folded. Today shows the same note in Read. Todo uses Week and Explore shows the link inspector. The appearance switch changes both the preview and the full-size image. The window buttons are drawn in CSS over the preview only.
+
 The sample notebook at `/#notebook` lives in `site/src/Notebook.astro`. The notebook starts in Graphite. The animated flowchart, waving robot, note map and two links of a chain beside the cover open the Mermaid example, AI instructions, Explore and Links directly. The notebook is drawn in CSS with a grain texture and SVG details. Each sheet has a note and navigation on its front and ruled paper on the back. The whole sheet turns at the spine.
 
 [The website artwork](../../assets/brand/website/) is also available as standalone SVGs. The two Graphite notebooks are static drawings of the closed cover. The wordmarks and the handwritten “Open me” are outlines, so they need no installed fonts. The illustrations use ink blue. `banner.svg` and `banner-dark.svg`, the README's title, are the tilted notebook and the wordmark side by side, copied from those two files into one drawing; if either changes, the banner is made again from them. The home page keeps its interactive drawings inline so that the parts can move independently.
@@ -91,15 +93,19 @@ Run `node scripts/screenshots.mjs` on this Mac after visible app changes and bef
 
 The debug driver opens the current app in Pro Light and Pro Dark against a fresh sample folder under `target/`. It uses isolated settings and client configuration, disables global hotkeys and captures only the app window. The glass is opaque because the driver cannot capture the desktop blur.
 
-There are nineteen screens, each in light and dark:
+There are 27 screens in each appearance. Open the [Pro reference](mockups/pro.html) to compare them. The reference and home page add the three window buttons in the space reserved by the app. The PNGs themselves contain only the driver output.
 
 | Files | What to look for |
 |---|---|
-| `today` | Todo, the three modes and the complete code block |
+| `today`, `inline` | Same date, heading, checkboxes and code in Read and Inline |
+| `source`, `source-folded` | Gutter arrows visible at rest. Line 2 folds lines 3–5, with the next section still visible. Check the bottom-right cursor position. |
+| `sidebar`, `list`, `focus` | Independent column controls, empty space for native traffic lights, no outer paper border |
+| `appearance` | Pro Light and Pro Dark selected under Follow the system |
+| `week`, `calendar` | Seven daily rows in Week and a grid with the scheduled agenda below it in Month |
 | `diagram` | The whole flowchart |
 | `editing` | A box selected in a diagram, with the bar above it |
 | `explore` | The map, with titles and the folders' colours |
-| `links` | Project kickoff in the middle, with notes on both sides |
+| `links` | Project kickoff selected in place with direct paths and the inspector at the right |
 | `info` | The note info panel on Contents, with its map |
 | `history` | A change made by Claude opened as a comparison, with red and green lines and the changed words darker |
 | `folder` | The icons, colours and description of Projects |
@@ -114,7 +120,7 @@ There are nineteen screens, each in light and dark:
 | `todos` | Settings → Todos: the reminders and what can be written |
 | `templates` | Settings → Templates: three templates drawn as small pages, the first marked For daily notes |
 
-The first two use `scripts/sample-notes.sh`. The rest use the linked notes in `scripts/screenshot-notes.mjs`. The seven sets of screens run side by side, each in light and dark, so it takes about half a minute after the build.
+The daily note, window and diagram examples use `scripts/sample-notes.sh`. The other runs use `scripts/screenshot-notes.mjs`. Up to four isolated driver windows run at once. Use the same daily note at the default width for both gutter captures. The click on the Todo arrow depends on that geometry.
 
 Check all of them in `target/screenshots/`. After checking, refresh the copies used on GitHub before committing and pushing the change.
 

@@ -84,39 +84,51 @@ To write a note of your own, press `⌘N`. [Writing notes](writing-notes.md) cov
   </picture>
 </p>
 
-The window has three columns.
+The window opens with three columns. The sidebar has the strongest tint, the note list has a lighter one and the note fills the rest of the window.
 
 ### The sidebar
 
-The sidebar is on the left.
+The sliders beside the window controls open [Settings](themes-and-settings.md). You can also press `⌘,`.
 
 - **Today** shows today's note, with the daily notes in the list. The arrow at the end of the row opens a month calendar. See [Daily notes and capture](daily-notes-and-capture.md).
 - **All notes** lists every note. It shows how many there are.
 - **Inbox** lists the notes in the `Inbox` folder, and shows how many when there are any.
+- **Todo** gathers tasks from all your notes. See them in a [list or calendar](daily-notes-and-capture.md#todos).
+- **Links** holds [saved web pages](saving-links.md) and their highlights.
+- **Explore** shows [connections between notes](finding-and-linking.md#explore). Start here to see what links to your open note.
 - **Folders** is the tree of folders in your notes folder, as they are on disk, apart from `assets`, where images are kept. Click a folder to list its notes. Folders that hold other folders have an arrow to open them.
 - **Tags** starts closed. The app remembers whether you left Folders and Tags open. Tags lists the tags your notes use. It is under the folders, and it is there only when at least one note has a tag. Click a tag to list its notes. See [Tags](finding-and-linking.md#tags).
 
 At the foot of the sidebar, **Trash** lists the notes and folders you have deleted, so you can put them back or delete them for good. See [The Trash](writing-notes.md#the-trash). The button at the top of the sidebar, beside the window buttons, opens the Settings window.
 
+Click **Folders** or **Tags** to open or close the section. Choosing a tag in a note opens Tags. Choose **All notes** after Todo, Links or Explore to return to your last note.
+
 ### The note list
 
-Click **Folders** or **Tags** to open or close the section. Choosing a tag in a note opens Tags.
+The middle column shows the selected notes. Each row can include a title, a short excerpt, a folder and a date. A cloud marks a note waiting to download. Your selected note keeps its accent tint while you type.
 
-The note list is in the middle. It shows the notes in whatever the sidebar has selected, the most recently edited first. Each shows its title, the start of its text and a date. A note that a sync service has not downloaded yet has a cloud beside its date.
+Click the list title to change the [sort order](writing-notes.md#the-order-of-the-list). The compose button makes a note. Click **Search** below the title or press `⌘K` to [find a note or run a command](finding-and-linking.md).
 
-At the top is the name of what the list shows, such as **All notes** or a folder. Click it to choose the [order of the list](writing-notes.md#the-order-of-the-list). Beside it are a search button, which opens the command palette as `⌘K` does, and a button that makes a new note. [Finding and linking](finding-and-linking.md) says how search works.
-
-Notes you pin move to the top, under a **PINNED** label, with the rest under **NOTES**. With nothing pinned the list has no labels.
+Pinned notes stay at the top. When sorting by date, look for groups such as **Today**, **Yesterday** and **Previous 7 days**. Daily notes are grouped by month in their own list.
 
 ### The note
 
 The note is on the right, on a solid page.
 
-- A daily note shows its date between arrows for the previous and next day. Click the date to open that month in the sidebar. Other notes show their path.
-- Beside it is where the open note is, such as `Daily / 2026-12-20`, and the **Source**, **Inline** and **Read** switch. The path is hidden when space is tight. The button with three dots at the end opens the note's menu, with **Share…**, **Show Note Info** and the exports.
+- Use the arrows above a daily note to move a day at a time. The calendar button between them shows the month. Other notes show their folder path.
+- Choose **Source**, **Inline** or **Read** on the right. The three dots open the note menu for sharing, note info and exports.
 - Below is the note. Messages about the note, such as a conflict or a finished export, appear above it with a button where there is something to do.
 
 ### Showing and hiding columns
+
+The first two buttons above the note show or hide the sidebar and the note list independently. Keep the sidebar for switching folders, keep the list for moving between notes, or hide both to concentrate on one note. The buttons stay in reach when the columns are hidden.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/focus-dark.png">
+    <img src="../images/focus-light.png" alt="Focus mode with both column controls still available beside the day arrows">
+  </picture>
+</p>
 
 | To do this | Press |
 |------------|-------|

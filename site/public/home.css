@@ -197,9 +197,17 @@ small { margin:14px 0 0; color:light-dark(#595859,#d1d6e1) }
 .switcher [aria-pressed=true] { color:var(--paper) }
 figure { margin:0 }
 .window {
+  position:relative; container-type:inline-size;
   width:min(70%,1040px); display:block; margin:auto; cursor:zoom-in;
   border-radius:clamp(9px,1.45vw,22px); overflow:hidden;
   box-shadow:0 0 0 1px #0b254928,0 8px 18px #0b254930,0 36px 70px -14px #0b254954;
+}
+/* The driver captures the content of a 1260-point window. macOS draws
+   the buttons separately at (16, 18). Keep them inside the reserved area. */
+.window::after {
+  content:""; position:absolute; pointer-events:none; left:1.27%; top:2.09%;
+  width:1.11%; aspect-ratio:1; border-radius:50%; background:#ff6059;
+  box-shadow:1.825cqw 0 #ffbd44, 3.65cqw 0 #29c840;
 }
 .window img { display:block; width:100%; height:auto }
 figcaption { max-width:590px; margin:45px auto 0; padding:0 20px; font-size:18px; letter-spacing:-.015em }

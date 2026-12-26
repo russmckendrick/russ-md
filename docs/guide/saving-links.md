@@ -69,6 +69,8 @@ Russ.MD saves the words of a page with its link, so you can read it without the 
   </picture>
 </p>
 
+Saved articles use the same reading column as notes. The scrollbar stays at the edge of the reading pane, including when you open Details.
+
 Pictures are left out. Some pages have no text to save, such as those that need a sign-in or that only work in a browser. The reader says so and offers to open the page instead.
 
 For a page you saved before, or one that did not answer, the text is fetched the first time you read it. To fetch it again, right-click the text and choose **Fetch Text Again**. That replaces the text you had.

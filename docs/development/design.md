@@ -1,23 +1,23 @@
 # Russ.MD — design
 
-Status: locked, 19 December 2026. This document describes how the app looks and why. The [plan](plan.md) says what the app does and in what order it is built.
+Status as of 26 December 2026. The [Pro scope](apple-notes-pro.md) records the decisions behind this revision. See the [development plan](plan.md) for behaviour and delivery.
 
-Week shows a row for each day, with due times and links to the source notes. Busy days expand to show every task.
+Open the [Pro preview](mockups/pro.html) to compare the same note across appearances, editors and column layouts. The captures show app content. The preview supplies the window buttons because macOS draws them outside the capture.
 
-Use the toolbar to hide the sidebar and note list independently. Source shows fold arrows beside collapsible sections. Inline and Read keep the scrollbar at the edge of the pane.
+Use [window chrome](mockups/pro.html#focus) to check the space around controls. Use the [native app](site.md#refreshing-the-screenshots-before-pushing) for focus, motion, blur and pointer behaviour.
 
-For areas changed by the [interface refresh](apple-notes-pro.md), the updated sections below take precedence. Elsewhere the visual source of truth is the mockup [`mockups/paper-glass.html`](mockups/paper-glass.html). Where this document and the mockup disagree, the mockup wins and this document should be corrected. Every number here was taken from it.
+The original Paper Glass and window studies are historical. The Pro reference supersedes them for the current interface.
 
-## 1. The idea in one paragraph
+## 1. The Pro window
 
-Russ.MD is a notebook on a pane of glass. The window itself is frosted and lets the desktop show through, softly. The folders and the list of notes sit directly on that glass. The note being read or written is the only solid thing in the window: a sheet of warm paper with serif headings. A strip across the top of the sheet shows the week, because the daily note is the centre of the app. Colour is used sparingly: one accent, in a handful of small places.
+The sidebar identifies the destination, the note list helps you choose a note and the document fills the remaining space. Each column owns its header. A single row of controls above the document changes the visible columns and the way you read or edit. In Links and Explore, the content takes the space of both the list and the document.
 
 ## 2. Principles
 
-1. **Glass is for finding, paper is for reading and writing.** Anything used to get to a note is translucent. The note is opaque. Nothing else in the window is allowed to be as solid or as bright as the sheet.
-2. **The accent is a mark, not a fill.** Selection, hover and the active row are neutral tints of the text colour. The accent appears only where it carries meaning: where the cursor is, what is a link, what is done, which day is today.
-3. **Type does the work.** Hierarchy comes from the serif titles, weight and spacing, not from boxes, rules or colour.
-4. **One main window, no toolbar.** A note can be opened in a window of its own, which is the sheet and nothing else (section 3). Formatting is typed or done by shortcut. The header holds the path or the daily date controls and the note switch.
+1. **Keep the content still.** Use two tones of glass for navigation. Give the note, calendar, saved pages and map a solid background that reaches the window edges.
+2. **Distinguish the two selections.** A neutral tint marks the sidebar destination. The active note keeps its accent tint when the editor takes focus.
+3. **Let spacing separate sections.** Use system headings on screen and the chosen reading font for prose. Keep Markdown syntax in a dedicated monospaced editor.
+4. **Keep controls by their content.** The list owns sorting, search and composition. The note owns column visibility, navigation, editing mode and its menu. Formatting stays contextual.
 5. **A theme is nine colours.** Everything else is derived from them, so any theme styles the whole app and no surface can be left behind.
 
 ## 3. Window anatomy
@@ -28,9 +28,9 @@ Reference size 1200 × 760 points. These are the defaults. The sidebar and the n
 flowchart LR
     subgraph window["Window: glass, 1200 × 760 at reference size"]
         direction LR
-        sidebar["Sidebar<br/>198 wide<br/><br/>Traffic lights and Settings<br/>Today, All notes, Inbox<br/>Folder tree<br/><br/>Trash"]
+        sidebar["Sidebar<br/>198 wide<br/><br/>Traffic lights and Settings<br/>Today, All notes, Inbox<br/>Todo, Links, Explore<br/>Folders, searches and tags<br/><br/>Trash"]
         list["Note list<br/>280 wide<br/><br/>Name, search and new note<br/>Notes, with hairlines between"]
-        subgraph sheet["Sheet: solid, inset 10 from the window, radius 12"]
+        subgraph sheet["Content pane, flush with window"]
             direction TB
             strip["Note header<br/>50 high"]
             column["Note column<br/>640 wide by default, centred"]
@@ -43,15 +43,24 @@ flowchart LR
 | Part | Size | Notes |
 |------|------|-------|
 | Sidebar | 198 wide; padding 16 top, 8 right, 12 bottom, 12 left | Traffic lights sit at the top, inset 4 from the padding, with the Settings button at the right, level with them. No title bar. |
-| Note list | 280 wide; padding 12 vertical, 8 horizontal | A lighter tone of glass than the sidebar, with no line between them. Increase Contrast adds a hairline. |
-| Sheet | Fills the rest; margin 10 top, right and bottom, 2 on the left | Corner radius 12. |
+| Note list | 280 wide | The lighter glass tone. Increase Contrast adds a hairline between navigation columns. |
+| Content pane | Fills the remaining width and height | Opaque background. A one-point hairline marks the join to navigation. No outer gap, inset corners or shadow. |
 | Note header | 50 high, across the top of the sheet | Hairline below it. |
 | Note column | Maximum 640 wide by default, centred; padding 30 top, 48 sides, 60 bottom | Use full width removes the maximum while retaining the page padding (section 6.1). |
-| Window corner radius | 14 in the mockup | In the app, macOS sets this. |
+| Window corners | System supplied | Only the window clips the outside corners. |
 
-Collapsing: the sidebar and the note list each slide away. With the note list hidden the sheet's left margin is 10 as well, so the glass frames it evenly. The traffic lights stay where they are, so whatever is then under them makes room: with the sidebar hidden the note list starts 28 points lower; in focus mode the header starts 56 points further in.
+**Window controls.** macOS owns the traffic lights at (16, 18) in the main window. With the sidebar visible, Settings sits at its trailing edge on the same line. Hiding the sidebar reserves 28 points above the list. Hiding both columns reserves a further 56 points before the header controls. Keep room to drag the window. The 180 ms slide keeps each column at its laid-out width. Respect Reduce Motion.
 
-**A note's own window.** Added on 22 December 2026. 720 × 720, at least 420 × 320, opened 28 right and down of the main window's corner, and each further one 28 more. It is the sheet on the glass with 10 all round, as in focus mode, with the traffic lights at 22, 28. While a note has a window, the main window's sheet says "This note is open in its own window" in 13-point `muted`, centred, with a Show Window button 12 below it: 13-point weight 500 `fg` on the field tint, radius 7.
+| Layout | What stays available |
+|---|---|
+| [Three columns](mockups/pro.html#today) | Sidebar, list, note and both column buttons |
+| [Sidebar and note](mockups/pro.html#sidebar) | Destinations and folders beside the note |
+| [List and note](mockups/pro.html#list) | Search and compose below the window buttons |
+| [Focus mode](mockups/pro.html#focus) | The note and its controls. Leaving focus mode restores the previous columns. |
+
+Links and Explore have one sidebar control. The note list returns with the note. A separate note window has no navigation columns.
+
+**A note's own window.** The initial size is 720 × 720, with a minimum of 420 × 320. Leave the native controls clear at the left of the header. The main window keeps the place of a note being edited separately.
 
 ## 4. Surfaces
 
@@ -59,8 +68,8 @@ There are three, and only three.
 
 | Surface | What it is | Used for |
 |---------|------------|----------|
-| **Glass** | The window background, in two tones: the theme's panel colour under the sidebar, and 40% of it mixed with 60% of the background colour under everything else. Both are at 70% opacity by default, a value the user can change in Settings (sections 5.2 and 7.10), over a blurred, saturated view of whatever is behind the window (blur radius 44, saturation 1.7 in the mockup; the macOS blurred window material in the app) | Sidebar, note list, the gaps around the sheet |
-| **Sheet** | The theme's background colour, fully opaque, with a hairline edge and a soft shadow (`0 2 4` at 5% black and `0 8 26` at 11% black) | The note, and nothing else |
+| **Glass** | The window background, in two tones: the theme's panel colour under the sidebar, and 40% of it mixed with 60% of the background colour under everything else. Both are at 70% opacity by default, a value the user can change in Settings (sections 5.2 and 7.10), over a blurred, saturated view of whatever is behind the window (blur radius 44, saturation 1.7 in the mockup; the macOS blurred window material in the app) | Sidebar and note list |
+| **Sheet** | Opaque theme background with a hairline at the navigation edge | Notes, Todo, Links and Explore |
 | **Tint** | A translucent wash over glass | Selected and hovered rows, input fields, the capture panel |
 
 Tints in use:
@@ -70,7 +79,7 @@ Tints in use:
 | Selection | Text colour at 8% | Selected sidebar row |
 | Selected note | Accent at 12% in light themes with an inset hairline, 16% in dark themes without an edge | Active selection in the note list and Trash |
 | Field | Text colour at 7% | The search field while a search is on, buttons, the edit/read switch track |
-| Hairline | Text colour at 10% | Dividers, the edge of the sheet, the rule beside read-view headings |
+| Hairline | Text colour at 10% | Pane boundaries, header edges and list dividers |
 | Capture panel | Background colour at 82% over blur | The floating capture panel |
 
 ## 5. Colour
@@ -180,7 +189,7 @@ This list is complete. Adding to it is a design change, not a detail.
 - Links and wiki links, with an underline at 35% of the accent in the read view (40% as built; section 5.2).
 - Ticked checkboxes.
 - Today in the month calendar (section 7.12) and in the Todo page's calendar (section 7.15.1).
-- The icon of the selected sidebar row.
+- All notes, Inbox and selected neutral navigation icons.
 - The selected note in the list and Trash (sections 4 and 8).
 - Selected text in the note, as a wash of the accent at 22% (section 8).
 - Find-in-note matches, as a wash of the accent, with the current match at 35% (section 8). Built in milestone 5 with the accent wash of section 5.2, 12%, in the edit view and the read view; the line a search result points at is marked the same way, at 35%. A PDF or a picture that a search result points at has a ring in the accent (section 7.9), added on 25 December 2026.
@@ -232,7 +241,7 @@ As built in milestone 8: each row is a file of the app's theme format in `crates
 
 | Use | Family | Fallbacks |
 |-----|--------|-----------|
-| Titles and headings | New York (the system serif) | Iowan Old Style, Georgia |
+| Optional serif body | New York | Iowan Old Style, Georgia |
 | Body and interface | SF Pro Text (the system sans-serif) | Helvetica Neue |
 | Code | SF Mono (the system monospace) | Menlo |
 
@@ -240,19 +249,21 @@ All three ship with macOS, so the app bundles no fonts.
 
 The font, the size and the line width of a note are settings (Settings → Editor, section 7.10), built in milestone 8 of the plan. The values in the tables below are the defaults. What the settings change, and what they leave alone:
 
-- **Font** is one of the three families above: System, the default, Serif or Monospaced. It is the family of a note's body, in the edit view and the read view: paragraphs, lists, tasks, tables, quotations, and the fourth to sixth headings. The first three headings stay in the serif and code stays in the monospace, whatever is chosen.
-- **Size** is the size of the body in the read view, in whole points from 13 to 22, 16 by default. Every other size in a note keeps its proportion to it, rounded to half a point: at 20 the first heading is 40 and a code block 17. The edit view's one size is half a point under the body's, 15.5 at the default, as it always was. Line heights are proportions and do not change; the spaces between blocks stay as they are.
-- **Use full width** lets Source, Inline and Read fill the space inside the page margins. The setting is off by default. Turning it off restores the saved line width.
+- **Font** sets the body for Inline and Read. Choose System, Serif or Monospaced. Titles and the first three levels of heading use the system sans-serif. Code stays monospaced.
+- **Size** sets the reading body from 13 to 22 points, 16 by default. Headings and code scale with it. Source has independent settings.
+- **Use full width** expands Inline and Read within the page margins. Turning it off restores the saved measure. Source always takes the available width.
 - **Line width** is the widest the note's column grows, from 480 to 960 points in steps of 40, 640 by default.
 - The settings are for the note in the window. The capture panel, the quick entry box and the interface keep their own type (sections 6.4 and 7.6), and a web page or PDF made from a note keeps the design's 16 points and 640 measure (section 11), so what is sent to someone else does not depend on how its writer likes to read.
 
 ### 6.2 Read view
 
+[Inline](mockups/pro.html#inline), [Read](mockups/pro.html#today) and the [saved article](mockups/pro.html#reading) use the same content measure. Centre the column inside the pane. Put the scrollbar against the pane edge, clear of text, code and callouts. Opening Details moves that edge to the divider. The article keeps its own navigation, highlights and browser action.
+
 | Element | Family | Size / line height | Weight | Notes |
 |---------|--------|--------------------|--------|-------|
-| Heading 1 | Serif | 32 / 1.18 | 700 | Letter spacing −0.012em; 4 below |
-| Heading 2 | Serif | 19 / 1.3 | 600 | 30 above, 6 below; followed by a hairline rule that fills the rest of the line |
-| Heading 3 | Serif | 17 | 600 | Added in milestone 3. No rule |
+| Heading 1 | System | 30 / 1.18 | 700 | Use the note title once |
+| Heading 2 | System | 20 / 1.3 | 600 | 26 above, no rule |
+| Heading 3 | System | 17 / 1.35 | 600 | Space above |
 | Headings 4 to 6 | Sans | 16, 14 and 13 | 600 | Added in milestone 3. The sixth is in `muted` |
 | Body | Sans | 16 / 1.72 | 400 | 6 above and below each paragraph |
 | Strong | Sans | 16 | 700 | |
@@ -277,11 +288,14 @@ As built in milestone 3, the read view is GPUI Kit's text view with these values
 
 ### 6.3 Edit view
 
-The source view shows the markdown itself, lightly styled. Everything is one size, so the text does not jump as marks are typed.
+[Source](mockups/pro.html#source) shows Markdown across the pane. Its optional gutter numbers logical lines and exposes fold arrows for collapsible sections. The status area reports line and column. Settings → Editor controls the numbers and status separately. The Source appearance can follow the window or use Pro Light or Pro Dark independently.
 
 | Element | Treatment |
 |---------|-----------|
-| All text | Sans, 15.5 / 1.75 |
+| All text | SF Mono by default or Menlo. Use 12, 14 (default), 16 or 18 points with 1.6 line spacing. |
+| [Gutter](mockups/pro.html#source/light/detail) | Numbers are two points smaller, muted except on the active line. A wrapped line has one number. Keep a 10-point gap to the text. |
+| [Folding](mockups/pro.html#source-folded/light/detail) | Down arrow for an open section, right arrow for a folded one. Keep the control visible at rest beside foldable headings, code fences and front matter. Inline and Read reveal open arrows on hover and keep folded arrows visible. |
+| Cursor position | Bottom right, 11-point monospace, one-based line and column. An independent setting hides this row. |
 | Markdown marks (`#`, `**`, `- [ ]`, `[[`, backticks) | `muted` |
 | Heading lines | Weight 700 |
 | Done tasks | `muted`, struck through |
@@ -292,7 +306,7 @@ The source view shows the markdown itself, lightly styled. Everything is one siz
 | HTML attribute names | The theme's `type` colour |
 | Attribute values, addresses written out, inline code | The theme's `string` colour |
 | HTML brackets and comments | `muted` |
-| Fenced code | In the first version: the body font at the same size as the rest, on the code background, as a band the full width of the text column with square corners. The radius of 9 at the top of the first line and the bottom of the last, which this row first asked for, is not drawn: the source editor can tint a whole row and cannot round it. The source editor also draws one font, so the monospaced 13.5 / 1.75 this row first asked for arrives with the inline editor (the plan, section 5.2 and decision 21). Since 26 December 2026 the code takes the theme's four syntax colours, by the language its fence names |
+| Fenced code | Syntax colours from the theme over the code background. A fold keeps the closing fence. |
 | Caret | Accent, 1.5 wide |
 | Front matter | As written, with no styling |
 
@@ -347,24 +361,24 @@ Read mode shows the rendered note (section 6.2), from milestone 3. For the momen
 | Sidebar section label ("Folders") | Sans | 12, sentence case | 600 | `secondary` |
 | Sidebar count | Sans | 11 | 400 | `muted` |
 | Note title in list | Sans | 14.5 / 1.3 | 600 | `fg`, one line, truncated |
-| Note snippet | Sans | 12.5 / 1.45 | 400 | secondary, two lines, truncated |
+| Note snippet | Sans | 12.5 / 1.45 | 400 | Secondary, one line, truncated |
 | Note date | Sans | 11 | 400 | `muted` |
 | Daily date | Sans | 13 | 600 | `fg` |
 | Path ("Daily / 2026-12-19") | Sans | 12 | 400 | `muted` |
 | Controls and search | Sans | 12 to 12.5 | 400 | secondary |
-| Capture panel text | Serif | 19 / 1.5 | 400 | `fg` |
+| Capture panel text | System | 19 / 1.5 | 400 | `fg` |
 
-Checked against the code in milestone 8, row by row, with sections 6.2 and 6.3: every family, size, line height, weight and colour is as these tables give it, in the main window, the capture panel and the read view. One thing in them is not drawn anywhere: letter spacing. GPUI 0.3.0 has none, so the section label and the week strip's day names are set at their natural spacing, as the first heading of a note is (section 6.2). In capitals at 10 and 11 points the difference is slight, and it is the only place the app's type departs from the mockup's.
+The screen values above describe the Pro window. Printed pages and exported files use the separate document rules in section 11.
 
 ## 7. Components
 
 ### 7.1 Sidebar
 
 - Rows are 13-point text with a 16-point icon, 8 apart, padded 6 × 8, radius 7, 2 between rows.
-- Fixed rows: Today, All notes, Inbox, since 20 December 2026 Todo (section 7.14), and since 22 December 2026 Explore (section 7.22), which has no count. Counts sit at the right edge in `muted`.
+- Fixed rows in order are Today, All notes, Inbox, Todo, Links and Explore. Counts use `muted` at the trailing edge. Explore has no count.
 - Folders and Tags are disclosure buttons with a 10-point chevron, 12 above and 4 vertical padding. Tags starts closed. Opening a section fades the rows in over 140 ms with 4 points of downward movement, or an 80 ms fade with Reduce Motion.
 - Folder rows carry a 10-point chevron, rotated 90° when open. Child folders are indented to 30.
-- Selected row: selection tint, weight 600, icon in the accent. All other icons are secondary text colour.
+- A neutral tint and semibold label mark selection. Today uses red, Todo forest, Links petrol and Explore plum. All notes and Inbox take the accent. Keep user-chosen folder colours.
 - Icons are 16-point line icons, 1.4 stroke, round caps and joins, no fills.
 - Settings (decision 55 of the plan) is a 28-square button at the top right of the sidebar, level with the traffic lights and 8 from the edge: an icon of two sliders in the secondary colour, radius 7, with the hover tint and nothing behind it at rest. A click opens the Settings window, the same action as `⌘,`. With the sidebar hidden it goes too, and `⌘,` and the menu remain. From 20 to 25 December 2026 it was the last row of the foot (decision 30).
 - The foot (decision 32 of the plan). Trash is fixed at the bottom of the sidebar, below the folder tree and at least 8 points clear of it, with the update row above it when there is an update. The folder tree scrolls in the space above the foot, and the foot does not scroll with it. A Calendar row there went on 22 December 2026, when the calendar moved under Today (section 7.12).
@@ -378,8 +392,8 @@ Checked against the code in milestone 8, row by row, with sections 6.2 and 6.3: 
 
 ### 7.2 Note list
 
-- Header (decision 55 of the plan): the name of what the list is of, at 14 points semibold in `fg`, with a 10-point chevron in `muted` after it; then a search button and a new-note button, each 28 square with a line icon in the secondary colour, a pen on a sheet for the new note. The name is a button 28 high that opens the menu of the list's order under it, a native menu with a tick by the order in force. All three have radius 7, the hover tint and nothing behind them at rest. The name is Daily notes, All notes, Inbox, Todo, the folder's name or the tag with its hash, and is cut short when the list is narrow. The Todo page's name has no chevron, since its list has no order to choose. The Trash has its name in the same place, with Empty at the right. Until 25 December 2026 the header was a search field, a sort button and a `+` button, all on the field tint.
-- Rows are padded 10 top, 12 sides, 11 bottom, radius 10: title, snippet 3 below, date 6 below that.
+- The 14-point semibold list title opens the sort menu. Compose is at its right. Search sits below with the ⌘K hint. Date groups follow the sort field. Pinned notes stay first. Daily lists use month dividers. Trash has Empty in place of Compose.
+- A row has a one-line title, a short excerpt when available and a metadata row with folder and date. Keep the folder visible when titles match.
 - Rows are separated by a straight hairline inset 12 from each side. The hairline is dropped directly above and below the selected row.
 - Selected row: the accent tint from section 4, with no drop shadow.
 
@@ -409,7 +423,7 @@ The header has two states.
 
 ### 7.3 Note header
 
-The header is 50 points high. On a daily note, a semibold date sits between two muted 13-point chevrons with 24-point hit areas. They move one day at a time. A click on the date reveals that month in the sidebar. The date drops its weekday when the sheet is narrow. The accessible name always includes the full date.
+The 50-point header has a hairline below. The first two buttons toggle the sidebar and note list. Below 620 points of available space the side padding shrinks to 6. On an open daily note the previous and next arrows flank a calendar button. Its accessible name includes the full date. A day without a note shows the date there instead and drops the weekday in compact mode.
 
 Other notes show their path in the secondary colour, truncated as needed. Each folder in it is a button that shows the folder, with radius 5 and the hover tint, and the slashes are in `muted`. At the far right, after the switch, is a 28-point button with three dots in a ring, which opens the note's menu with the exports added. Both were added on 22 December 2026. Share and Show Note Info are in that menu, and have been since 25 December 2026, when their own buttons beside it went (decision 55 of the plan). The switch stays on the right. This replaces the week at the user’s request on 21 December 2026.
 
@@ -456,7 +470,7 @@ A diagram under the pointer has Save in its top right corner in the read view. I
 
 - 580 wide, placed in the upper third of the screen, radius 18.
 - Capture-panel tint over blur, hairline edge, shadow `0 26 76` at 34% black.
-- Text area padded 22 × 26, at least 104 high, serif 19 / 1.5, accent caret.
+- Text area padded 22 × 26, at least 104 high, system 19 / 1.5, accent caret.
 - Footer, above a hairline, 11.5-point text in secondary colour: `⌘↩ Add to today`, `⌥⌘↩ New note in Inbox`, and `esc Close` at the right. Key glyphs are in `muted`.
 - It appears over whatever app is in front and does not bring the main window forward.
 
@@ -476,8 +490,8 @@ As built in milestone 4:
 - A click opens the quick entry box under the icon: its top edge 6 below the menu bar, centred on the icon, and moved left or right as far as it must be to stay 8 inside the edge of that display.
 - The box is the capture panel's surface in a smaller form: 420 wide (460 since 20 December 2026, for a third choice), the capture-panel tint over blur, and the same window, so the same system corners and shadow.
 - Top to bottom: the title, a hairline, the text, a hairline, the options, a hairline, the footer.
-- Title: one line, serif 17, weight 600, `fg`, padded 14 × 20, with the placeholder "Title" in `muted`. With Today's note chosen it is drawn at 40% and cannot be typed in.
-- Text: serif 17 / 1.5, `fg`, padded 14 × 20, at least three lines high and growing to ten before it scrolls. The caret is the accent. It has the keyboard when the box opens.
+- Title: one line, system 17, weight 600, `fg`, padded 14 × 20, with the placeholder "Title" in `muted`. With Today's note chosen it is drawn at 40% and cannot be typed in.
+- Text: system 17 / 1.5, `fg`, padded 14 × 20, at least three lines high and growing to ten before it scrolls. The caret is the accent. It has the keyboard when the box opens.
 - Options, one row padded 10 × 20: at the left the destination, a two-segment switch built as the edit/read switch is (section 7.4), reading "Inbox" and "Today’s note"; at the right a checkbox as in section 7.5 with the label "Open in Russ.MD after saving" in 12-point secondary text.
 - Footer: as the capture panel's. At the left `⌘↩ Save to Inbox`, or `⌘↩ Add to today` when that is chosen; at the right `esc Close`. A capture that cannot be saved puts the reason there in the error mark colour, as in the panel.
 - A right click or a control-click on the icon shows a native menu: Open Russ.MD, Today's Note, New Capture, a separator, Settings…, a separator, Quit Russ.MD.
@@ -496,7 +510,7 @@ As built in milestone 4, the same day. Seen in Paper Light and Paper Dark; what 
 - Since 20 December 2026 the destination has three segments, "Inbox", "Today’s note" and "Todo", and the box is 460 wide to hold them. With Todo chosen the title is drawn at 40%, as with Today's note, and the footer reads `⌘↩ Add to today’s todos`.
 - Since 25 December 2026 there is a fourth, "Link", and the box is 520 wide. With Link chosen the title is in use, and the footer reads `⌘↩ Save to Links`.
 - Since 21 December 2026 the segments read "Today’s note", "Todo" and "Inbox", in that order, and the box opens on the one chosen in Settings → Quick add, Today's note by default, with the title at 40% when that is not Inbox. The checkbox opens ticked or not as that pane says, off by default; ticking it in the box changes this entry only.
-- **The todo box** (decision 33 of the plan). `⌃⌥A` opens a third form of the same window, placed as the capture panel is: 520 wide, one line of serif 19 padded 26 × 18 with the placeholder "Add a todo for today" in `muted`; its window is titled "Add a todo" for assistive software, and the footer, `↩ Add to today’s todos` at the left and `esc Close` at the right. It is 103 high. A todo that cannot be added puts the reason in the footer, as the panel does.
+- **The todo box** (decision 33 of the plan). `⌃⌥A` opens a third form of the same window, placed as the capture panel is: 520 wide, one line of system 19 padded 26 × 18 with the placeholder "Add a todo for today" in `muted`; its window is titled "Add a todo" for assistive software, and the footer, `↩ Add to today’s todos` at the left and `esc Close` at the right. It is 103 high. A todo that cannot be added puts the reason in the footer, as the panel does.
 - In Settings the Shortcuts pane has a second group, "Menu bar", with one row built as the others are (section 7.10): "Show Russ.MD in the menu bar", the line "A click opens a quick entry box. A right click shows a menu" under it, and a switch.
 - Settings has a Quick add pane, after Shortcuts, with the plus icon, added on 21 December 2026. Its group "When the quick entry box opens" has two rows built as the others are: "Save to", with "Where the box saves to when it opens" under it and a three-segment switch built as the note font's is, reading "Today’s note", "Todo" and "Inbox"; and "Open in Russ.MD after saving", with "Whether the box starts with this ticked" under it and a switch.
 
@@ -563,15 +577,17 @@ Only panes that have something in them are listed. In milestone 1 those are Appe
 
 Source and Inline moved to the note switch on 21 December 2026. The Editor pane starts with Text.
 
-**Text group.** Added in milestone 8, the second group of the Editor pane, above Spelling. Three setting rows for how a note is set (section 6.1).
+**Text group.** These settings control Inline and Read (section 6.1).
 
-- Font: captioned "The body of a note. Headings stay in the serif and code in the monospace". At the right, three segments, System, Serif and Monospaced, drawn as the Edit and Read switch of the note header is (section 7.3): the field tint behind, the chosen segment raised on `bg`. The chosen segment is not in the accent.
+- Font: captioned "The body of a note. Headings use the system font and code uses monospace". At the right, three segments, System, Serif and Monospaced, drawn as the Edit and Read switch of the note header is (section 7.3): the field tint behind, the chosen segment raised on `bg`. The chosen segment is not in the accent.
 - Size: captioned "Of the body in the read view. Everything else in a note keeps its proportion". At the right, the slider of the Window group, 150 wide, from 13 to 22 in steps of 1, then the value as "16 pt" in 12.5-point secondary text, right-aligned in a 44-point space, then Reset, which is unavailable at 16.
 - Use full width switches between the available space and a saved width. The Line width slider is visible when the switch is off.
 - Line width: captioned "The widest the note’s column grows in a wide window". The same slider, from 480 to 960 in steps of 40, its value as "640 pt", and Reset, unavailable at 640.
 - Each applies as it is changed, to every open note window, so the note is the preview. The size also has three items in the View menu, Make Text Bigger (⌘+), Make Text Smaller (⌘−) and Actual Size (⌘0), which change the same setting.
 
-**Shortcuts pane.** Added in milestone 4, third in the list, with a cog icon and a group, "Anywhere on this Mac". A second group, "Menu bar", came with the menu bar icon (section 7.8). It is not in the mockup.
+**Source group.** Below Text, offer SF Mono or Menlo, size, Window / Light / Dark, Line numbers and Cursor position. Window follows the app. Light and Dark use Pro for the editor alone. Changing Source leaves the reading column and surrounding chrome unchanged. See [the gutter](mockups/pro.html#source/light/detail).
+
+**Shortcuts pane.** Added in milestone 4, fourth in the list, with a cog icon and a group, "Anywhere on this Mac". A second group, "Menu bar", came with the menu bar icon (section 7.8). It is not in the mockup.
 
 - One setting row for each system-wide shortcut: "Quick capture", captioned "Opens the capture panel over any app", and "Show today's note", captioned "Brings up today's note, ready to type".
 - At the right of each row, a recorder and a Reset button, 8 apart. The recorder is the button of the table above at a fixed width of 104, so the row does not shift as its contents change, showing the shortcut in key glyphs in 12.5-point weight 500 `fg`, or "Off" in `muted` when the shortcut is turned off.
@@ -650,7 +666,7 @@ Source and Inline moved to the note switch on 21 December 2026. The Editor pane 
 
 **The Templates pane** (decision 59, 25 December 2026) is after Links.
 
-- **A template** is a page 146 by 118, radius 7, in the sheet colour with the soft shadow of a card, and its name under it in 12.5-point weight 500. Three make a row. The page has the start of the template as text too small to read closely: the title in the serif at 11 points, headings at 7.5 in weight 600, text at 7 in the secondary colour, boxes and bullets, and a short bar in the hairline colour where something is to be written. "For daily notes" is under the one that is. Pointing at one puts the hover tint behind it.
+- **A template** is a page 146 by 118, radius 7, in the sheet colour with the soft shadow of a card, and its name under it in 12.5-point weight 500. Three make a row. The page has the start of the template as text too small to read closely: the title in the system font at 11 points, headings at 7.5 in weight 600, text at 7 in the secondary colour, boxes and bullets, and a short bar in the hairline colour where something is to be written. "For daily notes" is under the one that is. Pointing at one puts the hover tint behind it.
 - **New Template** is the last, a dashed outline of the same size with a plus.
 - **Ready to add** has the app's own in the same form. It goes once all are taken or the user has more than four of their own.
 - **Daily notes** is one row with a pop-up button that opens a native menu.
@@ -710,7 +726,7 @@ A month in a popover under the Today row (decisions 28 and 37 of the plan). It w
 |------|-------|
 | The chevron | At the end of the Today row, where a count would be: the folder chevron at 10 points in `muted`, pointing down, in a 20-point square of radius 5 with the usual hover. It is a button of its own; the rest of the row goes to today |
 | Panel | Under the Today row and in line with its left edge, over the sidebar and the start of the note list. 228 points wide with 10 of padding, radius 12, on `bg`, with the edge and shadow of the sheet. The window behind it is not dimmed |
-| Header | 28 points high. The month and year, "December 2026", in the title serif at 14 points, semibold, in `fg`. At the right, two arrows in 20-point circles, the week strip's chevron at 11 points, in `muted` |
+| Header | 28 points high. The month and year, "December 2026", in the system font at 14 points, semibold, in `fg`. At the right, two arrows in 20-point circles, the week strip's chevron at 11 points, in `muted` |
 | Weekday row | One letter for each day, Monday first: 10 points, semibold, tracked 0.06 em, in `muted`, in a row 18 points high |
 | Day | A 26-point circle in each of seven equal columns, with 1 point between rows. The number is 12 points with tabular figures, in the secondary text colour |
 | Day with a note | The number in `fg`, semibold, with a 3-point dot in `muted` 2 points above the bottom of the circle |
@@ -741,11 +757,11 @@ Added on 20 December 2026 (decision 33 of the plan, section 3.14). Neither the r
 
 - **The row.** In the sidebar under Inbox, built as the fixed rows are: a checklist icon (two small boxes, the upper one ticked, each with a line beside it, the same line icon), "Todo", and the count of open todos at the right in `muted`. Selected while its page is shown, with the icon in the accent as for any selected row.
 - **The page** is on the sheet, under the header, padded 30 above and 48 either side, in the note's column width.
-  - The title "Todo" in the serif, 32, bold, `fg`. Show completed was at the right of its line until 22 December 2026; it is a GPUI Kit checkbox with 12-point `secondary` text, in the header (section 7.3).
+  - The title "Todo" in the system font, 32, bold, `fg`. Show completed was at the right of its line until 22 December 2026; it is a GPUI Kit checkbox with 12-point `secondary` text, in the header (section 7.3).
   - The summary is in the header, as a note's path is: "33 to do, in 7 notes", "1 to do" or "Nothing to do".
   - 18 below the title, the field: 34 high, radius 8, on the field tint, 14-point `fg` text, the placeholder "Add a todo for today".
   - The title and entry field stay fixed, as the header does. The task groups scroll in the space below, with 12 points clear beneath the field.
-  - Each note is a group, 26 above it. Its head: the note's title in the serif, 17, semibold, `fg`, underlined on hover, and beside it, 8 away, "Today" or the folder's path in 12-point `muted`; a hairline 6 under it and 6 above the first item.
+  - Each note is a group, 26 above it. Its head: the note's title in the system font, 17, semibold, `fg`, underlined on hover, and beside it, 8 away, "Today" or the folder's path in 12-point `muted`; a hairline 6 under it and 6 above the first item.
   - Each item: a GPUI Kit checkbox, as in section 7.5, then the text 10 away in 15-point `fg`, 3 above and below. A done item's text is `muted` and struck through; its checkbox is ticked in the accent, which section 5.5 already allows for a ticked checkbox.
   - With nothing to list, 40 below the field, 13-point `muted`, centred: "No todos yet. Add one above, or write - [ ] in any note", or "Everything is done".
 - **Due dates** (decision 58, 25 December 2026). Overdue, Due today and Upcoming are groups above the notes, with the head of a note's group but no link. Each row has the note's title under the text in `muted`, and the day at the right in 12 points: "Yesterday", "Today", "Monday" or "15 January". It is in the warning colour when it has passed and `muted` otherwise, and is a button that opens the menu of days. A row with no day has a calendar icon there while it is pointed at.
@@ -788,7 +804,7 @@ Added on 25 December 2026 (decision 64 of the plan). It is not in the mockup.
 - A todo is one line of 12-point text on `field`, cut short with an ellipsis, with its time before it in `muted`; the time is left out when the sheet is too narrow for both, and is in the tooltip. Overdue is in the warning colour, a done one `muted` and struck through, and a day a todo will come round on is `muted` with the repeat mark and no ground.
 - A day under the pointer has the hover tint. While a todo is dragged over one it has the selection tint and the drop ring (section 8).
 - Month and Week are a pair of words in a `field` well beside Today, 22 high, the chosen one raised. Week has a row for each day, showing the time and source note, and grows to fit the tasks. Today has the same tint as in Month. Its title has the week's ends, "21 to 27 December 2026".
-- Todos with no day are under the grid, after "3 todos have no day" in `muted`: each as on a day, at most 200 wide, on up to two lines. The row takes the tint and the ring as a day does. Added on 25 December 2026 (decision 67).
+- **Unscheduled** sits below the agenda in both views. Expand a long list to see every task and source note. Drag a task onto a date to schedule it, or back to Unscheduled to remove its day.
 
 ### 7.16 Tooltips
 
@@ -832,7 +848,7 @@ An image that plays (the plan, section 3.27) has nothing on it to say so and no 
 
 Added on 22 December 2026. The panel is a sheet 424 wide, padded 16, radius 18, 96 from the top of the window over the scrim, on the sheet colour with the capture panel's shadow. It fades in over 140 ms. From the top:
 
-- The folder's icon as chosen so far, 20 points in its colour, and its name in 17-point semibold serif. At the right, eight 14-point discs for the colour: the secondary colour, which is none, then the seven accents. The one chosen has a ring in `fg`, as in Settings, and the row has a ring in `fg` at 30% while the keyboard is choosing.
+- The folder's icon as chosen so far, 20 points in its colour, and its name in 17-point semibold system font. At the right, eight 14-point discs for the colour: the secondary colour, which is none, then the seven accents. The one chosen has a ring in `fg`, as in Settings, and the row has a ring in `fg` at 30% while the keyboard is choosing.
 - A search field, 28 high, radius 8, on the field tint.
 - The icons, ten across and six rows in sight, each 18 points in a 36-point square with a radius of 8. They are in the secondary colour. The one chosen has the selection tint and the folder's colour, or the text colour without one, and a ring in `fg` at 30% while the keyboard is choosing. The plain folder is first, then forty that suit folders, then the rest by name. Hovering gives the hover tint and the name. When nothing fits, "No icons match" is in `muted`.
 - "Description", 12-point semibold in the secondary colour, over a field 30 high.
@@ -854,7 +870,7 @@ The tabs:
 
 - **Contents.** The headings, each in a 23-point row and indented by its level, beside the map. A rail runs down the left with a mark in the accent at the section in view. A click goes to the heading.
 - **The map** draws each line of the note as a row of small bars, one for each word: headings in the text colour, prose in a fainter one, code in the theme's code colours, links and ticked boxes in the accent. The frame round the part on the sheet is a wash of the accent. A press goes to that place and a drag follows the pointer. A long note's map slides as the note scrolls.
-- **Stats.** The words in large serif figures, then minutes to read, characters, sections and links in four boxes on the field tint, and a bar for the tasks done when there are any.
+- **Stats.** The words in large system figures, then minutes to read, characters, sections and links in four boxes on the field tint, and a bar for the tasks done when there are any.
 - **Links.** The note is a dot of radius 8 in the accent, with the notes that link to it on the left and those it links to on the right, each a dot of radius 4 in its folder's colour with its title at 11.5 points. Lines in the accent join them, as on the Explore page. With notes on one side only, the note moves to the other edge to give the titles the room. A side has up to seven rows, and the last says how many more there are and opens the Explore page. A day is written as the note list writes it. A title that is cut short has a tooltip. A click opens the note. **Explore**, at the bottom right, opens the page with this note selected.
 - **History.** When the note was made and last changed, and what AI assistants did to it, newest first, on a rail. An assistant's entry has a spark in a disc and its name. Since later the same day (decision 45) each change that has a version from before it can be clicked, and has at its right how many lines it added and took away, + and −, in the colours of section 5.2. The rows are under the names of their days, with the note as it is now at the top. The mockup is [`mockups/note-history.html`](mockups/note-history.html).
 - **A version,** in the panel, in the place of the tabs: a back button, whose change it was and when, then a segmented control, This change and Since then, with the figures at its right. Under a hairline are the lines that differ at 11.5 points, each with a + or − in the margin and a wash behind it, one unchanged line either side in the secondary colour, and "6 unchanged lines" for what is left out. Restore, Copy and Open Comparison are at the foot. The panel does not shrink while a version is open in it.
@@ -877,10 +893,10 @@ Explore uses an opaque theme background. A hairline separates the inspector from
 
 Added on 22 December 2026. One sheet for both, shown as the Customise Folder panel is (section 7.20): over a dimmed window, 96 from the top, 480 wide.
 
-- **The heading** is the tag icon in the secondary colour, then "Rename “work”" or "Remove “work”" in the serif at 17.
+- **The heading** is the tag icon in the secondary colour, then "Rename “work”" or "Remove “work”" in the system font at 17.
 - **The new name** is a field with a muted `#` before it, with the old name in it and selected. Removing has no field.
 - **What will happen** is in ordinary sentences at 12.5 in the secondary colour, with the tags and the number of notes in the text colour and semibold: how many notes change and how many of them in their front matter, what becomes of the tags under it, whether two tags become one, which notes stay as they are and why, and how many were not looked at. When the name cannot be used it says why instead.
-- **The lines** are under that between two hairlines, 264 high, and scroll. Each note has its title in the serif at 13 and its folder in the muted colour, then the lines that change, drawn as in the History panel (section 7.21). Until there is a new name they are shown as they are, without marks. After about 300 lines the other notes are counted: "And 12 more notes".
+- **The lines** are under that between two hairlines, 264 high, and scroll. Each note has its title in the system font at 13 and its folder in the muted colour, then the lines that change, drawn as in the History panel (section 7.21). Until there is a new name they are shown as they are, without marks. After about 300 lines the other notes are counted: "And 12 more notes".
 - **The buttons** are Cancel and one that says what it does, "Rename in 5 Notes" or "Remove from 1 Note". It is unavailable until there is something to do. `↩` presses it and `esc` cancels. A click outside closes the sheet if no other name has been typed.
 - **Afterwards** the sidebar has the keyboard, so `⌘Z` takes the whole change back. If a note was left as it was, a warning callout names it: "The tag was not changed in 1 note".
 
@@ -910,17 +926,17 @@ Added on 25 December 2026 (decision 56 of the plan, section 3.31). The page, its
 - **A card** is 222 high and at least 196 wide unless the slider says otherwise, as many to a row as fit, 16 apart, radius 12, on the sheet colour with a soft shadow. Every card is the same size, so a long page is cheap to draw. The picture is the top 118, cut to fill it, on the code tint with a hairline under it. Below, padded 9, 12 and 10: the title in the note title's type, two lines at most; what the page says it is about in 12.5-point secondary text, in the lines that are left; and along the bottom in 11-point `muted` a 7-point dot in the collection's colour, the server's name and the date. The dot is left out while that collection is shown.
 - **With no picture** the words have the whole card, with the title at 17 points. No picture is made up.
 - **Pointing at a card** deepens its shadow and brings up Read, Copy Address and Details at its top right, on a small bar of the sheet colour. A card with no picture has the bar at the right above its last line, clear of the title. A click anywhere else opens the page. The card whose details are shown, and the one the keyboard is on, have a ring of 2 in `fg` at 45%.
-- **The list** has rows 60 high with a hairline between them: the picture at 66 by 42, or the title's first letter in the serif; the title; the server and description on one line; up to two tags; and the date.
-- **The details** are a sheet 320 wide at the right, 10 in from the window's edges, that slides in over 180 ms while the cards make room. In order: the picture, the title at 18 points in the serif, the address as a link, Your note, Highlights if there are any, Collection, Tags, Description and the day it was saved. Fields are on the field tint, and the title is plain until it is pointed at. At the foot are Move to Trash, Fetch Again, Read and Open.
+- **The list** has rows 60 high with a hairline between them: the picture at 66 by 42, or the title's first letter in the system font; the title; the server and description on one line; up to two tags; and the date.
+- **The details** are a sheet 320 wide at the right, 10 in from the window's edges, that slides in over 180 ms while the cards make room. In order: the picture, the title at 18 points in the system font, the address as a link, Your note, Highlights if there are any, Collection, Tags, Description and the day it was saved. Fields are on the field tint, and the title is plain until it is pointed at. At the foot are Move to Trash, Fetch Again, Read and Open.
 - **Collections along the top,** the default, are a row of buttons 26 high under the header, radius 7, each with an 8-point dot in the collection's colour and its name at 12.5 points. The one shown has the selection tint and the weight 600. A `+` ends the row. A card dragged over one gives it the ring of section 8, and each has a folder's right-click menu and is named in its place. The sidebar keeps Folders.
 - **Collections in the sidebar,** if Settings → Links says so, take the place of Folders. They are a folder's rows (sections 7.1 and 7.20) under the label Collections, whose `+` appears when it is pointed at, with Unsorted last. A card dragged over one gives it the drop look of section 8. Each has a folder's right-click menu and is named in its row as a folder is.
-- **The reader** is the sheet, in the place of the cards, 10 in from the window's edges, with the details beside it if they are open. Its header is 48 high with a hairline under it: a chevron back to the links, the site and the minutes the page takes to read in 12.5-point secondary text, Details, and Open in Browser. The text is the read view's, at the note's width. With nothing to read there is a line in the serif at 20 points, why under it, and two or three buttons.
+- **The reader** replaces the grid or list in the same pane, with the details beside it if they are open. Its header is 48 high with a hairline under it: a chevron back to the links, the site and the minutes the page takes to read in 12.5-point secondary text, Details, and Open in Browser. The text is the read view's, at the note's width. With nothing to read there is a line in the system font at 20 points, why under it, and two or three buttons.
 - **A highlight** is ochre at 30% behind the words, in every theme, as it is in a note. While words are selected, Highlight is in the header, or Remove Highlight inside one. The details list each passage under Highlights, with a rule of 2 in ochre at its left; a click goes to it, and a cross at its right appears when it is pointed at.
 - **The Add box** is 540 wide, 104 from the top of the window over the scrim, with the capture panel's radius and shadow. The address is at the top in the capture panel's type. Under it is what is known of the page, 108 high whether or not it has answered, so that nothing moves; then Collection and Tags side by side, and Your note. One that a browser sent says "From your browser" above the address. Opened by its shortcut it is a panel, placed as the capture panel is and on its tint. "Save from Your Browser…" at its foot, in `muted`, puts how to do that in the place of the fields: three steps, the bookmark on the code tint, and Copy the Bookmark.
 - **A dead link** says "Dead link" in the place of its date, in the warning colour. **Dead links** is a place after Unsorted while there are any: a button with a warning-coloured dot and the count along the top, or a row with a warning triangle in the sidebar. In the details a box under the address, on the warning wash, says why the link is dead and when that was found, with Check Again. While links are checked the header has "Checking 12 of 80…" and Stop where the count is, and then what was found until another place is shown.
 - **On a card in a note** Save to Links stands before Open, as another neutral button. Once saved it is In Links, in `muted` with nothing behind it.
 - **A tag's page** has its links under the label "Links" and then its notes under "Notes", in the pinned group's label type. In the note list it is the other way round.
-- **With nothing saved** the page says "Nothing saved yet" at 20 points in the serif, with how to add a link under it, and two buttons.
+- **With nothing saved** the page says "Nothing saved yet" at 20 points in the system font, with how to add a link under it, and two buttons.
 - The accent is only where section 5.5 has it: the caret, the address in the details, and the icon of the selected row when it has no colour of its own.
 
 ### 7.26 A note inside a note
@@ -999,7 +1015,7 @@ As built in milestone 8:
 
 ## 11. Exported documents
 
-An export is a finished document and not a picture of the app. It uses the theme's colours, the serif and sans-serif of the read view (section 6) and the 640-point measure, with a larger scale for headings. The default export theme is Pro Light regardless of the theme in use, with a setting to export in the current theme.
+An export is a finished document and not a picture of the app. It uses the theme's colours, its own serif headings and sans-serif body (section 6) and the 640-point measure, with a larger scale for headings. The default export theme is Pro Light regardless of the theme in use, with a setting to export in the current theme.
 
 Built in milestone 6 with the read view's own look, and redesigned on 22 December 2026, when the user said of the first version "they are functional but don't wow me":
 
