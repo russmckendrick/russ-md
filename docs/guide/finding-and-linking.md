@@ -145,7 +145,7 @@ Images and other attached files are not kept in earlier versions.
 
 ## Explore
 
-Explore is a map of your notes and the wiki links between them. Click **Explore** in the sidebar, or choose **Go → Explore**.
+Explore is a map of your notes and the wiki links between them. Click **Explore** in the sidebar to see the links of the open note. Choose **Show every note** to see the whole map. **Go → Explore** resumes the previous view.
 
 Each dot is a note, in the colour of its folder, and the more notes link to it the larger it is. Notes in one folder are near one another, and linked notes are drawn together. Point at a dot to see its title and what it is linked to.
 

@@ -967,7 +967,7 @@ Added on 22 December 2026 (decision 42). How it looks and moves is in the design
 
 Added on 22 December 2026 (decision 43). How it looks and moves is in the design document, section 7.22.
 
-- **Showing it.** The **Explore** row in the sidebar, **Go → Explore**, or **Explore Notes** in the palette. **Explore Links** in a note's menu, **Explore Links of Note** in the palette and **Explore** in the Links tab of note info open it with that note in the middle. It takes the place of the note list and the sheet.
+- **Showing it.** The **Explore** row in the sidebar starts from the open note when there is one. **Go → Explore** and **Explore Notes** in the palette resume the previous view. **Explore Links** in a note's menu, **Explore Links of Note** in the palette and **Explore** in the Links tab of note info open it with that note in the middle. It takes the place of the note list and the sheet.
 - **The map** has a dot for every note, near the others in its folder and drawn towards those it is linked to. A link counts if it is a wiki link to a note that is there. Several between the same two notes are one.
 - **The places** depend on nothing but the notes, so the map is the same each time the app opens. It is not saved. A map made after a change starts from the places of the one before, so saving a note does not rearrange it.
 - **A note in the middle** has the notes that link to it on the left and those it links to on the right, each with the words its link is in. One that does both is on the right. Up to seven are on a side at once, fewer in a low window, and the rest are a click away. A click on one goes to it, and a click on the note itself opens it.

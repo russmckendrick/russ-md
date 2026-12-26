@@ -8,6 +8,7 @@
 //! wants it, so going from one note to the next, or out to the map, is the same notes
 //! moving and never a new picture. Frames are asked for only while something moves.
 
+use gpui::prelude::FluentBuilder;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -34,18 +35,18 @@ use crate::actions::{
 use crate::assets::Icon;
 use crate::menus;
 use crate::motion;
-use crate::theme::{Palette, SERIF};
+use crate::theme::{Palette, SANS};
 
 /// The key context of the page while it has the keyboard.
 pub const EXPLORE_CONTEXT: &str = "Explore";
 
 /// The cards beside the note, and the note's own, which is as high as it needs to be.
 const CARD: f32 = 196.;
-const CARD_HEIGHT: f32 = 70.;
+const CARD_HEIGHT: f32 = 90.;
 const NOTE: f32 = 276.;
 /// How far apart the cards on one side are, from middle to middle.
-const GAP: f32 = 88.;
-const CLOSEST: f32 = 78.;
+const GAP: f32 = 106.;
+const CLOSEST: f32 = 98.;
 /// The most cards on a side.
 const MOST: usize = 7;
 /// The strip along the top, all that is above the cards, and the line along the foot.
@@ -60,6 +61,8 @@ const DAMP: f32 = 18.;
 const LINES_AFTER: f32 = 160.;
 const LINE_EACH: f32 = 45.;
 const LINE_TAKES: f32 = 480.;
+/// Small maps can show every title that fits without collisions.
+const SMALL_MAP: usize = 40;
 /// How many notes can have their titles on the map, and from how many notes on the map is
 /// crowded: the arrow keys then go between those, and the titles are on paper.
 const MOST_LINKED: usize = 60;
@@ -355,21 +358,44 @@ impl Explorer {
         (beside, [here.len(), out.len()])
     }
 
+    fn side_distance(&self, width: f32) -> f32 {
+        (width / 2. - self.widths.1 / 2. - 14.).min((width * 0.32).clamp(350., 440.))
+    }
+
+    // Centre the pair of columns when all links run in one direction.
+    fn focus_x(&self, counts: [usize; 2]) -> f32 {
+        let shift = (self.side_distance(self.page.0) + (self.widths.1 - self.widths.0) / 2.) / 2.;
+        self.page.0 / 2.
+            + match counts {
+                [0, 0] => 0.,
+                [0, _] => -shift,
+                [_, 0] => shift,
+                _ => 0.,
+            }
+    }
+
     /// Where every note belongs on a page this size.
-    fn aims(&self, beside: &[Neighbour], width: f32, height: f32) -> Vec<Aim> {
+    fn aims(&self, beside: &[Neighbour], counts: [usize; 2], width: f32, height: f32) -> Vec<Aim> {
         let (cx, cy) = (width / 2., (HEAD + height - FOOT) / 2.);
         let middle = self.middle();
         let spread = if middle.is_some() { 1.22 } else { 1. };
+        let mut extent = (
+            (cx - 70.).max(40.),
+            ((height - HEAD - FOOT) / 2. - 16.).max(40.),
+        );
+        if self.map.stars.len() <= SMALL_MAP {
+            extent = (extent.0.min(540.), extent.1.min(340.));
+        }
         let mut aims: Vec<Aim> = self
             .map
             .stars
             .iter()
             .map(|star| Aim {
-                x: cx + star.place.0 * (cx - 70.).max(40.) * spread,
-                y: cy + star.place.1 * ((height - HEAD - FOOT) / 2. - 16.).max(40.) * spread,
+                x: cx + star.place.0 * extent.0 * spread,
+                y: cy + star.place.1 * extent.1 * spread,
                 card: None,
                 shown: match middle {
-                    Some(_) => 0.3,
+                    Some(_) => 0.,
                     None if self.is_on_show(star) => 1.,
                     None => FADED,
                 },
@@ -379,6 +405,7 @@ impl Explorer {
         let Some(middle) = middle else {
             return aims;
         };
+        let cx = self.focus_x(counts);
         aims[middle] = Aim {
             x: cx,
             y: cy,
@@ -386,9 +413,7 @@ impl Explorer {
             shown: 1.,
             wait: 0.,
         };
-        let out = (cx - self.widths.1 / 2. - 14.).min(350.);
-        // Less of an arc where there is less room for it, and for the lines.
-        let bow = (out - (self.widths.0 + self.widths.1) / 2. - 36.).clamp(0., 64.);
+        let out = self.side_distance(width);
         for card in beside {
             let count = beside
                 .iter()
@@ -397,8 +422,7 @@ impl Explorer {
             let gap = ((height - HEAD - FOOT) / count as f32).min(GAP);
             let down = (card.order as f32 - (count as f32 - 1.) / 2.) * gap;
             aims[card.at] = Aim {
-                // The cards at the ends come in towards the note, so a side is an arc.
-                x: cx + card.side * (out - bow * (down / 280.).powi(2)),
+                x: cx + card.side * out,
                 y: cy + down,
                 card: Some(Card::Side(card.side)),
                 shown: 1.,
@@ -517,10 +541,26 @@ impl Explorer {
         (0. ..self.page.0).contains(&spot.x) && (STRIP..self.page.1 - FOOT).contains(&spot.y)
     }
 
+    fn label(&self, at: usize) -> String {
+        let star = &self.map.stars[at];
+        if self.map.stars.len() <= SMALL_MAP
+            && self
+                .map
+                .stars
+                .iter()
+                .enumerate()
+                .any(|(i, s)| i != at && s.title == star.title)
+            && let Some(parent) = star.rel.parent().filter(|p| !p.as_os_str().is_empty())
+        {
+            return format!("{} / {}", parent.display(), star.title);
+        }
+        star.title.clone()
+    }
+
     /// The notes in view that can have their titles beside them, the most linked to
     /// first.
     fn named(&self) -> Vec<usize> {
-        let from = if self.view.zoom < EVERY_TITLE {
+        let from = if self.view.zoom < EVERY_TITLE && self.map.stars.len() > SMALL_MAP {
             self.worth
         } else {
             self.most.len()
@@ -566,13 +606,21 @@ impl Explorer {
     fn radius(&self, at: usize) -> f32 {
         // Smaller where there are many, so that they do not run together.
         let part = (300. / self.map.stars.len() as f32).sqrt().clamp(0.45, 1.);
-        (3. + (self.map.stars[at].into.len() as f32).sqrt().min(5.) * 2.7)
+        let base = if self.map.stars.len() <= SMALL_MAP {
+            4.5
+        } else {
+            3.
+        };
+        (base + (self.map.stars[at].into.len() as f32).sqrt().min(5.) * 2.7)
             * part
             * self.view.zoom.powf(0.4)
     }
 
     /// The dot nearest a point, if one is near enough to be meant.
     fn nearest(&self, x: f32, y: f32) -> Option<usize> {
+        if self.middle().is_some() {
+            return None;
+        }
         self.seen
             .iter()
             .enumerate()
@@ -1021,7 +1069,7 @@ impl Workspace {
             "Explore",
             None,
             self.selection == Selection::Explore,
-            Box::new(ShowExplore),
+            Box::new(ExploreOpenNote),
             palette,
         )
     }
@@ -1080,12 +1128,15 @@ impl Workspace {
         let width = f32::from(view.width) - frame.sidebar_width() - list;
         let height = f32::from(view.height);
         self.explorer.page = (width, height);
-        self.explorer.widths = (NOTE.min(width * 0.34), CARD.min(width * 0.24));
+        self.explorer.widths = (
+            (width * 0.31).clamp(NOTE, 360.).min(width * 0.34),
+            (width * 0.22).clamp(CARD, 260.).min(width * 0.24),
+        );
         let middle = self.explorer.middle();
         let (beside, counts) = middle.map_or_else(Default::default, |middle| {
             self.explorer.neighbours(middle, height)
         });
-        let aims = self.explorer.aims(&beside, width, height);
+        let aims = self.explorer.aims(&beside, counts, width, height);
         let moving = self.explorer.advance(&aims, width, height);
         if moving {
             window.request_animation_frame();
@@ -1275,21 +1326,19 @@ impl Workspace {
             .faint
             .iter()
             .map(|link| &map.links[*link])
-            .filter(|link| Some(link.from) != middle && Some(link.to) != middle)
             .filter(|link| {
-                middle.is_some()
-                    || [link.from, link.to].iter().all(|at| {
-                        explorer.is_on_show(&map.stars[*at])
-                            && (explorer.view.is_whole() || explorer.in_view(*at))
-                    })
+                [link.from, link.to].iter().all(|at| {
+                    explorer.is_on_show(&map.stars[*at])
+                        && (explorer.view.is_whole() || explorer.in_view(*at))
+                })
             })
-            .take(MANY_LINKS)
+            .take(if middle.is_none() { MANY_LINKS } else { 0 })
             .map(|link| (place(link.from), place(link.to)))
             .collect();
         let strength = match (middle, hot) {
             (Some(_), _) => 0.05,
             (None, Some(_)) => 0.06,
-            (None, None) => 0.14,
+            (None, None) => 0.19,
         };
         let lit: Vec<_> = hot
             .map(|at| {
@@ -1392,7 +1441,6 @@ impl Workspace {
         window: &mut Window,
     ) -> Vec<(f32, f32, ShapedLine)> {
         let explorer = &self.explorer;
-        let map = &explorer.map;
         let hot = explorer.hot;
         let middle = explorer.middle();
         let wanted: Vec<usize> = match (hot, middle) {
@@ -1416,9 +1464,9 @@ impl Workspace {
         let mut labels = Vec::new();
         for at in &wanted {
             let spot = explorer.seen[*at];
-            let mut face = font(SERIF);
+            let mut face = font(SANS);
             face.weight = FontWeight::SEMIBOLD;
-            let mut title: String = map.stars[*at].title.replace('\n', " ");
+            let mut title = explorer.label(*at).replace('\n', " ");
             if title.chars().count() > 34 {
                 title = title
                     .chars()
@@ -1496,18 +1544,18 @@ impl Workspace {
             explorer.widths.1
         };
         let title = div()
-            .font_family(SERIF)
+            .font_family(SANS)
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(palette.fg)
             .child(star.title.clone());
+        let folder = star
+            .rel
+            .parent()
+            .filter(|folder| !folder.as_os_str().is_empty())
+            .map_or("Notes".to_owned(), |folder| {
+                folder.to_string_lossy().replace('/', " / ")
+            });
         let content = if is_middle {
-            let folder = star
-                .rel
-                .parent()
-                .filter(|folder| !folder.as_os_str().is_empty())
-                .map_or("Notes".to_owned(), |folder| {
-                    folder.to_string_lossy().replace('/', " / ")
-                });
             let snippet = self
                 .library
                 .note_at(&star.rel)
@@ -1543,6 +1591,18 @@ impl Workspace {
                                 .line_clamp(3)
                                 .text_ellipsis(),
                         )
+                        .when(
+                            star.into.is_empty() && explorer.map.links_to(at).next().is_none(),
+                            |note| {
+                                note.child(
+                                    div()
+                                        .mt(px(8.))
+                                        .text_size(px(12.))
+                                        .text_color(palette.muted)
+                                        .child("No linked notes"),
+                                )
+                            },
+                        )
                         .children((!snippet.is_empty()).then(|| {
                             div()
                                 .mt(px(9.))
@@ -1559,6 +1619,14 @@ impl Workspace {
                 .w(px(full))
                 .px(px(12.))
                 .py(px(9.))
+                .child(
+                    div()
+                        .truncate()
+                        .text_size(px(11.))
+                        .line_height(px(17.))
+                        .text_color(palette.muted)
+                        .child(folder),
+                )
                 .child(
                     title
                         .text_size(px(14.))
@@ -1586,8 +1654,12 @@ impl Workspace {
             .w(px(w))
             .h(px(h))
             .rounded(px((if is_middle { 12f32 } else { 10. }).min(h / 2.)))
-            .bg(palette.bg)
-            .shadow(palette.sheet_shadow())
+            .bg(palette.raised)
+            .shadow(if is_middle {
+                palette.paper_shadow()
+            } else {
+                palette.control_shadow()
+            })
             .overflow_hidden()
             .opacity((spot.card * 1.3).min(1.))
             .child(
@@ -1697,17 +1769,27 @@ impl Workspace {
             let side = usize::from(!here);
             let count = counts[side];
             let label = if here { "Links here" } else { "Links to" };
+            let first = explorer.pages[side] % count.div_ceil(room).max(1) * room;
             let words = if count > room {
-                let first = explorer.pages[side] % count.div_ceil(room) * room;
                 format!(
                     "{label}, {} to {} of {count}",
                     first + 1,
                     (first + room).min(count)
                 )
             } else {
-                label.to_owned()
+                format!("{label} · {count}")
             };
+            let visible = (count - first).clamp(1, room) as f32;
+            let down = (visible - 1.) / 2. * ((height - HEAD - FOOT) / visible).min(GAP);
+            let x = explorer.focus_x(counts);
+            let y = explorer.centre().1;
+            let distance = explorer.side_distance(explorer.page.0);
             let heading = div()
+                .absolute()
+                .left(px(
+                    x + if here { -distance } else { distance } - explorer.widths.1 / 2.
+                ))
+                .top(px((y - down - CARD_HEIGHT / 2. - 31.).max(STRIP)))
                 .id(label)
                 .px(px(7.))
                 .py(px(3.))
@@ -1774,14 +1856,9 @@ impl Workspace {
                             })
                     })),
             )
-            .children(middle.map(|_| {
-                div()
-                    .px(px(24.))
-                    .flex()
-                    .justify_between()
-                    .child(heading(true))
-                    .child(heading(false))
-            }))
+            .when(middle.is_some(), |head| {
+                head.child(heading(true)).child(heading(false))
+            })
     }
 
     /// What the colours are, on the map, or what the keys do, with a note in the middle.
@@ -1816,7 +1893,7 @@ impl Workspace {
         }
         if self.explorer.middle.is_some() {
             return foot.child(div().truncate().child(
-                "Click a note to go to it, or the one in the middle to open it.  ← → ↑ ↓ choose   ↩ goes   ⌫ goes back   esc shows every note",
+                "← ↑ ↓ →  Select     ↩  Follow link or open centre note     ⌫  Back     esc  Show every note",
             ));
         }
         let mut named: Vec<(&Path, usize)> = map

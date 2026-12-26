@@ -3155,7 +3155,11 @@ impl Render for Workspace {
                     .min_w_0()
                     .h_full()
                     .flex()
-                    .bg(palette.glass)
+                    .bg(if self.exploring() || self.shows_links() {
+                        palette.glass.blend(palette.bg.opacity(0.72))
+                    } else {
+                        palette.glass
+                    })
                     .children(frame.draws_list().then(|| {
                         let palette =
                             palette.for_column(in_front, Self::rings(&self.columns.list, window));

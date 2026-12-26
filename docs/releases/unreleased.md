@@ -8,6 +8,7 @@ Nothing yet.
 
 ## Changed
 
+- Explore in the sidebar starts with the open note. Linked notes show their folders and the words around each link. Small maps show more titles. Links and Explore have softer backgrounds and shadows.
 - Week shows a row for each day, with due times and links to the source notes. Busy days expand to show every task.
 - Use the toolbar to hide the sidebar and note list independently. Source shows fold arrows beside collapsible sections. Inline and Read keep the scrollbar at the edge of the pane.
 - Note titles in the list, search results and Trash use the Mac system font. The selected note takes a tint of your accent colour.

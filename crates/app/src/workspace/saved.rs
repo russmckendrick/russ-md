@@ -2095,7 +2095,7 @@ impl Workspace {
                 .text_ellipsis()
                 .child(about)
         });
-        let hover = palette.sheet_shadow();
+        let hover = palette.paper_shadow();
         self.linked_to(
             div()
                 .id(("saved-link", at))
@@ -2106,11 +2106,15 @@ impl Workspace {
                 .flex()
                 .flex_col()
                 .rounded(px(12.))
-                .bg(if open { palette.selection } else { palette.bg })
+                .bg(if open {
+                    palette.selection
+                } else {
+                    palette.raised
+                })
                 .shadow(if open || on {
                     palette.chosen_shadow()
                 } else {
-                    palette.paper_shadow()
+                    palette.control_shadow()
                 })
                 .when(!open && !on, |card| {
                     card.hover(move |style| style.shadow(hover))

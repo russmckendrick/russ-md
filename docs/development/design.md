@@ -879,11 +879,11 @@ Hidden, it leaves nothing behind. The button in the header, left of Share, has t
 
 ### 7.22 Explore
 
-Added on 22 December 2026. The page is on the glass, in the place of the note list and the sheet. The notes on it are paper.
+Added on 22 December 2026. Explore and Links share a lighter tint of the glass and raised cards with soft shadows.
 
-- **The map.** A dot for each note, larger the more notes link to it, in its folder's colour: the one the user gave it, or one of the accents that is left. Daily notes and Inbox are `muted`. The links are faint lines in the text colour, bowed a little so that two between the same places part. The notes most linked to have their titles beside them in the serif at 12.5 points, as many as fit without touching. With more than 250 notes a title has the glass colour behind it.
+- **The map.** A dot for each note, larger the more notes link to it, in its folder's colour: the one the user gave it, or one of the accents that is left. Daily notes and Inbox are `muted`. The links are faint lines in the text colour, bowed a little so that two between the same places part. Maps with up to 40 notes keep a compact layout and show every title that fits, with a folder for duplicate names. Larger maps prioritise linked titles. Labels use the system font at 12.5 points. With more than 250 notes a title has the glass colour behind it.
 - **Under the pointer,** a note and those it is linked to stay lit with their titles, the lines between them are in the accent, and the rest fade.
-- **A note in the middle** is a card of up to 276 wide on the sheet colour: its folder, its title in the serif and the start of its text. The notes beside it are cards of up to 196 by 70, with a title and the words round the link, in an arc on each side. Lines in the accent join them, and the rest of the map stays behind, faded. The strip along the top has the way here, each name of which can be clicked, and **Show every note**.
+- **A note in the middle** shows the folder, title and opening text on a card up to 360 points wide. Related notes sit in columns under their link counts, each up to 260 by 90 with folder, title and link context. The map fades away. If all links run one way, the two columns centre together. The strip along the top has the way here, each name of which can be clicked, and **Show every note**.
 - **Zoomed in,** the dots grow more slowly than the map does and more titles appear. The map stops short of the strip and the foot, which are for words.
 - **The foot of the map** has the folders with their colours, the number of notes and links, and the zoom: −, the percentage, which shows the whole map, and +. The folder on show is on the pressed tint and the others are at 60%. The notes in other folders are at 10%.
 
