@@ -2,7 +2,7 @@
 
 Status: locked, 19 December 2026. This document describes how the app looks and why. The [plan](plan.md) says what the app does and in what order it is built.
 
-The visual source of truth is the mockup [`mockups/paper-glass.html`](mockups/paper-glass.html). Where this document and the mockup disagree, the mockup wins and this document should be corrected. Every number here was taken from it.
+For areas changed by the [interface refresh](apple-notes-pro.md), the updated sections below take precedence. Elsewhere the visual source of truth is the mockup [`mockups/paper-glass.html`](mockups/paper-glass.html). Where this document and the mockup disagree, the mockup wins and this document should be corrected. Every number here was taken from it.
 
 ## 1. The idea in one paragraph
 
@@ -63,8 +63,8 @@ Tints in use:
 
 | Tint | Value | Where |
 |------|-------|-------|
-| Selection | Text colour at 8% | Selected sidebar row; selected note in dark themes |
-| Selected note (light themes) | Text colour at 5%, with a hairline inset edge and no shadow | The selected note in the list. It is deliberately quiet. It was the background colour at 38% until 25 December 2026, when the list's glass became too near to the sheet for that to show. |
+| Selection | Text colour at 8% | Selected sidebar row |
+| Selected note | Accent at 12% in light themes with an inset hairline, 16% in dark themes without an edge | Active selection in the note list and Trash |
 | Field | Text colour at 7% | The search field while a search is on, buttons, the edit/read switch track |
 | Hairline | Text colour at 10% | Dividers, the edge of the sheet, the rule beside read-view headings |
 | Capture panel | Background colour at 82% over blur | The floating capture panel |
@@ -191,6 +191,7 @@ This list is complete. Adding to it is a design change, not a detail.
 - Ticked checkboxes.
 - Today in the month calendar (section 7.12) and in the Todo page's calendar (section 7.15.1).
 - The icon of the selected sidebar row.
+- The selected note in the list and Trash (sections 4 and 8).
 - Selected text in the note, as a wash of the accent at 22% (section 8).
 - Find-in-note matches, as a wash of the accent, with the current match at 35% (section 8). Built in milestone 5 with the accent wash of section 5.2, 12%, in the edit view and the read view; the line a search result points at is marked the same way, at 35%. A PDF or a picture that a search result points at has a ring in the accent (section 7.9), added on 25 December 2026.
 - The ".MD" and the underline of the word mark in the About window, where the website has its blue (section 14.2). Added on 20 December 2026, when the user asked for the website's word mark there. The window's link to the website is a link, which the list already has.
@@ -199,7 +200,7 @@ This list is complete. Adding to it is a design change, not a detail.
 
 Selected text and find matches were in the states table of section 8 from the start and were missing from this list, which made the two sections disagree. Asked on 19 December 2026 which held, the user said: "keep them in the accent". Selected text was already built that way in milestone 2.
 
-Everything else is neutral: the selected row in the sidebar, the note list and Settings, hover, focus rings on rows, dates, counts, folder icons that have not been given a colour, headings, the new-note button, and tags (section 7.13). A selected tag's row in the sidebar has its icon in the accent, as every selected sidebar row does; that is the entry for the selected sidebar row above, not a new place.
+Everything else is neutral: the selected row in the sidebar and Settings, hover, focus rings on rows, dates, counts, folder icons that have not been given a colour, headings, the new-note button, and tags (section 7.13). A selected tag's row in the sidebar has its icon in the accent, as every selected sidebar row does; that is the entry for the selected sidebar row above, not a new place.
 
 In a diagram, emphasis is a wash of the accent (section 7.7). That is the diagram's own content, drawn as a picture, and is not an addition to this list.
 
@@ -353,7 +354,7 @@ Read mode shows the rendered note (section 6.2), from milestone 3. For the momen
 | Sidebar row | Sans | 13 | 400; 600 when selected | `fg` |
 | Sidebar section label ("Folders") | Sans | 12, sentence case | 600 | `secondary` |
 | Sidebar count | Sans | 11 | 400 | `muted` |
-| Note title in list | Serif | 14.5 / 1.3 | 600 | `fg`, one line, truncated |
+| Note title in list | Sans | 14.5 / 1.3 | 600 | `fg`, one line, truncated |
 | Note snippet | Sans | 12.5 / 1.45 | 400 | secondary, two lines, truncated |
 | Note date | Sans | 11 | 400 | `muted` |
 | Daily date | Sans | 13 | 600 | `fg` |
@@ -388,7 +389,7 @@ Checked against the code in milestone 8, row by row, with sections 6.2 and 6.3: 
 - Header (decision 55 of the plan): the name of what the list is of, at 14 points semibold in `fg`, with a 10-point chevron in `muted` after it; then a search button and a new-note button, each 28 square with a line icon in the secondary colour, a pen on a sheet for the new note. The name is a button 28 high that opens the menu of the list's order under it, a native menu with a tick by the order in force. All three have radius 7, the hover tint and nothing behind them at rest. The name is Daily notes, All notes, Inbox, Todo, the folder's name or the tag with its hash, and is cut short when the list is narrow. The Todo page's name has no chevron, since its list has no order to choose. The Trash has its name in the same place, with Empty at the right. Until 25 December 2026 the header was a search field, a sort button and a `+` button, all on the field tint.
 - Rows are padded 10 top, 12 sides, 11 bottom, radius 10: title, snippet 3 below, date 6 below that.
 - Rows are separated by a straight hairline inset 12 from each side. The hairline is dropped directly above and below the selected row.
-- Selected row: the selected-note tint from section 4. No shadow and no accent.
+- Selected row: the accent tint from section 4, with no drop shadow.
 
 **The order.** Date edited, date created or name, each either way round, kept for each folder, each tag and All notes. The date in a row is the date created when that is the order. The daily notes, under Today or their own folder, are always in order of the day each is for, newest first unless turned round, and their rows show that day ("Today", "Yesterday", "Sunday", "30 November").
 
@@ -526,7 +527,7 @@ These are not in the mockup. They follow the same rules and are drawn when their
 As built in milestone 5:
 
 - **Jump-to palette.** 580 wide, 96 below the top of the window and centred in it, radius 18, with the hairline edge and the `0 26 76` shadow of the capture panel, over the scrim of section 5.2. Its fill is the sheet colour, solid, and not the capture panel's tint over blur: GPUI blurs what is behind a window, not what is behind an element in one. A search icon and a field at the top, a hairline, then the rows, scrolling past 336 points. Group labels ("Recent", "Notes", "Commands") are the Kit's own small labels, in `muted`. A row is 13-point text in `fg` with a note or command icon in the secondary colour before it; at its right, in 11-point `muted`, a note has its folder (`Work / Projects`) and a command its key (`⇧⌘N`). The selected row has the selection tint and its text in weight 600; no accent. "No notes or commands match" is one line of 13-point `muted`, centred.
-- **Search results.** Each note is a block separated by the list's inset hairline: its title in the serif at 14.5 points, weight 600, with its folder at the right in 11-point `muted`, cut short past 96 points; under it up to three matching lines at 12.5 points in the secondary colour, each on one line with the match in weight 600 and `fg`, and "2 more lines" in 11-point `muted` when there are more. The line the keyboard is on, or the pointer, has the selection tint with radius 7. "Type to search every note", "Reading the notes…" and "No notes contain “x”" are one line of 12.5-point `muted` at the top of the column.
+- **Search results.** Each note is a block separated by the list's inset hairline: its title in the system sans at 14.5 points, weight 600, with its folder at the right in 11-point `muted`, cut short past 96 points; under it up to three matching lines at 12.5 points in the secondary colour, each on one line with the match in weight 600 and `fg`, and "2 more lines" in 11-point `muted` when there are more. The line the keyboard is on, or the pointer, has the selection tint with radius 7. "Type to search every note", "Reading the notes…" and "No notes contain “x”" are one line of 12.5-point `muted` at the top of the column.
 - **Lines from files.** Added on 25 December 2026 (the plan, section 3.34), from [a drawing](mockups/file-search.html) that the user agreed. Under a note's own lines, each PDF or picture that matched is named once: a 12-point document or picture icon and the file's name, 11-point and `muted`. Its lines are under the name, set in 17 points more than the note's own so that they start where the name does, and are otherwise the same, with "page 3" at the right of a PDF's in 11-point `muted`. They count towards the three lines, after the note's own. A long line starts nearer to the match than a note's does, since it has less room.
 - **While files are being read,** and a search is on show, there is a line at the foot of the column over a hairline: "Reading files… 12 of 340", 11.5-point `muted`. If nothing has been found yet, the line at the top says "No notes contain “x” so far".
 - **A note opened at a file** has a ring round the file, 2 points of the accent at 55%, 4 points clear of it. In the read view it is on the file's own edge, at 80%, because GPUI Kit draws nothing outside the column. A file that is selected in the inline style has the outline of that instead. In the source style the file's markdown is marked as any search result is. It goes when the note is changed, another place is gone to or the search ends.
@@ -945,7 +946,7 @@ Added on 25 December 2026 (the plan, decision 67 and section 3.7). A heading tha
 | Hover on a row | Selection tint at half strength |
 | Selected row | Selection tint (sidebar) or selected-note tint (list) |
 | Keyboard focus on a row | The selected treatment plus a 1.5 ring in `fg` at 30%. The sidebar and the note list each take the keyboard as a whole and the ring is on the selected row. It is there only while the keyboard is being used, and goes when the mouse is |
-| Another window in front | The sidebar and the note list step back: text and the selected icon go to the secondary colour, the sidebar's selected row to the hover tint and the selected note's tint to half strength. The sheet does not change |
+| Another window in front | The sidebar and the note list step back: text and the selected icon go to the secondary colour, the sidebar's selected row to the hover tint and the selected note to the same neutral hover tint. The sheet does not change |
 | Focus in the search field | A 1.5 ring in `fg` at 30%; the caret is the accent. Built in milestone 5 |
 | Pressed control | Field tint at double strength |
 | Disabled | 40% opacity |
@@ -955,7 +956,7 @@ Added on 25 December 2026 (the plan, decision 67 and section 3.7). A heading tha
 | Dragging a note over a folder | The folder row takes the selection tint and a 1.5 ring in `fg` at 30% |
 | Dragging a folder over a folder | The same tint and ring, on a folder row that could take it and on the "Folders" label, which stands for the top of the notes folder. A row that could not take it (the folder itself, a folder inside it, the folder it is in already) does not change |
 | Dragging image files over the note | The sheet takes a 1.5 ring in `fg` at 30%, inside its edge, with its own shadow kept. Built in milestone 6; in the edit view only |
-| A note or a folder being dragged | Its title, or the folder's name, follows the pointer as a chip, 10 right of it and 6 below: the sheet colour with the sheet's shadow, radius 8, padded 5 × 10, the title in the serif at 13 points, weight 600 |
+| A note or a folder being dragged | Its title, or the folder's name, follows the pointer as a chip, 10 right of it and 6 below: the sheet colour with the sheet's shadow, radius 8, padded 5 × 10, the title in the system sans at 13 points, weight 600 |
 | Note not yet downloaded from the cloud | A small cloud icon beside the date in `muted`, 12 points with 5 between the two; the title in secondary colour. The row has no snippet, since the note has not been read, and its title is the file's name. Built in milestone 8. Search results do not mark such a note |
 | A note being downloaded | The sheet is empty but for one line at its centre, "Downloading this note from the cloud…", at 13 points in `muted`: the place and style of the sheet's other messages. If the download fails the line says so and gives the system's reason; choosing the note again tries again |
 

@@ -35,7 +35,7 @@ use crate::notices::{self, Answer, Level};
 use crate::reader::{self, Diagrams, NoteFolder};
 use crate::session::Session;
 use crate::settings_window::counted;
-use crate::theme::{NoteType, Palette, SERIF};
+use crate::theme::{NoteType, Palette, SANS, SERIF};
 use crate::versions;
 
 /// What the sheet says when nothing in the Trash is on it.
@@ -750,7 +750,7 @@ impl Workspace {
                         div()
                             .min_w_0()
                             .flex_1()
-                            .font_family(SERIF)
+                            .font_family(SANS)
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_size(px(14.5))
                             .line_height(relative(1.3))

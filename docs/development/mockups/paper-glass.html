@@ -18,7 +18,7 @@
   --ink2:color-mix(in srgb,var(--fg) 76%,var(--bg));
   --ink3:var(--muted);
   --accent-soft:color-mix(in srgb,var(--accent) 12%,transparent);
-  --sel:color-mix(in srgb,var(--fg) 8%,transparent);       /* selection is neutral, not accent */
+  --sel:color-mix(in srgb,var(--fg) 8%,transparent);       /* sidebar selection */
   --field:color-mix(in srgb,var(--fg) 7%,transparent);
   --code:color-mix(in srgb,var(--panel) 50%,var(--bg));
   --capbg:color-mix(in srgb,var(--bg) 82%,transparent);
@@ -149,10 +149,10 @@ html[data-tag=on] .side a[data-tagrow].pick .ic{color:var(--accent)}
 .new{all:unset;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;color:var(--ink2);background:var(--field);cursor:pointer}
 .list article{padding:10px 12px 11px;border-radius:10px;position:relative}
 .list article::after{content:"";position:absolute;left:12px;right:12px;bottom:0;height:1px;background:var(--line)}
-.list article.on{background:color-mix(in srgb,var(--fg) 5%,transparent);box-shadow:inset 0 0 0 .5px var(--line)}
-html[data-dark="1"] .list article.on{background:var(--sel)}
+.list article.on{background:var(--accent-soft);box-shadow:inset 0 0 0 .5px var(--line)}
+html[data-dark="1"] .list article.on{background:color-mix(in srgb,var(--accent) 16%,transparent);box-shadow:none}
 .list article.on::after,.list article:has(+ .on)::after{display:none}
-.list h4{font:600 14.5px/1.3 var(--serif);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.list h4{font:600 14.5px/1.3 system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .list p{font-size:12.5px;line-height:1.45;color:var(--ink2);margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .list time{display:block;font-size:11px;color:var(--ink3);margin-top:6px}
 .list h6{font-size:11px;font-weight:600;color:var(--ink3);letter-spacing:.05em;text-transform:uppercase;padding:4px 12px 2px}
@@ -454,8 +454,8 @@ html[data-capture=on] .cap{display:flex}
 </div>
 
 <div class="about">
-  <div><h3>The design</h3>Three columns and serif titles, with day arrows on daily notes. The whole window is frosted glass, a tone deeper under the sidebar, the folders and note list sit on it, and only the note is a solid sheet. The selected note in the list is a soft, translucent tint, so it reads as picked out without competing with the sheet.</div>
-  <div><h3>The Paper theme</h3><ul><li>Row selection and hover are a neutral warm grey, not a tint of the accent; selected text and find matches in the note are a wash of the accent</li><li>The accent appears on the caret, links, ticked boxes, today in the sidebar calendar, the selected sidebar icon, and as a wash behind selected text and find matches in the note</li><li>Dates, counts and icons are neutral</li><li>All seven accents in the bar above are choices in Settings; ink blue is the default</li></ul></div>
+  <div><h3>The design</h3>Three columns, system titles in the list and serif titles in the document, with day arrows on daily notes. The whole window is frosted glass, a tone deeper under the sidebar, the folders and note list sit on it, and only the note is a solid sheet. The selected note in the list is a soft, translucent tint, so it reads as picked out without competing with the sheet.</div>
+  <div><h3>The Paper theme</h3><ul><li>Sidebar selection and hover use neutral tints. The selected note takes a tint of the accent</li><li>The accent appears on the caret, links, ticked boxes, today in the sidebar calendar, the selected sidebar icon, and as a wash behind selected text and find matches in the note</li><li>Dates, counts and icons are neutral</li><li>All seven accents in the bar above are choices in Settings; ink blue is the default</li></ul></div>
   <div><h3>Things to judge</h3><ul><li>A #tag in a note is a chip, in neutral colours; a click on it, or on its row under Tags, lists its notes. "Tag #design" in the bar above shows that</li><li>The accent swatches only apply to Paper Light and Paper Dark; the IDE themes bring their own</li><li>The glass picks up whatever is behind the window, so it will look different over your wallpaper</li><li>The date on a daily note reveals the month in the sidebar</li></ul></div>
 </div>
 

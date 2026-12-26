@@ -37,7 +37,7 @@ use crate::actions::{
 };
 use crate::assets::{self, Icon};
 use crate::file_text::FileText;
-use crate::theme::{Palette, SERIF};
+use crate::theme::{Palette, SANS};
 use crate::tip;
 
 /// The key context of the search field's row, and of the field in it, where the arrows
@@ -666,7 +666,7 @@ impl Workspace {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .font_family(SERIF)
+                    .font_family(SANS)
                     .text_size(px(14.5))
                     .line_height(relative(1.3))
                     .text_color(palette.fg)

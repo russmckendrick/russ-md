@@ -669,9 +669,8 @@ impl ThemeTokens {
             text_selection: self.accent.alpha(0.22),
             capture_panel: self.bg.alpha(0.82),
             selected_note: match self.appearance {
-                // The list is too near to the sheet for paper to show on it.
-                Appearance::Light => self.fg.alpha(0.05 * tints),
-                Appearance::Dark => selection,
+                Appearance::Light => self.accent.alpha(0.12 * tints),
+                Appearance::Dark => self.accent.alpha(0.16 * tints),
             },
             selected_note_edge: match self.appearance {
                 Appearance::Light => Some(hairline),
@@ -717,8 +716,7 @@ pub struct Derived {
     pub text_selection: Rgba,
     /// The capture panel: `bg` at 82% over blur.
     pub capture_panel: Rgba,
-    /// The selected note in the list: `fg` at 5% in light themes, where it has an edge as
-    /// well, and the selection tint in dark ones. Deliberately quiet.
+    /// The active note uses the chosen accent. Sidebar and menu selections stay neutral.
     pub selected_note: Rgba,
     /// The hairline inset edge of the selected note, in light themes only.
     pub selected_note_edge: Option<Rgba>,
@@ -844,15 +842,20 @@ mod tests {
     }
 
     #[test]
-    fn the_selected_note_is_a_tint_with_an_edge_in_light_themes_only() {
-        let light_theme = ThemeTokens::paper_light(Accent::default());
-        let light = light_theme.derived();
-        let dark_theme = ThemeTokens::paper_dark(Accent::default());
-        let dark = dark_theme.derived();
-        assert_eq!(light.selected_note, light_theme.fg.alpha(0.05));
-        assert!(light.selected_note_edge.is_some());
-        assert_eq!(dark.selected_note, dark_theme.fg.alpha(0.08));
-        assert!(dark.selected_note_edge.is_none());
+    fn selected_notes_follow_the_accent_without_recolouring_other_selections() {
+        for accent in Accent::ALL {
+            let light = ThemeTokens::paper_light(accent);
+            let dark = ThemeTokens::paper_dark(accent);
+            for (theme, opacity) in [(light, 0.12), (dark, 0.16)] {
+                let colours = theme.derived();
+                assert_eq!(colours.selected_note, theme.accent.alpha(opacity));
+                assert_eq!(colours.selection, theme.fg.alpha(0.08));
+                assert_eq!(
+                    colours.selected_note_edge,
+                    (theme.appearance == Appearance::Light).then_some(colours.hairline)
+                );
+            }
+        }
     }
 
     #[test]
@@ -1164,11 +1167,11 @@ mod tests {
             // The selected note follows: its tint doubles and its edge is a hairline.
             match theme.appearance {
                 Appearance::Light => {
-                    assert_eq!(more.selected_note, theme.fg.alpha(0.10));
+                    assert_eq!(more.selected_note, theme.accent.alpha(0.24));
                     assert_eq!(more.selected_note_edge, Some(more.hairline));
                 }
                 Appearance::Dark => {
-                    assert_eq!(more.selected_note, more.selection);
+                    assert_eq!(more.selected_note, theme.accent.alpha(0.32));
                     assert_eq!(more.selected_note_edge, None);
                 }
             }

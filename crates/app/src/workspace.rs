@@ -98,7 +98,7 @@ use crate::pins;
 use crate::reader::{self, Diagrams};
 use crate::session::Session;
 use crate::spelling::Spelling;
-use crate::theme::{NoteType, Palette, SANS, SERIF};
+use crate::theme::{NoteType, Palette, SANS};
 use crate::tip;
 use crate::versions;
 
@@ -321,7 +321,7 @@ impl Render for DragPreview {
                     .rounded(px(8.))
                     .bg(palette.bg)
                     .shadow(palette.sheet_shadow())
-                    .font_family(SERIF)
+                    .font_family(SANS)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_size(px(13.))
                     .text_color(palette.fg)
@@ -2096,12 +2096,12 @@ impl Workspace {
                             .px_0()
                             .py_0()
                             .h(px(19.))
-                            .font_family(SERIF)
+                            .font_family(SANS)
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_size(px(14.5)),
                     ),
                 None => div()
-                    .font_family(SERIF)
+                    .font_family(SANS)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_size(px(14.5))
                     .line_height(relative(1.3))

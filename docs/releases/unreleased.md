@@ -8,7 +8,7 @@ Nothing yet.
 
 ## Changed
 
-Nothing yet.
+- Note titles in the list, search results and Trash use the Mac system font. The selected note takes a tint of your accent colour.
 
 ## Fixed
 

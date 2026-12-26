@@ -259,7 +259,7 @@ impl Palette {
             palette.accent = self.secondary;
             palette.folder_colours = self.folder_colours.map(|_| self.secondary);
             palette.selection = self.hover;
-            palette.selected_note = self.selected_note.opacity(0.5);
+            palette.selected_note = self.selection.opacity(0.5);
         }
         palette
     }
