@@ -4,7 +4,7 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## New
 
-Nothing yet.
+- Write in a note in the terminal version. Press `e`: the note is saved as you go, and `esc` goes back to reading. `E` opens it in your own editor, as `e` did before.
 
 ## Changed
 

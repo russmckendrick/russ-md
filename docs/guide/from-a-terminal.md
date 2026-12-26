@@ -100,7 +100,8 @@ In a narrower window the list and the note take turns, and in a very narrow one 
 | `d` | Change the day the todo is due. Choose one, or type `friday` or a date |
 | `L` | List the notes that link to this one. `esc` goes back |
 | `[` and `]` | The daily note before and after |
-| `e` | Edit the note |
+| `e` | [Write in the note](#writing-in-a-note) |
+| `E` | Open the note in your own editor |
 | `o` | Open the note in the app, or a link in your browser |
 | `c` | On Todo, show the completed ones |
 | `s` | Go to the next search you have kept, and after the last to every note |
@@ -115,6 +116,24 @@ In a narrower window the list and the note take turns, and in a very narrow one 
 
 Press `tab` in a note to go to its first link or box in view, and `↩` to follow it. A link to a note opens it in place, at the heading if the link names one, and `esc` goes back. A link to a web page opens in your browser. A link to a note that is not there yet says so, and `↩` again makes the note. Todos in a [note shown inside another](finding-and-linking.md#showing-a-note-inside-another) are ticked in their own note: follow its title to get there.
 
+### Writing in a note
+
+Press `e` to write in the note you are reading. Its markdown is shown as it is typed. What you write is saved a moment after you stop, and `esc` saves it and goes back to reading.
+
+| Keys | What it does |
+|------|--------------|
+| `esc` | Save, and go back to reading |
+| `⌃S` | Save now |
+| `⌃Z`, `⌃Y` | Undo, redo |
+| `⇧` with the arrow keys | Select. You can also drag with the mouse |
+| `⌃C`, `⌃X`, `⌃V` | Copy, cut and paste. What you copy is on the clipboard too, if your terminal allows it, and `⌘V` pastes from it |
+| `tab`, `⇧tab` | Move an item of a list in or out |
+| `⌥←`, `⌥→` | Go back or on by a word, if your terminal sends `⌥` |
+
+If the note is changed somewhere else while you have unsaved words in it, both are kept: the note as it was changed, and yours in a copy beside it, which you go on writing in. A very long note, of about a megabyte, is not opened here.
+
+`E` opens the note in the editor named in `$VISUAL` or `$EDITOR`, or `vi` if there is none. For Visual Studio Code, use `code --wait`, so that Russ.MD knows when you have finished.
+
 ### Using the mouse
 
 Click a place, a note or a todo to choose it, and click it again to go to it. Click a box to tick it, a link to follow it, the arrow beside a folder to open it, and **Search** to search. The wheel scrolls the column it is over.
@@ -126,8 +145,6 @@ While the terminal version has the mouse, the terminal does not select text with
 To have it open without the sidebar or the list, turn them off in **Settings → Terminal**.
 
 It is in Pro Dark until you choose another theme in **Settings → Terminal**. Every theme the app has is there, your own included, and **Use the app’s theme** keeps the two the same. A change shows at once in a terminal that is open. If the app follows macOS between light and dark, the terminal takes that up when it is next opened.
-
-`e` opens the note in the editor named in `$VISUAL` or `$EDITOR`, or `vi` if there is none. For Visual Studio Code, use `code --wait`, so that Russ.MD knows when you have finished.
 
 ## What to know
 

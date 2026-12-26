@@ -7,6 +7,7 @@ mod drawing;
 mod dressing;
 mod files;
 mod reaching;
+mod writing;
 
 use std::fs;
 
@@ -251,7 +252,7 @@ fn notes_are_searched_as_they_are_typed_and_read() {
         Some(Ask::Open("russmd://open?note=Work/Plan.md".to_owned()))
     );
     assert_eq!(
-        run.app.key(KeyEvent::from(KeyCode::Char('e'))),
+        run.app.key(KeyEvent::from(KeyCode::Char('E'))),
         Some(Ask::Edit("Work/Plan.md".into()))
     );
     run.press(KeyCode::Esc);
@@ -559,13 +560,13 @@ fn the_list_of_keys_scrolls_in_a_short_window() {
     run.keys("?");
     let screen = run.screen();
     assert!(screen.contains("Another column") && screen.contains("for the rest"));
-    assert!(!screen.contains("Edit in $EDITOR"), "{screen}");
+    assert!(!screen.contains("your own editor, $EDITOR"), "{screen}");
     for _ in 0..40 {
         run.keys("j");
     }
-    assert!(run.screen().contains("Edit in $EDITOR"));
+    assert!(run.screen().contains("your own editor, $EDITOR"));
     // Any other key puts it away, and does nothing else.
     run.keys("2");
     assert_eq!(run.app.place, Place::Today);
-    assert!(!run.screen().contains("Edit in $EDITOR"));
+    assert!(!run.screen().contains("your own editor, $EDITOR"));
 }

@@ -14,6 +14,7 @@ use russmd_core::todo::Item;
 use unicode_width::UnicodeWidthStr;
 
 use super::app::{App, Column, Hit, Place, Row, Side, Spot};
+use super::editor::State;
 use crate::look::Look;
 use crate::notes::clean;
 use crate::print::{COLUMN, counted, marked};
@@ -30,7 +31,7 @@ const AIRY: u16 = 16;
 /// The lines kept between the chosen row and the edge of the page.
 const NEAR: usize = 2;
 
-const KEYS: [(&str, &[(&str, &str)]); 5] = [
+const KEYS: [(&str, &[(&str, &str)]); 6] = [
     (
         "Anywhere",
         &[
@@ -59,6 +60,16 @@ const KEYS: [(&str, &[(&str, &str)]); 5] = [
             ("tab", "While typing, change which"),
         ],
     ),
+    (
+        "Writing",
+        &[
+            ("esc", "Save and go back to reading"),
+            ("⌃S", "Save now. It is also done as you go"),
+            ("⌃Z ⌃Y", "Undo, redo"),
+            ("⌃C ⌃X ⌃V", "Copy, cut, paste"),
+            ("tab, ⇧ tab", "Move an item of a list in or out"),
+        ],
+    ),
     ("Sidebar", &[("space", "Open or close a folder or a tag")]),
     (
         "Todo",
@@ -78,7 +89,8 @@ const KEYS: [(&str, &[(&str, &str)]); 5] = [
             ("d", "Change the day the todo is due"),
             ("L", "What links to it"),
             ("[ ]", "The daily note before and after"),
-            ("e", "Edit in $EDITOR"),
+            ("e", "Write in it"),
+            ("E", "The same in your own editor, $EDITOR"),
             ("o", "Open in Russ.MD, or a link in the browser"),
         ],
     ),
@@ -401,6 +413,25 @@ fn hints(keys: &[(&'static str, &'static str)], look: &Look) -> Line<'static> {
 /// The keys that do something where the keyboard is, and those that do wherever it is, which
 /// are at the right.
 fn keys_of(app: &App) -> (Keys, Keys) {
+    if let Some(editor) = &app.editor {
+        return if editor.is_stuck() {
+            (
+                &[("esc", "try to save again"), ("⌃C", "close without saving")],
+                &[],
+            )
+        } else {
+            (
+                &[
+                    ("esc", "save and close"),
+                    ("⌃S", "save"),
+                    ("⌃Z", "undo"),
+                    ("⌃Y", "redo"),
+                    ("⌃C ⌃X ⌃V", "copy, cut, paste"),
+                ],
+                &[],
+            )
+        };
+    }
     if app.searching {
         return (
             &[("↩", "to the list"), ("↑ ↓", "choose"), ("esc", "clear")],
@@ -777,17 +808,51 @@ fn field(app: &mut App, frame: &mut Frame<'_>, line: Rect, look: &Look) {
 }
 
 /// The note that is chosen, or the day.
-fn note(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
+/// Where a note is in its column: in the middle of it, with the scroll mark at the edge.
+fn page_in(column: Rect) -> Rect {
     let area = body(column);
-    // The column of text is in the middle of the pane, and the scroll mark at its edge.
     let room = area.width.saturating_sub(2);
     let text = u16::try_from(COLUMN).unwrap_or(u16::MAX);
     let set_in = room.saturating_sub(2).saturating_sub(text) / 2;
-    let page = Rect {
+    Rect {
         x: area.x + 2 + set_in,
         width: room - set_in.min(room),
         ..area
+    }
+}
+
+/// The note that is written in, where it is read otherwise.
+fn writing(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
+    let page = page_in(column);
+    let Some(rel) = app.editor.as_ref().map(|editor| editor.rel.clone()) else {
+        return;
     };
+    let mut about = about(app, &rel);
+    let Some(editor) = &mut app.editor else {
+        return;
+    };
+    // As wide as the note is when it is read, and a cell for a caret at the end of a line.
+    let text = Rect {
+        width: u16::try_from(width_of(page) + 1).unwrap_or(page.width),
+        ..page
+    };
+    let (lines, top) = editor.draw(frame, text, look);
+    thumb(frame, page, top, lines, look);
+    about.end = match editor.state() {
+        State::Saved => "Saved",
+        State::Edited => "Edited",
+        State::Failed => "Not saved",
+    }
+    .to_owned();
+    about.draw(frame, column, false, look);
+}
+
+fn note(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
+    if app.editor.is_some() {
+        writing(app, frame, column, look);
+        return;
+    }
+    let page = page_in(column);
     app.note_height = usize::from(page.height);
     if app.found.is_none() {
         say(frame, page, "Reading your notes…", look);
@@ -1257,7 +1322,7 @@ fn help(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
         lines
     };
     // Side by side where there is room for that, so that there is nothing to scroll.
-    let (first, second) = (part(&KEYS[..2]), part(&KEYS[2..]));
+    let (first, second) = (part(&KEYS[..3]), part(&KEYS[3..]));
     let wide = |lines: &[Line<'_>]| lines.iter().map(Line::width).max().unwrap_or(0);
     let left = wide(&first) + 4;
     let mut lines = if left + wide(&second) + 4 <= usize::from(area.width) {

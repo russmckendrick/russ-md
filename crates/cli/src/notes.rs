@@ -16,6 +16,7 @@ use russmd_core::library::{self, Library};
 use russmd_core::links::{self, NewNote};
 use russmd_core::settings::{self, Settings};
 use russmd_core::todo::{self, Group, Item, Plan};
+use russmd_core::vault::Saved;
 use russmd_core::{APP_NAME, Error, daily, link, template, vault};
 
 use crate::args::Places;
@@ -250,6 +251,30 @@ impl Notes {
     /// The folder that changes when the app has read another file.
     pub fn file_texts_folder(&self) -> PathBuf {
         file_text::folder(&self.caches, &self.root)
+    }
+
+    /// The text of a note that is to be written in. Today's is made if it is not there.
+    pub fn to_write_in(&self, rel: &Path) -> Result<String, String> {
+        if rel == self.today() {
+            self.as_the_user(|| {
+                daily::ensure(&self.root, self.settings.days(), self.clock.today())
+            })?;
+        }
+        self.read(rel)
+    }
+
+    /// Saves a note that held `expected` when it was last read or written, and gives back
+    /// where. If something else has changed it since, it is left as it is, and `contents`
+    /// goes beside it, as the app has it (the plan, section 3.6).
+    pub fn save(&self, rel: &Path, contents: &str, expected: &str) -> Result<PathBuf, String> {
+        let path = vault::resolve(&self.root, rel).map_err(|problem| problem.to_string())?;
+        let saved = self.as_the_user(|| vault::save_note(&path, contents, Some(expected)))?;
+        match saved {
+            Saved::Written => Ok(rel.to_path_buf()),
+            Saved::Changed { .. } => self.as_the_user(|| {
+                vault::save_conflict_copy(&self.root, rel, contents, self.clock.now())
+            }),
+        }
     }
 
     /// Runs `job`, which hands the note at `rel` to another program, and keeps what the

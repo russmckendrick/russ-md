@@ -1,0 +1,249 @@
+//! Writing in a note, in its own column. The editor has the keyboard until it is closed, so
+//! that nothing typed in a note is taken for a key of the page.
+
+use std::path::PathBuf;
+use std::time::Instant;
+
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent, MouseEventKind};
+use ratatui::layout::Position;
+
+use super::{App, Ask, Column, Place};
+use crate::notes::shown;
+use crate::tui::editor::{self, Editor, State, Wish};
+
+/// A note that has been asked for, and what was typed before it came.
+pub struct Opening {
+    rel: PathBuf,
+    /// The line to begin at, from 0.
+    line: Option<usize>,
+    typed: Vec<Typed>,
+}
+
+enum Typed {
+    Key(KeyEvent),
+    Paste(String),
+}
+
+impl App {
+    /// The note that is shown, if it is one that can be written in.
+    pub(super) fn editable(&mut self) -> Option<PathBuf> {
+        let rel = self.shown.as_ref()?.rel.clone();
+        // Today's note is made if it has to be. No other day's is.
+        if self.has(&rel) || rel == self.today_rel() {
+            return Some(rel);
+        }
+        if self.saved(&rel).is_some() {
+            self.say("A saved page is changed in Russ.MD".to_owned(), false);
+        }
+        None
+    }
+
+    pub(super) fn write(&mut self) -> Option<Ask> {
+        let rel = self.editable()?;
+        self.opening = Some(Opening {
+            line: self.reading_at(),
+            rel: rel.clone(),
+            typed: Vec::new(),
+        });
+        Some(Ask::Write(rel))
+    }
+
+    /// The line of the note that is being read, from 0: the one that was looked for while it
+    /// is in view, or the first that is once the note has been scrolled.
+    fn reading_at(&self) -> Option<usize> {
+        let shown = self.shown.as_ref()?;
+        let text = self.found.as_ref()?.index.text(&shown.rel)?;
+        let kept = self.kept.as_ref().filter(|kept| kept.rel == shown.rel)?;
+        let mut view = kept.lines.iter().skip(shown.scroll).take(self.note_height);
+        let first = view.clone().next()?.at;
+        let last = view.next_back()?.at;
+        let sought = self
+            .wanted()
+            .filter(|wanted| wanted.rel == shown.rel)
+            .and_then(|wanted| wanted.from)
+            .filter(|from| (first..=last).contains(from));
+        let at = sought.or((shown.scroll > 0).then_some(first))?;
+        Some(editor::line_of(text, at))
+    }
+
+    /// The note has been read, to be written in.
+    pub(super) fn opened(&mut self, rel: PathBuf, contents: String) {
+        let Some(opening) = self.opening.take_if(|opening| opening.rel == rel) else {
+            return;
+        };
+        if editor::too_long(&contents) {
+            self.say(
+                "That note is too long to write in here. Press E for your own editor".to_owned(),
+                true,
+            );
+            return;
+        }
+        let mut editor = Editor::new(rel, contents, opening.line);
+        // A day is written on from where it ends.
+        if self.place == Place::Today && opening.line.is_none() {
+            editor.go_to_end();
+        }
+        self.editor = Some(editor);
+        self.column = Column::Note;
+        self.said = None;
+        for typed in opening.typed {
+            match typed {
+                Typed::Key(key) => self.editor_key(key),
+                Typed::Paste(text) => self.editor_paste(&text),
+            }
+        }
+    }
+
+    /// Whether a key is for the editor, or for the note that is on its way to it.
+    pub(super) fn writing_key(&mut self, key: KeyEvent) -> bool {
+        if self.editor.is_some() {
+            self.editor_key(key);
+            return true;
+        }
+        let Some(opening) = &mut self.opening else {
+            return false;
+        };
+        let control = key.modifiers.contains(KeyModifiers::CONTROL);
+        if key.code == KeyCode::Esc || (control && key.code == KeyCode::Char('c')) {
+            self.opening = None;
+        } else {
+            opening.typed.push(Typed::Key(key));
+        }
+        true
+    }
+
+    pub(super) fn writing_paste(&mut self, text: &str) -> bool {
+        if self.editor.is_some() {
+            self.editor_paste(text);
+            return true;
+        }
+        let Some(opening) = &mut self.opening else {
+            return false;
+        };
+        opening.typed.push(Typed::Paste(text.to_owned()));
+        true
+    }
+
+    fn editor_paste(&mut self, text: &str) {
+        if let Some(editor) = &mut self.editor {
+            editor.paste(text, Instant::now());
+        }
+    }
+
+    fn editor_key(&mut self, key: KeyEvent) {
+        let Some(editor) = &mut self.editor else {
+            return;
+        };
+        let control = key.modifiers.contains(KeyModifiers::CONTROL);
+        match editor.key(key, Instant::now()) {
+            None => {}
+            Some(Wish::Save) => editor.save_now(),
+            // There has to be a way out of a note that cannot be saved. The foot says it.
+            Some(Wish::Close) if control && editor.is_stuck() => {
+                self.editor = None;
+                self.say("Closed without saving".to_owned(), true);
+            }
+            Some(Wish::Close) => editor.close(),
+            Some(Wish::Copy(text)) => self.copied = Some(text),
+        }
+    }
+
+    /// The mouse, while a note is written in. A click beside the note does nothing, as with
+    /// a line that is being typed.
+    pub(super) fn writing_mouse(&mut self, event: &MouseEvent) -> bool {
+        let Some(editor) = &mut self.editor else {
+            return self.opening.is_some();
+        };
+        let at = Position::new(event.column, event.row);
+        match event.kind {
+            MouseEventKind::Down(_) => editor.point(at, false),
+            MouseEventKind::Drag(_) => editor.point(at, true),
+            MouseEventKind::ScrollUp => editor.scroll(-super::mouse::TURN),
+            MouseEventKind::ScrollDown => editor.scroll(super::mouse::TURN),
+            _ => {}
+        }
+        true
+    }
+
+    /// What of a note is to be written now, if anything. It is asked for all the time, since
+    /// a note is saved by itself a moment after the last change. A note that was to be closed
+    /// is, once it is saved and has been read as it is now.
+    pub fn due(&mut self, now: Instant) -> Option<Ask> {
+        let editor = self.editor.as_mut()?;
+        if let Some(save) = editor.due(now) {
+            return Some(Ask::Save(save));
+        }
+        if editor.is_done() && !self.unread {
+            self.close_editor();
+        }
+        None
+    }
+
+    /// What is still to be written when the program ends.
+    pub fn last(&mut self) -> Option<Ask> {
+        Some(Ask::Save(self.editor.as_mut()?.last()?))
+    }
+
+    /// Back to reading, where the caret was.
+    fn close_editor(&mut self) {
+        let Some(editor) = self.editor.take() else {
+            return;
+        };
+        let from = Some(editor.place());
+        if let Some(shown) = &mut self.shown
+            && shown.rel == editor.rel
+        {
+            shown.from = from;
+            shown.chosen = None;
+        } else if self.is_there(&editor.rel) {
+            // The list has gone on to another, as when a search no longer finds this one.
+            self.visit(editor.rel, from);
+        }
+    }
+
+    /// The note has been written, at `rel`. That is beside where it was if something else had
+    /// changed it.
+    pub(super) fn stored(&mut self, rel: PathBuf) {
+        self.unread = true;
+        let Some(editor) = &mut self.editor else {
+            return;
+        };
+        if editor.rel != rel {
+            let text = format!(
+                "That note was changed elsewhere, and is as it was left there. Yours is {}",
+                shown(&rel)
+            );
+            editor.saved(rel);
+            self.say(text, true);
+            return;
+        }
+        editor.saved(rel);
+    }
+
+    pub(super) fn not_stored(&mut self, problem: &str) {
+        if let Some(editor) = &mut self.editor {
+            editor.not_saved();
+        }
+        self.say(format!("that note was not saved: {problem}"), true);
+    }
+
+    /// The folder has been read again while a note is written in.
+    pub(super) fn read_while_writing(&mut self) {
+        self.unread = false;
+        let (Some(editor), Some(found)) = (&mut self.editor, &self.found) else {
+            return;
+        };
+        match found.index.text(&editor.rel) {
+            Some(text) => editor.read_again(text),
+            // Gone, or moved. Unsaved text is still written, where it was.
+            None if editor.state() == State::Saved
+                && !editor.is_saving()
+                && found.library.note_at(&editor.rel).is_none() =>
+            {
+                self.editor = None;
+                self.say("That note is no longer there".to_owned(), true);
+            }
+            None => {}
+        }
+    }
+}

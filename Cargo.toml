@@ -246,6 +246,9 @@ clap_complete = "=4.6.12"
 # Draws in the terminal, over crossterm, which it re-exports. MIT. The calendar widget and
 # the macros are off.
 ratatui = { version = "=0.30.2", default-features = false, features = ["crossterm", "layout-cache"] }
+# The editor of the terminal version (decision 76 of the plan): a kept-up fork of rhysd's
+# tui-textarea for Ratatui 0.30. MIT, with no unsafe code and no build script.
+tui-textarea-2 = { version = "=0.14.1", default-features = false, features = ["crossterm"] }
 # How many cells a character takes. MIT or Apache-2.0. Already locked at this version.
 unicode-width = "=0.2.3"
 

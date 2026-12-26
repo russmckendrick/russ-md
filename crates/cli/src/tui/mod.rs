@@ -6,6 +6,7 @@
 
 mod app;
 mod draw;
+mod editor;
 mod input;
 mod pictures;
 #[cfg(test)]
@@ -123,6 +124,10 @@ pub fn run(notes: Notes) -> Result<(), String> {
         &mut pages,
     );
     stop(&mut app);
+    // As when the terminal has gone from under a note that was being written in.
+    if let Some(ask) = app.last() {
+        let _ = jobs.send(Job::Do(ask));
+    }
     pages.wait(&jobs);
     // What was asked for before the last key is written before the program ends.
     drop(watcher);
@@ -144,7 +149,7 @@ fn terminal_problem(problem: &io::Error) -> String {
 fn last_trouble(told: &Receiver<Told>) -> Option<String> {
     told.try_iter()
         .filter_map(|told| match told {
-            Told::Failed(problem) => Some(problem),
+            Told::Failed(problem) | Told::NotStored(problem) => Some(problem),
             _ => None,
         })
         .last()
@@ -285,6 +290,9 @@ fn main_loop(
                 _ => continue,
             };
             stale = true;
+            if let Some(text) = app.copied.take() {
+                write_codes(&editor::clipboard(&text));
+            }
             if app.mouse_on != mouse {
                 follow_mouse(app.mouse_on);
             }
@@ -321,6 +329,11 @@ fn main_loop(
             stale = true;
         }
         pages.pass_on(jobs);
+        let writing = app.editor.is_some();
+        if let Some(ask) = app.due(Instant::now()) {
+            let _ = jobs.send(Job::Do(ask));
+        }
+        stale |= writing != app.editor.is_some();
         stale |= app.tick(notes.clock.today());
         if let Some(settings) = settings.changed() {
             app.restyle(Look::of_settings(&settings, &notes.data_dir));
@@ -514,6 +527,16 @@ fn perform(notes: &Notes, ask: Ask) -> Told {
         Ask::Make(new) => return made(notes.make(&new)),
         Ask::FromTemplate { template, folder } => {
             return made(notes.note_from(&template, &folder));
+        }
+        Ask::Write(rel) => match notes.to_write_in(&rel) {
+            Ok(contents) => return Told::Opened { rel, contents },
+            Err(problem) => Err(problem),
+        },
+        Ask::Save(save) => {
+            return match notes.save(&save.rel, &save.contents, &save.expected) {
+                Ok(rel) => Told::Stored(rel),
+                Err(problem) => Told::NotStored(problem),
+            };
         }
         Ask::Open(address) => open_in_app(&address).map(|()| None),
         Ask::Edit(_) | Ask::Quit => Ok(None),

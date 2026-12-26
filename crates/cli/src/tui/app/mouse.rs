@@ -8,7 +8,7 @@ use super::{App, Ask, Column, Place};
 use crate::render::Goes;
 
 /// The lines a turn of the wheel goes.
-const TURN: isize = 3;
+pub(super) const TURN: isize = 3;
 
 /// Something on the page that can be clicked.
 #[derive(Clone, Debug)]
@@ -35,6 +35,7 @@ pub fn matters(event: &MouseEvent) -> bool {
     matches!(
         event.kind,
         MouseEventKind::Down(MouseButton::Left)
+            | MouseEventKind::Drag(MouseButton::Left)
             | MouseEventKind::ScrollUp
             | MouseEventKind::ScrollDown
     )
@@ -51,6 +52,9 @@ impl App {
     }
 
     pub fn mouse(&mut self, event: MouseEvent) -> Option<Ask> {
+        if self.writing_mouse(&event) {
+            return None;
+        }
         let at = Position::new(event.column, event.row);
         let ask = match event.kind {
             MouseEventKind::Down(MouseButton::Left) => self.click(at),

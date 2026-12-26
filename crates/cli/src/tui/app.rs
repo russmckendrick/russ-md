@@ -9,6 +9,7 @@
 mod going;
 mod mouse;
 mod picking;
+mod writing;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -32,6 +33,8 @@ use russmd_core::{address, daily, dates, library, link, tags, todo};
 use self::going::Before;
 pub use self::mouse::{Spot, matters};
 pub use self::picking::Picker;
+use self::writing::Opening;
+use super::editor::{Editor, Save};
 use super::input::Input;
 use super::pictures::{Came, Pictures};
 use crate::look::Look;
@@ -137,7 +140,11 @@ pub enum Ask {
         template: PathBuf,
         folder: PathBuf,
     },
-    /// Give the note to the user's editor.
+    /// Read the note, to be written in here. Today's is made if it has to be.
+    Write(PathBuf),
+    /// Write it as it is now.
+    Save(Save),
+    /// Give the note to the user's own editor.
     Edit(PathBuf),
     /// Give the app an address.
     Open(String),
@@ -155,6 +162,16 @@ pub enum Told {
     Did(Option<String>),
     /// A note was made, to be gone to once the folder has been read.
     Made(PathBuf),
+    /// A note was read, to be written in.
+    Opened {
+        rel: PathBuf,
+        contents: String,
+    },
+    /// What was written in a note is saved, in the note at this path. It is another than was
+    /// asked for if that had been changed by something else.
+    Stored(PathBuf),
+    /// It could not be, and why.
+    NotStored(String),
     /// A web page was saved, and is still to be asked what it is.
     Saved {
         rel: PathBuf,
@@ -372,6 +389,13 @@ pub struct App {
     made: Option<PathBuf>,
     pub picker: Option<Picker>,
     pub typing: Option<(To, Input)>,
+    /// The note that is written in, and one that has been asked for.
+    pub editor: Option<Editor>,
+    opening: Option<Opening>,
+    /// Whether a note has been written since the folder was last read.
+    unread: bool,
+    /// Text for the clipboard, until it is put there.
+    pub copied: Option<String>,
     pub help: bool,
     /// How far down the list of keys is, in a window too short for it.
     pub help_top: usize,
@@ -432,6 +456,10 @@ impl App {
             made: None,
             picker: None,
             typing: None,
+            editor: None,
+            opening: None,
+            unread: false,
+            copied: None,
             help: false,
             help_top: 0,
             said: None,
@@ -808,13 +836,14 @@ impl App {
                 self.list_todos();
                 self.leave_what_has_gone();
                 self.search();
+                self.read_while_writing();
                 // Today's need not be there.
                 let gone = self
                     .shown
                     .as_ref()
                     .is_some_and(|shown| !self.is_there(&shown.rel));
                 if gone {
-                    let read = self.column == Column::Note;
+                    let read = self.column == Column::Note && self.editor.is_none();
                     if !self.back() && read {
                         self.column = Column::List;
                     }
@@ -854,7 +883,15 @@ impl App {
                     false,
                 );
             }
-            Told::Failed(text) => self.say(text, true),
+            Told::Opened { rel, contents } => self.opened(rel, contents),
+            Told::Stored(rel) => self.stored(rel),
+            Told::NotStored(problem) => self.not_stored(&problem),
+            Told::Failed(text) => {
+                // It may be what was to open a note, or to read the folder after a save.
+                self.opening = None;
+                self.unread = false;
+                self.say(text, true);
+            }
         }
     }
 
@@ -1200,6 +1237,9 @@ impl App {
     // ----- Keys ------------------------------------------------------------------------------
 
     pub fn paste(&mut self, text: &str) {
+        if self.writing_paste(text) {
+            return;
+        }
         if self.picker.is_some() {
             self.picker_paste(text);
         } else if let Some((_, input)) = &mut self.typing {
@@ -1234,6 +1274,9 @@ impl App {
     }
 
     fn act_on(&mut self, key: KeyEvent) -> Option<Ask> {
+        if self.writing_key(key) {
+            return None;
+        }
         (self.side_loose, self.list_loose) = (false, false);
         if key.code != KeyCode::Enter {
             self.offered = None;
@@ -1332,7 +1375,8 @@ impl App {
             KeyCode::Char('s') => self.next_kept_search(),
             KeyCode::Char('[') => self.other_day(1),
             KeyCode::Char(']') => self.other_day(-1),
-            KeyCode::Char('e') => return self.edit(),
+            KeyCode::Char('e') => return self.write(),
+            KeyCode::Char('E') => return self.editable().map(Ask::Edit),
             KeyCode::Char('o') => return self.open_elsewhere(),
             KeyCode::Up | KeyCode::Char('k') => self.move_by(-1),
             KeyCode::Down | KeyCode::Char('j') => self.move_by(1),
@@ -1573,18 +1617,6 @@ impl App {
             item: listed,
             done,
         })
-    }
-
-    fn edit(&mut self) -> Option<Ask> {
-        let rel = self.shown.as_ref()?.rel.clone();
-        // Today's note is made if it has to be. No other day's is.
-        if self.has(&rel) || rel == self.today_rel() {
-            return Some(Ask::Edit(rel));
-        }
-        if self.saved(&rel).is_some() {
-            self.say("A saved page is changed in Russ.MD".to_owned(), false);
-        }
-        None
     }
 
     /// Opens the note in the app, or a saved page in the browser.
