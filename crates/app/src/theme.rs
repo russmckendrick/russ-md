@@ -74,17 +74,12 @@ impl NoteType {
     pub fn scaled(&self, points: f32) -> Pixels {
         px((points * self.scale * 2.).round() / 2.)
     }
-
-    /// The size of the text in the edit view: half a point under the read view's, as
-    /// the design has them (15.5 and 16).
-    pub fn edit_size(&self) -> Pixels {
-        px(self.size - 0.5)
-    }
 }
 
 /// The theme in use, as GPUI colours.
 #[derive(Clone, Debug)]
 pub struct Palette {
+    source: Option<Box<Palette>>,
     pub dark: bool,
     /// The sheet.
     pub bg: Hsla,
@@ -193,6 +188,7 @@ impl Palette {
             }
         };
         Palette {
+            source: None,
             dark: theme.appearance == Appearance::Dark,
             bg: solid(theme.bg),
             raised: solid(if theme.appearance == Appearance::Dark {
@@ -242,6 +238,11 @@ impl Palette {
             control_shadow: translucent(derived.control_shadow),
             panel_shadow: translucent(derived.panel_shadow),
         }
+    }
+
+    pub fn source(cx: &App) -> &Palette {
+        let palette = Self::global(cx);
+        palette.source.as_deref().unwrap_or(palette)
     }
 
     pub fn global(cx: &App) -> &Palette {
@@ -474,6 +475,19 @@ pub fn apply(
     cx: &mut App,
 ) {
     let mut palette = Palette::at(theme, contrast);
+    if let Some(session) = cx.try_global::<Session>() {
+        palette.source = session
+            .settings
+            .source
+            .dark
+            .and_then(|dark| {
+                session.themes.tokens(
+                    if dark { "pro-dark" } else { "pro-light" },
+                    session.settings.accent,
+                )
+            })
+            .map(|tokens| Box::new(Palette::at(&tokens, contrast)));
+    }
     palette.glass = translucent(theme.list_panel().alpha(glass));
     palette.sidebar_glass = translucent(theme.panel.alpha(glass));
     palette.reduce_transparency = reduce_transparency;
@@ -522,7 +536,13 @@ pub fn apply(
         kit.colors.scrollbar = palette.glass.opacity(0.);
         kit.colors.scrollbar_thumb = palette.focus_ring;
         kit.colors.scrollbar_thumb_hover = palette.muted;
-        if let Some(syntax) = syntax_colours(theme) {
+        if let Some(mut syntax) = syntax_colours(theme) {
+            if let Some(highlight) = std::sync::Arc::get_mut(&mut syntax) {
+                highlight.style.editor_gutter_background =
+                    Some(palette.source.as_deref().unwrap_or(&palette).bg);
+                highlight.style.editor_active_line =
+                    Some(palette.source.as_deref().unwrap_or(&palette).hover);
+            }
             kit.highlight_theme = syntax;
         }
     });

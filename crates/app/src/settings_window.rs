@@ -839,6 +839,7 @@ impl SettingsView {
             glass_percent: session_glass(cx),
             reduce_transparency: Palette::global(cx).reduce_transparency,
             spell_check: session.settings.spell_check,
+            source: session.settings.source,
             note_font: session.settings.note_font(),
             text_size: session.settings.text_size(),
             text_size_slider: self.text_size.clone(),
@@ -955,6 +956,7 @@ struct Model {
     reduce_transparency: bool,
     spell_check: bool,
     /// How a note's text is set: the family, the size in points and the column's width.
+    source: russmd_core::settings::SourceSettings,
     note_font: NoteFont,
     text_size: u8,
     text_size_slider: Entity<SliderState>,
@@ -1141,6 +1143,7 @@ impl Render for SettingsView {
             .icon(IconName::FileText)
             .resettable(false)
             .group(group("Text".into(), note_text))
+            .group(group("Source".into(), source_settings))
             .group(group("Spelling".into(), spelling));
         let shortcuts = SettingPage::new("Shortcuts")
             .icon(pane_icon(Icon::Keyboard))
@@ -2552,7 +2555,7 @@ fn note_text(model: &Model) -> AnyElement {
         ))
         .child(setting_row(
             "Use full width",
-            "Fill the available space in Source, Inline and Read",
+            "Fill the available space in Inline and Read",
             Switch::new("full-width")
                 .accessibility_label("Use full width")
                 .checked(model.full_width)
@@ -2570,6 +2573,87 @@ fn note_text(model: &Model) -> AnyElement {
                 palette,
             )
         }))
+        .into_any_element()
+}
+
+fn source_settings(model: &Model) -> AnyElement {
+    use crate::actions::SetSource;
+    use russmd_core::settings::SourceSettings;
+    let s = model.source;
+    let p = &model.palette;
+    let choices = |items: Vec<(&'static str, SourceSettings)>| {
+        div()
+            .flex()
+            .flex_none()
+            .p(px(2.))
+            .rounded(px(8.))
+            .bg(p.field)
+            .children(items.into_iter().map(|(label, value)| {
+                segment_shape(label, value == s, p).on_click(move |_, window, cx| {
+                    window.dispatch_action(Box::new(SetSource(value)), cx)
+                })
+            }))
+    };
+    let toggle = |label: &'static str, checked: bool, change: fn(&mut SourceSettings, bool)| {
+        Switch::new(label)
+            .accessibility_label(label)
+            .checked(checked)
+            .color(p.secondary)
+            .on_click(move |on, window, cx| {
+                let mut next = s;
+                change(&mut next, *on);
+                window.dispatch_action(Box::new(SetSource(next)), cx)
+            })
+    };
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(14.))
+        .child(setting_row(
+            "Font",
+            "For Markdown source only",
+            choices(vec![
+                ("SF Mono", SourceSettings { menlo: false, ..s }),
+                ("Menlo", SourceSettings { menlo: true, ..s }),
+            ]),
+            p,
+        ))
+        .child(setting_row(
+            "Size",
+            "In points",
+            choices(
+                [("12", 12), ("14", 14), ("16", 16), ("18", 18)]
+                    .map(|(label, size)| (label, SourceSettings { size, ..s }))
+                    .to_vec(),
+            ),
+            p,
+        ))
+        .child(setting_row(
+            "Appearance",
+            "Use the window theme or a Pro theme",
+            choices(
+                [
+                    ("Window", None),
+                    ("Light", Some(false)),
+                    ("Dark", Some(true)),
+                ]
+                .map(|(label, dark)| (label, SourceSettings { dark, ..s }))
+                .to_vec(),
+            ),
+            p,
+        ))
+        .child(setting_row(
+            "Line numbers",
+            "Count each wrapped line once",
+            toggle("Line numbers", s.line_numbers, |s, v| s.line_numbers = v),
+            p,
+        ))
+        .child(setting_row(
+            "Cursor position",
+            "Show the line and column below the text",
+            toggle("Cursor position", s.status, |s, v| s.status = v),
+            p,
+        ))
         .into_any_element()
 }
 

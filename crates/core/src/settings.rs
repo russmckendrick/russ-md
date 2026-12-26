@@ -370,6 +370,28 @@ pub struct KeptSearch {
     /// What is typed in the search field for it. No two have the same.
     pub words: String,
 }
+/// The Source editor is independent of the rendered document.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SourceSettings {
+    pub menlo: bool,
+    pub size: u8,
+    pub line_numbers: bool,
+    pub status: bool,
+    /// None follows the window. Otherwise true selects Pro Dark.
+    pub dark: Option<bool>,
+}
+impl Default for SourceSettings {
+    fn default() -> Self {
+        Self {
+            menlo: false,
+            size: 14,
+            line_numbers: true,
+            status: true,
+            dark: None,
+        }
+    }
+}
 
 /// Everything the app remembers between launches.
 ///
@@ -379,6 +401,7 @@ pub struct KeptSearch {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    pub source: SourceSettings,
     /// The folder the notes live in. `None` until the first-run choice has been made.
     pub notes_folder: Option<PathBuf>,
     /// Whether the theme follows macOS between light and dark.
@@ -518,6 +541,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             notes_folder: None,
+            source: SourceSettings::default(),
             follow_system: true,
             theme: theme::PRO_LIGHT.to_owned(),
             light_theme: theme::PRO_LIGHT.to_owned(),
@@ -1809,6 +1833,25 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn source_defaults_and_choices_are_independent()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let mut old: Settings = serde_json::from_str(r#"{"editor_full_width":true}"#)?;
+        assert_eq!(old.source, SourceSettings::default());
+        old.source = SourceSettings {
+            menlo: true,
+            size: 16,
+            line_numbers: false,
+            status: false,
+            dark: Some(true),
+        };
+        let dir = temporary()?;
+        old.save(dir.path())?;
+        let loaded = Settings::load(dir.path())?;
+        assert_eq!(loaded.source, old.source);
+        assert!(loaded.editor_full_width);
+        Ok(())
+    }
     #[test]
     fn the_type_settings_survive_a_save() -> Result<()> {
         let dir = temporary()?;

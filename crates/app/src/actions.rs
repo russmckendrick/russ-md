@@ -549,6 +549,10 @@ actions!(
     ]
 );
 
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetSource(pub russmd_core::settings::SourceSettings);
+
 /// Choose the family a note's body is set in.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
@@ -1760,6 +1764,9 @@ pub fn register(cx: &mut App) {
 
     // How a note's text is set (the plan, sections 3.12 and 4). The settings keep each
     // value within its range.
+    cx.on_action(|action: &SetSource, cx| {
+        Session::change(cx, |session| session.settings.source = action.0);
+    });
     cx.on_action(|action: &SetNoteFont, cx| {
         let font = action.font;
         Session::change(cx, |session| session.settings.set_note_font(font));

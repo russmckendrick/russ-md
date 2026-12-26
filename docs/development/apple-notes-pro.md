@@ -40,11 +40,15 @@ Test keyboard and pointer navigation across group boundaries, rename, multi-sele
 
 ### 23d. Settings and typography preferences
 
+- [x] Added Source controls to Editor and compatibility tests for existing settings.
+
 Use the current `settings_window.rs` and its eleven pages in order. Keep General, Appearance, Editor, Shortcuts, Quick add, Todos, Links, Templates, Notes folder, Terminal and AI access. Preserve the existing theme previews, custom themes, accent picker, grouped forms, explanations and system appearance following. Keep the app menu, ⌘, and sidebar button on the same action.
 
 Add a Source group to Editor. Offer a monospaced face and size, line numbers, status visibility and a theme that initially follows the window. Keep reading width and font independent. Add each preference with its working feature in 23e. Test old settings files and round trips before exposing new controls. A Source theme change must leave the sidebar, rendered document, terminal and exports alone. Check every pane at the current window size and larger text, including keyboard traversal and disabled controls. Leave AI permissions unchanged.
 
 ### 23e. Source
+
+- [x] Added a full-width Source editor with logical line numbers, fold candidates and cursor position.
 
 First prove that the editor can supply visible line positions and folds without duplicating its buffer. Use the existing syntax scan, code tokens, folding actions and editor selection. Resolve the Source font, width and palette independently of the reader. Align line numbers with logical lines, leaving soft-wrap continuations unnumbered. Add a quiet current-line wash, fold controls and optional line and column status. Distinguish heading marks, links, front matter and fenced languages. Keep file tabs out.
 

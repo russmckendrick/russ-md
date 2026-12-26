@@ -38,7 +38,7 @@ const SIDE: f32 = 20.;
 pub(super) struct Sections(RefCell<(SharedString, Rc<Vec<Section>>)>);
 
 impl Sections {
-    fn of(&self, text: &SharedString) -> Rc<Vec<Section>> {
+    pub(super) fn of(&self, text: &SharedString) -> Rc<Vec<Section>> {
         let mut last = self.0.borrow_mut();
         if last.0 != *text {
             *last = (text.clone(), Rc::new(folds::sections(text)));
@@ -176,6 +176,42 @@ impl Workspace {
         }
     }
 
+    /// Source keeps temporary folds in the editor display map. Leave the
+    /// saved folds used by Inline and Read alone.
+    fn source_fold(&self, folded: bool, all: bool, cx: &mut Context<Self>) -> bool {
+        if self.doc.is_none()
+            || self.mode != Mode::Edit
+            || Session::global(cx).settings.editor_style() != EditorStyle::Source
+        {
+            return false;
+        }
+        self.editor.update(cx, |editor, cx| {
+            if all {
+                if folded {
+                    editor.fold_all(cx)
+                } else {
+                    editor.unfold_all(cx)
+                }
+                return;
+            }
+            let line = editor.cursor_position().line as usize;
+            if let Some(start) = editor
+                .fold_candidates()
+                .iter()
+                .filter(|range| {
+                    range.start_line <= line
+                        && line <= range.end_line
+                        && editor.display_map().is_folded_at(range.start_line) != folded
+                })
+                .map(|range| range.start_line)
+                .max()
+            {
+                editor.set_folded(start, folded, cx);
+            }
+        });
+        true
+    }
+
     /// Whether the view on show is one that folds.
     fn folds_here(&self, cx: &App) -> bool {
         self.doc.is_some()
@@ -285,7 +321,7 @@ impl Workspace {
     /// Folds the nearest open heading over the caret, so pressing again folds the one that
     /// one is under.
     pub(super) fn fold_heading(&mut self, _: &FoldHeading, _: &mut Window, cx: &mut Context<Self>) {
-        if !self.folds_here(cx) {
+        if self.source_fold(true, false, cx) || !self.folds_here(cx) {
             return;
         }
         let at = self.fold_place(cx);
@@ -312,7 +348,7 @@ impl Workspace {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.folds_here(cx) {
+        if self.source_fold(false, false, cx) || !self.folds_here(cx) {
             return;
         }
         let at = self.fold_place(cx);
@@ -338,7 +374,7 @@ impl Workspace {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.folds_here(cx) {
+        if self.source_fold(true, true, cx) || !self.folds_here(cx) {
             return;
         }
         let mut folding = self.folding(&self.text, cx);
@@ -356,7 +392,7 @@ impl Workspace {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.folds_here(cx) {
+        if self.source_fold(false, true, cx) || !self.folds_here(cx) {
             return;
         }
         let mut folding = self.folding(&self.text, cx);

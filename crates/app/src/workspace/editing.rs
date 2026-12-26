@@ -56,7 +56,7 @@ pub(super) struct CodeRows {
 
 impl LineDecorationProvider for CodeRows {
     fn line_decorations(&self, rows: Range<usize>, cx: &App) -> Vec<LineDecoration> {
-        let colour = Palette::global(cx).code_background;
+        let colour = Palette::source(cx).code_background;
         self.blocks
             .borrow()
             .iter()
@@ -361,7 +361,7 @@ impl Workspace {
         // takes to make the rendered view, and comes back as it was.
         let styled = self.doc.is_some() && !Self::large_inline(&text, cx);
         let decorations = if styled {
-            let palette = Palette::global(cx);
+            let palette = Palette::source(cx);
             scan.spans
                 .iter()
                 .map(|span| TextDecoration::new(span.range.clone(), highlight(span.style, palette)))
@@ -369,9 +369,33 @@ impl Workspace {
         } else {
             Vec::new()
         };
+        if styled && Session::global(cx).settings.editor_style() == EditorStyle::Source {
+            use gpui_kit::component::input::FoldRange;
+            let lines: Vec<_> = text.match_indices('\n').map(|(i, _)| i).collect();
+            let line = |byte| lines.partition_point(|&i| i < byte);
+            let mut ranges = Vec::new();
+            for section in self.sections.of(&text).iter() {
+                let start = line(section.heading.start);
+                let end = line(section.hides.end);
+                if start < end {
+                    ranges.push(FoldRange::new(start, end));
+                }
+            }
+            if scan.front_matter > 1 {
+                ranges.push(FoldRange::new(0, scan.front_matter - 1));
+            }
+            for block in &scan.code_blocks {
+                if block.len() > 1 {
+                    ranges.push(FoldRange::new(block.start, block.end - 1));
+                }
+            }
+            self.editor.update(cx, |editor, cx| {
+                editor.apply_highlighter_fold_candidates(ranges, cx)
+            });
+        }
         self.styles.set(decorations, cx);
         let decorations = if styled {
-            let palette = Palette::global(cx);
+            let palette = Palette::source(cx);
             let [_, keyword, function, type_, string] = palette.code_colours;
             colour::colours(&text, &scan, &self.code_colouring)
                 .into_iter()
@@ -502,7 +526,7 @@ impl Workspace {
             self.underlines.set(Vec::new(), cx);
             return;
         }
-        let colour = Palette::global(cx).misspelling;
+        let colour = Palette::source(cx).misspelling;
         let style = HighlightStyle {
             underline: Some(UnderlineStyle {
                 thickness: px(1.),
@@ -577,6 +601,11 @@ impl Workspace {
         let typing = selection.is_empty() && editor.focus_handle(cx).is_focused(window);
         if typing.then_some(selection.start) == self.seen_caret {
             return;
+        }
+        if Session::global(cx).settings.source.status
+            && Session::global(cx).settings.editor_style() == EditorStyle::Source
+        {
+            cx.notify();
         }
         self.underline(window, cx);
         if self.doc.as_ref().is_some_and(|doc| doc.retitled) {
@@ -1281,7 +1310,7 @@ impl Workspace {
             }
             Session::change(cx, |session| session.settings.set_editor_style(style));
             if self.mode == Mode::Edit {
-                if self.text.len() >= super::inline::LARGE_NOTE {
+                if style == EditorStyle::Source || self.text.len() >= super::inline::LARGE_NOTE {
                     self.restyle(cx);
                 }
                 self.previous_segment = previous;

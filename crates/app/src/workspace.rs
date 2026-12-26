@@ -98,7 +98,7 @@ use crate::pins;
 use crate::reader::{self, Diagrams};
 use crate::session::Session;
 use crate::spelling::Spelling;
-use crate::theme::{NoteType, Palette, SANS};
+use crate::theme::{Palette, SANS};
 use crate::tip;
 use crate::versions;
 
@@ -576,8 +576,8 @@ impl Workspace {
     fn build(root: PathBuf, alone: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let editor = cx.new(|cx| {
             EditorState::new(window, cx)
-                .line_number(false)
-                .folding(false)
+                .line_number(Session::global(cx).settings.source.line_numbers)
+                .folding(true)
                 .auto_close(false)
                 .indent_guides(false)
                 .soft_wrap(true)
@@ -668,6 +668,9 @@ impl Workspace {
             }),
             // How the links are shown was changed, here or in Settings.
             cx.observe_global_in::<Session>(window, |this, window, cx| {
+                let numbers = Session::global(cx).settings.source.line_numbers;
+                this.editor
+                    .update(cx, |editor, cx| editor.set_line_number(numbers, window, cx));
                 this.refresh_links(window, cx);
             }),
             // A page that was asked has said what it is.
@@ -924,6 +927,9 @@ impl Workspace {
                     let kept = this.update_in(cx, |this, window, cx| {
                         this.set_index(index, window, cx);
                         this.filing.has_read(reading);
+                        let numbers = Session::global(cx).settings.source.line_numbers;
+                        this.editor
+                            .update(cx, |editor, cx| editor.set_line_number(numbers, window, cx));
                         this.refresh_links(window, cx);
                     });
                     if kept.is_err() {
@@ -2469,16 +2475,24 @@ impl Workspace {
                 .into_any_element();
         }
         let weak = cx.weak_entity();
-        let note_type = NoteType::global(cx);
+        let source = Session::global(cx).settings.source;
+        let colours = Palette::source(cx);
+        let family = if source.menlo {
+            "Menlo"
+        } else {
+            crate::theme::MONO
+        };
+        let size = f32::from(source.size.clamp(12, 18));
         div()
             .relative()
             .children(with_reader.then(|| self.render_reader_unseen(palette, cx)))
             .flex_1()
             .min_h_0()
             .flex()
-            .justify_center()
-            .pt(px(30.))
-            .px(px(48.))
+            .flex_col()
+            .bg(colours.bg)
+            .text_color(colours.fg)
+            .pt(px(10.))
             // In a table `⇥`, `⇧⇥` and `↩` move through it (the plan, section 3.16).
             // They are taken before the editor state, which would indent or break the
             // line, and sent on as the table's named actions.
@@ -2501,42 +2515,61 @@ impl Workspace {
                 }
             }))
             .child(
-                // GPUI Kit insets an editor's text from its edges. The box is that much
-                // wider than the column, so the text begins where Inline and Read have it.
-                note_type.column().h_full().child(
-                    div().h_full().mx(px(-EDITOR_INSET)).child(
-                        // Never made read-only: GPUI Kit clears an editor's undo history
-                        // when it is, and a tick made in the read view is an edit that
-                        // `⌘Z` should take back. See the cover below.
-                        Editor::new(&self.editor)
-                            .aria_label("Note")
-                            .context_menu({
-                                let weak = weak.clone();
-                                move |menu, _, cx| {
-                                    let entries = weak
-                                        .read_with(cx, |this, cx| this.editor_menu(cx))
-                                        .unwrap_or_default();
-                                    menus::for_editor(menu, entries, cx)
-                                }
-                            })
-                            // An image on the clipboard, or image files copied in
-                            // Finder, go into `assets/`. Anything else is pasted as text.
-                            .on_paste({
-                                let weak = weak.clone();
-                                move |item, window, cx| {
-                                    weak.update(cx, |this, cx| this.pasted(item, window, cx))
-                                        .unwrap_or(false)
-                                }
-                            })
-                            .appearance(false)
-                            .bordered(false)
-                            .font_family(note_type.family)
-                            .text_size(note_type.edit_size())
-                            .line_height(relative(1.75))
-                            .h_full(),
-                    ),
+                div().flex_1().min_h_0().child(
+                    // Never made read-only: GPUI Kit clears an editor's undo history
+                    // when it is, and a tick made in the read view is an edit that
+                    // `⌘Z` should take back. See the cover below.
+                    Editor::new(&self.editor)
+                        .aria_label("Note")
+                        .context_menu({
+                            let weak = weak.clone();
+                            move |menu, _, cx| {
+                                let entries = weak
+                                    .read_with(cx, |this, cx| this.editor_menu(cx))
+                                    .unwrap_or_default();
+                                menus::for_editor(menu, entries, cx)
+                            }
+                        })
+                        // An image on the clipboard, or image files copied in
+                        // Finder, go into `assets/`. Anything else is pasted as text.
+                        .on_paste({
+                            let weak = weak.clone();
+                            move |item, window, cx| {
+                                weak.update(cx, |this, cx| this.pasted(item, window, cx))
+                                    .unwrap_or(false)
+                            }
+                        })
+                        .appearance(false)
+                        .bordered(false)
+                        .font_family(family)
+                        .text_color(colours.fg)
+                        .gutter_style(
+                            gpui_kit::component::input::GutterStyle::default()
+                                .with_line_number_color(colours.muted)
+                                .with_active_line_number_color(colours.fg)
+                                .with_gap(px(10.))
+                                .with_line_number_font_size(px(size - 2.)),
+                        )
+                        .text_size(px(size))
+                        .line_height(relative(1.6))
+                        .h_full(),
                 ),
             )
+            .children(source.status.then(|| {
+                let pos = self.editor.read(cx).cursor_position();
+                div()
+                    .flex()
+                    .flex_none()
+                    .justify_end()
+                    .border_t_1()
+                    .border_color(colours.hairline)
+                    .px(px(16.))
+                    .py(px(5.))
+                    .text_size(px(11.))
+                    .font_family(family)
+                    .text_color(colours.secondary)
+                    .child(format!("Ln {}   Col {}", pos.line + 1, pos.character + 1))
+            }))
             // In read mode the editor is on show only for the moment the rendered
             // note takes to make. The keyboard has already left it; this keeps the
             // pointer off it too.
@@ -3163,8 +3196,7 @@ fn section_heading(
 }
 
 const TREE_ROW: f32 = 30.;
-/// The room GPUI Kit leaves either side of the text in an editor of its usual size.
-const EDITOR_INSET: f32 = 12.;
+
 /// Keep the full height of both trees but only build controls near the
 /// viewport. The margin includes the four navigation rows and both headings.
 fn section_rows(
