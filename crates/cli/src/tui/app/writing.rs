@@ -1,11 +1,12 @@
 //! Writing in a note, in its own column. The editor has the keyboard until it is closed, so
 //! that nothing typed in a note is taken for a key of the page.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent, MouseEventKind};
 use ratatui::layout::Position;
+use russmd_core::clip::{Clip, Link};
 
 use super::{App, Ask, Column, Place};
 use crate::notes::shown;
@@ -17,6 +18,14 @@ pub struct Opening {
     /// The line to begin at, from 0.
     line: Option<usize>,
     typed: Vec<Typed>,
+}
+
+/// What the page at an address in a note has said it is.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Card {
+    pub rel: PathBuf,
+    pub link: Link,
+    pub clip: Clip,
 }
 
 enum Typed {
@@ -125,8 +134,12 @@ impl App {
     }
 
     fn editor_paste(&mut self, text: &str) {
-        if let Some(editor) = &mut self.editor {
-            editor.paste(text, Instant::now());
+        let Some(editor) = &mut self.editor else {
+            return;
+        };
+        if let Some(link) = editor.paste(text, Instant::now()) {
+            let rel = editor.rel.clone();
+            self.preview(rel, vec![link]);
         }
     }
 
@@ -145,6 +158,10 @@ impl App {
             }
             Some(Wish::Close) => editor.close(),
             Some(Wish::Copy(text)) => self.copied = Some(text),
+            Some(Wish::Ask(link)) => {
+                let rel = editor.rel.clone();
+                self.preview(rel, vec![link]);
+            }
         }
     }
 
@@ -169,19 +186,81 @@ impl App {
     /// a note is saved by itself a moment after the last change. A note that was to be closed
     /// is, once it is saved and has been read as it is now.
     pub fn due(&mut self, now: Instant) -> Option<Ask> {
+        if let Some(ask) = self.asks.pop_front().or_else(|| self.place_card()) {
+            return Some(ask);
+        }
         let editor = self.editor.as_mut()?;
         if let Some(save) = editor.due(now) {
             return Some(Ask::Save(save));
         }
-        if editor.is_done() && !self.unread {
+        if editor.is_done() && !self.unread && !self.placing {
             self.close_editor();
         }
         None
     }
 
     /// What is still to be written when the program ends.
-    pub fn last(&mut self) -> Option<Ask> {
-        Some(Ask::Save(self.editor.as_mut()?.last()?))
+    pub fn last(&mut self) -> Vec<Ask> {
+        let editor = self.editor.as_mut().and_then(Editor::last);
+        let cards = self.cards.drain(..).map(Ask::PutCard);
+        editor.map(Ask::Save).into_iter().chain(cards).collect()
+    }
+
+    // ----- Cards -----------------------------------------------------------------------------
+
+    /// Has the pages at some addresses in a note asked what they are, as the app does.
+    pub(super) fn preview(&mut self, rel: PathBuf, links: Vec<Link>) {
+        if !links.is_empty() {
+            self.asking += links.len();
+            self.asks.push_back(Ask::Preview { rel, links });
+        }
+    }
+
+    /// A page has answered, or will not. Its address then stays as it is, and nothing is said:
+    /// it is what was written.
+    pub fn answered(&mut self, rel: PathBuf, link: Link, clip: Option<Clip>) {
+        self.asking = self.asking.saturating_sub(1);
+        self.cards.extend(clip.map(|clip| Card { rel, link, clip }));
+    }
+
+    /// Takes the next card to where it goes: through the editor if its note is written in, so
+    /// that it can be undone, and otherwise straight into the file.
+    fn place_card(&mut self) -> Option<Ask> {
+        let card = self.cards.front()?;
+        let coming = |opening: &Opening| opening.rel == card.rel;
+        if self.placing || self.opening.as_ref().is_some_and(coming) {
+            return None;
+        }
+        let Some(editor) = self.editor.as_mut().filter(|editor| editor.rel == card.rel) else {
+            return self.cards.pop_front().map(Ask::PutCard);
+        };
+        // What is selected would not be any more.
+        if editor.is_selecting() {
+            return None;
+        }
+        let has_place = editor.has_place(&card.link.address);
+        let card = self.cards.pop_front().filter(|_| has_place)?;
+        self.placing = true;
+        Some(Ask::MakeCard(card))
+    }
+
+    pub(super) fn card_made(&mut self, address: &str, card: &str) {
+        self.placing = false;
+        if let Some(editor) = &mut self.editor {
+            editor.put_card(address, card, Instant::now());
+        }
+    }
+
+    /// A note that was named for an address is named for its card now.
+    pub(super) fn renamed(&mut self, from: &Path, to: &Path) {
+        if from == to {
+            return;
+        }
+        let shown = self.shown.iter_mut().map(|shown| &mut shown.rel);
+        let listed = self.hits.iter_mut().map(|hit| &mut hit.rel);
+        for rel in shown.chain(listed).filter(|rel| *rel == from) {
+            to.clone_into(rel);
+        }
     }
 
     /// Back to reading, where the caret was.

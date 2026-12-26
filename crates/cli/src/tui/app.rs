@@ -11,13 +11,14 @@ mod mouse;
 mod picking;
 mod writing;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
+use russmd_core::clip::Link;
 use russmd_core::dates::{Date, LocalTime};
 use russmd_core::embed::{self, Embeds};
 use russmd_core::file_text::{Kind, Texts};
@@ -33,6 +34,7 @@ use russmd_core::{address, daily, dates, library, link, tags, todo};
 use self::going::Before;
 pub use self::mouse::{Spot, matters};
 pub use self::picking::Picker;
+pub use self::writing::Card;
 use self::writing::Opening;
 use super::editor::{Editor, Save};
 use super::input::Input;
@@ -144,6 +146,15 @@ pub enum Ask {
     Write(PathBuf),
     /// Write it as it is now.
     Save(Save),
+    /// Ask the sites what is at these addresses, which are in this note.
+    Preview {
+        rel: PathBuf,
+        links: Vec<Link>,
+    },
+    /// Save the picture of a card for the note that is written in, and say what the card is.
+    MakeCard(Card),
+    /// Put a card in its note.
+    PutCard(Card),
     /// Give the note to the user's own editor.
     Edit(PathBuf),
     /// Give the app an address.
@@ -172,6 +183,23 @@ pub enum Told {
     Stored(PathBuf),
     /// It could not be, and why.
     NotStored(String),
+    /// Something was added to a note, and what to say of it. The addresses in it that can be
+    /// cards are still to be asked about.
+    Added {
+        said: String,
+        rel: PathBuf,
+        links: Vec<Link>,
+    },
+    /// The markdown of a card for the note that is written in.
+    Card {
+        address: String,
+        card: String,
+    },
+    /// A card was put in a note, which may have a name from it now.
+    Carded {
+        from: PathBuf,
+        to: PathBuf,
+    },
     /// A web page was saved, and is still to be asked what it is.
     Saved {
         rel: PathBuf,
@@ -354,7 +382,7 @@ pub struct App {
     /// `None` until the folder has been read once.
     pub found: Option<Box<Found>>,
     file_texts: Texts,
-    scan: u64,
+    pub scan: u64,
     kept: Option<Kept>,
     /// The pictures, in a terminal that draws them, and whether they are wanted.
     pub pictures: Option<Pictures>,
@@ -394,6 +422,14 @@ pub struct App {
     opening: Option<Opening>,
     /// Whether a note has been written since the folder was last read.
     unread: bool,
+    /// What is still to be asked for that no key asked for.
+    asks: VecDeque<Ask>,
+    /// How many pages have been asked what they are, for a card, and have not answered.
+    pub asking: usize,
+    /// Those that have, until there is a place for their cards.
+    cards: VecDeque<Card>,
+    /// A card is being made for the note that is written in.
+    placing: bool,
     /// Text for the clipboard, until it is put there.
     pub copied: Option<String>,
     pub help: bool,
@@ -459,6 +495,10 @@ impl App {
             editor: None,
             opening: None,
             unread: false,
+            asks: VecDeque::new(),
+            asking: 0,
+            cards: VecDeque::new(),
+            placing: false,
             copied: None,
             help: false,
             help_top: 0,
@@ -884,12 +924,18 @@ impl App {
                 );
             }
             Told::Opened { rel, contents } => self.opened(rel, contents),
+            Told::Added { said, rel, links } => {
+                self.say(said, false);
+                self.preview(rel, links);
+            }
+            Told::Card { address, card } => self.card_made(&address, &card),
+            Told::Carded { from, to } => self.renamed(&from, &to),
             Told::Stored(rel) => self.stored(rel),
             Told::NotStored(problem) => self.not_stored(&problem),
             Told::Failed(text) => {
                 // It may be what was to open a note, or to read the folder after a save.
                 self.opening = None;
-                self.unread = false;
+                (self.unread, self.placing) = (false, false);
                 self.say(text, true);
             }
         }

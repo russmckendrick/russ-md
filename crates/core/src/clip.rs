@@ -364,6 +364,16 @@ fn first_picture(addresses: &[String]) -> Result<Vec<u8>> {
 }
 
 impl Clip {
+    /// What a page is, told and not asked: for a test, which asks no site anything.
+    pub fn told(title: &str, by: &str, picture: Option<Vec<u8>>) -> Clip {
+        Clip {
+            title: title.to_owned(),
+            by: by.to_owned(),
+            picture,
+            text: None,
+        }
+    }
+
     /// The picture the site gave, as it came.
     pub fn picture(&self) -> Option<&[u8]> {
         self.picture.as_deref()

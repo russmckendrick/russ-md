@@ -91,7 +91,7 @@ In a narrower window the list and the note take turns, and in a very narrow one 
 | `1`, `2`, `3`, `4` | Go to Today, Todo, All notes or Links |
 | `tab` and `⇧tab` | In a note, go to the next link or box, or the one before. After the last, and in the other columns, go to the next column |
 | `/` | Search every note as you type, with the PDFs and pictures in them, or on Links, every link |
-| `a`, `t`, `n` | Add an entry, a todo or a note in the Inbox. `tab` changes which while you type |
+| `a`, `t`, `n` | Add an entry, a todo or a note in the Inbox. `tab` changes which while you type. An entry or a note that is the address of a web page or a video becomes a card |
 | `N` | Make a note [from a template](writing-notes.md#templates), in the folder you are in or the Inbox |
 | `u` | Save a web page in Links. Type or paste its address, and after it a note of your own if you like |
 | `↩` | Go to the note. In the note, follow the link you have gone to |
@@ -129,6 +129,8 @@ Press `e` to write in the note you are reading. Its markdown is shown as it is t
 | `⌃C`, `⌃X`, `⌃V` | Copy, cut and paste. What you copy is on the clipboard too, if your terminal allows it, and `⌘V` pastes from it |
 | `tab`, `⇧tab` | Move an item of a list in or out |
 | `⌥←`, `⌥→` | Go back or on by a word, if your terminal sends `⌥` |
+
+Paste the address of a web page or a video on a line of its own and it becomes a [card](writing-notes.md#links-as-cards) a moment later, as it does in the app. `⌃Z` brings the address back. Move onto a card to see and change its markdown. An address that is already in a note stays as it is: cut it and paste it again to make it a card.
 
 If the note is changed somewhere else while you have unsaved words in it, both are kept: the note as it was changed, and yours in a copy beside it, which you go on writing in. A very long note, of about a megabyte, is not opened here.
 

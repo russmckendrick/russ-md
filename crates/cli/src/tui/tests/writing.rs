@@ -29,12 +29,6 @@ impl Run {
         self.screen();
     }
 
-    fn control(&mut self, letter: char) {
-        self.screen();
-        let key = KeyEvent::new(KeyCode::Char(letter), KeyModifiers::CONTROL);
-        assert_eq!(self.app.key(key), None);
-    }
-
     /// Lets time pass, and does what comes of it, as the loop does.
     fn rest(&mut self) {
         let later = Instant::now() + Duration::from_secs(5);
@@ -216,7 +210,9 @@ fn what_is_unsaved_when_the_program_ends_is_written() {
     // In the order the loop would send them.
     let last = run.app.last();
     run.app.told(perform(&run.notes, first.unwrap()));
-    run.app.told(perform(&run.notes, last.unwrap()));
+    for ask in last {
+        run.app.told(perform(&run.notes, ask));
+    }
     assert_eq!(run.read(PLAN), "xyOne\n");
 }
 

@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use russmd_core::clip::{self, Clip};
+use russmd_core::clip::{self, Clip, Link};
 use russmd_core::dates::Clock;
 use russmd_core::file_text::{self, Texts};
 use russmd_core::folders::Folders;
@@ -261,6 +261,31 @@ impl Notes {
             })?;
         }
         self.read(rel)
+    }
+
+    /// Asks the site what the video or the page at an address in a note is, for its card.
+    /// `None` if it does not say. It blocks, and nothing is written.
+    pub fn look_up(link: &Link) -> Option<Clip> {
+        clip::fetch(link).ok()
+    }
+
+    /// Saves the picture of a card for the note at `rel`, and gives back its markdown.
+    pub fn make_card(&self, rel: &Path, link: &Link, clip: &Clip) -> Result<String, String> {
+        let added = clip.save(&self.root, self.clock.today());
+        let added = added.map_err(|problem| problem.to_string())?;
+        Ok(clip.markdown(link, rel, added.as_ref().map(|added| added.rel.as_path())))
+    }
+
+    /// Puts a card where its address is in the note at `rel`, and gives back where the note
+    /// is now: one that was named for the address is named for the card. `None` if the
+    /// address is not there any more.
+    pub fn put_card(
+        &self,
+        rel: &Path,
+        link: &Link,
+        clip: &Clip,
+    ) -> Result<Option<PathBuf>, String> {
+        self.as_the_user(|| clip.put_in_file(link, &self.root, rel, self.clock.today()))
     }
 
     /// Saves a note that held `expected` when it was last read or written, and gives back

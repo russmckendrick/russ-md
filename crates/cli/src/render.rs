@@ -11,7 +11,7 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use russmd_core::callout::Callout;
 use russmd_core::embed::{self, Embeds};
-use russmd_core::{emoji, marker, tags};
+use russmd_core::{clip, emoji, marker, tags};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
@@ -55,7 +55,8 @@ pub struct Placed {
 /// Where the pictures of a note come from, in a terminal that draws them. `None` for one
 /// that is not here, or not yet: it is named instead.
 pub trait Gallery {
-    fn image(&mut self, address: &str, width: usize) -> Option<Placed>;
+    /// No wider than `width` and, if `rows` is given, no taller than that.
+    fn image(&mut self, address: &str, width: usize, rows: Option<usize>) -> Option<Placed>;
     fn diagram(&mut self, source: &str, width: usize) -> Option<Placed>;
 }
 
@@ -130,6 +131,208 @@ struct Renderer<'a> {
     highlighted: bool,
     images: Vec<(String, usize)>,
     tags: Vec<Range<usize>>,
+    /// Where a card that has been drawn ends in the note, which is not drawn again as text.
+    carded: usize,
+}
+
+/// The card of a web page or a video, as a note has it (`core::clip`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Preview {
+    pub title: String,
+    /// The address of its picture, as it is written.
+    picture: Option<String>,
+    card: clip::Card,
+}
+
+/// The card that a line of a note is, if it is one and nothing more. What is one is as the
+/// app has it: a picture with a link round it, or for a page with no picture a link, whose
+/// title says so.
+pub fn preview(line: &str) -> Option<Preview> {
+    if !line.starts_with('[') {
+        return None;
+    }
+    let mut events = Parser::new_ext(line.trim_end(), options());
+    let (
+        Some(Event::Start(Tag::Paragraph)),
+        Some(Event::Start(Tag::Link {
+            dest_url, title, ..
+        })),
+    ) = (events.next(), events.next())
+    else {
+        return None;
+    };
+    let card = clip::card(&dest_url, &title)?;
+    let (mut words, mut picture, mut in_picture) = (String::new(), None, false);
+    loop {
+        match events.next()? {
+            Event::Start(Tag::Image { dest_url, .. }) if picture.is_none() && words.is_empty() => {
+                picture = Some(dest_url.into_string());
+                in_picture = true;
+            }
+            Event::End(TagEnd::Image) => in_picture = false,
+            Event::End(TagEnd::Link) => break,
+            // Words beside the picture make it something else.
+            Event::Text(text) | Event::Code(text) if in_picture || picture.is_none() => {
+                words.push_str(&text);
+            }
+            Event::Start(Tag::Emphasis | Tag::Strong)
+            | Event::End(TagEnd::Emphasis | TagEnd::Strong) => {}
+            _ => return None,
+        }
+    }
+    let ends = matches!(events.next(), Some(Event::End(TagEnd::Paragraph)));
+    if !ends || events.next().is_some() || (card.is_video && picture.is_none()) {
+        return None;
+    }
+    Some(Preview {
+        title: if words.trim().is_empty() {
+            card.address.clone()
+        } else {
+            words
+        },
+        picture,
+        card,
+    })
+}
+
+/// How wide the picture of a card may be, and how tall: a page's, and a video's.
+const PAGE_PICTURE: (usize, usize) = (28, 8);
+const VIDEO_PICTURE: (usize, usize) = (44, 13);
+/// How wide a card is before it has room for a picture beside its words.
+const PICTURED: usize = 44;
+
+/// Draws a card `width` wide: its picture at the left, and beside it the title, what the page
+/// says it is about, and where it is. It is as tall as it needs, or no taller than `rows`.
+pub fn card(
+    preview: &Preview,
+    width: usize,
+    rows: Option<usize>,
+    look: &Look,
+    pictures: Option<&mut (dyn Gallery + '_)>,
+) -> Vec<Vec<Span<'static>>> {
+    let ground = Style {
+        bg: look.block.bg,
+        ..Style::new()
+    };
+    let on = |style: Style| Style {
+        bg: ground.bg,
+        ..style
+    };
+    let (widest, tallest) = if preview.card.is_video {
+        VIDEO_PICTURE
+    } else {
+        PAGE_PICTURE
+    };
+    let tallest = rows.unwrap_or(tallest);
+    let placed = (width >= PICTURED && tallest >= 3)
+        .then_some(preview.picture.as_deref())
+        .flatten()
+        .zip(pictures)
+        .and_then(|(address, from)| from.image(address, widest.min(width * 2 / 5), Some(tallest)));
+    // With no colour behind it, a bar says that it is one thing.
+    let edge = if ground.bg.is_some() { " " } else { "▎" };
+    let set_in = placed.map_or(1, |placed| placed.columns + 2);
+    let room = width.saturating_sub(set_in + 1).max(1);
+    let wrapped = |text: &str, style: Style, most: usize| -> Vec<Vec<Span<'static>>> {
+        let piece = |text: &str| {
+            [Piece {
+                text: text.to_owned(),
+                style: on(style),
+                at: 0,
+                link: None,
+            }]
+        };
+        let lines = fold(&piece(text), room);
+        let last = most
+            .checked_sub(1)
+            .and_then(|last| lines.get(last))
+            .map(|line| line.1);
+        let too_many = lines.len() > most;
+        let mut lines: Vec<_> = lines.into_iter().take(most).map(|line| line.0).collect();
+        if let (true, Some(at), Some(line)) = (too_many, last, lines.last_mut()) {
+            *line = shorten(&piece(&text[at..]), room).0;
+        }
+        lines
+    };
+    let most = rows.unwrap_or(tallest.max(5));
+    let mut words = wrapped(&preview.title, look.strong, if most >= 5 { 2 } else { 1 });
+    let spare = most.saturating_sub(words.len() + 1);
+    words.extend(wrapped(&preview.card.about, look.secondary, spare.min(3)));
+    let beside = |line: &mut Vec<Span<'static>>, text: &str, style: Style| {
+        let left = room.saturating_sub(wide(line) + 2);
+        if left > 10 && !text.is_empty() {
+            let text = Piece {
+                text: text.to_owned(),
+                style: on(style),
+                at: 0,
+                link: None,
+            };
+            line.push(Span::styled("  ", ground));
+            line.extend(shorten(&[text], left).0);
+        }
+    };
+    if most > 1 {
+        let mut place = wrapped(&preview.card.detail, look.link, 1);
+        // With no line for it, what it is about is beside where it is.
+        if let (0, Some(line)) = (spare, place.last_mut()) {
+            beside(line, &preview.card.about, look.muted);
+        }
+        words.extend(place);
+    } else if let Some(line) = words.last_mut() {
+        beside(line, &preview.card.detail, look.link);
+    }
+    let tall = words.len().max(placed.map_or(0, |placed| placed.rows));
+    let mut words = words.into_iter();
+    (0..tall)
+        .map(|row| {
+            let mut line = Vec::new();
+            match placed {
+                Some(placed) if row < placed.rows => {
+                    line.push(row_of(placed, row));
+                    line.push(Span::styled("  ", ground));
+                }
+                Some(placed) => line.push(Span::styled(" ".repeat(placed.columns + 2), ground)),
+                None => line.push(Span::styled(edge, on(look.rule))),
+            }
+            line.extend(words.next().unwrap_or_default());
+            let left = width.saturating_sub(wide(&line));
+            line.push(Span::styled(" ".repeat(left), ground));
+            line
+        })
+        .collect()
+}
+
+/// Where the addresses of web pages are in some text, without what ends a sentence.
+fn addresses(text: &str) -> Vec<Range<usize>> {
+    let mut found = Vec::new();
+    let mut from = 0;
+    while let Some(at) = text[from..].find("http") {
+        let start = from + at;
+        let rest = &text[start..];
+        let length = rest
+            .find(|c: char| c.is_whitespace() || c.is_control() || matches!(c, '<' | '>' | '"'))
+            .unwrap_or(rest.len());
+        let mut address = &rest[..length];
+        loop {
+            let open = address.matches('(').count() < address.matches(')').count();
+            let ends = |c: char| ".,:;!?'’”*_~]".contains(c) || (c == ')' && open);
+            match address.strip_suffix(ends) {
+                Some(shorter) => address = shorter,
+                None => break,
+            }
+        }
+        let after = address
+            .strip_prefix("https://")
+            .or_else(|| address.strip_prefix("http://"));
+        let begins = !text[..start].ends_with(char::is_alphanumeric);
+        if begins && after.is_some_and(|after| after.starts_with(char::is_alphanumeric)) {
+            found.push(start..start + address.len());
+            from = start + address.len();
+        } else {
+            from = start + "http".len();
+        }
+    }
+    found
 }
 
 fn options() -> Options {
@@ -176,6 +379,7 @@ pub fn render<'a>(
         highlighted: false,
         images: Vec::new(),
         tags: tags::find(body).into_iter().map(|tag| tag.range).collect(),
+        carded: 0,
     };
     renderer.front_matter(body);
     let mut in_front_matter = false;
@@ -277,7 +481,14 @@ fn wide(spans: &[Span<'_>]) -> usize {
 
 impl Renderer<'_> {
     fn event(&mut self, event: Event<'_>, range: Range<usize>, note: &str) {
+        if range.start < self.carded && !matches!(event, Event::End(TagEnd::Paragraph)) {
+            return;
+        }
         match event {
+            Event::Start(Tag::Paragraph) => {
+                self.before_block();
+                self.card(range, note);
+            }
             Event::Start(tag) => self.start(tag, range),
             Event::End(tag) => self.end(tag),
             Event::Text(text) => {
@@ -342,7 +553,6 @@ impl Renderer<'_> {
 
     fn start(&mut self, tag: Tag<'_>, range: Range<usize>) {
         match tag {
-            Tag::Paragraph => self.before_block(),
             Tag::Heading { level, .. } => {
                 let under_title = self.titled == Some(self.out.len());
                 self.before_block();
@@ -470,6 +680,36 @@ impl Renderer<'_> {
                 self.push("[", self.look.muted, range.start);
             }
             _ => {}
+        }
+    }
+
+    /// Draws the card that a paragraph begins with, if it does, on a page. Text on the line
+    /// under one is a paragraph of its own, as in the app.
+    fn card(&mut self, range: Range<usize>, note: &str) {
+        let Some(line) = note.get(range.clone()).and_then(|text| text.lines().next()) else {
+            return;
+        };
+        if !self.look.filled || self.table.is_some() {
+            return;
+        }
+        let Some(found) = preview(line) else {
+            return;
+        };
+        let width = self.inner();
+        let pictures = self
+            .pictures
+            .as_mut()
+            .map(|from| &mut **from as &mut dyn Gallery);
+        let rows = card(&found, width, None, self.look, pictures);
+        let nth = self.goes.len();
+        self.goes.push(Goes::Address(found.card.address));
+        for row in rows {
+            self.draw_linked(row, range.start, &[(nth, 0..width)]);
+        }
+        self.carded = range.start + line.len();
+        if range.end > self.carded + 1 {
+            self.gap = true;
+            self.before_block();
         }
     }
 
@@ -605,11 +845,30 @@ impl Renderer<'_> {
             .filter(|tag| range.start <= tag.start && tag.end <= range.end)
             .cloned()
             .collect();
+        // An address by itself is followed like any other link.
+        let written = addresses(text).into_iter();
+        let written = written.map(|part| range.start + part.start..range.start + part.end);
+        let mut marked: Vec<(Range<usize>, bool)> = written.map(|part| (part, true)).collect();
+        let within = |tag: &Range<usize>| {
+            let mut addresses = marked.iter();
+            addresses.any(|(part, _)| part.start < tag.end && tag.start < part.end)
+        };
+        let free: Vec<_> = inside.into_iter().filter(|tag| !within(tag)).collect();
+        marked.extend(free.into_iter().map(|tag| (tag, false)));
+        marked.sort_by_key(|(part, _)| part.start);
         let mut from = range.start;
-        for tag in inside {
-            self.push(&emoji::shown_in_text(&note[from..tag.start]), style, from);
-            self.push(&note[tag.clone()], style.patch(self.look.tag), tag.start);
-            from = tag.end;
+        for (part, address) in marked {
+            self.push(&emoji::shown_in_text(&note[from..part.start]), style, from);
+            let written = &note[part.clone()];
+            if address {
+                self.link = Some(self.goes.len());
+                self.goes.push(Goes::Address(written.to_owned()));
+                self.push(written, style.patch(self.look.link), part.start);
+                self.link = None;
+            } else {
+                self.push(written, style.patch(self.look.tag), part.start);
+            }
+            from = part.end;
         }
         self.push(&emoji::shown_in_text(&note[from..range.end]), style, from);
     }
@@ -724,7 +983,7 @@ impl Renderer<'_> {
             return false;
         }
         let pictures = self.pictures.as_mut();
-        let Some(placed) = pictures.and_then(|from| from.image(address, width)) else {
+        let Some(placed) = pictures.and_then(|from| from.image(address, width, None)) else {
             return false;
         };
         let mut name = self.line.split_off(from.min(self.line.len()));

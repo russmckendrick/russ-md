@@ -3,6 +3,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+mod cards;
 mod drawing;
 mod dressing;
 mod files;
@@ -66,6 +67,12 @@ impl Run {
     fn press(&mut self, code: KeyCode) -> Option<Ask> {
         self.screen();
         self.app.key(KeyEvent::new(code, KeyModifiers::NONE))
+    }
+
+    fn control(&mut self, letter: char) {
+        self.screen();
+        let key = KeyEvent::new(KeyCode::Char(letter), KeyModifiers::CONTROL);
+        assert_eq!(self.app.key(key), None);
     }
 
     fn keys(&mut self, keys: &str) {

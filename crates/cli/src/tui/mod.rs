@@ -24,14 +24,14 @@ use ratatui::crossterm::event::{
     Event, KeyEventKind,
 };
 use ratatui::crossterm::execute;
-use russmd_core::clip::Clip;
+use russmd_core::clip::{self, Clip, Link};
 use russmd_core::file_text::Texts;
 use russmd_core::folders::Folders;
 use russmd_core::index::Index;
 use russmd_core::settings::{self, Settings};
 use russmd_core::watch;
 
-use self::app::{App, Ask, To, Told};
+use self::app::{App, Ask, Card, To, Told};
 use self::pictures::Pictures;
 pub use self::pictures::row_of;
 use crate::commands::open_in_app;
@@ -52,6 +52,14 @@ const LAST_WAIT: Duration = Duration::from_secs(3);
 
 /// What a page that was saved said it is, if it did.
 type Answer = (PathBuf, Option<Clip>);
+
+/// What a page has said, and what that is for.
+enum Came {
+    /// A page in Links.
+    Saved(Answer),
+    /// The card of an address in a note.
+    Card(PathBuf, Link, Option<Clip>),
+}
 
 /// Something for the thread that reads and writes.
 enum Job {
@@ -125,7 +133,7 @@ pub fn run(notes: Notes) -> Result<(), String> {
     );
     stop(&mut app);
     // As when the terminal has gone from under a note that was being written in.
-    if let Some(ask) = app.last() {
+    for ask in app.last() {
         let _ = jobs.send(Job::Do(ask));
     }
     pages.wait(&jobs);
@@ -201,8 +209,8 @@ fn follow_mouse(on: bool) {
 struct Pages {
     keep_text: bool,
     asked: usize,
-    answer: Sender<Answer>,
-    answers: Receiver<Answer>,
+    answer: Sender<Came>,
+    answers: Receiver<Came>,
 }
 
 impl Pages {
@@ -220,15 +228,38 @@ impl Pages {
         let (answer, text) = (self.answer.clone(), self.keep_text);
         self.asked += 1;
         std::thread::spawn(move || {
-            let _ = answer.send((rel, Notes::ask(&address, text)));
+            let _ = answer.send(Came::Saved((rel, Notes::ask(&address, text))));
         });
     }
 
-    fn pass_on(&mut self, jobs: &Sender<Job>) {
+    /// Asks about the addresses in a note, one after another.
+    fn preview(&mut self, rel: PathBuf, links: Vec<Link>) {
+        let answer = self.answer.clone();
+        self.asked += links.len();
+        std::thread::spawn(move || {
+            for link in links {
+                let clip = Notes::look_up(&link);
+                let _ = answer.send(Came::Card(rel.clone(), link, clip));
+            }
+        });
+    }
+
+    /// Says whether there is something new to draw.
+    fn pass_on(&mut self, jobs: &Sender<Job>, app: &mut App) -> bool {
+        let mut new = false;
         for answer in self.answers.try_iter() {
             self.asked -= 1;
-            let _ = jobs.send(Job::Fill(answer));
+            match answer {
+                Came::Saved(answer) => {
+                    let _ = jobs.send(Job::Fill(answer));
+                }
+                Came::Card(rel, link, clip) => {
+                    app.answered(rel, link, clip);
+                    new = true;
+                }
+            }
         }
+        new
     }
 
     /// Waits a little for those that have not answered. Their links are saved either way.
@@ -240,7 +271,13 @@ impl Pages {
                 return;
             };
             self.asked -= 1;
-            let _ = jobs.send(Job::Fill(answer));
+            let _ = match answer {
+                Came::Saved(answer) => jobs.send(Job::Fill(answer)),
+                Came::Card(rel, link, Some(clip)) => {
+                    jobs.send(Job::Do(Ask::PutCard(Card { rel, link, clip })))
+                }
+                Came::Card(_, _, None) => Ok(()),
+            };
         }
     }
 }
@@ -328,10 +365,14 @@ fn main_loop(
             app.told(told);
             stale = true;
         }
-        pages.pass_on(jobs);
+        stale |= pages.pass_on(jobs, app);
         let writing = app.editor.is_some();
-        if let Some(ask) = app.due(Instant::now()) {
-            let _ = jobs.send(Job::Do(ask));
+        match app.due(Instant::now()) {
+            Some(Ask::Preview { rel, links }) => pages.preview(rel, links),
+            Some(ask) => {
+                let _ = jobs.send(Job::Do(ask));
+            }
+            None => {}
         }
         stale |= writing != app.editor.is_some();
         stale |= app.tick(notes.clock.today());
@@ -520,7 +561,17 @@ fn perform(notes: &Notes, ask: Ask) -> Told {
                     ("Made", notes.add_note(title, rest))
                 }
             };
-            added.map(|rel| rel.map(|rel| format!("{what} {}", shown(&rel))))
+            let links = match to {
+                To::Entry | To::Inbox => clip::captured(&text),
+                To::Todo | To::Link => Vec::new(),
+            };
+            match added {
+                Ok(Some(rel)) => {
+                    let said = format!("{what} {}", shown(&rel));
+                    return Told::Added { said, rel, links };
+                }
+                other => other.map(|_| None),
+            }
         }
         Ask::Tick { rel, item, done } => notes.tick(&rel, &item, done).map(|()| None),
         Ask::Plan { rel, item, plan } => notes.plan(&rel, &item, plan).map(|()| None),
@@ -539,7 +590,21 @@ fn perform(notes: &Notes, ask: Ask) -> Told {
             };
         }
         Ask::Open(address) => open_in_app(&address).map(|()| None),
-        Ask::Edit(_) | Ask::Quit => Ok(None),
+        Ask::MakeCard(Card { rel, link, clip }) => match notes.make_card(&rel, &link, &clip) {
+            Ok(card) => {
+                return Told::Card {
+                    address: link.address,
+                    card,
+                };
+            }
+            Err(problem) => Err(problem),
+        },
+        Ask::PutCard(Card { rel, link, clip }) => match notes.put_card(&rel, &link, &clip) {
+            Ok(Some(to)) => return Told::Carded { from: rel, to },
+            other => other.map(|_| None),
+        },
+        // These are the loop's to do.
+        Ask::Edit(_) | Ask::Preview { .. } | Ask::Quit => Ok(None),
     };
     match done {
         // A tick, or a note opened in the app, is seen without being told of.

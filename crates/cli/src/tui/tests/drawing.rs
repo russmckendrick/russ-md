@@ -173,3 +173,34 @@ fn a_page_that_is_cleared_has_its_pictures_sent_again() {
     assert_eq!(codes.matches("a=t,f=100").count(), 2);
     assert!(run.parts() > 0);
 }
+
+#[test]
+fn a_card_has_its_picture_beside_its_words_when_read_and_when_written_near() {
+    let mut run = Run::with_pictures();
+    let about = "What the page says it is about, in enough words for its card. ".repeat(4);
+    let card = format!("[![A page](assets/shed.png)](https://a.com \"a.com · {about}\")");
+    let text = format!("# Host\n\n{card}\n\nThe end.\n");
+    fs::write(run.notes.root.join("Host.md"), text).unwrap();
+    run.scan();
+    run.hang();
+    let read = run.parts();
+    assert!(read > 0);
+    let screen = run.screen();
+    assert!(!screen.contains("[A page"), "{screen}");
+    let beside = |screen: &str| {
+        let mut lines = screen.lines();
+        lines.any(|line| line.contains('\u{10eeee}') && line.contains("A page"))
+    };
+    assert!(beside(&screen), "{screen}");
+    let ask = run.press(KeyCode::Char('e'));
+    run.carry_out(ask);
+    run.hang();
+    assert!(run.parts() > 0);
+    let screen = run.screen();
+    assert!(beside(&screen) && screen.contains("The end."), "{screen}");
+    // With the caret on it there is its markdown and no picture.
+    run.press(KeyCode::Down);
+    run.press(KeyCode::Down);
+    assert_eq!(run.parts(), 0);
+    assert!(run.screen().contains("[![A page]"));
+}

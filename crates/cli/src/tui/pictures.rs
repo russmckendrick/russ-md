@@ -256,7 +256,7 @@ impl Pictures {
         true
     }
 
-    fn place(&mut self, key: Key, scan: u64, width: usize) -> Option<Placed> {
+    fn place(&mut self, key: Key, scan: u64, width: usize, rows: Option<usize>) -> Option<Placed> {
         let (cell, used) = (self.cell, self.drawing);
         let mut want = |key: &Key, had| {
             self.wants.push(Want {
@@ -291,7 +291,7 @@ impl Pictures {
         held.scan = scan;
         held.used = used;
         let picture = held.picture.as_ref()?;
-        let size = fitted((picture.width, picture.height), cell, width);
+        let size = fitted((picture.width, picture.height), cell, width, rows);
         if !held.sent {
             self.codes.extend(send(held.id, &picture.png));
             held.sent = true;
@@ -316,7 +316,7 @@ pub struct Hung<'a> {
 }
 
 impl Gallery for Hung<'_> {
-    fn image(&mut self, address: &str, width: usize) -> Option<Placed> {
+    fn image(&mut self, address: &str, width: usize, rows: Option<usize>) -> Option<Placed> {
         // One on the web is not fetched, as it is not in the app.
         let ImageTarget::File(rel) = reading::image_target(self.note, address) else {
             return None;
@@ -325,20 +325,26 @@ impl Gallery for Hung<'_> {
         if !matches!(attachment::shown(&name), Shown::Image | Shown::Photo) {
             return None;
         }
-        self.pictures.place(Key::File(rel), self.scan, width)
+        self.pictures.place(Key::File(rel), self.scan, width, rows)
     }
 
     fn diagram(&mut self, source: &str, width: usize) -> Option<Placed> {
         let key = Key::Diagram(source.to_owned());
-        self.pictures.place(key, self.scan, width)
+        self.pictures.place(key, self.scan, width, None)
     }
 }
 
 /// The cells a picture takes: its own size, or as much of that as there is room for.
-fn fitted((wide, high): (usize, usize), cell: (u16, u16), width: usize) -> (usize, usize) {
+fn fitted(
+    (wide, high): (usize, usize),
+    cell: (u16, u16),
+    width: usize,
+    rows: Option<usize>,
+) -> (usize, usize) {
+    let most = rows.unwrap_or(MOST_ROWS).clamp(1, MOST_ROWS);
     let (across, down) = (usize::from(cell.0), usize::from(cell.1));
     let width = width.clamp(1, NUMBERS.len());
-    let (room_wide, room_high) = (width * across, MOST_ROWS * down);
+    let (room_wide, room_high) = (width * across, most * down);
     // The one that is the tighter fit decides, in whole numbers.
     let (wide, high) = if wide <= room_wide && high <= room_high {
         (wide, high)
@@ -349,7 +355,7 @@ fn fitted((wide, high): (usize, usize), cell: (u16, u16), width: usize) -> (usiz
     };
     (
         wide.div_ceil(across).clamp(1, width),
-        high.div_ceil(down).clamp(1, MOST_ROWS),
+        high.div_ceil(down).clamp(1, most),
     )
 }
 
@@ -532,12 +538,13 @@ mod tests {
     #[test]
     fn a_picture_keeps_its_shape_in_the_room_there_is() {
         let cell = (10, 20);
-        assert_eq!(fitted((200, 100), cell, 88), (20, 5));
-        assert_eq!(fitted((1, 1), cell, 88), (1, 1));
+        assert_eq!(fitted((200, 100), cell, 88, None), (20, 5));
+        assert_eq!(fitted((1, 1), cell, 88, None), (1, 1));
         // Too wide, and then too tall.
-        assert_eq!(fitted((2000, 400), cell, 50), (50, 5));
-        assert_eq!(fitted((480, 960), cell, 88), (24, MOST_ROWS));
-        assert_eq!(fitted((9000, 10), cell, 5000), (100, 1));
+        assert_eq!(fitted((2000, 400), cell, 50, None), (50, 5));
+        assert_eq!(fitted((480, 960), cell, 88, None), (24, MOST_ROWS));
+        assert_eq!(fitted((9000, 10), cell, 5000, None), (100, 1));
+        assert_eq!(fitted((1600, 900), cell, 28, Some(4)), (15, 4));
     }
 
     #[test]

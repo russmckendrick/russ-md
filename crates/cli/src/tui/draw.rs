@@ -18,7 +18,7 @@ use super::editor::State;
 use crate::look::Look;
 use crate::notes::clean;
 use crate::print::{COLUMN, counted, marked};
-use crate::render::{Drawn, Goes};
+use crate::render::{Drawn, Gallery, Goes};
 
 /// How wide the sidebar is.
 const SIDEBAR: u16 = 26;
@@ -836,9 +836,13 @@ fn writing(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
         width: u16::try_from(width_of(page) + 1).unwrap_or(page.width),
         ..page
     };
-    let (lines, top) = editor.draw(frame, text, look);
+    let shown = app.pictures.as_mut().filter(|_| app.show_pictures);
+    let mut hung = shown.map(|pictures| pictures.hang(&rel, app.scan));
+    let pictures = hung.as_mut().map(|hung| hung as &mut dyn Gallery);
+    let (lines, top) = editor.draw(frame, text, look, pictures);
     thumb(frame, page, top, lines, look);
     about.end = match editor.state() {
+        _ if app.asking > 0 => "Asking the page…",
         State::Saved => "Saved",
         State::Edited => "Edited",
         State::Failed => "Not saved",

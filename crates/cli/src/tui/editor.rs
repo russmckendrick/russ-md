@@ -5,6 +5,7 @@
 //! uses, a caret never stops inside a letter that is made of several characters, and it is
 //! known what the file held, so that a save never goes over what something else wrote.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Range;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -13,6 +14,9 @@ use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::{Position, Rect};
 use ratatui::style::{Modifier, Style};
+use ratatui::text::Line;
+use ratatui::widgets::{Clear, Paragraph};
+use russmd_core::clip::{self, Link};
 use russmd_core::markdown::{self, Scan};
 use russmd_core::text::{self, Format, LineEnding};
 use tui_textarea::{CursorMove, TextArea, WrapMode};
@@ -21,6 +25,7 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::look::Look;
 use crate::notes::is_direction;
+use crate::render::{self, Gallery, Preview};
 
 /// How long after the last change a note is saved by itself.
 const PAUSE: Duration = Duration::from_secs(1);
@@ -40,6 +45,8 @@ pub enum Wish {
     Close,
     /// Put this on the clipboard.
     Copy(String),
+    /// Ask what is at this address, which has just been pasted.
+    Ask(Link),
 }
 
 /// How the text stands to the file.
@@ -77,6 +84,15 @@ pub struct Editor {
     text: String,
     scan: Scan,
     stale: bool,
+    /// What the text is, as a number, between the two changes that put a card in. Undoing one
+    /// undoes the other.
+    between: Vec<u64>,
+}
+
+/// A card that is drawn where its markdown is.
+struct Laid {
+    at: Rect,
+    preview: Preview,
 }
 
 /// Whether a note is too long to be edited here.
@@ -113,6 +129,7 @@ impl Editor {
             text,
             scan,
             stale: false,
+            between: Vec::new(),
         };
         editor.go(line, 0);
         editor
@@ -312,9 +329,12 @@ impl Editor {
                     self.touched(now);
                     return Some(Wish::Copy(self.area.yank_text()));
                 }
-                'z' => self.area.undo(),
-                'y' | 'r' => self.area.redo(),
-                'v' => self.area.paste(),
+                'z' => self.step(TextArea::undo),
+                'y' | 'r' => self.step(TextArea::redo),
+                'v' => {
+                    let text = self.area.yank_text();
+                    return self.paste(&text, now).map(Wish::Ask);
+                }
                 // What a terminal sends for ⌘⌫.
                 'u' => self.area.delete_line_by_head(),
                 // What some send for ⇧↩.
@@ -384,8 +404,152 @@ impl Editor {
         changed
     }
 
-    /// Puts in what was pasted, as a line being typed has it, but with its tabs.
-    pub fn paste(&mut self, text: &str, now: Instant) {
+    /// Goes back or on by one change. A card is put in by two, which are one to the user.
+    fn step(&mut self, by: fn(&mut TextArea<'static>) -> bool) -> bool {
+        let changed = by(&mut self.area);
+        if changed && !self.between.is_empty() && self.between.contains(&self.number()) {
+            by(&mut self.area);
+        }
+        changed
+    }
+
+    fn number(&self) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        self.area.lines().hash(&mut hasher);
+        hasher.finish()
+    }
+
+    // ----- Cards -----------------------------------------------------------------------------
+
+    /// Where the caret is in the text, in bytes.
+    fn caret_at(&self) -> usize {
+        let (row, column) = self.area.cursor();
+        let lines = self.area.lines();
+        let before: usize = lines[..row].iter().map(|line| line.len() + 1).sum();
+        before + byte_at(&lines[row], column)
+    }
+
+    /// The address in `text`, if a card can be made of it where the caret is.
+    fn may_be_card(&mut self, text: &str) -> Option<Link> {
+        let link = clip::pasted(text)?;
+        self.read_marks();
+        let at = |(row, column): (usize, usize)| {
+            let lines = self.area.lines();
+            let before: usize = lines[..row].iter().map(|line| line.len() + 1).sum();
+            before + byte_at(&lines[row], column)
+        };
+        let selection = self.area.selection_range().map_or_else(
+            || {
+                let caret = self.caret_at();
+                caret..caret
+            },
+            |(from, to)| at(from)..at(to),
+        );
+        clip::has_own_line(&self.text, &selection, &self.scan.literal_lines()).then_some(link)
+    }
+
+    /// Whether the address is still on a line of its own.
+    pub fn has_place(&mut self, address: &str) -> bool {
+        self.read_marks();
+        clip::put(&self.text, address, 0, "").is_some()
+    }
+
+    pub fn is_selecting(&self) -> bool {
+        self.area.is_selecting()
+    }
+
+    /// Puts a card where its address is, nearest to the caret. The caret stays where it is,
+    /// or goes under the card if it was still at the address.
+    pub fn put_card(&mut self, address: &str, card: &str, now: Instant) {
+        self.read_marks();
+        let caret = self.caret_at();
+        let Some((line, mut with)) = clip::put(&self.text, address, caret, card) else {
+            return;
+        };
+        let row = line_of(&self.text, line.start);
+        let (caret_row, caret_column) = self.area.cursor();
+        let at_address = caret_row == row;
+        // At the end of the note there is a blank line and then one to write on.
+        let under = &self.area.lines()[row + 1..];
+        let at_end = under.iter().all(|line| line.trim().is_empty());
+        if at_address && at_end {
+            with.push_str(&"\n".repeat(2usize.saturating_sub(under.len())));
+        }
+        let added = with.matches('\n').count();
+        let above = usize::from(with.starts_with('\n'));
+        let long = address.chars().count();
+        self.area.cancel_selection();
+        // First what is new and then what it takes the place of, so that the text between
+        // the two is like no other.
+        self.go(row, long);
+        self.area.insert_str(&with);
+        self.between.push(self.number());
+        self.go(row, 0);
+        self.area.delete_str(long);
+        if at_address {
+            self.go(row + above + 1 + usize::from(at_end), 0);
+        } else if caret_row > row {
+            self.go(caret_row + added, caret_column);
+        } else {
+            self.go(caret_row, caret_column);
+        }
+        let closing = self.closing;
+        self.touched(now);
+        self.closing = closing;
+    }
+
+    /// The cards in view, but for one the caret is in or that is selected: its markdown is
+    /// shown, to be changed. Each has the lines its markdown takes.
+    fn laid(&self, page: Rect) -> Vec<Laid> {
+        let (caret, _) = self.area.cursor();
+        let selected = self.area.selection_range();
+        let lines = self.area.lines();
+        let mut laid = Vec::new();
+        let mut last = None;
+        // Which line of the text each line of the page is of, to where the text ends.
+        let rows: Vec<usize> = (page.y..page.bottom())
+            .map_while(|y| {
+                let at = self.area.cursor_at_position(Position::new(page.x, y))?;
+                (last.replace(at) != Some(at)).then_some(at.0)
+            })
+            .collect();
+        let mut from = 0;
+        while from < rows.len() {
+            let row = rows[from];
+            let tall = rows[from..]
+                .iter()
+                .take_while(|&&other| other == row)
+                .count();
+            let next = from + tall;
+            let free = row != caret
+                && !selected.is_some_and(|(from, to)| (from.0..=to.0).contains(&row))
+                && !self
+                    .scan
+                    .code_blocks
+                    .iter()
+                    .any(|block| block.contains(&row))
+                && row >= self.scan.front_matter;
+            if free && let Some(preview) = render::preview(&lines[row]) {
+                laid.push(Laid {
+                    at: Rect {
+                        y: page.y + u16::try_from(from).unwrap_or(0),
+                        height: u16::try_from(tall).unwrap_or(1),
+                        width: page.width.saturating_sub(1),
+                        ..page
+                    },
+                    preview,
+                });
+            }
+            from = next;
+        }
+        laid
+    }
+
+    /// Puts in what was pasted, as a line being typed has it, but with its tabs. The address
+    /// of a page, on a line of its own, is given back to be asked about.
+    pub fn paste(&mut self, text: &str, now: Instant) -> Option<Link> {
+        let link = self.may_be_card(text);
+        let text = link.as_ref().map_or(text, |link| &link.address);
         let text = text.replace("\r\n", "\n").replace('\r', "\n");
         let kept = |&character: &char| {
             matches!(character, '\n' | '\t') || !(character.is_control() || is_direction(character))
@@ -395,6 +559,7 @@ impl Editor {
             self.touched(now);
         }
         self.settle();
+        link
     }
 
     /// Puts the caret where the page was clicked, or selects to there.
@@ -439,10 +604,7 @@ impl Editor {
             return;
         }
         let text = self.area.lines().join("\n");
-        let (row, column) = self.area.cursor();
-        let lines = self.area.lines();
-        let before: usize = lines[..row].iter().map(|line| line.len() + 1).sum();
-        let caret = before + byte_at(&lines[row], column);
+        let caret = self.caret_at();
         self.scan = match self.scan.rescan_line(&self.text, &text, caret) {
             Some((scan, _)) => scan,
             None => markdown::scan(&text),
@@ -508,7 +670,13 @@ impl Editor {
 
     /// Draws the text in `page`, and gives back about how many lines it takes and which of
     /// them is the first in view.
-    pub fn draw(&mut self, frame: &mut Frame<'_>, page: Rect, look: &Look) -> (usize, usize) {
+    pub fn draw(
+        &mut self,
+        frame: &mut Frame<'_>,
+        page: Rect,
+        look: &Look,
+        mut pictures: Option<&mut (dyn Gallery + '_)>,
+    ) -> (usize, usize) {
         self.colour(usize::from(page.height), look);
         self.area.set_style(look.text);
         self.area.set_cursor_style(look.caret);
@@ -527,6 +695,16 @@ impl Editor {
                     .collect();
                 cell.set_symbol(if kept.is_empty() { " " } else { &kept });
             }
+        }
+        for laid in self.laid(page) {
+            let (width, rows) = (usize::from(laid.at.width), usize::from(laid.at.height));
+            let pictures = pictures
+                .as_mut()
+                .map(|from| &mut **from as &mut dyn Gallery);
+            let card = render::card(&laid.preview, width, Some(rows), look, pictures);
+            let card: Vec<Line<'static>> = card.into_iter().map(Line::from).collect();
+            frame.render_widget(Clear, laid.at);
+            frame.render_widget(Paragraph::new(card).style(look.text), laid.at);
         }
         let width = usize::from(page.width).saturating_sub(1).max(1);
         let tall = |lines: &[String]| -> usize {
