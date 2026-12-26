@@ -417,8 +417,8 @@ figcaption{color:var(--muted);font-size:16px}
 #page pre { padding:16px; margin:4px 0; background:var(--panel); border-radius:10px; font:14px/1.55 Menlo,monospace }
 #page .callout { border:0; border-left:3px solid var(--green); border-radius:4px 10px 10px 4px; padding:10px 16px; margin:18px 0 }
 #page .callout p { margin:2px 0 }
-#page .map { height:205px }
-#page .map button { font-size:13px; --halo:var(--leaf) }
+#page .map { height:auto; aspect-ratio:38/25; max-height:290px; --halo:var(--leaf) }
+#page .map button { font-size:13px }
 #page .saved button { padding:9px 0 }
 #page .saved button span { font-size:13px }
 #page .saved p { padding-left:12px; font-size:15px }

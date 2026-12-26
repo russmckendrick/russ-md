@@ -1,5 +1,7 @@
 ---
 import { pages } from "./links.js";
+import { width, height, notes, links, levels, point, bowed } from "./atlas.mjs";
+const folders = ['service', 'telemetry', 'plans'];
 ---
   <div class="studio">
     <div class="scene">
@@ -58,23 +60,24 @@ import { pages } from "./links.js";
 	    <article id="explore" hidden tabindex="-1">
 	      <strong>Explore</strong>
 	      <div class="map" role="group" aria-label="Notes and the links between them">
-		<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-		  <path data-from="release" data-to="api" d="M50 10Q54 23.5 50 47"/>
-		  <path data-from="release" data-to="tests" d="M50 10Q27.5 37 17 72"/>
-		  <path data-from="api" data-to="cache" d="M50 47Q37.5 33 17 29"/>
-		  <path data-from="api" data-to="metrics" d="M50 47Q70.5 33 83 29"/>
-		  <path data-from="tests" data-to="cache" d="M17 72Q10 50.5 17 29"/>
-		  <path data-from="metrics" data-to="traces" d="M83 29Q90.5 49.5 82 70"/>
-		  <path data-from="api" data-to="traces" d="M50 47Q70 53.5 82 70"/>
+		<svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
+		  <defs>
+		    {[...folders, 'veil'].map(name => (
+		      <radialGradient id={`ground-${name}`} class={name}>
+			<stop /><stop offset=".45" stop-opacity=".72" /><stop offset="1" stop-opacity="0" />
+		      </radialGradient>
+		    ))}
+		  </defs>
+		  {notes.map(note => <ellipse cx={point(note)[0]} cy={point(note)[1]} rx="98" ry="88" fill={`url(#ground-${note.folder})`} />)}
+		  {levels.map(({opacity, paths}) => (
+		    <g class="level" opacity={opacity}>{paths.map(({colour, d}) => <path stroke={colour} d={d} />)}</g>
+		  ))}
+		  {notes.map(note => <ellipse class="veil" data-note={note.id} cx={point(note)[0]} cy={point(note)[1]} rx="92" ry="82" fill="url(#ground-veil)" />)}
+		  {links.map(link => <path class="link" data-from={link[0]} data-to={link[1]} d={bowed(link)} />)}
 		</svg>
-		<button class="daily" data-note="release" aria-pressed="false">Release</button>
-		<button class="service" data-note="api" aria-pressed="true">Search API</button>
-		<button class="service" data-note="cache" aria-pressed="false">Cache</button>
-		<button class="telemetry" data-note="metrics" aria-pressed="false">Metrics</button>
-		<button class="kit" data-note="tests" aria-pressed="false">Tests</button>
-		<button class="telemetry" data-note="traces" aria-pressed="false">Traces</button>
+		{notes.map(note => <button class={note.folder} data-note={note.id} aria-pressed="false">{note.title}</button>)}
 	      </div>
-	      <p id="links" aria-live="polite">Links to Cache, Metrics and Traces. Release links here.</p>
+	      <p id="links" aria-live="polite">Click a note to look closer at it.</p>
 	    </article>
 	    <article id="mermaid" hidden tabindex="-1">
 	      <strong>Mermaid</strong>

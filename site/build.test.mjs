@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {readFileSync, statSync} from 'node:fs';
 import {sample} from './public/release-demo.mjs';
 import {published, requireLatest} from './releases.mjs';
+import {levels, links, notes} from './src/atlas.mjs';
 
 test('only published releases with a complete Mac image appear in the guide', () => {
   const entry = {tag_name:'v1.2.3', published_at:'2026-12-20T12:00:00Z',
@@ -105,6 +106,17 @@ test('the notebook opens on Markdown and every shortcut has a page in reading or
   const pages = html.split('class="notes"')[1].split('class="turn"')[0];
   assert.deepEqual([...pages.matchAll(/<article id="([^"]+)"/g)].map(match => match[1]), order);
 });
+
+test('the notes on the map are where the ground is drawn for them', () => {
+  const css = readFileSync('site/public/style.css', 'utf8');
+  for (const {id, at} of notes) {
+    assert(css.includes(`.map [data-note=${id}] { --left: ${at[0]}; --top: ${at[1]} }`), id);
+  }
+  assert(links.flat().every(id => notes.some(note => note.id === id)));
+  // A line that goes nowhere is one the ground was not worked out for.
+  assert(levels.length > 5 && levels.every(level => level.paths.length && !JSON.stringify(level).includes('NaN')));
+});
+
 
 test('the example respects read, append and editing permissions', () => {
   const {tasks, reply} = sample();

@@ -244,27 +244,44 @@ for (const link of savedLinks) {
   };
 }
 
-// Explore: choosing a note picks out its links and says what they are.
-const dots = Array.from(page.querySelectorAll('.map button'));
-const lines = Array.from(page.querySelectorAll('.map path'));
+// Explore: choosing a note brings it and those it is linked to nearer, fades the others and
+// says what the links are. Choosing it again, or the ground, shows the whole map.
+const map = page.querySelector('.map');
+const dots = Array.from(map.querySelectorAll('button'));
+const lines = Array.from(map.querySelectorAll('.link'));
+const veils = Array.from(map.querySelectorAll('.veil'));
+const hint = page.querySelector('#links').textContent;
 const list = new Intl.ListFormat('en-GB');
-function explore(dot) {
-  const name = dot.dataset.note;
+function explore(name) {
   const titles = names => list.format(names.map(name => dots.find(d => d.dataset.note === name).textContent));
   const to = lines.filter(l => l.dataset.from === name).map(l => l.dataset.to);
   const from = lines.filter(l => l.dataset.to === name).map(l => l.dataset.from);
-  for (const other of dots) {
-    other.setAttribute('aria-pressed', other === dot);
-    other.classList.toggle('near', to.includes(other.dataset.note) || from.includes(other.dataset.note));
+  const near = note => !name || [name, ...to, ...from].includes(note.dataset.note);
+  for (const dot of dots) {
+    dot.setAttribute('aria-pressed', dot.dataset.note === name);
+    dot.classList.toggle('away', !near(dot));
   }
+  for (const veil of veils) veil.classList.toggle('on', !near(veil));
   for (const line of lines) line.classList.toggle('on', [line.dataset.from, line.dataset.to].includes(name));
-  page.querySelector('#links').textContent = [
+
+  // The nearest view that has them all in it, in hundredths of the map.
+  const [left, top] = ['--left', '--top'].map(side => dots.filter(near).map(dot => +getComputedStyle(dot).getPropertyValue(side)));
+  const [across, down] = [left, top].map(all => [Math.min(...all), Math.max(...all)]);
+  const zoom = name ? Math.max(1, Math.min(1.7, 64 / (across[1] - across[0]), 70 / (down[1] - down[0]))) : 1;
+  const start = ([least, most]) => Math.min(0, Math.max(100 - 100 * zoom, 50 - zoom * (least + most) / 2));
+  map.style.setProperty('--zoom', zoom);
+  map.style.setProperty('--x', start(across));
+  map.style.setProperty('--y', start(down));
+
+  page.querySelector('#links').textContent = name ? [
     to.length && 'Links to ' + titles(to) + '.',
     from.length && titles(from) + (from.length > 1 ? ' link here.' : ' links here.'),
-  ].filter(Boolean).join(' ');
+  ].filter(Boolean).join(' ') : hint;
 }
-for (const dot of dots) dot.onclick = () => explore(dot);
-explore(dots.find(dot => dot.getAttribute('aria-pressed') === 'true'));
+map.onclick = ({target}) => {
+  const dot = target.closest('button');
+  explore(dot?.getAttribute('aria-pressed') === 'false' ? dot.dataset.note : undefined);
+};
 
 // Keep the enlarged image and the preview in the same appearance as the page.
 const switcher = document.querySelector('.switcher');

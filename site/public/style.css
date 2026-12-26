@@ -239,36 +239,68 @@ kbd { font: 500 .9em -apple-system, BlinkMacSystemFont, sans-serif; padding: 1px
   --ochre: light-dark(#a0620c, #e8b260);
   --red: light-dark(#c4432e, #f0705a);
 }
-.map { position: relative; height: 33cqw; margin: 1cqw 0 }
-.map svg { position: absolute; width: 100%; height: 100% }
-.map path { stroke: var(--line); stroke-width: 1.5px; vector-effect: non-scaling-stroke; transition: stroke .25s }
-.map path.on { stroke: var(--blue) }
+.map {
+  --zoom: 1; --x: 0; --y: 0;
+  position: relative; height: 38cqw; margin: 1cqw 0; overflow: hidden; border-radius: 10px;
+}
+.map svg {
+  position: absolute; width: 100%; height: 100%; overflow: visible; fill: none;
+  transform-origin: 0 0; transform: translate(calc(var(--x) * 1%), calc(var(--y) * 1%)) scale(var(--zoom));
+  transition: transform .6s cubic-bezier(.3, .7, .2, 1);
+}
+.map path { stroke-width: 1px; vector-effect: non-scaling-stroke }
+.map .service { --dot: #338eff; --wash: light-dark(#9ce0ff, #0d4773) }
+.map .telemetry { --dot: light-dark(#7834ea, #beabff); --wash: light-dark(#d5b9ff, #4c318f) }
+.map .plans { --dot: #ee526f; --wash: light-dark(#ffd4cc, #763553) }
+.map .veil { --wash: var(--halo) }
+.map stop { stop-color: var(--wash) }
+.map ellipse { stroke: none }
+.map ellipse.veil { opacity: 0; transition: opacity .4s }
+.map ellipse.veil.on { opacity: 1 }
+.map .link { stroke: var(--blue); stroke-width: 1.6px; opacity: 0; transition: opacity .3s }
+.map .link.on { opacity: .75 }
 .map button {
-  --dot: var(--muted);
   position: absolute;
+  left: calc(1% * (var(--x) + var(--zoom) * var(--left)));
+  top: calc(1% * (var(--y) + var(--zoom) * var(--top)));
   translate: -50% -1.7cqw;
   display: grid;
   justify-items: center;
   font: bold max(10px, 2.7cqw)/1.25 var(--serif);
   white-space: nowrap;
-  --halo: light-dark(#fffaf0, #302d2a);
   text-shadow: 0 0 2px var(--halo), 0 0 3px var(--halo), 0 0 4px var(--halo);
-  opacity: .62;
-  transition: opacity .25s;
+  transition: opacity .4s, left .6s cubic-bezier(.3, .7, .2, 1), top .6s cubic-bezier(.3, .7, .2, 1);
 }
-.map button::before { content: ""; width: 3.4cqw; height: 3.4cqw; border-radius: 50%; background: var(--dot); transition: scale .25s }
-.map :is(.near, [aria-pressed=true], :hover, :focus-visible) { opacity: 1 }
-.map [aria-pressed=true]::before { scale: 1.45 }
-/* The site's security policy ignores style attributes, so the places are here. */
-.map [data-note=release] { left: 50%; top: 10% }
-.map [data-note=api] { left: 50%; top: 47% }
-.map [data-note=cache] { left: 17%; top: 29% }
-.map [data-note=metrics] { left: 83%; top: 29% }
-.map [data-note=tests] { left: 17%; top: 72% }
-.map [data-note=traces] { left: 82%; top: 70% }
-.map .service { --dot: var(--blue) }
-.map .telemetry { --dot: var(--green) }
-.map .kit { --dot: var(--ochre) }
+.map { --halo: light-dark(#fffaf0, #302d2a) }
+.map button::before { content: ""; width: 3cqw; height: 3cqw; border-radius: 50%; background: var(--dot); box-shadow: 0 0 0 1.5px var(--halo); transition: scale .25s, box-shadow .25s }
+.map button.away { opacity: .4 }
+.map button:is(:hover, :focus-visible) { opacity: 1 }
+.map button[aria-pressed=true]::before { box-shadow: 0 0 0 2px var(--halo), 0 0 0 4px var(--blue) }
+/* The site's security policy ignores style attributes, so the places are here, as they are in atlas.mjs. */
+.map [data-note=cache] { --left: 16; --top: 20 }
+.map [data-note=api] { --left: 46; --top: 37 }
+.map [data-note=metrics] { --left: 80; --top: 18 }
+.map [data-note=traces] { --left: 85; --top: 63 }
+.map [data-note=tests] { --left: 14; --top: 63 }
+.map [data-note=release] { --left: 47; --top: 79 }
+@media (prefers-reduced-motion: no-preference) {
+  /* Each line a little after the one outside it, so that they flow. */
+  .map .level { transform-box: view-box; transform-origin: center; animation: ground 11s ease-in-out infinite }
+  .map .level:nth-of-type(2) { animation-delay: -.45s }
+  .map .level:nth-of-type(3) { animation-delay: -.9s }
+  .map .level:nth-of-type(4) { animation-delay: -1.35s }
+  .map .level:nth-of-type(5) { animation-delay: -1.8s }
+  .map .level:nth-of-type(6) { animation-delay: -2.25s }
+  .map .level:nth-of-type(7) { animation-delay: -2.7s }
+  .map .level:nth-of-type(8) { animation-delay: -3.15s }
+  @keyframes ground {
+    0%, 100% { transform: translate(-4px, 0) skewY(-1.4deg) }
+    25% { transform: translate(0, 5px) skewY(-.4deg) }
+    50% { transform: translate(4px, 0) skewY(1.4deg) }
+    75% { transform: translate(0, -5px) skewY(.4deg) }
+  }
+}
+@media (prefers-reduced-motion: reduce) { .map :is(svg, button, ellipse, path) { transition: none } }
 #links { margin: 0 }
 .changes { display: flex; gap: 1.2cqw; margin: 1.6cqw 0 2.4cqw }
 .changes button { flex: 1 0 auto; padding: .3em .4em; font-size: max(10px, 3.1cqw); border: 1px solid var(--line); border-radius: 1.5cqw; white-space: nowrap }
