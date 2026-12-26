@@ -19,6 +19,8 @@ A file such as a project's `README.md` can be read and edited without bringing i
 - Images cannot be pasted or dropped into it.
 - It is not a note: it has no wiki links, backlinks, tags, todos or earlier versions, search does not find it, and AI assistants cannot reach it.
 - **Add to Inbox** copies it into your notes. Images it links to are not copied with it.
+- **File → Open Recent** lists the last ten files you opened, and **Clear Menu** empties the list.
+- A window that is open when you quit comes back, where it was, when you next start Russ.MD. Close it with `⌘W` and it stays closed.
 
 Russ.MD does not make itself the app that opens markdown files. To choose that, select a markdown file in Finder, press `⌘I`, pick Russ.MD under **Open with** and click **Change All…**.
 

@@ -20,11 +20,14 @@ use gpui_kit::{
     size,
 };
 use russmd_core::index::Index;
+use russmd_core::layout::Frame;
 use russmd_core::library::Library;
 
 use crate::actions::{CloseWindow, MinimiseWindow, ToggleFullScreen, ZoomWindow};
+use crate::layout;
 use crate::main_window;
 use crate::menu_bar;
+use crate::recent;
 use crate::session::Session;
 use crate::theme::{self, Palette};
 use crate::workspace::{Current, Workspace};
@@ -125,25 +128,40 @@ enum Contents {
 /// Opens the window of a note that has been reserved, beside the main window.
 pub fn open(seed: Seed, beside: Bounds<Pixels>, cx: &mut App) {
     let note = seed.note.clone();
-    open_for(note, Contents::Note(seed), Some(beside), cx);
+    open_for(note, Contents::Note(seed), Some(beside), None, cx).detach();
 }
 
 /// Opens the window of the file at `path`, which is outside the notes folder `root`, or
 /// brings the one it has forward. `path` is its full path with no links in it.
 pub fn open_file(root: PathBuf, path: PathBuf, cx: &mut App) {
+    open_file_at(root, path, None, cx).detach();
+}
+
+/// As [`open_file`], with the window where it was before if `frame` says and it can
+/// still be seen there. The job is done when the window is open.
+pub fn open_file_at(root: PathBuf, path: PathBuf, frame: Option<Frame>, cx: &mut App) -> Task<()> {
     if has(&path, cx) {
         show(&path, cx);
-        return;
+        return Task::ready(());
     }
     reserve(path.clone(), cx);
     let beside =
         Current::get(cx).and_then(|(main, _)| main.update(cx, |_, window, _| window.bounds()).ok());
+    let was =
+        frame.and_then(|frame| layout::bounds_on_show(frame, (MINIMUM_WIDTH, MINIMUM_HEIGHT), cx));
     cx.activate(true);
-    open_for(path.clone(), Contents::File { root, path }, beside, cx);
+    open_for(path.clone(), Contents::File { root, path }, beside, was, cx)
 }
 
-/// Opens a window beside `beside`, or in the middle of the screen with no main window.
-fn open_for(key: PathBuf, contents: Contents, beside: Option<Bounds<Pixels>>, cx: &mut App) {
+/// Opens a window at `was`, or beside `beside`, or in the middle of the screen with no
+/// main window.
+fn open_for(
+    key: PathBuf,
+    contents: Contents,
+    beside: Option<Bounds<Pixels>>,
+    was: Option<Bounds<Pixels>>,
+    cx: &mut App,
+) -> Task<()> {
     let place = cx.default_global::<NoteWindows>().0.len().max(1);
     let off = px(STEP * (1 + (place - 1) % 8) as f32);
     let bounds = match beside {
@@ -159,7 +177,7 @@ fn open_for(key: PathBuf, contents: Contents, beside: Option<Bounds<Pixels>>, cx
         }
     };
     let options = WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        window_bounds: Some(WindowBounds::Windowed(was.unwrap_or(bounds))),
         titlebar: Some(TitlebarOptions {
             title: None,
             appears_transparent: true,
@@ -179,13 +197,13 @@ fn open_for(key: PathBuf, contents: Contents, beside: Option<Bounds<Pixels>>, cx
             eprintln!("russmd: could not open a window for the note: {error}");
             cx.update(|cx| {
                 forget(&key, cx);
+                recent::window_closed(&key, cx);
                 tell_main(cx, move |main, window, cx| {
                     main.note_came_back(&key, None, true, window, cx);
                 });
             });
         }
     })
-    .detach();
 }
 
 /// The window is there, and this is its workspace.
@@ -294,10 +312,25 @@ impl NoteWindow {
             Contents::Note(seed) => Some(seed.root.clone()),
             Contents::File { .. } => None,
         };
+        // A file's window is remembered, to come back at the next launch.
+        let file = match &contents {
+            Contents::Note(_) => None,
+            Contents::File { path, .. } => Some(path.clone()),
+        };
+        if let Some(file) = &file {
+            recent::window_at(file, layout::window_frame(window), cx);
+        }
+        let moved = file.clone();
         let subscriptions = vec![
+            cx.observe_window_bounds(window, move |_, window, cx| {
+                if let Some(file) = &moved {
+                    recent::window_at(file, layout::window_frame(window), cx);
+                }
+            }),
             cx.observe_window_appearance(window, |_, _, cx| theme::refresh(cx)),
-            cx.observe_window_activation(window, |_, window, cx| {
+            cx.observe_window_activation(window, move |_, window, cx| {
                 if window.is_window_active() {
+                    recent::brought_forward(file.as_deref(), cx);
                     theme::refresh_if_system_changed(cx);
                     // The pin and the order in the menu bar are another window's.
                     menu_bar::refresh(cx);

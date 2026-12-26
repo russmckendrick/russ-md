@@ -30,6 +30,7 @@ use crate::callout::Offer;
 use crate::document::{self, Document, InFlight, Place, sentence};
 use crate::note_window;
 use crate::notices::{self, Answer, Level};
+use crate::recent::{self, folder_shown};
 use crate::session::Session;
 use crate::spelling::Spelling;
 use crate::theme::Palette;
@@ -75,16 +76,6 @@ fn file_name(path: &Path) -> String {
     path.file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| path.display().to_string())
-}
-
-/// The folder a file is in, with the home folder written `~`.
-fn folder_shown(path: &Path, home: &Path) -> String {
-    let folder = path.parent().unwrap_or(path);
-    match folder.strip_prefix(home) {
-        Ok(rest) if rest.as_os_str().is_empty() => "~".to_owned(),
-        Ok(rest) => format!("~/{}", rest.display()),
-        Err(_) => folder.display().to_string(),
-    }
 }
 
 impl Workspace {
@@ -468,6 +459,7 @@ impl Workspace {
         };
         let job = self.put_away_file(cx);
         note_window::forget(&path, cx);
+        recent::window_closed(&path, cx);
         let Some(job) = job else {
             return;
         };

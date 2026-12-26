@@ -114,31 +114,43 @@ pub fn change(cx: &mut App, change: impl FnOnce(&mut Layout)) {
 /// Where to open the main window: the remembered place, if it can still be seen on one
 /// of the displays there are now.
 pub fn remembered_bounds(least: (f32, f32), cx: &App) -> Option<Bounds<Pixels>> {
+    bounds_on_show(get(cx).frame?, least, cx)
+}
+
+/// `frame` as a window's bounds, if a window there can still be seen on one of the
+/// displays there are now.
+pub fn bounds_on_show(frame: Frame, least: (f32, f32), cx: &App) -> Option<Bounds<Pixels>> {
     let displays: Vec<Frame> = cx
         .displays()
         .iter()
-        .map(|display| frame(display.bounds()))
+        .map(|display| frame_of(display.bounds()))
         .collect();
-    let frame = get(cx).frame_on(&displays, least)?;
-    Some(Bounds::new(
-        point(px(frame.x), px(frame.y)),
-        gpui_kit::size(px(frame.width), px(frame.height)),
-    ))
+    frame.is_shown_on(&displays, least).then(|| {
+        Bounds::new(
+            point(px(frame.x), px(frame.y)),
+            gpui_kit::size(px(frame.width), px(frame.height)),
+        )
+    })
+}
+
+/// Where a window is, to be remembered. A full-screen or zoomed window is where it would
+/// go back to.
+pub fn window_frame(window: &Window) -> Frame {
+    frame_of(match window.window_bounds() {
+        WindowBounds::Windowed(bounds)
+        | WindowBounds::Maximized(bounds)
+        | WindowBounds::Fullscreen(bounds) => bounds,
+    })
 }
 
 /// The main window was moved or resized. A full-screen or zoomed window is not
 /// remembered as such: the place it would go back to is.
 pub fn window_moved(window: &Window, cx: &mut App) {
-    let bounds = match window.window_bounds() {
-        WindowBounds::Windowed(bounds)
-        | WindowBounds::Maximized(bounds)
-        | WindowBounds::Fullscreen(bounds) => bounds,
-    };
-    let now = frame(bounds);
+    let now = window_frame(window);
     change(cx, |layout| layout.frame = Some(now));
 }
 
-fn frame(bounds: Bounds<Pixels>) -> Frame {
+fn frame_of(bounds: Bounds<Pixels>) -> Frame {
     Frame {
         x: f32::from(bounds.origin.x),
         y: f32::from(bounds.origin.y),

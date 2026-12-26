@@ -8,7 +8,7 @@
 
 use std::path::PathBuf;
 
-use gpui_kit::{App, AppContext};
+use gpui_kit::{App, AppContext, Task};
 use russmd_core::address::{self, Asked};
 use russmd_core::{reading, vault};
 
@@ -16,6 +16,7 @@ use crate::capture::{self, Form};
 use crate::main_window;
 use crate::note_window;
 use crate::notices::{self, Level};
+use crate::recent;
 use crate::session::Session;
 use crate::workspace::Start;
 
@@ -29,9 +30,11 @@ pub fn listen(application: &gpui_kit::Application) -> async_channel::Receiver<Ve
     asked
 }
 
-/// Answers what was asked for while the app started, and from then on.
-pub fn init(asked: async_channel::Receiver<Vec<String>>, cx: &mut App) {
+/// Answers what was asked for while the app started, and from then on. It waits for the
+/// windows of the last run to be open, so that what is asked for comes in front of them.
+pub fn init(asked: async_channel::Receiver<Vec<String>>, reopened: Task<()>, cx: &mut App) {
     cx.spawn(async move |cx| {
+        reopened.await;
         while let Ok(addresses) = asked.recv().await {
             cx.update(|cx| answer(addresses, cx));
         }
@@ -136,8 +139,12 @@ pub fn files(paths: Vec<PathBuf>, cx: &mut App) {
                         );
                     }),
                     None => match found {
-                        Some(found) => note_window::open_file(root.clone(), found, cx),
+                        Some(found) => {
+                            recent::opened(&found, cx);
+                            note_window::open_file(root.clone(), found, cx);
+                        }
                         None => {
+                            recent::forget(&path, cx);
                             let name = name_of(&path);
                             main_window::show_and(cx, move |_, _, cx| {
                                 notices::alert(

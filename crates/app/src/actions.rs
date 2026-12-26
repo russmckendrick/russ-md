@@ -254,6 +254,8 @@ actions!(
         CloseWindow,
         /// Choose a markdown file to open: File → Open…, `⌘O`.
         OpenMarkdownFile,
+        /// File → Open Recent → Clear Menu.
+        ClearRecentFiles,
         /// In a file that was changed or moved under unsaved typing: put what is in the
         /// editor into it.
         KeepMyText,
@@ -1219,6 +1221,8 @@ actions!(
         PressMenuBarIcon,
         /// Print the menu bar icon's menu, to be picked from. Driver builds only.
         PrintMenuBarMenu,
+        /// Print Open Recent, to be picked from. Driver builds only.
+        PrintRecentFiles,
         /// Print the app's menu bar as AppKit holds it: every menu and item, its keys and
         /// whether it is dimmed. Driver builds only: the driver cannot open a menu.
         PrintMenuBar,
@@ -1476,6 +1480,13 @@ pub struct OpenFile {
     /// The click was on the file's card and not on its button. The inline style selects
     /// the card then, and opens nothing.
     pub whole_card: bool,
+}
+
+/// Open one of the files of File → Open Recent.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct OpenRecentFile {
+    pub path: PathBuf,
 }
 
 /// Open a video on the web, from its card, in the browser.
@@ -2092,6 +2103,10 @@ pub fn register(cx: &mut App) {
         }
     });
     cx.on_action(|_: &OpenMarkdownFile, cx| choose_markdown_file(cx));
+    cx.on_action(|action: &OpenRecentFile, cx| {
+        crate::opening::files(vec![action.path.clone()], cx);
+    });
+    cx.on_action(|_: &ClearRecentFiles, cx| crate::recent::clear(cx));
     cx.on_action(|action: &RecordHotkey, cx| {
         settings_window::record_hotkey(Some(action.hotkey), cx);
     });
@@ -2632,6 +2647,19 @@ fn compose_in(title: &'static str, cx: &mut App) {
 #[cfg(feature = "driver")]
 pub fn register_for_driver(cx: &mut App) {
     crate::inline_proof::bind(cx);
+    // The native menu bar cannot be reached by the driver: this prints Open Recent, and
+    // the menu keys pick from it.
+    cx.on_action(|_: &PrintRecentFiles, cx| {
+        let files = crate::recent::files(cx);
+        let home = crate::session::Session::global(cx).home.clone();
+        let mut entries: Vec<crate::menus::Entry> = crate::recent::labelled(&files, &home)
+            .into_iter()
+            .map(|(label, path)| crate::menus::Entry::item(label, OpenRecentFile { path }))
+            .collect();
+        entries.push(crate::menus::Entry::item("Clear Menu", ClearRecentFiles));
+        crate::menus::print(entries, cx);
+    });
+    cx.bind_keys([KeyBinding::new("ctrl-alt-shift-r", PrintRecentFiles, None)]);
     cx.on_action(|_: &CloseWindowThenCapture, cx| {
         main_window::close(cx);
         cx.spawn(async move |cx| {

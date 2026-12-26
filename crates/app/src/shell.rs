@@ -37,6 +37,9 @@ impl Shell {
             // Reduce Transparency may have been switched while the app was in the background.
             cx.observe_window_activation(window, |_, window, cx| {
                 if window.is_window_active() {
+                    crate::recent::brought_forward(None, cx);
+                }
+                if window.is_window_active() {
                     theme::refresh_if_system_changed(cx);
                 }
             }),

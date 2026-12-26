@@ -13,6 +13,8 @@
 //! dims an item whose action nothing in the window in front would answer, and shows
 //! beside each item the key its action is bound to.
 
+use std::path::PathBuf;
+
 use gpui_kit::{
     App, Global, Menu, MenuItem, OsAction, SystemMenuType,
     component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo},
@@ -38,9 +40,11 @@ use crate::actions::{
     TogglePinOpenNote, ToggleSidebar, ToggleStrikethrough, ToggleTaskAtCaret, ToggleTodoCapture,
     TrashOpenNote, UnfoldAllHeadings, UnfoldHeading, ZoomWindow,
 };
+use crate::actions::{ClearRecentFiles, OpenRecentFile};
 use crate::layout;
 use crate::main_window;
 use crate::pins;
+use crate::recent;
 use crate::session::Session;
 use crate::workspace::{directions, reversed, templates_of};
 use russmd_core::callout::Callout;
@@ -65,6 +69,8 @@ pub struct Shown {
     pub told: Told,
     /// The templates a note can be made from.
     pub templates: Vec<Template>,
+    /// The files of Open Recent, each with what it is called.
+    pub recent: Vec<(String, PathBuf)>,
 }
 
 /// What the main window tells the bar: what its items are named for that only the window
@@ -106,6 +112,7 @@ pub fn refresh(cx: &mut App) {
             .notes_folder()
             .map(|root| templates_of(root, cx))
             .unwrap_or_default(),
+        recent: recent::labelled(&recent::files(cx), &Session::global(cx).home),
     };
     cx.set_menus(menus(shown));
     native::finish();
@@ -122,6 +129,26 @@ pub fn set_dock_menu(cx: &App) {
         MenuItem::action("Add a Todo…", ToggleTodoCapture),
         MenuItem::action("Save a Link…", ToggleLinkCapture),
     ]);
+}
+
+/// The Open Recent submenu of the File menu (the plan, section 3.35).
+fn recent_menu(files: &[(String, PathBuf)]) -> Menu {
+    let mut items: Vec<MenuItem> = files
+        .iter()
+        .map(|(label, path)| {
+            let action = OpenRecentFile { path: path.clone() };
+            MenuItem::action(label.clone(), action)
+        })
+        .collect();
+    if !items.is_empty() {
+        items.push(MenuItem::separator());
+    }
+    items.push(MenuItem::action("Clear Menu", ClearRecentFiles).disabled(files.is_empty()));
+    Menu {
+        name: "Open Recent".into(),
+        items,
+        disabled: false,
+    }
 }
 
 /// The Insert Diagram submenu of the Format menu (the plan, section 3.26).
@@ -279,6 +306,7 @@ fn menus(shown: Shown) -> Vec<Menu> {
                 MenuItem::action("Quick Capture", ToggleCapture),
                 MenuItem::separator(),
                 MenuItem::action("Open…", OpenMarkdownFile),
+                MenuItem::submenu(recent_menu(&shown.recent)),
                 MenuItem::action("Open Note in New Window", OpenNoteWindow),
                 MenuItem::action("Close Window", CloseWindow),
                 MenuItem::separator(),

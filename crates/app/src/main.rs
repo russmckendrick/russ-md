@@ -43,6 +43,7 @@ mod pdf;
 mod pins;
 mod preview;
 mod reader;
+mod recent;
 mod reminders;
 mod session;
 mod settings_window;
@@ -231,6 +232,10 @@ fn main() -> ExitCode {
         eprintln!("russmd: {error}");
         russmd_core::pins::Pins::default()
     });
+    let outside_files = russmd_core::recent::Recent::load(&data_dir).unwrap_or_else(|error| {
+        eprintln!("russmd: {error}");
+        russmd_core::recent::Recent::default()
+    });
     let folded = russmd_core::folds::Folds::load(&data_dir).unwrap_or_else(|error| {
         eprintln!("russmd: {error}");
         russmd_core::folds::Folds::default()
@@ -286,6 +291,7 @@ fn main() -> ExitCode {
         versions::init(cx);
         layout::init(window_layout, cx);
         pins::init(pinned, cx);
+        recent::init(outside_files, cx);
         folds::init(folded, cx);
         folders::init(folder_details, cx);
         // Before any window, so that each one is drawn in the theme from its first frame.
@@ -315,8 +321,10 @@ fn main() -> ExitCode {
 
         cx.activate(true);
         main_window::show(cx);
+        // The windows of files that were open when the app was last quit.
+        let reopened = recent::reopen(cx);
         // What macOS asked for while the app started, and whatever it asks for later.
-        opening::init(asked, cx);
+        opening::init(asked, reopened, cx);
         if open_settings {
             settings_window::open(cx);
         }

@@ -42,6 +42,20 @@ pub struct Frame {
 }
 
 impl Frame {
+    /// Whether a window here could be seen and moved on one of `displays`, and is at
+    /// least `least` in size.
+    pub fn is_shown_on(&self, displays: &[Frame], least: (f32, f32)) -> bool {
+        self.is_finite()
+            && self.width >= least.0
+            && self.height >= least.1
+            && displays.iter().any(|display| {
+                let (width, height) = self.overlap(display);
+                // The top of the window is what it is moved by, so that must be on show.
+                let top_on_display = self.y >= display.y && self.y < display.y + display.height;
+                width >= VISIBLE_MIN && height >= VISIBLE_MIN && top_on_display
+            })
+    }
+
     fn is_finite(&self) -> bool {
         [self.x, self.y, self.width, self.height]
             .iter()
@@ -295,19 +309,8 @@ impl Layout {
     /// A display that has been unplugged, or a file from another Mac, gives `None`, and
     /// the window is then centred as on a first launch.
     pub fn frame_on(&self, displays: &[Frame], least: (f32, f32)) -> Option<Frame> {
-        let frame = self.frame.filter(Frame::is_finite)?;
-        if frame.width < least.0 || frame.height < least.1 {
-            return None;
-        }
-        displays
-            .iter()
-            .any(|display| {
-                let (width, height) = frame.overlap(display);
-                // The top of the window is what it is moved by, so that must be on show.
-                let top_on_display = frame.y >= display.y && frame.y < display.y + display.height;
-                width >= VISIBLE_MIN && height >= VISIBLE_MIN && top_on_display
-            })
-            .then_some(frame)
+        self.frame
+            .filter(|frame| frame.is_shown_on(displays, least))
     }
 }
 
