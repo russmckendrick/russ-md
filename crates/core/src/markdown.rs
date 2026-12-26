@@ -10,6 +10,8 @@
 //! tree, and where markdown is ambiguous it leaves the text plain. The read view parses
 //! properly.
 
+pub mod colour;
+
 use std::ops::Range;
 
 use crate::callout::Callout;

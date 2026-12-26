@@ -2,7 +2,8 @@
 //! file name in step with the title, and what happens when the file changes on disk
 //! underneath the app (the plan, sections 3.5, 3.6 and 3.11).
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
+use std::collections::HashMap;
 use std::io::ErrorKind;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -19,7 +20,9 @@ use gpui_kit::{
     px,
 };
 use russmd_core::dates::{self, LocalTime};
+use russmd_core::export::{Highlighter, Token};
 use russmd_core::history::{self, By, History};
+use russmd_core::markdown::colour::{self, Colour};
 use russmd_core::settings::EditorStyle;
 use russmd_core::vault::{self, Saved};
 use russmd_core::{Error, library, markdown, note, passage, repeat, spelling, text};
@@ -32,6 +35,7 @@ use crate::actions::{
     DescribeImage, DismissCallout, EditImageMarkdown, IgnoreSpelling, SetNoteMode, ToggleEditRead,
 };
 use crate::callout::{self, Callout, Offer};
+use crate::code_tokens::KitHighlighter;
 use crate::document::{self, Document, InFlight, Place, PutAway, sentence};
 use crate::menus::Entry;
 use crate::session::Session;
@@ -87,6 +91,46 @@ fn highlight(style: markdown::Style, palette: &Palette) -> HighlightStyle {
             color: None,
         }),
         ..Default::default()
+    }
+}
+
+/// What the highlighter said of each fenced block it has read, so that a key pressed
+/// elsewhere in the note does not read them all again.
+#[derive(Default)]
+pub(super) struct CodeColouring {
+    /// Made when first asked for; `Some(None)` where the code colours cannot be built.
+    highlighter: OnceCell<Option<KitHighlighter>>,
+    /// By language and code: what was found, and whether it was asked for this time.
+    read: RefCell<HashMap<(String, String), Block>>,
+}
+
+/// A block's coloured pieces, and whether it was asked for this time.
+type Block = (Vec<(Range<usize>, Token)>, bool);
+
+impl CodeColouring {
+    /// Drops the blocks that were not asked for since the last call.
+    fn forget_unused(&self) {
+        self.read
+            .borrow_mut()
+            .retain(|_, (_, asked)| std::mem::take(asked));
+    }
+}
+
+impl Highlighter for CodeColouring {
+    fn highlight(&self, language: &str, code: &str) -> Vec<(Range<usize>, Token)> {
+        let mut read = self.read.borrow_mut();
+        let (found, asked) = read
+            .entry((language.to_owned(), code.to_owned()))
+            .or_insert_with(|| {
+                let highlighter = self.highlighter.get_or_init(KitHighlighter::new);
+                let found = highlighter
+                    .as_ref()
+                    .map(|highlighter| highlighter.highlight(language, code))
+                    .unwrap_or_default();
+                (found, true)
+            });
+        *asked = true;
+        found.clone()
     }
 }
 
@@ -325,6 +369,31 @@ impl Workspace {
             Vec::new()
         };
         self.styles.set(decorations, cx);
+        let decorations = if styled {
+            let palette = Palette::global(cx);
+            let [_, keyword, function, type_, string] = palette.code_colours;
+            colour::colours(&text, &scan, &self.code_colouring)
+                .into_iter()
+                .map(|(range, colour)| {
+                    let colour = match colour {
+                        Colour::Keyword => keyword,
+                        Colour::Function => function,
+                        Colour::Type => type_,
+                        Colour::String => string,
+                        Colour::Muted => palette.muted,
+                    };
+                    let style = HighlightStyle {
+                        color: Some(colour),
+                        ..Default::default()
+                    };
+                    TextDecoration::new(range, style)
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        self.syntax.set(decorations, cx);
+        self.code_colouring.forget_unused();
         *self.code_rows.blocks.borrow_mut() = if styled {
             scan.code_blocks.clone()
         } else {

@@ -294,7 +294,12 @@ The source view shows the markdown itself, lightly styled. Everything is one siz
 | Done tasks | `muted`, struck through |
 | Wiki links | Accent |
 | Tags (`#tag`) | `secondary`. Added with tags on 20 December 2026 (section 7.13) |
-| Fenced code | In the first version: the body font at the same size as the rest, on the code background, as a band the full width of the text column with square corners. The radius of 9 at the top of the first line and the bottom of the last, which this row first asked for, is not drawn: the source editor can tint a whole row and cannot round it. The source editor also draws one font, so the monospaced 13.5 / 1.75 this row first asked for arrives with the inline editor (the plan, section 5.2 and decision 21) |
+| Heading lines, HTML tag names | The theme's `keyword` colour. This row and the four under it were added on 26 December 2026, when the user asked for HTML and markdown to be highlighted in the source view. Where an element above has a colour of its own, that one is drawn |
+| Link text | The theme's `function` colour |
+| HTML attribute names | The theme's `type` colour |
+| Attribute values, addresses written out, inline code | The theme's `string` colour |
+| HTML brackets and comments | `muted` |
+| Fenced code | In the first version: the body font at the same size as the rest, on the code background, as a band the full width of the text column with square corners. The radius of 9 at the top of the first line and the bottom of the last, which this row first asked for, is not drawn: the source editor can tint a whole row and cannot round it. The source editor also draws one font, so the monospaced 13.5 / 1.75 this row first asked for arrives with the inline editor (the plan, section 5.2 and decision 21). Since 26 December 2026 the code takes the theme's four syntax colours, by the language its fence names |
 | Caret | Accent, 1.5 wide |
 | Front matter | As written, with no styling |
 

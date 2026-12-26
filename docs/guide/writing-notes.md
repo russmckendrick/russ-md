@@ -61,7 +61,7 @@ There is no Save command. A note is saved less than a second after you stop typi
 
 ## The two editor styles
 
-By default the editor shows your markdown lightly styled: headings in a serif, bold in bold, and the marks themselves kept in view.
+By default the editor shows your markdown as written, with the marks kept in view: headings and bold in bold, and headings, link text, addresses, inline code, HTML and the code in fenced blocks in your theme's colours. A code block inside a quotation is not coloured there.
 
 Choose **Source** or **Inline** at the top of the note, in the View menu or through `⌘K`. Inline draws each block as it will read and shows the markdown of the block you are typing in. The app remembers your choice. **Read** shows the rendered note and `⌘E` switches between Read and your last editor.
 

@@ -439,6 +439,10 @@ pub struct Workspace {
     scan: Rc<Scan>,
     /// The colours and weights of the styled source.
     styles: TextDecorationCollection,
+    /// The colours of headings, links, HTML and code in the source view.
+    syntax: TextDecorationCollection,
+    /// Reads the fenced blocks for those colours.
+    code_colouring: editing::CodeColouring,
     /// The wavy lines under misspelt words.
     underlines: TextDecorationCollection,
     /// The lines of the fenced code blocks, which the editor paints a band behind.
@@ -584,11 +588,13 @@ impl Workspace {
         let this = cx.weak_entity();
         let inline =
             cx.new(|cx| inline::InlineEditor::new(editor.clone(), this, linked.clone(), cx));
-        let (underlines, styles, code_rows, marks) = editor.update(cx, |editor, cx| {
+        let (underlines, styles, syntax, code_rows, marks) = editor.update(cx, |editor, cx| {
             // Where two collections set the same property the first wins, and no style
             // here sets an underline, so the order only matters if one ever does.
             let underlines = editor.create_decorations_collection(Vec::new(), cx);
             let styles = editor.create_decorations_collection(Vec::new(), cx);
+            // Under the styles: a mark, a wiki link or a tag keeps its own colour.
+            let syntax = editor.create_decorations_collection(Vec::new(), cx);
             let code_rows = Rc::new(editing::CodeRows::default());
             editor.create_line_decorations_collection(code_rows.clone(), cx);
             let marks = editor.create_range_decorations_collection(Vec::new(), cx);
@@ -600,7 +606,7 @@ impl Workspace {
             lsp.definition_provider = Some(Rc::new(linking::Definitions(linked.clone())));
             lsp.show_document = Some(Rc::new(linking::show_document));
             lsp.set_completion_highlighter(Rc::new(|_, _| Vec::new()));
-            (underlines, styles, code_rows, marks)
+            (underlines, styles, syntax, code_rows, marks)
         });
         // It keeps where it painted its text, which is how a tick is drawn in the box of
         // the task that was ticked (`reading::Tick`).
@@ -760,6 +766,8 @@ impl Workspace {
             styles,
             underlines,
             code_rows,
+            syntax,
+            code_colouring: Default::default(),
             misspelt: Vec::new(),
             seen_caret: None,
             focus_on_load: false,

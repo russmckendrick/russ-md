@@ -14,6 +14,7 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## Changed
 
+- Source colours your markdown and HTML: headings, link text, addresses, inline code, HTML tags and attributes, and the code in fenced blocks by its language.
 - In a dark theme, a `<picture>` that has a dark version of an image shows it, in Inline and Read.
 - A markdown file from elsewhere that you open or drop on the window now opens to be edited, where before the app offered to copy it to your Inbox.
 - In the terminal version, `tab` in a note goes to its next link or box before it goes to the next column. `←` and `→` go from column to column as before.
