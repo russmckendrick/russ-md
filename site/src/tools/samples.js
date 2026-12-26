@@ -1,31 +1,30 @@
-export const answer = `# Moving the photo library
+export const answer = `# Search API v1.8
 
-The move takes **about two hours**, most of it copying. Check there is [enough space](https://support.apple.com/guide/photos/welcome/mac) first.
+The canary is serving **5% of traffic**. Compare the [latency figures](#latency) before the next rollout.
 
-## In order
+## Release checklist
 
-1. Quit Photos on every Mac
-2. Copy the library to the new disk
-   - Leave the original where it is
-   - Do not open either copy yet
-3. Hold \`⌥\` while opening Photos, and choose the copy
+1. Build the container image
+2. Deploy to staging
+   - Run the smoke tests
+   - Check the cache hit rate
+3. Start the canary
 
-## How long it takes
+## Latency
 
-| Step | Time | Can be undone |
-|------|-----:|:-------------:|
-| Copy | 90 min | Yes |
-| Check | 20 min | Yes |
-| Delete the original | 1 min | **No** |
+| Version | Median | p99 |
+|---------|-------:|----:|
+| v1.7 | 42 ms | 380 ms |
+| v1.8 | 43 ms | **760 ms** |
 
-- [x] Back up
-- [ ] Copy the library
+- [x] Compare traces by version
+- [ ] Remove the second query on cache misses
 
 > [!WARNING]
-> Keep the original until you have checked the copy.
+> Hold traffic at 5% until p99 recovers.
 
 \`\`\`sh
-du -sh ~/Pictures
+kubectl rollout status deploy/search
 \`\`\`
 `;
 export const linked = `# Release checklist

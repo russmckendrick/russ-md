@@ -314,42 +314,6 @@ figcaption{color:var(--muted);font-size:16px}
 .pier img{width:90px;height:auto}.landing header nav{font-size:13px}.spread h2,.desk h2,.install h2,.access h3{font-size:42px}
 }
 
-/* The two contour fields share a drawing. Mask the lines behind the copy. */
-.field {
-  position:absolute; inset:0; z-index:-1; pointer-events:none; overflow:hidden;
-  --start:#0079e7; --middle:#36c5d4; --end:#5462f3;
-  --left-glow:light-dark(#9ce0ff,#0d4773);
-  --right-glow:light-dark(#b9bdff,#283782);
-  background:
-    radial-gradient(ellipse 49% 52% at 52% 17%,var(--paper) 15%,transparent),
-    radial-gradient(ellipse 65% 60% at 0 66%,var(--left-glow),transparent),
-    radial-gradient(ellipse 60% 65% at 100% 48%,var(--right-glow),transparent),
-    var(--panel);
-}
-.field .start { stop-color:var(--start) }
-.field .middle { stop-color:var(--middle) }
-.field .end { stop-color:var(--end) }
-.field.top { height:clamp(700px,70vw,1020px); mask-image:linear-gradient(black 68%,transparent) }
-.field .current { position:absolute; inset:-6% }
-.field svg {
-  display:block; width:100%; height:100%; stroke:none; stroke-width:1;
-  mask-image:radial-gradient(ellipse 45% 40% at 52% 27%,transparent 44%,black);
-  opacity:.84;
-}
-[data-variant=tide] .field {
-  --left-glow:light-dark(#86ecd6,#006558); --right-glow:light-dark(#8cd4ff,#114d8d);
-  --start:#009581; --middle:#338eff; --end:#0079bb;
-}
-[data-variant=tide] .field.top .current { scale:-1 1; height:123%; top:-12%; animation-duration:30s }
-[data-variant=tide] .hero em { color:light-dark(#00796e,#67e4ce) }
-[data-variant=prism] .field {
-  --left-glow:light-dark(#d5b9ff,#4c318f); --right-glow:light-dark(#ffd4cc,#763553);
-  --start:#7834ea; --middle:#2678f2; --end:#ee526f;
-}
-[data-variant=prism] .field.top .current { scale:1 -1; top:-17%; animation-duration:24s }
-[data-variant=prism] .field.top svg { mask-image:radial-gradient(ellipse 49% 46% at 50% 63%,transparent 48%,black) }
-[data-variant=prism] .hero em { color:light-dark(#6340cf,#beabff) }
-
 /* A single surface for the download, wordmark and footer navigation. */
 .closing { position:relative; isolation:isolate; text-align:center }
 .field.bottom {
@@ -374,19 +338,6 @@ figcaption{color:var(--muted);font-size:16px}
   .field.bottom .current { height:65%; top:36%; opacity:.34 }
   .closing .install { padding-bottom:78px }
 }
-@media (prefers-reduced-motion:no-preference) {
-  /* Keep the gradient and its paths together on one composited layer. */
-  .field .current { animation:contour 16s -3s ease-in-out infinite }
-  .field.bottom .current { animation-duration:28s; animation-direction:reverse }
-  .field[data-away] .current { animation-play-state:paused }
-  @keyframes contour {
-    0%,100% { transform:translate3d(-1%,0,0) skewY(-1.3deg) }
-    25% { transform:translate3d(0,1.9%,0) skewY(-.35deg) }
-    50% { transform:translate3d(1%,0,0) skewY(1.3deg) }
-    75% { transform:translate3d(0,-1.9%,0) skewY(.35deg) }
-  }
-}
-
 .example-pages { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin:24px auto 0; max-width:440px }
 .example-pages button { padding:8px 0; font:500 14px system-ui; color:var(--muted); border-radius:12px }
 .example-pages svg { width:min(85%,69px); margin:0 auto 8px; stroke:none; stroke-width:2.5; transition:transform .24s }

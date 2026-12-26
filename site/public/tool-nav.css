@@ -1,6 +1,6 @@
-.landing:is(.workbench,.directory) header { margin-block:0 }
+.landing.workbench header { margin-block:0 }
 @media(min-width:1001px) {
-  .landing:is(.workbench,.directory) :is(header,.site-foot) { width:min(94%,1480px) }
+  .landing.workbench :is(header,.site-foot) { width:min(94%,1480px) }
 }
 .tool-layout {
   width:min(94%,1480px); margin:14px auto 30px; display:grid; align-items:start;
@@ -20,25 +20,29 @@
 .tool-index summary::-webkit-details-marker { display:none }
 .tool-index :focus-visible { outline-offset:-2px; border-radius:6px }
 @media(min-width:1001px) {
+  .tool-index { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:7px }
   .tool-index summary { margin-bottom:6px }
+  .tool-index:has(details:not([open])) { padding:0; background:none; border:0 }
+  .tool-index nav a:hover { background:var(--wash) }
+  .tool-index a:not([aria-current]) svg { color:var(--muted) }
   .tool-index summary span { display:none }
   .tool-index summary:hover { color:var(--blue); background:color-mix(in srgb,var(--blue) 8%,transparent) }
   .tool-layout:has(.tool-index details:not([open])) { display:block; position:relative; width:94% }
   .tool-index:has(details:not([open])) { position:absolute; top:2px; left:0 }
   .tool-index details:not([open]) summary { padding:11px; background:var(--line) }
   .tool-index details:not([open]) strong { display:none }
-  .tool-index:has(details:not([open])) + main :is(.tool-title,.opening) > h1 { padding-left:52px }
+  .tool-index:has(details:not([open])) + main .tool-title > h1 { padding-left:52px }
 }
 @media(max-width:1000px) {
   .tool-layout { display:block; width:90%; margin-top:10px }
   .tool-index { top:10px; max-height:none; overflow:visible; margin-bottom:12px; width:fit-content }
   .tool-index summary {
     display:flex; background:light-dark(#eeeef1,#262b36); color:var(--blue);
-    font-weight:550; padding:10px 16px; border-radius:22px;
+    font-weight:550; padding:10px 16px; border-radius:10px;
   }
   .tool-index nav {
     position:absolute; top:calc(100% + 8px); left:0; width:min(78vw,290px); max-height:70dvh;
-    overflow:auto; padding:12px 20px; border-radius:18px; background:light-dark(#fffefa,#242832);
+    overflow:auto; padding:12px 20px; border-radius:18px; background:light-dark(#fff,#292c32);
     box-shadow:0 12px 36px #11182730,0 0 0 1px var(--line);
   }
   .tool-index strong { display:none }

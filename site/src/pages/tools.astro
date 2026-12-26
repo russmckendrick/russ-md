@@ -6,24 +6,34 @@ import { tools } from '../tools/tools.js';
   <Fragment slot="opening">
     <h1>Markdown <em>tools.</em></h1>
     <p>Six tools that run in this tab. Your text stays here.</p>
-    <button class="primary" id="paste" title="Open pasted text in Copy to other apps">Paste Markdown <kbd id="paste-key" hidden>⌘V</kbd></button>
+    <button class="primary" id="paste" title="Open pasted text in Copy to other apps">
+      <svg viewBox="0 0 20 20" width="19" aria-hidden="true"><path d="M6 4H5Q3 4 3 6v10q0 2 2 2h10q2 0 2-2V6q0-2-2-2h-1M7 9h6m-6 4h4"/><rect x="6" y="2" width="8" height="4" rx="1.5"/></svg>
+      Paste Markdown <kbd id="paste-key" hidden>⌘V</kbd>
+    </button>
     <p class="notice" id="toast" role="status"></p>
   </Fragment>
   <nav class="tiles" aria-label="Markdown tools">
-    {tools.map(item => (
-      <a class={item.id} href={'/tools/' + item.id}>
-	<div class="illustration" aria-hidden="true">
-	  <div class="mini">
-	    {item.id === 'copy-markdown' && <><code>**Build**</code><b>Build</b></>}
-	    {item.id === 'preview' && <><b>Release</b><i></i><i></i><i></i></>}
-	    {item.id === 'tables' && <><b>Stage</b><b>Time</b><span>Test</span><span>10:00</span><span>Deploy</span><span>11:20</span></>}
-	    {item.id === 'links' && <><span>Read the <u>API docs</u></span><b>✓</b></>}
-	    {item.id === 'diagrams' && <svg viewBox="0 0 160 92"><path d="M80 29v15H33v18m47-18h47v18"/><rect x="47" y="2" width="66" height="27" rx="7"/><rect x="2" y="62" width="62" height="27" rx="7"/><rect x="96" y="62" width="62" height="27" rx="7"/></svg>}
-	    {item.id === 'front-matter' && <code>---<br/><b>title</b>: Release<br/><b>tags</b>: [api]<br/>---</code>}
-	  </div>
-	</div>
-	<strong>{item.name}</strong>
-	<p>{item.about}</p>
+    {tools.map(({id, icon, name, about}) => (
+      <a class={id} href={'/tools/' + id}>
+        <div class="tile-title">
+          <svg viewBox="0 0 16 16" width="22" aria-hidden="true" set:html={icon} />
+          <strong>{name}</strong>
+          <svg class="arrow" viewBox="0 0 16 16" width="17" aria-hidden="true"><path d="M3 8h10m-5-5 5 5-5 5"/></svg>
+        </div>
+        <p>{about}</p>
+        <div class="example" aria-hidden="true">
+          {id === 'copy-markdown' && <><code>**Deploy**</code><span>→</span><b>Deploy</b></>}
+          {id === 'preview' && <div class="document"><b>Release notes</b><i></i><i></i></div>}
+          {id === 'tables' && <div class="cells"><b>Version</b><b>p99</b><span>v1.7</span><span>380 ms</span><span>v1.8</span><span>760 ms</span></div>}
+          {id === 'links' && <><code>[API](<u>#api</u>)</code><svg width="23" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8"/><path d="m6 10 3 3 5-6"/></svg></>}
+          {id === 'diagrams' && <svg width="204" viewBox="0 0 204 76">
+            <path d="M50 38h35m-5-5 5 5-5 5m44-5h32m-5-5 5 5-5 5"/>
+            <rect x="4" y="22" width="46" height="32" rx="7"/>
+            <path d="M105 17l21 21-21 21-21-21Z"/>
+            <rect x="157" y="22" width="43" height="32" rx="7"/>
+          </svg>}
+          {id === 'front-matter' && <code><b>title</b>: Search API<br/><b>tags</b>: [api, rust]<br/><b>draft</b>: false</code>}
+        </div>
       </a>
     ))}
   </nav>

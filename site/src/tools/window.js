@@ -12,35 +12,39 @@ export const kept = {
 
 // Keep all links available without JavaScript. On small screens the list folds away.
 const navigation = document.querySelector('.tool-index details');
-const compact = matchMedia('(max-width:1000px)');
-const toggle = navigation.querySelector('summary');
-let collapsed = kept.get('sidebar') === 'collapsed';
-function labelNavigation() {
-  const label = compact.matches ? 'Switch tools' : navigation.open ? 'Hide tools sidebar' : 'Show tools sidebar';
-  toggle.title = label;
-  toggle.setAttribute('aria-label', label);
-}
-function fitNavigation() {
-  navigation.open = !compact.matches && !collapsed;
-  labelNavigation();
-}
-navigation.addEventListener('toggle', () => {
-  if (!compact.matches) {
-    collapsed = !navigation.open;
-    kept.set('sidebar', collapsed ? 'collapsed' : 'expanded');
+if (navigation) setupNavigation(navigation);
+
+function setupNavigation(navigation) {
+  const compact = matchMedia('(max-width:1000px)');
+  const toggle = navigation.querySelector('summary');
+  let collapsed = kept.get('sidebar') === 'collapsed';
+  function labelNavigation() {
+    const label = compact.matches ? 'Switch tools' : navigation.open ? 'Hide tools sidebar' : 'Show tools sidebar';
+    toggle.title = label;
+    toggle.setAttribute('aria-label', label);
   }
-  labelNavigation();
-});
-fitNavigation();
-compact.addEventListener('change', fitNavigation);
-document.addEventListener('click', event => {
-  if (compact.matches && !navigation.contains(event.target)) navigation.open = false;
-});
-navigation.addEventListener('keydown', event => {
-  if (event.key !== 'Escape' || !compact.matches) return;
-  navigation.open = false;
-  toggle.focus();
-});
+  function fitNavigation() {
+    navigation.open = !compact.matches && !collapsed;
+    labelNavigation();
+  }
+  navigation.addEventListener('toggle', () => {
+    if (!compact.matches) {
+      collapsed = !navigation.open;
+      kept.set('sidebar', collapsed ? 'collapsed' : 'expanded');
+    }
+    labelNavigation();
+  });
+  fitNavigation();
+  compact.addEventListener('change', fitNavigation);
+  document.addEventListener('click', event => {
+    if (compact.matches && !navigation.contains(event.target)) navigation.open = false;
+  });
+  navigation.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !compact.matches) return;
+    navigation.open = false;
+    toggle.focus();
+  });
+}
 
 /* The line at the foot of the sheet */
 

@@ -127,9 +127,14 @@ test('the example respects read, append and editing permissions', () => {
   assert.equal(sample().tasks.length, 2);
 });
 
-test('the tool switcher links every tool and marks only the current page', () => {
+test('the directory lists each editor once and each editor has a tool switcher', () => {
   const paths = ['/tools', ...tools.map(tool => '/tools/' + tool.id)];
-  for (const path of paths) {
+  const directory = readFileSync('target/site/tools.html', 'utf8');
+  const tiles = directory.match(/<nav class="tiles" aria-label="Markdown tools">([\s\S]*?)<\/nav>/)[1];
+  assert.deepEqual([...tiles.matchAll(/href="([^"]+)"/g)].map(link => link[1]), paths.slice(1));
+  assert.doesNotMatch(directory, /class="tool-index"/);
+  assert.match(directory, /id="paste"/);
+  for (const path of paths.slice(1)) {
     const html = readFileSync('target/site' + path + '.html', 'utf8');
     const nav = html.match(/<nav aria-label="Tools">([\s\S]*?)<\/nav>/)[1];
     const links = [...nav.matchAll(/<a href="([^"]+)"([^>]*)>/g)];

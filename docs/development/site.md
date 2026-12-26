@@ -38,7 +38,7 @@ The [guide](https://russ.md/guide) uses the chapters in the order listed in `doc
 
 ## Tools
 
-[russ.md/tools](https://russ.md/tools) lists six Markdown tools. Paste on the landing page to open Copy to other apps. Each tool groups its controls above the document. The directory and all six tools share the left navigation in `site/src/tools/ToolLayout.astro`. It highlights the current page and stays in view while scrolling. Select the sidebar icon to give the tool the full width. The tab remembers this choice across tools. On narrow screens, Switch tools opens the same links above the document. They run in the browser and nothing is uploaded. What is pasted is kept in the tab's session storage, so that it survives a reload and can go from one tool to the next, and closing the tab forgets it.
+[russ.md/tools](https://russ.md/tools) lists six Markdown tools. Paste on the landing page to open Copy to other apps. Each tool groups its controls above the document. The directory shows one example per tool under the same animated header as the home page. The six editors share the left navigation in `site/src/tools/ToolLayout.astro`. It highlights the current page and stays in view while scrolling. Select the sidebar icon to give the tool the full width. The tab remembers this choice across tools. On narrow screens, Switch tools opens the same links above the document. They run in the browser and nothing is uploaded. What is pasted is kept in the tab's session storage, so that it survives a reload and can go from one tool to the next, and closing the tab forgets it.
 
 | Tool | Address | What it does |
 |---|---|---|
