@@ -280,6 +280,51 @@ impl Workspace {
                     }),
             );
 
+        if by_week {
+            // A row per day leaves room for both the task and its source.
+            let agenda = weeks
+                .into_iter()
+                .flatten()
+                .enumerate()
+                .map(|(at, day)| {
+                    let items = days.get(&day).map(Vec::as_slice).unwrap_or_default();
+                    self.render_todo_day(
+                        at,
+                        day,
+                        month,
+                        items,
+                        Look {
+                            timed: true,
+                            ..look
+                        },
+                        palette,
+                        cx,
+                    )
+                })
+                .collect::<Vec<_>>();
+            return div()
+                .id("todo-week")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .px(px(28.))
+                .py(px(20.))
+                .flex()
+                .flex_col()
+                .child(title)
+                .child(field)
+                .child(
+                    div()
+                        .flex_none()
+                        .mt(px(16.))
+                        .flex()
+                        .flex_col()
+                        .children(agenda),
+                )
+                .children(self.render_undated(&undated, palette, cx))
+                .into_any_element();
+        }
+
         let letters = div()
             .flex()
             .pb(px(4.))
@@ -564,6 +609,95 @@ impl Workspace {
             })
             .child(day.day().to_string());
         let (hover, tint, ring) = (palette.hover, palette.selection, palette.drop_ring_shadow());
+        if look.week {
+            let label = if today { "Today" } else { dates::day_name(day) };
+            return div()
+                .id(("todo-day", at))
+                .role(Role::Button)
+                .aria_label(SharedString::from(said))
+                .aria_description("Adds a todo due that day")
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(12.))
+                .min_h(px(54.))
+                .py(px(7.))
+                .px(px(10.))
+                .border_b_1()
+                .border_color(palette.hairline)
+                .when(today, |row| row.bg(palette.accent_wash).rounded(px(9.)))
+                .hover(move |style| style.bg(hover))
+                .drag_over::<DraggedTodo>(move |style, _, _, _| style.bg(tint).shadow(ring.clone()))
+                .on_drop(move |dragged: &DraggedTodo, window, cx| {
+                    window.dispatch_action(Box::new(dragged.due(Some(day))), cx)
+                })
+                .on_click(move |_, window, cx| {
+                    window.dispatch_action(Box::new(AddTodoOn { date: day }), cx)
+                })
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(9.))
+                        .w(px(132.))
+                        .flex_none()
+                        .child(
+                            number
+                                .size(px(28.))
+                                .text_size(px(15.))
+                                .font_weight(FontWeight::SEMIBOLD),
+                        )
+                        .child(div().font_weight(FontWeight::SEMIBOLD).child(label)),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(px(5.))
+                        .children(items.iter().enumerate().map(|(i, todo)| {
+                            let title = emoji::shown(&todo.0.title).into_owned();
+                            let note = todo.0.rel.clone();
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(10.))
+                                .child(div().flex_1().min_w_0().child(self.render_todo_on_day(
+                                    i * 7 + at,
+                                    *todo,
+                                    (false, look),
+                                    palette,
+                                    cx,
+                                )))
+                                .child(
+                                    div()
+                                        .id(("week-source", i * 7 + at))
+                                        .role(Role::Link)
+                                        .cursor_pointer()
+                                        .on_click(move |_, window, cx| {
+                                            cx.stop_propagation();
+                                            window.dispatch_action(
+                                                Box::new(OpenNote { note: note.clone() }),
+                                                cx,
+                                            );
+                                        })
+                                        .w(relative(0.28))
+                                        .truncate()
+                                        .text_size(px(12.))
+                                        .text_color(palette.secondary)
+                                        .child(title),
+                                )
+                        })),
+                )
+                .child(
+                    div()
+                        .text_size(px(19.))
+                        .text_color(palette.muted)
+                        .child("+"),
+                )
+                .into_any_element();
+        }
         let more = (more > 0).then(|| {
             let rest: Vec<(PathBuf, String)> = items
                 .iter()
