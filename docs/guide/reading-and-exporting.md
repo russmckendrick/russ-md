@@ -82,7 +82,7 @@ Because the page stands alone:
 - Links to the web, and links to a heading of the same note, still work.
 - A PDF or another file in the note is a card, as in the read view. The file itself is not in the page.
 - An image on the web is not fetched. It becomes a link showing its description.
-- Raw HTML in a note is shown as text, apart from simple marking tags such as `<kbd>` and `<sub>`.
+- HTML that lays out or marks text, such as a centred `<div>`, a `<picture>`, a table or `<kbd>`, is laid out in the page. Scripts, frames and other HTML are shown as text.
 
 A tag is shown as a chip, and leads nowhere. An image with a title, on a line of its own, has the title under it.
 

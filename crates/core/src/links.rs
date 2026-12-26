@@ -975,7 +975,7 @@ fn destination(written: &str, dest_url: &str) -> Option<(Range<usize>, bool)> {
 
 /// The address that starts at or after `from` in a link as written: up to the first
 /// space or the bracket that closes the link, or everything between `<` and `>`.
-fn destination_at(written: &str, from: usize) -> Option<(Range<usize>, bool)> {
+pub(crate) fn destination_at(written: &str, from: usize) -> Option<(Range<usize>, bool)> {
     let bytes = written.as_bytes();
     let mut start = from;
     while bytes.get(start).is_some_and(u8::is_ascii_whitespace) {
@@ -1015,7 +1015,7 @@ fn destination_at(written: &str, from: usize) -> Option<(Range<usize>, bool)> {
 }
 
 /// An address without the backslashes that escape punctuation in it.
-fn unescaped(written: &str) -> String {
+pub(crate) fn unescaped(written: &str) -> String {
     let mut out = String::with_capacity(written.len());
     let mut characters = written.chars().peekable();
     while let Some(c) = characters.next() {
@@ -1166,7 +1166,7 @@ pub fn read_from(text: &str, rel: &Path, host: &Path, names: &Names) -> String {
 
 /// The address that names the file at `to` from the note at `from`, as it is written
 /// between `<` and `>`, where spaces stay, or bare, where they are `%20`.
-fn write_address(from: &Path, to: &Path, angled: bool) -> String {
+pub(crate) fn write_address(from: &Path, to: &Path, angled: bool) -> String {
     let encoded = crate::images::address(from, to);
     if !angled {
         return encoded;

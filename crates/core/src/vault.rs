@@ -10,6 +10,8 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 
+use jiff::civil::Date;
+
 use crate::dates::LocalTime;
 use crate::library::Places;
 use crate::{Error, Result, note};
@@ -436,10 +438,20 @@ pub fn duplicate_note(root: &Path, rel: &Path) -> Result<PathBuf> {
     }
 }
 
-/// Puts a copy of the file at `from`, which is somewhere else on the disk, into `folder`,
-/// byte for byte, and returns the copy's path inside the notes folder. The file itself is
-/// left as it is. A file that is not text is refused.
-pub fn bring_in(root: &Path, from: &Path, folder: &Path) -> Result<PathBuf> {
+/// A file from elsewhere that is now a note.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Brought {
+    /// The note's path inside the notes folder.
+    pub rel: PathBuf,
+    /// The addresses of files it names that are there and were not copied with it.
+    pub left: Vec<String>,
+}
+
+/// Puts a copy of the file at `from`, which is somewhere else on the disk, into `folder`.
+/// The pictures and documents it names are copied into `assets/`, filed under `date`, and
+/// their addresses rewritten ([`crate::carried`]); every other byte is as it was. The
+/// file itself is left as it is. A file that is not text is refused.
+pub fn bring_in(root: &Path, from: &Path, folder: &Path, date: Date) -> Result<Brought> {
     let whole = crate::library::read_note(from)?;
     let dir = resolve(root, folder)?;
     fs::create_dir_all(&dir).map_err(|error| Error::io("create", &dir, error))?;
@@ -448,6 +460,7 @@ pub fn bring_in(root: &Path, from: &Path, folder: &Path) -> Result<PathBuf> {
         .file_stem()
         .and_then(|stem| note::file_stem(&stem.to_string_lossy()))
         .unwrap_or_else(|| UNTITLED.to_owned());
+    let (whole, left) = crate::carried::carry(root, from, folder, &whole, date);
     let mut number = 1u32;
     loop {
         let name = match number {
@@ -457,7 +470,10 @@ pub fn bring_in(root: &Path, from: &Path, folder: &Path) -> Result<PathBuf> {
         let target = dir.join(name);
         // It fails if the name is taken, so nothing is ever written over.
         if crate::fs::create_atomic(&target, whole.as_bytes())? {
-            return Ok(rel_of(root, &target));
+            return Ok(Brought {
+                rel: rel_of(root, &target),
+                left,
+            });
         }
         number += 1;
     }
@@ -1288,8 +1304,9 @@ mod tests {
         write(away.path(), "Plan #1.markdown", whole)?;
         let from = away.path().join("Plan #1.markdown");
         let inbox = Path::new("Inbox");
-        let first = bring_in(root, &from, inbox)?;
-        let second = bring_in(root, &from, inbox)?;
+        let date = jiff::civil::date(2026, 12, 26);
+        let first = bring_in(root, &from, inbox, date)?.rel;
+        let second = bring_in(root, &from, inbox, date)?.rel;
         assert_eq!(first, Path::new("Inbox/Plan 1.md"));
         assert_eq!(second, Path::new("Inbox/Plan 1 2.md"));
         assert_eq!(
@@ -1304,8 +1321,8 @@ mod tests {
         // Not text, and not there.
         let picture = away.path().join("picture.md");
         fs::write(&picture, [0xff, 0xfe, 0x00]).map_err(|e| Error::io("write", &picture, e))?;
-        assert!(bring_in(root, &picture, inbox).is_err());
-        assert!(bring_in(root, &away.path().join("gone.md"), inbox).is_err());
+        assert!(bring_in(root, &picture, inbox, date).is_err());
+        assert!(bring_in(root, &away.path().join("gone.md"), inbox, date).is_err());
         Ok(())
     }
 

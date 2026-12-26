@@ -18,7 +18,7 @@ A file such as a project's `README.md` can be read and edited without bringing i
 - If another program changes the file while you have unsaved text, choose **Keep Mine** or **Use the File’s**. If you close the window without choosing, Russ.MD keeps your text and offers it the next time you open the file.
 - Images cannot be pasted or dropped into it.
 - It is not a note: it has no wiki links, backlinks, tags, todos or earlier versions, search does not find it, and AI assistants cannot reach it.
-- **Add to Inbox** copies it into your notes. Images it links to are not copied with it.
+- **Add to Inbox** copies it into your notes, with the pictures it shows and the documents it links to, which go in `assets/`. Only files in the same folder or repository are taken, and hidden files are left. Links to other markdown files are not copied, so they lead nowhere from the copy.
 - **File → Open Recent** lists the last ten files you opened, and **Clear Menu** empties the list.
 - A window that is open when you quit comes back when you next start Russ.MD: where it was, in Source, Inline or Read as you left it, and as far down the file. Close it with `⌘W` and it stays closed.
 - A file on a drive that is not connected waits: its window comes back at a launch with the drive there, and it stays in Open Recent.

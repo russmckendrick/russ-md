@@ -43,7 +43,7 @@ In **Settings → Templates**, **New daily notes start as** chooses the template
 
 ## Titles and file names
 
-A note's title is its first `# ` heading. If it has no heading, the title is its first line of text. The title is what the note list shows, and it is also the file's name.
+A note's title is its first `# ` heading. If it has no heading, the title is its first line of text, passing over lines that are only HTML tags or comments. The title is what the note list shows, and it is also the file's name.
 
 When you change the heading, the file is renamed to match. This happens about two seconds after you stop typing, not on every key. Some rules about the name:
 

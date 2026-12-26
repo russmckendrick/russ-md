@@ -13,6 +13,7 @@ use russmd_core::theme::Status;
 use russmd_core::vault;
 
 use super::{Selection, Workspace};
+use crate::Session;
 use crate::actions::{CopyNoteLink, SearchNotes, ShareNotes, ShareOpenNote};
 use crate::sharing;
 
@@ -93,6 +94,7 @@ impl Workspace {
     /// Adds copies of files from elsewhere to the Inbox, and shows the last of them.
     pub fn bring_in(&mut self, from: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.root.clone();
+        let today = Session::global(cx).clock.today();
         self.run(
             window,
             cx,
@@ -100,17 +102,30 @@ impl Workspace {
             move || {
                 Ok(from
                     .iter()
-                    .map(|path| vault::bring_in(&root, path, Path::new(INBOX_FOLDER)))
+                    .map(|path| vault::bring_in(&root, path, Path::new(INBOX_FOLDER), today))
                     .collect::<Vec<_>>())
             },
             |this, brought, window, cx| {
                 this.disk_changed();
                 let mut last = None;
+                let mut left = Vec::new();
                 for one in brought {
                     match one {
-                        Ok(rel) => last = Some(rel),
+                        Ok(brought) => {
+                            last = Some(brought.rel);
+                            left.extend(brought.left);
+                        }
                         Err(error) => this.report(&error, cx),
                     }
+                }
+                if !left.is_empty() {
+                    this.call_out(
+                        Status::Info,
+                        "Some files were not copied",
+                        format!("Still where they were: {}", left.join(", ")),
+                        None,
+                        cx,
+                    );
                 }
                 if let Some(rel) = last {
                     this.list_with(&rel, Selection::Inbox, window, cx);

@@ -16,8 +16,9 @@
 //!   is loaded when the page is opened, in a browser or in the view that prints the PDF.
 //!
 //! What is written is this module's own walk over the parsed note. HTML written in a
-//! note is not passed through, apart from a few tags that only mark text (`<kbd>`,
-//! `<br>`, `<sub>` and the like, without attributes); the rest is shown as it was typed.
+//! note is not passed through. The tags that lay out or mark text, links and images
+//! (listed in `KEPT`) are written out again with only the attributes named here; a comment is
+//! dropped, and anything else is shown as it was typed.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -35,6 +36,7 @@ use crate::clip;
 use crate::diagram::{self, DiagramTheme};
 use crate::embed::{self, Embeds};
 use crate::flipbook;
+use crate::html::{self, Piece};
 use crate::images::Kind;
 use crate::links;
 use crate::reading::{self, ImageTarget, LinkTarget, MERMAID};
@@ -165,6 +167,9 @@ pub fn html(note: &str, options: &Options) -> Page {
     let note = note.strip_prefix('\u{feff}').unwrap_or(note);
     let note = embed::expand(note, &options.embeds);
     let mut writer = Writer::new(options);
+    if options.tokens.appearance == Appearance::Dark {
+        writer.dark = reading::dark_pictures(&note.text);
+    }
     writer.shown = note.quotes.iter().map(|(quote, _)| quote.start).collect();
     writer.write(&note.text);
     let body = writer.finish();
@@ -501,6 +506,15 @@ struct Writer<'a> {
     images: usize,
     missing_images: Vec<String>,
     remote_images: Vec<String>,
+    /// A block of HTML being read, which the parser gives a line at a time.
+    html: Option<String>,
+    /// The elements opened by the note's own HTML: each one's name, and the element it
+    /// was written as, if anything was.
+    elements: Vec<(String, Option<&'static str>)>,
+    /// How many of them there were as each markdown block that holds text began.
+    floors: Vec<usize>,
+    /// The pictures that have another image for a dark page.
+    dark: HashMap<String, String>,
 }
 
 enum Held {
@@ -553,6 +567,10 @@ impl<'a> Writer<'a> {
             images: 0,
             missing_images: Vec::new(),
             remote_images: Vec::new(),
+            html: None,
+            elements: Vec::new(),
+            floors: Vec::new(),
+            dark: HashMap::new(),
         }
     }
 
@@ -598,10 +616,39 @@ impl<'a> Writer<'a> {
                     self.lead = None;
                     // It ends as a callout does.
                     self.quotes.push(true);
+                    self.floors.push(self.elements.len());
                     self.out.push_str("<div class=\"embed\">\n");
                 }
-                Event::Start(tag) => self.start(tag),
-                Event::End(tag) => self.end(tag),
+                Event::Start(tag) => {
+                    if matches!(
+                        tag,
+                        Tag::Paragraph
+                            | Tag::Heading { .. }
+                            | Tag::BlockQuote(_)
+                            | Tag::Item
+                            | Tag::TableCell
+                            | Tag::FootnoteDefinition(_)
+                    ) {
+                        self.floors.push(self.elements.len());
+                    }
+                    self.start(tag);
+                }
+                Event::End(tag) => {
+                    // What the note's HTML opened inside a block is closed with it.
+                    if matches!(
+                        tag,
+                        TagEnd::Paragraph
+                            | TagEnd::Heading(_)
+                            | TagEnd::BlockQuote(_)
+                            | TagEnd::Item
+                            | TagEnd::TableCell
+                            | TagEnd::FootnoteDefinition
+                    ) {
+                        let floor = self.floors.pop().unwrap_or_default();
+                        self.close_elements(floor);
+                    }
+                    self.end(tag);
+                }
                 Event::Text(text) => self.text(&text),
                 Event::Code(code) => {
                     self.said(&code);
@@ -622,11 +669,12 @@ impl<'a> Writer<'a> {
                         self.maths(&math, written.starts_with("$$"), written);
                     }
                 }
-                Event::Html(html) | Event::InlineHtml(html) => {
-                    if !self.in_image() {
-                        self.out.push_str(&marks_only(&html));
+                Event::Html(html) if self.html.is_some() => {
+                    if let Some(block) = self.html.as_mut() {
+                        block.push_str(&html);
                     }
                 }
+                Event::Html(html) | Event::InlineHtml(html) => self.written(&html),
                 Event::FootnoteReference(name) => {
                     let number = self.footnote_number(&name);
                     let id = slug(&name);
@@ -657,6 +705,7 @@ impl<'a> Writer<'a> {
 
     /// The body of the page: the note, then its footnotes.
     fn finish(&mut self) -> String {
+        self.close_elements(0);
         if let Some(parked) = self.parked.take() {
             // A footnote that was never closed; put its text back where it was.
             let rest = std::mem::replace(&mut self.out, parked);
@@ -685,6 +734,151 @@ impl<'a> Writer<'a> {
             out.push_str("</section>\n");
         }
         out
+    }
+
+    /// HTML written in the note: the tags the page keeps are written out again, a
+    /// comment is dropped, and anything else is shown as the text it was typed as.
+    fn written(&mut self, html: &str) {
+        if self.in_image() {
+            return;
+        }
+        for piece in html::pieces(html) {
+            match piece {
+                Piece::Text(range) => self.out.push_str(&escape_text(&html[range])),
+                Piece::Comment(_) => {}
+                Piece::Tag(tag) => {
+                    let name = tag.name.as_str();
+                    if KEPT.contains(&name) || KEPT_ALSO.contains(&name) {
+                        self.element(html, &tag);
+                    } else {
+                        let shown = escape_text(&html[tag.range]);
+                        self.out.push_str(&shown.replacen('<', "&lt;", 1));
+                    }
+                }
+            }
+        }
+    }
+
+    /// One tag the page keeps.
+    fn element(&mut self, html: &str, tag: &html::Tag) {
+        let name = tag.name.as_str();
+        if tag.closing {
+            let floor = self.floors.last().copied().unwrap_or_default();
+            // One that closes nothing is dropped, so that it cannot close the page's own.
+            if let Some(at) = self.elements.iter().rposition(|(open, _)| open == name)
+                && at >= floor
+            {
+                self.close_elements(at);
+            }
+            return;
+        }
+        let value = |key: &str| {
+            tag.value(key)
+                .map(|range| html[range].replace("&quot;", "\"").replace("&amp;", "&"))
+        };
+        let number = |key: &str| {
+            value(key).filter(|value| {
+                let digits = value.strip_suffix('%').unwrap_or(value);
+                !digits.is_empty()
+                    && digits.len() <= 5
+                    && digits.bytes().all(|b| b.is_ascii_digit())
+            })
+        };
+        let align = match value("align").map(|value| value.to_ascii_lowercase()) {
+            Some(value) if value == "center" => " style=\"text-align: center\"",
+            Some(value) if value == "right" => " style=\"text-align: right\"",
+            Some(value) if value == "left" => " style=\"text-align: left\"",
+            _ => "",
+        };
+        match name {
+            "br" => self.out.push_str("<br>"),
+            "hr" => self.out.push_str("<hr>"),
+            "picture" | "source" => {}
+            "img" => {
+                let Some(mut address) = value("src") else {
+                    return;
+                };
+                if let Some(dark) = self.dark.get(&address) {
+                    address.clone_from(dark);
+                }
+                let alt = value("alt").unwrap_or_default();
+                let at = self.out.len();
+                self.image(&address, &alt, &value("title").unwrap_or_default());
+                // A link cannot hold another, which is what an image from the web is.
+                let in_link = self
+                    .elements
+                    .iter()
+                    .any(|(open, written)| open == "a" && written.is_some());
+                if in_link && self.out[at..].starts_with("<a ") {
+                    self.out.truncate(at);
+                    self.out.push_str(&escape(&alt));
+                } else if self.out[at..].starts_with("<img ") {
+                    let size: String = ["width", "height"]
+                        .into_iter()
+                        .filter_map(|key| Some(format!("{key}=\"{}\" ", number(key)?)))
+                        .collect();
+                    self.out.insert_str(at + "<img ".len(), &size);
+                }
+            }
+            "a" => {
+                let address = value("href").unwrap_or_default();
+                let href = match reading::link_target(self.options.rel, &address) {
+                    LinkTarget::Web(address) => Some(address),
+                    LinkTarget::Anchor => Some(format!(
+                        "#{}",
+                        slug(&reading::percent_decode(address.trim_start_matches('#')))
+                    )),
+                    _ => None,
+                };
+                match href {
+                    Some(href) => {
+                        let _ = write!(self.out, "<a href=\"{}\">", escape(&href));
+                        self.elements.push((name.to_owned(), Some("a")));
+                    }
+                    None => self.elements.push((name.to_owned(), None)),
+                }
+            }
+            _ => {
+                let written: &'static str = if name == "center" {
+                    "div"
+                } else {
+                    match KEPT.iter().chain(&KEPT_ALSO).find(|kept| **kept == name) {
+                        Some(kept) => kept,
+                        None => return,
+                    }
+                };
+                let _ = write!(self.out, "<{written}");
+                if name == "center" {
+                    self.out.push_str(" style=\"text-align: center\"");
+                } else {
+                    self.out.push_str(align);
+                }
+                let keys: &[&str] = match name {
+                    "td" | "th" => &["colspan", "rowspan"],
+                    "ol" => &["start"],
+                    _ => &[],
+                };
+                for key in keys {
+                    if let Some(number) = number(key) {
+                        let _ = write!(self.out, " {key}=\"{number}\"");
+                    }
+                }
+                if name == "details" && tag.value("open").is_some() {
+                    self.out.push_str(" open");
+                }
+                self.out.push('>');
+                self.elements.push((name.to_owned(), Some(written)));
+            }
+        }
+    }
+
+    /// Closes what the note's HTML opened, down to the `floor`th element.
+    fn close_elements(&mut self, floor: usize) {
+        while self.elements.len() > floor {
+            if let Some((_, Some(written))) = self.elements.pop() {
+                let _ = write!(self.out, "</{written}>");
+            }
+        }
     }
 
     fn in_image(&self) -> bool {
@@ -847,6 +1041,7 @@ impl<'a> Writer<'a> {
             Tag::HtmlBlock => {
                 self.close_label();
                 self.lead = None;
+                self.html = Some(String::new());
             }
             Tag::List(start) => {
                 self.close_label();
@@ -1016,7 +1211,12 @@ impl<'a> Writer<'a> {
                     "</blockquote>\n"
                 });
             }
-            TagEnd::CodeBlock | TagEnd::HtmlBlock => {}
+            TagEnd::CodeBlock => {}
+            TagEnd::HtmlBlock => {
+                if let Some(block) = self.html.take() {
+                    self.written(&block);
+                }
+            }
             TagEnd::List(ordered) => {
                 self.lead = None;
                 self.out
@@ -1627,47 +1827,60 @@ pub fn slug(text: &str) -> String {
     out
 }
 
-/// The tags that only mark text and can do nothing else, which a note may use as they
-/// are. None takes an attribute.
-const MARKS: [&str; 16] = [
-    "br", "kbd", "sub", "sup", "mark", "u", "s", "b", "i", "em", "strong", "small", "del", "ins",
-    "details", "summary",
+/// The tags of HTML written in a note that the page keeps, those that lay out or mark
+/// text, as GitHub does. None is kept with its attributes as written: the few that are
+/// used are written out again. An `<a>` and an `<img>` go by the rules for links and
+/// images, and a `<picture>` has been chosen from by then.
+const KEPT: [&str; 45] = [
+    "a",
+    "b",
+    "blockquote",
+    "br",
+    "caption",
+    "center",
+    "code",
+    "dd",
+    "del",
+    "details",
+    "div",
+    "dl",
+    "dt",
+    "em",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "hr",
+    "i",
+    "img",
+    "ins",
+    "kbd",
+    "li",
+    "mark",
+    "ol",
+    "p",
+    "picture",
+    "pre",
+    "s",
+    "small",
+    "source",
+    "span",
+    "strong",
+    "sub",
+    "summary",
+    "sup",
+    "table",
+    "tbody",
+    "td",
+    "th",
+    "tr",
+    "u",
 ];
 
-/// HTML written in a note, as the page shows it: the marking tags above are kept, a
-/// comment is dropped, and everything else is shown as the text it was typed as.
-fn marks_only(html: &str) -> String {
-    let mut out = String::with_capacity(html.len() + 16);
-    let mut rest = html;
-    while let Some(open) = rest.find('<') {
-        out.push_str(&escape_text(&rest[..open]));
-        rest = &rest[open..];
-        if let Some(comment) = rest.strip_prefix("<!--") {
-            rest = comment.find("-->").map_or("", |end| &comment[end + 3..]);
-            continue;
-        }
-        match rest.find('>') {
-            Some(close) if is_mark(&rest[1..close]) => {
-                out.push_str(&rest[..=close].to_ascii_lowercase());
-                rest = &rest[close + 1..];
-            }
-            _ => {
-                out.push_str("&lt;");
-                rest = &rest[1..];
-            }
-        }
-    }
-    out.push_str(&escape_text(rest));
-    out
-}
-
-/// Whether the inside of a tag, between `<` and `>`, is one of the marking tags, opening
-/// or closing, with nothing else in it.
-fn is_mark(inside: &str) -> bool {
-    let name = inside.strip_prefix('/').unwrap_or(inside);
-    let name = name.strip_suffix('/').unwrap_or(name).trim();
-    MARKS.iter().any(|mark| name.eq_ignore_ascii_case(mark))
-}
+/// Lists and the rest of a table, which are kept too.
+const KEPT_ALSO: [&str; 3] = ["ul", "thead", "tfoot"];
 
 /// Text between tags in HTML a note wrote: an entity such as `&amp;` stays one.
 fn escape_text(text: &str) -> String {
@@ -1907,13 +2120,14 @@ mod tests {
     #[test]
     fn what_a_note_says_cannot_become_markup() {
         let written = body(
-            "A <script>alert(1)</script> & a \"quote\" <img src=x onerror=y>\n\n<div onclick=\"x()\">block</div>\n\n`<b>`\n",
+            "A <script>alert(1)</script> & a \"quote\" <img src=x onerror=y>\n\n<div onclick=\"x()\" style=\"x\">block</div>\n\n<iframe src=x></iframe> <a href=\"javascript:x()\">go</a>\n\n`<b>`\n",
         );
         assert!(!written.contains("<script"));
         assert!(!written.contains("<img"));
-        assert!(!written.contains("<div"));
+        assert!(!written.contains("onclick") && !written.contains("onerror"));
+        assert!(!written.contains("javascript:") && !written.contains("<iframe"));
         assert!(written.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
-        assert!(written.contains("&lt;div onclick=&quot;x()&quot;&gt;block&lt;/div&gt;"));
+        assert!(written.contains("<div>block</div>"), "{written}");
         assert!(written.contains("<code>&lt;b&gt;</code>"));
     }
 
@@ -1934,8 +2148,53 @@ mod tests {
         assert!(written.contains("a<br>break"));
         assert!(written.contains("&amp;"));
         assert!(!written.contains("hidden"));
-        // One with an attribute is not one of them.
-        assert!(written.contains("&lt;KBD class=&quot;x&quot;&gt;no</kbd>"));
+        // Its attributes are not.
+        assert!(written.contains("<kbd>no</kbd>"), "{written}");
+    }
+
+    #[test]
+    fn html_that_lays_out_a_note_is_written_as_layout() {
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(folder.path().join("light.png"), PNG).unwrap();
+        fs::write(folder.path().join("dark.png"), PNG.repeat(2)).unwrap();
+        let note = "<div align=\"center\">\n\n<picture>\n  <source media=\"(prefers-color-scheme: dark)\"\n    srcset=\"dark.png\">\n  <img src=\"light.png\" alt=\"Logo\" width=\"420\">\n</picture>\n\n### See it\n\n<a href=\"https://a.com\"><img src=\"https://a.com/badge.svg\" alt=\"build\"></a> <a href=\"other.md\">Other</a>\n\n</div>\n\nAfter.\n";
+        let written = |tokens: &ThemeTokens| {
+            let html = page_in(folder.path(), "Note.md", note, tokens).html;
+            let start = html.find("<main>\n").unwrap() + 7;
+            html[start..html.rfind("</main>").unwrap()].to_owned()
+        };
+        let light = written(&ThemeTokens::paper_light(Accent::InkBlue));
+        assert!(
+            light.starts_with("<div style=\"text-align: center\">"),
+            "{light}"
+        );
+        assert!(light.contains(&format!(
+            "<img width=\"420\" src=\"data:image/png;base64,{}\" alt=\"Logo\">",
+            base64(PNG)
+        )));
+        assert!(!light.contains("picture") && !light.contains("srcset"));
+        // A badge from the web is its words in its link, and a note is its words.
+        assert!(
+            light.contains("<a href=\"https://a.com\">build</a> Other"),
+            "{light}"
+        );
+        assert!(light.find("</div>").unwrap() < light.find("After.").unwrap());
+        let dark = written(&ThemeTokens::paper_dark(Accent::InkBlue));
+        assert!(dark.contains(&base64(&PNG.repeat(2))));
+    }
+
+    #[test]
+    fn html_cannot_close_what_it_did_not_open() {
+        let written = body(
+            "</div></div>\n\n> <div>\n> quoted\n\n</div>\n\nText <span>open\n\n<p align=\"right\">never closed\n",
+        );
+        assert_eq!(
+            written.matches("<div").count(),
+            written.matches("</div>").count(),
+            "{written}"
+        );
+        assert!(written.contains("<span>open</span></p>"), "{written}");
+        assert!(written.trim_end().ends_with("</p>"), "{written}");
     }
 
     #[test]

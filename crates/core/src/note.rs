@@ -4,9 +4,11 @@
 //! This is a line scan, not a markdown parser. It is enough for the list; the read view
 //! and the index parse properly.
 
+use std::borrow::Cow;
 use std::ops::Range;
 
 use crate::callout::Callout;
+use crate::html::{self, Piece};
 use crate::{emoji, marker};
 
 /// A note's title and the start of its text.
@@ -30,6 +32,7 @@ pub fn summarise(text: &str, fallback: &str) -> Summary {
     let lines: Vec<&str> = body_lines(text);
 
     let mut in_fence = false;
+    let mut markup = Markup::default();
     let mut heading = None;
     let mut first_text = None;
     for (index, line) in lines.iter().enumerate() {
@@ -37,7 +40,11 @@ pub fn summarise(text: &str, fallback: &str) -> Summary {
             in_fence = !in_fence;
             continue;
         }
-        if in_fence || line.trim().is_empty() || is_callout_marker(line) {
+        if in_fence
+            || markup.says_nothing(line)
+            || line.trim().is_empty()
+            || is_callout_marker(line)
+        {
             continue;
         }
         if first_text.is_none() {
@@ -52,7 +59,7 @@ pub fn summarise(text: &str, fallback: &str) -> Summary {
 
     let snippet = snippet_of(&lines, title_line);
     let title = title_line
-        .map(|index| clean(lines[index]))
+        .map(|index| clean(&spoken(lines[index])))
         .filter(|title| !title.is_empty())
         .unwrap_or_else(|| fallback.to_string());
     Summary { title, snippet }
@@ -110,9 +117,13 @@ fn snippet_of(lines: &[&str], skip: Option<usize>) -> String {
     let mut snippet = String::new();
     let mut length = 0;
     let mut in_fence = false;
+    let mut markup = Markup::default();
     for (index, line) in lines.iter().enumerate() {
         if is_fence(line) {
             in_fence = !in_fence;
+            continue;
+        }
+        if !in_fence && markup.says_nothing(line) {
             continue;
         }
         if Some(index) == skip {
@@ -125,7 +136,7 @@ fn snippet_of(lines: &[&str], skip: Option<usize>) -> String {
         let cleaned = if in_fence {
             line.split_whitespace().collect::<Vec<_>>().join(" ")
         } else {
-            clean(&emoji::shown(line))
+            clean(&emoji::shown(&spoken(line)))
         };
         if cleaned.is_empty() {
             continue;
@@ -169,6 +180,7 @@ pub fn title_line(text: &str) -> Option<Range<usize>> {
     }
 
     let mut in_fence = false;
+    let mut markup = Markup::default();
     let mut first_text = None;
     for range in lines {
         let line = &text[range.clone()];
@@ -176,7 +188,11 @@ pub fn title_line(text: &str) -> Option<Range<usize>> {
             in_fence = !in_fence;
             continue;
         }
-        if in_fence || line.trim().is_empty() || is_callout_marker(line) {
+        if in_fence
+            || markup.says_nothing(line)
+            || line.trim().is_empty()
+            || is_callout_marker(line)
+        {
             continue;
         }
         if first_text.is_none() {
@@ -192,7 +208,7 @@ pub fn title_line(text: &str) -> Option<Range<usize>> {
 /// The note's title with its markdown marks taken out, as [`summarise`] gives it. `None`
 /// when the note has no text, or its title line is nothing but marks (`# `).
 pub fn title(text: &str) -> Option<String> {
-    let title = clean(&text[title_line(text)?]);
+    let title = clean(&spoken(&text[title_line(text)?]));
     (!title.is_empty()).then_some(title)
 }
 
@@ -353,6 +369,63 @@ fn clean(line: &str) -> String {
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// Which lines are only HTML or a comment, such as those that open many a README. They
+/// are not a note's title, nor part of the excerpt under it.
+#[derive(Default)]
+struct Markup {
+    comment: bool,
+    tag: bool,
+}
+
+impl Markup {
+    /// Whether this line, the next of the note, says nothing for being markup.
+    fn says_nothing(&mut self, line: &str) -> bool {
+        if self.comment {
+            self.comment = !line.contains("-->");
+            return true;
+        }
+        if self.tag {
+            self.tag = !line.contains('>');
+            return true;
+        }
+        let line = line.trim();
+        if !line.starts_with('<') {
+            return false;
+        }
+        if line.starts_with("<!--") && !line.contains("-->") {
+            self.comment = true;
+            return true;
+        }
+        // A tag written over several lines.
+        let opens = line[1..].starts_with(|next: char| next.is_ascii_alphabetic());
+        if opens && !line.contains('>') {
+            self.tag = true;
+            return true;
+        }
+        !line.is_empty() && spoken(line).trim().is_empty()
+    }
+}
+
+/// A line that begins with HTML, without its tags and comments. Any other line is as it
+/// is, so that `Vec<T>` in a sentence stays.
+fn spoken(line: &str) -> Cow<'_, str> {
+    if !line.trim_start().starts_with('<') {
+        return Cow::Borrowed(line);
+    }
+    let said = html::pieces(line)
+        .into_iter()
+        .filter_map(|piece| match piece {
+            Piece::Text(range) => Some(&line[range]),
+            _ => None,
+        })
+        .collect::<String>();
+    Cow::Owned(
+        said.replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&amp;", "&"),
+    )
+}
+
 /// What is said in a piece of a line, without the marks in it.
 fn words(piece: &str) -> String {
     let mut out = String::with_capacity(piece.len());
@@ -446,6 +519,20 @@ fn closing(text: &str, open: char, close: char) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn html_at_the_top_of_a_note_is_not_its_title() {
+        let readme = "<!-- lint off\n-->\n<div align=\"center\">\n<picture>\n  <source media=\"x\"\n    srcset=\"d.svg\">\n  <img src=\"l.svg\">\n</picture>\n\n### See your estate\n\n</div>\n\nReads `Vec<T>` &amp; more\n";
+        assert_eq!(title(readme).as_deref(), Some("See your estate"));
+        let summary = summarise(readme, "README");
+        assert_eq!(summary.title, "See your estate");
+        assert_eq!(summary.snippet, "Reads Vec<T> &amp; more");
+        assert_eq!(
+            title("<h1 align=\"center\">Tide &amp; time</h1>\n").as_deref(),
+            Some("Tide & time")
+        );
+        assert_eq!(title("<div>\n</div>\n"), None);
+    }
 
     #[test]
     fn a_highlight_and_an_underline_are_shown_as_plain_words() {
