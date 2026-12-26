@@ -122,7 +122,7 @@ fn p_names_the_pictures_and_another_theme_draws_the_diagrams_again() {
     assert!(run.screen().contains("[A shed, shed.png]"));
     run.keys("p");
     assert!(run.parts() > 0);
-    let dark = ThemeTokens::paper_dark(Accent::default());
+    let dark = ThemeTokens::pro_dark(Accent::default());
     run.app.restyle(Look::theme(&dark, Depth::Full));
     assert!(run.screen().contains("Diagram"));
     assert_eq!(run.hang(), 1);

@@ -8,7 +8,7 @@
 //! (`crate::pdf`), in the app's cache, gives each page the theme's paper colour
 //! (`core::paper`), and moves the finished file to where it was asked for.
 //!
-//! The export is in Paper Light unless the setting says to use the theme in use. The
+//! The export is in Pro Light unless the setting says to use the theme in use. The
 //! app asks where to save with the system's save panel. A driver build with
 //! `RUSSMD_DRIVER_EXPORT_DIR` set saves there without asking, because the driver cannot
 //! work the panel.
@@ -169,7 +169,7 @@ fn page_of(
 }
 
 impl Workspace {
-    /// Prints the open note: the page an export would make, in Paper Light whatever the
+    /// Prints the open note: the page an export would make, in Pro Light whatever the
     /// setting, since the paper is white. The system's print panel asks the rest.
     pub(super) fn print_note(
         &mut self,
@@ -200,8 +200,7 @@ impl Workspace {
                 .map(|stem| stem.to_string_lossy().into_owned())
                 .unwrap_or_default()
         });
-        let mut tokens =
-            ThemeTokens::paper_light(Session::global(cx).settings.accent.unwrap_or_default());
+        let mut tokens = ThemeTokens::pro_light(Session::global(cx).settings.accent);
         // The page is the paper's own white, or the text would stand on a tinted patch.
         tokens.bg = Rgb::WHITE;
         let embeds = Embeds::new(self.index.clone(), &rel);

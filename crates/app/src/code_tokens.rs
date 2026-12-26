@@ -70,7 +70,7 @@ pub struct KitHighlighter {
 impl KitHighlighter {
     /// `None` if the code colours cannot be built, which leaves exported code plain.
     pub fn new() -> Option<Self> {
-        let mut marked = ThemeTokens::paper_light(Accent::InkBlue);
+        let mut marked = ThemeTokens::pro_light(Accent::InkBlue);
         marked.keyword = Rgb::hex(0x01_00_00);
         marked.function = Rgb::hex(0x00_01_00);
         marked.type_ = Rgb::hex(0x00_00_01);

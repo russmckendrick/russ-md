@@ -2358,8 +2358,7 @@ pub(super) fn image_extensions() -> MarkdownExtensions {
 /// The part of [`extensions`] that draws diagrams and formulas, for tests with no window.
 #[cfg(test)]
 pub(super) fn diagram_extensions() -> Result<MarkdownExtensions, String> {
-    use russmd_core::theme::Accent;
-    let tokens = ThemeTokens::paper_light(Accent::InkBlue);
+    let tokens = ThemeTokens::pro_light(None);
     let painter = Painter {
         theme: Some(DiagramTheme::new(&tokens, DIAGRAM_FONT)?),
         cache: Arc::default(),

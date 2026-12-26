@@ -43,4 +43,4 @@ These documents are for anyone changing the code. Read [AGENTS.md](../AGENTS.md)
 
 ## Other folders
 
-[`images/`](images/) holds the screenshots the README and the user guide show, one for each of Paper Light and Paper Dark.
+[`images/`](images/) holds the screenshots the README and the user guide show, one for each of Pro Light and Pro Dark.

@@ -377,7 +377,7 @@ mod tests {
 
     #[test]
     fn the_common_kinds_draw_with_a_size() {
-        let theme = theme(&ThemeTokens::paper_light(Accent::InkBlue));
+        let theme = theme(&ThemeTokens::pro_light(Accent::InkBlue));
         for source in [
             FLOWCHART,
             "sequenceDiagram\n    actor U as User\n    participant S as Server\n    U->>S: Hello\n    loop Every minute\n        S-->>U: Ping\n    end\n",
@@ -400,7 +400,7 @@ mod tests {
 
     #[test]
     fn a_broken_diagram_gives_the_parsers_message() {
-        let theme = theme(&ThemeTokens::paper_light(Accent::InkBlue));
+        let theme = theme(&ThemeTokens::pro_light(Accent::InkBlue));
         let drawn = render("flowchart TD\n    a[\"Unclosed --> b\n", &theme);
         match drawn {
             Ok(_) => panic!("a broken diagram drew"),
@@ -413,8 +413,8 @@ mod tests {
     #[test]
     fn every_colour_in_a_diagram_comes_from_the_theme() {
         for tokens in [
-            ThemeTokens::paper_light(Accent::InkBlue),
-            ThemeTokens::paper_dark(Accent::Forest),
+            ThemeTokens::pro_light(Accent::InkBlue),
+            ThemeTokens::pro_dark(Accent::Forest),
         ] {
             let theme = theme(&tokens);
             let allowed = allowed(&tokens);
@@ -442,14 +442,14 @@ mod tests {
 
     #[test]
     fn themes_draw_differently_and_say_so() {
-        let light = theme(&ThemeTokens::paper_light(Accent::InkBlue));
-        let dark = theme(&ThemeTokens::paper_dark(Accent::InkBlue));
-        let plum = theme(&ThemeTokens::paper_light(Accent::Plum));
+        let light = theme(&ThemeTokens::pro_light(Accent::InkBlue));
+        let dark = theme(&ThemeTokens::pro_dark(Accent::InkBlue));
+        let plum = theme(&ThemeTokens::pro_light(Accent::Plum));
         assert_ne!(light.key(), dark.key());
         assert_ne!(light.key(), plum.key());
         assert_eq!(
             light.key(),
-            theme(&ThemeTokens::paper_light(Accent::InkBlue)).key()
+            theme(&ThemeTokens::pro_light(Accent::InkBlue)).key()
         );
         let in_light = render(FLOWCHART, &light).map(|diagram| diagram.svg);
         let in_dark = render(FLOWCHART, &dark).map(|diagram| diagram.svg);
@@ -460,8 +460,8 @@ mod tests {
     #[test]
     fn the_cache_draws_once_per_source_and_theme() {
         let cache = Cache::new();
-        let light = theme(&ThemeTokens::paper_light(Accent::InkBlue));
-        let dark = theme(&ThemeTokens::paper_dark(Accent::InkBlue));
+        let light = theme(&ThemeTokens::pro_light(Accent::InkBlue));
+        let dark = theme(&ThemeTokens::pro_dark(Accent::InkBlue));
         let first = cache.get(FLOWCHART, &light);
         let again = cache.get(FLOWCHART, &light);
         assert!(Arc::ptr_eq(&first, &again));

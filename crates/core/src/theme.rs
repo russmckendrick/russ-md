@@ -203,8 +203,6 @@ const LIST_GLASS: f32 = 0.40;
 /// Where a theme comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Origin {
-    /// The app's own two themes.
-    Paper,
     /// One of the themes the app is shipped with (the design document, section 5.6).
     Bundled,
     /// A file in the app's themes folder.
@@ -214,10 +212,10 @@ pub enum Origin {
 /// A theme the app has, as the theme picker lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ThemeInfo {
-    /// The name in the settings file: `paper-light`. For a theme from a file it is the
+    /// The name in the settings file: `pro-light`. For a theme from a file it is the
     /// file's name without `.json`.
     pub id: String,
-    /// The name in the picker: `Paper Light`.
+    /// The name in the picker: `Pro Light`.
     pub name: String,
     pub appearance: Appearance,
     pub origin: Origin,
@@ -225,8 +223,14 @@ pub struct ThemeInfo {
 
 pub const PRO_LIGHT: &str = "pro-light";
 pub const PRO_DARK: &str = "pro-dark";
-pub const PAPER_LIGHT: &str = "paper-light";
-pub const PAPER_DARK: &str = "paper-dark";
+/// Preserve the appearance of settings and launch arguments from older versions.
+pub(crate) fn current_id(id: &str) -> &str {
+    match id {
+        "paper-light" => PRO_LIGHT,
+        "paper-dark" => PRO_DARK,
+        _ => id,
+    }
+}
 
 /// The folder of theme files inside the folder the app keeps its state in. It is never
 /// in the notes folder.
@@ -343,16 +347,14 @@ pub struct ThemeProblem {
     pub reason: String,
 }
 
-/// One theme of the list: what the picker shows and, for every theme but the app's own
-/// two, its nine colours.
+/// A picker entry and its nine colours.
 #[derive(Clone, Debug, PartialEq)]
 struct Entry {
     info: ThemeInfo,
-    /// `None` for the Paper themes, which are in code.
-    colours: Option<Nine>,
+    colours: Nine,
 }
 
-/// Every theme the app has: its own two, the bundled set, and the files in the themes
+/// Every theme the app has: the bundled set and the files in the themes
 /// folder. The picker in Settings is drawn from this, so a theme in the list appears
 /// there with nothing else to do.
 #[derive(Clone, Debug, PartialEq)]
@@ -368,30 +370,15 @@ impl Default for Themes {
 }
 
 impl Themes {
-    /// The themes the app is shipped with: Paper Light and Paper Dark, then the bundled
-    /// set in the order of the design document's table.
+    /// Bundled themes in picker order, starting with Pro Light and Pro Dark.
     pub fn bundled() -> Themes {
-        let paper = |id: &str, name: &str, appearance| Entry {
-            info: ThemeInfo {
-                id: id.to_owned(),
-                name: name.to_owned(),
-                appearance,
-                origin: Origin::Paper,
-            },
-            colours: None,
-        };
-        let mut entries = vec![
-            paper(PAPER_LIGHT, "Paper Light", Appearance::Light),
-            paper(PAPER_DARK, "Paper Dark", Appearance::Dark),
-        ];
         // A bundled file that could not be read would be a mistake in the app, caught by
         // the tests; it is left out and nothing else is lost.
-        entries.extend(
-            BUNDLED
-                .iter()
-                .filter_map(|(id, text)| Some((id, theme_file::parse(id, text).ok()?)))
-                .map(|(id, file)| entry(id, file, Origin::Bundled)),
-        );
+        let entries = BUNDLED
+            .iter()
+            .filter_map(|(id, text)| Some((id, theme_file::parse(id, text).ok()?)))
+            .map(|(id, file)| entry(id, file, Origin::Bundled))
+            .collect();
         Themes {
             entries,
             problems: Vec::new(),
@@ -445,10 +432,11 @@ impl Themes {
             .map(str::trim)
             .filter(|stem| !stem.is_empty())
             .ok_or("The file's name cannot be used as a theme's name")?;
+        let canonical = id.to_ascii_lowercase();
         if let Some(taken) = self
             .entries
             .iter()
-            .find(|entry| entry.info.id.eq_ignore_ascii_case(id))
+            .find(|entry| entry.info.id.eq_ignore_ascii_case(current_id(&canonical)))
         {
             return Err(match taken.info.origin {
                 Origin::Added => format!("Another file is already the theme “{id}”"),
@@ -481,32 +469,30 @@ impl Themes {
 
     /// The theme with this id, if the app has one.
     pub fn find(&self, id: &str) -> Option<&ThemeInfo> {
-        self.list().find(|theme| theme.id == id)
+        self.list().find(|theme| theme.id == current_id(id))
     }
 
     /// The theme used when a setting names one the app does not have: the first of that
-    /// appearance, which is the Paper theme of that appearance.
+    /// appearance, which is the Pro theme of that appearance.
     pub fn fallback(&self, appearance: Appearance) -> &ThemeInfo {
-        self.list()
-            .find(|theme| theme.appearance == appearance)
-            .unwrap_or(&self.entries[0].info)
+        &self.fallback_entry(appearance).info
+    }
+
+    fn fallback_entry(&self, appearance: Appearance) -> &Entry {
+        self.entries
+            .iter()
+            .find(|entry| entry.info.appearance == appearance)
+            .unwrap_or(&self.entries[0])
     }
 
     /// The colours of the theme with this id, with `accent` in place of its own if one is
     /// given. The accent's light or dark value is used, whichever suits the theme.
     pub fn tokens(&self, id: &str, accent: Option<Accent>) -> Option<ThemeTokens> {
-        let entry = self.entries.iter().find(|entry| entry.info.id == id)?;
-        let mut tokens = match &entry.colours {
-            Some(nine) => nine.tokens(&entry.info),
-            None => match entry.info.appearance {
-                Appearance::Light => ThemeTokens::paper_light(Accent::default()),
-                Appearance::Dark => ThemeTokens::paper_dark(Accent::default()),
-            },
-        };
-        if let Some(accent) = accent {
-            tokens.accent = accent.colour(tokens.appearance);
-        }
-        Some(tokens)
+        let entry = self
+            .entries
+            .iter()
+            .find(|entry| entry.info.id == current_id(id))?;
+        Some(entry.tokens(accent))
     }
 
     /// The files in the themes folder that could not be used, in the order they were met.
@@ -523,7 +509,7 @@ fn entry(id: &str, file: ThemeFile, origin: Origin) -> Entry {
             appearance: file.appearance,
             origin,
         },
-        colours: Some(file.colours),
+        colours: file.colours,
     }
 }
 
@@ -599,39 +585,29 @@ pub struct ThemeTokens {
     pub string: Rgb,
 }
 
-impl ThemeTokens {
-    /// Paper Light, the app's own light theme.
-    pub fn paper_light(accent: Accent) -> Self {
-        ThemeTokens {
-            name: "Paper Light".to_owned(),
-            appearance: Appearance::Light,
-            bg: Rgb::hex(0xfcfbf8),
-            panel: Rgb::hex(0xece4d8),
-            fg: Rgb::hex(0x26221e),
-            muted: Rgb::hex(0x6d655a),
-            accent: accent.colour(Appearance::Light),
-            keyword: Rgb::hex(0x8f3f8c),
-            function: Rgb::hex(0x2f5aa8),
-            type_: Rgb::hex(0x9a5f14),
-            string: Rgb::hex(0x3c7a45),
+impl Entry {
+    fn tokens(&self, accent: Option<Accent>) -> ThemeTokens {
+        let mut tokens = self.colours.tokens(&self.info);
+        if let Some(accent) = accent {
+            tokens.accent = accent.colour(tokens.appearance);
         }
+        tokens
+    }
+}
+
+impl ThemeTokens {
+    /// Use the same compiled palettes for standalone renders and the picker.
+    fn pro(appearance: Appearance, accent: Option<Accent>) -> Self {
+        static THEMES: std::sync::LazyLock<Themes> = std::sync::LazyLock::new(Themes::bundled);
+        THEMES.fallback_entry(appearance).tokens(accent)
     }
 
-    /// Paper Dark, the app's own dark theme.
-    pub fn paper_dark(accent: Accent) -> Self {
-        ThemeTokens {
-            name: "Paper Dark".to_owned(),
-            appearance: Appearance::Dark,
-            bg: Rgb::hex(0x211f1d),
-            panel: Rgb::hex(0x161412),
-            fg: Rgb::hex(0xebe5dd),
-            muted: Rgb::hex(0x978e83),
-            accent: accent.colour(Appearance::Dark),
-            keyword: Rgb::hex(0xdd98d4),
-            function: Rgb::hex(0x8fb4ee),
-            type_: Rgb::hex(0xdfb074),
-            string: Rgb::hex(0x93cc98),
-        }
+    pub fn pro_light(accent: impl Into<Option<Accent>>) -> Self {
+        Self::pro(Appearance::Light, accent.into())
+    }
+
+    pub fn pro_dark(accent: impl Into<Option<Accent>>) -> Self {
+        Self::pro(Appearance::Dark, accent.into())
     }
 
     /// The colour of the glass under the note list and round the sheet: a step from the
@@ -743,24 +719,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn paper_themes_match_the_design_document() {
-        let light = ThemeTokens::paper_light(Accent::default());
-        assert_eq!(light.bg.to_string(), "#fcfbf8");
-        assert_eq!(light.panel.to_string(), "#ece4d8");
-        assert_eq!(light.fg.to_string(), "#26221e");
-        assert_eq!(light.muted.to_string(), "#6d655a");
-        assert_eq!(light.accent.to_string(), "#2f5aa8");
+    fn pro_themes_match_the_design_document() {
+        let light = ThemeTokens::pro_light(None);
+        assert_eq!(light.bg.to_string(), "#ffffff");
+        assert_eq!(light.panel.to_string(), "#e3ecf8");
+        assert_eq!(light.fg.to_string(), "#1c2026");
+        assert_eq!(light.muted.to_string(), "#5d6777");
+        assert_eq!(light.accent.to_string(), "#0068d4");
 
-        let dark = ThemeTokens::paper_dark(Accent::default());
-        assert_eq!(dark.bg.to_string(), "#211f1d");
-        assert_eq!(dark.panel.to_string(), "#161412");
-        assert_eq!(dark.fg.to_string(), "#ebe5dd");
-        assert_eq!(dark.muted.to_string(), "#978e83");
-        assert_eq!(dark.accent.to_string(), "#8fb0f0");
+        let dark = ThemeTokens::pro_dark(None);
+        assert_eq!(dark.bg.to_string(), "#202124");
+        assert_eq!(dark.panel.to_string(), "#1a2231");
+        assert_eq!(dark.fg.to_string(), "#f1f2f5");
+        assert_eq!(dark.muted.to_string(), "#aab4c5");
+        assert_eq!(dark.accent.to_string(), "#65b3ff");
     }
 
     #[test]
-    fn quiet_text_in_the_paper_themes_can_be_read_on_the_sheet_and_the_glass() {
+    fn quiet_text_in_the_pro_themes_can_be_read_on_the_sheet_and_the_glass() {
         // Relative luminance and contrast, as WCAG 2 defines them.
         fn luminance(colour: Rgb) -> f64 {
             let hex = colour.to_string();
@@ -780,8 +756,8 @@ mod tests {
             (a.max(b) + 0.05) / (a.min(b) + 0.05)
         };
         for theme in [
-            ThemeTokens::paper_light(Accent::default()),
-            ThemeTokens::paper_dark(Accent::default()),
+            ThemeTokens::pro_light(Accent::default()),
+            ThemeTokens::pro_dark(Accent::default()),
         ] {
             let secondary = theme.derived().secondary;
             for behind in [theme.bg, theme.panel, theme.list_panel()] {
@@ -829,27 +805,27 @@ mod tests {
 
     #[test]
     fn derived_colours_follow_the_formulas() {
-        let theme = ThemeTokens::paper_light(Accent::default());
+        let theme = ThemeTokens::pro_light(Accent::default());
         let derived = theme.derived();
         assert_eq!(derived.sidebar_glass, theme.panel.alpha(0.70));
-        // 40% #ece4d8 over 60% #fcfbf8.
-        assert_eq!(theme.list_panel().to_string(), "#f6f2eb");
+        // 40% #e3ecf8 over 60% #ffffff.
+        assert_eq!(theme.list_panel().to_string(), "#f4f7fc");
         assert_eq!(derived.glass, theme.list_panel().alpha(0.70));
         assert_eq!(derived.hairline, theme.fg.alpha(0.10));
         assert_eq!(derived.selection, theme.fg.alpha(0.08));
         assert_eq!(derived.field, theme.fg.alpha(0.07));
         assert_eq!(derived.accent_wash, theme.accent.alpha(0.12));
         assert_eq!(derived.capture_panel, theme.bg.alpha(0.82));
-        // 76% #26221e over 24% #fcfbf8.
-        assert_eq!(derived.secondary.to_string(), "#595652");
-        assert_eq!(derived.code_background.to_string(), "#f4f0e8");
+        // 76% #1c2026 over 24% #ffffff.
+        assert_eq!(derived.secondary.to_string(), "#52565a");
+        assert_eq!(derived.code_background.to_string(), "#f1f6fc");
     }
 
     #[test]
     fn selected_notes_follow_the_accent_without_recolouring_other_selections() {
         for accent in Accent::ALL {
-            let light = ThemeTokens::paper_light(accent);
-            let dark = ThemeTokens::paper_dark(accent);
+            let light = ThemeTokens::pro_light(accent);
+            let dark = ThemeTokens::pro_dark(accent);
             for (theme, opacity) in [(light, 0.12), (dark, 0.16)] {
                 let colours = theme.derived();
                 assert_eq!(colours.selected_note, theme.accent.alpha(opacity));
@@ -877,7 +853,7 @@ mod tests {
     #[test]
     fn every_listed_theme_has_colours_of_its_own_appearance() {
         let themes = Themes::bundled();
-        assert_eq!(themes.list().count(), 17);
+        assert_eq!(themes.list().count(), 15);
         for theme in themes.list() {
             let tokens = themes.tokens(&theme.id, None);
             assert_eq!(
@@ -895,14 +871,12 @@ mod tests {
     }
 
     #[test]
-    fn the_paper_themes_come_first_and_every_theme_takes_an_accent() {
+    fn the_pro_themes_come_first_and_every_theme_takes_an_accent() {
         let themes = Themes::bundled();
         let ids: Vec<&str> = themes.list().map(|theme| theme.id.as_str()).collect();
         assert_eq!(
             ids,
             [
-                "paper-light",
-                "paper-dark",
                 "pro-light",
                 "pro-dark",
                 "dracula",
@@ -942,7 +916,7 @@ mod tests {
         let dark = themes
             .list()
             .filter(|theme| theme.appearance == Appearance::Dark);
-        assert_eq!(dark.count(), 11);
+        assert_eq!(dark.count(), 10);
     }
 
     /// The table of the design document's section 5.6, read from the document itself:
@@ -1001,10 +975,20 @@ mod tests {
     }
 
     #[test]
+    fn legacy_launch_ids_resolve_to_the_matching_pro_palette() {
+        let themes = Themes::bundled();
+        for (old, new) in [("paper-light", PRO_LIGHT), ("paper-dark", PRO_DARK)] {
+            assert_eq!(themes.find(old), themes.find(new));
+            assert_eq!(themes.tokens(old, None), themes.tokens(new, None));
+            assert!(!themes.list().any(|theme| theme.id == old));
+        }
+    }
+
+    #[test]
     fn there_is_a_fallback_for_each_appearance() {
         let themes = Themes::bundled();
-        assert_eq!(themes.fallback(Appearance::Light).id, PAPER_LIGHT);
-        assert_eq!(themes.fallback(Appearance::Dark).id, PAPER_DARK);
+        assert_eq!(themes.fallback(Appearance::Light).id, PRO_LIGHT);
+        assert_eq!(themes.fallback(Appearance::Dark).id, PRO_DARK);
     }
 
     fn temporary() -> Option<tempfile::TempDir> {
@@ -1046,7 +1030,7 @@ mod tests {
             .filter(|theme| theme.origin == Origin::Added)
             .collect();
         // After the bundled themes, in the order of the file names.
-        assert_eq!(themes.list().count(), 19);
+        assert_eq!(themes.list().count(), 17);
         assert_eq!(added.len(), 2);
         assert_eq!(added[0].id, "Zed Light");
         assert_eq!(added[0].appearance, Appearance::Light);
@@ -1059,7 +1043,7 @@ mod tests {
             Some("#5fb3c8")
         );
         // The fallbacks are still the app's own.
-        assert_eq!(themes.fallback(Appearance::Dark).id, PAPER_DARK);
+        assert_eq!(themes.fallback(Appearance::Dark).id, PRO_DARK);
     }
 
     #[test]
@@ -1152,8 +1136,8 @@ mod tests {
     #[test]
     fn increase_contrast_strengthens_hairlines_and_tints_and_darkens_secondary_text() {
         for theme in [
-            ThemeTokens::paper_light(Accent::default()),
-            ThemeTokens::paper_dark(Accent::default()),
+            ThemeTokens::pro_light(Accent::default()),
+            ThemeTokens::pro_dark(Accent::default()),
         ] {
             let usual = theme.derived();
             let more = theme.derived_at(Contrast::Increased);

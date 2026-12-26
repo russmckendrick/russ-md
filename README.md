@@ -59,7 +59,7 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 
 - `russmd add` and `russmd todo` add to today's note, `russmd todos` and `russmd done` list and tick, and `russmd search` searches. They take piped text and can write JSON.
 - `russmd save` keeps a web page in Links.
-- `russmd` on its own opens the sidebar, the list and the note in the terminal, in Paper Dark or the theme you choose for it in Settings → Terminal. Follow links, tick and date todos, start a note from a template, and use the keyboard or the mouse.
+- `russmd` on its own opens the sidebar, the list and the note in the terminal, in Pro Dark or the theme you choose for it in Settings → Terminal. Follow links, tick and date todos, start a note from a template, and use the keyboard or the mouse.
 
 <p align="center">
   <picture>
@@ -91,7 +91,7 @@ The [user guide](docs/guide/README.md) explains how to use it, page by page, and
 
 **Looks**
 
-- Paper Light and Paper Dark, made for the app, follow the system's appearance. Thirteen familiar themes, from Dracula to Solarized, are included, and a theme of your own is a small file of nine colours.
+- Pro Light and Pro Dark, made for the app, follow the system's appearance. Thirteen familiar themes, from Dracula to Solarized, are included, and a theme of your own is a small file of nine colours.
 - Every theme can use its own accent or one of seven. While the app runs, the notebook in the Dock is the same colour.
 - The note's font, size and line width can be set. `⌘\` hides the sidebar and `⇧⌘\` leaves the note alone in the window.
 - It follows Reduce Transparency, Increase Contrast and Reduce Motion, and its controls are labelled for VoiceOver.
@@ -206,7 +206,7 @@ These options apply to one run and are not saved:
 |--------|--------------|
 | `--notes <folder>` | The notes folder |
 | `--data-dir <folder>` | Where the run keeps its settings and its caches |
-| `--theme <id>` | A theme, such as `paper-dark` or `dracula` |
+| `--theme <id>` | A theme, such as `pro-dark` or `dracula` |
 | `--glass <percent>` | The opacity of the window's glass |
 | `--increase-contrast` | Draw as when macOS Increase Contrast is on |
 | `--settings` | Open the Settings window at launch |

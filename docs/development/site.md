@@ -32,7 +32,7 @@ The guide overview, chapters and release notes use the same template. Search, ch
 
 The [guide](https://russ.md/guide) uses the chapters in the order listed in `docs/guide/README.md`. The Releases link opens the latest published notes in the guide. Earlier versions are listed below the chapters. The build checks the latest 100 GitHub releases for published versions with a complete Apple silicon disk image, takes dates and sizes from GitHub and renders the corresponding files in `docs/releases/`. It skips drafts and prereleases.
 
-`site/export.mjs` prepares links and screenshots and runs the Rust example in `crates/app/examples/guide.rs` to export the notes in Paper Light and Paper Dark. This uses the app’s Markdown, code highlighting, diagram renderer and export style sheet. `site/render.mjs` assembles the shared styles, illustrations and search index. Astro makes one static page per note. Search uses a local index of sections. With scripting off, links, chapters, downloads and full-size illustrations still work.
+`site/export.mjs` prepares links and screenshots and runs the Rust example in `crates/app/examples/guide.rs` to export the notes in Pro Light and Pro Dark. This uses the app’s Markdown, code highlighting, diagram renderer and export style sheet. `site/render.mjs` assembles the shared styles, illustrations and search index. Astro makes one static page per note. Search uses a local index of sections. With scripting off, links, chapters, downloads and full-size illustrations still work.
 
 ## Tools
 
@@ -89,7 +89,7 @@ The Diagrams tool edits with the app's own code. `crates/web` builds `core`'s re
 
 Run `node scripts/screenshots.mjs` on this Mac after visible app changes and before preparing a release. The local site build runs the same command. The tag workflow uses the reviewed images committed to `docs/images/`. It needs a logged-in Mac with Metal. A capture failure stops the build.
 
-The debug driver opens the current app in Paper Light and Paper Dark against a fresh sample folder under `target/`. It uses isolated settings and client configuration, disables global hotkeys and captures only the app window. The glass is opaque because the driver cannot capture the desktop blur.
+The debug driver opens the current app in Pro Light and Pro Dark against a fresh sample folder under `target/`. It uses isolated settings and client configuration, disables global hotkeys and captures only the app window. The glass is opaque because the driver cannot capture the desktop blur.
 
 There are nineteen screens, each in light and dark:
 

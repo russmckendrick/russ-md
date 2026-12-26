@@ -264,14 +264,14 @@ mod tests {
         assert_eq!(nearest(Rgb::hex(0xffffff)), 231);
         assert_eq!(nearest(Rgb::hex(0x000000)), 16);
         assert_eq!(nearest(Rgb::hex(0x808080)), 244);
-        // Paper Dark's sheet is a dark grey and not black.
+        // A dark grey is distinct from black.
         assert_eq!(nearest(Rgb::hex(0x211f1d)), 234);
     }
 
     #[test]
     fn the_sheet_is_the_theme_s() {
-        let look = Look::theme(&ThemeTokens::paper_light(Accent::default()), Depth::Full);
-        assert_eq!(look.text.bg, Some(Color::Rgb(0xfc, 0xfb, 0xf8)));
-        assert_eq!(look.text.fg, Some(Color::Rgb(0x26, 0x22, 0x1e)));
+        let look = Look::theme(&ThemeTokens::pro_light(Accent::default()), Depth::Full);
+        assert_eq!(look.text.bg, Some(Color::Rgb(0xff, 0xff, 0xff)));
+        assert_eq!(look.text.fg, Some(Color::Rgb(0x1c, 0x20, 0x26)));
     }
 }

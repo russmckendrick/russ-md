@@ -986,7 +986,7 @@ pub struct SetSpellChecking {
     pub on: bool,
 }
 
-/// Export in the theme in use, or in Paper Light whatever the theme (the design document,
+/// Export in the theme in use, or in Pro Light whatever the theme (the design document,
 /// section 11).
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]

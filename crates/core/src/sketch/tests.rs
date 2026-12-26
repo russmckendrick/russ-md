@@ -13,7 +13,7 @@ const MIND: &str = "mindmap\n  root((Russ.MD))\n    Writing\n      Inline\n     
 const ALL: [&str; 6] = [FLOW, SEQUENCE, STATE, CLASS, ENTITY, MIND];
 
 fn theme() -> DiagramTheme {
-    DiagramTheme::new(&ThemeTokens::paper_light(Accent::InkBlue), "Helvetica Neue")
+    DiagramTheme::new(&ThemeTokens::pro_light(Accent::InkBlue), "Helvetica Neue")
         .expect("the theme is made")
 }
 

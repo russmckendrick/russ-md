@@ -125,7 +125,7 @@ While the terminal version has the mouse, the terminal does not select text with
 
 To have it open without the sidebar or the list, turn them off in **Settings → Terminal**.
 
-It is in Paper Dark until you choose another theme in **Settings → Terminal**. Every theme the app has is there, your own included, and **Use the app’s theme** keeps the two the same. A change shows at once in a terminal that is open. If the app follows macOS between light and dark, the terminal takes that up when it is next opened.
+It is in Pro Dark until you choose another theme in **Settings → Terminal**. Every theme the app has is there, your own included, and **Use the app’s theme** keeps the two the same. A change shows at once in a terminal that is open. If the app follows macOS between light and dark, the terminal takes that up when it is next opened.
 
 `e` opens the note in the editor named in `$VISUAL` or `$EDITOR`, or `vi` if there is none. For Visual Studio Code, use `code --wait`, so that Russ.MD knows when you have finished.
 

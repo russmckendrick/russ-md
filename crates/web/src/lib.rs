@@ -13,7 +13,7 @@ use std::cell::RefCell;
 
 use russmd_core::diagram::{self, DiagramTheme};
 use russmd_core::sketch::{Area, Arrangement, Choice, Choices, Edit, Family, Part, Sketch, Spot};
-use russmd_core::theme::{Accent, ThemeTokens};
+use russmd_core::theme::ThemeTokens;
 use serde::{Deserialize, Serialize};
 
 /// The font the app draws diagrams in. `merman` measures words by it, and the page draws
@@ -120,9 +120,9 @@ impl Page {
         let kept = &mut self.themes[usize::from(dark)];
         if kept.is_none() {
             let tokens = if dark {
-                ThemeTokens::paper_dark(Accent::InkBlue)
+                ThemeTokens::pro_dark(None)
             } else {
-                ThemeTokens::paper_light(Accent::InkBlue)
+                ThemeTokens::pro_light(None)
             };
             *kept = Some(DiagramTheme::new(&tokens, FONT)?);
         }

@@ -1631,7 +1631,7 @@ fn exports(model: &Model) -> AnyElement {
         });
     setting_row(
         "Export in the current theme",
-        "When this is off, a web page or a PDF is exported in Paper Light, whatever theme the app is in",
+        "When this is off, a web page or a PDF is exported in Pro Light, whatever theme the app is in",
         switch,
         palette,
     )

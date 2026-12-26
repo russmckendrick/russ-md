@@ -266,7 +266,7 @@ def word_count(path: str) -> int:
 ```
 
 ```json
-{ "theme": "paper-light", "glass": 70, "spelling": true }
+{ "theme": "pro-light", "glass": 70, "spelling": true }
 ```
 
 ```bash
@@ -498,7 +498,7 @@ ORDER BY notes DESC;
 YAML:
 
 ```yaml
-theme: paper-light
+theme: pro-light
 accent: ink-blue
 export_in_current_theme: false
 ```

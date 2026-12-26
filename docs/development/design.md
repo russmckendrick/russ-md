@@ -152,23 +152,9 @@ flowchart LR
 
 `muted` and the four syntax colours are used as given.
 
-### 5.3 The Paper themes
+### 5.3 The Pro themes
 
-These are the app's own themes and its defaults.
-
-| Token | Paper Light | Paper Dark |
-|-------|-------------|------------|
-| `bg` | `#fcfbf8` | `#211f1d` |
-| `panel` | `#ece4d8` | `#161412` |
-| `fg` | `#26221e` | `#ebe5dd` |
-| `muted` | `#6d655a` | `#978e83` |
-| `accent` | `#2f5aa8`, ink blue | `#8fb0f0`, ink blue |
-| `keyword` | `#8f3f8c` | `#dd98d4` |
-| `function` | `#2f5aa8` | `#8fb4ee` |
-| `type` | `#9a5f14` | `#dfb074` |
-| `string` | `#3c7a45` | `#93cc98` |
-
-The whites are warm, never pure. The blacks are warm, never pure.
+Pro Light and Pro Dark are the default pair. Section 5.6 lists their nine colours alongside the other bundled themes.
 
 ### 5.4 Accents
 
@@ -184,7 +170,7 @@ The accent is a setting. All seven ship. Each has a light and a dark value so it
 | Graphite (no colour) | `#3d3833` | `#d9d2c8` |
 | Red | `#c4432e` | `#f0705a` |
 
-The accent setting starts at "Theme default", which is the accent the theme brings: ink blue for the Paper themes, and its own for every other. Any of the seven can be chosen in its place and is then used in every theme, in its light or its dark value to suit. Until 22 December 2026 the setting applied to the Paper themes alone; the user asked for it "for all themes", with the theme's default shown first and then our selection.
+The accent setting starts at "Theme default", which uses each theme's own accent. Any of the seven can be chosen in its place and is then used in every theme, in its light or its dark value to suit. Until 22 December 2026 the setting applied to the Paper themes alone; the user asked for it "for all themes", with the theme's default shown first and then our selection.
 
 ### 5.5 Where the accent may appear
 
@@ -216,7 +202,7 @@ The list is about the window. The app icon is outside it: while the app runs, th
 
 ### 5.6 Bundled themes
 
-Pro Light and Pro Dark are the defaults for new settings. Existing choices, including Paper, are preserved.
+Pro Light and Pro Dark are the defaults for new settings. Saved Paper choices move to the matching Pro appearance.
 
 | Theme | `bg` | `panel` | `fg` | `muted` | `accent` | `keyword` | `function` | `type` | `string` |
 |-------|------|---------|------|---------|----------|-----------|------------|--------|----------|
@@ -238,7 +224,7 @@ Pro Light and Pro Dark are the defaults for new settings. Existing choices, incl
 
 These values were chosen from each theme's published palette for the mockup. Before release they are checked against the upstream definitions, and each theme's licence is recorded.
 
-As built in milestone 8: each row is a file of the app's theme format in `crates/core/themes/`, compiled into the app, and a test reads this table and compares it with the files value for value, so the table stays the one place the values are decided. The picker lists them in this order after the two Paper themes. A theme from a file brings its own accent, which is the first swatch of section 7.10 while that theme is in use. The check against the upstream definitions and the record of each theme's licence have not been made; they are still to do before release.
+As built in milestone 8: each row is a file of the app's theme format in `crates/core/themes/`, compiled into the app, and a test reads this table and compares it with the files value for value, so the table stays the one place the values are decided. The picker lists them in this order. A theme from a file brings its own accent, which is the first swatch of section 7.10 while that theme is in use. The check against the upstream definitions and the record of each theme's licence have not been made; they are still to do before release.
 
 ## 6. Typography
 
@@ -603,7 +589,7 @@ Source and Inline moved to the note switch on 21 December 2026. The Editor pane 
 - Each theme is a preview with its name under it. The preview is 132 by 84 points with a 7-point radius and a hairline edge, and is drawn in the colours of the theme it stands for, not the theme in use: the theme's `panel` as the background, three short bars at the left for the sidebar, and at the right its sheet in `bg`, inset 9 points from the top, with one bar in `fg` for a title and three in the secondary text colour for lines of text. The previews do not show the accent.
 - The chosen theme has a 2-point ring in `fg`, 2 points clear of the preview, and its name in weight 600. The others have no ring and their names in the secondary text colour. Names are 12 points.
 - With the switch off there is one set of previews holding every theme, 10 points apart, wrapping to as many lines as it needs: three to a line in this window. With it on there are two sets, one above the other and 14 apart, captioned "When macOS is light" and "When macOS is dark", each holding the themes of that kind with its own chosen one and wrapping in the same way. Until milestone 8 the two were side by side, which suited one theme of each kind and does not suit fifteen: a column half the pane wide holds one preview to a line, and the dark column would be ten lines tall. The group is now taller than the window, so the pane scrolls to reach the groups under it.
-- The themes are in the order the app has them: Paper Light and Paper Dark, the bundled themes in the order of section 5.6, then any the user has added, by file name.
+- The themes are in the order the app has them: the bundled themes in the order of section 5.6, then any the user has added, by file name.
 - There is no separate preview area. Choosing a theme repaints every open window at once, the Settings window included, and that is the preview.
 
 **Your own themes.** Added in milestone 8, the second group of Appearance, headed "Your own themes". A theme that is not bundled is a JSON file of the nine colours of section 5.1 in the app's themes folder (the plan, section 4.1).
@@ -628,7 +614,7 @@ Source and Inline moved to the note switch on 21 December 2026. The Editor pane 
 - Reset puts the glass back to 70%. At 70% it has nothing to do, and is drawn as unavailable.
 - With Reduce Transparency on (section 10) the window is solid, the slider, its value and Reset are drawn at half strength and do nothing, and the caption reads "Reduce Transparency is on". The saved value is kept, still shown, and comes back into use when Reduce Transparency is turned off.
 
-**Exports group.** The fifth group of Appearance, headed "Exports", added in milestone 6. One setting row: "Export in the current theme", captioned "When this is off, a web page or a PDF is exported in Paper Light, whatever theme the app is in", with the neutral switch at the right. With it the pane is taller than the window and scrolls.
+**Exports group.** The fifth group of Appearance, headed "Exports", added in milestone 6. One setting row: "Export in the current theme", captioned "When this is off, a web page or a PDF is exported in Pro Light, whatever theme the app is in", with the neutral switch at the right. With it the pane is taller than the window and scrolls.
 
 **Paths and their actions.**
 
@@ -904,7 +890,7 @@ Added on 22 December 2026. One sheet for both, shown as the Customise Folder pan
 
 The command and the terminal version (the plan, section 3.30) follow the principles of section 2 with what a terminal has: one size of one typeface, and cells.
 
-- **The sheet.** The terminal version is painted in the `bg` and `fg` of its theme, Paper Dark unless another is chosen in Settings → Terminal, with `muted` for places, dates and keys and hairlines for the rules under the top line and beside the list. A terminal without 24-bit colour gets the nearest of its 256. With `NO_COLOR` set there is no colour at all, and bold, underline and reverse carry the meaning.
+- **The sheet.** The terminal version is painted in the `bg` and `fg` of its theme, Pro Dark unless another is chosen in Settings → Terminal, with `muted` for places, dates and keys and hairlines for the rules under the top line and beside the list. A terminal without 24-bit colour gets the nearest of its 256. With `NO_COLOR` set there is no colour at all, and bold, underline and reverse carry the meaning.
 - **Three columns** (decision 68 of the plan): the sidebar, 26 cells wide, then the list and the note with a hairline between each. The first line of each has its name in bold `fg`, with a count or a date in `muted` at its right, over a rule. The bottom line has the keys that work now, and is where a line is typed.
 - **The sidebar's** sections are headed in `muted`. A folder or a tag that holds others has `▸` or `▾` before it.
 - **The accent** is where section 5.5 has it: links, ticked boxes, the caret of the line being typed and what a search found. The selected row of every column is the neutral selection tint, to the column's edges, and the one with the keyboard has a bar, `▌`, at its left.
@@ -1003,7 +989,7 @@ As built in milestone 8:
 
 ## 10. Accessibility and system settings
 
-- **Contrast.** Body text against the sheet meets WCAG AA (4.5:1) in both Paper themes, and every accent value in section 5.4 was chosen to meet it for link text against its sheet. `muted` is for supporting information only and is never the only carrier of meaning. Bundled IDE themes keep their authors' colours, some of which are lower contrast by design (Solarized is the clearest case).
+- **Contrast.** Body text against the sheet meets WCAG AA (4.5:1) in both Pro themes, and every accent value in section 5.4 was chosen to meet it for link text against its sheet. `muted` is for supporting information only and is never the only carrier of meaning. Bundled IDE themes keep their authors' colours, some of which are lower contrast by design (Solarized is the clearest case).
 - **Reduce Transparency.** The glass becomes the solid `panel` colour and the capture panel becomes solid `bg`. The layout does not change. This wins over the glass setting: the window is solid whatever the slider says, and the slider is shown as unavailable (section 7.10). macOS does not tell the app when the setting changes, so the app asks each time one of its windows comes to the front.
 - **Increase Contrast.** Hairlines rise from 10% to 30%, tints double, and secondary text moves to `fg`. As built in milestone 8: the tints that double are the selection, hover, field and pressed tints, the selected note's, the accent wash and a callout's fill. A callout's edge doubles with its fill, and the selected note's edge is a hairline and rises with the others. `muted`, the wash behind selected text, the link underline, the focus ring, the glass and the shadows are as they were, and so are the previews in the theme picker, which show a theme and not the window. As with Reduce Transparency, macOS does not tell the app when the setting changes, so the app asks each time one of its windows comes to the front. Starting the app with `--increase-contrast` draws that run this way whatever macOS says, which is how it was looked at; the system setting was not turned on to try it.
 - **Reduce Motion.** See section 9.
@@ -1013,7 +999,7 @@ As built in milestone 8:
 
 ## 11. Exported documents
 
-An export is a finished document and not a picture of the app. It uses the theme's colours, the serif and sans-serif of the read view (section 6) and the 640-point measure, with a larger scale for headings. The default export theme is Paper Light regardless of the theme in use, with a setting to export in the current theme.
+An export is a finished document and not a picture of the app. It uses the theme's colours, the serif and sans-serif of the read view (section 6) and the 640-point measure, with a larger scale for headings. The default export theme is Pro Light regardless of the theme in use, with a setting to export in the current theme.
 
 Built in milestone 6 with the read view's own look, and redesigned on 22 December 2026, when the user said of the first version "they are functional but don't wow me":
 

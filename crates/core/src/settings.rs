@@ -406,7 +406,7 @@ pub struct Settings {
     pub notes_folder: Option<PathBuf>,
     /// Whether the theme follows macOS between light and dark.
     pub follow_system: bool,
-    /// The theme when not following macOS: a theme id such as `paper-light`.
+    /// The theme when not following macOS: a theme id such as `pro-light`.
     pub theme: String,
     /// The theme while macOS is light, when following it.
     pub light_theme: String,
@@ -443,7 +443,7 @@ pub struct Settings {
     /// box opens. Ticking it in the box changes it for that entry only.
     pub open_after_quick_entry: bool,
     /// Whether a note is exported in the theme the app is showing. Off, an export is in
-    /// Paper Light whatever the theme (the design document, section 11).
+    /// Pro Light whatever the theme (the design document, section 11).
     pub export_in_current_theme: bool,
     /// Whether AI assistants may use the notes folder at all (the plan, section 3.10).
     /// Off until it is turned on in Settings. The MCP server reads this, the level and
@@ -591,7 +591,7 @@ impl Default for Settings {
             keep_history: true,
             history_for: KeptFor::default().id().to_owned(),
             terminal_follows_app: false,
-            terminal_theme: theme::PAPER_DARK.to_owned(),
+            terminal_theme: theme::PRO_DARK.to_owned(),
             terminal_sidebar: true,
             terminal_list: true,
         }
@@ -686,13 +686,13 @@ impl Settings {
             .unwrap_or_else(|| themes.fallback(Appearance::Dark))
     }
 
-    /// The theme a note is exported in: Paper Light, unless the user has asked for
+    /// The theme a note is exported in: Pro Light, unless the user has asked for
     /// exports to follow the theme in use, which is then `in_use`.
     pub fn export_theme<'a>(&self, themes: &'a Themes, in_use: &'a ThemeInfo) -> &'a ThemeInfo {
         if self.export_in_current_theme {
             in_use
         } else {
-            themes.find(theme::PAPER_LIGHT).unwrap_or(in_use)
+            themes.find(theme::PRO_LIGHT).unwrap_or(in_use)
         }
     }
 
@@ -709,7 +709,7 @@ impl Settings {
 
     /// Records a choice made in the theme picker.
     pub fn set_theme(&mut self, slot: ThemeSlot, id: &str) {
-        let id = id.to_owned();
+        let id = theme::current_id(id).to_owned();
         match slot {
             ThemeSlot::Fixed => self.theme = id,
             ThemeSlot::Light => self.light_theme = id,
@@ -1184,8 +1184,19 @@ impl Settings {
                 path,
                 detail: error.to_string(),
             })?;
+        for id in [
+            &mut settings.theme,
+            &mut settings.light_theme,
+            &mut settings.dark_theme,
+            &mut settings.terminal_theme,
+        ] {
+            let current = theme::current_id(id);
+            if current != id {
+                *id = current.to_owned();
+            }
+        }
         // An accent chosen before it could be used in every theme is kept. Ink blue was
-        // what nobody had to choose, and is what the Paper themes bring.
+        // the previous default.
         if let Some(old) = settings.old_accent.take()
             && settings.accent.is_none()
             && old != Accent::default()
@@ -1250,7 +1261,7 @@ mod tests {
         let settings = Settings {
             notes_folder: Some(PathBuf::from("/Users/someone/Notes")),
             follow_system: false,
-            theme: "paper-dark".into(),
+            theme: "pro-dark".into(),
             accent: Some(Accent::Forest),
             glass_opacity: 85,
             spell_check: false,
@@ -1292,11 +1303,11 @@ mod tests {
         let dir = temporary()?;
         fs::write(
             dir.path().join(FILE_NAME),
-            r#"{"theme": "paper-dark", "something_newer": true, "show_calendar": true}"#,
+            r#"{"theme": "pro-dark", "something_newer": true, "show_calendar": true}"#,
         )
         .map_err(|e| Error::io("write", dir.path(), e))?;
         let settings = Settings::load(dir.path())?;
-        assert_eq!(settings.theme, "paper-dark");
+        assert_eq!(settings.theme, "pro-dark");
         assert!(settings.follow_system);
         assert_eq!(settings.accent, None);
         assert!(settings.spell_check);
@@ -1540,7 +1551,7 @@ mod tests {
         let dir = temporary()?;
         fs::write(
             dir.path().join(FILE_NAME),
-            r#"{"capture_hotkey": "cmd+q", "theme": "paper-dark"}"#,
+            r#"{"capture_hotkey": "cmd+q", "theme": "pro-dark"}"#,
         )
         .map_err(|e| Error::io("write", dir.path(), e))?;
         let settings = Settings::load(dir.path())?;
@@ -1592,19 +1603,42 @@ mod tests {
         assert_eq!(in_use(&settings, Appearance::Dark), "pro-dark");
 
         settings.follow_system = false;
-        settings.set_theme(ThemeSlot::Fixed, "paper-dark");
-        assert_eq!(in_use(&settings, Appearance::Light), "paper-dark");
-        assert_eq!(in_use(&settings, Appearance::Dark), "paper-dark");
+        settings.set_theme(ThemeSlot::Fixed, "pro-dark");
+        assert_eq!(in_use(&settings, Appearance::Light), "pro-dark");
+        assert_eq!(in_use(&settings, Appearance::Dark), "pro-dark");
 
         settings.follow_system = true;
-        settings.set_theme(ThemeSlot::Light, "paper-dark");
-        assert_eq!(in_use(&settings, Appearance::Light), "paper-dark");
+        settings.set_theme(ThemeSlot::Light, "pro-dark");
+        assert_eq!(in_use(&settings, Appearance::Light), "pro-dark");
 
         // A bundled theme is chosen the same way, for either slot.
         settings.set_theme(ThemeSlot::Light, "solarized-light");
         settings.set_theme(ThemeSlot::Dark, "tokyo-night");
         assert_eq!(in_use(&settings, Appearance::Light), "solarized-light");
         assert_eq!(in_use(&settings, Appearance::Dark), "tokyo-night");
+    }
+
+    #[test]
+    fn retired_paper_settings_migrate_on_load() -> Result<()> {
+        let dir = temporary()?;
+        fs::write(
+            file(dir.path()),
+            r#"{
+            "theme": "paper-dark",
+            "light_theme": "paper-light",
+            "dark_theme": "nord",
+            "terminal_theme": "paper-light",
+            "accent_choice": "forest"
+        }"#,
+        )
+        .map_err(|e| Error::io("write", dir.path(), e))?;
+        let settings = Settings::load(dir.path())?;
+        assert_eq!(settings.theme, "pro-dark");
+        assert_eq!(settings.light_theme, "pro-light");
+        assert_eq!(settings.dark_theme, "nord");
+        assert_eq!(settings.terminal_theme, "pro-light");
+        assert_eq!(settings.accent, Some(Accent::Forest));
+        Ok(())
     }
 
     #[test]
@@ -1615,24 +1649,24 @@ mod tests {
             let theme = settings.terminal_theme_in_use(&themes, Appearance::Light);
             theme.id.clone()
         };
-        assert_eq!(in_use(&settings), "paper-dark");
+        assert_eq!(in_use(&settings), "pro-dark");
         settings.set_theme(ThemeSlot::Terminal, "solarized-light");
         assert_eq!(in_use(&settings), "solarized-light");
         settings.set_theme(ThemeSlot::Terminal, "one-that-has-gone");
-        assert_eq!(in_use(&settings), "paper-dark");
+        assert_eq!(in_use(&settings), "pro-dark");
         settings.terminal_follows_app = true;
         assert_eq!(in_use(&settings), "pro-light");
     }
 
     #[test]
-    fn an_export_is_in_paper_light_unless_asked_to_follow_the_theme() {
+    fn an_export_is_in_pro_light_unless_asked_to_follow_the_theme() {
         let themes = Themes::bundled();
         let dark = themes.fallback(Appearance::Dark);
         let mut settings = Settings::default();
         assert!(!settings.export_in_current_theme);
-        assert_eq!(settings.export_theme(&themes, dark).id, "paper-light");
+        assert_eq!(settings.export_theme(&themes, dark).id, "pro-light");
         settings.export_in_current_theme = true;
-        assert_eq!(settings.export_theme(&themes, dark).id, "paper-dark");
+        assert_eq!(settings.export_theme(&themes, dark).id, "pro-dark");
     }
 
     #[test]
@@ -1645,7 +1679,7 @@ mod tests {
         };
         assert_eq!(
             settings.theme_in_use(&themes, Appearance::Dark).id,
-            "paper-dark"
+            "pro-dark"
         );
         assert_eq!(settings.dark_theme, "a-theme-whose-file-has-gone");
 
@@ -1654,11 +1688,11 @@ mod tests {
         settings.theme = "system".into();
         assert_eq!(
             settings.theme_in_use(&themes, Appearance::Dark).id,
-            "paper-dark"
+            "pro-dark"
         );
         assert_eq!(
             settings.theme_in_use(&themes, Appearance::Light).id,
-            "paper-light"
+            "pro-light"
         );
     }
 
@@ -1911,7 +1945,7 @@ mod tests {
         let dir = temporary()?;
         assert!(Settings::default().check_for_updates);
         // A file from before the setting existed looks for updates too.
-        fs::write(file(dir.path()), r#"{"theme": "paper-dark"}"#)
+        fs::write(file(dir.path()), r#"{"theme": "pro-dark"}"#)
             .map_err(|source| Error::io("write", dir.path(), source))?;
         assert!(Settings::load(dir.path())?.check_for_updates);
         let settings = Settings {

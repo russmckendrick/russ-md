@@ -1975,7 +1975,7 @@ mod tests {
             folder.path(),
             "Note.md",
             note,
-            &ThemeTokens::paper_light(Accent::InkBlue),
+            &ThemeTokens::pro_light(Accent::InkBlue),
         )
     }
 
@@ -2047,7 +2047,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         fs::create_dir_all(folder.path().join("assets")).unwrap();
         fs::write(folder.path().join("assets/a.png"), PNG).unwrap();
-        let tokens = ThemeTokens::paper_light(Accent::InkBlue);
+        let tokens = ThemeTokens::pro_light(Accent::InkBlue);
         let html = page_in(
             folder.path(),
             "Note.md",
@@ -2083,9 +2083,9 @@ mod tests {
     #[test]
     fn the_style_sheet_is_the_theme_s_colours_and_the_measure() {
         let light = page("# T\n").html;
-        assert!(light.contains("--bg: #fcfbf8;"));
-        assert!(light.contains("--fg: #26221e;"));
-        assert!(light.contains("--keyword: #8f3f8c;"));
+        assert!(light.contains("--bg: #ffffff;"));
+        assert!(light.contains("--fg: #1c2026;"));
+        assert!(light.contains("--keyword: #a32881;"));
         assert!(light.contains("--measure: 640px;"));
         assert!(light.contains("content=\"light\""));
         let folder = tempfile::tempdir().unwrap();
@@ -2093,14 +2093,14 @@ mod tests {
             folder.path(),
             "N.md",
             "# T\n",
-            &ThemeTokens::paper_dark(Accent::InkBlue),
+            &ThemeTokens::pro_dark(Accent::InkBlue),
         )
         .html;
-        assert!(dark.contains("--bg: #211f1d;"));
-        assert!(dark.contains("--fg: #ebe5dd;"));
+        assert!(dark.contains("--bg: #202124;"));
+        assert!(dark.contains("--fg: #f1f2f5;"));
         assert!(dark.contains("content=\"dark\""));
         // The accent is the theme's, whichever was chosen.
-        let green = ThemeTokens::paper_light(Accent::Forest);
+        let green = ThemeTokens::pro_light(Accent::Forest);
         let page = page_in(folder.path(), "N.md", "# T\n", &green).html;
         assert!(page.contains(&format!("--accent: {};", green.accent)));
     }
@@ -2163,7 +2163,7 @@ mod tests {
             let start = html.find("<main>\n").unwrap() + 7;
             html[start..html.rfind("</main>").unwrap()].to_owned()
         };
-        let light = written(&ThemeTokens::paper_light(Accent::InkBlue));
+        let light = written(&ThemeTokens::pro_light(Accent::InkBlue));
         assert!(
             light.starts_with("<div style=\"text-align: center\">"),
             "{light}"
@@ -2179,7 +2179,7 @@ mod tests {
             "{light}"
         );
         assert!(light.find("</div>").unwrap() < light.find("After.").unwrap());
-        let dark = written(&ThemeTokens::paper_dark(Accent::InkBlue));
+        let dark = written(&ThemeTokens::pro_dark(Accent::InkBlue));
         assert!(dark.contains(&base64(&PNG.repeat(2))));
     }
 
@@ -2274,7 +2274,7 @@ mod tests {
             }
         }
         let folder = tempfile::tempdir().unwrap();
-        let tokens = ThemeTokens::paper_light(Accent::InkBlue);
+        let tokens = ThemeTokens::pro_light(Accent::InkBlue);
         let page = html(
             "```rust title=x\nfn main() { print(\"<hi>\"); }\n```\n\n    indented <b>\n",
             &Options {
@@ -2300,7 +2300,7 @@ mod tests {
         fs::create_dir_all(folder.path().join("assets")).unwrap();
         fs::write(folder.path().join("assets/Team chart.png"), PNG).unwrap();
         fs::write(folder.path().join("assets/not.png"), "text").unwrap();
-        let tokens = ThemeTokens::paper_light(Accent::InkBlue);
+        let tokens = ThemeTokens::pro_light(Accent::InkBlue);
         let page = page_in(
             folder.path(),
             "Work/Note.md",
@@ -2418,7 +2418,7 @@ mod tests {
         let words = "word ".repeat(500);
         let note = format!("# T\n\n{words}\n\n## One\n\n## Two :tada:\n\n## Three & four\n");
         let folder = tempfile::tempdir().unwrap();
-        let tokens = ThemeTokens::paper_light(Accent::InkBlue);
+        let tokens = ThemeTokens::pro_light(Accent::InkBlue);
         let options = Options {
             tokens: &tokens,
             root: folder.path(),
@@ -2483,7 +2483,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         fs::write(folder.path().join("a.pdf"), b"%PDF").unwrap();
         fs::write(folder.path().join("b.zip"), b"PK").unwrap();
-        let tokens = ThemeTokens::paper_light(Accent::InkBlue);
+        let tokens = ThemeTokens::pro_light(Accent::InkBlue);
         let page = html(
             "![The lease](a.pdf)\n\n![](b.zip)\n\nSee ![](b.zip) here.\n\n![](gone.pdf)\n",
             &Options {
@@ -2520,7 +2520,7 @@ mod tests {
     fn a_video_or_a_page_on_the_web_is_a_card_that_is_a_link() {
         let folder = tempfile::tempdir().unwrap();
         fs::write(folder.path().join("a.png"), crate::images::tests::PNG).unwrap();
-        let tokens = ThemeTokens::paper_light(Accent::InkBlue);
+        let tokens = ThemeTokens::pro_light(Accent::InkBlue);
         let page = html(
             "[![Tea & \"cake\"](a.png)](https://youtu.be/jNQXAC9IVRw \"jawed\")\n\n\
              See [![T](a.png)](https://youtu.be/jNQXAC9IVRw) here.\n\n\
@@ -2571,7 +2571,7 @@ mod tests {
         let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"><style>#a{opacity:0}\
                    @media (prefers-reduced-motion:reduce){#a{opacity:1}}</style></svg>";
         fs::write(folder.path().join("a.svg"), svg).unwrap();
-        let tokens = ThemeTokens::paper_light(Accent::InkBlue);
+        let tokens = ThemeTokens::pro_light(Accent::InkBlue);
         let page = |on_paper| {
             let options = Options {
                 tokens: &tokens,
@@ -2616,7 +2616,7 @@ mod tests {
             "B.md",
             "# The plan\n\nSome **words** and [[A]].\n\n> Said\n",
         )]);
-        let tokens = ThemeTokens::paper_light(Accent::default());
+        let tokens = ThemeTokens::pro_light(Accent::default());
         let page = html(
             "Before\n\n![[B]]\n\n> A quotation\n",
             &Options {

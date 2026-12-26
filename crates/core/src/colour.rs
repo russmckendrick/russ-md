@@ -104,7 +104,7 @@ mod tests {
         assert_eq!(white.mix(black, 1.), white);
         assert_eq!(white.mix(black, 0.), black);
         assert_eq!(white.mix(black, 0.5), Rgb::hex(0x808080));
-        // Paper Light's code background: half panel, half background.
+        // A sample code background: half panel, half background.
         assert_eq!(
             Rgb::hex(0xece4d8).mix(Rgb::hex(0xfcfbf8), 0.5),
             Rgb::hex(0xf4f0e8)

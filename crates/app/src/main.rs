@@ -77,7 +77,7 @@ Usage: russmd [options]
 Options for development and testing. None of them is saved.
   --notes <folder>       Use this notes folder for this run, skipping the first-run choice
   --data-dir <folder>    Keep the settings and the caches in this folder
-  --theme <name>         system or a theme such as paper-dark or dracula, or the name of
+  --theme <name>         system or a theme such as pro-dark or dracula, or the name of
                          a file in the themes folder without .json, for this run
   --glass <percent>      How opaque the window's glass is, 0 to 100, for this run
   --increase-contrast    Draw this run as it is drawn when macOS Increase Contrast is on
@@ -357,14 +357,14 @@ mod tests {
             "--data-dir",
             "target/dev-data",
             "--theme",
-            "paper-dark",
+            "pro-dark",
         ]);
         assert_eq!(
             launch,
             Ok(Launch {
                 notes: Some(PathBuf::from("target/sample-notes")),
                 data_dir: Some(PathBuf::from("target/dev-data")),
-                theme: Some(ThemeOverride::Theme("paper-dark".to_owned())),
+                theme: Some(ThemeOverride::Theme("pro-dark".to_owned())),
                 glass: None,
                 increase_contrast: false,
                 settings: false,

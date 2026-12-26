@@ -44,7 +44,7 @@ impl Run {
             now: Clock::starting_at("2026-12-24T14:32:00"),
         })
         .unwrap();
-        let look = Look::theme(&ThemeTokens::paper_light(Accent::default()), Depth::Full);
+        let look = Look::theme(&ThemeTokens::pro_light(Accent::default()), Depth::Full);
         let app = App::new(look, "Daily".to_owned(), notes.clock.today(), false);
         let mut run = Run {
             _dir: dir,
@@ -368,7 +368,7 @@ fn another_theme_is_drawn_at_once() {
     run.screen();
     let sheet = |run: &Run| run.terminal.backend().buffer()[(0, 5)].bg;
     let light = sheet(&run);
-    let dark = ThemeTokens::paper_dark(Accent::default());
+    let dark = ThemeTokens::pro_dark(Accent::default());
     run.app.restyle(Look::theme(&dark, Depth::Full));
     let screen = run.screen();
     assert!(screen.contains("Some text"), "{screen}");

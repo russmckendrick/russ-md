@@ -210,16 +210,12 @@ impl Session {
         self.themes
             .tokens(&theme.id, self.settings.accent)
             .unwrap_or_else(|| match theme.appearance {
-                Appearance::Light => {
-                    ThemeTokens::paper_light(self.settings.accent.unwrap_or_default())
-                }
-                Appearance::Dark => {
-                    ThemeTokens::paper_dark(self.settings.accent.unwrap_or_default())
-                }
+                Appearance::Light => ThemeTokens::pro_light(self.settings.accent),
+                Appearance::Dark => ThemeTokens::pro_dark(self.settings.accent),
             })
     }
 
-    /// The colours an export is made in: Paper Light, unless the setting says to use the
+    /// The colours an export is made in: Pro Light, unless the setting says to use the
     /// theme in use (the design document, section 11).
     pub fn export_tokens(&self, system: WindowAppearance) -> ThemeTokens {
         let theme = self
@@ -227,7 +223,7 @@ impl Session {
             .export_theme(&self.themes, self.theme_in_use(system));
         self.themes
             .tokens(&theme.id, self.settings.accent)
-            .unwrap_or_else(|| ThemeTokens::paper_light(self.settings.accent.unwrap_or_default()))
+            .unwrap_or_else(|| ThemeTokens::pro_light(self.settings.accent))
     }
 
     /// Changes the session, saves the settings and shows the result at once.

@@ -59,7 +59,7 @@ You can also drag a note, several selected notes or a folder out of the window. 
 
 ## Printing
 
-Press `⌘P`, or choose **File → Print…**. The macOS print panel shows the pages. A printed note looks as an exported one does, in Paper Light on white paper, whatever theme you use.
+Press `⌘P`, or choose **File → Print…**. The macOS print panel shows the pages. A printed note looks as an exported one does, in Pro Light on white paper, whatever theme you use.
 
 ## Exporting
 
@@ -94,7 +94,7 @@ Only one PDF is made at a time. If you ask for a second, the app says **A PDF is
 
 ### Which theme
 
-An export is in Paper Light, whatever theme the app is in. To export in the theme you are using, with its accent, turn on **Settings → Appearance → Exports → Export in the current theme**. The size of the text and the width of the page keep the design's own values, and are not affected by your text settings.
+An export is in Pro Light, whatever theme the app is in. To export in the theme you are using, with its accent, turn on **Settings → Appearance → Exports → Export in the current theme**. The size of the text and the width of the page keep the design's own values, and are not affected by your text settings.
 
 ### Where it goes
 

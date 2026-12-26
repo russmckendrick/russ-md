@@ -4,7 +4,7 @@ mod code_tokens;
 
 use russmd_core::embed::Embeds;
 use russmd_core::export;
-use russmd_core::theme::{Accent, ThemeTokens};
+use russmd_core::theme::ThemeTokens;
 use std::{collections::BTreeMap, io, path::Path};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -12,8 +12,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let highlighter = code_tokens::KitHighlighter::new().ok_or("Cannot load code colours")?;
     let mut pages = BTreeMap::new();
     for (name, tokens) in [
-        ("light", ThemeTokens::paper_light(Accent::InkBlue)),
-        ("dark", ThemeTokens::paper_dark(Accent::InkBlue)),
+        ("light", ThemeTokens::pro_light(None)),
+        ("dark", ThemeTokens::pro_dark(None)),
     ] {
         let mut rendered = BTreeMap::new();
         for (file, note) in &notes {

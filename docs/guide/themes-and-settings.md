@@ -41,7 +41,7 @@ The theme picker shows each theme as a small preview in its own colours. Click o
 
 **Follow the system** is on to begin with. It uses one theme while macOS is light and another while it is dark. With it on there are two rows, **When macOS is light** and **When macOS is dark**, each offering the themes of that kind. With it off there is one choice from every theme.
 
-New installations follow your Mac with Pro Light and Pro Dark. Existing choices are kept. Paper Light and Paper Dark are still available, alongside these thirteen themes.
+New installations follow your Mac with Pro Light and Pro Dark. If you used Paper Light or Paper Dark, you now get the matching Pro theme. Your accent choice stays the same. You can also choose from these thirteen themes.
 
 | Light | Dark |
 |-------|------|
@@ -96,13 +96,13 @@ To add a theme, save a file ending in `.json` in that folder, and go back to Set
 - `colors` is read as well as `colours`, and anything else in the file is ignored.
 - The file's name without `.json` is how Settings remembers the theme, so renaming the file makes it a different theme. A file with the name of a theme the app already has is not used.
 - A file that cannot be used is named under **Your own themes**, with the reason.
-- If you take away the file of the theme in use, a Paper theme is used in its place. The setting is left as it is, so the theme comes back with its file.
+- If you take away the file of the theme in use, a Pro theme is used in its place. The setting is left as it is, so the theme comes back with its file.
 
 ### Accent
 
 The first swatch in the accent row is **Theme default**, the accent the theme in use brings. After it are seven more: **Ink blue**, **Petrol**, **Forest**, **Ochre**, **Plum**, **Graphite** and **Red**. **Graphite** is a neutral close to the text colour, so it adds no colour of its own. The swatches are drawn as the theme in use would show them.
 
-Choose one of the seven and it is used in every theme, in a lighter or darker shade to suit. Choose **Theme default** to go back to each theme's own. The Paper themes bring ink blue.
+Choose one of the seven and it is used in every theme, in a lighter or darker shade to suit. Choose **Theme default** to go back to each theme's own.
 
 The accent is used sparingly: for the caret, links, ticked boxes, today in the calendar, the selected sidebar icon, and as a wash behind selected text and matches when you find in a note.
 
@@ -116,7 +116,7 @@ With macOS **Reduce Transparency** on, the window is solid whatever the slider s
 
 ### Exports
 
-**Export in the current theme** is off to begin with. Off, a web page or PDF is exported in Paper Light whatever theme the app is in. On, it uses the theme in use, with its accent. See [Reading and exporting](reading-and-exporting.md#which-theme).
+**Export in the current theme** is off to begin with. Off, a web page or PDF is exported in Pro Light whatever theme the app is in. On, it uses the theme in use, with its accent. See [Reading and exporting](reading-and-exporting.md#which-theme).
 
 ## Editor
 
@@ -163,7 +163,7 @@ Changing the folder never moves or copies notes. The notes in the old folder sta
 
 **Columns** says whether the version of the app that runs in a terminal opens with its sidebar and its list on show.
 
-**Theme** is for that version too. It starts in Paper Dark. Choose any theme, or turn on **Use the app’s theme**. See [From a terminal](from-a-terminal.md).
+**Theme** is for that version too. It starts in Pro Dark. Choose any theme, or turn on **Use the app’s theme**. See [From a terminal](from-a-terminal.md).
 
 ## Accessibility
 
