@@ -14,6 +14,7 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## Changed
 
+- The terminal version and `russmd show` colour code blocks by their language, HTML included.
 - Source colours your markdown and HTML: headings, link text, addresses, inline code, HTML tags and attributes, and the code in fenced blocks by its language.
 - In a dark theme, a `<picture>` that has a dark version of an image shows it, in Inline and Read.
 - A markdown file from elsewhere that you open or drop on the window now opens to be edited, where before the app offered to copy it to your Inbox.

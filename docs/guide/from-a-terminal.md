@@ -61,7 +61,7 @@ Flat 4, Quarry Road  Home/Flat 4, Quarry Road.md
          page 3  …have the boiler serviced once a
 ```
 
-In a terminal a note is drawn, with its headings, boxes, tables and links. In Ghostty and kitty the terminal version draws its images and Mermaid diagrams too, and `p` changes them for their names and back. In other terminals, inside `tmux`, and in what `russmd show` prints, they are named. An image on the web is always named, because nothing is fetched to show a note. Sent to a file or another command, a note is exactly the text in its file.
+In a terminal a note is drawn, with its headings, boxes, tables and links, and its code coloured by the language of each block. In Ghostty and kitty the terminal version draws its images and Mermaid diagrams too, and `p` changes them for their names and back. In other terminals, inside `tmux`, and in what `russmd show` prints, they are named. An image on the web is always named, because nothing is fetched to show a note. Sent to a file or another command, a note is exactly the text in its file.
 
 ## In scripts
 

@@ -6,6 +6,7 @@
 //! Settings → AI access, which are for assistants, are not for it.
 
 mod args;
+mod colouring;
 mod commands;
 mod look;
 mod notes;

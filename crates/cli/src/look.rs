@@ -8,6 +8,7 @@
 use ratatui::style::{Color, Modifier, Style};
 use russmd_core::callout::Callout;
 use russmd_core::colour::{Rgb, Rgba};
+use russmd_core::markdown::colour::Colour;
 use russmd_core::settings::Settings;
 use russmd_core::theme::{self, Accent, Appearance, MARKER, ThemeTokens, Themes};
 
@@ -33,6 +34,8 @@ pub struct Look {
     pub highlight: Style,
     /// A code block, and whether it is filled to the edge of the column.
     pub block: Style,
+    /// Keywords, functions, types and strings in code, over the block's own style.
+    syntax: [Style; 4],
     pub filled: bool,
     pub ticked: Style,
     pub done: Style,
@@ -148,6 +151,7 @@ impl Look {
             code: ink(tokens.fg).bg(laid(derived.field)),
             highlight: Style::new().bg(laid(Accent::Ochre.colour(tokens.appearance).alpha(MARKER))),
             block: ink(tokens.fg).bg(depth.colour(derived.code_background)),
+            syntax: [tokens.keyword, tokens.function, tokens.type_, tokens.string].map(ink),
             filled: true,
             ticked: ink(tokens.accent),
             done: ink(tokens.muted).add_modifier(Modifier::CROSSED_OUT),
@@ -173,6 +177,7 @@ impl Look {
             code: ink(Color::Cyan),
             highlight: Style::new().fg(Color::Black).bg(Color::Yellow),
             block: ink(Color::Cyan),
+            syntax: [Color::Magenta, Color::Blue, Color::Yellow, Color::Green].map(ink),
             ticked: ink(Color::Blue),
             done: ink(Color::DarkGray).add_modifier(Modifier::CROSSED_OUT),
             rule: ink(Color::DarkGray),
@@ -203,6 +208,7 @@ impl Look {
             code: plain,
             highlight: plain.add_modifier(Modifier::REVERSED),
             block: plain,
+            syntax: [plain; 4],
             filled: false,
             ticked: plain,
             done: plain.add_modifier(Modifier::CROSSED_OUT),
@@ -222,6 +228,20 @@ impl Look {
             Look::plain()
         } else {
             Look::terminal()
+        }
+    }
+
+    /// What a piece of code in this colour is patched with.
+    pub fn code_colour(&self, colour: Colour) -> Style {
+        match colour {
+            Colour::Keyword => self.syntax[0],
+            Colour::Function => self.syntax[1],
+            Colour::Type => self.syntax[2],
+            Colour::String => self.syntax[3],
+            Colour::Muted => Style {
+                fg: self.muted.fg,
+                ..Style::new()
+            },
         }
     }
 

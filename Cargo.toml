@@ -39,6 +39,20 @@ markdown = "=1.0.0"
 # is renamed: it gives the byte range of every link and keeps out of code and front matter.
 # MIT. Already locked at this version through merman, with the same features off.
 pulldown-cmark = { version = "=0.13.6", default-features = false }
+# The grammars GPUI Kit reads code with, at the versions it brings in, for the terminal.
+tree-sitter = "=0.27.3"
+tree-sitter-bash = "=0.23.3"
+tree-sitter-css = "=0.23.2"
+tree-sitter-go = "=0.23.4"
+tree-sitter-javascript = "=0.23.1"
+tree-sitter-json = "=0.24.8"
+tree-sitter-python = "=0.23.6"
+tree-sitter-rust = "=0.24.2"
+tree-sitter-sequel = "=0.3.13"
+tree-sitter-swift = "=0.7.4"
+tree-sitter-toml-ng = "=0.7.0"
+tree-sitter-typescript = "=0.23.2"
+tree-sitter-yaml = "=0.7.2"
 # Formulas (the plan, decision 62): reading LaTeX's notation and laying it out as KaTeX does,
 # with KaTeX's fonts. MIT, and the fonts are under the SIL Open Font License 1.1.
 # `ratex-svg` is not used: it looks through the system's fonts for every drawing.

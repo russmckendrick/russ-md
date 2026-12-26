@@ -15,6 +15,7 @@ use russmd_core::{emoji, marker, tags};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
+use crate::colouring;
 use crate::look::Look;
 use crate::notes::is_direction;
 use crate::tui::row_of;
@@ -110,6 +111,8 @@ struct Renderer<'a> {
     gap: bool,
     table: Option<Table>,
     code: Option<Vec<(String, usize)>>,
+    /// The language its fence names.
+    language: String,
     /// The code is a diagram, which begins here.
     diagram: Option<usize>,
     html: Option<(String, usize)>,
@@ -157,6 +160,7 @@ pub fn render<'a>(
         gap: false,
         table: None,
         code: None,
+        language: String::new(),
         diagram: None,
         html: None,
         linked: 0,
@@ -353,10 +357,13 @@ impl Renderer<'_> {
             Tag::CodeBlock(kind) => {
                 self.before_block();
                 self.code = Some(Vec::new());
-                if let CodeBlockKind::Fenced(info) = kind
-                    && info.split_whitespace().next() == Some(russmd_core::reading::MERMAID)
-                {
-                    self.diagram = Some(range.start);
+                self.language.clear();
+                if let CodeBlockKind::Fenced(info) = kind {
+                    let named = info.split([' ', '\t', ',', '{']).next();
+                    self.language.push_str(named.unwrap_or_default());
+                    if named == Some(russmd_core::reading::MERMAID) {
+                        self.diagram = Some(range.start);
+                    }
                 }
             }
             Tag::HtmlBlock => self.html = Some((String::new(), range.start)),
@@ -726,20 +733,49 @@ impl Renderer<'_> {
             self.draw(vec![label], at);
         }
         let room = width.saturating_sub(2).max(1);
+        // The block as it will be shown, so that the colours are of what is drawn.
+        let mut shown = String::new();
+        let mut lines = Vec::new();
         for (text, start) in code {
             let mut at = start;
             for written in text.split_inclusive('\n') {
                 let line = written.trim_end_matches(['\n', '\r']).replace('\t', "    ");
-                for part in cut(&line, room) {
-                    let fill = if self.look.filled {
-                        " ".repeat(room.saturating_sub(part.width()) + 1)
-                    } else {
-                        String::new()
-                    };
-                    let span = Span::styled(format!(" {part}{fill}"), self.look.block);
-                    self.draw(vec![span], at);
-                }
+                let from = shown.len();
+                shown.push_str(&visible(&line));
+                lines.push((from..shown.len(), at));
+                shown.push('\n');
                 at += written.len();
+            }
+        }
+        let colours = colouring::code(&self.language, &shown);
+        let block = self.look.block;
+        for (line, at) in lines {
+            let mut from = line.start;
+            for part in cut(&shown[line], room) {
+                let end = from + part.len();
+                let mut spans = vec![Span::styled(" ", block)];
+                let first = colours.partition_point(|(range, _)| range.end <= from);
+                for (range, colour) in colours[first..]
+                    .iter()
+                    .take_while(|(range, _)| range.start < end)
+                {
+                    let (start, stop) = (range.start.max(from), range.end.min(end));
+                    if from < start {
+                        spans.push(Span::styled(shown[from..start].to_owned(), block));
+                    }
+                    let style = block.patch(self.look.code_colour(*colour));
+                    spans.push(Span::styled(shown[start..stop].to_owned(), style));
+                    from = stop;
+                }
+                if from < end {
+                    spans.push(Span::styled(shown[from..end].to_owned(), block));
+                }
+                if self.look.filled {
+                    let fill = " ".repeat(room.saturating_sub(part.width()) + 1);
+                    spans.push(Span::styled(fill, block));
+                }
+                self.draw(spans, at);
+                from = end;
             }
         }
         self.gap = true;
