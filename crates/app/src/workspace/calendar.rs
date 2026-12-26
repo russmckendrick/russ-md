@@ -19,7 +19,7 @@ use crate::actions::{
 };
 use crate::assets::Icon;
 use crate::motion;
-use crate::theme::{Palette, SERIF};
+use crate::theme::{Palette, SANS};
 use crate::tip;
 
 /// The key context of the popover, where `esc` closes it.
@@ -275,7 +275,7 @@ impl Workspace {
                     .aria_description("Shows the month that has today in it")
                     .flex_1()
                     .min_w_0()
-                    .font_family(SERIF)
+                    .font_family(SANS)
                     .text_size(px(14.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(palette.fg)

@@ -666,7 +666,7 @@ impl Workspace {
                     this.refresh_list(Some(&library), cx);
                 }
             }),
-            // How the links are shown was changed, here or in Settings.
+            // Source and Links preferences may change here or in Settings.
             cx.observe_global_in::<Session>(window, |this, window, cx| {
                 let numbers = Session::global(cx).settings.source.line_numbers;
                 this.editor
@@ -927,9 +927,6 @@ impl Workspace {
                     let kept = this.update_in(cx, |this, window, cx| {
                         this.set_index(index, window, cx);
                         this.filing.has_read(reading);
-                        let numbers = Session::global(cx).settings.source.line_numbers;
-                        this.editor
-                            .update(cx, |editor, cx| editor.set_line_number(numbers, window, cx));
                         this.refresh_links(window, cx);
                     });
                     if kept.is_err() {
@@ -2896,6 +2893,7 @@ impl Workspace {
             .on_action(cx.listener(Self::previous_todo_month))
             .on_action(cx.listener(Self::next_todo_month))
             .on_action(cx.listener(Self::show_this_todo_month))
+            .on_action(cx.listener(Self::toggle_undated_todos))
             .on_action(cx.listener(Self::add_todo_on))
             .on_action(cx.listener(Self::toggle_tag))
             .on_action(cx.listener(|_, _: &ToggleFoldersSection, _, cx| {

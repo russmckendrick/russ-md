@@ -72,6 +72,8 @@ Use parser ranges for source-to-display mappings. Preserve one editor buffer, un
 
 ### 23h. Today, Todo and calendars
 
+- [x] Refined Today and Todo typography, quick entry and the calendar’s unscheduled list.
+
 Retain Today, its popover calendar and day navigation. Improve quick entry and group headings. Share the tick animation with both document views. Keep completion independent of saving and hide finished rows only in Todo. Preserve due dates, repeats, snooze, reminders, filters and existing shortcuts. Give unscheduled tasks a readable, expandable list beside or below the calendar according to available width.
 
 Test an entirely unscheduled set, busy weeks, empty months, overdue and repeated items, drag onto a date, reversal during animation, Reduce Motion and opening the originating note. Compare month and week views with the same selected day.

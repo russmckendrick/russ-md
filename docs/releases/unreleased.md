@@ -15,6 +15,7 @@ Nothing yet.
 - Source uses the full column, with line numbers and a line and column indicator. Both can be hidden.
 - Inline and Read use system headings with space between sections.
 - Switching views carries the visible section across. Editing a paragraph in Inline hides surrounding Markdown marks.
+- Expand unscheduled todos below the calendar without leaving the month or week.
 
 ## Fixed
 

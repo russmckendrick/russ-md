@@ -1139,3 +1139,5 @@ These entries supersede the earlier measurements and treatments where they diffe
 - 23f. Use 30, 20 and 17 point headings scaled with note size. Leave 26 points above second-level headings.
 
 - 23g. Retain the original selection even when off screen. Typing edits there. Active plain paragraphs up to 8 KiB use parser offsets. Composition, selections and complex blocks retain full source.
+
+- 23h. Use the system font for Todo groups and both calendars. The compact list shows seven unscheduled items before expansion.

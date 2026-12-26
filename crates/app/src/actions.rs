@@ -347,6 +347,7 @@ actions!(
         PreviousTodoMonth,
         NextTodoMonth,
         ShowThisTodoMonth,
+        ToggleUndatedTodos,
         /// Show the Links page: the web pages that are saved (the plan, section 3.31).
         ShowLinks,
         /// Open the box that adds a link, over the Links page.

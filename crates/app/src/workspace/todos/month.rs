@@ -24,7 +24,7 @@ use crate::actions::{
 use crate::assets::Icon;
 use crate::menus::{self, Entry};
 use crate::session::Session;
-use crate::theme::{Palette, SERIF};
+use crate::theme::{Palette, SANS};
 use crate::tip;
 use crate::workspace::{DragPreview, Workspace, icon};
 
@@ -94,6 +94,16 @@ fn fitting(count: usize, room: usize) -> (usize, usize) {
 }
 
 impl Workspace {
+    pub(in crate::workspace) fn toggle_undated_todos(
+        &mut self,
+        _: &crate::actions::ToggleUndatedTodos,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.todos.show_undated = !self.todos.show_undated;
+        cx.notify();
+    }
+
     fn shown_todo_day(&self) -> Date {
         self.todos.shown.unwrap_or(self.today)
     }
@@ -230,7 +240,7 @@ impl Workspace {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .font_family(SERIF)
+                    .font_family(SANS)
                     .font_weight(FontWeight::BOLD)
                     .text_size(px(28.))
                     .line_height(relative(1.18))
@@ -385,12 +395,14 @@ impl Workspace {
         if undated.is_empty() {
             return None;
         }
-        let shown = undated.len().min(UNDATED);
-        let more = undated.len() - shown;
-        let label = match undated.len() {
-            1 => "1 todo has no day".to_owned(),
-            count => format!("{count} todos have no day"),
+        let expanded = self.todos.show_undated;
+        let shown = if expanded {
+            undated.len()
+        } else {
+            undated.len().min(UNDATED)
         };
+        let more = undated.len().saturating_sub(UNDATED);
+        let label = format!("Unscheduled ({})", undated.len());
         let (fg, tint, ring) = (palette.fg, palette.selection, palette.drop_ring_shadow());
         let link = |id: &'static str, text: String| {
             div()
@@ -410,7 +422,7 @@ impl Workspace {
         let look = Look {
             room: UNDATED,
             timed: true,
-            week: false,
+            week: expanded,
         };
         let todos: Vec<AnyElement> = undated[..shown]
             .iter()
@@ -418,7 +430,13 @@ impl Workspace {
             .map(|(at, (group, item))| {
                 let todo = (*group, *item, false);
                 div()
-                    .max_w(px(UNDATED_WIDTH))
+                    .map(|cell| {
+                        if expanded {
+                            cell.w(gpui_kit::relative(0.48)).min_w_0().mb(px(5.))
+                        } else {
+                            cell.max_w(px(UNDATED_WIDTH))
+                        }
+                    })
                     .child(self.render_todo_on_day(
                         1_000_000 + at,
                         todo,
@@ -426,6 +444,15 @@ impl Workspace {
                         palette,
                         cx,
                     ))
+                    .children(expanded.then(|| {
+                        div()
+                            .px(px(5.))
+                            .mt(px(2.))
+                            .text_size(px(12.))
+                            .text_color(palette.secondary)
+                            .truncate()
+                            .child(emoji::shown(&group.title).into_owned())
+                    }))
                     .into_any_element()
             })
             .collect();
@@ -448,9 +475,42 @@ impl Workspace {
                 .on_drop(move |dragged: &DraggedTodo, window, cx| {
                     window.dispatch_action(Box::new(dragged.due(None)), cx);
                 })
-                .child(link("todos-undated-count", label).mr(px(4.)))
-                .children(todos)
-                .children((more > 0).then(|| link("todos-undated-more", format!("{more} more")))),
+                .child(
+                    div()
+                        .w_full()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .py(px(4.))
+                        .child(
+                            link("todos-undated-count", label)
+                                .text_color(fg)
+                                .font_weight(FontWeight::SEMIBOLD),
+                        )
+                        .children((more > 0).then(|| {
+                            let title = if expanded {
+                                "Show less".to_owned()
+                            } else {
+                                format!("Show {more} more")
+                            };
+                            div()
+                                .id("todos-undated-more")
+                                .role(Role::Button)
+                                .aria_label(SharedString::from(title.clone()))
+                                .text_size(px(13.))
+                                .text_color(palette.secondary)
+                                .cursor_pointer()
+                                .hover(move |style| style.text_color(fg).underline())
+                                .child(title)
+                                .on_click(|_, window, cx| {
+                                    window.dispatch_action(
+                                        Box::new(crate::actions::ToggleUndatedTodos),
+                                        cx,
+                                    )
+                                })
+                        })),
+                )
+                .children(todos),
         )
     }
 

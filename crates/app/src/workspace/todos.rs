@@ -42,7 +42,7 @@ use crate::document::{self, TodoChange};
 use crate::menus::{self, Entry};
 use crate::motion;
 use crate::session::Session;
-use crate::theme::{NoteType, Palette, SERIF};
+use crate::theme::{NoteType, Palette, SANS};
 use crate::tip;
 
 mod month;
@@ -136,6 +136,7 @@ pub(super) struct Todos {
     completing: Vec<Completion>,
     /// A day in the month or the week on the calendar, or `None` for today.
     shown: Option<Date>,
+    show_undated: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -155,6 +156,7 @@ impl Todos {
             field,
             completing: Vec::new(),
             shown: None,
+            show_undated: false,
             _subscriptions: subscriptions,
         }
     }
@@ -590,9 +592,9 @@ impl Workspace {
             .filter(|(_, items)| !items.is_empty())
             .collect();
         let title = div()
-            .font_family(SERIF)
+            .font_family(SANS)
             .font_weight(FontWeight::BOLD)
-            .text_size(px(32.))
+            .text_size(px(30.))
             .line_height(relative(1.18))
             .text_color(palette.fg)
             .child("Todo");
@@ -682,11 +684,13 @@ impl Workspace {
         div()
             .flex_none()
             .mt(px(above))
-            .h(px(34.))
+            .h(px(38.))
             .flex()
             .items_center()
-            .px(px(4.))
-            .rounded(px(8.))
+            .px(px(8.))
+            .rounded(px(10.))
+            .border_1()
+            .border_color(palette.hairline)
             .bg(palette.field)
             .child(
                 Input::new(&self.todos.field)
@@ -717,7 +721,7 @@ impl Workspace {
             })
             .collect();
         let title = div()
-            .font_family(SERIF)
+            .font_family(SANS)
             .font_weight(FontWeight::SEMIBOLD)
             .text_size(px(17.))
             .text_color(palette.fg)
@@ -778,7 +782,7 @@ impl Workspace {
             .child(
                 div()
                     .min_w_0()
-                    .font_family(SERIF)
+                    .font_family(SANS)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_size(px(17.))
                     .text_color(palette.fg)
