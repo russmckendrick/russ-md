@@ -91,6 +91,7 @@ const LARGE_CARD: f32 = 270.;
 /// A row of the list, and the picture in it.
 const ROW: f32 = 64.;
 const THUMB: (f32, f32) = (66., 42.);
+const PAGE_INSET: f32 = 10.;
 const SIDE: f32 = 20.;
 const HEADER: f32 = 52.;
 
@@ -1505,7 +1506,11 @@ impl Workspace {
         }
         let as_list = Session::global(cx).settings.links_as_list;
         let size = CardSize::of(cx);
-        let across = if as_list { 1 } else { size.across(width) };
+        let across = if as_list {
+            1
+        } else {
+            size.across(width - 2. * PAGE_INSET)
+        };
         if !as_list && self.saved.size != size {
             self.saved.keep_place(size, across, window, cx);
         }
@@ -1520,7 +1525,7 @@ impl Workspace {
         let along_top = !nothing && !self.collections_in_sidebar(cx);
         if self.saved.reading.is_some() {
             let page = self.render_page(frame, palette, cx);
-            return self.links_box(PAGE_CONTEXT, page, details);
+            return self.links_box(PAGE_CONTEXT, page, details, palette);
         }
         let page = div()
             .flex_1()
@@ -1552,7 +1557,7 @@ impl Workspace {
                 },
             );
         self.read_link_pictures(window, cx);
-        self.links_box(LINKS_CONTEXT, page.into_any_element(), details)
+        self.links_box(LINKS_CONTEXT, page.into_any_element(), details, palette)
     }
 
     fn links_box(
@@ -1560,6 +1565,7 @@ impl Workspace {
         context: &'static str,
         page: AnyElement,
         details: Option<AnyElement>,
+        palette: &Palette,
     ) -> AnyElement {
         div()
             .id("links")
@@ -1572,7 +1578,18 @@ impl Workspace {
             .h_full()
             .flex()
             .overflow_hidden()
-            .child(page)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .m(px(PAGE_INSET))
+                    .flex()
+                    .overflow_hidden()
+                    .rounded(px(12.))
+                    .bg(palette.bg)
+                    .shadow(palette.control_shadow())
+                    .child(page),
+            )
             .children(details)
             .into_any_element()
     }

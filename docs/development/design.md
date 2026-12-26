@@ -879,7 +879,7 @@ Hidden, it leaves nothing behind. The button in the header, left of Share, has t
 
 ### 7.22 Explore
 
-Added on 22 December 2026. Explore and Links share a lighter tint of the glass and raised cards with soft shadows.
+Added on 22 December 2026. Explore has a lighter tint of the glass. Links uses a single opaque sheet for its grid, list and article views. The article and note reader share the text layout, margins and page-edge scrollbar.
 
 - **The map.** A dot for each note, larger the more notes link to it, in its folder's colour: the one the user gave it, or one of the accents that is left. Daily notes and Inbox are `muted`. The links are faint lines in the text colour, bowed a little so that two between the same places part. Maps with up to 40 notes keep a compact layout and show every title that fits, with a folder for duplicate names. Larger maps prioritise linked titles. Labels use the system font at 12.5 points. With more than 250 notes a title has the glass colour behind it.
 - **Under the pointer,** a note and those it is linked to stay lit with their titles, the lines between them are in the accent, and the rest fade.

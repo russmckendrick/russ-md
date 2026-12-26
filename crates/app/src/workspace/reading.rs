@@ -16,7 +16,9 @@ use gpui_kit::{
     ImageSource, InteractiveElement, IntoElement, LineCap, LineJoin, ListOffset, ParentElement,
     PathBuilder, PathStyle, Pixels, RenderImage, Role, ScrollEvent, SharedString,
     StatefulInteractiveElement, StrokeOptions, Styled, Window,
-    base::text::{CaretAffinity, MarkdownExtensions, TextView, editor_host::parse_markdown},
+    base::text::{
+        CaretAffinity, MarkdownExtensions, TextView, TextViewState, editor_host::parse_markdown,
+    },
     canvas, div, ease_out_quint, fill, img, point, px,
 };
 use russmd_core::reading::{self, LinkTarget, ReadSource};
@@ -762,6 +764,62 @@ impl Workspace {
 
     // ----- The view --------------------------------------------------------------------
 
+    /// Notes and saved articles share the same scrolling Markdown view. Each
+    /// caller adds only its own link, image and editing behaviour.
+    pub(super) fn reader_text(
+        view: &gpui_kit::Entity<TextViewState>,
+        extensions: MarkdownExtensions,
+        cx: &App,
+    ) -> TextView {
+        reader::body(TextView::new(view), &NoteType::global(cx))
+            .markdown_extensions(extensions)
+            .selectable(true)
+            .scrollable(true)
+            .external_scrollbar(true)
+    }
+
+    pub(super) fn reader_page(
+        id: &'static str,
+        view: &gpui_kit::Entity<TextViewState>,
+        text: impl IntoElement,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::Stateful<gpui_kit::Div> {
+        let scroll = view.read(cx).list_state().clone();
+        let list = scroll.clone();
+        div()
+            .id(id)
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .justify_center()
+            .pt(px(reader::PAGE_TOP))
+            .px(px(reader::PAGE_SIDE))
+            // The view scrolls under the pointer; the margins beside it scroll it too.
+            .on_scroll(cx.listener(move |_, event: &ScrollEvent, window, cx| {
+                if list.viewport_bounds().contains(&event.position) {
+                    return;
+                }
+                let delta = event.delta.pixel_delta(window.line_height());
+                list.scroll_by(-delta.y);
+                cx.notify();
+            }))
+            .child(NoteType::global(cx).column().h_full().child(text))
+            .child(
+                div()
+                    .absolute()
+                    .top(px(reader::PAGE_TOP))
+                    .bottom_0()
+                    .left_0()
+                    .right_0()
+                    .child(
+                        gpui_kit::base::Scrollbar::vertical(&scroll)
+                            .id("read-page-scrollbar")
+                            .viewport_from_layout(),
+                    ),
+            )
+    }
+
     /// The rendered note. It scrolls itself, a block at a time, so a long note costs no
     /// more to draw than a short one.
     pub(super) fn render_reader(&self, palette: &Palette, cx: &App) -> impl IntoElement + use<> {
@@ -780,13 +838,8 @@ impl Workspace {
             .filter(|_| palette.dark)
             .map(|read| reading::dark_pictures(&read.text))
             .unwrap_or_default();
-        let note_type = NoteType::global(cx);
-        reader::body(TextView::new(&self.reader), &note_type)
+        Self::reader_text(&self.reader, self.read_extensions.clone(), cx)
             .style(reader::style(palette, cx))
-            .markdown_extensions(self.read_extensions.clone())
-            .selectable(true)
-            .scrollable(true)
-            .external_scrollbar(true)
             .image_source(move |address| reader::themed_image(&root, &note, &dark, address))
             // The language's name and Copy, in the block's corner (the design document,
             // section 7.6). They stand where the Kit would write the name alone.
@@ -823,47 +876,15 @@ impl Workspace {
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        div()
-            .id("read-page")
-            .relative()
-            .flex_1()
-            .min_h_0()
-            .flex()
-            .justify_center()
-            .pt(px(reader::PAGE_TOP))
-            .px(px(reader::PAGE_SIDE))
-            // The view scrolls under the pointer; the margins beside it scroll it too.
-            .on_scroll(cx.listener(|this, event: &ScrollEvent, window, cx| {
-                let list = this.reader.read(cx).list_state().clone();
-                if list.viewport_bounds().contains(&event.position) {
-                    return;
-                }
-                let delta = event.delta.pixel_delta(window.line_height());
-                list.scroll_by(-delta.y);
-                cx.notify();
-            }))
-            .child(
-                NoteType::global(cx)
-                    .column()
-                    .h_full()
-                    .child(self.render_reader(palette, cx)),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .top(px(reader::PAGE_TOP))
-                    .bottom_0()
-                    .left_0()
-                    .right_0()
-                    .child(
-                        gpui_kit::base::Scrollbar::vertical(self.reader.read(cx).list_state())
-                            .id("read-page-scrollbar")
-                            .viewport_from_layout(),
-                    ),
-            )
-            // Over the view, which has drawn the box the tick is drawn in.
-            .children(self.render_tick(palette, cx))
-            .children(self.render_read_arrows(cx))
+        Self::reader_page(
+            "read-page",
+            &self.reader,
+            self.render_reader(palette, cx),
+            cx,
+        )
+        // Over the view, which has drawn the box the tick is drawn in.
+        .children(self.render_tick(palette, cx))
+        .children(self.render_read_arrows(cx))
     }
 
     /// The view, in the tree but out of sight. It is kept there whenever a note is open

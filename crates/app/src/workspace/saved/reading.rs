@@ -10,10 +10,10 @@ use std::path::PathBuf;
 
 use gpui_kit::{
     AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
-    MouseButton, MouseDownEvent, ParentElement, Role, ScrollEvent, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Window,
+    MouseButton, MouseDownEvent, ParentElement, Role, SharedString, StatefulInteractiveElement,
+    Styled, Subscription, Window,
     base::TextSelection,
-    base::text::{MarkdownExtensions, RangeHighlight, RenderedText, TextView, TextViewState},
+    base::text::{MarkdownExtensions, RangeHighlight, RenderedText, TextViewState},
     component::input::{InputEvent, InputState},
     div, px,
 };
@@ -31,7 +31,7 @@ use crate::assets::Icon;
 use crate::menus::{self, Entry};
 use crate::reader::{self, Diagrams, NoteFolder};
 use crate::settings_window::{button, counted};
-use crate::theme::{NoteType, Palette};
+use crate::theme::Palette;
 use crate::tip;
 use crate::workspace::list_header::button as header_button;
 use crate::workspace::{Workspace, columns, finding, icon};
@@ -801,13 +801,9 @@ impl Workspace {
             .aria_label(link.page.title.clone())
             .flex_1()
             .min_w_0()
-            .m(px(10.))
             .flex()
             .flex_col()
             .overflow_hidden()
-            .rounded(px(12.))
-            .bg(palette.bg)
-            .shadow(palette.sheet_shadow())
             .text_color(palette.fg)
             .child(header)
             .children(self.render_callouts(palette))
@@ -821,12 +817,8 @@ impl Workspace {
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let note_type = NoteType::global(cx);
-        let text = reader::body(TextView::new(&reading.view), &note_type)
+        let text = Self::reader_text(&reading.view, reading.extensions.clone(), cx)
             .style(reader::raw_style(palette, cx))
-            .markdown_extensions(reading.extensions.clone())
-            .selectable(true)
-            .scrollable(true)
             // There is no picture in the text, and none would be fetched if there were.
             .image_source(|address| reader::image(&PathBuf::new(), &PathBuf::new(), address))
             .on_link_click(|address, _, window, cx| {
@@ -839,34 +831,13 @@ impl Workspace {
                     window.dispatch_action(Box::new(open), cx);
                 }
             });
-        div()
-            .id("saved-page-text")
-            .relative()
-            .flex_1()
-            .min_h_0()
-            .flex()
-            .justify_center()
-            .pt(px(reader::PAGE_TOP))
-            .px(px(reader::PAGE_SIDE))
-            // The text scrolls under the pointer; the margins beside it scroll it too.
-            .on_scroll(cx.listener(|this, event: &ScrollEvent, window, cx| {
-                let Some(reading) = &this.saved.reading else {
-                    return;
-                };
-                let list = reading.view.read(cx).list_state().clone();
-                if !list.viewport_bounds().contains(&event.position) {
-                    let delta = event.delta.pixel_delta(window.line_height());
-                    list.scroll_by(-delta.y);
-                    cx.notify();
-                }
-            }))
+        Self::reader_page("saved-page-text", &reading.view, text, cx)
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(|this, event: &MouseDownEvent, window, cx| {
                     menus::show(this.page_menu(cx), event.position, window, cx);
                 }),
             )
-            .child(note_type.column().h_full().child(text))
             .children(self.render_page_find(palette, cx))
             .into_any_element()
     }
