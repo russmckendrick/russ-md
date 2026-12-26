@@ -1145,3 +1145,5 @@ These entries supersede the earlier measurements and treatments where they diffe
 - 23i. Use a 64 point saved link row, with the system title measured in the same font as it is drawn. Retain the Explore typography and layout.
 
 - 23j. Shared labelled buttons have a fine outline, 13 point labels and 7 point corners. Keep disabled actions muted.
+
+- 23k. In a note that begins with a level-one heading, start the caret after its marker in both editors. Keep the selection across view switches.

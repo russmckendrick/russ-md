@@ -18,7 +18,8 @@ Nothing yet.
 - Expand unscheduled todos below the calendar without leaving the month or week.
 - Links uses the same title style and selection tint as the note list. Earlier versions use the new heading sizes.
 - Quick capture, quick entry and the folder chooser use the system font.
+- When a note opens with a heading, typing starts after its Markdown marker.
 
 ## Fixed
 
-Nothing yet.
+- Folding a heading in Source hides its final line of text too.

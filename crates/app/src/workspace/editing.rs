@@ -278,11 +278,10 @@ impl Workspace {
                         // so that these are drawn as the read view draws them and not
                         // as their markdown.
                         let mut body = passage::opening_caret(&text);
-                        // Start Inline in the title itself. The hash is reachable
-                        // with Left, without shifting the title on open.
-                        if Session::global(cx).settings.editor_style() == EditorStyle::Inline
-                            && text[body..].starts_with("# ")
-                        {
+                        // Both views share the caret. Start in the title itself
+                        // so a first keystroke preserves its heading marker and
+                        // switching from Source does not shift the Inline title.
+                        if text[body..].starts_with("# ") {
                             body += 2;
                         }
                         this.editor.update(cx, |editor, cx| {
@@ -385,14 +384,16 @@ impl Workspace {
                 let start = line(section.heading.start);
                 let end = line(section.hides.end);
                 if start < end {
-                    ranges.push(FoldRange::new(start, end));
+                    // The display map leaves both boundary rows visible.
+                    // Keep a closing fence, but hide a section’s final text row.
+                    ranges.push(FoldRange::new(start, end + 1));
                 }
             }
-            if scan.front_matter > 1 {
+            if scan.front_matter > 2 {
                 ranges.push(FoldRange::new(0, scan.front_matter - 1));
             }
             for block in &scan.code_blocks {
-                if block.len() > 1 {
+                if block.len() > 2 {
                     ranges.push(FoldRange::new(block.start, block.end - 1));
                 }
             }

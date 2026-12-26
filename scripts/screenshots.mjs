@@ -103,7 +103,7 @@ async function capture(mode, set) {
   ], {
     env: {...process.env, GPUI_KIT_DRIVER:'stdin', GPUI_KIT_DRIVER_SIZE:size,
       RUSSMD_DRIVER_REDUCE_MOTION:'1'},
-    encoding:'utf8', timeout:60000,
+    encoding:'utf8', timeout:120000,
   });
   running.child.stdin.end([...commands, 'quit'].join('\n') + '\n');
   const {stdout: output} = await running;
@@ -119,8 +119,12 @@ async function capture(mode, set) {
     return name;
   });
 }
-const pictures = (await Promise.all(['light', 'dark'].flatMap(mode =>
-  sets.map((_, set) => capture(mode, set))))).flat();
+// Limit concurrent GPUI windows so one busy run cannot starve another.
+const jobs = sets.flatMap((_, set) => ['light', 'dark'].map(mode => () => capture(mode, set)));
+const pictures = [];
+for (let i = 0; i < jobs.length; i += 4) {
+  pictures.push(...(await Promise.all(jobs.slice(i, i + 4).map(job => job()))).flat());
+}
 mkdirSync('target/screenshots', {recursive:true});
 for (const name of pictures) renameSync(run + '/' + name, 'target/screenshots/' + name);
 rmSync(run, {recursive:true});

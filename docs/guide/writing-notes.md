@@ -63,9 +63,9 @@ There is no Save command. A note is saved less than a second after you stop typi
 
 By default the editor shows your markdown as written, with the marks kept in view: headings and bold in bold, and headings, link text, addresses, inline code, HTML and the code in fenced blocks in your theme's colours. A code block inside a quotation is not coloured there.
 
-Choose **Source** or **Inline** at the top of the note, in the View menu or through `⌘K`. Inline draws each block as it will read and shows the markdown of the block you are typing in. The app remembers your choice. **Read** shows the rendered note and `⌘E` switches between Read and your last editor.
+Choose **Source** or **Inline** at the top of the note, in the View menu or through `⌘K`. Inline shows the formatting marks around the words you are editing. Selections, complex blocks and long paragraphs can show the whole block’s Markdown. The app remembers your choice. **Read** shows the rendered note and `⌘E` switches between Read and your last editor.
 
-Choose **View → Use Full Width** to use the space between the page margins in all three views. **Use Saved Line Width** restores your previous width. You can also change this in **Settings → Editor**.
+Choose **View → Use Full Width** to use the space between the page margins in Inline and Read. Source always uses the available width. **Use Saved Line Width** restores your previous width. You can also change this in **Settings → Editor**.
 
 Inline and Read keep single line breaks in prose. One blank line between blocks shows as a small gap, and any more show as empty lines. Click a blank line in Inline to type there. Footnote numbers take you to the definition and the return arrows take you back.
 
@@ -90,7 +90,7 @@ In Inline and Read you can fold a heading to put away what is under it. Rest the
   </picture>
 </p>
 
-Folding changes nothing in the note. Finding a word, following a link to a heading or moving the caret into the text opens the heading again. What you fold is remembered on this Mac. Source always shows the whole note, and so do exported pages and PDFs.
+Folding changes nothing in the note. Finding a word, following a link to a heading or moving the caret into the text opens the heading again. What you fold is remembered on this Mac. Source has its own temporary folds in the gutter, including code blocks. Exported pages and PDFs always show the whole note.
 
 ## Formatting
 

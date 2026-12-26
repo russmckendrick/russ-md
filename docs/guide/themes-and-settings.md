@@ -41,7 +41,7 @@ The theme picker shows each theme as a small preview in its own colours. Click o
 
 **Follow the system** is on to begin with. It uses one theme while macOS is light and another while it is dark. With it on there are two rows, **When macOS is light** and **When macOS is dark**, each offering the themes of that kind. With it off there is one choice from every theme.
 
-There are fifteen themes. Paper Light and Paper Dark are the app's own, and are what you start with. The other thirteen are:
+New installations follow your Mac with Pro Light and Pro Dark. Existing choices are kept. Paper Light and Paper Dark are still available, alongside these thirteen themes.
 
 | Light | Dark |
 |-------|------|
@@ -120,13 +120,17 @@ With macOS **Reduce Transparency** on, the window is solid whatever the slider s
 
 ## Editor
 
-Choose [Source or Inline](writing-notes.md#the-two-editor-styles) at the top of a note. The Editor pane controls text and spelling in both.
+Choose [Source or Inline](writing-notes.md#the-two-editor-styles) at the top of a note. The Editor pane has separate text controls for Source. Spelling applies to both editors.
+
+Under **Source**, choose SF Mono or Menlo and a size from 12 to 18 points. **Window** follows your theme. **Light** and **Dark** use the corresponding Pro theme in Source alone. You can hide line numbers or the cursor position. A wrapped line counts once.
+
+The **Text** group controls Inline and Read.
 
 **Text** sets how a note's text looks. Each of the sliders has a **Reset** button.
 
 | Setting | What it does | Range |
 |---------|--------------|-------|
-| **Font** | The body of a note. Headings stay in the serif and code in the monospace | **System**, **Serif** or **Monospaced** |
+| **Font** | The body of a note. Headings use the system font and code uses monospace | **System**, **Serif** or **Monospaced** |
 | **Size** | The body of the read view. Everything else in a note keeps its proportion to it | 13 to 22 points, 16 to begin with |
 | **Line width** | The widest the note's column grows in a wide window | 480 to 960 points, 640 to begin with |
 

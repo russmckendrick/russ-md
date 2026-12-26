@@ -109,7 +109,7 @@ The two buttons at the top right of the Todo page show it as a list or as a cale
 - Click a todo to open its note, or right-click it to mark it as done or change its day.
 - A repeating todo is shown faintly on the days it will come round again.
 
-Todos with no day are in a row under the calendar. Drag one to a day to give it that day, or drag a todo to the row to take its day off.
+Todos with no day are under **Unscheduled** below the calendar. When there are more than seven, expand the list to see every todo and the name of its note. Drag one to a day to give it that day, or drag a todo to the row to take its day off.
 
 ### Repeating todos
 

@@ -200,7 +200,7 @@ impl Workspace {
                 .iter()
                 .filter(|range| {
                     range.start_line <= line
-                        && line <= range.end_line
+                        && line < range.end_line
                         && editor.display_map().is_folded_at(range.start_line) != folded
                 })
                 .map(|range| range.start_line)

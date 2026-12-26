@@ -96,6 +96,35 @@ Check capture, menu bar quick entry, standalone note windows, first run, folder 
 
 ### 23k. Whole-app review
 
+- [x] Reviewed the running app and refreshed the 38 Mac guide images. See the verification record below for remaining manual checks.
+
 Compare all six combinations of view and appearance on the same daily note and a complex note. Review Settings and Explore against their original windows. Check all bundled themes, custom theme fallback, accent choices, VoiceOver, keyboard-only operation, Increase Contrast, Reduce Transparency and Reduce Motion. Confirm no clipping, stale focus, unintended text changes or scroll jumps. Record measurements, screenshots, known gaps and manual checks still outstanding.
 
 Run the local build, tests, Clippy and formatting checks. Refresh and inspect the guide images with the isolated driver, update user guidance and check release notes. A release remains a separate decision.
+
+## Verification on 26 December 2026
+
+The checkboxes record implementation. The test lists above describe the intended coverage. Only the checks below are claimed for this pass.
+
+- Ran the local debug build, tests (1,266 passed, seven ignored), Clippy for all targets and rustfmt. The debug linker warned about compact unwind information. No dependency or vendor changes.
+- Used isolated driver folders. Compared the same daily note and Kitchen sink in Source, Inline and Read in both Pro appearances. Checked Paper Light and Dark and sampled Source in the other thirteen bundled themes. Checked Increase Contrast with the gutter and cursor status turned off and dark Source in a light window.
+- Checked that the Source shortcut folded and reopened a section. The editor keeps the boundary rows visible, so headings end one row beyond the last line they hide. The first heading that names the note is exempt. Source folds are temporary. Checked the cursor display after a click and movement.
+- Clicked bold text and the title in Inline. With the Rust block on screen in Read, Source still showed the sample. The exact top row varies with block layout and wrapping. Typing goes to the existing selection and scrolls back to it. Undo restored the original Kitchen sink bytes in both appearances. Some markup, including unresolved footnotes, can still show while editing.
+- Compared Month and Week and expanded 30 unscheduled tasks. Checked Links with and without saved pages, both layouts, the saved reader, note info, history and the folder chooser. Reviewed all eleven Settings panes at 720 × 620 in Pro Light and Dark, first launch and quick capture. Checked Explore with 71 and 5,001 notes and the focused view in the guide. The graph layout and the Settings navigation were retained.
+- Regenerated and reviewed 19 pairs of guide images with the driver. The untracked local review gallery is in `target/refresh-check/index.html`. The guide images in `docs/images` are the durable record.
+
+### Long note
+
+Used the [10,012-line sample](inline-review.md) with spelling on in the unoptimised driver at 1280 × 820. Times are milliseconds to a driver reply. Enter measures dispatch from the palette, excluding background completion. Typing and scrolling are medians of eight commands each.
+
+| View | Enter | Type near end | Scroll |
+| --- | ---: | ---: | ---: |
+| Inline | 16.8 | 50.5 | 44.3 |
+| Source with line numbers | 16.6 | 74.7 | 20.1 |
+| Source without line numbers | 16.9 | 70.8 | 18.4 |
+
+The separate Inline task click on line 9,984 took 1,769 ms with the caret on line 10,011. All three files matched the original after accounting for eight inserted characters and that single tick. This slow case needs an optimised before and after comparison. The debug timings do not establish a release performance change.
+
+### Still to check
+
+A signed Mac session is still needed for writing tools and cross-application behaviour. VoiceOver, input methods, keyboard traversal of every control, system Reduce Transparency, multi-display capture, menu bar entry, external ownership, Finder drag and drop, reminders and real trackpad gestures have not been verified here. The driver ran with reduced motion. Live print, PDF, HTML, restore, failure paths and the full custom-theme and accent matrix have not had a separate manual pass. There was no release or installation.
