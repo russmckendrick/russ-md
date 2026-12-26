@@ -1,5 +1,4 @@
 use std::{
-    fs,
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -15,7 +14,12 @@ use gpui_kit::{
     },
     div, px, relative,
 };
-use russmd_core::{note, vault};
+use russmd_core::{
+    library::{self, Places},
+    vault, watch,
+};
+
+use crate::folder::{self, Access};
 
 /// How long after the last keystroke a note is saved.
 const SAVE_AFTER: Duration = Duration::from_millis(800);
@@ -57,26 +61,69 @@ struct Row {
     detail: SharedString,
 }
 
-fn rows(root: &Path) -> Vec<Row> {
-    let Ok(entries) = fs::read_dir(root) else {
-        return Vec::new();
+/// The ten newest notes, about what fits, and what the scan found.
+fn rows(root: &Path) -> (Vec<Row>, SharedString) {
+    let start = Instant::now();
+    let library = match library::scan(root, Places::default()) {
+        Ok(library) => library,
+        Err(error) => {
+            eprintln!("spike: {error}");
+            return (Vec::new(), error.to_string().into());
+        }
     };
-    let mut rows: Vec<_> = entries
-        .flatten()
-        .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "md"))
-        .filter_map(|entry| {
-            let rel = PathBuf::from(entry.file_name());
-            let text = vault::read_whole(root, &rel).ok()?;
-            let stem = rel.file_stem()?.to_string_lossy().into_owned();
-            Some(Row {
-                title: note::title(&text).unwrap_or(stem).into(),
-                detail: format!("{} lines, {} bytes", text.lines().count(), text.len()).into(),
-                rel,
-            })
+    let found = format!(
+        "{} notes, {} folders, {} problems",
+        library.notes.len(),
+        library.folder_count(),
+        library.problems.len()
+    );
+    eprintln!("spike: scanned {found} in {:?}", start.elapsed());
+    let rows = library
+        .notes
+        .iter()
+        .take(10)
+        .map(|note| Row {
+            rel: note.rel.clone(),
+            title: note.title.clone().into(),
+            detail: note.rel.display().to_string().into(),
         })
         .collect();
-    rows.sort_by(|a, b| b.title.cmp(&a.title));
-    rows
+    (rows, found.into())
+}
+
+/// Tells the app when something in the folder changes.
+fn watch_folder(root: &Path, cx: &mut Context<Spike>) -> Option<(watch::FolderWatcher, Task<()>)> {
+    let start = Instant::now();
+    let (sender, changes) = async_channel::bounded(1);
+    let watcher = watch::watch(root, move || {
+        sender.try_send(()).ok();
+    });
+    eprintln!(
+        "watch: {} in {:?}, {}",
+        match &watcher {
+            Ok(_) => "started".to_owned(),
+            Err(error) => format!("FAILED: {error}"),
+        },
+        start.elapsed(),
+        folder::open_files()
+    );
+    let task = cx.spawn(async move |this, cx| {
+        while changes.recv().await.is_ok() {
+            cx.background_executor()
+                .timer(Duration::from_millis(300))
+                .await;
+            while changes.try_recv().is_ok() {}
+            eprintln!("watch: something changed");
+            let told = this.update(cx, |this, cx| {
+                (this.rows, this.found) = rows(&this.root);
+                cx.notify();
+            });
+            if told.is_err() {
+                break;
+            }
+        }
+    });
+    Some((watcher.ok()?, task))
 }
 
 struct Open {
@@ -93,13 +140,21 @@ struct Open {
 struct Spike {
     root: PathBuf,
     rows: Vec<Row>,
+    found: SharedString,
     open: Option<Open>,
+    /// Dropped before the access it depends on.
+    _watching: Option<(watch::FolderWatcher, Task<()>)>,
+    access: Option<Access>,
     _lifecycle: Subscription,
 }
 
 impl Spike {
     fn new(cx: &mut Context<Self>) -> Self {
-        let root = notes_folder();
+        folder::control();
+        let access = folder::resume();
+        let root = access
+            .as_ref()
+            .map_or_else(notes_folder, |access| access.path.clone());
         eprintln!("spike: notes are in {}", root.display());
         let this = cx.weak_entity();
         let lifecycle = cx.on_app_lifecycle(move |phase, cx| {
@@ -112,12 +167,45 @@ impl Spike {
                     .ok();
             }
         });
+        let (rows, found) = rows(&root);
         Self {
-            rows: rows(&root),
+            rows,
+            found,
+            _watching: watch_folder(&root, cx),
             root,
             open: None,
+            access,
             _lifecycle: lifecycle,
         }
+    }
+
+    fn choose(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            // Shown from here and not from the tap, so that UIKit does not call back into a
+            // window GPUI is in the middle of.
+            let Some((picked, _delegate)) = folder::choose() else {
+                eprintln!("folder: nothing to show the picker over");
+                return;
+            };
+            let Ok(Some(url)) = picked.recv().await else {
+                eprintln!("folder: none chosen");
+                return;
+            };
+            let Some(access) = Access::start(url) else {
+                return;
+            };
+            folder::keep(&access);
+            this.update(cx, |this, cx| {
+                this._watching = None;
+                this.root = access.path.clone();
+                this.access = Some(access);
+                (this.rows, this.found) = rows(&this.root);
+                this._watching = watch_folder(&this.root, cx);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     fn open(&mut self, rel: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
@@ -192,13 +280,21 @@ impl Spike {
         self.save("Back", cx);
         window.blur(cx);
         self.open = None;
-        self.rows = rows(&self.root);
+        (self.rows, self.found) = rows(&self.root);
         cx.notify();
     }
 
     fn list(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let theme = cx.theme();
         let (muted, border) = (theme.muted_foreground, theme.border);
+        let place = match &self.access {
+            Some(access) => access
+                .path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            None => "The app's own samples".to_owned(),
+        };
         div()
             .size_full()
             .flex()
@@ -210,6 +306,20 @@ impl Spike {
                     .text_size(px(32.))
                     .font_weight(FontWeight::BOLD)
                     .child("Notes"),
+            )
+            .child(
+                div()
+                    .text_size(px(13.))
+                    .text_color(muted)
+                    .child(format!("{place}: {}", self.found)),
+            )
+            .child(
+                div()
+                    .id("choose")
+                    .py(px(14.))
+                    .text_size(px(17.))
+                    .on_click(cx.listener(|this, _, _, cx| this.choose(cx)))
+                    .child("Choose a folder"),
             )
             .children(self.rows.iter().enumerate().map(|(at, row)| {
                 let rel = row.rel.clone();

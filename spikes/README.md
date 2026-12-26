@@ -10,7 +10,7 @@ This folder is its own Cargo workspace with its own lock file, so the spikes' ex
 | `hotkey` | Does `global-hotkey` work beside GPUI's event loop, and does a floating panel behave? |
 | `textview` | What does `TextView` render, and can a plugin replace a code block? |
 | `diagrams` | Can `merman` draw themed diagrams, and how are they painted in GPUI? |
-| `ios` | Can a GPUI Kit app on iOS open, edit and save a note? Added on 26 December 2026. It needs Xcode: build it with `ios/build.sh`. |
+| `ios` | Can a GPUI Kit app on iOS open, edit and save a note, and keep hold of a chosen folder? Added on 26 December 2026. It needs Xcode: build it with `ios/build.sh`. |
 
 Run one from this folder, for example:
 

@@ -12,3 +12,10 @@ publish.workspace = true
 gpui-kit = "=1.0.0"
 gpui_platform_ios = { version = "=0.3.0", features = ["runtime_shaders"] }
 russmd-core = { path = "../../crates/core" }
+# For the folder picker and the bookmark. Already locked at these versions through GPUI.
+async-channel = "=2.5.0"
+libc = "0.2"
+objc2 = "=0.6.5"
+objc2-foundation = "=0.3.2"
+objc2-ui-kit = { version = "=0.3.2", features = ["objc2-uniform-type-identifiers"] }
+objc2-uniform-type-identifiers = "=0.3.2"

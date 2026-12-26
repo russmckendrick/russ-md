@@ -16,7 +16,7 @@ Everything here was run on the development Mac: Apple silicon, macOS 27.3, the C
 | 3 | Does `TextView` render strikethrough, footnotes and local images, and can a plugin replace a code block? | Yes to all four. |
 | 4 | Can `merman` draw the six diagram types in theme colours, and how should they be painted? | Yes, from the nine tokens. Paint the SVG through GPUI's `resvg`. With default features only, some common Mermaid syntax is refused; one optional feature that adds no new crates fixes that and needs a decision. |
 | 5 | What would the inline editor take? | About 6,000 to 10,000 lines plus tests if built on a GPUI Kit API the plan did not know about; 25,000 to 35,000 if built from GPUI's text layout as the reference apps did. |
-| 6 | Can a GPUI Kit app on iOS open, edit and save a note? (Added 26 December 2026.) | Yes, in the simulator, with `core` unchanged. The iOS backend is not ready to release on: the up arrow onto a blank line ends the app, and VoiceOver has nothing to read. |
+| 6 | Can a GPUI Kit app on iOS open, edit and save a note, and keep hold of a folder outside the app? (Added 26 December 2026.) | Yes to the first, in the simulator, with `core` unchanged. A bookmark finds the folder again, but the simulator does not enforce the sandbox, so access needs a real iPhone to prove. The iOS backend is not ready to release on: the up arrow onto a blank line ends the app, and VoiceOver has nothing to read. |
 | - | Which bundled themes does GPUI Kit already ship? | None of the named ones. Its theme format can carry the nine tokens. |
 
 What a person still needs to check, and the decisions that are now needed, are listed at the [end](#not-verified).
@@ -316,9 +316,26 @@ Added on 26 December 2026, at the user's request, long after milestone 0. iOS is
 - **There is nothing for VoiceOver.** The accessibility tree held the application's name and nothing else.
 - Holding the space bar and dragging did not move the caret. The gesture was a scripted one, so this may be the test and not the app.
 
-**What it changes.** Nothing in the plan's scope. It answers the first of the two things that decide whether an iOS app is worth a milestone, which is whether the editor and `core` run there at all. The second is still open: whether an app can be given a folder in iCloud Drive and keep it. The backend's file picker returns "not yet implemented", so that needs code of ours over UIKit's document picker.
+### A folder outside the app
 
-**Not verified.** A real iPhone or iPad; a release build; how typing and scrolling feel to a person; frame rates; the app's own inline editor and read view, which are in `crates/app` and were not built for iOS; `⌘` shortcuts; input methods for other languages; dark mode, which the spike does not follow; and a folder in iCloud Drive.
+**Question.** Can the app be given a notes folder of the user's, and get back into it after a relaunch?
+
+**What was tried.** The backend's file picker returns "not yet implemented", so the spike shows UIKit's own (`src/folder.rs`, about 180 lines). It keeps a bookmark made from the URL the picker gives, and on launch resolves it and asks for access before reading anything. The folder was made for the test in the simulator's On My iPhone storage, with 602 notes in it. Before it uses the bookmark the spike tries the folder by its plain path, as a control: iOS should refuse that.
+
+**Answer.** The bookmark leads back to the folder every time. Whether iOS then lets the app in is not settled, because **the control was not refused**: the simulator let the app read the folder with no access at all. A real iPhone is needed for that half.
+
+**What worked.**
+
+- The picker opened over the GPUI window, and the chosen folder came back from it.
+- `core` scanned the 602 notes in 23 ms, and an edit was saved with its atomic write and left no temporary file behind. An edit after a restart was saved too.
+- The bookmark, of 1,228 bytes, resolved and access was granted after a relaunch, after installing the app again over itself, after a restart of the simulator, and after the folder was renamed while the app was closed. In the last case it gave the new name, where the old path no longer led anywhere.
+- `core`'s watcher noticed a new note in a subfolder and a change to an existing one, both made from outside the app.
+
+**What did not.** The watcher does not fit a large folder. On the Mac `notify` uses FSEvents; on iOS it uses `kqueue`, which opens every file it watches. With 603 notes the app had 622 files open. With 3,003 it reached the simulator's limit of 2,560 and `core::watch` returned an error. The app went on reading and saving, and the files were let go, but it no longer heard of changes. What a phone allows was not measured and may be lower. An iOS app would need another way, such as `NSFilePresenter`, or a scan each time it comes to the front.
+
+**What it changes.** Nothing in the plan's scope. Of the two things that decide whether an iOS app is worth a milestone, the first is answered: the editor and `core` run there. The second, a folder of the user's in iCloud Drive, is half answered: the code is small and the bookmark holds, and what is left needs a real iPhone signed in to iCloud. `core` would also need to know there which files have not been downloaded, which `core::cloud` does only on macOS, and may need `NSFileCoordinator` around its reads and writes.
+
+**Not verified in either part.** A real iPhone or iPad, and so whether the bookmark gives access that iOS would otherwise refuse; a folder in iCloud Drive or another provider's; a release build; how typing and scrolling feel to a person; frame rates; the app's own inline editor and read view, which are in `crates/app` and were not built for iOS; `⌘` shortcuts; input methods for other languages; and dark mode, which the spike does not follow.
 
 ## Themes check
 
