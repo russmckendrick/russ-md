@@ -32,6 +32,8 @@ Use `main_window.rs`, `workspace/columns.rs`, `header.rs`, `list_header.rs` and 
 
 ### 23c. Browsing and search
 
+- [x] Added a search control, shorter snippets and folder context. Date groups follow the sort key, preserving pinned notes and the existing daily month groups.
+
 Put the search affordance in the note list and keep the existing command palette and full-text search routes. Show a short snippet and useful location and date metadata. Group by date when sorting by date, with appropriate headings for pinned notes. Preserve name sorting, manual order, folder descriptions, saved searches, snippets from attachments and the distinction between a missing file and a cloud download. Avoid per-frame filesystem access.
 
 Test keyboard and pointer navigation across group boundaries, rename, multi-select, drag to folders and Finder, restore from Trash, and ⌘K followed by Escape. Opening a search match must still reveal the right line, file, PDF or image. Check empty, loading, no results, unavailable and error states. Measure list scrolling with 5,000 notes.

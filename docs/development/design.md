@@ -1129,3 +1129,5 @@ The Icon Composer file is not made, and was dropped on 22 December 2026 (decisio
 These entries supersede the earlier measurements and treatments where they differ.
 
 - 23b. The document fills its column with a hairline at the leading edge. Day arrows flank the calendar button on an open note. Keep its full date for empty days. Show the filename when the list is hidden. Use the chosen accent for ordinary folders, All notes and Inbox, and the theme’s red, forest, petrol and plum for Today, Todo, Links and Explore respectively. Preserve custom folder colours and neutral inactive windows.
+
+- 23c. Search sits below the title and compose button. A single-line snippet leaves space for the parent folder and date. Date order groups unpinned notes by Today, Yesterday, the rest of the previous seven days and earlier months. Name order has no date groups.

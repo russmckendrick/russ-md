@@ -80,17 +80,52 @@ impl Workspace {
             Some(search) => header
                 .gap(px(6.))
                 .child(self.render_search_field(search, palette, window, cx)),
-            None => header.child(self.render_place(palette)).child(
-                button("search-notes", "Search", Icon::Search, palette)
-                    .tooltip(tip::keyed("Search", OpenPalette))
-                    .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenPalette), cx)),
-            ),
+            None => header.child(self.render_place(palette)),
         };
-        header.child(
+        let header = header.child(
             button("new-note", "New note", Icon::Compose, palette)
                 .tooltip(tip::keyed("New note", NewNote))
                 .on_click(|_, window, cx| window.dispatch_action(Box::new(NewNote), cx)),
-        )
+        );
+        div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .child(header)
+            .when(self.search.is_none(), |stack| {
+                let hover = palette.selection;
+                stack.child(
+                    div()
+                        .id("search-notes")
+                        .role(Role::Button)
+                        .aria_label("Search")
+                        .mx(px(4.))
+                        .mb(px(9.))
+                        .px(px(9.))
+                        .h(px(29.))
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .rounded(px(8.))
+                        .bg(palette.field)
+                        .text_color(palette.secondary)
+                        .text_size(px(12.5))
+                        .child(icon(Icon::Search, 14., palette.secondary))
+                        .child("Search")
+                        .child(
+                            div()
+                                .ml_auto()
+                                .text_color(palette.muted)
+                                .text_size(px(11.))
+                                .child("⌘K"),
+                        )
+                        .hover(move |style| style.bg(hover))
+                        .tooltip(tip::keyed("Search", OpenPalette))
+                        .on_click(|_, window, cx| {
+                            window.dispatch_action(Box::new(OpenPalette), cx)
+                        }),
+                )
+            })
     }
 
     /// The name, and the way to the list's order where it has one that can be chosen: the

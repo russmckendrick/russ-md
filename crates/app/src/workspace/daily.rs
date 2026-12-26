@@ -85,6 +85,7 @@ impl Workspace {
         if today != self.today {
             self.calendar_at_midnight(self.today, today);
             self.today = today;
+            self.refresh_list(None, cx);
             cx.notify();
         }
         today

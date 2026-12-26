@@ -1104,12 +1104,28 @@ impl Workspace {
             && links == self.links_in_list
             && previous.is_some_and(|previous| previous.links == library.links);
         // The daily notes are parted by month, whichever way round they are.
-        let by_month = matches!(order, Order::Days { .. });
+        let today = self.today;
         self.rows = pinning::rows(self.visible.len(), pinned, |at| {
             let note = self.visible.get(at).and_then(|at| library.notes.get(*at));
-            note.filter(|_| by_month)
-                .map(|note| pinning::month_group(note.daily))
-                .or_else(|| (!links.is_empty()).then(|| "NOTES".into()))
+            note.and_then(|note| {
+                let timestamp = match order {
+                    Order::Days { .. } => return Some(pinning::month_group(note.daily)),
+                    Order::By {
+                        sort: SortBy::Created,
+                        ..
+                    } => note.created.unwrap_or(note.modified),
+                    Order::By {
+                        sort: SortBy::Edited,
+                        ..
+                    } => note.modified,
+                    Order::By {
+                        sort: SortBy::Title,
+                        ..
+                    } => return None,
+                };
+                dates::local(timestamp).map(|when| pinning::date_group(when.date, today))
+            })
+            .or_else(|| (!links.is_empty()).then(|| "NOTES".into()))
         });
         if !links.is_empty() {
             self.rows.push(pinning::Row::Label {
@@ -2138,8 +2154,7 @@ impl Workspace {
                     .text_size(px(12.5))
                     .line_height(relative(1.45))
                     .text_color(palette.secondary)
-                    .line_clamp(2)
-                    .text_ellipsis()
+                    .truncate()
                     .child(note.snippet.clone())
             }))
             .child(
@@ -2150,7 +2165,26 @@ impl Workspace {
                     .gap(px(5.))
                     .text_size(px(11.))
                     .text_color(palette.muted)
-                    .child(date)
+                    .children(
+                        note.rel
+                            .parent()
+                            .filter(|p| !p.as_os_str().is_empty())
+                            .map(|p| {
+                                div()
+                                    .min_w_0()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(4.))
+                                    .child(icon(Icon::Folder, 12., palette.muted))
+                                    .child(
+                                        div()
+                                            .min_w_0()
+                                            .truncate()
+                                            .child(list_header::folder_name(p)),
+                                    )
+                            }),
+                    )
+                    .child(div().ml_auto().flex_none().child(date))
                     .children(in_cloud.then(|| icon(Icon::Cloud, 12., palette.muted))),
             )
             .children(rule.then(|| {

@@ -73,6 +73,16 @@ pub(super) fn month_group(daily: Option<Date>) -> SharedString {
     }
 }
 
+/// Local calendar days keep the boundaries correct across daylight saving changes.
+pub(super) fn date_group(day: Date, today: Date) -> SharedString {
+    match day.until(today).map(|s| s.get_days()) {
+        Ok(0) => "Today".into(),
+        Ok(1) => "Yesterday".into(),
+        Ok(2..=7) => "Previous 7 days".into(),
+        _ => dates::month_label(day).into(),
+    }
+}
+
 /// A group's label: the sidebar's section label, in line with the titles under it.
 pub(super) fn render_label(text: SharedString, second: bool, palette: &Palette) -> AnyElement {
     div()
@@ -199,6 +209,22 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn date_groups_span_the_year_boundary() {
+        let Some(today) = dates::parse_daily_stem("2027-01-02") else {
+            panic!("invalid fixture")
+        };
+        for (ago, name) in [
+            (0, "Today"),
+            (1, "Yesterday"),
+            (2, "Previous 7 days"),
+            (7, "Previous 7 days"),
+            (8, "December 2026"),
+        ] {
+            assert_eq!(date_group(dates::add_days(today, -ago), today), name);
+        }
+    }
 
     #[test]
     fn labels_appear_only_when_something_is_pinned() {
