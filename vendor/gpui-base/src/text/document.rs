@@ -1,3 +1,4 @@
+// Changed by Russ.MD: see patches/gpui-base/ and vendor/README.md in its source.
 use gpui::{
     App, IntoElement, ListState, ParentElement as _, SharedString, Styled as _, Window, div,
 };
@@ -43,6 +44,8 @@ pub(crate) struct NodeRenderOptions {
     /// The previous sibling block, whose own bottom gap counts toward the
     /// gap above a heading or a rule.
     pub(crate) prev: PrevBlock,
+    /// The `align` of the HTML blocks round this one, which places a picture.
+    pub(crate) align: Option<gpui::TextAlign>,
 }
 
 /// The kind of block before the one being rendered, as far as the gaps of

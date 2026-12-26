@@ -274,9 +274,10 @@ impl Workspace {
                             .take()
                             .filter(|at| text.is_char_boundary(*at))
                             .unwrap_or(end);
-                        // The caret starts at the body, so that front matter is drawn
-                        // as the read view draws it and not as its markdown.
-                        let body = passage::body_start(&text);
+                        // The caret starts below the front matter and any opening HTML,
+                        // so that these are drawn as the read view draws them and not
+                        // as their markdown.
+                        let body = passage::opening_caret(&text);
                         this.editor.update(cx, |editor, cx| {
                             editor.set_value(text, window, cx);
                             if body > 0 && editor.selected_range() == (0..0) {

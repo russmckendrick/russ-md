@@ -185,7 +185,7 @@ impl Workspace {
                             &text,
                         ));
                         Spelling::set_current(Some(&path), cx);
-                        let body = passage::body_start(&text);
+                        let body = passage::opening_caret(&text);
                         let mine = kept.as_deref().map(|kept| text::decode(kept).0);
                         this.editor.update(cx, |editor, cx| {
                             editor.set_value(mine.clone().unwrap_or(text), window, cx);

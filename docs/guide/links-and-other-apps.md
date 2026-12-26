@@ -4,7 +4,7 @@ Russ.MD can be reached from Finder, the Dock, Spotlight, Shortcuts and any app t
 
 ## Opening a markdown file
 
-Press `⌘O` (**File → Open…**), or in Finder right-click a markdown file and choose **Open With → Russ.MD**. A file whose name ends in `.md` or `.markdown` can also be dropped on the note in the window.
+Press `⌘O` (**File → Open…**), or in Finder right-click a markdown file and choose **Open With → Russ.MD**. A file whose name ends in `.md` or `.markdown` can also be dropped on the note in the window, or on the Russ.MD icon in the Dock.
 
 - A file in your notes folder is shown.
 - A file anywhere else opens in a window of its own and is saved where it is.

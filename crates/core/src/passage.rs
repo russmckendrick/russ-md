@@ -6,6 +6,7 @@
 //! (`vault::save_note`), so line endings come back as they were. None of them changes
 //! YAML front matter.
 
+use crate::reading::only_tags;
 use std::ops::Range;
 
 use pulldown_cmark::{Event, HeadingLevel, Parser, Tag, TagEnd};
@@ -59,6 +60,34 @@ pub fn body_start(text: &str) -> usize {
         start += line.len();
     }
     start
+}
+
+/// Where the caret goes in a note that has just been opened: where its body begins, or,
+/// when the body opens with blocks that are HTML tags and nothing else, as many a README
+/// does, on the blank line after them. None of them is then shown as markup before
+/// anything has been done.
+pub fn opening_caret(text: &str) -> usize {
+    let body = body_start(text);
+    let length = |from: usize, blank: bool| -> usize {
+        text[from..]
+            .split_inclusive('\n')
+            .take_while(|line| line.trim().is_empty() == blank)
+            .map(str::len)
+            .sum()
+    };
+    let (mut caret, mut from) = (body, body);
+    loop {
+        let start = from + length(from, true);
+        let end = start + length(start, false);
+        if start == end {
+            // There is nothing but tags, so there is nowhere better than the top.
+            return body;
+        }
+        if !only_tags(&text[start..end]) {
+            return caret;
+        }
+        (caret, from) = (end, end);
+    }
 }
 
 /// One heading in a note.
@@ -405,6 +434,26 @@ pub fn set_task(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_note_that_opens_with_html_starts_below_it() {
+        let at = |text: &str| opening_caret(text);
+        let readme = "<div align=\"center\">\n\n<p>\n  <img src=\"a.png\">\n</p>\n\n### Title\n";
+        assert_eq!(at(readme), readme.find("\n### ").unwrap_or(0));
+        assert_eq!(at("<br>\r\n\r\nWords\r\n"), 6);
+        // Nothing to move past, or nowhere to go.
+        for text in [
+            "# Title\n",
+            "\n\nWords\n",
+            "<b>Bold</b>\n",
+            "<div>\n",
+            "<br>\n\n",
+            "",
+        ] {
+            assert_eq!(at(text), 0, "{text:?}");
+        }
+        assert_eq!(at("---\na: 1\n---\n\n<br>\n\nWords\n"), 19);
+    }
 
     #[test]
     fn the_body_begins_after_front_matter_and_the_blank_lines_below_it() {

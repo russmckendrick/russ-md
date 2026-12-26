@@ -34,7 +34,7 @@ use gpui_kit::{
     ImageSource, ImgResourceLoader, InspectorElementId, InteractiveElement, InteractiveText,
     IntoElement, LayoutId, MouseButton, ObjectFit, ParentElement, PathBuilder, Pixels, RenderImage,
     Resource, Role, SharedString, SharedUri, Stateful, StatefulInteractiveElement,
-    StrikethroughStyle, Style, StyleRefinement, Styled, StyledImage, StyledText, Window,
+    StrikethroughStyle, Style, StyleRefinement, Styled, StyledImage, StyledText, TextAlign, Window,
     base::text::{
         InlineElement, InlineRenderContext, MarkdownExtensions, MarkdownNode, MarkdownParseContext,
         MarkdownPlugin, TextViewStyle, markdown_ast::Node,
@@ -1020,8 +1020,15 @@ impl MarkdownPlugin for ImagePlugin {
         let ring = self.folder.ring(&path, 0., palette);
         let playing = film::playing(&path, block.at, window, cx);
         let palette = Palette::global(cx);
-        // As the Kit draws an image: at its own size, and never wider than the column.
-        div().w_full().flex().child(
+        // As the Kit draws an image: at its own size, and never wider than the column,
+        // and placed by the `align` of any HTML block round it.
+        let row = div().w_full().flex();
+        let row = match window.text_style().text_align {
+            TextAlign::Center => row.justify_center(),
+            TextAlign::Right => row.justify_end(),
+            TextAlign::Left => row,
+        };
+        row.child(
             div()
                 .id(("image", block.at))
                 .group(group.clone())

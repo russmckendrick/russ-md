@@ -675,6 +675,46 @@ pub fn dark_pictures(text: &str) -> HashMap<String, String> {
     found
 }
 
+/// Whether `text` is HTML tags and nothing else, such as the `<div align="center">` that
+/// opens many a README and the `</div>` that closes it. A comment is not a tag: what it
+/// says is there to be read.
+pub fn only_tags(text: &str) -> bool {
+    let mut rest = text.trim();
+    if rest.is_empty() {
+        return false;
+    }
+    while !rest.is_empty() {
+        let Some(tag) = rest.strip_prefix('<') else {
+            return false;
+        };
+        let name = tag.strip_prefix('/').unwrap_or(tag);
+        if !name.starts_with(|next: char| next.is_ascii_alphabetic()) {
+            return false;
+        }
+        // A `>` in a quoted value does not end the tag.
+        let mut quote = None;
+        let end = tag.char_indices().find(|&(_, next)| match quote {
+            Some(open) => {
+                if next == open {
+                    quote = None;
+                }
+                false
+            }
+            None => {
+                if next == '"' || next == '\'' {
+                    quote = Some(next);
+                }
+                next == '>'
+            }
+        });
+        let Some((end, _)) = end else {
+            return false;
+        };
+        rest = tag[end + 1..].trim_start();
+    }
+    true
+}
+
 /// What follows `name` in `text`, where `text` begins with a tag of that name.
 fn tag<'a>(text: &'a str, name: &str) -> Option<&'a str> {
     let start = text.get(..name.len())?;
@@ -1429,6 +1469,29 @@ mod tests {
         assert_eq!(found.len(), 2);
         assert_eq!(found["assets/banner.svg"], "assets/banner-dark.svg");
         assert_eq!(found["l.png"], "d@2x.png");
+    }
+
+    #[test]
+    fn tags_with_nothing_between_them_are_told_from_what_says_something() {
+        for text in [
+            "<div align=\"center\">",
+            "</div>",
+            "  <DIV data-x='a>b'>\n</DIV>  ",
+            "<br/><a name=\"top\"></a>",
+        ] {
+            assert!(only_tags(text), "{text}");
+        }
+        for text in [
+            "",
+            "<!-- a note to self -->",
+            "</div> <!-- and one here -->",
+            "<b>words</b>",
+            "[a]: <https://example.com>",
+            "< not a tag >",
+            "<div align=\"center",
+        ] {
+            assert!(!only_tags(text), "{text}");
+        }
     }
 
     #[test]

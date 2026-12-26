@@ -3746,6 +3746,20 @@ fn block_gap(options: &NodeRenderOptions, style: &TextViewStyle) -> Rems {
     }
 }
 
+/// A picture is a box, which `text_align` does not move, so a paragraph that holds
+/// one is placed by its own box instead.
+fn placed(drawn: AnyElement, paragraph: &Paragraph, align: Option<TextAlign>) -> AnyElement {
+    if !paragraph.children.iter().any(|child| child.image.is_some()) {
+        return drawn;
+    }
+    let column = match align {
+        Some(TextAlign::Center) => div().flex().flex_col().items_center(),
+        Some(TextAlign::Right) => div().flex().flex_col().items_end(),
+        _ => return drawn,
+    };
+    column.child(drawn).into_any_element()
+}
+
 /// `block` with `gap` below it. The box only exists to hold the padding,
 /// so a block with no gap below it is returned as is.
 fn gapped(block: AnyElement, gap: Rems) -> AnyElement {
@@ -4788,6 +4802,8 @@ impl BlockNode {
                             is_first,
                             prev,
                             is_last: options.is_last && ix + 1 == children.len(),
+                            // The nearest `align` holds, as `text_align` does.
+                            align: align.or(options.align),
                             ..options
                         },
                         node_cx,
@@ -4803,6 +4819,7 @@ impl BlockNode {
                     window,
                     cx,
                 );
+                let drawn = placed(drawn, paragraph, options.align);
                 match node_cx
                     .style
                     .separator_line()
@@ -4855,11 +4872,15 @@ impl BlockNode {
                         this.text_color(node_cx.style.muted_foreground())
                     })
                     .refine_style(&refinement)
-                    .child(children.render(
-                        span.map(|span| TextLeafKey::block(span.start)),
-                        node_cx,
-                        window,
-                        cx,
+                    .child(placed(
+                        children.render(
+                            span.map(|span| TextLeafKey::block(span.start)),
+                            node_cx,
+                            window,
+                            cx,
+                        ),
+                        children,
+                        options.align,
                     ))
                     .into_any_element()
             }
@@ -4979,7 +5000,16 @@ impl BlockNode {
                 .into_any_element(),
             BlockNode::CodeBlock(code_block) => code_block.render(&options, node_cx, window, cx),
             BlockNode::Custom { node, state } => {
-                let inner = match node_cx.markdown_extensions.render_block(node, window, cx) {
+                // A renderer that draws a picture of its own reads the `align` round
+                // it from the text style, to place its box by.
+                let style = options.align.map(|align| TextStyleRefinement {
+                    text_align: Some(align),
+                    ..Default::default()
+                });
+                let rendered = window.with_text_style(style, |window| {
+                    node_cx.markdown_extensions.render_block(node, window, cx)
+                });
+                let inner = match rendered {
                     Some(rendered) => rendered,
                     None => div().child(node.as_text().to_string()).into_any_element(),
                 };

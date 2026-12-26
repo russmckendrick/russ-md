@@ -111,6 +111,9 @@ enum Kind {
     /// footnote that nothing cites, none of which the read view draws. It always shows
     /// its markdown, where it is written.
     Loose,
+    /// HTML that is tags and nothing else and draws nothing, such as a `<div>` round a
+    /// README's heading. It takes no room until the caret is in it.
+    Wrapper,
     /// A table, which stays a grid while the caret is in it, each cell showing its own
     /// markdown (the plan, section 3.16).
     Table,
@@ -1645,7 +1648,7 @@ fn parts(
                 Kind::Code
             }
             _ if pictures::picture(&node).is_some() => Kind::Picture,
-            _ if draws_nothing(&node) => Kind::Loose,
+            _ if draws_nothing(&node) => undrawn(&text[content.clone()]),
             _ => Kind::Text,
         };
         let mut leaves = Vec::new();
@@ -1656,9 +1659,10 @@ fn parts(
     blocks.sort_by_key(|(content, ..)| content.start);
     let covered: Vec<Range<usize>> = blocks.iter().map(|(content, ..)| content.clone()).collect();
     for stretch in inline::uncovered(text, &covered) {
+        let kind = undrawn(&text[stretch.clone()]);
         blocks.push((
             stretch,
-            Kind::Loose,
+            kind,
             BlockNode::Paragraph(Paragraph::default()),
             Vec::new(),
         ));
@@ -1705,6 +1709,16 @@ fn draws_nothing(node: &BlockNode) -> bool {
         BlockNode::Definition { .. } | BlockNode::Unknown => true,
         BlockNode::Root { children, .. } => children.iter().all(draws_nothing),
         _ => false,
+    }
+}
+
+/// What a block that draws nothing is: its markdown is shown where it is written, unless
+/// it is only tags.
+fn undrawn(written: &str) -> Kind {
+    if reading::only_tags(written) {
+        Kind::Wrapper
+    } else {
+        Kind::Loose
     }
 }
 
@@ -4069,6 +4083,29 @@ impl EntityInputHandler for InlineEditor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_wrapper_tag_takes_no_room_and_a_comment_is_shown() {
+        let ext = Arc::new(MarkdownExtensions::default().preserve_line_breaks());
+        let text = "<div align=\"center\">\n\n### Title\n\n</div>\n\n<!-- kept -->\n\n[a]: b.md\n";
+        let parsed = Parsed::new(text.into(), &ext);
+        let kinds: Vec<_> = parsed
+            .parts
+            .iter()
+            .filter(|part| !part.content.is_empty())
+            .map(|part| (&text[part.content.clone()], part.kind))
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                ("<div align=\"center\">", Kind::Wrapper),
+                ("### Title", Kind::Text),
+                ("</div>", Kind::Wrapper),
+                ("<!-- kept -->", Kind::Loose),
+                ("[a]: b.md", Kind::Loose),
+            ]
+        );
+    }
 
     #[test]
     fn reader_and_editor_keep_source_rows_and_caret_stops() -> Result<(), SharedString> {
