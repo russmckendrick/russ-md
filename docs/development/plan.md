@@ -771,7 +771,7 @@ The write follows the capture's rule of one writer per file (section 3.3): if to
 - An overdue one is on the day it was due. Those with no day are in a row under the days, seven at most with the number of the rest, and are dragged from there to a day. One dropped on the row loses its day. The count goes to the list.
 - A click on a todo opens its note, and a right click has Mark as Done and the menu of days and repeats. Dragging one to another day changes its day, by the path the menu uses.
 - A click on a day puts its date in the field, with the caret before it. The todo goes in today's note, as any added there does.
-- In a week a todo's name has two lines, and Today and the arrows go by weeks.
+- Week lists all seven days, with Today and the arrows moving by weeks. Month repeats scheduled days from the current month below the grid. Both agendas let task names wrap and link to the source notes.
 - **Left out:** a single day as a view, and hours.
 
 **Times and repeats** (decision 61, built 25 December 2026; `core::due`, `core::repeat`).

@@ -797,11 +797,11 @@ For assistive tools the row is a button labelled with its words and what is at t
 Added on 25 December 2026 (decision 64 of the plan). It is not in the mockup.
 
 - The switch in the header is the one the Links page has for cards and a list: two 30 by 24 icons in a `field` well, three lines and a calendar, the chosen one raised.
-- The month's name takes the place of the page's title, in the serif at 28 points bold, with Today and two arrows at its right. The field is under it, and the days fill the sheet's width and what is left of its height, in a hairline box with 8-point corners and hairlines between days. A week is at least 74 high, and the page scrolls when they do not fit.
-- A day has its number at the top left in 12-point `secondary`, and `muted` outside the month. Today's is on a round of the accent, as in section 7.12.
+- The month's name takes the place of the page's title, in the system font at 28 points bold, with Today and two arrows at its right. The field is under it, and the days fill the sheet's width and what is left of its height, in a hairline box with 8-point corners and hairlines between days. Each week in Month is 76 to 108 points high. Weekends and days outside the month have a slight tint. Scheduled days repeat below the grid in date order.
+- A day has its number at the top left in 13-point `secondary`, and `muted` outside the month. Today's is on a round of the accent, as in section 7.12.
 - A todo is one line of 12-point text on `field`, cut short with an ellipsis, with its time before it in `muted`; the time is left out when the sheet is too narrow for both, and is in the tooltip. Overdue is in the warning colour, a done one `muted` and struck through, and a day a todo will come round on is `muted` with the repeat mark and no ground.
 - A day under the pointer has the hover tint. While a todo is dragged over one it has the selection tint and the drop ring (section 8).
-- Month and Week are a pair of words in a `field` well beside Today, 22 high, the chosen one raised. A week is one row the height of the grid, its todos 37 high with two lines of name. Its title has the week's ends, "21 to 27 December 2026".
+- Month and Week are a pair of words in a `field` well beside Today, 22 high, the chosen one raised. Week has a row for each day, showing the time and source note, and grows to fit the tasks. Today has the same tint as in Month. Its title has the week's ends, "21 to 27 December 2026".
 - Todos with no day are under the grid, after "3 todos have no day" in `muted`: each as on a day, at most 200 wide, on up to two lines. The row takes the tint and the ring as a day does. Added on 25 December 2026 (decision 67).
 
 ### 7.16 Tooltips

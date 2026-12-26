@@ -29,7 +29,7 @@ use crate::tip;
 use crate::workspace::{DragPreview, Workspace, icon};
 
 /// The least height of a day.
-const LEAST: f32 = 74.;
+const LEAST: f32 = 76.;
 /// The height of one todo on a day, with the space under it, and of one in a week, whose name
 /// has two lines.
 const ROW: f32 = 19.;
@@ -43,7 +43,7 @@ const UNDATED_HEIGHT: f32 = 34.;
 const UNDATED_LINE: f32 = 23.;
 const UNDATED_ACROSS: usize = 3;
 /// The day's number and the space above and below what is in it.
-const AROUND: f32 = 32.;
+const AROUND: f32 = 34.;
 /// What is above and below the weeks: the header, the month, the field and the letters.
 const REST: f32 = 238.;
 
@@ -218,9 +218,8 @@ impl Workspace {
             _ => UNDATED_HEIGHT + UNDATED_LINE,
         };
         let high = f32::from(window.viewport_size().height) - REST - under;
-        let row = (high / weeks.len().max(1) as f32).max(LEAST);
-        let each = if by_week { WEEK_ROW } else { ROW };
-        let room = (((row - AROUND) / each).floor() as usize).max(1);
+        let row = (high / weeks.len().max(1) as f32).clamp(LEAST, 108.);
+        let room = (((row - AROUND) / ROW).floor() as usize).max(1);
 
         let frame = self.frame(window, cx);
         let wide =
@@ -280,28 +279,34 @@ impl Workspace {
                     }),
             );
 
+        // Keep every date in Week. In Month the grid already covers empty
+        // days, so only repeat scheduled dates from the month underneath.
+        let agenda = weeks
+            .iter()
+            .flatten()
+            .copied()
+            .enumerate()
+            .filter_map(|(at, day)| {
+                let items = days.get(&day).map(Vec::as_slice).unwrap_or_default();
+                if !by_week && (items.is_empty() || !dates::same_month(day, month)) {
+                    return None;
+                }
+                Some(self.render_todo_day(
+                    at,
+                    day,
+                    month,
+                    items,
+                    Look {
+                        week: true,
+                        timed: true,
+                        ..look
+                    },
+                    palette,
+                    cx,
+                ))
+            })
+            .collect::<Vec<_>>();
         if by_week {
-            // A row per day leaves room for both the task and its source.
-            let agenda = weeks
-                .into_iter()
-                .flatten()
-                .enumerate()
-                .map(|(at, day)| {
-                    let items = days.get(&day).map(Vec::as_slice).unwrap_or_default();
-                    self.render_todo_day(
-                        at,
-                        day,
-                        month,
-                        items,
-                        Look {
-                            timed: true,
-                            ..look
-                        },
-                        palette,
-                        cx,
-                    )
-                })
-                .collect::<Vec<_>>();
             return div()
                 .id("todo-week")
                 .flex_1()
@@ -325,17 +330,24 @@ impl Workspace {
                 .into_any_element();
         }
 
-        let letters = div()
-            .flex()
-            .pb(px(4.))
-            .children(weeks.first().into_iter().flatten().map(|day| {
-                div()
-                    .flex_1()
-                    .px(px(7.))
-                    .text_size(px(11.))
-                    .text_color(palette.muted)
-                    .child(dates::short_day_name(*day))
-            }));
+        let letters =
+            div()
+                .flex_none()
+                .flex()
+                .pb(px(8.))
+                .children(weeks.first().into_iter().flatten().map(|day| {
+                    div()
+                        .flex_1()
+                        .px(px(7.))
+                        .text_size(px(12.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(palette.secondary)
+                        .child(if wide >= 760. {
+                            dates::day_name(*day)
+                        } else {
+                            dates::short_day_name(*day)
+                        })
+                }));
 
         let last_week = weeks.len().saturating_sub(1);
         let weeks: Vec<AnyElement> = weeks
@@ -383,6 +395,23 @@ impl Workspace {
                     .overflow_hidden()
                     .children(weeks),
             )
+            .when(!agenda.is_empty(), |page| {
+                page.child(
+                    div()
+                        .flex_none()
+                        .mt(px(18.))
+                        .flex()
+                        .flex_col()
+                        .child(
+                            div()
+                                .mb(px(5.))
+                                .text_size(px(14.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child("Scheduled"),
+                        )
+                        .children(agenda),
+                )
+            })
             .children(foot)
             .into_any_element()
     }
@@ -612,7 +641,7 @@ impl Workspace {
         if look.week {
             let label = if today { "Today" } else { dates::day_name(day) };
             return div()
-                .id(("todo-day", at))
+                .id(("agenda-day", at))
                 .role(Role::Button)
                 .aria_label(SharedString::from(said))
                 .aria_description("Adds a todo due that day")
@@ -664,7 +693,7 @@ impl Workspace {
                                 .items_center()
                                 .gap(px(10.))
                                 .child(div().flex_1().min_w_0().child(self.render_todo_on_day(
-                                    i * 7 + at,
+                                    10_000 + i * 42 + at,
                                     *todo,
                                     (false, look),
                                     palette,
@@ -672,7 +701,7 @@ impl Workspace {
                                 )))
                                 .child(
                                     div()
-                                        .id(("week-source", i * 7 + at))
+                                        .id(("week-source", i * 42 + at))
                                         .role(Role::Link)
                                         .cursor_pointer()
                                         .on_click(move |_, window, cx| {
@@ -739,6 +768,10 @@ impl Workspace {
             .overflow_hidden()
             .pt(px(4.))
             .px(px(3.))
+            .when(today, |day| day.bg(palette.accent_wash))
+            .when(!today && (outside || at % 7 >= 5), |day| {
+                day.bg(palette.field.opacity(0.45))
+            })
             .flex()
             .flex_col()
             .when(!at.is_multiple_of(7), |day| {
@@ -752,7 +785,29 @@ impl Workspace {
             .on_click(move |_, window, cx| {
                 window.dispatch_action(Box::new(AddTodoOn { date: day }), cx);
             })
-            .child(div().flex().pb(px(3.)).child(number))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .pb(px(3.))
+                    .pr(px(4.))
+                    .child(
+                        number
+                            .size(px(24.))
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::SEMIBOLD),
+                    )
+                    .when(today && look.timed, |head| {
+                        head.child(
+                            div()
+                                .text_size(px(11.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(palette.secondary)
+                                .child("Today"),
+                        )
+                    }),
+            )
             .children(items[..shown].iter().enumerate().map(|(number, todo)| {
                 self.render_todo_on_day(at * 100 + number, *todo, (outside, look), palette, cx)
             }))
@@ -814,7 +869,13 @@ impl Workspace {
             .role(Role::Link)
             .aria_label(SharedString::from(said))
             .flex_none()
-            .h(px(if look.week { WEEK_ROW } else { ROW } - 1.))
+            .map(|row| {
+                if look.week {
+                    row.min_h(px(WEEK_ROW - 1.))
+                } else {
+                    row.h(px(ROW - 1.))
+                }
+            })
             .mb(px(1.))
             .px(px(5.))
             .flex()
@@ -838,7 +899,7 @@ impl Workspace {
                     .min_w_0()
                     .map(|text| {
                         if look.week {
-                            text.line_height(px(15.)).line_clamp(2).text_ellipsis()
+                            text.line_height(px(16.)).py(px(3.))
                         } else {
                             text.truncate()
                         }

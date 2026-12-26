@@ -95,7 +95,7 @@ Reminders come only while Russ.MD is running. It goes on running with its window
 
 ### The calendar
 
-The two buttons at the top right of the Todo page show it as a list or as a calendar. **Month** and **Week** choose how much of it you see.
+The two buttons at the top right of the Todo page show it as a list or as a calendar. **Week** lists all seven days. **Month** shows a grid and lists the days with scheduled todos below it. Both lists show due times and the notes the todos come from.
 
 <p align="center">
   <picture>
