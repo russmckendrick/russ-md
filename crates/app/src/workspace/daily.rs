@@ -349,6 +349,7 @@ impl Workspace {
         day: Date,
         compact: bool,
         palette: &Palette,
+        has_title: bool,
     ) -> impl IntoElement + use<> {
         let name = dates::long_date(day);
         let label = if compact {
@@ -368,7 +369,13 @@ impl Workspace {
                     .id("header-date")
                     .role(Role::Button)
                     .aria_label(format!("Show {name} in calendar"))
-                    .w(px(if compact { 134. } else { 210. }))
+                    .w(px(if has_title {
+                        28.
+                    } else if compact {
+                        134.
+                    } else {
+                        210.
+                    }))
                     .h(px(28.))
                     .rounded(px(6.))
                     .flex()
@@ -378,8 +385,12 @@ impl Workspace {
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(palette.fg)
                     .hover(move |style| style.bg(hover))
-                    .child(label.to_owned())
-                    .tooltip(tip::plain("Show in calendar"))
+                    .child(if has_title {
+                        icon(Icon::Calendar, 16., palette.secondary).into_any_element()
+                    } else {
+                        label.to_owned().into_any_element()
+                    })
+                    .tooltip(tip::words(format!("Show {name} in calendar").into()))
                     .on_click(|_, window, cx| {
                         window.dispatch_action(Box::new(ShowDayInCalendar), cx)
                     }),

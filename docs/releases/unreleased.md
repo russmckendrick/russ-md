@@ -9,6 +9,7 @@ Nothing yet.
 ## Changed
 
 - Note titles in the list, search results and Trash use the Mac system font. The selected note takes a tint of your accent colour.
+- New installations follow the Mac’s appearance with Pro Light and Pro Dark. The note fills its column, the sidebar has coloured icons and All notes returns to your note after Todo, Links or Explore. Paper remains available.
 
 ## Fixed
 

@@ -30,9 +30,6 @@ const SLIDE: u64 = 180;
 const LIGHTS_ABOVE_LIST: f32 = 28.;
 /// The room the traffic lights need at the left of the note header in focus mode.
 const LIGHTS_BESIDE_STRIP: f32 = 56.;
-/// What is added to the sheet's left margin with no note list beside it, to make its inset
-/// 10 all round.
-const LONE_INSET: f32 = 8.;
 
 /// The sidebar's edge is being dragged.
 #[derive(Clone)]
@@ -71,7 +68,6 @@ struct Shape {
     columns: Columns,
     above_list: f32,
     beside_strip: f32,
-    sheet_inset: f32,
 }
 
 fn shape(layout: &Layout, window_width: f32) -> Shape {
@@ -84,7 +80,6 @@ fn shape(layout: &Layout, window_width: f32) -> Shape {
             LIGHTS_ABOVE_LIST
         },
         beside_strip: if focus { LIGHTS_BESIDE_STRIP } else { 0. },
-        sheet_inset: if layout.list { 0. } else { LONE_INSET },
     }
 }
 
@@ -197,11 +192,6 @@ impl Frame {
 
     pub fn list(&self, content: AnyElement) -> AnyElement {
         self.sliding_width("slide-list", |shape| shape.columns.list, Some(content))
-    }
-
-    /// The extra margin at the sheet's left with no note list beside it.
-    pub fn sheet_inset(&self) -> AnyElement {
-        self.sliding_width("slide-inset", |shape| shape.sheet_inset, None)
     }
 
     /// The room left for the traffic lights at the start of the note header.

@@ -212,10 +212,12 @@ The list is about the window. The app icon is outside it: while the app runs, th
 
 ### 5.6 Bundled themes
 
-Each is expressed in the same nine tokens.
+Pro Light and Pro Dark are the defaults for new settings. Existing choices, including Paper, are preserved.
 
 | Theme | `bg` | `panel` | `fg` | `muted` | `accent` | `keyword` | `function` | `type` | `string` |
 |-------|------|---------|------|---------|----------|-----------|------------|--------|----------|
+| Pro Light | `#ffffff` | `#e3ecf8` | `#1c2026` | `#5d6777` | `#0068d4` | `#a32881` | `#175db4` | `#814f17` | `#117252` |
+| Pro Dark | `#202124` | `#1a2231` | `#f1f2f5` | `#aab4c5` | `#65b3ff` | `#ff8bd7` | `#70bdff` | `#ffc483` | `#85dab7` |
 | Dracula | `#282a36` | `#21222c` | `#f8f8f2` | `#6272a4` | `#bd93f9` | `#ff79c6` | `#50fa7b` | `#8be9fd` | `#f1fa8c` |
 | Nord | `#2e3440` | `#272c36` | `#d8dee9` | `#616e88` | `#88c0d0` | `#81a1c1` | `#88c0d0` | `#8fbcbb` | `#a3be8c` |
 | Tokyo Night | `#1a1b26` | `#16161e` | `#c0caf5` | `#565f89` | `#7aa2f7` | `#bb9af7` | `#7aa2f7` | `#2ac3de` | `#9ece6a` |
@@ -1121,3 +1123,9 @@ assets/brand/
 `packaging/AppIcon.icns` is made from `icon/icon-default.svg` by `scripts/make-icon.sh`. The Dock icon of the running app is drawn by AppKit from the files in `icon/accents/` as they are (`crates/app/src/dock_icon.rs`).
 
 The Icon Composer file is not made, and was dropped on 22 December 2026 (decision 44 in the plan); the clear and tinted appearances have not been seen as macOS renders them: Icon Composer is not on the Mac this was drawn on. An Icon Composer icon would be the graphite notebook, as the `.icns` is; the accent reaches only the running app's Dock icon. Apple does not publish the corner radius or margin of the icon shape; the shape in the files that show it was traced from the system icons on macOS 27.3, and the layers do not depend on it.
+
+## Interface refresh
+
+These entries supersede the earlier measurements and treatments where they differ.
+
+- 23b. The document fills its column with a hairline at the leading edge. Day arrows flank the calendar button on an open note. Keep its full date for empty days. Show the filename when the list is hidden. Use the chosen accent for ordinary folders, All notes and Inbox, and the theme’s red, forest, petrol and plum for Today, Todo, Links and Explore respectively. Preserve custom folder colours and neutral inactive windows.

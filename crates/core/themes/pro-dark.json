@@ -1,0 +1,15 @@
+{
+  "name": "Pro Dark",
+  "appearance": "dark",
+  "colours": {
+    "bg": "#202124",
+    "panel": "#1a2231",
+    "fg": "#f1f2f5",
+    "muted": "#aab4c5",
+    "accent": "#65b3ff",
+    "keyword": "#ff8bd7",
+    "function": "#70bdff",
+    "type": "#ffc483",
+    "string": "#85dab7"
+  }
+}

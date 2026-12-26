@@ -38,7 +38,12 @@ fn folders_of(rel: &Path) -> Vec<(String, PathBuf)> {
 impl Workspace {
     /// `Work / Projects / Project kickoff`. The folders give way first when there is not
     /// room for all of it.
-    pub(super) fn render_crumbs(&self, note: &Note, palette: &Palette) -> impl IntoElement + use<> {
+    pub(super) fn render_crumbs(
+        &self,
+        note: &Note,
+        palette: &Palette,
+        show_name: bool,
+    ) -> impl IntoElement + use<> {
         let hover = palette.hover;
         let name = note
             .rel
@@ -52,24 +57,31 @@ impl Workspace {
             } else {
                 Box::new(ShowFolder { folder })
             };
-            crumbs = crumbs
-                .child(
-                    div()
-                        .id(("crumb", at))
-                        .role(Role::Button)
-                        .aria_label(format!("Show the folder {name}"))
-                        .min_w(px(24.))
-                        .px(px(5.))
-                        .py(px(3.))
-                        .rounded(px(5.))
-                        .truncate()
-                        .hover(move |style| style.bg(hover))
-                        .child(name)
-                        .on_click(move |_, window, cx| {
-                            window.dispatch_action(show.boxed_clone(), cx);
-                        }),
-                )
-                .child(div().flex_none().text_color(palette.muted).child("/"));
+            if at > 0 {
+                crumbs = crumbs.child(div().flex_none().text_color(palette.muted).child("/"));
+            }
+            crumbs = crumbs.child(
+                div()
+                    .id(("crumb", at))
+                    .role(Role::Button)
+                    .aria_label(format!("Show the folder {name}"))
+                    .min_w(px(24.))
+                    .px(px(5.))
+                    .py(px(3.))
+                    .rounded(px(5.))
+                    .truncate()
+                    .hover(move |style| style.bg(hover))
+                    .child(name)
+                    .on_click(move |_, window, cx| {
+                        window.dispatch_action(show.boxed_clone(), cx);
+                    }),
+            );
+        }
+        if !show_name {
+            return crumbs;
+        }
+        if note.rel.components().count() > 1 {
+            crumbs = crumbs.child(div().flex_none().text_color(palette.muted).child("/"));
         }
         crumbs.child(
             div()

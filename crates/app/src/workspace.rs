@@ -402,6 +402,8 @@ pub struct Workspace {
     list: ListState,
     /// The open note, as a path inside the notes folder.
     open: Option<PathBuf>,
+    /// The last document hidden by Todo, Links or Explore in this workspace.
+    return_note: Option<PathBuf>,
     sheet: SheetState,
     /// Days that have a daily note.
     daily: HashSet<Date>,
@@ -746,6 +748,7 @@ impl Workspace {
             links_in_list: Vec::new(),
             list: ListState::new(0, ListAlignment::Top, px(400.)),
             open: None,
+            return_note: None,
             sheet: SheetState::Loading,
             daily: HashSet::new(),
             today: Session::global(cx).clock.today(),
@@ -1311,6 +1314,13 @@ impl Workspace {
             self.search = None;
             self.landed = None;
         }
+        if matches!(
+            selection,
+            Selection::Todo | Selection::Explore | Selection::Links(_)
+        ) && self.open.is_some()
+        {
+            self.return_note.clone_from(&self.open);
+        }
         self.selection = selection;
         self.refresh_list(None, cx);
         if !matches!(self.selection, Selection::Links(_)) {
@@ -1409,7 +1419,17 @@ impl Workspace {
     }
 
     fn show_all(&mut self, _: &ShowAllNotes, window: &mut Window, cx: &mut Context<Self>) {
+        let returning = matches!(
+            self.sheet,
+            SheetState::Todo | SheetState::Explore | SheetState::Links
+        );
         self.select(Selection::AllNotes, window, cx);
+        if returning
+            && let Some(note) = self.return_note.take()
+            && self.library.note_at(&note).is_some()
+        {
+            self.show_note(note, window, cx);
+        }
     }
 
     fn show_inbox(&mut self, _: &ShowInbox, window: &mut Window, cx: &mut Context<Self>) {
@@ -1715,8 +1735,7 @@ impl Workspace {
                     match self.folder_colour(&folder.rel, cx) {
                         // Its own colour, selected or not.
                         Some(colour) => palette.folder_colour(colour),
-                        None if selected => palette.accent,
-                        None => palette.secondary,
+                        None => palette.accent,
                     },
                 ))
                 .child(match self.renaming.as_ref() {
@@ -2231,8 +2250,13 @@ impl Workspace {
                 if self.alone {
                     self.date_alone(date, compact, palette).into_any_element()
                 } else {
-                    self.date_controls(date, compact, palette)
-                        .into_any_element()
+                    self.date_controls(
+                        date,
+                        compact,
+                        palette,
+                        matches!(self.sheet, SheetState::Note),
+                    )
+                    .into_any_element()
                 }
             }))
             .child(
@@ -2254,9 +2278,10 @@ impl Workspace {
                                 .child(self.todo_summary())
                                 .into_any_element(),
                         ),
-                        _ => open_note
-                            .filter(|_| day.is_none())
-                            .map(|note| self.render_crumbs(note, palette).into_any_element()),
+                        _ => open_note.filter(|_| day.is_none()).map(|note| {
+                            self.render_crumbs(note, palette, !frame.list_shown || self.alone)
+                                .into_any_element()
+                        }),
                     }),
             )
             .children(
@@ -2560,16 +2585,16 @@ impl Workspace {
         div()
             .flex_1()
             .min_w_0()
-            .mt(px(10.))
-            .mr(px(10.))
-            .mb(px(10.))
-            .ml(px(2.))
             .flex()
             .flex_col()
             .overflow_hidden()
-            .rounded(px(12.))
+            .border_l(px(if frame.draws_sidebar() || frame.draws_list() {
+                1.
+            } else {
+                0.
+            }))
+            .border_color(palette.hairline)
             .bg(palette.bg)
-            .shadow(palette.sheet_shadow())
             .relative()
             .text_color(palette.fg)
             .child(self.render_note_header(frame, palette, window, cx))
@@ -3012,8 +3037,7 @@ impl Render for Workspace {
                         } else if self.shows_links() {
                             rest.child(self.render_links(&frame, &palette, window, cx))
                         } else {
-                            rest.child(frame.sheet_inset())
-                                .child(self.render_sheet(&frame, &palette, window, cx))
+                            rest.child(self.render_sheet(&frame, &palette, window, cx))
                         }
                     }),
             )
@@ -3163,15 +3187,18 @@ fn nav_row(
         .text_size(px(13.))
         .text_color(palette.fg)
         .map_selected(selected, palette)
-        .child(icon(
-            glyph,
-            16.,
-            if selected {
-                palette.accent
-            } else {
-                palette.secondary
-            },
-        ))
+        .child(icon(glyph, 16., {
+            use russmd_core::theme::Accent;
+            match glyph {
+                Icon::Calendar => palette.folder_colour(Accent::Red),
+                Icon::Todo => palette.folder_colour(Accent::Forest),
+                Icon::Links => palette.folder_colour(Accent::Petrol),
+                Icon::Explore => palette.folder_colour(Accent::Plum),
+                Icon::Notes | Icon::Inbox => palette.accent,
+                _ if selected => palette.accent,
+                _ => palette.secondary,
+            }
+        }))
         .child(label)
         .children(count.map(|count| {
             div()

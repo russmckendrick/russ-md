@@ -519,9 +519,9 @@ impl Default for Settings {
         Settings {
             notes_folder: None,
             follow_system: true,
-            theme: theme::PAPER_LIGHT.to_owned(),
-            light_theme: theme::PAPER_LIGHT.to_owned(),
-            dark_theme: theme::PAPER_DARK.to_owned(),
+            theme: theme::PRO_LIGHT.to_owned(),
+            light_theme: theme::PRO_LIGHT.to_owned(),
+            dark_theme: theme::PRO_DARK.to_owned(),
             accent: None,
             old_accent: None,
             glass_opacity: GLASS_DEFAULT,
@@ -1212,8 +1212,8 @@ mod tests {
         assert_eq!(settings, Settings::default());
         assert_eq!(settings.notes_folder, None);
         assert!(settings.follow_system);
-        assert_eq!(settings.light_theme, "paper-light");
-        assert_eq!(settings.dark_theme, "paper-dark");
+        assert_eq!(settings.light_theme, "pro-light");
+        assert_eq!(settings.dark_theme, "pro-dark");
         assert_eq!(settings.accent, None);
         assert_eq!(settings.glass_opacity, 70);
         Ok(())
@@ -1564,8 +1564,8 @@ mod tests {
         let mut settings = Settings::default();
         let in_use =
             |settings: &Settings, system| settings.theme_in_use(&themes, system).id.clone();
-        assert_eq!(in_use(&settings, Appearance::Light), "paper-light");
-        assert_eq!(in_use(&settings, Appearance::Dark), "paper-dark");
+        assert_eq!(in_use(&settings, Appearance::Light), "pro-light");
+        assert_eq!(in_use(&settings, Appearance::Dark), "pro-dark");
 
         settings.follow_system = false;
         settings.set_theme(ThemeSlot::Fixed, "paper-dark");
@@ -1597,7 +1597,7 @@ mod tests {
         settings.set_theme(ThemeSlot::Terminal, "one-that-has-gone");
         assert_eq!(in_use(&settings), "paper-dark");
         settings.terminal_follows_app = true;
-        assert_eq!(in_use(&settings), "paper-light");
+        assert_eq!(in_use(&settings), "pro-light");
     }
 
     #[test]

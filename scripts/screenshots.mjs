@@ -99,7 +99,7 @@ async function capture(mode, set) {
   const running = promisify(execFile)('target/debug/russmd', [
     '--notes', resolve(notes), '--data-dir', resolve(data),
     '--clients-home', resolve(data + '/clients'), '--no-hotkeys',
-    '--theme', 'paper-' + mode, '--glass', '100',
+    '--theme', 'pro-' + mode, '--glass', '100',
   ], {
     env: {...process.env, GPUI_KIT_DRIVER:'stdin', GPUI_KIT_DRIVER_SIZE:size,
       RUSSMD_DRIVER_REDUCE_MOTION:'1'},
@@ -111,7 +111,7 @@ async function capture(mode, set) {
   const replies = output.trim().split('\n').map(line => JSON.parse(line));
   if (replies.some(r => !r.ok) || replies.filter(r => r.path).length !== names.length ||
       JSON.parse(read(data + '/last-note.json')).note !== last) {
-    throw new Error('Could not capture ' + names.join(', ') + ' in Paper ' + mode + '\n' + output);
+    throw new Error('Could not capture ' + names.join(', ') + ' in Pro ' + mode + '\n' + output);
   }
   return names.map(note => {
     const name = note + '-' + mode + '.png';

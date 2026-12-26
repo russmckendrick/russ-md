@@ -24,6 +24,8 @@ Check the title against a long daily date, emoji, a cloud placeholder and multi-
 
 ### 23b. Window, sidebar and navigation
 
+- [x] Pro Light and Pro Dark are the new defaults. Existing theme choices stay in force. The window keeps day and folder navigation, with the last note restored on returning to All notes from Todo, Links or Explore.
+
 Align the sidebar controls, list title, compose and search controls, day navigation, mode switch and note menu along one toolbar baseline. Reduce the inset and shadow around the document. Preserve native traffic-light clearance and draggable space in every column configuration. Keep Settings at the top and Trash at the foot. Use existing theme-derived colours to distinguish destinations, preserve custom folder icons and colours, and separate counts from names. Keep folders and tags independently collapsible.
 
 Use `main_window.rs`, `workspace/columns.rs`, `header.rs`, `list_header.rs` and the shared navigation row. Verify narrow split windows, full screen, focus mode, resizes, saved column widths, external files, standalone notes, inactive windows and restored sessions. Clicking a destination must preserve its useful selection when returning. A folder and its namesake destination must remain distinguishable.

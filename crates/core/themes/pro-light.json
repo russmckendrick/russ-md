@@ -1,0 +1,15 @@
+{
+  "name": "Pro Light",
+  "appearance": "light",
+  "colours": {
+    "bg": "#ffffff",
+    "panel": "#e3ecf8",
+    "fg": "#1c2026",
+    "muted": "#5d6777",
+    "accent": "#0068d4",
+    "keyword": "#a32881",
+    "function": "#175db4",
+    "type": "#814f17",
+    "string": "#117252"
+  }
+}

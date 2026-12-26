@@ -223,6 +223,8 @@ pub struct ThemeInfo {
     pub origin: Origin,
 }
 
+pub const PRO_LIGHT: &str = "pro-light";
+pub const PRO_DARK: &str = "pro-dark";
 pub const PAPER_LIGHT: &str = "paper-light";
 pub const PAPER_DARK: &str = "paper-dark";
 
@@ -300,7 +302,9 @@ const MAX_FILE_BYTES: u64 = 64 * 1024;
 /// document's table (section 5.6), each as the file it is written in. They are read by
 /// the same code as a file in the themes folder, so the format a user writes is the one
 /// the app itself depends on.
-const BUNDLED: [(&str, &str); 13] = [
+const BUNDLED: [(&str, &str); 15] = [
+    (PRO_LIGHT, include_str!("../themes/pro-light.json")),
+    (PRO_DARK, include_str!("../themes/pro-dark.json")),
     ("dracula", include_str!("../themes/dracula.json")),
     ("nord", include_str!("../themes/nord.json")),
     ("tokyo-night", include_str!("../themes/tokyo-night.json")),
@@ -873,7 +877,7 @@ mod tests {
     #[test]
     fn every_listed_theme_has_colours_of_its_own_appearance() {
         let themes = Themes::bundled();
-        assert_eq!(themes.list().count(), 15);
+        assert_eq!(themes.list().count(), 17);
         for theme in themes.list() {
             let tokens = themes.tokens(&theme.id, None);
             assert_eq!(
@@ -899,6 +903,8 @@ mod tests {
             [
                 "paper-light",
                 "paper-dark",
+                "pro-light",
+                "pro-dark",
                 "dracula",
                 "nord",
                 "tokyo-night",
@@ -936,7 +942,7 @@ mod tests {
         let dark = themes
             .list()
             .filter(|theme| theme.appearance == Appearance::Dark);
-        assert_eq!(dark.count(), 10);
+        assert_eq!(dark.count(), 11);
     }
 
     /// The table of the design document's section 5.6, read from the document itself:
@@ -965,7 +971,7 @@ mod tests {
     #[test]
     fn the_bundled_themes_are_the_design_document_s_table_value_for_value() {
         let table = design_table();
-        assert_eq!(table.len(), 13, "the table of section 5.6 was not found");
+        assert_eq!(table.len(), 15, "the table of section 5.6 was not found");
         let themes = Themes::bundled();
         let bundled: Vec<&ThemeInfo> = themes
             .list()
@@ -1040,7 +1046,7 @@ mod tests {
             .filter(|theme| theme.origin == Origin::Added)
             .collect();
         // After the bundled themes, in the order of the file names.
-        assert_eq!(themes.list().count(), 17);
+        assert_eq!(themes.list().count(), 19);
         assert_eq!(added.len(), 2);
         assert_eq!(added[0].id, "Zed Light");
         assert_eq!(added[0].appearance, Appearance::Light);
