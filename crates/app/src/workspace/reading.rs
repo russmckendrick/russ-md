@@ -765,12 +765,15 @@ impl Workspace {
     /// The rendered note. It scrolls itself, a block at a time, so a long note costs no
     /// more to draw than a short one.
     pub(super) fn render_reader(&self, palette: &Palette, cx: &App) -> impl IntoElement + use<> {
-        let root = self.root.clone();
-        let note = self
-            .read
-            .as_ref()
-            .map(|read| read.note.clone())
-            .unwrap_or_default();
+        // A note's images are looked for from the notes folder, and those of a file from
+        // elsewhere from its own, as the inline view does.
+        let (root, note) = self
+            .place_on_show()
+            .filter(|_| self.outside.is_some())
+            .unwrap_or_else(|| {
+                let note = self.read.as_ref().map(|read| read.note.clone());
+                (self.root.clone(), note.unwrap_or_default())
+            });
         let note_type = NoteType::global(cx);
         reader::body(TextView::new(&self.reader), &note_type)
             .style(reader::style(palette, cx))
