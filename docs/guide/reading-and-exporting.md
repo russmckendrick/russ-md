@@ -27,6 +27,8 @@ Links work as you would expect. A link to a web page opens it in your browser. A
 
 Images show when they are files in your notes folder. A PDF is a card with its first page, and any other file is a card with its name, kind and size ([Writing notes](writing-notes.md#other-files)). A link you pasted on a line of its own is [a card too](writing-notes.md#links-as-cards). An image whose address is on the web is not fetched, and shows its description instead.
 
+An image written as HTML, `<img>`, shows too. Where a `<picture>` has another image for a dark theme, as many project READMEs do, a dark theme shows that one.
+
 The size of the text is the setting in **Settings → Editor**. See [Themes and settings](themes-and-settings.md#editor).
 
 ## Diagrams

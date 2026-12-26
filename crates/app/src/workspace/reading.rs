@@ -774,13 +774,19 @@ impl Workspace {
                 let note = self.read.as_ref().map(|read| read.note.clone());
                 (self.root.clone(), note.unwrap_or_default())
             });
+        let dark = self
+            .read
+            .as_ref()
+            .filter(|_| palette.dark)
+            .map(|read| reading::dark_pictures(&read.text))
+            .unwrap_or_default();
         let note_type = NoteType::global(cx);
         reader::body(TextView::new(&self.reader), &note_type)
             .style(reader::style(palette, cx))
             .markdown_extensions(self.read_extensions.clone())
             .selectable(true)
             .scrollable(true)
-            .image_source(move |address| reader::image(&root, &note, address))
+            .image_source(move |address| reader::themed_image(&root, &note, &dark, address))
             // The language's name and Copy, in the block's corner (the design document,
             // section 7.6). They stand where the Kit would write the name alone.
             .code_block_actions(|block, _, cx| {

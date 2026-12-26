@@ -2461,6 +2461,23 @@ pub fn image(root: &Path, note: &Path, address: &SharedUri) -> ImageSource {
     image_with(root, None, note, address)
 }
 
+/// As [`image`], but where `dark`, from [`reading::dark_pictures`], has another image for
+/// this one, that is drawn: a dark theme's. An address it cannot read is passed over.
+pub fn themed_image(
+    root: &Path,
+    note: &Path,
+    dark: &HashMap<String, String>,
+    address: &SharedUri,
+) -> ImageSource {
+    let other = dark
+        .get(address.as_ref())
+        .filter(|other| matches!(reading::image_target(note, other), ImageTarget::File(_)));
+    match other {
+        Some(other) => image(root, note, &SharedUri::from(other.clone())),
+        None => image(root, note, address),
+    }
+}
+
 /// As [`image`], with `behind` looked in for a file that `root` does not have: for a note
 /// in the Trash, whose images may have stayed in the notes folder.
 pub fn image_with(

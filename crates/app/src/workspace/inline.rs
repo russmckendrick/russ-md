@@ -2577,11 +2577,16 @@ impl Render for InlineEditor {
             .collect();
         let style = reader::style(&palette, cx);
         let (root, note) = (known.root.clone(), known.note.clone());
+        let dark = if palette.dark {
+            reading::dark_pictures(&text)
+        } else {
+            Default::default()
+        };
         let mut context = RenderContext::from_app(cx)
             .with_style(style)
             .with_markdown_extensions(known.extensions.clone())
             .with_body_font_size(px(note_type.size))
-            .with_image_source(move |address| reader::image(&root, &note, address))
+            .with_image_source(move |address| reader::themed_image(&root, &note, &dark, address))
             // A link in a drawn block is followed as the read view follows it.
             .on_link_click(|address, _, window, cx| {
                 window.dispatch_action(

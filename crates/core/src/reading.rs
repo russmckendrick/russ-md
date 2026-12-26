@@ -19,6 +19,7 @@
 //! - [`link_target`] and [`image_target`] say what a link or an image in the note points
 //!   at, without touching the disk or the network.
 
+use std::collections::HashMap;
 use std::ops::Range;
 use std::path::{Component, Path, PathBuf};
 
@@ -622,6 +623,102 @@ pub fn image_target(note: &Path, address: &str) -> ImageTarget {
     match resolve(note, address) {
         Some(path) => ImageTarget::File(path),
         None => ImageTarget::Other,
+    }
+}
+
+/// The pictures of a note that have another image for a dark theme: for each `<picture>`,
+/// the address its `<img>` names, with that of its first `<source>` for a dark colour
+/// scheme.
+///
+/// A scan of the text and not a parse, since it is asked for as a note is drawn. A
+/// `<picture>` shown as code is read too, which changes nothing unless the image it names
+/// is also drawn.
+pub fn dark_pictures(text: &str) -> HashMap<String, String> {
+    let mut found = HashMap::new();
+    let mut inside = false;
+    let mut dark = None;
+    let mut rest = text;
+    while let Some(at) = rest.find('<') {
+        rest = &rest[at + 1..];
+        if inside && rest.starts_with("!--") {
+            rest = rest.find("-->").map_or("", |end| &rest[end + 3..]);
+        } else if tag(rest, "picture").is_some() {
+            inside = true;
+            dark = None;
+        } else if !inside {
+            continue;
+        } else if tag(rest, "/picture").is_some() {
+            inside = false;
+        } else if let Some(source) = tag(rest, "source") {
+            let media: String = attribute(source, "media")
+                .unwrap_or_default()
+                .split_whitespace()
+                .collect();
+            if dark.is_none()
+                && media
+                    .to_ascii_lowercase()
+                    .contains("prefers-color-scheme:dark")
+            {
+                // The first of a list, without the size it is for.
+                dark = attribute(source, "srcset").and_then(|set| {
+                    let first = set.split_whitespace().next()?.trim_end_matches(',');
+                    Some(first.to_owned())
+                });
+            }
+        } else if let Some(image) = tag(rest, "img") {
+            if let (Some(light), Some(dark)) = (attribute(image, "src"), dark.take()) {
+                found.insert(light, dark);
+            }
+            inside = false;
+        }
+    }
+    found
+}
+
+/// What follows `name` in `text`, where `text` begins with a tag of that name.
+fn tag<'a>(text: &'a str, name: &str) -> Option<&'a str> {
+    let start = text.get(..name.len())?;
+    let rest = &text[name.len()..];
+    let ends = rest
+        .chars()
+        .next()
+        .is_none_or(|next| next.is_whitespace() || next == '/' || next == '>');
+    (start.eq_ignore_ascii_case(name) && ends).then_some(rest)
+}
+
+/// The value of the attribute `name` in what follows a tag's name, up to the tag's end. A
+/// `>` in a quoted value does not end it.
+fn attribute(mut text: &str, name: &str) -> Option<String> {
+    loop {
+        text = text.trim_start_matches(|next: char| next.is_whitespace() || next == '/');
+        if text.is_empty() || text.starts_with(['>', '<']) {
+            return None;
+        }
+        let end = text
+            .find(|next: char| next.is_whitespace() || matches!(next, '=' | '>' | '/'))
+            .unwrap_or(text.len());
+        if end == 0 {
+            text = &text[1..];
+            continue;
+        }
+        let (key, after) = text.split_at(end);
+        let Some(value) = after.trim_start().strip_prefix('=') else {
+            text = after;
+            continue;
+        };
+        let value = value.trim_start();
+        let (value, after) = match value.chars().next() {
+            Some(quote @ ('"' | '\'')) => value[1..].split_once(quote)?,
+            _ => value.split_at(
+                value
+                    .find(|next: char| next.is_whitespace() || next == '>')
+                    .unwrap_or(value.len()),
+            ),
+        };
+        if key.eq_ignore_ascii_case(name) {
+            return Some(value.replace("&amp;", "&"));
+        }
+        text = after;
     }
 }
 
@@ -1315,5 +1412,39 @@ mod tests {
         assert_eq!(note.find("done").map(|at| read.from_note(at)), one);
         let last = read.text().find("Last").map(|at| read.to_note(at));
         assert_eq!(last, note.find("Last"));
+    }
+
+    #[test]
+    fn a_picture_gives_its_dark_image() {
+        let readme = r#"<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.svg">
+    <img src="assets/banner.svg" width="560" alt="a > b">
+  </picture>
+</h1>
+
+<PICTURE><SOURCE srcset='d@2x.png 2x, d.png' media='(PREFERS-COLOR-SCHEME:DARK)'/><IMG alt=x src=l.png></PICTURE>
+"#;
+        let found = dark_pictures(readme);
+        assert_eq!(found.len(), 2);
+        assert_eq!(found["assets/banner.svg"], "assets/banner-dark.svg");
+        assert_eq!(found["l.png"], "d@2x.png");
+    }
+
+    #[test]
+    fn what_has_no_dark_image_gives_none() {
+        for text in [
+            "",
+            "![a](a.png) <img src=\"a.png\">",
+            // A light source only, and one commented out.
+            "<picture><source media=\"(prefers-color-scheme: light)\" srcset=\"l.png\"><img src=\"a.png\"></picture>",
+            "<picture><!-- <source media=\"(prefers-color-scheme: dark)\" srcset=\"d.png\"> --><img src=\"a.png\"></picture>",
+            // A source outside a picture, and a picture cut off.
+            "<source media=\"(prefers-color-scheme: dark)\" srcset=\"d.png\"><img src=\"a.png\">",
+            "<picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"d.png\"><img src=\"a",
+            "<picture></picture><img src=\"a.png\"> < é <",
+        ] {
+            assert!(dark_pictures(text).is_empty(), "{text}");
+        }
     }
 }
