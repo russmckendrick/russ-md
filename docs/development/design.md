@@ -1,6 +1,6 @@
 # Russ.MD — design
 
-Status as of 26 December 2026. The [Pro scope](apple-notes-pro.md) records the decisions behind this revision. See the [development plan](plan.md) for behaviour and delivery.
+Status as of 26 December 2026. The [Pro scope](pro.md) records the decisions behind this revision. See the [development plan](plan.md) for behaviour and delivery.
 
 Open the [Pro preview](mockups/pro.html) to compare the same note across appearances, editors and column layouts. The captures show app content. The preview supplies the window buttons because macOS draws them outside the capture.
 

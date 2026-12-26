@@ -1,6 +1,6 @@
 # Inline editor and window review
 
-For the current window, see the [Pro scope](apple-notes-pro.md) and compare [Source](mockups/pro.html#source), [Inline](mockups/pro.html#inline) and [Read](mockups/pro.html#today). Source now has a monospaced gutter with visible fold arrows. The three views share the position of the visible section. Inline and Read use a centred column inside a pane-wide scroll area. The following review records the earlier implementation and its regression cases.
+For the current window, see the [Pro scope](pro.md) and compare [Source](mockups/pro.html#source), [Inline](mockups/pro.html#inline) and [Read](mockups/pro.html#today). Source now has a monospaced gutter with visible fold arrows. The three views share the position of the visible section. Inline and Read use a centred column inside a pane-wide scroll area. The following review records the earlier implementation and its regression cases.
 
 21 December 2026. The review covered the note switch, both editors, the reader, the sidebar and the week strip. The aim was to keep the note in place, make typing and selection predictable and leave the sidebar easier to scan.
 

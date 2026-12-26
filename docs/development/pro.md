@@ -1,6 +1,6 @@
 # Russ.MD Pro design scope
 
-The Pro interface was built on 26 December 2026. Apple Notes Pro was the working name. The product remains Russ.MD. This scope records the Mac interface and subsequent refinements. Notes, shortcuts, file formats and AI permissions keep their existing contracts.
+The Pro interface was built on 26 December 2026. This scope records the Mac interface and subsequent refinements. Notes, shortcuts, file formats and AI permissions keep their existing contracts.
 
 ## Current reference
 
