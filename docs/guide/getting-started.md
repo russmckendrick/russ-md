@@ -91,7 +91,7 @@ The window opens with three columns. The sidebar has the strongest tint, the not
 The sliders beside the window controls open [Settings](themes-and-settings.md). You can also press `⌘,`.
 
 - **Today** shows today's note, with the daily notes in the list. The arrow at the end of the row opens a month calendar. See [Daily notes and capture](daily-notes-and-capture.md).
-- **All notes** lists every note. It shows how many there are.
+- **All notes** lists every note except the daily ones, which are under **Today**. It shows how many there are. To list the daily notes there too, click the name at the top of the list and choose **Show Daily Notes**.
 - **Inbox** lists the notes in the `Inbox` folder, and shows how many when there are any.
 - **Todo** gathers tasks from all your notes. See them in a [list or calendar](daily-notes-and-capture.md#todos).
 - **Links** holds [saved web pages](saving-links.md) and their highlights.
@@ -157,7 +157,7 @@ These windows are not opened again when you next start the app.
 | **Edit** | **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Select All**, **Add Image from Address…**, **Find in Note…**, **Find and Replace…**, **Find Next**, **Find Previous**, **Search All Notes…** |
 | **Format** | **Bold**, **Italic**, **Highlight**, **Strikethrough**, **Code**, **Link**, **Toggle Task** |
 | **View** | **Switch Between Edit and Read**, **Edit as Source**, **Edit Inline**, **Read Note**, **Make Text Bigger**, **Make Text Smaller**, **Actual Size**, the sidebar, note list and focus mode items, **Sort Notes By**, and the calendar and full screen items |
-| **Go** | **Go to Note or Command…**, **Follow Link**, **Today**, **Previous Day**, **Next Day** |
+| **Go** | **Go to Note or Command…**, **Follow Link**, **Today**, **Daily Calendar**, **Previous Day**, **Next Day** |
 | **Window** | **Minimise**, **Zoom**, and **Russ.MD** to open the window again after it has been closed |
 | **Help** | **Russ.MD Guide**, **Keyboard Shortcuts**, **Troubleshooting** and **Release Notes**, which open in your browser |
 

@@ -348,6 +348,13 @@ actions!(
         NextTodoMonth,
         ShowThisTodoMonth,
         ToggleUndatedTodos,
+        /// Show the daily notes as a calendar on the sheet (the plan, section 3.2).
+        ShowDays,
+        /// Go to the month or the week before in that calendar, the one after, or the one
+        /// that has today in it.
+        PreviousDays,
+        NextDays,
+        ShowTheseDays,
         /// Show the Links page: the web pages that are saved (the plan, section 3.31).
         ShowLinks,
         /// Open the box that adds a link, over the Links page.
@@ -1106,6 +1113,29 @@ pub struct SetTodosAsCalendar {
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
 pub struct SetTodosByWeek {
+    pub on: bool,
+}
+
+/// Show a week in the calendar of the daily notes, or a month.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetDaysByWeek {
+    pub on: bool,
+}
+
+/// Show a daily note at one of its lines: a click on an entry in that calendar.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ShowDayEntry {
+    pub note: PathBuf,
+    /// Counted from 1.
+    pub line: usize,
+}
+
+/// Have All notes list the daily notes too, or leave them out.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetDaysInAllNotes {
     pub on: bool,
 }
 
@@ -1890,6 +1920,21 @@ pub fn register(cx: &mut App) {
         });
         cx.dispatch_action(&ShowTodo);
     });
+    cx.on_action(|action: &SetDaysByWeek, cx| {
+        let on = action.on;
+        Session::change(cx, |session| session.settings.days_by_week = on);
+        // Chosen in the palette, it may be from another page.
+        cx.dispatch_action(&ShowDays);
+    });
+    cx.on_action(|action: &SetDaysInAllNotes, cx| {
+        let on = action.on;
+        Session::change(cx, |session| session.settings.days_in_all_notes = on);
+    });
+    cx.on_action(|_: &ShowDays, cx| {
+        main_window::show_and(cx, |workspace, window, cx| {
+            workspace.show_days_page(window, cx);
+        });
+    });
     cx.on_action(|_: &TryReminder, cx| reminders::try_one(cx));
     // From the menu bar while the main window is closed. With the main window in front
     // its workspace answers first.
@@ -2421,6 +2466,23 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Rename Tag…", Box::new(RenameShownTag)),
         ("Remove Tag…", Box::new(RemoveShownTag)),
         ("Go to Today", Box::new(ShowToday)),
+        ("Show Daily Notes as a Calendar", Box::new(ShowDays)),
+        (
+            "Show Daily Notes by Week",
+            Box::new(SetDaysByWeek { on: true }),
+        ),
+        (
+            "Show Daily Notes by Month",
+            Box::new(SetDaysByWeek { on: false }),
+        ),
+        (
+            "Show Daily Notes in All Notes",
+            Box::new(SetDaysInAllNotes { on: true }),
+        ),
+        (
+            "Leave Daily Notes Out of All Notes",
+            Box::new(SetDaysInAllNotes { on: false }),
+        ),
         ("Previous Day", Box::new(PreviousDay)),
         ("Next Day", Box::new(NextDay)),
         ("Show Calendar", Box::new(ShowDayInCalendar)),

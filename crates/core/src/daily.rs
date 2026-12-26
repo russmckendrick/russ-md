@@ -91,6 +91,13 @@ fn from_template(root: &Path, days: &Days, date: Date) -> Option<String> {
     (!text.trim().is_empty()).then_some(text)
 }
 
+/// What the daily note for `date` begins with: the template the days begin from, or the
+/// app's own. The note need not be made for it to be shown, and is not until something is
+/// written in it.
+pub fn first_text(root: &Path, days: &Days, date: Date) -> String {
+    from_template(root, days, date).unwrap_or_else(|| new_text(date))
+}
+
 /// Makes the daily note for `date` if there is none, and says whether it made one. A note
 /// that is already there is left exactly as it is, whatever it holds.
 pub fn ensure(root: &Path, days: impl Into<Days>, date: Date) -> Result<bool> {
@@ -99,7 +106,7 @@ pub fn ensure(root: &Path, days: impl Into<Days>, date: Date) -> Result<bool> {
     if path.is_file() {
         return Ok(false);
     }
-    let text = from_template(root, &days, date).unwrap_or_else(|| new_text(date));
+    let text = first_text(root, &days, date);
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| Error::io("create", parent, error))?;
     }

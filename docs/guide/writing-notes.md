@@ -6,7 +6,7 @@ A note is a markdown file. You type, and it is saved. This page covers making no
 
 Press `⌘N`, choose **File → New Note**, or click the button with a pen at the top of the note list.
 
-The new note goes in the folder you are looking at. If you are looking at **Today**, **All notes** or **Inbox**, it goes in `Inbox`. It starts with a heading mark, `# `, ready for a title.
+The new note goes in the folder you are looking at. If you are looking at **Today**, **All notes** or **Inbox**, it goes in `Inbox`. It starts with a heading mark, `# `, ready for a title. The file is made when you first type something, so a note you change your mind about leaves nothing behind.
 
 ## Templates
 
@@ -377,7 +377,7 @@ The sheet then says how many are selected. Dragging any of them, right-clicking 
 
 Click the name at the top of the note list, or choose **View → Sort Notes By**. The list can go by **Date Edited**, **Date Created** or **Name**, either way round. Each folder remembers its own order, and so do **All notes** and each tag. A folder you have not sorted goes by the last edit, newest first. A folder you rename or move keeps its order. The date in each row is the date created when that is the order, and otherwise the date of the last edit.
 
-- **Daily notes** go by their own dates, newest first, however recently each was edited, with a divider for each month. This is the list under **Today** and under the daily folder. The same button offers only **Newest First** and **Oldest First** here. Anything in that folder that is not a daily note comes at the end.
+- **Daily notes** go by their own dates, newest first, however recently each was edited, with a divider for each month. This is the list under **Today** and under the daily folder. The same button offers only **Newest First** and **Oldest First** here. **All notes** leaves the daily notes out unless you choose **Show Daily Notes** from its button. Anything in that folder that is not a daily note comes at the end.
 - The list beside the **Todo** page and the **Trash** keep orders of their own.
 - Pinned notes come first in every order.
 

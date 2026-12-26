@@ -82,6 +82,9 @@ impl Workspace {
                 .child(self.render_search_field(search, palette, window, cx)),
             None => header.child(self.render_place(palette)),
         };
+        let header = header.children(
+            (self.lists_days() && self.search.is_none()).then(|| self.render_days_button(palette)),
+        );
         let header = header.child(
             button("new-note", "New note", Icon::Compose, palette)
                 .tooltip(tip::keyed("New note", NewNote))

@@ -93,7 +93,7 @@ Run `node scripts/screenshots.mjs` on this Mac after visible app changes and bef
 
 The debug driver opens the current app in Pro Light and Pro Dark against a fresh sample folder under `target/`. It uses isolated settings and client configuration, disables global hotkeys and captures only the app window. The glass is opaque because the driver cannot capture the desktop blur.
 
-There are 27 screens in each appearance. Open the [Pro reference](mockups/pro.html) to compare them. The reference and home page add the three window buttons in the space reserved by the app. The PNGs themselves contain only the driver output.
+There are 29 screens in each appearance. Open the [Pro reference](mockups/pro.html) to compare them. The reference and home page add the three window buttons in the space reserved by the app. The PNGs themselves contain only the driver output.
 
 | Files | What to look for |
 |---|---|
@@ -102,6 +102,7 @@ There are 27 screens in each appearance. Open the [Pro reference](mockups/pro.ht
 | `sidebar`, `list`, `focus` | Independent column controls, empty space for native traffic lights, no outer paper border |
 | `appearance` | Pro Light and Pro Dark selected under Follow the system |
 | `week`, `calendar` | Seven daily rows in Week and a grid with the scheduled agenda below it in Month |
+| `days`, `days-week` | The daily notes as a month with entries on the days before today, and a week with their times |
 | `diagram` | The whole flowchart |
 | `editing` | A box selected in a diagram, with the bar above it |
 | `explore` | The map, with titles and the folders' colours |

@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, uti
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { collections, folders, folds, writeHistory, writeLinks, writeNotes, writePlans } from './screenshot-notes.mjs';
+import { collections, folders, folds, writeDays, writeHistory, writeLinks, writeNotes, writePlans } from './screenshot-notes.mjs';
 
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 execFileSync('cargo', ['build', '--locked', '-p', 'russmd-app', '--features', 'driver'], {stdio:'inherit'});
@@ -38,6 +38,8 @@ writeNotes(kept);
 writeLinks(kept);
 const plans = run + '/plans';
 writePlans(plans);
+const diary = run + '/diary';
+writeDays(diary);
 
 const open = title => ['key secondary-k', 'wait 200', 'type ' + title, 'wait 300', 'key enter', 'wait 900'];
 const read_view = ['key secondary-e', 'wait 350'];
@@ -85,6 +87,10 @@ const sets = [
   } },
   { notes: plans, last: 'Daily/' + day + '.md', settings: {todos_by_week: true}, shots: {
     week: ['wait 1200', ...open('Show Todo'), ...open('Show Todos as a Calendar'), 'wait 600'],
+  } },
+  { notes: diary, last: 'Daily/' + day + '.md', shots: {
+    days: ['wait 1200', ...open('Show Daily Notes as a Calendar'), 'wait 600'],
+    'days-week': [...open('Show Daily Notes by Week'), 'wait 600'],
   } },
   // Settings, at the size it has in the app.
   { notes: plans, last: 'Daily/' + day + '.md', size: '720x620', settings: {daily_template: 'Day.md'}, shots: {

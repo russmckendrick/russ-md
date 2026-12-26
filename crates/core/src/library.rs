@@ -14,6 +14,7 @@ use std::time::SystemTime;
 
 use crate::cloud;
 use crate::dates::{self, Date, LocalTime};
+use crate::day;
 use crate::link;
 use crate::note;
 use crate::{Error, Result};
@@ -42,6 +43,8 @@ pub struct Note {
     /// The day this note is the daily note for, if it is in the folder that was named
     /// for the days when the notes folder was read.
     pub daily: Option<Date>,
+    /// Nothing has been written in it: it is as a new note, or a new daily note, is made.
+    pub blank: bool,
 }
 
 impl Note {
@@ -202,6 +205,8 @@ pub(crate) fn title_key(title: &str) -> Vec<Piece> {
 pub enum Scope {
     /// Every note in the notes folder.
     All,
+    /// Every note but the daily ones, which have a list of their own.
+    Standalone,
     /// The notes in one folder and in the folders inside it.
     Folder(PathBuf),
 }
@@ -210,6 +215,15 @@ impl Scope {
     /// The Inbox folder.
     pub fn inbox() -> Self {
         Scope::Folder(PathBuf::from(INBOX_FOLDER))
+    }
+
+    /// Whether the note at `rel` is in it. `daily` says that it is a daily note.
+    pub fn holds(&self, rel: &Path, daily: bool) -> bool {
+        match self {
+            Scope::All => true,
+            Scope::Standalone => !daily,
+            Scope::Folder(folder) => rel.starts_with(folder),
+        }
     }
 }
 
@@ -286,10 +300,9 @@ pub struct Library {
 impl Library {
     /// The notes in `scope`, newest edit first.
     pub fn notes_in<'a>(&'a self, scope: &'a Scope) -> impl Iterator<Item = &'a Note> + 'a {
-        self.notes.iter().filter(move |note| match scope {
-            Scope::All => true,
-            Scope::Folder(folder) => note.rel.starts_with(folder),
-        })
+        self.notes
+            .iter()
+            .filter(move |note| scope.holds(&note.rel, note.daily.is_some()))
     }
 
     /// How many notes are in `scope`.
@@ -527,6 +540,7 @@ fn scan_folder(
                         modified,
                         created: metadata.created().ok(),
                         cloud: true,
+                        blank: false,
                     }),
                     Err(error) => {
                         library
@@ -540,7 +554,12 @@ fn scan_folder(
             // A template's heading is mostly words to be filled in.
             let named = crate::template::is_template(places.templates, &child_rel);
             match read_summary(&path, name, day.is_some()) {
-                Ok((summary, modified, created)) => library.notes.push(Note {
+                Ok(FirstLook {
+                    summary,
+                    blank,
+                    modified,
+                    created,
+                }) => library.notes.push(Note {
                     path,
                     daily: day,
                     rel: child_rel,
@@ -553,6 +572,7 @@ fn scan_folder(
                     modified,
                     created,
                     cloud: false,
+                    blank: blank && !named,
                 }),
                 Err(error) => library.problems.push(error.to_string()),
             }
@@ -602,16 +622,20 @@ pub fn summary_of(path: &Path) -> Result<note::Summary> {
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
-    read_summary(path, &name, false).map(|(summary, _, _)| summary)
+    read_summary(path, &name, false).map(|read| read.summary)
+}
+
+/// What the note list needs of a file.
+struct FirstLook {
+    summary: note::Summary,
+    blank: bool,
+    modified: SystemTime,
+    created: Option<SystemTime>,
 }
 
 /// Reads a note's title and snippet. A daily note's snippet is its latest entry, as the
 /// note list shows it, when it has one; a long one's is looked for at the end of the file.
-fn read_summary(
-    path: &Path,
-    name: &str,
-    daily: bool,
-) -> Result<(note::Summary, SystemTime, Option<SystemTime>)> {
+fn read_summary(path: &Path, name: &str, daily: bool) -> Result<FirstLook> {
     let mut file = File::open(path).map_err(|error| Error::io("open", path, error))?;
     let metadata = file
         .metadata()
@@ -628,22 +652,32 @@ fn read_summary(
     let text = String::from_utf8_lossy(&bytes);
     let text = text.trim_end_matches('\u{fffd}');
     let mut summary = note::summarise(text, stem_of(name));
+    let whole = metadata.len() <= SUMMARY_BYTES;
     if daily {
-        let latest = if metadata.len() > SUMMARY_BYTES {
+        let latest = if whole {
+            day::latest(text)
+        } else {
             let mut end = Vec::new();
             file.seek(SeekFrom::Start(metadata.len() - SUMMARY_BYTES))
                 .and_then(|_| file.read_to_end(&mut end))
                 .map_err(|error| Error::io("read", path, error))?;
             // The read may start in the middle of a character, too.
-            note::latest_entry(String::from_utf8_lossy(&end).trim_start_matches('\u{fffd}'))
-        } else {
-            note::latest_entry(text)
+            day::latest(String::from_utf8_lossy(&end).trim_start_matches('\u{fffd}'))
         };
-        if let Some(latest) = latest {
-            summary.snippet = latest;
-        }
+        summary.snippet = latest.unwrap_or_else(|| day::snippet(text));
     }
-    Ok((summary, modified, metadata.created().ok()))
+    let blank = whole
+        && if daily {
+            day::is_blank(text)
+        } else {
+            note::is_blank(text)
+        };
+    Ok(FirstLook {
+        summary,
+        blank,
+        modified,
+        created: metadata.created().ok(),
+    })
 }
 
 #[cfg(test)]
@@ -919,6 +953,7 @@ mod tests {
         assert_eq!(titles(library.notes_in(&work)), ["Plan", "Kickoff"]);
         assert_eq!(titles(library.notes_in(&Scope::inbox())), ["Call"]);
         assert_eq!(library.count(&Scope::Folder(PathBuf::from("Nowhere"))), 0);
+
         Ok(())
     }
 
@@ -1030,6 +1065,35 @@ mod tests {
         assert_eq!(
             library.daily_note(saturday).map(|n| n.crumb()),
             Some("Daily / 2026-12-19".to_string())
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_note_nobody_has_written_in_is_known_for_one() -> Result<()> {
+        let sample = Sample::new()?;
+        let day = "# Saturday 26 December 2026\n\n## Todo\n\n";
+        sample.note("Daily/2026-12-26.md", day, 0)?;
+        sample.note("Daily/2026-12-25.md", &format!("{day}- [ ] Rest\n"), 0)?;
+        // The same words are something written in a note that is for no day.
+        sample.note("Inbox/Copy.md", day, 0)?;
+        sample.note("Inbox/Untitled.md", crate::vault::NEW_NOTE_TEXT, 0)?;
+        sample.note("Templates/Page.md", crate::vault::NEW_NOTE_TEXT, 0)?;
+        let library = scan(sample.root(), Places::default())?;
+        let mut blank: Vec<_> = library.notes.iter().filter(|note| note.blank).collect();
+        blank.sort_by(|a, b| a.rel.cmp(&b.rel));
+        assert_eq!(
+            titles(blank.iter().copied()),
+            ["Saturday 26 December 2026", "Untitled"]
+        );
+        assert!(blank.iter().all(|note| note.snippet.is_empty()));
+        // The daily notes have a list of their own.
+        assert_eq!(library.count(&Scope::All), 5);
+        assert_eq!(library.count(&Scope::Standalone), 3);
+        assert!(
+            library
+                .notes_in(&Scope::Standalone)
+                .all(|note| note.daily.is_none())
         );
         Ok(())
     }

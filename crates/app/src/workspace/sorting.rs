@@ -105,12 +105,12 @@ impl Workspace {
         });
     }
 
-    /// The settings changed. If the order did, the list is put in the new one, with the
-    /// open note in sight.
+    /// The settings changed. If the order did, or which notes All notes lists, the list is
+    /// made again, with the open note in sight.
     pub(super) fn order_may_have_changed(&mut self, cx: &mut Context<Self>) {
-        let order = self.order(cx);
+        let now = (self.order(cx), self.scope(cx));
         if self.selection == Selection::Trash
-            || self.listed_in.replace(order).is_none_or(|was| was == order)
+            || self.listed_in.as_ref().is_none_or(|was| *was == now)
         {
             return;
         }
@@ -140,6 +140,9 @@ impl Workspace {
                     Entry::ticked(label, reversed(order) == on, action)
                 }),
         );
+        if let Some(days) = self.days_in_all_notes_item(cx) {
+            entries.extend([Entry::Separator, days]);
+        }
         entries
     }
 

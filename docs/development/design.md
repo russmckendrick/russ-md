@@ -188,7 +188,7 @@ This list is complete. Adding to it is a design change, not a detail.
 - The text caret.
 - Links and wiki links, with an underline at 35% of the accent in the read view (40% as built; section 5.2).
 - Ticked checkboxes.
-- Today in the month calendar (section 7.12) and in the Todo page's calendar (section 7.15.1).
+- Today in the month calendar (section 7.12), in the daily calendar (section 7.12.1) and in the Todo page's calendar (section 7.15.1).
 - All notes, Inbox and selected neutral navigation icons.
 - The selected note in the list and Trash (sections 4 and 8).
 - Selected text in the note, as a wash of the accent at 22% (section 8).
@@ -392,8 +392,9 @@ The screen values above describe the Pro window. Printed pages and exported file
 
 ### 7.2 Note list
 
-- The 14-point semibold list title opens the sort menu. Compose is at its right. Search sits below with the ⌘K hint. Date groups follow the sort field. Pinned notes stay first. Daily lists use month dividers. Trash has Empty in place of Compose.
+- The 14-point semibold list title opens the sort menu. Compose is at its right, and before it, over the daily notes, a calendar button that opens the daily calendar (section 7.12.1) and is on the selection tint while that is open. All notes has Show Daily Notes in its menu, after the orders. Search sits below with the ⌘K hint. Date groups follow the sort field. Pinned notes stay first. Daily lists use month dividers. Trash has Empty in place of Compose.
 - A row has a one-line title, a short excerpt when available and a metadata row with folder and date. Keep the folder visible when titles match.
+- A note with nothing written in it has "Nothing written yet" in `muted` where the excerpt goes. Today has a row like this, without the folder, before it has a file.
 - Rows are separated by a straight hairline inset 12 from each side. The hairline is dropped directly above and below the selected row.
 - Selected row: the accent tint from section 4, with no drop shadow.
 
@@ -738,7 +739,18 @@ A month in a popover under the Today row (decisions 28 and 37 of the plan). It w
 - The grid has as many rows as the month needs, four to six, and the panel is as tall as they make it.
 - A change of month is immediate; no slide is proposed.
 - Every day is a button whose label for assistive tools is its long date, and says whether the day has a note. The arrows are buttons labelled "Previous month" and "Next month".
+- Under the days, past a hairline, is "Open daily calendar" in 12-point `secondary`, a 26-point button across the panel.
 - It fades in over 140 ms, or 80 ms with Reduce Motion, and closes at once. The chevron is a button for assistive tools, labelled "Calendar", that says whether the calendar is open. Its tooltip, "Show calendar", is there only while it is closed, since it would cover the arrows.
+
+#### 7.12.1 The daily calendar
+
+Added on 26 December 2026 (decision 78 of the plan). It is not in the mockup, and follows the Todo page's calendar (section 7.15.1): the same title row with Month and Week, Today and the arrows, the same weekday names, box, hairlines, weekend tint and day numbers.
+
+- The header has "Written in on 19 days" at the left, for the month or week on show, and nothing at the right.
+- The weeks of a month share the height of the sheet, 76 to 190 points each. There is no list under them, as the note list is beside them.
+- An entry is 12-point text on `field` with 5-point corners, in up to three lines when the day has room. Its time is before it in 11-point `muted` when the page is 1,000 points wide or more, and in the tooltip always. A todo has the Todo mark before it, and a done one is `muted` and struck through. Entries of days outside the month are in `secondary`.
+- "4 more" is 11-point `muted` and opens a menu of all that the day has.
+- In Week each day is a row with its number and name at the left, and its entries at the right in full, with their times in a column. Today has the accent wash, as in Month.
 
 ### 7.13 Tags
 

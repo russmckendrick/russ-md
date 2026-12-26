@@ -15,7 +15,8 @@ use russmd_core::dates::{self, Date};
 
 use super::{Workspace, icon};
 use crate::actions::{
-    CloseCalendar, NextMonth, OpenSettings, PreviousMonth, ShowDay, ShowThisMonth, ToggleCalendar,
+    CloseCalendar, NextMonth, OpenSettings, PreviousMonth, ShowDay, ShowDays, ShowThisMonth,
+    ToggleCalendar,
 };
 use crate::assets::Icon;
 use crate::motion;
@@ -235,7 +236,8 @@ impl Workspace {
             .bg(palette.bg)
             .shadow(palette.sheet_shadow())
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(self.render_month(palette));
+            .child(self.render_month(palette))
+            .child(render_whole_calendar(palette));
         Some(
             div()
                 .id("calendar-outside")
@@ -381,6 +383,32 @@ impl Workspace {
             .child(letters)
             .child(weeks)
     }
+}
+
+/// The way from here to the calendar on the sheet, which says what is on each day.
+fn render_whole_calendar(palette: &Palette) -> impl IntoElement + use<> {
+    let hover = palette.hover;
+    div()
+        .mt(px(8.))
+        .pt(px(6.))
+        .border_t_1()
+        .border_color(palette.hairline)
+        .child(
+            div()
+                .id("whole-calendar")
+                .role(Role::Button)
+                .aria_label("Open daily calendar")
+                .h(px(26.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(7.))
+                .text_size(px(12.))
+                .text_color(palette.secondary)
+                .hover(move |style| style.bg(hover))
+                .child("Open daily calendar")
+                .on_click(|_, window, cx| window.dispatch_action(Box::new(ShowDays), cx)),
+        )
 }
 
 /// One of the two arrows beside the month's name.

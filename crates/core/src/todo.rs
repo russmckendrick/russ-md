@@ -927,6 +927,7 @@ mod tests {
             created: None,
             cloud: false,
             daily,
+            blank: false,
         }
     }
 

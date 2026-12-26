@@ -45,7 +45,7 @@ use crate::session::Session;
 use crate::theme::{NoteType, Palette, SANS};
 use crate::tip;
 
-mod month;
+pub(super) mod month;
 
 const COMPLETE_MS: u64 = 360;
 const TICK_END: f32 = super::reading::TICK as f32 / COMPLETE_MS as f32;

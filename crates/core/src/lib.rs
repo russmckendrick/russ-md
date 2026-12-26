@@ -60,6 +60,7 @@ pub mod compare;
 pub mod compared;
 pub mod daily;
 pub mod dates;
+pub mod day;
 pub mod deleted;
 pub mod diagram;
 pub mod draft;

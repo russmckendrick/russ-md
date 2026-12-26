@@ -19,6 +19,7 @@ mod cloud;
 mod columns;
 mod customise;
 mod daily;
+mod days;
 mod editing;
 mod explore;
 mod exporting;
@@ -210,13 +211,14 @@ enum Selection {
 }
 
 impl Selection {
-    /// The folder whose notes the list shows. `daily` is the folder named for the days.
-    /// For a tag it is every folder, and the list keeps only the notes with the tag.
-    fn scope(&self, daily: &str) -> Scope {
+    /// The folder whose notes the list shows. `daily` is the folder named for the days, and
+    /// `all` what All notes is of, which Settings says. For a tag it is every folder, and
+    /// the list keeps only the notes with the tag.
+    fn scope(&self, daily: &str, all: Scope) -> Scope {
         match self {
             Selection::Today => Scope::Folder(PathBuf::from(daily)),
-            Selection::AllNotes
-            | Selection::Tag(_)
+            Selection::AllNotes => all,
+            Selection::Tag(_)
             | Selection::Search(_)
             | Selection::Trash
             | Selection::Todo
@@ -349,6 +351,8 @@ enum SheetState {
     Trashed,
     /// The Todo view's page: every note's items.
     Todo,
+    /// The calendar of the daily notes.
+    Days,
     /// The Explore page, which takes the note list's place as well.
     Explore,
     /// The Links page, which does too.
@@ -387,8 +391,8 @@ pub struct Workspace {
     columns: keyboard::Columns,
     /// The notes in the list, as indices into `library.notes`.
     visible: Vec<usize>,
-    /// The order they are in, once they have been listed.
-    listed_in: Option<Order>,
+    /// The order they are in and which notes the list is of, once they have been listed.
+    listed_in: Option<(Order, Scope)>,
     /// Several notes selected at once.
     picked: picking::Picked,
     /// What is being done to notes and folders, and what can be taken back.
@@ -405,8 +409,11 @@ pub struct Workspace {
     /// The last document hidden by Todo, Links or Explore in this workspace.
     return_note: Option<PathBuf>,
     sheet: SheetState,
-    /// Days that have a daily note.
+    /// Days that have a daily note with something written in it.
     daily: HashSet<Date>,
+    /// The note about to be shown that has no file yet, and what it begins with. Its first
+    /// save makes the file (the plan, section 3.5).
+    unwritten: Option<(PathBuf, String)>,
     /// The date the window was last drawn with. `daily::date_now` keeps it current.
     today: Date,
     /// The day on the sheet when it has no note. No note is open while this is set.
@@ -467,6 +474,8 @@ pub struct Workspace {
     trashed: trashed::Trashed,
     /// The Todo view: every note's items, and the field that adds to today's.
     todos: todos::Todos,
+    /// The calendar of the daily notes.
+    days: days::Days,
     /// The Explore page: the map of the notes, and where each is drawn.
     explorer: explore::Explorer,
     saved: saved::Saved,
@@ -754,6 +763,7 @@ impl Workspace {
             return_note: None,
             sheet: SheetState::Loading,
             daily: HashSet::new(),
+            unwritten: None,
             today: Session::global(cx).clock.today(),
             day: None,
             going_to: None,
@@ -783,6 +793,7 @@ impl Workspace {
             note_folder,
             trashed: trashed::Trashed::new(cx),
             todos: todos::Todos::new(window, cx),
+            days: days::Days::default(),
             explorer: explore::Explorer::new(cx),
             saved: saved::Saved::new(cx),
             copied: None,
@@ -959,8 +970,10 @@ impl Workspace {
         self.daily = library
             .notes
             .iter()
+            .filter(|note| !note.blank)
             .filter_map(|note| note.daily_date())
             .collect();
+        self.days.are_stale();
         let previous = std::mem::replace(&mut self.library, Arc::new(library));
         let templates = template::list(&self.library, &self.templates_folder);
         if templates_of(&self.root, cx) != templates {
@@ -1063,7 +1076,7 @@ impl Workspace {
             }
             return;
         }
-        let scope = self.selection.scope(&self.daily_folder);
+        let scope = self.scope(cx);
         let tagged = match &self.selection {
             Selection::Tag(key) => Some(self.index.tagged(key)),
             _ => None,
@@ -1073,10 +1086,7 @@ impl Workspace {
             .notes
             .iter()
             .enumerate()
-            .filter(|(_, note)| match &scope {
-                Scope::All => true,
-                Scope::Folder(folder) => note.rel.starts_with(folder),
-            })
+            .filter(|(_, note)| scope.holds(&note.rel, note.daily.is_some()))
             .filter(|(_, note)| {
                 tagged
                     .as_ref()
@@ -1085,7 +1095,7 @@ impl Workspace {
             .collect();
         let order = self.order(cx);
         order.arrange(&mut listed, |(_, note)| note);
-        self.listed_in = Some(order);
+        self.listed_in = Some((order, scope));
         // The pinned ones first, each group in the list's own order.
         let (listed, pinned) = pins::with(cx, |pins| {
             pins.pinned_first(&self.root, listed, |(_, note)| note.rel.as_path())
@@ -1130,6 +1140,16 @@ impl Workspace {
             })
             .or_else(|| (!links.is_empty()).then(|| "NOTES".into()))
         });
+        // Today is one of the days even when nothing is written in it yet.
+        if let Order::Days { oldest_first } = order
+            && library.daily_note(today).is_none()
+        {
+            let day = |at: usize| {
+                let note = self.visible.get(at).and_then(|at| library.notes.get(*at));
+                note.and_then(|note| note.daily)
+            };
+            pinning::put_today(&mut self.rows, today, oldest_first, pinned, day);
+        }
         if !links.is_empty() {
             self.rows.push(pinning::Row::Label {
                 text: "LINKS".into(),
@@ -1179,7 +1199,12 @@ impl Workspace {
                     .filter(|note| this.library.note_at(note).is_some())
                     .map(Path::to_path_buf);
                 match note {
-                    Some(note) => this.show_note(note, window, cx),
+                    Some(note) => {
+                        if this.daily_date(&note).is_some() {
+                            this.list_the_days(cx);
+                        }
+                        this.show_note(note, window, cx);
+                    }
                     None => this.open_today_at_launch(window, cx),
                 }
             });
@@ -1194,7 +1219,8 @@ impl Workspace {
         if self.alone {
             return;
         }
-        let Some(open) = self.open.clone() else {
+        // One that has no file yet cannot be gone back to.
+        let Some(open) = self.open.clone().filter(|_| !self.is_unwritten()) else {
             return;
         };
         if self.remembered.as_ref() == Some(&open) {
@@ -1224,6 +1250,45 @@ impl Workspace {
             links: &self.links_folder,
             templates: &self.templates_folder,
         }
+    }
+
+    /// Which notes the list is of.
+    fn scope(&self, cx: &App) -> Scope {
+        let all = Session::global(cx).settings.all_notes();
+        self.selection.scope(&self.daily_folder, all)
+    }
+
+    /// A day is to be on the sheet, and All notes does not list the days unless Settings
+    /// says so: the list is of the days instead. Any other list stays, as it does when a
+    /// note that is not in it is shown.
+    fn list_the_days(&mut self, cx: &mut Context<Self>) {
+        if self.selection == Selection::AllNotes
+            && Session::global(cx).settings.all_notes() == Scope::Standalone
+        {
+            self.selection = Selection::Today;
+            self.refresh_list(None, cx);
+            cx.notify();
+        }
+    }
+
+    /// The other way about: a note that is not a day's is to be on the sheet, and the list
+    /// is of the days, as it is when the app opens. It is of all the notes instead, so that
+    /// the open note is in it.
+    fn list_the_notes(&mut self, note: &Path, cx: &mut Context<Self>) {
+        if self.selection == Selection::Today
+            && self.library.note_at(note).is_some()
+            && self.row_of(note).is_none()
+        {
+            self.selection = Selection::AllNotes;
+            self.refresh_list(None, cx);
+            cx.notify();
+        }
+    }
+
+    /// Whether the note on the sheet has no file yet, because nothing has been written in
+    /// it. There is nothing to move, name or put in the Trash.
+    fn is_unwritten(&self) -> bool {
+        self.doc.as_ref().is_some_and(|doc| doc.unwritten)
     }
 
     /// The day the note at `rel` is the daily note for, if it is one.
@@ -1268,7 +1333,10 @@ impl Workspace {
         }
         SheetState::Empty(
             match (&self.selection, self.visible.is_empty()) {
-                (Selection::AllNotes, true) => "This folder has no notes yet",
+                (Selection::AllNotes, true) if self.library.notes.is_empty() => {
+                    "This folder has no notes yet"
+                }
+                (Selection::AllNotes, true) => "No notes but the daily ones yet",
                 (Selection::Tag(_), true) if self.links_in_list.is_empty() => {
                     "No notes have this tag"
                 }
@@ -1317,6 +1385,17 @@ impl Workspace {
     }
 
     fn select(&mut self, selection: Selection, window: &mut Window, cx: &mut Context<Self>) {
+        self.choose(selection, window, cx);
+        if self.selection == Selection::Today {
+            // Today's note, begun now if this is the first time it is needed today.
+            let today = self.date_now(cx);
+            self.show_day(today, false, false, window, cx);
+        }
+    }
+
+    /// Selects a row of the sidebar, and lists what is in it. What was on the sheet stays,
+    /// unless it was a page of the row before.
+    fn choose(&mut self, selection: Selection, window: &mut Window, cx: &mut Context<Self>) {
         if selection != Selection::Trash {
             self.leave_trash();
         }
@@ -1351,7 +1430,8 @@ impl Workspace {
             self.sheet = self.empty_state();
         }
         // The Todo page belongs to the Todo view, and goes with it.
-        if (self.selection != Selection::Todo && matches!(self.sheet, SheetState::Todo))
+        if matches!(self.sheet, SheetState::Days)
+            || (self.selection != Selection::Todo && matches!(self.sheet, SheetState::Todo))
             || (self.selection != Selection::Explore && self.exploring())
             || (!matches!(self.selection, Selection::Links(_)) && self.shows_links())
         {
@@ -1360,11 +1440,6 @@ impl Workspace {
                 self.focus.focus(window, cx);
             }
             self.sheet = self.empty_state();
-        }
-        if self.selection == Selection::Today {
-            // Today's note, made now if this is the first time it is needed today.
-            let today = self.date_now(cx);
-            self.show_day(today, false, false, window, cx);
         }
         cx.notify();
     }
@@ -1388,11 +1463,21 @@ impl Workspace {
             return;
         }
         // A note is on a sheet, and the Explore and Links pages have none.
+        let day = self.daily_date(&note);
         if matches!(self.selection, Selection::Explore | Selection::Links(_)) {
             self.select(Selection::AllNotes, window, cx);
+            if day.is_some() {
+                self.list_the_days(cx);
+            }
         }
-        if let Some(day) = self.daily_date(&note) {
+        if let Some(day) = day {
             self.calendar_follows(day);
+        } else {
+            self.list_the_notes(&note, cx);
+        }
+        // It may have been chosen in the palette, a calendar or another note.
+        if let Some(at) = self.row_of(&note) {
+            self.reveal_row(at);
         }
         self.going_to = None;
         self.trashed.shown = None;
@@ -1440,14 +1525,16 @@ impl Workspace {
     fn show_all(&mut self, _: &ShowAllNotes, window: &mut Window, cx: &mut Context<Self>) {
         let returning = matches!(
             self.sheet,
-            SheetState::Todo | SheetState::Explore | SheetState::Links
+            SheetState::Todo | SheetState::Days | SheetState::Explore | SheetState::Links
         );
         self.select(Selection::AllNotes, window, cx);
-        if returning
-            && let Some(note) = self.return_note.take()
-            && self.library.note_at(&note).is_some()
-        {
-            self.show_note(note, window, cx);
+        if returning && let Some(note) = self.return_note.take() {
+            if self.library.note_at(&note).is_some() {
+                self.show_note(note, window, cx);
+            } else if let Some(day) = self.daily_date(&note).filter(|day| *day == self.today) {
+                // Today's, with nothing written in it yet.
+                self.show_day(day, false, false, window, cx);
+            }
         }
     }
 
@@ -1522,7 +1609,9 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let weak = cx.weak_entity();
-        let all = self.library.count(&Scope::All);
+        let all = self
+            .library
+            .count(&Session::global(cx).settings.all_notes());
         let inbox = self.library.count(&Scope::inbox());
 
         let layout = crate::layout::get(cx);
@@ -2026,6 +2115,9 @@ impl Workspace {
             Some(pinning::Row::Label { text, second }) => {
                 return pinning::render_label(text.clone(), *second, palette);
             }
+            Some(pinning::Row::Unwritten(day)) => {
+                return self.render_unwritten_row(row, *day, palette);
+            }
             Some(pinning::Row::Link(_)) | None => return div().into_any_element(),
         };
         let Some(note) = self
@@ -2035,21 +2127,9 @@ impl Workspace {
         else {
             return div().into_any_element();
         };
-        let is_open = |at: usize| {
-            self.visible
-                .get(at)
-                .and_then(|at| self.library.notes.get(*at))
-                .is_some_and(|note| {
-                    self.open.as_ref() == Some(&note.rel) || self.picked.notes.contains(&note.rel)
-                })
-        };
-        let selected = is_open(index);
-        let joins = |row: Option<usize>| {
-            selected
-                && row.is_some_and(
-                    |row| matches!(self.rows.get(row), Some(pinning::Row::Note(at)) if is_open(*at)),
-                )
-        };
+        let selected = self.row_is_selected(row);
+        let joins =
+            |row: Option<usize>| selected && row.is_some_and(|row| self.row_is_selected(row));
         // With several selected, the keyboard's ring is on the one it is at.
         let mut row_palette = palette.clone();
         row_palette.ringed &= self
@@ -2057,10 +2137,7 @@ impl Workspace {
             .lead
             .as_ref()
             .is_none_or(|lead| *lead == note.rel);
-        // The hairline is dropped directly above and below the selected row.
-        // So is the one under the last row of a group, where the next label separates.
-        let before_label = matches!(self.rows.get(row + 1), Some(pinning::Row::Label { .. }));
-        let rule = joins(row.checked_add(1)) || (!selected && !is_open(index + 1) && !before_label);
+        let rule = joins(row.checked_add(1)) || (!selected && self.row_has_rule(row));
         // The date is the one the list is in order of, where that is a date.
         let edited_or = |other: Option<SystemTime>| {
             dates::local(other.unwrap_or(note.modified))
@@ -2151,15 +2228,12 @@ impl Workspace {
                     .truncate()
                     .child(emoji::shown(&note.title).into_owned()),
             })
-            .children((!note.snippet.is_empty()).then(|| {
-                div()
-                    .mt(px(3.))
-                    .text_size(px(12.5))
-                    .line_height(relative(1.45))
-                    .text_color(palette.secondary)
-                    .truncate()
-                    .child(note.snippet.clone())
-            }))
+            .children(if note.blank {
+                Some(under_title(NOTHING_WRITTEN.into(), palette.muted))
+            } else {
+                (!note.snippet.is_empty())
+                    .then(|| under_title(note.snippet.clone().into(), palette.secondary))
+            })
             .child(
                 div()
                     .mt(px(6.))
@@ -2251,6 +2325,85 @@ impl Workspace {
             .into_any_element()
     }
 
+    /// Whether the note of a row is open, or is one of those selected.
+    fn row_is_selected(&self, row: usize) -> bool {
+        match self.rows.get(row) {
+            Some(pinning::Row::Note(index)) => self
+                .visible
+                .get(*index)
+                .and_then(|at| self.library.notes.get(*at))
+                .is_some_and(|note| {
+                    self.open.as_ref() == Some(&note.rel) || self.picked.notes.contains(&note.rel)
+                }),
+            Some(pinning::Row::Unwritten(day)) => {
+                self.open.as_ref() == Some(&russmd_core::daily::rel(&self.daily_folder, *day))
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether there is a hairline under a row that is not selected. It is dropped directly
+    /// above the selected row, and under the last row of a group, where the next label
+    /// separates.
+    fn row_has_rule(&self, row: usize) -> bool {
+        !self.row_is_selected(row + 1)
+            && !matches!(self.rows.get(row + 1), Some(pinning::Row::Label { .. }))
+    }
+
+    /// The row of today in the list of the days while nothing is written in it, and there is
+    /// no file. It is drawn as a note's is, and a click goes to the day.
+    fn render_unwritten_row(&self, row: usize, day: Date, palette: &Palette) -> AnyElement {
+        let selected = self.row_is_selected(row);
+        let rule = !selected && self.row_has_rule(row);
+        let when = dates::relative_day(day, self.today);
+        div()
+            .id("unwritten-day")
+            .role(Role::Button)
+            .aria_label(dates::long_date(day))
+            .aria_description(format!("{when}, nothing written yet"))
+            .aria_selected(selected)
+            .relative()
+            .w_full()
+            .flex()
+            .flex_col()
+            .pt(px(10.))
+            .px(px(12.))
+            .pb(px(11.))
+            .rounded(px(10.))
+            .when_selected_note(selected, palette)
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(px(14.5))
+                    .line_height(relative(1.3))
+                    .truncate()
+                    .child(dates::long_date(day)),
+            )
+            .child(under_title(NOTHING_WRITTEN.into(), palette.muted))
+            .child(
+                div()
+                    .mt(px(6.))
+                    .flex()
+                    .justify_end()
+                    .text_size(px(11.))
+                    .text_color(palette.muted)
+                    .child(when),
+            )
+            .children(rule.then(|| {
+                div()
+                    .absolute()
+                    .left(px(12.))
+                    .right(px(12.))
+                    .bottom_0()
+                    .h(px(1.))
+                    .bg(palette.hairline)
+            }))
+            .on_click(move |_, window, cx| {
+                window.dispatch_action(Box::new(crate::actions::ShowDay { date: day }), cx);
+            })
+            .into_any_element()
+    }
+
     // ----- Sheet -----------------------------------------------------------------------
 
     fn column_controls(
@@ -2330,7 +2483,7 @@ impl Workspace {
         let compact = available < 620.;
         let day = self.day_on_show();
         let comparing = self.comparing();
-        let note = self.has_note_menu() && !comparing;
+        let note = self.has_note_menu() && !comparing && !self.is_unwritten();
         let open_note = self
             .open
             .as_ref()
@@ -2381,6 +2534,12 @@ impl Workspace {
                                 .child(self.todo_summary())
                                 .into_any_element(),
                         ),
+                        SheetState::Days => Some(
+                            div()
+                                .px(px(5.))
+                                .child(self.days_summary(cx))
+                                .into_any_element(),
+                        ),
                         _ => open_note.filter(|_| day.is_none()).map(|note| {
                             self.render_crumbs(note, palette, !frame.list_shown || self.alone)
                                 .into_any_element()
@@ -2403,6 +2562,7 @@ impl Workspace {
                         self.sheet,
                         SheetState::Trashed
                             | SheetState::Todo
+                            | SheetState::Days
                             | SheetState::Explore
                             | SheetState::Links
                             | SheetState::Several
@@ -2412,6 +2572,11 @@ impl Workspace {
                 .then(|| self.render_mode_switch(palette, window, cx, compact)),
             )
             .children(note.then(|| self.render_more_button(palette)))
+            // The switch does not move when the first word is typed and the button comes.
+            .children(
+                self.is_unwritten()
+                    .then(|| div().ml(px(4.)).w(px(28.)).flex_none()),
+            )
     }
 
     fn active_segment(&self, cx: &App) -> Option<EditorStyle> {
@@ -2679,6 +2844,7 @@ impl Workspace {
                 .into_any_element(),
             SheetState::Trashed => self.render_trashed_page(palette, cx),
             SheetState::Todo => self.render_todo_page(palette, window, cx),
+            SheetState::Days => self.render_days_page(palette, window, cx),
             SheetState::Several => self.render_several(palette).into_any_element(),
             SheetState::Elsewhere => self.render_elsewhere(palette).into_any_element(),
             state => div()
@@ -2702,6 +2868,7 @@ impl Workspace {
                         | SheetState::Several
                         | SheetState::Elsewhere
                         | SheetState::Todo
+                        | SheetState::Days
                         | SheetState::Explore
                         | SheetState::Links => None,
                     }
@@ -2905,6 +3072,11 @@ impl Workspace {
             .on_action(cx.listener(Self::toggle_folder))
             .on_action(cx.listener(Self::show_tag))
             .on_action(cx.listener(Self::show_todo))
+            .on_action(cx.listener(Self::show_days))
+            .on_action(cx.listener(Self::previous_days))
+            .on_action(cx.listener(Self::next_days))
+            .on_action(cx.listener(Self::show_these_days))
+            .on_action(cx.listener(Self::show_day_entry))
             .on_action(cx.listener(Self::show_explore))
             .on_action(cx.listener(Self::show_links))
             .on_action(cx.listener(Self::show_collection))
@@ -3343,6 +3515,20 @@ fn nav_row(
                 .child(count.to_string())
         }))
         .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
+}
+
+/// What the list says of a note that has nothing in it.
+const NOTHING_WRITTEN: &str = "Nothing written yet";
+
+/// The line under a title in the note list.
+fn under_title(text: SharedString, colour: Hsla) -> impl IntoElement {
+    div()
+        .mt(px(3.))
+        .text_size(px(12.5))
+        .line_height(relative(1.45))
+        .text_color(colour)
+        .truncate()
+        .child(text)
 }
 
 /// The room between a switch's edge and its segments, and the room either side of a

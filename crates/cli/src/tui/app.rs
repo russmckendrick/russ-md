@@ -24,7 +24,7 @@ use russmd_core::embed::{self, Embeds};
 use russmd_core::file_text::{Kind, Texts};
 use russmd_core::folders::Folders;
 use russmd_core::index::{self, Limits, Line as FoundLine};
-use russmd_core::library::{Folder, INBOX_FOLDER, Note, SavedLink};
+use russmd_core::library::{Folder, INBOX_FOLDER, Note, SavedLink, Scope};
 use russmd_core::links::{self, NewNote};
 use russmd_core::settings::KeptSearch;
 use russmd_core::theme::Accent;
@@ -315,6 +315,17 @@ impl Hit {
     }
 }
 
+/// What a note says under its title when nothing is written in it.
+const NOTHING_WRITTEN: &str = "Nothing written yet";
+
+fn under_title(note: &Note) -> &str {
+    if note.blank {
+        NOTHING_WRITTEN
+    } else {
+        &note.snippet
+    }
+}
+
 /// When something was, in a cell or two: `14:32`, `Tue`, `12 Dec`. `parted` is for a list
 /// whose groups already say which day yesterday is.
 fn briefly(when: LocalTime, today: Date, parted: bool) -> String {
@@ -399,6 +410,8 @@ pub struct App {
     pub searching: bool,
     /// The searches kept in the app's sidebar.
     pub searches: Vec<KeptSearch>,
+    /// What All notes lists, as the app's does.
+    pub all_notes: Scope,
     pub hits: Vec<Hit>,
     pub matched: usize,
     /// What was searched for in place of a word with a slip in it.
@@ -480,6 +493,7 @@ impl App {
             query: Input::default(),
             searching: false,
             searches: Vec::new(),
+            all_notes: Scope::Standalone,
             hits: Vec::new(),
             matched: 0,
             instead: Vec::new(),
@@ -545,6 +559,15 @@ impl App {
 
     pub fn saved(&self, rel: &Path) -> Option<&SavedLink> {
         self.found.as_ref()?.library.link_at(rel)
+    }
+
+    pub fn has_notes(&self) -> bool {
+        let found = self.found.as_ref();
+        found.is_some_and(|found| !found.library.notes.is_empty())
+    }
+
+    fn in_all_notes(&self, note: &Note) -> bool {
+        self.all_notes.holds(&note.rel, note.daily.is_some())
     }
 
     /// The day the note at `rel` is for, if it is a daily note.
@@ -616,7 +639,10 @@ impl App {
             open: None,
         };
         let library = self.found.as_ref().map(|found| &found.library);
-        let notes = library.map_or(0, |library| library.notes.len());
+        let notes = library.map_or(0, |library| {
+            let notes = library.notes.iter();
+            notes.filter(|note| self.in_all_notes(note)).count()
+        });
         let inbox = library.map_or(0, |library| {
             let inbox = Path::new(INBOX_FOLDER);
             let notes = library.notes.iter();
@@ -1163,10 +1189,11 @@ impl App {
         // Where it is, unless it is in the very folder the list is of.
         let place = note.rel.parent().filter(|place| *place != folder);
         let place = place.map(crate::notes::shown).unwrap_or_default();
-        let under = match (place.is_empty(), note.snippet.is_empty()) {
-            (false, false) => format!("{place} · {}", note.snippet),
+        let said = under_title(note);
+        let under = match (place.is_empty(), said.is_empty()) {
+            (false, false) => format!("{place} · {said}"),
             (false, true) => place,
-            (true, _) => note.snippet.clone(),
+            (true, _) => said.to_owned(),
         };
         let when = dates::local(note.modified);
         Hit {
@@ -1219,14 +1246,14 @@ impl App {
                             } else {
                                 String::new()
                             },
-                            ..hit(&note.rel, &title, note.snippet.clone())
+                            ..hit(&note.rel, &title, under_title(note).to_owned())
                         };
                         Some((day, day_hit))
                     })
                     .collect();
                 // Today is one of them even when nothing is written in it yet.
                 if days.iter().all(|(day, _)| *day != self.today) {
-                    let nothing = "Nothing written yet".to_owned();
+                    let nothing = NOTHING_WRITTEN.to_owned();
                     let title = dates::long_date(self.today);
                     let today = Hit {
                         when: dates::relative_day(self.today, self.today),
@@ -1276,7 +1303,13 @@ impl App {
                 }
                 hits
             }
-            Place::All | Place::Todo | Place::Search(_) => library.notes.iter().map(note).collect(),
+            Place::All => library
+                .notes
+                .iter()
+                .filter(|note| self.in_all_notes(note))
+                .map(note)
+                .collect(),
+            Place::Todo | Place::Search(_) => library.notes.iter().map(note).collect(),
         }
     }
 
@@ -1507,6 +1540,18 @@ impl App {
         let next = self.searches.get(at.map_or(0, |at| at + 1));
         let place = next.map_or(Place::All, |search| Place::Search(search.words.clone()));
         self.go(place, Column::List);
+    }
+
+    /// What All notes lists in the app now.
+    pub fn list_in_all_notes(&mut self, scope: Scope) {
+        if self.all_notes != scope {
+            self.all_notes = scope;
+            self.search();
+            // The note that is being written in stays.
+            if self.editor.is_none() {
+                self.aim();
+            }
+        }
     }
 
     /// The searches as the app has them now.

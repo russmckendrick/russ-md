@@ -292,9 +292,9 @@ The sidebar has the keyboard afterwards, so `⌘Z` takes the whole change back. 
 
 ## Other ways to find a note
 
-- **All notes**, **Inbox** and each folder in the sidebar list their notes, most recently edited first.
+- **All notes**, **Inbox** and each folder in the sidebar list their notes, most recently edited first. The daily notes are under **Today** and not in **All notes**.
 - Each tag under **TAGS** in the sidebar lists the notes that have it.
-- **Today**, the arrows on a daily note and the calendar under **Today** find daily notes by their date. See [Daily notes and capture](daily-notes-and-capture.md).
+- **Today**, the arrows on a daily note and the calendar under **Today** find daily notes by their date, and the [daily calendar](daily-notes-and-capture.md#the-daily-calendar) shows what is in them. See [Daily notes and capture](daily-notes-and-capture.md).
 - Pinned notes stay at the top of the list. See [Writing notes](writing-notes.md#pinning).
 
 ## Wiki links

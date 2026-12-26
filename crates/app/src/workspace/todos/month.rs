@@ -6,9 +6,9 @@
 use std::path::PathBuf;
 
 use gpui_kit::{
-    AnyElement, AppContext, Context, FontWeight, InteractiveElement, IntoElement, MouseButton,
-    MouseDownEvent, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window,
-    div, prelude::FluentBuilder, px, relative,
+    Action, AnyElement, AppContext, Context, FontWeight, InteractiveElement, IntoElement,
+    MouseButton, MouseDownEvent, ParentElement, Role, SharedString, StatefulInteractiveElement,
+    Styled, Window, div, prelude::FluentBuilder, px, relative,
 };
 use russmd_core::dates::{self, Date};
 use russmd_core::due;
@@ -84,7 +84,7 @@ impl DraggedTodo {
 
 /// How many of `count` todos are shown on a day with room for `room`, and how many are not.
 /// The line that says how many more there are takes the place of one.
-fn fitting(count: usize, room: usize) -> (usize, usize) {
+pub(in crate::workspace) fn fitting(count: usize, room: usize) -> (usize, usize) {
     if count <= room {
         (count, 0)
     } else {
@@ -188,10 +188,10 @@ impl Workspace {
         } else {
             dates::month_weeks(month)
         };
-        let (label, previous, next) = if by_week {
-            (dates::week_label(month), "Previous week", "Next week")
+        let label = if by_week {
+            dates::week_label(month)
         } else {
-            (dates::month_label(month), "Previous month", "Next month")
+            dates::month_label(month)
         };
         let range = match (
             weeks.first().and_then(|week| week.first()),
@@ -230,54 +230,17 @@ impl Workspace {
             week: by_week,
         };
 
-        let title = div()
-            .flex()
-            .items_center()
-            .gap(px(2.))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .font_family(SANS)
-                    .font_weight(FontWeight::BOLD)
-                    .text_size(px(28.))
-                    .line_height(relative(1.18))
-                    .text_color(palette.fg)
-                    .child(label),
-            )
-            .child(self.render_span_choice(by_week, palette))
-            .child(
-                step("todo-today", palette)
-                    .aria_label("Today")
-                    .px(px(8.))
-                    .text_size(px(12.))
-                    .text_color(palette.secondary)
-                    .child("Today")
-                    .on_click(|_, window, cx| {
-                        window.dispatch_action(Box::new(ShowThisTodoMonth), cx);
-                    }),
-            )
-            .child(
-                step("todo-previous-month", palette)
-                    .aria_label(previous)
-                    .w(px(26.))
-                    .child(icon(Icon::ChevronLeft, 13., palette.secondary))
-                    .tooltip(tip::plain(previous))
-                    .on_click(|_, window, cx| {
-                        window.dispatch_action(Box::new(PreviousTodoMonth), cx);
-                    }),
-            )
-            .child(
-                step("todo-next-month", palette)
-                    .aria_label(next)
-                    .w(px(26.))
-                    .child(icon(Icon::ChevronRight, 13., palette.secondary))
-                    .tooltip(tip::plain(next))
-                    .on_click(|_, window, cx| {
-                        window.dispatch_action(Box::new(NextTodoMonth), cx);
-                    }),
-            );
+        let title = span_title(
+            label,
+            SpanSteps {
+                by_week,
+                by: |on| Box::new(SetTodosByWeek { on }),
+                now: Box::new(ShowThisTodoMonth),
+                back: Box::new(PreviousTodoMonth),
+                on: Box::new(NextTodoMonth),
+            },
+            palette,
+        );
 
         // Keep every date in Week. In Month the grid already covers empty
         // days, so only repeat scheduled dates from the month underneath.
@@ -330,24 +293,7 @@ impl Workspace {
                 .into_any_element();
         }
 
-        let letters =
-            div()
-                .flex_none()
-                .flex()
-                .pb(px(8.))
-                .children(weeks.first().into_iter().flatten().map(|day| {
-                    div()
-                        .flex_1()
-                        .px(px(7.))
-                        .text_size(px(12.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(palette.secondary)
-                        .child(if wide >= 760. {
-                            dates::day_name(*day)
-                        } else {
-                            dates::short_day_name(*day)
-                        })
-                }));
+        let letters = day_letters(weeks.first(), wide, palette);
 
         let last_week = weeks.len().saturating_sub(1);
         let weeks: Vec<AnyElement> = weeks
@@ -414,49 +360,6 @@ impl Workspace {
             })
             .children(foot)
             .into_any_element()
-    }
-
-    /// Month or week, beside the arrows.
-    fn render_span_choice(&self, by_week: bool, palette: &Palette) -> impl IntoElement + use<> {
-        let choice = |id: &'static str, label: &'static str, on: bool| {
-            let chosen = on == by_week;
-            div()
-                .id(id)
-                .role(Role::RadioButton)
-                .aria_label(label)
-                .aria_selected(chosen)
-                .h(px(22.))
-                .px(px(9.))
-                .flex()
-                .items_center()
-                .rounded(px(6.))
-                .text_size(px(12.))
-                .text_color(if chosen {
-                    palette.fg
-                } else {
-                    palette.secondary
-                })
-                .cursor_pointer()
-                .when(chosen, |choice| {
-                    choice.bg(palette.bg).shadow(palette.control_shadow())
-                })
-                .child(label)
-                .on_click(move |_, window, cx| {
-                    window.dispatch_action(Box::new(SetTodosByWeek { on }), cx);
-                })
-        };
-        div()
-            .id("todo-span")
-            .role(Role::RadioGroup)
-            .aria_label("How much the calendar shows")
-            .flex_none()
-            .flex()
-            .p(px(2.))
-            .mr(px(6.))
-            .rounded(px(8.))
-            .bg(palette.field)
-            .child(choice("todo-by-month", "Month", false))
-            .child(choice("todo-by-week", "Week", true))
     }
 
     /// The todos that have no day, to be dragged to one. One dropped here loses its day.
@@ -616,27 +519,7 @@ impl Workspace {
             1 => format!("{}, 1 todo", dates::long_date(day)),
             count => format!("{}, {count} todos", dates::long_date(day)),
         };
-        let number = div()
-            .min_w(px(20.))
-            .h(px(20.))
-            .px(px(3.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded_full()
-            .text_size(px(12.))
-            .line_height(relative(1.))
-            .text_color(if today {
-                palette.bg
-            } else if outside {
-                palette.muted.opacity(0.6)
-            } else {
-                palette.secondary
-            })
-            .when(today, |number| {
-                number.bg(palette.accent).font_weight(FontWeight::SEMIBOLD)
-            })
-            .child(day.day().to_string());
+        let number = day_number(day, today, outside, palette);
         let (hover, tint, ring) = (palette.hover, palette.selection, palette.drop_ring_shadow());
         if look.week {
             let label = if today { "Today" } else { dates::day_name(day) };
@@ -957,6 +840,174 @@ fn named(item: &Item) -> String {
     } else {
         item.shown.clone()
     }
+}
+
+/// What the buttons beside the name of a month or a week do.
+pub(in crate::workspace) struct SpanSteps {
+    /// It is a week that is on show.
+    pub by_week: bool,
+    /// Shows a week, or a month.
+    pub by: fn(bool) -> Box<dyn Action>,
+    /// Goes to the one with today in it, the one before and the one after.
+    pub now: Box<dyn Action>,
+    pub back: Box<dyn Action>,
+    pub on: Box<dyn Action>,
+}
+
+/// The name of the month or the week, with the choice of the two and the way to others at its
+/// right: the head of the Todo calendar and of the one of the daily notes.
+pub(in crate::workspace) fn span_title(
+    label: String,
+    steps: SpanSteps,
+    palette: &Palette,
+) -> gpui_kit::Div {
+    let (previous, next) = if steps.by_week {
+        ("Previous week", "Next week")
+    } else {
+        ("Previous month", "Next month")
+    };
+    let arrow = |id: &'static str, label: &'static str, glyph: Icon, action: Box<dyn Action>| {
+        step(id, palette)
+            .aria_label(label)
+            .w(px(26.))
+            .child(icon(glyph, 13., palette.secondary))
+            .tooltip(tip::plain(label))
+            .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
+    };
+    let now = steps.now;
+    div()
+        .flex()
+        .items_center()
+        .gap(px(2.))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .font_family(SANS)
+                .font_weight(FontWeight::BOLD)
+                .text_size(px(28.))
+                .line_height(relative(1.18))
+                .text_color(palette.fg)
+                .child(label),
+        )
+        .child(span_choice(steps.by_week, steps.by, palette))
+        .child(
+            step("span-today", palette)
+                .aria_label("Today")
+                .px(px(8.))
+                .text_size(px(12.))
+                .text_color(palette.secondary)
+                .child("Today")
+                .on_click(move |_, window, cx| window.dispatch_action(now.boxed_clone(), cx)),
+        )
+        .child(arrow(
+            "span-previous",
+            previous,
+            Icon::ChevronLeft,
+            steps.back,
+        ))
+        .child(arrow("span-next", next, Icon::ChevronRight, steps.on))
+}
+
+/// Month or week, beside the arrows.
+fn span_choice(
+    by_week: bool,
+    by: fn(bool) -> Box<dyn Action>,
+    palette: &Palette,
+) -> impl IntoElement + use<> {
+    let choice = |id: &'static str, label: &'static str, on: bool| {
+        let chosen = on == by_week;
+        div()
+            .id(id)
+            .role(Role::RadioButton)
+            .aria_label(label)
+            .aria_selected(chosen)
+            .h(px(22.))
+            .px(px(9.))
+            .flex()
+            .items_center()
+            .rounded(px(6.))
+            .text_size(px(12.))
+            .text_color(if chosen {
+                palette.fg
+            } else {
+                palette.secondary
+            })
+            .cursor_pointer()
+            .when(chosen, |choice| {
+                choice.bg(palette.bg).shadow(palette.control_shadow())
+            })
+            .child(label)
+            .on_click(move |_, window, cx| window.dispatch_action(by(on), cx))
+    };
+    div()
+        .id("span")
+        .role(Role::RadioGroup)
+        .aria_label("How much the calendar shows")
+        .flex_none()
+        .flex()
+        .p(px(2.))
+        .mr(px(6.))
+        .rounded(px(8.))
+        .bg(palette.field)
+        .child(choice("span-month", "Month", false))
+        .child(choice("span-week", "Week", true))
+}
+
+/// The names of the days over a month, short ones where the page is narrow.
+pub(in crate::workspace) fn day_letters(
+    week: Option<&[Date; 7]>,
+    wide: f32,
+    palette: &Palette,
+) -> gpui_kit::Div {
+    div()
+        .flex_none()
+        .flex()
+        .pb(px(8.))
+        .children(week.into_iter().flatten().map(|day| {
+            div()
+                .flex_1()
+                .px(px(7.))
+                .text_size(px(12.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(palette.secondary)
+                .child(if wide >= 760. {
+                    dates::day_name(*day)
+                } else {
+                    dates::short_day_name(*day)
+                })
+        }))
+}
+
+/// The number of a day, which is on a round of the accent when it is today's.
+pub(in crate::workspace) fn day_number(
+    day: Date,
+    today: bool,
+    outside: bool,
+    palette: &Palette,
+) -> gpui_kit::Div {
+    div()
+        .min_w(px(20.))
+        .h(px(20.))
+        .px(px(3.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .text_size(px(12.))
+        .line_height(relative(1.))
+        .text_color(if today {
+            palette.bg
+        } else if outside {
+            palette.muted.opacity(0.6)
+        } else {
+            palette.secondary
+        })
+        .when(today, |number| {
+            number.bg(palette.accent).font_weight(FontWeight::SEMIBOLD)
+        })
+        .child(day.day().to_string())
 }
 
 /// A button beside the month's name.

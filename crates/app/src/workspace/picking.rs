@@ -49,7 +49,9 @@ impl Workspace {
     /// The selected notes, in the order of the list: several, the open one, or none.
     pub(super) fn selected_notes(&self) -> Vec<PathBuf> {
         if self.picked.notes.is_empty() {
-            return self.open.iter().cloned().collect();
+            // One with no file yet is nothing to move, pin or delete.
+            let open = self.open.iter().filter(|_| !self.is_unwritten());
+            return open.cloned().collect();
         }
         let mut listed = self.listed();
         listed.retain(|note| self.picked.notes.contains(note));

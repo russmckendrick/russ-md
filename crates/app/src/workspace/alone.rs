@@ -74,7 +74,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(note) = self.open.clone() {
+        if let Some(note) = self.open.clone().filter(|_| !self.is_unwritten()) {
             self.open_in_window(note, window, cx);
         }
     }

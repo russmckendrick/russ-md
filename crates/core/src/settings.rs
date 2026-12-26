@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::access::AccessLevel;
 use crate::due;
-use crate::library::{Order, SortBy};
+use crate::library::{Order, Scope, SortBy};
 use crate::shortcut::Shortcut;
 use crate::theme::{self, Accent, Appearance, ThemeInfo, Themes};
 use crate::{Error, Result};
@@ -511,6 +511,11 @@ pub struct Settings {
     pub todos_as_calendar: bool,
     /// That calendar has a week and not a month.
     pub todos_by_week: bool,
+    /// The calendar of the daily notes has a week and not a month (the plan, section 3.2).
+    pub days_by_week: bool,
+    /// All notes lists the daily notes too, which have a list of their own under Today (the
+    /// plan, section 3.1).
+    pub days_in_all_notes: bool,
     /// The order chosen for each list of notes, by [`ListKey`]. A list that is not here is
     /// in the usual order (the plan, section 3.1).
     pub list_orders: BTreeMap<String, ListOrder>,
@@ -584,6 +589,8 @@ impl Default for Settings {
             todo_reminder_ahead: 0,
             todos_as_calendar: false,
             todos_by_week: false,
+            days_by_week: false,
+            days_in_all_notes: false,
             list_orders: BTreeMap::new(),
             searches: Vec::new(),
             check_for_updates: true,
@@ -834,6 +841,15 @@ impl Settings {
 
     pub fn set_quick_entry_destination(&mut self, to: QuickEntryDestination) {
         self.quick_entry_destination = to.id().to_owned();
+    }
+
+    /// The notes All notes lists: every one, or all but the daily ones.
+    pub fn all_notes(&self) -> Scope {
+        if self.days_in_all_notes {
+            Scope::All
+        } else {
+            Scope::Standalone
+        }
     }
 
     /// The order of a list of notes. With `days` it is the list of daily notes, which is

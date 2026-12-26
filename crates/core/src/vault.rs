@@ -224,32 +224,17 @@ pub fn save_conflict_copy(
 
 // ----- Notes -----------------------------------------------------------------------------
 
-/// Creates an empty note in `folder` (a path inside the notes folder; empty for the top)
-/// and returns its path inside the notes folder. The folder is created if it is not there.
-pub fn create_note(root: &Path, folder: &Path) -> Result<PathBuf> {
+/// Where a new note in `folder` (a path inside the notes folder; empty for the top) goes,
+/// as a path inside the notes folder: `Untitled.md`, or the first ` 2`, ` 3` that is free.
+///
+/// Nothing is made. A note begins with [`NEW_NOTE_TEXT`] on the sheet, and its first save
+/// writes it, so one that is left with nothing in it leaves nothing behind.
+pub fn new_note_place(root: &Path, folder: &Path) -> Result<PathBuf> {
     let dir = resolve(root, folder)?;
-    fs::create_dir_all(&dir).map_err(|error| Error::io("create", &dir, error))?;
-    let mut number = 1u32;
-    loop {
-        let name = if number == 1 {
-            format!("{UNTITLED}.{EXTENSION}")
-        } else {
-            format!("{UNTITLED} {number}.{EXTENSION}")
-        };
-        let path = dir.join(name);
-        // `create_new` fails if the name is taken, so two notes can never share a file.
-        match fs::File::options().write(true).create_new(true).open(&path) {
-            Ok(mut file) => {
-                use std::io::Write as _;
-                file.write_all(NEW_NOTE_TEXT.as_bytes())
-                    .and_then(|()| file.sync_all())
-                    .map_err(|error| Error::io("write", &path, error))?;
-                return Ok(rel_of(root, &path));
-            }
-            Err(error) if error.kind() == ErrorKind::AlreadyExists => number += 1,
-            Err(error) => return Err(Error::io("create", &path, error)),
-        }
-    }
+    Ok(rel_of(
+        root,
+        &free_name(&dir, UNTITLED, Some(EXTENSION), None),
+    ))
 }
 
 /// Whether the note at `rel` takes its file name from its title. A daily note does not:
@@ -856,26 +841,33 @@ mod tests {
     }
 
     #[test]
-    fn a_new_note_is_untitled_and_never_replaces_another() -> Result<()> {
+    fn a_new_note_is_untitled_and_makes_nothing_until_it_is_saved() -> Result<()> {
         let dir = temporary()?;
+        let place = |folder: &str| new_note_place(dir.path(), Path::new(folder));
+        assert_eq!(place("")?, PathBuf::from("Untitled.md"));
+        assert_eq!(place("")?, PathBuf::from("Untitled.md"));
+        assert!(names(dir.path()).is_empty());
+        // Its first save is told what the sheet began with, and there is no file yet. The
+        // folder is made with it if it is not there, as Inbox may not be.
+        let first = place("Inbox")?;
+        assert_eq!(first, PathBuf::from("Inbox/Untitled.md"));
         assert_eq!(
-            create_note(dir.path(), Path::new(""))?,
-            PathBuf::from("Untitled.md")
+            save_note(&dir.path().join(&first), "# Shed\n", Some(NEW_NOTE_TEXT))?,
+            Saved::Written
         );
         assert_eq!(
-            create_note(dir.path(), Path::new(""))?,
-            PathBuf::from("Untitled 2.md")
+            read(dir.path(), "Inbox/Untitled.md").as_deref(),
+            Some("# Shed\n")
         );
-        // The folder is made if it is not there yet, as Inbox may not be.
+        // The name is taken now, by this note or by any other.
+        assert_eq!(place("Inbox")?, PathBuf::from("Inbox/Untitled 2.md"));
         assert_eq!(
-            create_note(dir.path(), Path::new("Inbox"))?,
-            PathBuf::from("Inbox/Untitled.md")
+            save_note(&dir.path().join(&first), "# Mine\n", Some(NEW_NOTE_TEXT))?,
+            Saved::Changed {
+                on_disk: "# Shed\n".into()
+            }
         );
-        assert_eq!(
-            read(dir.path(), "Untitled.md").as_deref(),
-            Some(NEW_NOTE_TEXT)
-        );
-        assert!(create_note(dir.path(), Path::new("../outside")).is_err());
+        assert!(place("../outside").is_err());
         Ok(())
     }
 

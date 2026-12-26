@@ -81,6 +81,7 @@ pub fn run(notes: Notes) -> Result<(), String> {
     );
     app.templates = notes.settings.templates_folder().to_owned();
     app.searches = notes.settings.searches.clone();
+    app.all_notes = notes.settings.all_notes();
     app.root.clone_from(&notes.root);
     app.folders = notes.folders();
     app.sidebar = notes.settings.terminal_sidebar;
@@ -384,6 +385,7 @@ fn main_loop(
                 columns = chosen;
                 (app.sidebar, app.list) = chosen;
             }
+            app.list_in_all_notes(settings.all_notes());
             app.keep_searches(settings.searches);
             app.folders = notes.folders();
             stale = true;

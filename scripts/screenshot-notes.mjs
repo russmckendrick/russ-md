@@ -1,7 +1,7 @@
 // The linked notes shown in the Explore, note info, history, folder and callout screenshots. The other
 // sample notes test the reader and have too few links for a map. These write only where they are told.
 import { createHash } from 'node:crypto';
-import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { crc32, deflateSync, gzipSync } from 'node:zlib';
 
 const notes = {
@@ -117,6 +117,37 @@ export function writeNotes(dest) {
     const name = [day.getFullYear(), day.getMonth() + 1, day.getDate()].map(n => String(n).padStart(2, '0')).join('-');
     const line = n => entries[(n + Math.floor(n / 5)) % entries.length].replace('X', paths[(n * 7) % paths.length].split('/')[1]);
     save(`Daily/${name}.md`, `# ${day.toLocaleDateString('en-GB', {weekday:'long', day:'numeric', month:'long', year:'numeric'}).replace(',', '')}\n\n${line(i)}${i % 3 ? '' : '\n\n' + line(i + 11)}\n`, days);
+  }
+}
+
+// Ten weeks of daily notes with their times and todos, for the calendar of the daily notes.
+export function writeDays(dest) {
+  writeNotes(dest);
+  const said = [
+    'Call with Priya about the rehearsal', 'Read two chapters on the train', 'Moved the ferns out of the sun',
+    'Three quotes in, and the dull one wins', 'Lunch with Sam', 'Walked the long way home',
+    'Wrote up the interviews and sent them round', 'The first pass of the budget came in high',
+    'Sketched the talk on one page', 'Rang the harbour office about the tables', 'Finished the checklist',
+  ];
+  const todos = ['Book the room', 'Post the parcel', 'Order the seeds', 'Thank the suppliers', 'Renew the library books'];
+  const two = n => String(n).padStart(2, '0');
+  const now = new Date();
+  for (let i = 0; i < 70; i++) {
+    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+    const file = `${dest}/Daily/${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}.md`;
+    // A weekend has less in it, and some days have no note.
+    if (i % 9 === 4 || (day.getDay() === 0 && i % 2)) {
+      rmSync(file, {force: true});
+      continue;
+    }
+    const weekend = day.getDay() % 6 === 0;
+    const count = weekend ? 1 : 1 + (i * 5 + 2) % 4;
+    const list = i % 3 ? [] : [`- [${i % 2 || i > 7 ? 'x' : ' '}] ${todos[i % 5]}`];
+    if (i % 6 === 0) list.push(`- [${i ? 'x' : ' '}] ${todos[(i + 2) % 5]}`);
+    const times = Array.from({length: count}, (_, n) =>
+      `## ${two(8 + n * 3 + i % 2)}:${two((i * 17 + n * 23) % 60)}\n\n${said[(i * 3 + n * 4) % said.length]}\n`);
+    const title = day.toLocaleDateString('en-GB', {weekday:'long', day:'numeric', month:'long', year:'numeric'}).replace(',', '');
+    writeFileSync(file, `# ${title}\n\n## Todo\n\n${list.map(todo => todo + '\n').join('')}${list.length ? '\n' : ''}${times.join('\n')}`);
   }
 }
 

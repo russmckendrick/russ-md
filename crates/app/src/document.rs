@@ -60,6 +60,24 @@ impl InFlight {
             .collect()
     }
 
+    /// The same for the writes to every file directly in `folder`: a new note there is not to
+    /// be given a name that one of them is about to take.
+    pub fn settled_in(folder: &Path, cx: &mut App) -> impl Future<Output = ()> + Send + use<> {
+        let flight = cx.default_global::<InFlight>();
+        flight.writes.retain(|(_, over)| !over.is_closed());
+        let writes: Vec<_> = flight
+            .writes
+            .iter()
+            .filter(|(written, _)| written.parent() == Some(folder))
+            .map(|(_, over)| over.clone())
+            .collect();
+        async move {
+            for over in writes {
+                let _ = over.recv().await;
+            }
+        }
+    }
+
     /// Lists a write to the file at `path` that is about to begin. Keep what is returned
     /// until the write is over.
     pub fn begin(path: PathBuf, cx: &mut App) -> Write {
@@ -356,6 +374,9 @@ pub struct Document {
     pub on_disk: String,
     /// The byte order mark and line endings to save with.
     pub format: Format,
+    /// There is no file yet: nothing has been written in the note, and its first save makes
+    /// it. `on_disk` is what the note begins with.
+    pub unwritten: bool,
     /// The text has been edited since it was last saved.
     pub dirty: bool,
     /// Counts the edits, so that a job can tell whether the text moved on while it ran.
@@ -400,6 +421,7 @@ impl Document {
             place,
             on_disk,
             format,
+            unwritten: false,
             dirty: false,
             revision: 0,
             busy: false,

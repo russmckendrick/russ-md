@@ -78,7 +78,7 @@ Type `russmd` with nothing after it. It has the app's three columns:
   </picture>
 </p>
 
-- **The sidebar** has Today, All notes, Inbox, Todo and Links, then your folders in the colours they have in the app, the [searches you have kept](finding-and-linking.md#keeping-a-search) and your tags. Moving to one lists what is in it.
+- **The sidebar** has Today, All notes, Inbox, Todo and Links, then your folders in the colours they have in the app, the [searches you have kept](finding-and-linking.md#keeping-a-search) and your tags. Moving to one lists what is in it. All notes leaves out the daily notes, unless you have chosen to list them there in the app.
 - **The list** has the notes by when they were changed, the days by month, the links or the todos. Click **Search** at the top, or press `/`, to search. On Todo, what is overdue, due today and coming up is listed first, and then the rest by note. `space` ticks a todo, and `d` changes the day it is due. A todo you have ticked stays on the page until you leave, so you can clear it again.
 - **The note** beside it is the one chosen in the list. When you go to another place and come back, the note you were on is still chosen. Today always opens today's note.
 

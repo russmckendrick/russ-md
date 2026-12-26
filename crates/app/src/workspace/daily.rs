@@ -1,9 +1,10 @@
 //! Today's note, the days either side of it and the calendar (the plan, section 3.2),
 //! and a capture that arrives for today's note (section 3.3).
 //!
-//! Today's note is made the first time it is asked for. Any other day's note is made only
-//! when the user asks for it: stepping through the days shows a day that has no note as an
-//! empty sheet that offers to start one, so that looking never leaves a file behind.
+//! Today's note is always there to be written in, and has no file until something is: its
+//! first save makes it. Any other day's is begun only when the user asks for it, the same
+//! way: stepping through the days shows a day that has no note as an empty sheet that offers
+//! to start one. So looking never leaves a file behind.
 //!
 //! A capture for a note that is open here is typed into the editor, as if the user had
 //! typed it at the end of the note, and saved by the note's own save. Unsaved edits are
@@ -34,6 +35,15 @@ use crate::tip;
 /// How often the date is looked at, so that the calendar and the dates in the note list
 /// are right soon after midnight.
 const DATE_CHECK: Duration = Duration::from_secs(10);
+
+/// What there is for a day.
+enum Found {
+    /// Its note.
+    Note,
+    /// No note, and what one begins with, to be shown and written in.
+    Begun(String),
+    Nothing,
+}
 
 /// A capture for a note that is still being read.
 pub(super) struct Waiting {
@@ -115,10 +125,10 @@ impl Workspace {
 
     // ----- Going to a day --------------------------------------------------------------
 
-    /// Shows today's note when the app starts, making it if this is the first time it is
-    /// needed today.
+    /// Shows today's note when the app starts, with the days in the list.
     pub(super) fn open_today_at_launch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let today = self.date_now(cx);
+        self.list_the_days(cx);
         self.show_day(today, false, false, window, cx);
     }
 
@@ -184,6 +194,7 @@ impl Workspace {
     /// system-wide shortcut asks for.
     pub fn bring_up_today(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let today = self.date_now(cx);
+        self.list_the_days(cx);
         self.show_day(today, false, true, window, cx);
     }
 
@@ -205,6 +216,7 @@ impl Workspace {
     fn step_day(&mut self, by: i64, window: &mut Window, cx: &mut Context<Self>) {
         let today = self.date_now(cx);
         let from = self.day_on_show().unwrap_or(today);
+        self.list_the_days(cx);
         self.show_day(dates::add_days(from, by), false, false, window, cx);
     }
 
@@ -217,10 +229,11 @@ impl Workspace {
     ) {
         self.date_now(cx);
         self.put_away_calendar(window, cx);
+        self.list_the_days(cx);
         self.show_day(action.date, false, false, window, cx);
     }
 
-    /// `↩` on a day that has no note: make it and start writing.
+    /// `↩` on a day that has no note: begin it, with the caret in it.
     pub(super) fn start_day_note(
         &mut self,
         _: &StartDayNote,
@@ -232,16 +245,19 @@ impl Workspace {
         }
     }
 
-    /// Shows the daily note for `date`. Today's is made if it is not there, and so is any
-    /// day's when `make` says the user asked for it; otherwise a day with no note is shown
+    /// Shows the daily note for `date`. Today's is begun if it is not there, and so is any
+    /// day's when `begin` says the user asked for it; otherwise a day with no note is shown
     /// as one. `caret` puts the caret at the end of the note, in the edit view.
+    ///
+    /// Beginning one writes nothing. It is on the sheet as it would be made, and its first
+    /// save makes the file.
     ///
     /// The disk is looked at off the main thread. If another day is asked for before the
     /// answer comes, the earlier answer is dropped.
     pub(super) fn show_day(
         &mut self,
         date: Date,
-        make: bool,
+        begin: bool,
         caret: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -250,30 +266,37 @@ impl Workspace {
         // what the first asked for.
         let caret = caret || self.going_to == Some((date, true));
         self.going_to = Some((date, caret));
-        let make = make || date == self.today;
+        let begin = begin || date == self.today;
         let days = Session::global(cx).settings.days();
         let rel = daily::rel(&days.folder, date);
         let root = self.root.clone();
         let looked = cx.background_spawn({
             let rel = rel.clone();
             async move {
-                if make {
-                    daily::ensure(&root, &days, date).map(|_| true)
+                Ok(if vault::resolve(&root, &rel)?.is_file() {
+                    Found::Note
+                } else if begin {
+                    Found::Begun(daily::first_text(&root, &days, date))
                 } else {
-                    Ok(vault::resolve(&root, &rel)?.is_file())
-                }
+                    Found::Nothing
+                })
             }
         });
         cx.spawn_in(window, async move |this, cx| {
-            let found: Result<bool> = looked.await;
+            let found: Result<Found> = looked.await;
             let _ = this.update_in(cx, |this, window, cx| {
                 // Another day was asked for since, or this one has been answered already.
                 let Some((_, caret)) = this.going_to.take_if(|(going, _)| *going == date) else {
                     return;
                 };
+                let showing = this.doc.as_ref().is_some_and(|doc| doc.place.key() == rel);
                 match found {
-                    Ok(true) => {
-                        let showing = this.doc.as_ref().is_some_and(|doc| doc.place.key() == rel);
+                    Ok(found @ (Found::Note | Found::Begun(_))) => {
+                        if let Found::Begun(text) = found
+                            && !showing
+                        {
+                            this.unwritten = Some((rel.clone(), text));
+                        }
                         if caret && showing {
                             this.caret_to_end(window, cx);
                         } else if caret {
@@ -281,7 +304,7 @@ impl Workspace {
                         }
                         this.show_note(rel, window, cx);
                     }
-                    Ok(false) => this.show_day_without_note(date, window, cx),
+                    Ok(Found::Nothing) => this.show_day_without_note(date, window, cx),
                     Err(error) => {
                         this.report(&error, cx);
                         // At launch there is nothing on the sheet yet: show what there is.
@@ -305,7 +328,7 @@ impl Workspace {
     }
 
     /// Puts the caret at the end of the open note, in the edit view, with the keyboard.
-    fn caret_to_end(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn caret_to_end(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.set_mode(super::Mode::Edit, window, cx);
         self.editor.update(cx, |editor, cx| {
             let end = editor.value().len();

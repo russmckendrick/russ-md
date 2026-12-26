@@ -138,7 +138,7 @@ impl Workspace {
             menus::show(entries, point(width - px(54.), px(56.)), window, cx);
             return;
         }
-        let Some(open) = self.open.clone() else {
+        let Some(open) = self.open.clone().filter(|_| !self.is_unwritten()) else {
             return;
         };
         let mut entries = self.note_menu(&[open], cx);

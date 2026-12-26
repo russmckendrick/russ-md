@@ -233,14 +233,28 @@ impl Workspace {
         let extensions = (Session::global(cx).settings.editor_style() == EditorStyle::Inline)
             .then(|| std::sync::Arc::new(self.read_extensions.clone()));
         let embeds = self.embeds();
+        // A note nobody has written in has no file, and is shown as it begins.
+        let begins = self
+            .unwritten
+            .take()
+            .filter(|(note, _)| *note == open)
+            .map(|(_, text)| text);
         let read = cx.background_spawn(async move {
             written.await;
-            super::cloud::read(&path).map(|contents| {
+            let (contents, unwritten) = match (super::cloud::read(&path), begins) {
+                (Err(Error::Io { source, .. }), Some(begins))
+                    if source.kind() == ErrorKind::NotFound =>
+                {
+                    (Ok(begins), true)
+                }
+                (contents, _) => (contents, false),
+            };
+            contents.map(|contents| {
                 let (text, format) = text::decode(&contents);
                 let parsed = extensions
                     .filter(|_| text.len() >= super::inline::LARGE_NOTE)
                     .map(|ext| super::inline::Parsed::with(text.clone().into(), &ext, &embeds));
-                (contents, text, format, parsed)
+                (contents, text, format, parsed, unwritten)
             })
         });
         cx.spawn_in(window, async move |this, cx| {
@@ -252,7 +266,7 @@ impl Workspace {
                     return;
                 }
                 match contents {
-                    Ok((contents, text, format, parsed)) => {
+                    Ok((contents, text, format, parsed, unwritten)) => {
                         if fetched {
                             // It is an ordinary note now: the list reads its title
                             // and its first lines, and search reads the rest.
@@ -261,12 +275,10 @@ impl Workspace {
                         if let Some(parsed) = parsed {
                             this.inline.update(cx, |view, _| view.install(parsed));
                         }
-                        this.doc = Some(Document::new(
-                            Place::Note(open.clone()),
-                            contents,
-                            format,
-                            &text,
-                        ));
+                        this.doc = Some(Document {
+                            unwritten,
+                            ..Document::new(Place::Note(open.clone()), contents, format, &text)
+                        });
                         Spelling::set_current(Some(&open), cx);
                         let end = text.len();
                         let caret = this
@@ -665,10 +677,15 @@ impl Workspace {
             self.settle_title(false, window, cx);
             return;
         }
+        let contents = text::encode(&text, doc.format);
+        if doc.unwritten && contents == doc.on_disk {
+            // What was typed has been taken out again: there is still nothing to write.
+            doc.dirty = false;
+            return;
+        }
         doc.busy = true;
         let rel = doc.place.key().to_path_buf();
         let revision = doc.revision;
-        let contents = text::encode(&text, doc.format);
         let disk = doc.disk.clone();
         let root = self.root.clone();
         let written = contents.clone();
@@ -692,6 +709,7 @@ impl Workspace {
                     Ok(Saved::Written) => {
                         doc.on_disk = contents;
                         doc.written = true;
+                        let first = std::mem::take(&mut doc.unwritten);
                         if doc.revision == revision {
                             doc.dirty = false;
                         }
@@ -702,6 +720,11 @@ impl Workspace {
                             cx.notify();
                         }
                         this.say_history_failed(&kept, cx);
+                        if first {
+                            // It is a note like any other from now on.
+                            this.remember_open(cx);
+                            cx.notify();
+                        }
                         this.after_job(window, cx);
                     }
                     Ok(Saved::Changed { on_disk }) => this.conflict(on_disk, window, cx),
@@ -887,7 +910,7 @@ impl Workspace {
                         // where the note was; otherwise there is nothing left to show.
                         if doc.dirty {
                             this.save(window, cx);
-                        } else {
+                        } else if !doc.unwritten {
                             this.doc = None;
                             this.close_note(window, cx);
                         }
@@ -904,20 +927,24 @@ impl Workspace {
         let Some(doc) = self.doc.as_mut() else {
             return;
         };
+        let first = std::mem::take(&mut doc.unwritten);
         if contents == doc.on_disk {
             // The app's own save, seen by the watcher.
             return;
         }
-        let history = versions::of(&self.root, cx);
         let (rel, was, now) = (
             doc.place.key().to_path_buf(),
             doc.on_disk.clone(),
             contents.clone(),
         );
-        cx.background_spawn(async move {
-            history.found_changed(&rel, &was, &now, SystemTime::now(), true);
-        })
-        .detach();
+        // A note that had no file until now has nothing earlier to keep.
+        if !first {
+            let history = versions::of(&self.root, cx);
+            cx.background_spawn(async move {
+                history.found_changed(&rel, &was, &now, SystemTime::now(), true);
+            })
+            .detach();
+        }
         if !doc.dirty {
             // Unchanged in the app: take the new version in place.
             let (text, format) = text::decode(&contents);
@@ -1016,7 +1043,10 @@ impl Workspace {
         let doc = self.doc.take()?;
         Spelling::set_current(None, cx);
         let text = self.editor.read(cx).value();
-        let contents = doc.dirty.then(|| text::encode(&text, doc.format));
+        let contents = doc
+            .dirty
+            .then(|| text::encode(&text, doc.format))
+            .filter(|contents| !doc.unwritten || *contents != doc.on_disk);
         let title = doc.title_to_follow(self.places(), &text);
         if contents.is_none() && title.is_none() && !doc.written {
             return None;
@@ -1300,6 +1330,7 @@ impl Workspace {
             self.sheet,
             super::SheetState::Trashed
                 | super::SheetState::Todo
+                | super::SheetState::Days
                 | super::SheetState::Explore
                 | super::SheetState::Links
         ) {

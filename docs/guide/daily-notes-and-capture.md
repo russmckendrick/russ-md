@@ -13,7 +13,7 @@ flowchart LR
 
 A daily note is a file called `Daily/2026-12-19.md`, with the date as its name. Its heading is the date written out, such as `# Saturday 19 December 2026`.
 
-The app opens on today's note. It makes the note the first time it is needed, with that heading and a **Todo** section under it, or from [a template of your own](writing-notes.md#a-layout-for-daily-notes). A note that is already there is never replaced.
+The app opens on today's note, with that heading and a **Todo** section under it, or laid out from [a template of your own](writing-notes.md#a-layout-for-daily-notes). The file is made when you first write something, so a day you write nothing on leaves no empty note. A note that is already there is never replaced.
 
 Daily notes keep their date as their file name whatever you change the heading to, so the files always sort by date.
 
@@ -22,11 +22,39 @@ Daily notes keep their date as their file name whatever you change the heading t
 - Press `⌘T`, click **Today** in the sidebar, or choose **Go → Today**, to show today's note. The note list shows every daily note by its date, newest first, with a divider for each month. See [The order of the list](writing-notes.md#the-order-of-the-list).
 - Press `⌥⌘←` for the day before and `⌥⌘→` for the day after. These step one calendar day at a time from the day on the page, whether or not that day has a note. **Go → Previous Day** and **Go → Next Day** do the same.
 - Use the arrows above a daily note to step through days. Click the calendar button between them to show the month. On a day without a note, click the date between the arrows.
-- Click the arrow at the end of **Today** in the sidebar to open a month calendar. **View → Show Calendar** also opens it. It starts with Monday. A day with a note has a dot under it, and today is filled with colour. Click a day to open its note, and the calendar closes. `esc` or a click outside closes it without going anywhere. The arrows move a month at a time, and a click on the month's name comes back to this month.
+- Click the arrow at the end of **Today** in the sidebar to open a month calendar. **View → Show Calendar** also opens it. It starts with Monday. A day you have written on has a dot under it, and today is filled with colour. Click a day to open its note, and the calendar closes. `esc` or a click outside closes it without going anywhere. The arrows move a month at a time, and a click on the month's name comes back to this month.
 
 On a day with no note the page says **No note for** that day, with a **Start it** button. Press `↩` or click the button to make it. Nothing is written until you do, so looking back through a week leaves no empty files behind.
 
+A daily note that is there but has nothing in it says **Nothing written yet** in the list. The app never deletes it.
+
 If the app is open at midnight, **Today**, the calendar and the shortcuts go by the new date. The note you have open is not changed under you: yesterday's stays open until you ask for today's.
+
+### The daily calendar
+
+The daily calendar shows what you wrote on each day of a month or a week. To open it, click the calendar button above the list of daily notes, click **Open daily calendar** in the small calendar under **Today**, or choose **Go → Daily Calendar**.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/days-dark.png">
+    <img src="../images/days-light.png" alt="The daily notes as a calendar of the month, with the entries and todos of each day">
+  </picture>
+</p>
+
+- Each day has the entries of its note and then its todos. Click one to go to it in the note, or click the day to open the note.
+- If a day has more than fits, click **4 more**, or whatever the number is, to list it all.
+- Point at an entry to read the whole line and its time.
+- **Week** gives each day a row with everything written out in full.
+- Right-click a day for the menu of its note.
+
+Click the calendar button again to go back to today's note.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/days-week-dark.png">
+    <img src="../images/days-week-light.png" alt="A week of daily notes, with each day's entries and their times in full">
+  </picture>
+</p>
 
 ### Entries
 

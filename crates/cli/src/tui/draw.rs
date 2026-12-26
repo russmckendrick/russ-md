@@ -1117,6 +1117,9 @@ fn hits(app: &mut App, frame: &mut Frame<'_>, area: Rect, look: &Look) {
             (false, Place::Links) => "No link holds that",
             (false, _) => "No note holds that",
             (true, Place::Links) => "No links are saved yet",
+            (true, Place::All) if app.has_notes() => {
+                "No notes but the daily ones yet. Press n to make one"
+            }
             (true, Place::All) => "There are no notes yet. Press n to make one",
             (true, _) => "There is nothing here yet",
         };

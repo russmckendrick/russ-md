@@ -65,31 +65,9 @@ pub fn summarise(text: &str, fallback: &str) -> Summary {
     Summary { title, snippet }
 }
 
-/// The latest entry of a daily note, for the note list: the time of its last `## 14:32`
-/// heading and the text under it, as `14:32 Call with Sam`. `None` when the note has no
-/// such heading.
-///
-/// `text` may be the end of a long note and start in the middle of a line.
-pub fn latest_entry(text: &str) -> Option<String> {
-    let lines: Vec<&str> = text.lines().collect();
-    let mut in_fence = false;
-    let mut last = None;
-    for (index, line) in lines.iter().enumerate() {
-        if is_fence(line) {
-            in_fence = !in_fence;
-            continue;
-        }
-        if !in_fence && heading_level(line) == Some(2) && is_time(&clean(line)) {
-            last = Some(index);
-        }
-    }
-    let last = last?;
-    Some(snippet_of(&lines[last..], None))
-}
-
 /// Whether a heading's text is a time of day, as an entry's is: `14:32`, or `14:32 · Claude`
 /// for one an assistant made.
-fn is_time(text: &str) -> bool {
+pub(crate) fn is_time(text: &str) -> bool {
     // An entry an assistant made is signed after the time: `14:32 · Claude`.
     let text = text.split_once(" · ").map_or(text, |(time, _)| time);
     let Some((hour, minute)) = text.split_once(':') else {
@@ -113,7 +91,7 @@ fn is_callout_marker(line: &str) -> bool {
 
 /// The lines as one run of plain text, without the line at `skip`, cut to the length the
 /// note list can use.
-fn snippet_of(lines: &[&str], skip: Option<usize>) -> String {
+pub(crate) fn snippet_of(lines: &[&str], skip: Option<usize>) -> String {
     let mut snippet = String::new();
     let mut length = 0;
     let mut in_fence = false;
@@ -309,13 +287,30 @@ fn body_lines(text: &str) -> Vec<&str> {
     }
 }
 
-fn is_fence(line: &str) -> bool {
+/// The lines of a note after its front matter, and the number of the first of them, counted
+/// from 1.
+pub(crate) fn numbered_lines(text: &str) -> (usize, Vec<&str>) {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let lines = body_lines(text);
+    (text.lines().count() - lines.len() + 1, lines)
+}
+
+/// Whether a note that is not a daily note has nothing in it: no words, picture or code.
+/// Only the mark of a heading, which is what a new note begins with, is as good as nothing.
+pub fn is_blank(text: &str) -> bool {
+    numbered_lines(text)
+        .1
+        .iter()
+        .all(|line| line.trim().trim_start_matches('#').is_empty())
+}
+
+pub(crate) fn is_fence(line: &str) -> bool {
     let trimmed = line.trim_start();
     line.len() - trimmed.len() <= 3 && (trimmed.starts_with("```") || trimmed.starts_with("~~~"))
 }
 
 /// The level of an ATX heading (`# ` to `###### `), if the line is one.
-fn heading_level(line: &str) -> Option<usize> {
+pub(crate) fn heading_level(line: &str) -> Option<usize> {
     let trimmed = line.trim_start();
     if line.len() - trimmed.len() > 3 {
         return None;
@@ -333,7 +328,7 @@ pub fn plain_line(line: &str) -> String {
     clean(&emoji::shown(line))
 }
 
-fn clean(line: &str) -> String {
+pub(crate) fn clean(line: &str) -> String {
     let mut rest = line.trim();
 
     // Block marks, outermost first: quotes, then one heading or list mark, then a task box.
@@ -584,34 +579,19 @@ mod tests {
     }
 
     #[test]
-    fn the_latest_entry_of_a_daily_note_is_its_last_time_heading() {
-        let note = "# Saturday 19 December 2026\n\n## 09:15\n\nStand-up.\n\n## 14:32\n\n\
-                    Call with **Sam**: budget approved.\nSee [[Project kickoff]].\n";
-        assert_eq!(
-            latest_entry(note).as_deref(),
-            Some("14:32 Call with Sam: budget approved. See Project kickoff.")
-        );
-        // The end of a long note may start in the middle of a line.
-        assert_eq!(
-            latest_entry("f a sentence.\n\n## 7:05\n\nEarly.").as_deref(),
-            Some("7:05 Early.")
-        );
-    }
-
-    #[test]
-    fn a_heading_that_is_not_a_time_is_not_an_entry() {
-        assert_eq!(latest_entry("# Saturday\n\nNothing yet.\n"), None);
-        assert_eq!(
-            latest_entry("## Plans\n\n## 25:00\n\n## 14:3\n\n### 14:32\n"),
-            None
-        );
-        // A time heading inside a code block is code.
-        assert_eq!(latest_entry("```\n## 14:32\n```\n"), None);
-        // An entry with nothing under it yet is still the latest.
-        assert_eq!(
-            latest_entry("## 09:00\n\nOne.\n\n## 10:00\n").as_deref(),
-            Some("10:00")
-        );
+    fn a_note_with_only_a_heading_mark_is_blank() {
+        for blank in [
+            "",
+            "# ",
+            "#\n\n",
+            "\u{feff}\r\n",
+            "---\ntags: [a]\n---\n\n# \n",
+        ] {
+            assert!(is_blank(blank), "{blank:?}");
+        }
+        for written in ["# Plan\n", "Milk", "![](a.png)", "```\n```\n", "- [ ] \n"] {
+            assert!(!is_blank(written), "{written:?}");
+        }
     }
 
     #[test]

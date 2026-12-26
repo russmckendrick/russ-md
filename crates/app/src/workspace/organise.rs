@@ -9,11 +9,11 @@ use gpui_kit::{
     App, AppContext, Context, Focusable, Window,
     component::input::{InputEvent, InputState},
 };
-use russmd_core::library::{Folder, INBOX_FOLDER, Scope};
+use russmd_core::library::{Folder, INBOX_FOLDER};
 use russmd_core::{Result, note, template, vault};
 
 use super::filing::Job;
-use super::{Renaming, Selection, Workspace, can_move_folder, is_within};
+use super::{Renaming, Selection, SheetState, Workspace, can_move_folder};
 use crate::actions::{
     AddStarterTemplate, CancelName, CloseSearch, CompareCopy, CopyNoteLink, CustomiseFolder,
     DuplicateNotes, DuplicateOpenNote, ExploreNote, MakeDailyTemplate, MoveFolder, MoveNotes,
@@ -21,6 +21,7 @@ use crate::actions::{
     RenameFolder, RenameNote, RenameOpenNote, RevealInFinder, SetNotesPinned, ShareNotes,
     TrashFolder, TrashNotes, TrashOpenNote,
 };
+use crate::document::InFlight;
 use crate::menus::Entry;
 use crate::pins;
 use crate::session::Session;
@@ -96,15 +97,54 @@ impl Workspace {
         let template = self.is_template(&folder);
         let begins = self.folder_template(&folder, cx).filter(|_| !template);
         let when = Session::global(cx).clock.now();
-        self.create_with(folder, window, cx, move || {
-            if template {
+        if template {
+            self.create_with(folder, window, cx, move || {
                 template::create_template(&root, &into).map(|note| (note, None))
-            } else if let Some(begins) = begins {
+            });
+        } else if let Some(begins) = begins {
+            self.create_with(folder, window, cx, move || {
                 template::create(&root, &begins, &into, when).map(|(note, at)| (note, Some(at)))
-            } else {
-                vault::create_note(&root, &into).map(|note| (note, None))
+            });
+        } else {
+            self.begin_note(folder, window, cx);
+        }
+    }
+
+    /// Shows an empty note that is to be in `folder`. It has no file until something is
+    /// written in it, so one that is left as it is leaves nothing behind (the plan, section
+    /// 3.5).
+    fn begin_note(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_unwritten() {
+            if self.doc.as_ref().is_some_and(|doc| {
+                !doc.dirty
+                    && doc.on_disk == vault::NEW_NOTE_TEXT
+                    && doc.place.key().parent() == Some(folder.as_path())
+            }) {
+                // It is on the sheet already.
+                self.caret_to_end(window, cx);
+                return;
             }
-        });
+            if self.doc.as_ref().is_some_and(|doc| doc.dirty) {
+                // What has been typed in one is saved, and takes its name, before the next is
+                // given one: it may be the same.
+                self.close_note(window, cx);
+                self.sheet = SheetState::Loading;
+            }
+        }
+        let root = self.root.clone();
+        let into = folder.clone();
+        let settled = InFlight::settled_in(&root.join(&folder), cx);
+        cx.spawn_in(window, async move |this, cx| {
+            settled.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                let place = move || vault::new_note_place(&root, &into);
+                this.run(window, cx, false, place, move |this, note, window, cx| {
+                    this.unwritten = Some((note.clone(), vault::NEW_NOTE_TEXT.to_owned()));
+                    this.show_new(note, folder, None, window, cx);
+                });
+            });
+        })
+        .detach();
     }
 
     /// Makes a note in `folder` with `make`, which says where the note is and where in it
@@ -121,40 +161,47 @@ impl Workspace {
             cx,
             false,
             make,
-            move |this, (note, caret), window, cx| {
-                // Show the folder the note is in, if the list is showing another.
-                // A new note has no tags, so a list of one tag's notes would not show it.
-                let listed = !matches!(this.selection, Selection::Tag(_))
-                    && match this.selection.scope(&this.daily_folder) {
-                        Scope::All => true,
-                        Scope::Folder(shown) => is_within(&note, &shown),
-                    };
-                if !listed {
-                    this.selection = if folder == Path::new(INBOX_FOLDER) {
-                        Selection::Inbox
-                    } else {
-                        Selection::Folder(folder)
-                    };
-                    this.refresh_list(None, cx);
-                }
-                // The caret goes after the heading mark, ready for the title.
-                this.focus_on_load = true;
-                this.caret_on_load = caret;
-                this.show_note(note, window, cx);
-            },
+            move |this, (note, caret), window, cx| this.show_new(note, folder, caret, window, cx),
         );
+    }
+
+    /// Shows a note that is new in `folder`, ready to be written, with the caret at `caret`
+    /// or else at its end.
+    fn show_new(
+        &mut self,
+        note: PathBuf,
+        folder: PathBuf,
+        caret: Option<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // Show the folder the note is in, if the list is showing another.
+        if !self.would_list(&note, cx) {
+            self.selection = if folder == Path::new(INBOX_FOLDER) {
+                Selection::Inbox
+            } else {
+                Selection::Folder(folder)
+            };
+            self.refresh_list(None, cx);
+        }
+        // The caret goes after the heading mark, ready for the title.
+        self.focus_on_load = true;
+        self.caret_on_load = caret;
+        self.show_note(note, window, cx);
+    }
+
+    /// Whether the list is one that a new note at `note` is in. A new note has no tags, so a
+    /// list of one tag's notes is not.
+    fn would_list(&self, note: &Path, cx: &App) -> bool {
+        !matches!(self.selection, Selection::Tag(_))
+            && self.scope(cx).holds(note, self.daily_date(note).is_some())
     }
 
     /// Shows a note saved from the menu bar's quick entry box, ready to edit: its folder
     /// in the list if the list is showing another, the note on the sheet, the caret at
     /// its end.
     pub fn show_saved_note(&mut self, note: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        let listed = !matches!(self.selection, Selection::Tag(_))
-            && match self.selection.scope(&self.daily_folder) {
-                Scope::All => true,
-                Scope::Folder(shown) => is_within(&note, &shown),
-            };
-        if !listed {
+        if !self.would_list(&note, cx) {
             self.selection = Selection::Inbox;
             self.refresh_list(None, cx);
         }
@@ -315,7 +362,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(note) = self.open.clone() {
+        if let Some(note) = self.open.clone().filter(|_| !self.is_unwritten()) {
             self.name_note(note, window, cx);
         }
     }

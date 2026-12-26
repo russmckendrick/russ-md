@@ -16,6 +16,7 @@ use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use russmd_core::dates::Clock;
+use russmd_core::library::Scope;
 use russmd_core::theme::{Accent, ThemeTokens};
 use tempfile::TempDir;
 
@@ -142,6 +143,33 @@ fn it_opens_on_today_and_goes_through_the_days_there_are() {
 }
 
 #[test]
+fn all_notes_leaves_out_the_daily_ones_unless_the_app_lists_them() {
+    let mut files = sample();
+    files.push((
+        "Daily/2026-12-22.md",
+        "# Tuesday 22 December 2026\n\n## Todo\n\n",
+    ));
+    let mut run = Run::new(120, 20, &files);
+    let screen = run.screen();
+    assert!(screen.contains("Nothing written yet"), "{screen}");
+    run.keys("3");
+    assert_eq!(run.app.matched, 1);
+    assert!(!run.screen().contains("Sunday 20"));
+    // A search is still of every note.
+    run.keys("/wrapped");
+    assert_eq!(run.app.hits[0].rel, Path::new("Daily/2026-12-20.md"));
+    run.press(KeyCode::Esc);
+    run.app.list_in_all_notes(Scope::All);
+    assert_eq!(run.app.matched, 4);
+    run.app.list_in_all_notes(Scope::Standalone);
+    assert_eq!(run.app.matched, 1);
+
+    let mut run = Run::new(120, 20, &sample()[..2]);
+    run.keys("3");
+    assert!(run.screen().contains("No notes but the daily ones yet"));
+}
+
+#[test]
 fn a_day_with_nothing_written_says_so_and_can_be_written_in() {
     let mut run = Run::new(80, 20, &[]);
     assert!(run.screen().contains("Nothing is written here yet"));
@@ -264,7 +292,8 @@ fn notes_are_searched_as_they_are_typed_and_read() {
     );
     run.press(KeyCode::Esc);
     run.press(KeyCode::Esc);
-    assert!(run.screen().contains("3 notes"));
+    assert_eq!(run.app.place, Place::All);
+    assert!(run.screen().contains("1 note"));
     run.keys("/zzz");
     assert!(run.screen().contains("No note holds that"));
 }
@@ -411,8 +440,10 @@ fn s_goes_through_the_searches_kept_in_the_app() {
     run.keys("s");
     assert_eq!(run.app.place_name(), "wrapped");
     assert_eq!(run.app.hits[0].rel, Path::new("Daily/2026-12-20.md"));
+    // After the last of them come all the notes, without the daily ones.
     run.keys("s");
-    assert_eq!(run.app.matched, 3);
+    assert_eq!(run.app.place, Place::All);
+    assert_eq!(run.app.matched, 1);
 }
 
 const PAGE: &str = "---\nsaved: 2026-12-20T10:00:00\n---\n# On type\n\n[On type](https://example.com/type \"example.com \u{b7} About type\")\n";
@@ -451,7 +482,7 @@ fn the_three_columns_are_side_by_side_and_the_keyboard_goes_between_them() {
     assert_eq!(run.app.column, Column::Sidebar);
     run.keys("j");
     assert_eq!(run.app.place, Place::All);
-    assert!(run.screen().contains("6 notes"));
+    assert!(run.screen().contains("4 notes"));
     run.keys("j");
     let screen = run.screen();
     assert!(screen.contains("1 note"), "{screen}");

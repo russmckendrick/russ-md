@@ -439,6 +439,7 @@ impl Workspace {
         self.linked.set_index(self.index.clone());
         self.tags = self.index.tags().to_vec();
         self.todos_from_index(cx);
+        self.days.are_stale();
         self.explorer_is_stale(cx);
         self.follow_renamed_tag(cx);
         // The notes with a tag are known from the index: a tag on show is listed again,

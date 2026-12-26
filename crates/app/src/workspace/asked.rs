@@ -88,6 +88,9 @@ impl Workspace {
         ) || self.row_of(note).is_none()
         {
             self.select(other, window, cx);
+            if self.daily_date(note).is_some() {
+                self.list_the_days(cx);
+            }
         }
     }
 
