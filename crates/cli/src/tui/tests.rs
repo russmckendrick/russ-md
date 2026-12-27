@@ -15,6 +15,7 @@ mod organising;
 mod over;
 mod past;
 mod reaching;
+mod saved;
 mod spelling;
 mod tagging;
 mod typing;
@@ -614,7 +615,9 @@ fn links_are_listed_and_opened_on_the_web() {
         run.app.key(KeyEvent::from(KeyCode::Char('o'))),
         Some(Ask::Open(page))
     );
-    assert_eq!(run.app.key(KeyEvent::from(KeyCode::Char('e'))), None);
+    // `e` is for a note. A saved page is read, and is asked for if it is not here.
+    let ask = run.app.key(KeyEvent::from(KeyCode::Char('e')));
+    assert!(matches!(ask, Some(Ask::FetchText { .. })), "{ask:?}");
 }
 
 #[test]

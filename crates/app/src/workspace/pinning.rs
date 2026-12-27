@@ -190,6 +190,7 @@ impl Workspace {
             cx.notify();
             return;
         }
+        self.saved.take_checks(cx);
         let library = self.library.clone();
         self.refresh_list(Some(&library), cx);
         cx.notify();

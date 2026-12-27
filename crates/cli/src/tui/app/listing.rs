@@ -127,6 +127,12 @@ impl App {
             let name = lang::links::new_collection().to_owned();
             menu.push(Offer::rule());
             menu.push(Offer::new(name, "", Choice::Do(new)).ticked(false));
+            let (name, check) = if self.is_checking() {
+                (lang::links::stop_checking_links(), Command::StopChecking)
+            } else {
+                (lang::common::check_for_dead_links(), Command::CheckLinks)
+            };
+            menu.push(Offer::new(name.to_owned(), "", Choice::Do(check)).ticked(false));
             return menu;
         };
         let order = self.order();

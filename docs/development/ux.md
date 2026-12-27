@@ -286,7 +286,10 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 | Open panel for an image or a file | A line in the bar's place for its path. A file dropped on the terminal types its path there |
 | Quick add, New Note | A line at the foot, where `tab` changes what it makes |
 | Sheet with fields (Customise Folder…) | A box with a field to a line, its name at the left. `↑` and `↓` go from one to the next, `←` and `→` change one that is one of a few, `space` or its first letter lists what it can be, and `↩` saves the box |
-| Collections, along the top of Links or in the place of Folders | Under Links in the sidebar, which `→` opens, with Unsorted last. The list is too narrow for a row of them, and Folders stays where the arrows can reach it |
+| Collections, along the top of Links or in the place of Folders | Under Links in the sidebar, which `→` opens, with Unsorted after them and then Dead links while there are any. The list is too narrow for a row of them, and Folders stays where the arrows can reach it |
+| The details beside a link, saved as they are typed | A box of fields from `i`, saved with `↩`. Its address, the day it was saved and why it is dead are over the fields |
+| The reader, in the place of the cards | The saved page's text, under the link's card and note in the third column. `e` goes to it, as `⌘E` does, and asks for it if it is not saved |
+| Selecting words with the pointer, and `⇧⌘H` | `=` puts a caret on a word of the saved page, `space` begins what is selected and `↩` highlights it. A drag selects too |
 | Sort menu under the list's name | The same, from `S` or a click on the name, which has `▾` after it while there is an order to choose |
 | `⌘` click, `⇧` click, `⌘A` in the note list | `x` selects the note that is chosen as well as the others, `⇧↑` and `⇧↓` or `K` and `J` extend, `⌃A` selects them all. Also `⌥` click, and `⇧` click where the terminal passes it on |
 | Bookmark in the search field, and the sheet that names a search | `⌃S` while searching, and a line at the foot |
@@ -306,6 +309,10 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 - **A folder is named before it is made,** at the foot, as a note is. It is then the one that is chosen, with those it is in open.
 - **A menu of a folder is about that folder,** wherever the page is: New Note there makes one in it.
 - **Selected notes stay selected while the arrows move,** which they do not in the app, because `x` has no pointer to choose the next one with. The tint is on each that is selected and `▌` is on the one the keys are at. `esc` goes back to one. A command for one note says that it is.
+- **On a saved link `e`, `i`, `r` and `#` are what they are for a note,** as near as a link has it: `e` reads its text, `i` opens its details, and `r` and `#` open them at the title and at the tags. A link is not written in as a note is.
+- **A field of several lines breaks a line with `⌃J`,** since `↩` saves the box, or with `⌥↩` where the terminal tells the two apart. The foot says so while the field has the keyboard.
+- **Highlighting goes on until `esc`,** so that one passage can follow another. What `↩` will do is at the foot: "highlight", or "remove the highlight" when the words are in one. The menu's first item is the same command.
+- **How far a check of the links is stands in the place of the count,** as in the app, and so does what it found until another list is shown. Stop Checking Links is in the menu under the list's name and behind `:`.
 - **What changes in many notes at once is seen first,** in a box with the lines before and after, as the app's sheet has them. The arrows scroll the lines and `↩` does it, with its words at the foot of the box: "Rename in 4 Notes". `r` on a tag in the sidebar opens it, because what the sidebar has chosen is what `r` is about there.
 - **A note that leaves the list says where it went,** at the foot: "“Plan” is in the Trash. ⌃Z puts it back". Nothing else that worked is announced, but undo and redo say what they undid, since it may be out of sight. The next note in the list is chosen.
 - **In a menu,** the arrows pass over the lines and what cannot be used, and a letter goes to the next thing that begins with it. `.` closes it again.
@@ -322,7 +329,7 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 - **A file follows its title,** as in the app, once the note is closed. A daily note, a template and a conflict copy keep their names.
 - **What is gone to is never hidden.** A heading folded over it is open for as long as the note is shown, and is still folded the next time.
 - A new note goes where the app would put it: in the folder on show, from that folder's template, or in the Inbox. The note that was made is shown.
-- When something cannot be done there, the foot says so and where it can be: "A saved page is changed in Russ.MD".
+- When something cannot be done there, the foot says so and where it can be: "That is a file. Press o to open this note in Russ.MD, and open it there".
 
 ### What a terminal cannot do
 
@@ -339,7 +346,6 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 These are gaps and not decisions. Take a line out when it is built, and do not add one to put off half of a new feature.
 
 - The calendar of the daily notes and of Todo, and the Explore page, with the button in note info's Links that opens it.
-- Changing a saved link, checking whether it is dead, and highlighting in a saved page.
 - Folding a heading while a note is written in. The editor there draws every line of the text. Headings are folded in the note as it is read.
 - Exporting a note as HTML or PDF.
 - Settings. They are read, and what is chosen in a menu here is kept in them: the colour of an icon, the highlight colour, the order of a list and the searches.

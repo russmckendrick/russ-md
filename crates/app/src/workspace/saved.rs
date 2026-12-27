@@ -37,12 +37,12 @@ use russmd_core::filing::can_move_folder;
 use russmd_core::history::{self, By};
 use russmd_core::index::Index;
 use russmd_core::library::{Folder, SavedLink};
-use russmd_core::link::{self, Change, Place, SortBy};
+use russmd_core::link::{self, Change, Place, SortBy, can_be_read};
 use russmd_core::settings::{
     Collections, LINK_CARD_DEFAULT, LINK_CARD_MAX, LINK_CARD_MIN, SidebarRow,
 };
 use russmd_core::theme::Status;
-use russmd_core::{Result, article, lang, library, reach};
+use russmd_core::{Result, lang, library, reach};
 
 use self::adding::Adding;
 pub use self::adding::{Asks, LinkBox, Shelf, Start, WIDTH as BOX_WIDTH, copied_address};
@@ -178,7 +178,6 @@ struct Writing {
 
 impl Saved {
     pub(super) fn new(cx: &mut Context<Workspace>) -> Self {
-        Self::begin_checks(cx);
         let size = CardSize::of(cx);
         let slider = cx.new(|_| {
             SliderState::new()
@@ -217,7 +216,7 @@ impl Saved {
             tag_list: ListState::new(0, ListAlignment::Top, px(400.)),
             details: None,
             reading: None,
-            checking: Checking::default(),
+            checking: Checking::new(cx),
             adding: None,
             awaiting: Vec::new(),
             pictures: Pictures::new(size.least >= LARGE_CARD),
@@ -368,11 +367,6 @@ fn label(text: &'static str, palette: &Palette) -> gpui_kit::Div {
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(palette.secondary)
         .child(text)
-}
-
-/// Whether its page can be read here: one that is saved, or that may be asked for its text.
-fn can_be_read(link: &SavedLink) -> bool {
-    !link.cloud && (link.page.minutes.is_some() || article::may_be_read(&link.page.address).is_ok())
 }
 
 /// The letter that stands where a link has no picture.

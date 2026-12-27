@@ -6,9 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use gpui_kit::{
-    AppContext, Context, IntoElement, ParentElement, SharedString, Styled, Window, div, px,
-};
+use gpui_kit::{App, Context, IntoElement, ParentElement, SharedString, Styled, Window, div, px};
 use russmd_core::dates::{self, Date};
 use russmd_core::library::SavedLink;
 use russmd_core::link::Place;
@@ -19,6 +17,7 @@ use super::Saved;
 use crate::actions::{CheckLink, CheckLinks, StopCheckingLinks};
 use crate::session::Session;
 use crate::settings_window::button;
+use crate::shared;
 use crate::theme::Palette;
 use crate::workspace::Workspace;
 
@@ -31,6 +30,16 @@ pub(super) struct Checking {
     run: Option<Run>,
     /// How the last check went, in the place of the count until the page shows another.
     pub(super) said: Option<SharedString>,
+}
+
+impl Checking {
+    /// With what the last checks found, which was read at launch.
+    pub(super) fn new(cx: &App) -> Self {
+        Checking {
+            checks: shared::get::<Checks>(cx).cloned().unwrap_or_default(),
+            ..Checking::default()
+        }
+    }
 }
 
 struct Run {
@@ -54,21 +63,11 @@ impl Run {
 }
 
 impl Saved {
-    /// Reads what the last checks found.
-    pub(super) fn begin_checks(cx: &mut Context<Workspace>) {
-        let dir = Session::global(cx).data_dir.clone();
-        let read = cx.background_spawn(async move { Checks::load(&dir) });
-        cx.spawn(async move |this, cx| {
-            let found = read.await;
-            let _ = this.update(cx, |this, cx| {
-                match found {
-                    Ok(checks) => this.saved.checking.checks = checks,
-                    Err(error) => eprintln!("russmd: {error}"),
-                }
-                cx.notify();
-            });
-        })
-        .detach();
+    /// Takes in what the last checks found, here or in the terminal version.
+    pub(in crate::workspace) fn take_checks(&mut self, cx: &App) {
+        if let Some(checks) = shared::get::<Checks>(cx) {
+            self.checking.checks.clone_from(checks);
+        }
     }
 
     pub(super) fn is_checking(&self) -> bool {
@@ -83,8 +82,7 @@ impl Saved {
 
 impl Workspace {
     pub(super) fn dead_links(&self) -> usize {
-        let links = self.library.links.iter();
-        links.filter(|link| self.saved.dead(link).is_some()).count()
+        self.saved.checking.checks.count(&self.library.links)
     }
 
     pub(in crate::workspace) fn check_links(
@@ -99,13 +97,7 @@ impl Workspace {
             // The header, which says how the check goes, is not over a page being read.
             self.close_page(window, cx);
         }
-        let links = self.library.links.iter().filter(|link| !link.cloud);
-        let mut addresses: Vec<String> = links
-            .map(|link| link.page.address.clone())
-            .filter(|address| reach::may_be_checked(address))
-            .collect();
-        addresses.sort();
-        addresses.dedup();
+        let addresses = reach::addresses(&self.library.links);
         if addresses.is_empty() {
             self.saved.checking.said = Some(lang::links::there_is_no_link_to_check().into());
             cx.notify();
@@ -196,47 +188,17 @@ impl Workspace {
         let tally = run.tally();
         let today = Session::global(cx).clock.today();
         let links = &self.library.links;
-        let checks = &mut self.saved.checking.checks;
-        let before = checks.clone();
-        checks.take(&tally, today, |address| {
-            links.iter().any(|link| link.page.address == address)
+        shared::change::<Checks>(cx, |checks| {
+            let before = checks.clone();
+            checks.take(&tally, today, |address| {
+                links.iter().any(|link| link.page.address == address)
+            });
+            *checks != before
         });
-        if *checks != before {
-            let (checks, dir) = (checks.clone(), Session::global(cx).data_dir.clone());
-            cx.background_spawn(async move {
-                if let Err(error) = checks.save(&dir) {
-                    eprintln!("russmd: {error}");
-                }
-            })
-            .detach();
-        }
-        self.saved.checking.said = Some(self.how_it_went(&run, &tally).into());
+        self.saved.take_checks(cx);
+        let said = tally.how_it_went(run.total, self.dead_links());
+        self.saved.checking.said = Some(said.into());
         self.refresh_links(window, cx);
-    }
-
-    fn how_it_went(&self, run: &Run, tally: &Tally) -> String {
-        if tally.is_cut_off() {
-            return lang::links::nothing_could_be_reached_check_your().to_owned();
-        }
-        if run.total == 1 {
-            return match (tally.unsure, tally.dead) {
-                (0, 0) => lang::links::the_page_is_there(),
-                (0, _) => lang::links::that_link_is_dead(),
-                _ => lang::links::the_site_did_not_say_whether(),
-            }
-            .to_owned();
-        }
-        let mut said = match self.dead_links() {
-            0 => lang::links::no_dead_links().to_owned(),
-            dead => lang::links::dead_links_count(dead),
-        };
-        if tally.unsure > 0 {
-            said.push_str(&lang::links::did_not_say(tally.unsure));
-        }
-        if tally.done < run.total {
-            said.push_str(&lang::links::not_checked(run.total - tally.done));
-        }
-        said
     }
 
     /// What the header says in the place of the count, and Stop while there is something

@@ -1,7 +1,7 @@
 //! A line being typed.
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ratatui::text::Span;
+use ratatui::text::{Line, Span};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
@@ -125,6 +125,69 @@ impl Input {
         self.caret = from;
     }
 
+    /// The text in lines of `width` cells, broken at its spaces and where it has a break, as
+    /// many as `height` with the caret in one of them. `is_on` is whether the caret is to be
+    /// seen.
+    pub fn draw_lines(
+        &self,
+        (width, height): (usize, usize),
+        is_on: bool,
+        look: &Look,
+    ) -> Vec<Line<'static>> {
+        // A cell is kept for the caret after the last letter.
+        let room = width.saturating_sub(1).max(1);
+        let mut lines = Vec::new();
+        let (mut from, mut wide, mut space) = (0, 0, None);
+        let mut at = 0;
+        while let Some(part) = self.parts.get(at) {
+            if part.contains('\n') {
+                lines.push(from..at + 1);
+                (from, wide, space, at) = (at + 1, 0, None, at + 1);
+                continue;
+            }
+            if wide + part.width() > room && at > from {
+                let next = space.map_or(at, |space| space + 1);
+                lines.push(from..next);
+                (from, wide, space, at) = (next, 0, None, next);
+                continue;
+            }
+            if part == " " {
+                space = Some(at);
+            }
+            wide += part.width();
+            at += 1;
+        }
+        lines.push(from..self.parts.len());
+        let on = lines
+            .iter()
+            .position(|line| line.contains(&self.caret))
+            .unwrap_or(lines.len() - 1);
+        let top = if is_on {
+            (on + 1).saturating_sub(height)
+        } else {
+            0
+        };
+        let run = |parts: &[String]| parts.concat().replace('\n', "");
+        let drawn = lines.iter().enumerate().skip(top).take(height);
+        drawn
+            .map(|(nth, line)| {
+                if !is_on || nth != on {
+                    return Line::raw(run(&self.parts[line.clone()]));
+                }
+                let under = self
+                    .parts
+                    .get(self.caret)
+                    .filter(|part| !part.contains('\n'));
+                let after = (self.caret + 1).min(line.end)..line.end;
+                Line::from(vec![
+                    Span::raw(run(&self.parts[line.start..self.caret])),
+                    Span::styled(under.cloned().unwrap_or_else(|| " ".to_owned()), look.caret),
+                    Span::raw(run(&self.parts[after])),
+                ])
+            })
+            .collect()
+    }
+
     /// The part of the line that fits in `width` cells, with the caret always in it.
     pub fn draw(&self, width: usize, look: &Look) -> Vec<Span<'static>> {
         let shown = |part: &String| -> String {
@@ -198,6 +261,34 @@ mod tests {
         assert!(input.is_empty());
         input.insert("one\r\ntwo\u{1b}[31m");
         assert_eq!(input.text(), "one\ntwo[31m");
+    }
+
+    #[test]
+    fn a_text_of_several_lines_is_broken_at_its_spaces() {
+        let mut input = Input::default();
+        input.insert("one two three\nfour");
+        let lines = |input: &Input, size, is_on| -> Vec<String> {
+            let lines = input.draw_lines(size, is_on, &Look::plain());
+            lines.iter().map(Line::to_string).collect()
+        };
+        let trimmed = |lines: Vec<String>| -> Vec<String> {
+            lines
+                .iter()
+                .map(|line| line.trim_end().to_owned())
+                .collect()
+        };
+        let all = trimmed(lines(&input, (9, 4), true));
+        assert_eq!(all, ["one two", "three", "four"]);
+        // The caret is at the end, and the lines that fit are those it is in.
+        let last = trimmed(lines(&input, (9, 2), true));
+        assert_eq!(last, ["three", "four"]);
+        assert_eq!(trimmed(lines(&input, (9, 2), false)), ["one two", "three"]);
+        input.insert("\n");
+        assert_eq!(lines(&input, (9, 1), true), [" "]);
+        // A word that is too long for a line is cut, and none is empty.
+        let mut long = Input::default();
+        long.insert("abcdefghij");
+        assert_eq!(lines(&long, (5, 9), false), ["abcd", "efgh", "ij"]);
     }
 
     #[test]

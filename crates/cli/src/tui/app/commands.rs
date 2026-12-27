@@ -11,11 +11,11 @@ use russmd_core::library::{self, INBOX_FOLDER, SortBy};
 use russmd_core::settings::SidebarRow;
 use russmd_core::sketch::Family;
 use russmd_core::table::{self, Align};
-use russmd_core::{address, lang, template, vault};
+use russmd_core::{address, article, lang, link, template, vault};
 
 use super::filing::Wanted;
 use super::picking::{Choice, For, Offer, Picker};
-use super::{App, Ask, Column, Input, Place, Row, Spot, To};
+use super::{App, Ask, Column, Input, Place, Row, Spot, To, saved};
 use crate::notes::{Job, Setting};
 use crate::tui::editor::Make;
 
@@ -77,6 +77,17 @@ pub enum Command {
     RemoveTag(String),
     CopyLink,
     CopyAddress,
+    /// The details of a saved link, the text of its page, and asking for either again.
+    Details,
+    Read,
+    FetchAgain,
+    FetchText,
+    /// Mark words in a saved page, or take the mark off them.
+    Highlight,
+    /// Ask whether this link is dead, or whether any is, and stop asking.
+    CheckLink,
+    CheckLinks,
+    StopChecking,
     ShowInFinder,
     MoveToTrash,
     PutBack,
@@ -179,6 +190,7 @@ impl Command {
             'r' => Command::Rename,
             '#' => Command::Tags,
             'L' => Command::LinksHere,
+            '=' => Command::Highlight,
             'i' => Command::NoteInfo,
             'p' => Command::Pictures,
             'm' => Command::Mouse,
@@ -361,7 +373,13 @@ impl App {
             Command::Turn(column) => self.column = column,
             Command::Search => self.begin_search(),
             Command::NextSearch => self.next_kept_search(),
+            Command::Edit | Command::Read
+                if on.as_ref().is_some_and(|on| self.saved(on).is_some()) =>
+            {
+                return self.read_page(&on?);
+            }
             Command::Edit => return self.write(),
+            Command::Read => return None,
             Command::EditElsewhere => return self.editable().map(Ask::Edit),
             Command::Open => return self.open_elsewhere(on.as_deref()?),
             Command::QuickCapture => self.begin_line(To::Entry),
@@ -423,6 +441,13 @@ impl App {
                 self.copied = Some(address);
                 self.say(lang::common::copied().to_owned(), false);
             }
+            Command::Details => self.show_details(&on?, saved::TITLE),
+            Command::FetchAgain => return self.fetch_again(&on?),
+            Command::FetchText => return self.fetch_text(&on?),
+            Command::Highlight => return self.highlight(),
+            Command::CheckLink => return self.check_link(&on?),
+            Command::CheckLinks => return self.check_links(),
+            Command::StopChecking => return self.is_checking().then_some(Ask::StopChecking),
             Command::ShowInFinder => return on.map(Ask::Reveal),
             Command::MoveToTrash => {
                 if let Some(folder) = self.a_folder(on.as_deref()) {
@@ -440,7 +465,10 @@ impl App {
             Command::Undo => return self.file(Wanted::Undo),
             Command::Redo => return self.file(Wanted::Redo),
             Command::LinksHere => self.list_links_here(),
-            Command::NoteInfo => self.toggle_info(),
+            Command::NoteInfo => match on.filter(|on| self.saved(on).is_some()) {
+                Some(link) => self.show_details(&link, saved::TITLE),
+                None => self.toggle_info(),
+            },
             Command::InfoTab(tab) => {
                 self.show_info(Some(tab));
             }
@@ -518,7 +546,7 @@ impl App {
         let said = if self.binned(&rel).is_some() {
             lang::terminal::that_is_in_the_trash()
         } else if self.saved(&rel).is_some() {
-            lang::terminal::a_saved_page_is_changed_in()
+            lang::terminal::that_is_for_a_note_and()
         } else {
             lang::terminal::nothing_is_written_here_yet_press()
         };
@@ -556,7 +584,8 @@ impl App {
         let is_template = note
             .as_ref()
             .is_some_and(|rel| template::is_template(&self.templates, rel));
-        let is_day = self.shown.is_some() && self.place != Place::Trash;
+        let link = self.shown.as_ref().and_then(|shown| self.saved(&shown.rel));
+        let is_day = self.shown.is_some() && self.place != Place::Trash && link.is_none();
         let (can_fold, can_open) = self.can_fold();
         let (undo, redo) = self.step_names();
         let about = self.info_note().is_some();
@@ -814,6 +843,18 @@ impl App {
             (true, lang::commands::show_todo(), "2", Do::Go(Place::Todo)),
             (true, lang::common::show_links(), "4", Do::Go(Place::Links)),
             (true, lang::common::add_a_link(), "u", Do::AddLink),
+            (
+                !self.is_checking(),
+                lang::common::check_for_dead_links(),
+                "",
+                Do::CheckLinks,
+            ),
+            (
+                self.is_checking(),
+                lang::links::stop_checking_links(),
+                "",
+                Do::StopChecking,
+            ),
             (true, lang::common::add_a_todo(), "t", Do::AddTodo),
             (
                 are_notes,
@@ -862,6 +903,24 @@ impl App {
             ),
         ];
         let own = [
+            (
+                link.is_some_and(|link| !link.cloud),
+                lang::terminal::details_of_this_link(),
+                "i",
+                Do::Details,
+            ),
+            (
+                link.is_some_and(link::can_be_read),
+                lang::terminal::read_this_page(),
+                "e",
+                Do::Read,
+            ),
+            (
+                link.is_some_and(|link| link.page.minutes.is_some()),
+                lang::terminal::highlight_in_this_page(),
+                "=",
+                Do::Highlight,
+            ),
             (
                 self.shown.is_some() && self.place != Place::Trash,
                 lang::terminal::open_in_russ_md_command(),
@@ -1233,12 +1292,7 @@ impl App {
             item(lang::common::move_to_trash(), "⌫", Do::MoveToTrash),
         ];
         if self.saved(rel).is_some() {
-            let mut menu = vec![
-                item(lang::links::open_in_browser(), "o", Do::Open),
-                item(lang::links::copy_address(), "", Do::CopyAddress),
-                Offer::rule(),
-                item(lang::common::move_to(), "▸", Do::MoveTo),
-            ];
+            let mut menu = self.link_menu(rel);
             menu.extend(last);
             return menu;
         }
@@ -1290,6 +1344,53 @@ impl App {
             menu.push(item(versions, "", Do::ShowHistory));
         }
         menu.extend([rule, trash]);
+        menu
+    }
+
+    /// The menu of a saved link, and of its page while that is read, which the app has two
+    /// of.
+    fn link_menu(&self, rel: &Path) -> Vec<Offer> {
+        use Command as Do;
+        let item = |name: &str, key, command| Offer::new(name.to_owned(), key, Choice::Do(command));
+        let Some(saved) = self.saved(rel) else {
+            return Vec::new();
+        };
+        let mut menu = Vec::new();
+        let shown = self.shown.as_ref().map(|shown| shown.rel.as_path());
+        let has_text = saved.page.minutes.is_some();
+        if self.column == Column::Note && shown == Some(rel) && has_text {
+            let mark = if self.is_in_passage() {
+                lang::links::remove_highlight()
+            } else {
+                lang::common::highlight()
+            };
+            menu.push(item(mark, "=", Do::Highlight));
+            menu.push(Offer::rule());
+        }
+        menu.push(item(lang::links::open_in_browser(), "o", Do::Open));
+        if link::can_be_read(saved) {
+            menu.push(item(lang::common::read(), "e", Do::Read));
+        }
+        if !saved.cloud {
+            menu.push(item(lang::links::details(), "i", Do::Details));
+            menu.push(item(lang::links::copy_address(), "", Do::CopyAddress));
+        }
+        if self.can_check(saved) {
+            let check = if self.dead(saved).is_some() {
+                lang::links::check_again()
+            } else {
+                lang::links::check_whether_it_is_dead()
+            };
+            menu.push(item(check, "", Do::CheckLink));
+        }
+        if !saved.cloud {
+            menu.push(item(lang::links::fetch_again(), "", Do::FetchAgain));
+        }
+        if has_text && article::may_be_read(&saved.page.address).is_ok() {
+            menu.push(item(lang::links::fetch_text_again(), "", Do::FetchText));
+        }
+        menu.push(Offer::rule());
+        menu.push(item(lang::common::move_to(), "▸", Do::MoveTo));
         menu
     }
 

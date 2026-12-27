@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use russmd_core::filing::can_move_folder;
 use russmd_core::lang;
-use russmd_core::library::{Folder, INBOX_FOLDER, Library};
+use russmd_core::library::{Folder, INBOX_FOLDER, Library, SavedLink};
 use russmd_core::link;
 use russmd_core::settings::SidebarRow;
 use russmd_core::template;
@@ -33,6 +33,7 @@ impl Place {
         match self {
             Place::Links => Some(link::Place::All),
             Place::Unsorted => Some(link::Place::Unsorted),
+            Place::DeadLinks => Some(link::Place::Dead),
             Place::Collection(folder) => Some(link::Place::Collection(folder.clone())),
             _ => None,
         }
@@ -91,12 +92,21 @@ impl App {
 
     // ----- The rows of the collections -------------------------------------------------------
 
-    /// The collections, under Links while that is open, and those links that are in none.
+    /// Whether a saved page is one of those.
+    pub(super) fn is_among(&self, of: &link::Place, saved: &SavedLink) -> bool {
+        of.holds(saved, Path::new(&self.links))
+            && (*of != link::Place::Dead || self.dead(saved).is_some())
+    }
+
+    /// The collections, under Links while that is open, those links that are in none, and
+    /// those that are dead.
     pub(super) fn collection_rows(&self, rows: &mut Vec<Side>) {
         let Some(library) = self.library() else {
             return;
         };
-        if library.collections.is_empty() || !self.open.contains(&Place::Links) {
+        let dead = self.dead_links();
+        let has_collections = !library.collections.is_empty();
+        if !self.open.contains(&Place::Links) {
             return;
         }
         let counted = |place: &Place| {
@@ -125,13 +135,20 @@ impl App {
                 place,
             });
         }
-        rows.push(Side::Place {
-            place: Place::Unsorted,
-            name: lang::links::unsorted().to_owned(),
+        let row = |place: Place, name: &str, count: usize| Side::Place {
+            place,
+            name: name.to_owned(),
             depth: 1,
-            count: Some(counted(&Place::Unsorted)).filter(|count| *count > 0),
+            count: (count > 0).then_some(count),
             open: None,
-        });
+        };
+        if has_collections {
+            let count = counted(&Place::Unsorted);
+            rows.push(row(Place::Unsorted, lang::links::unsorted(), count));
+        }
+        if dead > 0 {
+            rows.push(row(Place::DeadLinks, lang::links::dead_links(), dead));
+        }
     }
 
     /// Goes to a folder that is new, with those it is in open, so that it can be seen.

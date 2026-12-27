@@ -163,6 +163,10 @@ impl App {
             Goes::Wiki(inner) => self.follow_wiki(inner),
             Goes::Address(address) => self.follow_address(address),
             Goes::Heading(at) => self.toggle_fold(*at),
+            Goes::Passage(words) => {
+                self.go_to_passage(words);
+                None
+            }
         }
     }
 

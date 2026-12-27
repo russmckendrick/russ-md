@@ -17,6 +17,7 @@ use russmd_core::lang;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -26,6 +27,7 @@ use ratatui::crossterm::event::{
     EnableFocusChange, EnableMouseCapture, Event, KeyEventKind,
 };
 use ratatui::crossterm::execute;
+use russmd_core::article::Why;
 use russmd_core::clip::{self, Clip, Link};
 use russmd_core::fetch::Fetched;
 use russmd_core::file_text::Texts;
@@ -35,6 +37,7 @@ use russmd_core::folds::Folds;
 use russmd_core::history::By;
 use russmd_core::index::Index;
 use russmd_core::pins::Pins;
+use russmd_core::reach::{self, Checks};
 use russmd_core::retagging;
 use russmd_core::settings::{self, Settings};
 #[cfg(target_os = "macos")]
@@ -61,12 +64,22 @@ const LOOK_EVERY: Duration = Duration::from_secs(1);
 const LAST_WAIT: Duration = Duration::from_secs(3);
 
 /// What a page that was saved said it is, if it did.
-type Answer = (PathBuf, Option<Clip>);
+struct Answer {
+    rel: PathBuf,
+    clip: Option<Clip>,
+    /// It had been asked before.
+    again: bool,
+}
 
 /// What a page has said, and what that is for.
 enum Came {
     /// A page in Links.
     Saved(Answer),
+    /// The text of a saved page, or why there is none.
+    Text(Result<String, Why>),
+    /// Whether a saved page is still there, and that every one has been asked.
+    Checked(String, reach::Answer),
+    CheckEnded,
     /// The card of an address in a note.
     Card(PathBuf, Link, Option<Clip>),
     /// An image that a note asked for by its address, or why there is none.
@@ -94,6 +107,7 @@ pub fn run(notes: Notes) -> Result<(), String> {
     app.folders = notes.folders();
     app.pins = notes.pins();
     app.folds_are(notes.folds());
+    app.checks_are(notes.checks());
     #[cfg(target_os = "macos")]
     {
         app.guesses = speller::guesses;
@@ -228,6 +242,8 @@ struct Pages {
     asked: usize,
     answer: Sender<Came>,
     answers: Receiver<Came>,
+    /// Stops the check of the links that is being done.
+    stop: Arc<AtomicBool>,
 }
 
 impl Pages {
@@ -238,15 +254,47 @@ impl Pages {
             asked: 0,
             answer,
             answers,
+            stop: Arc::default(),
         }
     }
 
-    fn ask(&mut self, rel: PathBuf, address: String) {
+    fn ask(&mut self, rel: PathBuf, address: String, again: bool) {
         let (answer, text) = (self.answer.clone(), self.keep_text);
         self.asked += 1;
         std::thread::spawn(move || {
-            let _ = answer.send(Came::Saved((rel, Notes::ask(&address, text))));
+            let clip = Notes::ask(&address, text);
+            let _ = answer.send(Came::Saved(Answer { rel, clip, again }));
         });
+    }
+
+    /// Asks a page for its text.
+    fn text(&mut self, address: String) {
+        let answer = self.answer.clone();
+        self.asked += 1;
+        std::thread::spawn(move || {
+            let _ = answer.send(Came::Text(Notes::text_of_page(&address)));
+        });
+    }
+
+    /// Asks whether these pages are still there. It can take minutes, and is not waited for
+    /// when the program ends.
+    fn check(&mut self, addresses: Vec<String>) -> io::Result<()> {
+        let answer = self.answer.clone();
+        let stop = Arc::new(AtomicBool::new(false));
+        self.stop = stop.clone();
+        let check = move || {
+            Notes::check(addresses, &stop, &|address, said| {
+                let _ = answer.send(Came::Checked(address, said));
+            });
+            let _ = answer.send(Came::CheckEnded);
+        };
+        let named = std::thread::Builder::new().name("link-checks".to_owned());
+        named.spawn(check).map(|_| ())
+    }
+
+    /// The check ends once the pages that are being asked have answered.
+    fn stop_checking(&self) {
+        self.stop.store(true, Ordering::Relaxed);
     }
 
     /// Asks about the addresses in a note, one after another.
@@ -279,8 +327,26 @@ impl Pages {
     fn pass_on(&mut self, jobs: &Sender<Job>, app: &mut App) -> bool {
         let mut new = false;
         for answer in self.answers.try_iter() {
-            self.asked -= 1;
+            if !matches!(answer, Came::Checked(..) | Came::CheckEnded) {
+                self.asked -= 1;
+            }
             match answer {
+                Came::Text(text) => {
+                    if let Some(ask) = app.text_came(text) {
+                        let _ = jobs.send(Job::Do(ask));
+                    }
+                    new = true;
+                }
+                Came::Checked(address, said) => {
+                    app.answered_check(address, said);
+                    new = true;
+                }
+                Came::CheckEnded => {
+                    if let Some(ask) = app.check_ended(None) {
+                        let _ = jobs.send(Job::Do(ask));
+                    }
+                    new = true;
+                }
                 Came::Saved(answer) => {
                     let _ = jobs.send(Job::Fill(answer));
                 }
@@ -312,20 +378,26 @@ impl Pages {
 
     /// Waits a little for those that have not answered. Their links are saved either way.
     fn wait(&mut self, jobs: &Sender<Job>) {
+        self.stop_checking();
         let until = Instant::now() + LAST_WAIT;
         while self.asked > 0 {
             let left = until.saturating_duration_since(Instant::now());
             let Ok(answer) = self.answers.recv_timeout(left) else {
                 return;
             };
+            if matches!(answer, Came::Checked(..) | Came::CheckEnded) {
+                continue;
+            }
             self.asked -= 1;
             let _ = match answer {
                 Came::Saved(answer) => jobs.send(Job::Fill(answer)),
                 Came::Card(rel, link, Some(clip)) => {
                     jobs.send(Job::Do(Ask::PutCard(Card { rel, link, clip })))
                 }
-                // An image has no note to go in once the note is closed.
-                Came::Card(_, _, None) | Came::Image { .. } => Ok(()),
+                // An image has no note to go in once the note is closed, and a text has
+                // nobody to read it.
+                Came::Card(_, _, None) | Came::Image { .. } | Came::Text(_) => Ok(()),
+                Came::Checked(..) | Came::CheckEnded => Ok(()),
             };
         }
     }
@@ -403,6 +475,14 @@ fn main_loop(
                     let _ = jobs.send(Job::Scan);
                 }
                 Some(Ask::FetchImage { rel, address }) => pages.fetch(rel, address),
+                Some(Ask::FetchPage { rel, address }) => pages.ask(rel, address, true),
+                Some(Ask::FetchText { address, .. }) => pages.text(address),
+                Some(Ask::CheckLinks(addresses)) => {
+                    if let Err(problem) = pages.check(addresses) {
+                        app.check_ended(Some(problem.to_string()));
+                    }
+                }
+                Some(Ask::StopChecking) => pages.stop_checking(),
                 Some(ask) => {
                     let _ = jobs.send(Job::Do(ask));
                 }
@@ -416,7 +496,7 @@ fn main_loop(
                 app.cleared();
             }
             if let Told::Saved { rel, address } = &told {
-                pages.ask(rel.clone(), address.clone());
+                pages.ask(rel.clone(), address.clone(), false);
             }
             app.told(told);
             stale = true;
@@ -446,6 +526,7 @@ fn main_loop(
             app.folders = notes.folders();
             app.pins_are(notes.pins());
             app.folds_are(notes.folds());
+            app.checks_are(notes.checks());
             // Something may have been put back or deleted in the app.
             let _ = jobs.send(Job::Do(Ask::ReadTrash));
             stale = true;
@@ -467,13 +548,13 @@ fn spell(lines: Vec<String>, tell: &Sender<Told>) {
 }
 
 /// Watches for what the app keeps being saved: the settings, which have the theme and the
-/// searches that are kept, the folders' colours, the pinned notes and the folded headings,
-/// which have a file of their own each, and the Trash.
+/// searches that are kept, the folders' colours, the pinned notes, the folded headings and
+/// the dead links, which have a file of their own each, and the Trash.
 struct SettingsWatch {
     data_dir: PathBuf,
-    kept: [PathBuf; 5],
+    kept: [PathBuf; 6],
     looked: Instant,
-    saved: [Option<SystemTime>; 5],
+    saved: [Option<SystemTime>; 6],
 }
 
 impl SettingsWatch {
@@ -483,6 +564,7 @@ impl SettingsWatch {
             Folders::file(&notes.data_dir),
             Pins::file(&notes.data_dir),
             Folds::file(&notes.data_dir),
+            Checks::file(&notes.data_dir),
             notes.trash_folder(),
         ];
         SettingsWatch {
@@ -579,7 +661,7 @@ fn work(notes: &Notes, jobs: &Receiver<Job>, tell: &Sender<Told>) {
                 Job::Do(_) | Job::Fill(_) => {
                     let done = match job {
                         Job::Do(ask) => perform(notes, &index, ask),
-                        Job::Fill((rel, clip)) => fill(notes, &rel, clip.as_ref()),
+                        Job::Fill(answer) => fill(notes, &answer),
                         Job::Scan => Told::Did(None),
                     };
                     match done {
@@ -632,8 +714,12 @@ fn work(notes: &Notes, jobs: &Receiver<Job>, tell: &Sender<Told>) {
 }
 
 /// Puts what a page said in its link, and says what it is called.
-fn fill(notes: &Notes, rel: &Path, clip: Option<&Clip>) -> Told {
-    let Some(clip) = clip else {
+fn fill(notes: &Notes, answer: &Answer) -> Told {
+    let rel = &answer.rel;
+    let Some(clip) = &answer.clip else {
+        if answer.again {
+            return Told::Did(Some(lang::links::its_page_did_not_answer().to_owned()));
+        }
         return Told::Did(Some(lang::terminal::saved_its_title_could_not_be(shown(
             rel,
         ))));
@@ -740,6 +826,21 @@ fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
                 Err(problem) => Told::Failed(problem),
             };
         }
+        Ask::ChangeLink { rel, changes, into } => match notes.change_link(&rel, &changes) {
+            Ok(Some(to)) => {
+                return Told::LinkChanged {
+                    from: rel,
+                    to,
+                    into,
+                };
+            }
+            Ok(None) => Ok(None),
+            Err(problem) => Err(problem),
+        },
+        Ask::KeepChecks(tally) => match notes.keep_checks(&tally) {
+            Ok(checks) => return Told::Checks(checks),
+            Err(problem) => Err(problem),
+        },
         Ask::Customise { folder, details } => match notes.customise(&folder, details) {
             Ok(folders) => return Told::Folders(folders),
             Err(problem) => Err(problem),
@@ -877,9 +978,15 @@ fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
         #[cfg(not(target_os = "macos"))]
         Ask::Learn(_) => Ok(None),
         // These are the loop's to do.
-        Ask::Edit(_) | Ask::Preview { .. } | Ask::FetchImage { .. } | Ask::Spell(_) | Ask::Quit => {
-            Ok(None)
-        }
+        Ask::Edit(_)
+        | Ask::Preview { .. }
+        | Ask::FetchImage { .. }
+        | Ask::FetchPage { .. }
+        | Ask::FetchText { .. }
+        | Ask::CheckLinks(_)
+        | Ask::StopChecking
+        | Ask::Spell(_)
+        | Ask::Quit => Ok(None),
     };
     match done {
         // A tick, or a note opened in the app, is seen without being told of.

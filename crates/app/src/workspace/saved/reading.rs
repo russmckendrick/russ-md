@@ -17,11 +17,11 @@ use gpui_kit::{
     component::input::{InputEvent, InputState},
     div, px,
 };
-use russmd_core::article::{self, Places, Why};
-use russmd_core::link::{self, Change};
+use russmd_core::article::{self, Marked, Places, Why};
+use russmd_core::link::{self, Change, can_be_read};
 use russmd_core::{lang, library, links, page};
 
-use super::{What, can_be_read, link_title};
+use super::{What, link_title};
 use crate::actions::{
     CloseLinkDetails, FetchPageText, HighlightPassage, OpenClip, OpenSavedLink, ReadChosenLink,
     ReadSavedLink, RemoveHighlight, ScrollPage, ToggleLinkDetails,
@@ -54,7 +54,7 @@ pub(super) struct Reading {
     /// Which reading of the file or the site is the latest.
     job: u64,
     /// What is marked, as places in what the view shows, and what they were found in.
-    marks: Vec<(Range<usize>, String)>,
+    marks: Vec<Marked>,
     marked: Option<(RenderedText, Vec<String>)>,
     /// A passage to go to when it is drawn.
     go_to: Option<SharedString>,
@@ -77,40 +77,6 @@ fn page_extensions(cx: &App) -> MarkdownExtensions {
         &NoteFolder::default(),
         Palette::global(cx).marker(),
     )
-}
-
-/// What is said when there is nothing to read.
-fn reason(why: &Why) -> (&'static str, String) {
-    match why {
-        Why::NotAsked => (
-            lang::links::this_page_is_not_asked_for(),
-            lang::links::its_address_is_on_your_own().to_owned(),
-        ),
-        Why::Video => (
-            lang::links::this_is_a_video(),
-            lang::links::open_it_in_your_browser().to_owned(),
-        ),
-        Why::Failed(detail) => (lang::links::the_page_did_not_come(), first_upper(detail)),
-        Why::SignIn => (
-            lang::links::the_site_asks_you_to_sign(),
-            lang::links::open_the_page_in_your_browser().to_owned(),
-        ),
-        Why::NoText => (
-            lang::links::no_text_was_found_on_this(),
-            lang::links::some_pages_are_only_put_together().to_owned(),
-        ),
-    }
-}
-
-fn first_upper(detail: &str) -> String {
-    let detail = detail.trim_end_matches('.');
-    let mut letters = detail.chars();
-    let first: String = letters
-        .next()
-        .into_iter()
-        .flat_map(char::to_uppercase)
-        .collect();
-    format!("{first}{}.", letters.as_str())
 }
 
 impl Workspace {
@@ -367,10 +333,7 @@ impl Workspace {
             return;
         }
         let places = Places::new(rendered.as_str());
-        reading.marks = wanted
-            .iter()
-            .filter_map(|words| Some((places.find(words)?, words.clone())))
-            .collect();
+        reading.marks = places.marks(wanted);
         let palette = Palette::global(cx);
         let (ink, wash, strong) = (palette.marker(), palette.accent_wash, palette.current_match);
         let mut washes: Vec<RangeHighlight> = reading
@@ -552,11 +515,7 @@ impl Workspace {
 
     /// The passage that is marked already and has all of the selection in it.
     fn marked_passage(&self, selected: &Range<usize>) -> Option<&str> {
-        let marks = &self.saved.reading.as_ref()?.marks;
-        marks
-            .iter()
-            .find(|(at, _)| at.start <= selected.start && selected.end <= at.end)
-            .map(|(_, words)| words.as_str())
+        link::marked_at(&self.saved.reading.as_ref()?.marks, selected)
     }
 
     pub(in crate::workspace) fn highlight_passage(
@@ -572,23 +531,10 @@ impl Workspace {
             return;
         };
         let link = reading.link.clone();
-        let mut changes = Vec::new();
-        if let Some(words) = self.marked_passage(&selected) {
-            changes.push(Change::Unhighlight(words.to_owned()));
-        } else {
-            // Passages that meet become one.
-            let mut whole = selected;
-            for (at, words) in &reading.marks {
-                if at.start < whole.end && whole.start < at.end {
-                    whole = whole.start.min(at.start)..whole.end.max(at.end);
-                    changes.push(Change::Unhighlight(words.clone()));
-                }
-            }
-            let rendered = reading.view.read(cx).rendered_text();
-            let Some(words) = rendered.as_str().get(whole) else {
-                return;
-            };
-            changes.push(Change::Highlight(words.to_owned()));
+        let rendered = reading.view.read(cx).rendered_text();
+        let changes = link::marking(rendered.as_str(), &reading.marks, selected);
+        if changes.is_empty() {
+            return;
         }
         // The selection is the window's, and the ink is seen only without it.
         TextSelection::clear(window, cx);
@@ -841,7 +787,7 @@ impl Workspace {
 
 /// The page when it has no text to show, and why.
 fn render_nothing(why: &Why, link: &std::path::Path, palette: &Palette) -> AnyElement {
-    let (title, about) = reason(why);
+    let (title, about) = why.said();
     let again = matches!(why, Why::Failed(_) | Why::NoText);
     div()
         .flex_1()

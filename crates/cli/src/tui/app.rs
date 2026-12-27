@@ -14,10 +14,12 @@ mod form;
 mod going;
 mod info;
 mod listing;
+mod marking;
 mod mouse;
 mod organising;
 mod past;
 mod picking;
+mod saved;
 mod spelling;
 mod tagging;
 mod writing;
@@ -45,6 +47,7 @@ use russmd_core::library::{Folder, INBOX_FOLDER, Note, SavedLink};
 use russmd_core::links::{self, NewNote};
 use russmd_core::past::{Against, Shown as Version, Whose};
 use russmd_core::pins::Pins;
+use russmd_core::reach::{Checks, Tally};
 use russmd_core::retag::Retag;
 use russmd_core::retagging::{Has, Ready, Tagged};
 use russmd_core::settings::Settings;
@@ -58,13 +61,15 @@ pub use self::commands::Command as Do;
 use self::commands::Command;
 use self::filing::{Doing, Wanted};
 pub use self::finding::Finding;
-pub use self::form::{Form, Holds, Tint};
+pub use self::form::{Field, Form, Holds, Tint};
 use self::going::Before;
 pub use self::info::{Info, MapPlace, no_links};
 pub use self::listing::Selected;
+use self::marking::{Marking, PageText};
 pub use self::mouse::{Spot, matters};
 pub use self::past::{Past, Sheet, is_told};
 pub use self::picking::Picker;
+use self::saved::Checking;
 use self::spelling::{Guesses, Spelling};
 pub use self::tagging::TagSheet;
 pub use self::writing::Card;
@@ -90,6 +95,8 @@ pub enum Place {
     Links,
     Collection(PathBuf),
     Unsorted,
+    /// Those whose pages have gone.
+    DeadLinks,
     Folder(PathBuf),
     /// A search kept in the app, by its words.
     Search(String),
@@ -273,6 +280,26 @@ pub enum Ask {
         name: String,
         link: Option<PathBuf>,
     },
+    /// Change a saved link, and then put it in the collection at `into`.
+    ChangeLink {
+        rel: PathBuf,
+        changes: Vec<link::Change>,
+        into: Option<PathBuf>,
+    },
+    /// Ask a saved page again what it is, or for its text.
+    FetchPage {
+        rel: PathBuf,
+        address: String,
+    },
+    FetchText {
+        rel: PathBuf,
+        address: String,
+    },
+    /// Ask the sites whether what is at these addresses is still there, and stop asking.
+    CheckLinks(Vec<String>),
+    StopChecking,
+    /// Keep what they said, for the app too.
+    KeepChecks(Tally),
     /// Give a folder its icon, colour, description and template.
     Customise {
         folder: PathBuf,
@@ -337,6 +364,7 @@ impl Ask {
                 | Ask::CountLines { .. }
                 | Ask::Compare { .. }
                 | Ask::ClearHistory(_)
+                | Ask::KeepChecks(_)
                 | Ask::Open(_)
         )
     }
@@ -448,6 +476,15 @@ pub enum Told {
         from: PathBuf,
         to: PathBuf,
     },
+    /// A saved link was changed, and may have another name now. `into` is where it is still
+    /// to go.
+    LinkChanged {
+        from: PathBuf,
+        to: PathBuf,
+        into: Option<PathBuf>,
+    },
+    /// Which links are dead now.
+    Checks(Checks),
     /// A web page was saved, and is still to be asked what it is.
     Saved {
         rel: PathBuf,
@@ -493,6 +530,8 @@ pub struct Hit {
     pub under: String,
     /// When it was last changed, or saved, in as few words as say it.
     pub when: String,
+    /// It is a link whose page has gone, which is said in the place of its day.
+    pub dead: bool,
     /// The group that begins with it, in a list that is parted by date.
     pub group: Option<String>,
     /// It is a folder, which only the Trash lists.
@@ -520,6 +559,7 @@ impl Hit {
             file: None,
             under,
             when: String::new(),
+            dead: false,
             group: None,
             folder: false,
         }
@@ -549,6 +589,7 @@ impl Hit {
             file,
             under: String::new(),
             when: String::new(),
+            dead: false,
             group: None,
             folder: false,
         }
@@ -625,6 +666,8 @@ struct Kept {
     width: usize,
     scan: u64,
     lines: Vec<Drawn>,
+    /// The text of the page, if it is a saved one whose text is here.
+    page: Option<PageText>,
 }
 
 pub struct App {
@@ -720,6 +763,19 @@ pub struct App {
     pub picker: Option<Picker>,
     pub tag_sheet: Option<TagSheet>,
     pub form: Option<Form>,
+    /// Which links are dead, the check that is being done, and how the last one went.
+    checks: Checks,
+    checking: Option<Checking>,
+    checked: Option<String>,
+    /// The link whose page has been asked for its text, and one whose text has come and is to
+    /// be gone to.
+    text_asked: Option<PathBuf>,
+    text_wanted: Option<PathBuf>,
+    /// The words of a saved page that are being chosen, the word that the pointer was pressed
+    /// on, and where the page was last drawn.
+    marking: Option<Marking>,
+    pressed: Option<usize>,
+    pub page_area: Option<Rect>,
     /// A folder that has been made and not yet been read.
     made_folder: Option<PathBuf>,
     /// The folder that the line at the foot is for, if it is not that of the place.
@@ -830,6 +886,14 @@ impl App {
             picker: None,
             tag_sheet: None,
             form: None,
+            checks: Checks::default(),
+            checking: None,
+            checked: None,
+            text_asked: None,
+            text_wanted: None,
+            marking: None,
+            pressed: None,
+            page_area: None,
             made_folder: None,
             line_in: None,
             menu_near: None,
@@ -961,6 +1025,7 @@ impl App {
     fn aim(&mut self) {
         self.aim_at_list();
         self.tidy_find();
+        self.tidy_marking();
     }
 
     fn aim_at_list(&mut self) {
@@ -1006,7 +1071,8 @@ impl App {
             row(Place::inbox(), lang::common::inbox(), inbox),
             row(Place::Todo, lang::common::todo(), self.open_todos().0),
         ];
-        let has_collections = library.is_some_and(|library| !library.collections.is_empty());
+        let has_collections =
+            library.is_some_and(|library| !library.collections.is_empty()) || self.dead_links() > 0;
         rows.push(Side::Place {
             place: Place::Links,
             name: lang::common::links_label().to_owned(),
@@ -1098,6 +1164,7 @@ impl App {
             Place::Todo => lang::common::todo().to_owned(),
             Place::Links => lang::common::links_label().to_owned(),
             Place::Unsorted => lang::links::unsorted().to_owned(),
+            Place::DeadLinks => lang::links::dead_links().to_owned(),
             Place::Collection(folder) => {
                 crate::notes::shown(folder.strip_prefix(&self.links).unwrap_or(folder))
                     .replace('/', " / ")
@@ -1129,6 +1196,9 @@ impl App {
         self.home();
         self.let_go_of_selected();
         self.befores.clear();
+        if place != self.place {
+            self.checked = None;
+        }
         if place == self.place && place != Place::Today && self.query.is_empty() {
             return;
         }
@@ -1207,7 +1277,7 @@ impl App {
                 .parent()
                 .filter(|above| !above.as_os_str().is_empty())
                 .map(|above| self.place_of_folder(above)),
-            Place::Unsorted => Some(Place::Links),
+            Place::Unsorted | Place::DeadLinks => Some(Place::Links),
             Place::Tag(key) => key
                 .rsplit_once('/')
                 .map(|(above, _)| Place::Tag(above.to_owned())),
@@ -1271,11 +1341,19 @@ impl App {
             } else if self.has(rel) {
                 lines = self.with_folds(rel, text, lines);
             }
+            let page = self.saved(rel).and_then(|saved| {
+                let at = link::page_text_at(text)?;
+                Some(PageText::of(text, &at, &lines, &saved.page.highlights))
+            });
+            if page.is_some() {
+                marking::lead_to_passages(&mut lines, &link::highlights_at(text));
+            }
             self.kept = Some(Kept {
                 rel: rel.to_path_buf(),
                 width,
                 scan: self.scan,
                 lines,
+                page,
             });
         }
         self.kept.as_ref().map(|kept| kept.lines.as_slice())
@@ -1319,6 +1397,7 @@ impl App {
                     self.visit(made, None);
                 }
                 self.show_what_came();
+                self.show_text_that_came();
                 // Something was put back, or it changed in the app.
                 if self.place == Place::Trash {
                     self.asks.push_back(Ask::ReadTrash);
@@ -1371,6 +1450,8 @@ impl App {
                 self.was_made(rel.clone());
                 self.preview(rel, links);
             }
+            Told::LinkChanged { from, to, into } => self.link_changed(&from, to, into),
+            Told::Checks(checks) => self.checks_are(checks),
             Told::Saved { rel, .. } => {
                 let saved = crate::notes::shown(&rel);
                 self.say(lang::terminal::saved_asking_the_page_for_its(&saved), false);
@@ -1566,6 +1647,7 @@ impl App {
             Place::Tag(key) => found.index.tags().iter().any(|tag| tag.key == *key),
             Place::Collection(folder) => found.library.collection_at(folder).is_some(),
             Place::LinksTo(rel) => found.index.text(rel).is_some(),
+            Place::DeadLinks => self.dead_links() > 0,
             _ => true,
         };
         if !there {
@@ -1601,7 +1683,7 @@ impl App {
             if let Some(of) = of.filter(|of| *of != link::Place::All) {
                 results.found.retain(|result| {
                     let saved = found.library.link_at(&result.rel);
-                    saved.is_some_and(|saved| of.holds(saved, Path::new(&self.links)))
+                    saved.is_some_and(|saved| self.is_among(&of, saved))
                 });
                 results.notes = results.found.len();
             }
@@ -1614,10 +1696,13 @@ impl App {
             };
             let hits = results.found.into_iter().map(|result| {
                 let known = known(&result.rel);
-                let (under, when) = known.map(|hit| (hit.under, hit.when)).unwrap_or_default();
+                let (under, when, dead) = known
+                    .map(|hit| (hit.under, hit.when, hit.dead))
+                    .unwrap_or_default();
                 Hit {
                     under,
                     when,
+                    dead,
                     ..Hit::of(result)
                 }
             });
@@ -1718,11 +1803,15 @@ impl App {
             (false, true) => page.detail.clone(),
             (true, _) => page.about.clone(),
         };
+        let day = saved.when().map(|when| briefly(when, self.today, false));
+        let dead = self.dead(saved).is_some();
         Hit {
-            when: saved
-                .when()
-                .map(|when| briefly(when, self.today, false))
-                .unwrap_or_default(),
+            when: if dead {
+                lang::links::dead_link().to_owned()
+            } else {
+                day.unwrap_or_default()
+            },
+            dead,
             ..Hit::plain(&saved.rel, &page.title, under)
         }
     }
@@ -1783,12 +1872,13 @@ impl App {
             return self.days(&in_order(&|note| note.rel.starts_with(&self.daily)));
         }
         match &self.place {
-            Place::Links | Place::Unsorted | Place::Collection(_) => {
+            Place::Links | Place::Unsorted | Place::Collection(_) | Place::DeadLinks => {
                 let of = self.place.links().unwrap_or_default();
                 let (links, top) = (&library.links, Path::new(&self.links));
                 let order = self.settings.links_order();
                 let listed = link::listed(links, top, &of, order, "", |_| false);
                 let links = listed.into_iter().filter_map(|at| links.get(at));
+                let links = links.filter(|saved| self.is_among(&of, saved));
                 links.map(|saved| self.link_hit(saved)).collect()
             }
             Place::Tag(key) => {
@@ -1911,6 +2001,10 @@ impl App {
                 return self.run(Command::Find);
             }
             if let Some(done) = self.beside_key(key) {
+                return done;
+            }
+            let is_free = !self.help && self.typing.is_none() && self.form.is_none();
+            if is_free && let Some(done) = self.marking_key(key) {
                 return done;
             }
             if self.writing_key(key) {

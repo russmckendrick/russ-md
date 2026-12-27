@@ -23,7 +23,7 @@ use russmd_core::settings::SidebarRow;
 use russmd_core::todo::Item;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-use super::app::{App, Column, Finding, Hit, Place, Row, Side, Spot, To};
+use super::app::{App, Column, Finding, Form, Hit, Holds, Place, Row, Side, Spot, To};
 use super::editor::{Asked, State};
 use crate::look::Look;
 use crate::notes::clean;
@@ -123,11 +123,11 @@ const KEYS: [(&str, &[(&str, &str)]); 7] = [
             ("L", lang::terminal::what_links_to_it()),
             ("i", lang::terminal::what_is_in_it_and_its()),
             ("[ ]", lang::terminal::the_daily_note_before_and_after()),
-            ("r", lang::terminal::rename_it()),
-            ("#", lang::terminal::its_tags()),
+            ("r, #", lang::terminal::rename_it_and_its_tags()),
             ("⌫", lang::terminal::move_it_to_the_trash()),
             ("e, E", lang::terminal::write_in_it_here_or_in_your()),
             ("o", lang::terminal::open_in_russ_md_or_a()),
+            ("e i =", lang::terminal::in_a_saved_page()),
         ],
     ),
 ];
@@ -478,6 +478,36 @@ fn keys_of(app: &App) -> (Keys, Keys) {
             &[],
         );
     }
+    let field = |form: &'_ Form| match form.fields.get(form.at).map(|field| &field.holds) {
+        Some(Holds::Text { breaks, .. }) => Some(*breaks),
+        _ => None,
+    };
+    if let Some(breaks) = app.form.as_ref().and_then(field) {
+        return if breaks {
+            (
+                const {
+                    &[
+                        ("↑ ↓", lang::terminal::move_it()),
+                        ("⌃J", lang::terminal::new_line()),
+                        ("↩", lang::terminal::save()),
+                        ("esc", lang::terminal::close()),
+                    ]
+                },
+                &[],
+            )
+        } else {
+            (
+                const {
+                    &[
+                        ("↑ ↓", lang::terminal::move_it()),
+                        ("↩", lang::terminal::save()),
+                        ("esc", lang::terminal::close()),
+                    ]
+                },
+                &[],
+            )
+        };
+    }
     if app.form.is_some() {
         return (
             const {
@@ -666,6 +696,33 @@ fn keys_of(app: &App) -> (Keys, Keys) {
             &[],
         );
     }
+    if app.is_marking() {
+        return if app.is_in_passage() {
+            (
+                const {
+                    &[
+                        ("← → ↑ ↓", lang::terminal::move_it()),
+                        ("space", lang::terminal::select()),
+                        ("↩", lang::terminal::remove_the_highlight()),
+                        ("esc", lang::terminal::close()),
+                    ]
+                },
+                &[],
+            )
+        } else {
+            (
+                const {
+                    &[
+                        ("← → ↑ ↓", lang::terminal::move_it()),
+                        ("space", lang::terminal::select()),
+                        ("↩", lang::terminal::highlight()),
+                        ("esc", lang::terminal::close()),
+                    ]
+                },
+                &[],
+            )
+        };
+    }
     let on = match app.column {
         Column::Note => app.chosen_mark().map(|mark| &mark.goes),
         Column::Sidebar | Column::List => None,
@@ -786,11 +843,15 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                 ]
             }
         }
-        (Column::List, Place::Links | Place::Collection(_) | Place::Unsorted) => {
+        (
+            Column::List,
+            Place::Links | Place::Collection(_) | Place::Unsorted | Place::DeadLinks,
+        ) => {
             const {
                 &[
                     ("↩", lang::terminal::read()),
                     ("o", lang::terminal::open_in_the_browser()),
+                    ("i", lang::terminal::details()),
                     ("u", lang::terminal::save_one()),
                     (".", lang::terminal::menu()),
                     ("/", lang::terminal::search()),
@@ -815,6 +876,19 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                     (".", lang::terminal::menu()),
                     ("r", lang::terminal::rename()),
                     ("o", lang::terminal::open_in_russ_md()),
+                ]
+            }
+        }
+        (Column::Note, _) if app.is_on_link() => {
+            const {
+                &[
+                    ("esc", lang::terminal::back()),
+                    ("space", lang::terminal::read_on()),
+                    ("e", lang::terminal::to_its_text()),
+                    ("=", lang::terminal::highlight()),
+                    ("i", lang::terminal::details()),
+                    ("o", lang::terminal::open_in_the_browser()),
+                    (".", lang::terminal::menu()),
                 ]
             }
         }
@@ -875,7 +949,7 @@ fn page_of(
     area: Rect,
     lines: &[Drawn],
     scroll: usize,
-    marked: &dyn Fn(&Drawn) -> Vec<Marked>,
+    marked: &dyn Fn(usize, &Drawn) -> Vec<Marked>,
     look: &Look,
 ) -> usize {
     let height = usize::from(area.height);
@@ -884,7 +958,7 @@ fn page_of(
         put(
             frame,
             row(area, at),
-            with_marks(&drawn.line, &marked(drawn)),
+            with_marks(&drawn.line, &marked(scroll + at, drawn)),
         );
     }
     thumb(frame, area, scroll, lines.len(), look);
@@ -897,6 +971,27 @@ fn sought(typed: &str) -> Vec<String> {
         .split(['"', ' '])
         .filter(|word| !word.is_empty() && !word.starts_with('#'))
         .map(str::to_ascii_lowercase)
+        .collect()
+}
+
+/// What is over and what is under anything else that is marked on a line.
+type OverAndUnder = (Vec<Marked>, Vec<Marked>);
+
+/// On each line in view of a saved page, the words that are being chosen and those that are
+/// highlighted.
+fn passages_in(app: &App, scroll: usize, page: Rect, look: &Look) -> Vec<OverAndUnder> {
+    let styled = |parts: Vec<std::ops::Range<usize>>, style: Style| {
+        parts.into_iter().map(move |part| (part, style))
+    };
+    let on = |line: usize| {
+        let (chosen, caret) = app.chosen_on(line);
+        let over = styled(caret, look.caret).chain(styled(chosen, look.chosen));
+        let marks = app.page_text().map(|text| text.marked_on(line));
+        let under = styled(marks.unwrap_or_default(), look.highlight);
+        (over.collect(), under.collect())
+    };
+    (scroll..scroll + usize::from(page.height))
+        .map(on)
         .collect()
 }
 
@@ -1094,6 +1189,7 @@ fn mark_of(app: &App, place: &Place, open: Option<bool>) -> (&'static str, Style
             ("↓ ", look.row(SidebarRow::Inbox))
         }
         Place::Unsorted => ("■ ", look.muted),
+        Place::DeadLinks => ("■ ", look.overdue),
         Place::Folder(folder) | Place::Collection(folder) => {
             let colour = app.folder_colour(folder);
             let style = colour.map_or(look.accent, |colour| look.ink(colour));
@@ -1194,7 +1290,10 @@ fn cut_to(text: &str, width: usize) -> String {
 fn list(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
     let area = under_description(app, frame, body(column), look);
     app.list_height = usize::from(area.height);
-    let count = if app.place == Place::Todo {
+    let checked = app.check_said().filter(|_| app.place.links().is_some());
+    let count = if let Some(said) = checked {
+        said
+    } else if app.place == Place::Todo {
         match app.open_todos() {
             (0, _) => String::new(),
             (open, in_notes) => lang::terminal::to_do_in(lang::common::notes(in_notes), open),
@@ -1377,6 +1476,7 @@ fn note(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
 /// The note as it is read, or what is there while none is chosen.
 fn reading(app: &mut App, frame: &mut Frame<'_>, column: Rect, page: Rect, look: &Look) {
     app.note_height = usize::from(page.height);
+    app.page_area = None;
     if app.found.is_none() {
         say(frame, page, lang::terminal::reading_your_notes(), look);
         return;
@@ -1418,15 +1518,30 @@ fn reading(app: &mut App, frame: &mut Frame<'_>, column: Rect, page: Rect, look:
     let mut titled = false;
     // Taken while the lines are, which are the app's too.
     let finding = app.finding.take();
-    let marked = |drawn: &Drawn| match &finding {
-        Some(finding) => found_on(drawn, finding, look),
-        None => words_on(&drawn.line, &words, look),
+    if let Some(lines) = app.drawn(&rel, width_of(page)) {
+        if let Some(from) = from {
+            scroll = render::line_at(lines, from).saturating_sub(over);
+        }
+        let most = lines.len().saturating_sub(usize::from(page.height));
+        scroll = app.scroll_for_marking(scroll.min(most)).min(most);
+    }
+    let passages = app
+        .is_there_text()
+        .then(|| passages_in(app, scroll, page, look));
+    let marked = |at: usize, drawn: &Drawn| {
+        let mut marked = match &finding {
+            Some(finding) => found_on(drawn, finding, look),
+            None => words_on(&drawn.line, &words, look),
+        };
+        let on = passages.as_ref().and_then(|all| all.get(at - scroll));
+        let (over, under) = on.cloned().unwrap_or_default();
+        // What is being chosen is over what was found, and that over what is highlighted.
+        marked.splice(0..0, over);
+        marked.extend(under);
+        marked
     };
     match app.drawn(&rel, width_of(page)) {
         Some(lines) => {
-            if let Some(from) = from {
-                scroll = render::line_at(lines, from).saturating_sub(over);
-            }
             scroll = page_of(frame, page, lines, scroll, &marked, look);
             // Tags can be above the title.
             titled = lines
@@ -1449,7 +1564,10 @@ fn reading(app: &mut App, frame: &mut Frame<'_>, column: Rect, page: Rect, look:
                             Goes::Box(_) => {
                                 cells(row(page, at), &(mark.cells.start..drawn.line.width()))
                             }
-                            Goes::Wiki(_) | Goes::Address(_) | Goes::Heading(_) => place,
+                            Goes::Wiki(_)
+                            | Goes::Address(_)
+                            | Goes::Heading(_)
+                            | Goes::Passage(_) => place,
                         };
                         frame.buffer_mut().set_style(whole, look.chosen);
                         if !barred {
@@ -1481,6 +1599,7 @@ fn reading(app: &mut App, frame: &mut Frame<'_>, column: Rect, page: Rect, look:
     if let Some(shown) = &mut app.shown {
         shown.scroll = scroll;
         (shown.from, shown.at_top) = (None, false);
+        app.page_area = Some(page);
     }
 }
 
@@ -1521,6 +1640,8 @@ struct About {
     place: String,
     name: String,
     end: String,
+    /// It is a link whose page has gone, which is said in the place of its day.
+    dead: bool,
 }
 
 impl About {
@@ -1537,6 +1658,10 @@ impl About {
             Span::styled(name.to_owned(), look.strong),
         ];
         heading(frame, column, cut_spans(spans, room), &self.end, look);
+        if self.dead {
+            let end = line_end(inside(row(column, 0)), &self.end);
+            frame.buffer_mut().set_style(end, look.overdue);
+        }
     }
 }
 
@@ -1558,6 +1683,7 @@ fn about(app: &App, rel: &std::path::Path) -> About {
             place,
             name: dates::long_date(day),
             end: dates::relative_day(day, app.today),
+            dead: false,
         };
     }
     if let Some(note) = app.listed(rel) {
@@ -1565,13 +1691,19 @@ fn about(app: &App, rel: &std::path::Path) -> About {
             place,
             name: clean(&note.title),
             end: dates::local(note.modified).map(when).unwrap_or_default(),
+            dead: false,
         };
     }
     if let Some(saved) = app.saved(rel) {
         return About {
             place: String::new(),
             name: clean(&saved.page.host()),
-            end: saved.when().map(when).unwrap_or_default(),
+            end: if app.dead(saved).is_some() {
+                lang::links::dead_link().to_owned()
+            } else {
+                saved.when().map(when).unwrap_or_default()
+            },
+            dead: app.dead(saved).is_some(),
         };
     }
     About::default()
@@ -1750,7 +1882,8 @@ fn hits(app: &mut App, frame: &mut Frame<'_>, area: Rect, look: &Look) {
             heading.insert(0, Span::styled("■ ", look.muted));
         }
         put(frame, title, cut_spans(heading, wide.saturating_sub(taken)));
-        put(frame, line_end(title, when), Line::styled(when, look.muted));
+        let day = if hit.dead { look.overdue } else { look.muted };
+        put(frame, line_end(title, when), Line::styled(when, day));
         let under = inside(row(area, title_at + 1));
         match (&hit.file, &hit.line) {
             (Some(file), _) => {

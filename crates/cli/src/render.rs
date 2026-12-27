@@ -55,6 +55,15 @@ impl Drawn {
         from
     }
 
+    /// The bytes of the line that are from the note, a piece at a time, each with the place
+    /// in the note it is from.
+    pub fn parts(&self) -> impl Iterator<Item = (Range<usize>, usize)> + '_ {
+        let whole: usize = self.line.spans.iter().map(|span| span.content.len()).sum();
+        let ends = self.seams.iter().skip(1).map(|seam| seam.0);
+        let seams = self.seams.iter().zip(ends.chain([whole]));
+        seams.filter_map(|(&(from, at), to)| Some((from..to, at?)))
+    }
+
     /// The bytes of the line that show what the note has at `range`.
     pub fn shows(&self, range: &Range<usize>) -> Vec<Range<usize>> {
         let whole: usize = self.line.spans.iter().map(|span| span.content.len()).sum();
@@ -114,6 +123,8 @@ pub enum Goes {
     Box(usize),
     /// It is the heading that begins here, which can be folded.
     Heading(usize),
+    /// To these words, which are marked in the text of a saved page.
+    Passage(String),
 }
 
 /// A run of text in one style, and where it is in the note.
@@ -475,7 +486,7 @@ pub fn render_with<'a>(
                 *at = whole.to_note(*at);
                 !shown
             }
-            Goes::Wiki(_) | Goes::Address(_) | Goes::Heading(_) => true,
+            Goes::Wiki(_) | Goes::Address(_) | Goes::Heading(_) | Goes::Passage(_) => true,
         });
         // What is in the other note is not in this one.
         for (_, at) in &mut line.seams {

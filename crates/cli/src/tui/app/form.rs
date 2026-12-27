@@ -1,10 +1,12 @@
 //! A box with a few things in it to fill in, which are kept together with `↩`: what a folder
-//! or a collection is given (the plan, section 3.22; the design document, section 7.24).
+//! or a collection is given, and the details of a saved link (the plan, sections 3.22 and
+//! 3.31; the design document, section 7.24).
 
 use std::path::PathBuf;
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use russmd_core::folders::Details;
+use russmd_core::link::Page;
 use russmd_core::theme::{Accent, Highlight};
 use russmd_core::{folder_icons, lang, template};
 
@@ -31,6 +33,9 @@ pub enum Holds {
     Text {
         input: Input,
         hint: &'static str,
+        /// How many lines there are for it, and whether a line can be broken in it.
+        rows: u16,
+        breaks: bool,
     },
     One {
         all: Vec<Named>,
@@ -45,21 +50,36 @@ pub struct Field {
     pub holds: Holds,
 }
 
+/// Something that is said over the fields.
+pub struct Above {
+    pub text: String,
+    /// It is something wrong, and in the colour for that.
+    pub warns: bool,
+}
+
 pub struct Form {
     pub title: String,
+    pub above: Vec<Above>,
     pub fields: Vec<Field>,
     pub at: usize,
     pub top: usize,
-    about: About,
+    pub(super) about: About,
 }
 
 /// What it is of, and what that had.
-enum About {
+pub(super) enum About {
     Folder {
         folder: PathBuf,
         had: Details,
         /// What its new notes can begin from, as the field lists them.
         templates: Vec<Option<PathBuf>>,
+    },
+    /// A saved link, the collection it is in, and all of them as the field lists them.
+    Link {
+        rel: PathBuf,
+        had: Box<Page>,
+        folder: PathBuf,
+        collections: Vec<PathBuf>,
     },
 }
 
@@ -76,6 +96,14 @@ impl Field {
             Holds::Text { input, .. } => input.text(),
             Holds::One { all, at } => all.get(*at).map_or(String::new(), |one| one.name.clone()),
             Holds::Icon(icon) => icon_name(icon.as_deref()),
+        }
+    }
+
+    /// How many lines of the box it takes.
+    pub fn rows(&self) -> u16 {
+        match &self.holds {
+            Holds::Text { rows, .. } => *rows,
+            Holds::One { .. } | Holds::Icon(_) => 1,
         }
     }
 
@@ -147,8 +175,7 @@ impl Form {
 
     /// What the folder is to have. What a field does not show, such as a template that has
     /// gone, is left as it was.
-    fn details(&self) -> Details {
-        let About::Folder { had, templates, .. } = &self.about;
+    fn details(&self, had: &Details, templates: &[Option<PathBuf>]) -> Details {
         let holds = |nth: usize| self.fields.get(nth).map(|field| &field.holds);
         let icon = match holds(ICON) {
             Some(Holds::Icon(icon)) => icon.clone(),
@@ -172,8 +199,18 @@ impl Form {
 
     /// Whether a click beside it loses nothing.
     pub(super) fn is_untouched(&self) -> bool {
-        let About::Folder { had, .. } = &self.about;
-        self.details() == *had
+        match &self.about {
+            About::Folder { had, templates, .. } => self.details(had, templates) == *had,
+            About::Link {
+                had,
+                folder,
+                collections,
+                ..
+            } => {
+                let into = self.chosen_collection(folder, collections);
+                into.is_none() && self.link_changes(had).is_empty()
+            }
+        }
     }
 }
 
@@ -220,6 +257,8 @@ impl App {
                     } else {
                         lang::folders::what_this_folder_is_for()
                     },
+                    rows: 1,
+                    breaks: false,
                 },
             },
         ];
@@ -252,6 +291,7 @@ impl App {
         let name = folder.file_name().unwrap_or_default().to_string_lossy();
         self.form = Some(Form {
             title: lang::folders::customise(name),
+            above: Vec::new(),
             fields,
             at: 0,
             top: 0,
@@ -266,6 +306,23 @@ impl App {
     pub(super) fn form_key(&mut self, key: KeyEvent) -> Option<Ask> {
         let control = key.modifiers.contains(KeyModifiers::CONTROL);
         let form = self.form.as_mut()?;
+        // `⌥↩` where the terminal tells it from `↩`, and `⌃J` where it does not.
+        let breaks = match key.code {
+            KeyCode::Enter => key
+                .modifiers
+                .intersects(KeyModifiers::ALT | KeyModifiers::SHIFT),
+            KeyCode::Char('j') => control,
+            _ => false,
+        };
+        if breaks {
+            let field = form.fields.get_mut(form.at)?;
+            if let Holds::Text { input, breaks, .. } = &mut field.holds
+                && *breaks
+            {
+                input.insert("\n");
+            }
+            return None;
+        }
         match key.code {
             KeyCode::Esc => self.form = None,
             KeyCode::Enter => return self.keep_form(),
@@ -317,8 +374,10 @@ impl App {
     pub(super) fn form_paste(&mut self, text: &str) {
         let form = self.form.as_mut();
         let field = form.and_then(|form| form.fields.get_mut(form.at));
-        if let Some(Holds::Text { input, .. }) = field.map(|field| &mut field.holds) {
-            input.insert(&text.replace(['\n', '\r'], " "));
+        match field.map(|field| &mut field.holds) {
+            Some(Holds::Text { input, breaks, .. }) if *breaks => input.insert(text),
+            Some(Holds::Text { input, .. }) => input.insert(&text.replace(['\n', '\r'], " ")),
+            _ => {}
         }
     }
 
@@ -327,8 +386,24 @@ impl App {
         if form.is_untouched() {
             return None;
         }
-        let details = form.details();
-        let About::Folder { folder, .. } = form.about;
-        Some(Ask::Customise { folder, details })
+        match &form.about {
+            About::Folder {
+                folder,
+                had,
+                templates,
+            } => Some(Ask::Customise {
+                folder: folder.clone(),
+                details: form.details(had, templates),
+            }),
+            About::Link {
+                rel,
+                had,
+                folder,
+                collections,
+            } => {
+                let into = form.chosen_collection(folder, collections);
+                self.change_link(rel.clone(), form.link_changes(had), into)
+            }
+        }
     }
 }

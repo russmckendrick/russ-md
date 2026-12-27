@@ -190,6 +190,24 @@ Go to a folder in the sidebar and press `.` for its menu. **New Folder** makes o
 
 Your collections are under **Links**. Press `→` on Links to see them, with **Unsorted** for the links that are in none. A collection has the same menu, and `u` saves a page in the one you are in. To put a saved link in a collection, press `.` on the link and choose **Move To**.
 
+### Saved links
+
+`4` lists your [saved links](saving-links.md), and `↩` shows the one you are on: its card, your note and the text of its page. Press `.` for its menu.
+
+| Keys | What it does |
+|------|--------------|
+| `e` | Go to the page's text. If it is not saved yet, it is fetched first |
+| `i` | Open its details: the title, your note, its collection, its tags and the description. `↩` saves them and `esc` does not. `⌃J` starts a new line in your note |
+| `r`, `#` | Open the details at the title, or at the tags |
+| `o` | Open the page in your browser |
+| `=` | Highlight words in the page's text |
+
+To highlight, press `=` and move to the first word with the arrows. Press `space`, move to the last one and press `↩`. Press `↩` inside a highlight to remove it, and `esc` when you have finished. You can also drag over the words with the mouse and press `↩`. The highlights are the same ones the app shows. They are listed above the page's text, where `tab` and `↩` go from one to its place in the page.
+
+**Check for Dead Links** is in the menu under the list's name, which `S` opens, and behind `:`. The list says how far it is and then what it found, and those that have gone are under **Dead links**, below your collections in the sidebar. The details of one say why. What is found here shows in the app too. [Finding dead links](saving-links.md#finding-dead-links) says what counts as dead.
+
+### Icon colours
+
 **Icon Colour**, in the menu of Today, All notes, Inbox, Todo or Links, changes the colour of that row's icon here and in the app.
 
 ### Tags
@@ -264,7 +282,7 @@ If the note is changed somewhere else while you have unsaved words in it, both a
 
 ### Using the mouse
 
-Click a place, a note or a todo to choose it, and click it again to go to it. Click a box to tick it, a link to follow it, the arrow beside a folder to open it, and **Search** to search. Click the list's name to change its order. Right-click a note, a todo or a row of the sidebar for its menu. `⌥`-click notes to select several, if your terminal passes that on. The wheel scrolls the column it is over.
+Click a place, a note or a todo to choose it, and click it again to go to it. Click a box to tick it, a link to follow it, the arrow beside a folder to open it, and **Search** to search. Click the list's name to change its order. Right-click a note, a todo or a row of the sidebar for its menu. Drag over a saved page to choose words to highlight. `⌥`-click notes to select several, if your terminal passes that on. The wheel scrolls the column it is over.
 
 While the terminal version has the mouse, the terminal does not select text with it. Press `m` first, or hold the key your terminal has for this: `fn` in Terminal and `⌥` in iTerm2.
 

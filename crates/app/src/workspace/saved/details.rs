@@ -15,13 +15,13 @@ use gpui_kit::{
     div, ease_out_quint, px, relative,
 };
 use russmd_core::dates;
-use russmd_core::link::{Change, Page};
+use russmd_core::link::{Change, Page, can_be_read, shown_address};
 use russmd_core::tags;
 
 use super::super::keyboard::Focused;
 use super::super::list_header::{button as header_button, folder_name};
 use super::super::{Workspace, icon};
-use super::{Edit, What, can_be_read, chip, label, shot};
+use super::{Edit, What, chip, label, shot};
 use crate::actions::{
     CloseLinkDetails, CopyLinkAddress, FetchLinkAgain, MoveNotes, NewCollection, OpenSavedLink,
     ReadSavedLink, RemoveLinkTag, ShowLinkCollections, ShowLinkDetails, ToggleLinkDetails,
@@ -56,7 +56,7 @@ impl TagField {
     pub(super) fn take(&mut self, cx: &App) -> bool {
         let typed = self.input.read(cx).value();
         let before = self.names.len();
-        for name in typed_tags(&typed) {
+        for name in tags::typed(&typed) {
             let key = tags::key(&name);
             if !self.names.iter().any(|had| tags::key(had) == key) {
                 self.names.push(name);
@@ -125,19 +125,9 @@ impl TagField {
     }
 }
 
-/// The tags in what was typed, without their marks. What cannot be a tag is left out.
-fn typed_tags(typed: &str) -> Vec<String> {
-    typed
-        .split(|c: char| c.is_whitespace() || c == ',')
-        .map(|word| word.trim_start_matches('#'))
-        .filter(|word| tags::is_name(word))
-        .map(str::to_owned)
-        .collect()
-}
-
 /// Whether the tag being typed has been ended, by a space or a comma.
 pub(super) fn ends_tag(typed: &str) -> bool {
-    typed.ends_with([' ', ',']) && !typed_tags(typed).is_empty()
+    typed.ends_with([' ', ',']) && !tags::typed(typed).is_empty()
 }
 
 pub(super) struct Details {
@@ -211,15 +201,6 @@ pub(super) fn picker(
         .text_size(px(13.))
         .child(div().flex_1().min_w_0().truncate().child(name))
         .child(icon(Icon::ChevronDown, 10., palette.muted))
-}
-
-/// An address as it is read: without what every one begins with.
-fn shown_address(address: &str) -> String {
-    let rest = address.split_once("://").map_or(address, |(_, rest)| rest);
-    rest.strip_prefix("www.")
-        .unwrap_or(rest)
-        .trim_end_matches('/')
-        .to_owned()
 }
 
 impl Workspace {
@@ -856,17 +837,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn tags_are_typed_with_or_without_their_marks() {
-        assert_eq!(typed_tags("#type, code/rust  12 "), ["type", "code/rust"]);
+    fn a_space_or_a_comma_ends_a_tag() {
         assert!(ends_tag("type "));
         assert!(ends_tag("#type,"));
         assert!(!ends_tag("type"));
         assert!(!ends_tag(" "));
-    }
-
-    #[test]
-    fn an_address_is_shown_without_what_they_all_have() {
-        assert_eq!(shown_address("https://www.zed.dev/"), "zed.dev");
-        assert_eq!(shown_address("http://a.org/b?c=1"), "a.org/b?c=1");
     }
 }

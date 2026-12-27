@@ -1,6 +1,6 @@
 //! What the app keeps in its data folder beside the terminal version, which writes the same
-//! files (the plan, section 3.30): the pinned notes, what folders have been given and what
-//! is folded. The settings are [`Session`]'s, and are taken in here too.
+//! files (the plan, section 3.30): the pinned notes, what folders have been given, what is
+//! folded and which links are dead. The settings are [`Session`]'s, and are taken in here too.
 //!
 //! The app draws from a copy in memory. A change is made in the copy at once and written a
 //! moment later, off the main thread, by `core::shared`, which puts in the file only what
@@ -15,6 +15,7 @@ use russmd_core::deleted::Trash;
 use russmd_core::folders::Folders;
 use russmd_core::folds::Folds;
 use russmd_core::pins::Pins;
+use russmd_core::reach::Checks;
 use russmd_core::settings::{self, Settings};
 use russmd_core::shared::{self, Held, State};
 use russmd_core::watch;
@@ -154,6 +155,7 @@ struct Read {
     pins: Option<Pins>,
     folders: Option<Folders>,
     folds: Option<Folds>,
+    checks: Option<Checks>,
 }
 
 /// Takes in what another program writes to the files, for as long as the app runs.
@@ -169,6 +171,7 @@ pub fn watch(cx: &mut App) {
                     Pins::file(&watched),
                     Folders::file(&watched),
                     Folds::file(&watched),
+                    Checks::file(&watched),
                 ];
                 // A first launch has no folder yet.
                 let _ = std::fs::create_dir_all(&watched);
@@ -196,6 +199,7 @@ pub fn watch(cx: &mut App) {
                             pins: Pins::load(&from).ok(),
                             folders: Folders::load(&from).ok(),
                             folds: Folds::load(&from).ok(),
+                            checks: Checks::load(&from).ok(),
                         }
                     })
                     .await;
@@ -255,6 +259,7 @@ fn take_in(read: Read, cx: &mut App) -> bool {
         || is_writing::<Pins>(cx)
         || is_writing::<Folders>(cx)
         || is_writing::<Folds>(cx)
+        || is_writing::<Checks>(cx)
     {
         return false;
     }
@@ -265,6 +270,7 @@ fn take_in(read: Read, cx: &mut App) -> bool {
         found(read.pins, cx),
         found(read.folders, cx),
         found(read.folds, cx),
+        found(read.checks, cx),
     ];
     if new.contains(&true) {
         show(cx);

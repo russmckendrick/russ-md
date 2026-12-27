@@ -92,6 +92,9 @@ impl App {
             self.aim();
             return ask;
         }
+        if free && self.editor.is_none() && self.marking_mouse(event.kind, at) {
+            return None;
+        }
         if !self.is_boxed() && self.writing_mouse(&event) {
             return self.wished.take();
         }

@@ -11,7 +11,7 @@ use russmd_core::{lang, rank, tags};
 
 use super::filing::Wanted;
 use super::picking::{Choice, For, Offer, Picker};
-use super::{App, Ask, Input, Place};
+use super::{App, Ask, Input, Place, saved};
 use crate::notes::Job;
 
 /// The sheet while it is open.
@@ -62,6 +62,9 @@ impl App {
     /// Offers the tags for notes: those most used and those they have, ticked if all of them do, and any other as
     /// it is typed. A name that is no tag yet is offered too.
     pub(super) fn offer_tags(&mut self, on: Option<PathBuf>) {
+        if let Some(link) = on.as_deref().filter(|rel| self.saved(rel).is_some()) {
+            return self.show_details(link, saved::TAGS);
+        }
         let Some(notes) = self.notes_at(on) else {
             return;
         };

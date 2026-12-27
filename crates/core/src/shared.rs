@@ -1,6 +1,6 @@
 //! What the app and the terminal version both keep in the app's data folder: the settings,
-//! the pinned notes, what folders have been given and what is folded (the plan, section
-//! 3.30).
+//! the pinned notes, what folders have been given, what is folded and which links are dead
+//! (the plan, section 3.30).
 //!
 //! Each file is read whole and written whole, and the app has a copy of its own in memory.
 //! Two programs that did only that would each undo what the other had changed. So nothing
@@ -20,6 +20,7 @@ use serde_json::{Map, Value};
 use crate::folders::Folders;
 use crate::folds::Folds;
 use crate::pins::Pins;
+use crate::reach::Checks;
 use crate::settings::Settings;
 use crate::{Error, Result};
 
@@ -49,7 +50,7 @@ macro_rules! state {
     )*};
 }
 
-state!(Folders, Folds, Pins, Settings);
+state!(Checks, Folders, Folds, Pins, Settings);
 
 /// Holds the lock until it is dropped. Without one, as on a disk that has no locks, the
 /// file is still read just before it is written.

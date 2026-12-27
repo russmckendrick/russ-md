@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 use crate::clip::{self, Site};
 use crate::dates::{self, Date};
 use crate::fetch::{self, Limits, Reached};
+use crate::library::SavedLink;
 use crate::{Error, Result, lang, page};
 
 const FILE_NAME: &str = "link-checks.json";
@@ -87,6 +88,18 @@ fn asked(address: &str) -> Option<String> {
 /// Whether a link's address can be checked.
 pub fn may_be_checked(address: &str) -> bool {
     asked(address).is_some()
+}
+
+/// The addresses of these links that can be checked, each once.
+pub fn addresses(links: &[SavedLink]) -> Vec<String> {
+    let here = links.iter().filter(|link| !link.cloud);
+    let addresses = here.map(|link| link.page.address.clone());
+    let mut all: Vec<String> = addresses
+        .filter(|address| may_be_checked(address))
+        .collect();
+    all.sort();
+    all.dedup();
+    all
 }
 
 /// Asks for one address. Blocks, so it is called off the main thread.
@@ -234,6 +247,32 @@ impl Tally {
         }
     }
 
+    /// How a check of `total` addresses went, with this many of the saved links dead now.
+    pub fn how_it_went(&self, total: usize, dead_links: usize) -> String {
+        if self.is_cut_off() {
+            return lang::links::nothing_could_be_reached_check_your().to_owned();
+        }
+        if total == 1 {
+            return match (self.unsure, self.dead) {
+                (0, 0) => lang::links::the_page_is_there(),
+                (0, _) => lang::links::that_link_is_dead(),
+                _ => lang::links::the_site_did_not_say_whether(),
+            }
+            .to_owned();
+        }
+        let mut said = match dead_links {
+            0 => lang::links::no_dead_links().to_owned(),
+            dead => lang::links::dead_links_count(dead),
+        };
+        if self.unsure > 0 {
+            said.push_str(&lang::links::did_not_say(self.unsure));
+        }
+        if self.done < total {
+            said.push_str(&lang::links::not_checked(total - self.done));
+        }
+        said
+    }
+
     /// Whether nothing at all could be reached, which says more of the connection than of
     /// the sites.
     pub fn is_cut_off(&self) -> bool {
@@ -286,6 +325,12 @@ impl Checks {
     pub fn dead(&self, address: &str) -> Option<(Dead, Date)> {
         let (dead, day) = self.dead.get(address)?;
         Some((*dead, dates::parse_daily_stem(day)?))
+    }
+
+    /// How many of these links are dead.
+    pub fn count(&self, links: &[SavedLink]) -> usize {
+        let is_dead = |link: &&SavedLink| self.dead(&link.page.address).is_some();
+        links.iter().filter(is_dead).count()
     }
 
     /// Takes in the answers of a check, and drops what is known of addresses that `kept`

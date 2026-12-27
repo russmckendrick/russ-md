@@ -230,6 +230,10 @@ fn main() -> ExitCode {
         eprintln!("russmd: {error}");
         russmd_core::layout::Layout::default()
     });
+    let dead_links = russmd_core::reach::Checks::load(&data_dir).unwrap_or_else(|error| {
+        eprintln!("russmd: {error}");
+        Default::default()
+    });
     let pinned = russmd_core::pins::Pins::load(&data_dir).unwrap_or_else(|error| {
         eprintln!("russmd: {error}");
         russmd_core::pins::Pins::default()
@@ -296,6 +300,7 @@ fn main() -> ExitCode {
         recent::init(outside_files, cx);
         shared::init(folded, cx);
         shared::init(folder_details, cx);
+        shared::init(dead_links, cx);
         shared::watch(cx);
         shared::watch_trash(cx);
         // Before any window, so that each one is drawn in the theme from its first frame.

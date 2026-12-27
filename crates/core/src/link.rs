@@ -37,6 +37,7 @@ use std::path::{Path, PathBuf};
 
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 
+use crate::article::Marked;
 use crate::clip::{self, BETWEEN, Clip};
 use crate::dates::{Date, LocalTime};
 use crate::library::SavedLink;
@@ -121,6 +122,50 @@ pub enum Change {
     },
 }
 
+/// Whether a link's page can be read here: one whose text is saved, or that may be asked
+/// for it.
+pub fn can_be_read(link: &SavedLink) -> bool {
+    !link.cloud && (link.page.minutes.is_some() || article::may_be_read(&link.page.address).is_ok())
+}
+
+/// An address as it is read: without what every one begins with.
+pub fn shown_address(address: &str) -> String {
+    let rest = address.split_once("://").map_or(address, |(_, rest)| rest);
+    rest.strip_prefix("www.")
+        .unwrap_or(rest)
+        .trim_end_matches('/')
+        .to_owned()
+}
+
+/// The passage that is marked already and has all of what is selected in it.
+pub fn marked_at<'a>(marks: &'a [Marked], selected: &Range<usize>) -> Option<&'a str> {
+    marks
+        .iter()
+        .find(|(at, _)| at.start <= selected.start && selected.end <= at.end)
+        .map(|(_, words)| words.as_str())
+}
+
+/// The changes that mark what is selected in `text`, or that take the mark off what has
+/// one. Passages that meet become one.
+pub fn marking(text: &str, marks: &[Marked], selected: Range<usize>) -> Vec<Change> {
+    if let Some(words) = marked_at(marks, &selected) {
+        return vec![Change::Unhighlight(words.to_owned())];
+    }
+    let mut changes = Vec::new();
+    let mut whole = selected;
+    for (at, words) in marks {
+        if at.start < whole.end && whole.start < at.end {
+            whole = whole.start.min(at.start)..whole.end.max(at.end);
+            changes.push(Change::Unhighlight(words.clone()));
+        }
+    }
+    match text.get(whole).filter(|words| !words.trim().is_empty()) {
+        Some(words) => changes.push(Change::Highlight(words.to_owned())),
+        None => changes.clear(),
+    }
+    changes
+}
+
 /// Where the parts of a link's file are, as byte ranges of its text.
 struct Parts {
     /// The line of the heading, if there is one, without its line end.
@@ -185,6 +230,27 @@ pub fn read(contents: &str, rel: &Path) -> Option<Page> {
             .picture
             .and_then(|picture| links::images_shown(&picture, rel).into_iter().next()),
     })
+}
+
+/// Where in a link's file the text of its page is, if it is saved there.
+pub fn page_text_at(contents: &str) -> Option<Range<usize>> {
+    // The marks of an encoding are before all of it, and line ends take the room they do.
+    let mark = contents.len() - contents.trim_start_matches('\u{feff}').len();
+    let text = ends(&contents[mark..]).text?;
+    Some(text.start + mark..text.end + mark)
+}
+
+/// The passages that are marked, and where in a link's file each of them is written down.
+pub fn highlights_at(contents: &str) -> Vec<(Range<usize>, String)> {
+    let mark = contents.len() - contents.trim_start_matches('\u{feff}').len();
+    let Some(at) = ends(&contents[mark..]).highlights else {
+        return Vec::new();
+    };
+    let from = at.start + mark;
+    quotes(&contents[from..at.end + mark])
+        .into_iter()
+        .map(|(at, words)| (at.start + from..at.end + from, words))
+        .collect()
 }
 
 /// The text of the page that is saved in a link's file, if it is.
@@ -1762,5 +1828,33 @@ mod tests {
         // Where a letter is longer in lower case than it was, nothing is cut wrongly.
         let turkish = "x\n\n## Page text\n\nİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİİ paris\n";
         assert!(in_text(&page, turkish, "paris").is_some());
+    }
+
+    #[test]
+    fn a_mark_takes_in_those_it_meets_and_comes_off_whole() {
+        let text = "One two three four five";
+        let marks = [(4..13, "two three".to_owned())];
+        let marked = |words: &str| Change::Highlight(words.to_owned());
+        let gone = Change::Unhighlight("two three".to_owned());
+        assert_eq!(marking(text, &marks, 19..23), [marked("five")]);
+        assert_eq!(
+            marking(text, &marks, 8..18),
+            [gone.clone(), marked("two three four")]
+        );
+        assert_eq!(marking(text, &marks, 8..13), [gone]);
+        assert_eq!(marking(text, &marks, 3..4), []);
+    }
+
+    #[test]
+    fn an_address_is_shown_without_what_they_all_have() {
+        assert_eq!(shown_address("https://www.zed.dev/"), "zed.dev");
+        assert_eq!(shown_address("http://a.org/b?c=1"), "a.org/b?c=1");
+    }
+
+    #[test]
+    fn the_text_of_a_page_is_found_in_its_file() {
+        let whole = "\u{feff}# One\r\n\r\n[One](https://a.org \"a.org\")\r\n\r\n## Page text\r\n\r\nSaid.\r\n";
+        let at = page_text_at(whole).unwrap_or_default();
+        assert_eq!(whole[at].trim(), "Said.");
     }
 }

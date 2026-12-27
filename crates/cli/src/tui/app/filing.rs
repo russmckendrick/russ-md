@@ -10,7 +10,7 @@ use russmd_core::retagging;
 use russmd_core::{dates, lang, template};
 
 use super::picking::{Choice, For, Offer, Picker};
-use super::{App, Ask, Column, Hit, Input, Place, To, binned_in, briefly, found_at};
+use super::{App, Ask, Column, Hit, Input, Place, To, binned_in, briefly, found_at, saved};
 use crate::notes::{Binned, Filed, Job, shown};
 
 /// Something asked for.
@@ -241,6 +241,9 @@ impl App {
         self.folds.moved(&self.root, from, to);
         self.spelling.follow(from, to);
         self.past.follow(follow);
+        self.text_asked.iter_mut().for_each(follow);
+        self.text_wanted.iter_mut().for_each(follow);
+        self.follow_marking(from, to);
         let follow_place = |place: &mut Place| {
             if let Place::Folder(path) | Place::Collection(path) | Place::LinksTo(path) = place {
                 follow(path);
@@ -317,6 +320,9 @@ impl App {
     pub(super) fn begin_name(&mut self, on: Option<PathBuf>) {
         if let Some(folder) = self.a_folder(on.as_deref()) {
             return self.begin_folder_name(folder);
+        }
+        if let Some(link) = on.as_deref().filter(|rel| self.saved(rel).is_some()) {
+            return self.show_details(link, saved::TITLE);
         }
         let Some(note) = self.a_note(on) else {
             return;

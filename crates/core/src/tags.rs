@@ -57,6 +57,17 @@ pub fn is_name(name: &str) -> bool {
         && !name.contains("//")
 }
 
+/// The tags in what was typed in a field of them, with a space or a comma between, and
+/// with or without their marks. What cannot be a tag is left out.
+pub fn typed(typed: &str) -> Vec<String> {
+    typed
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .map(|word| word.trim_start_matches('#'))
+        .filter(|word| is_name(word))
+        .map(str::to_owned)
+        .collect()
+}
+
 /// The tag that begins with the `#` at byte `at` of `text`, if one does: where its name
 /// ends. This looks at the characters only; [`find`] knows which text is running text.
 pub fn at(text: &str, at: usize) -> Option<usize> {
@@ -480,5 +491,10 @@ mod tests {
     fn nothing_is_found_in_a_note_with_no_hash() {
         assert!(find("plain text").is_empty());
         assert!(of_note("").is_empty());
+    }
+
+    #[test]
+    fn tags_are_typed_with_or_without_their_marks() {
+        assert_eq!(typed("#type, code/rust  12 "), ["type", "code/rust"]);
     }
 }

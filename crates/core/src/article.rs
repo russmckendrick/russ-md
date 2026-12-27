@@ -17,7 +17,7 @@
 use std::ops::Range;
 
 use crate::fetch::{self, Limits};
-use crate::{Error, clip, link, page};
+use crate::{Error, clip, lang, link, page};
 
 /// What a page is fetched within: as for its card.
 const PAGE: Limits = Limits {
@@ -56,6 +56,9 @@ pub fn minutes(text: &str) -> usize {
     (text.split_whitespace().count() / 230).max(1)
 }
 
+/// A passage that is marked, and where in the text it is.
+pub type Marked = (Range<usize>, String);
+
 /// A text that passages are looked for in, whatever the space between their words: a line of
 /// the text may be broken where the passage has a space, or not.
 pub struct Places {
@@ -87,6 +90,14 @@ impl Places {
         let last = *self.at.get(from + wanted.len() - 1)?;
         Some(*self.at.get(from)?..last + 1)
     }
+
+    /// Where each of these passages is, for those that are in the text.
+    pub fn marks(&self, passages: &[String]) -> Vec<Marked> {
+        let found = passages.iter();
+        found
+            .filter_map(|words| Some((self.find(words)?, words.clone())))
+            .collect()
+    }
 }
 
 /// Words on one line as markdown that says just that.
@@ -110,6 +121,42 @@ pub enum Why {
     /// It is not a page, or has no text that could be found: one that a script writes in
     /// the browser, most often.
     NoText,
+}
+
+impl Why {
+    /// What is said of it, and what can be done.
+    pub fn said(&self) -> (&'static str, String) {
+        match self {
+            Why::NotAsked => (
+                lang::links::this_page_is_not_asked_for(),
+                lang::links::its_address_is_on_your_own().to_owned(),
+            ),
+            Why::Video => (
+                lang::links::this_is_a_video(),
+                lang::links::open_it_in_your_browser().to_owned(),
+            ),
+            Why::Failed(detail) => (lang::links::the_page_did_not_come(), a_sentence(detail)),
+            Why::SignIn => (
+                lang::links::the_site_asks_you_to_sign(),
+                lang::links::open_the_page_in_your_browser().to_owned(),
+            ),
+            Why::NoText => (
+                lang::links::no_text_was_found_on_this(),
+                lang::links::some_pages_are_only_put_together().to_owned(),
+            ),
+        }
+    }
+}
+
+fn a_sentence(detail: &str) -> String {
+    let detail = detail.trim_end_matches('.');
+    let mut letters = detail.chars();
+    let first: String = letters
+        .next()
+        .into_iter()
+        .flat_map(char::to_uppercase)
+        .collect();
+    format!("{first}{}.", letters.as_str())
 }
 
 /// Whether the reader is offered for the address at all.

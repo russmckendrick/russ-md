@@ -85,6 +85,8 @@ Press `⌘F` while you are reading. `↩` goes to the next match, `⇧↩` to th
 
 Select some words in the reader and press `⇧⌘H`, or click **Highlight**. Do the same inside a highlight to remove it. A link's highlights are listed in its details, and a click on one goes to it in the page.
 
+You can highlight in [the terminal version](from-a-terminal.md#saved-links) too, and what you mark in one shows in the other.
+
 Highlights are kept as words. If you fetch the text again and the page has changed, a passage that is no longer there stays in the details but is not marked in the page.
 
 ## Collections

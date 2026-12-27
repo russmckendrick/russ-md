@@ -6,10 +6,10 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use russmd_core::lang;
 
-use super::{choose, cut_to, inside, kept_in_view, line_end, put, raise, row, rule};
+use super::{choose, cut_to, inside, line_end, put, raise, row, rule, wrapped};
 use crate::look::Look;
 use crate::notes::clean;
-use crate::tui::app::{App, Holds, Spot, Tint};
+use crate::tui::app::{App, Field, Holds, Spot, Tint};
 
 const WIDTH: u16 = 66;
 /// The names of the fields are in a column of their own.
@@ -20,9 +20,24 @@ pub(super) fn form(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     let Some(form) = &mut app.form else {
         return;
     };
-    let count = form.fields.len();
     let width = WIDTH.min(area.width);
-    let height = u16::try_from(count + 4)
+    // What is said over the fields has a blank line under it.
+    let mut above: Vec<Line<'static>> = Vec::new();
+    for said in &form.above {
+        let style = if said.warns { look.overdue } else { look.muted };
+        let room = usize::from(width).saturating_sub(5);
+        above.extend(wrapped(&[(clean(&said.text), style)], room));
+    }
+    if !above.is_empty() {
+        above.push(Line::default());
+    }
+    let tall: Vec<usize> = form
+        .fields
+        .iter()
+        .map(|field| usize::from(field.rows()))
+        .collect();
+    let all: usize = tall.iter().sum();
+    let height = u16::try_from(above.len() + all + 4)
         .unwrap_or(u16::MAX)
         .min(area.height);
     let over = Rect {
@@ -40,65 +55,108 @@ pub(super) fn form(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
         Box::new(move |block| block.title(title)),
     );
     let mut spots = vec![(over, Spot::Over)];
-    // In a low window what `↩` does goes before a field does.
+    // In a low window what `↩` does goes before a field does, and what is said over the fields
+    // before that.
     let fits = usize::from(page.height.saturating_sub(2)).max(1);
-    form.top = kept_in_view(form.top, form.at, fits, count);
+    above.truncate(fits.saturating_sub(all));
+    let from = above.len();
+    for (at, line) in above.into_iter().enumerate() {
+        put(frame, inside(row(page, at)), line);
+    }
+    let fits = fits - from;
+    form.top = form.top.min(form.at);
+    while form.top < form.at && tall[form.top..=form.at].iter().sum::<usize>() > fits {
+        form.top += 1;
+    }
     let names = NAMES.min(page.width / 2);
-    for (nth, field) in form.fields.iter().enumerate().skip(form.top).take(fits) {
-        let place = row(page, nth - form.top);
-        let line = inside(place);
+    let mut at = from;
+    for (nth, field) in form.fields.iter().enumerate().skip(form.top) {
+        let left = (from + fits).saturating_sub(at);
+        if left == 0 {
+            break;
+        }
+        let place = Rect {
+            height: u16::try_from(tall[nth].min(left)).unwrap_or(1),
+            ..row(page, at)
+        };
+        at += tall[nth];
         let is_on = nth == form.at;
-        let name = Rect {
-            width: names.min(line.width),
-            ..line
-        };
-        let value = Rect {
-            x: line.x + name.width,
-            width: line.width - name.width,
-            ..line
-        };
-        let room = usize::from(value.width);
-        let named = cut_to(field.name, usize::from(name.width).saturating_sub(1));
-        put(frame, name, Line::styled(named, look.secondary));
-        match &field.holds {
-            Holds::Text { input, .. } if is_on => {
-                put(frame, value, Line::from(input.draw(room, &look)));
-            }
-            Holds::Text { input, hint } if input.is_empty() => {
-                put(frame, value, Line::styled(cut_to(hint, room), look.muted));
-            }
-            Holds::Text { .. } => {
-                put(frame, value, Line::raw(cut_to(&clean(&field.said()), room)));
-            }
-            Holds::One { .. } | Holds::Icon(_) => {
-                let mut spans: Vec<Span<'_>> = field
-                    .tint()
-                    .map(|tint| Span::styled("■ ", ink(tint, &look)))
-                    .into_iter()
-                    .collect();
-                let used: usize = spans.iter().map(Span::width).sum();
-                let said = cut_to(&clean(&field.said()), room.saturating_sub(used + 2));
-                spans.push(Span::raw(said));
-                put(frame, value, Line::from(spans));
-                put(frame, line_end(value, "▸"), Line::styled("▸", look.muted));
-            }
-        }
+        // First the tint, so that the caret can be seen on it.
         if is_on {
-            choose(frame, place, true, look.chosen, &look);
+            for line in 0..usize::from(place.height) {
+                choose(frame, row(place, line), true, look.chosen, &look);
+            }
         }
+        draw_field(field, frame, place, names, is_on, &look);
         spots.push((place, Spot::Field(nth)));
     }
     let foot = usize::from(page.height).saturating_sub(1);
-    if foot > fits {
+    if foot > from + fits {
         rule(frame, row(page, foot - 1), &look);
     }
-    if foot >= fits.min(count) {
+    if foot >= from + fits.min(all) {
         let button = format!("↩ {}", lang::common::save());
         let end = line_end(inside(row(page, foot)), &button);
         put(frame, end, Line::styled(button, look.strong));
         spots.push((end, Spot::KeepForm));
     }
     app.spots.extend(spots);
+}
+
+fn draw_field(
+    field: &Field,
+    frame: &mut Frame<'_>,
+    place: Rect,
+    names: u16,
+    is_on: bool,
+    look: &Look,
+) {
+    let line = inside(row(place, 0));
+    let name = Rect {
+        width: names.min(line.width),
+        ..line
+    };
+    let value = Rect {
+        x: line.x + name.width,
+        width: line.width - name.width,
+        ..line
+    };
+    let room = usize::from(value.width);
+    let named = cut_to(field.name, usize::from(name.width).saturating_sub(1));
+    put(frame, name, Line::styled(named, look.secondary));
+    match &field.holds {
+        Holds::Text { input, hint, .. } if input.is_empty() && !is_on => {
+            put(frame, value, Line::styled(cut_to(hint, room), look.muted));
+        }
+        Holds::Text { input, .. } if field.rows() > 1 => {
+            let size = (room, usize::from(place.height));
+            for (at, text) in input.draw_lines(size, is_on, look).into_iter().enumerate() {
+                let under = Rect {
+                    y: value.y + u16::try_from(at).unwrap_or(0),
+                    ..value
+                };
+                put(frame, under, text);
+            }
+        }
+        Holds::Text { input, .. } if is_on => {
+            put(frame, value, Line::from(input.draw(room, look)));
+        }
+        Holds::Text { .. } => {
+            put(frame, value, Line::raw(cut_to(&clean(&field.said()), room)));
+        }
+        Holds::One { .. } | Holds::Icon(_) => {
+            let mut spans: Vec<Span<'_>> = field
+                .tint()
+                .map(|tint| Span::styled("■ ", ink(tint, look)))
+                .into_iter()
+                .collect();
+            let used: usize = spans.iter().map(Span::width).sum();
+            let said = cut_to(&clean(&field.said()), room.saturating_sub(used + 2));
+            spans.push(Span::raw(said));
+            put(frame, value, Line::from(spans));
+            put(frame, line_end(value, "▸"), Line::styled("▸", look.muted));
+        }
+    }
 }
 
 /// A folder with no colour of its own has the accent, as in the sidebar.

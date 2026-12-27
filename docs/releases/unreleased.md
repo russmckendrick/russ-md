@@ -24,6 +24,7 @@ What has changed on `main` since the last release. A change that a user of the a
 - Headings fold in the terminal version. Go to one with `tab` and press `space`. What you fold there is folded in the app too.
 - The terminal version has note info. Press `i` for the headings beside a map of the note, its figures, its links both ways and its history.
 - Earlier versions of a note are in the terminal version too. Open one to see what changed, compare the whole note, restore it with `r` or copy it with `c`. A conflict copy can be compared with its note there, and either one kept.
+- Saved links can be changed in the terminal version. `i` opens a link's details, `e` goes to the page's text and fetches it if it is not saved, and `=` highlights words in it. **Check for Dead Links** is there too, and what either version finds shows in both.
 - The terminal version has the **Trash**, at the foot of its sidebar, with **Put Back**, **Delete Now…** and **Empty Trash…**.
 - Press `:` in the terminal version for every command by its name.
 - Choose the colour of highlighted words: yellow, orange, pink, purple, blue or green. It is under **Highlight** in Settings → Appearance and in **Format → Highlight Colour**, and behind `:` in the terminal version.
