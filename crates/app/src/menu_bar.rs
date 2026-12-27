@@ -120,7 +120,7 @@ pub fn refresh(cx: &mut App) {
             .notes_folder()
             .map(|root| templates_of(root, cx))
             .unwrap_or_default(),
-        recent: recent::labelled(&recent::files(cx), &Session::global(cx).home),
+        recent: russmd_core::recent::labelled(&recent::files(cx), &Session::global(cx).home),
     };
     cx.set_menus(menus(shown));
     native::finish();

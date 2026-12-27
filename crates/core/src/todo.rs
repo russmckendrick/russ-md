@@ -31,7 +31,7 @@ use crate::library::{self, Library, Places};
 use crate::passage::{self, Task};
 use crate::repeat::{self, Every, Followed};
 use crate::vault::{self, Saved};
-use crate::{Error, Result, daily, dates, due, lang, note, template, text};
+use crate::{Error, Result, daily, dates, due, lang, note, outside, template, text};
 
 /// What the section is headed. A heading that says `Todo`, `To do`, `To-do` or `Todos`,
 /// in any case and at any level, is taken as the section.
@@ -299,6 +299,41 @@ pub fn add(
 /// item that is already as asked is left alone. One that comes round again is followed by its
 /// next ([`repeat::follow`]). Says whether the note was changed.
 pub fn set(path: &Path, wanted: &str, line: usize, done: bool, today: Date) -> Result<bool> {
+    set_with(path, wanted, line, done, today, &|contents, before| {
+        vault::save_note(path, contents, Some(before))
+    })
+}
+
+/// The same in a file from outside the notes folder, which is saved with the care that one
+/// takes ([`crate::outside::save`]).
+pub fn set_outside(
+    path: &Path,
+    wanted: &str,
+    line: usize,
+    done: bool,
+    today: Date,
+) -> Result<bool> {
+    set_with(path, wanted, line, done, today, &|contents, before| {
+        outside::save(path, contents, Some(before)).and_then(|saved| match saved {
+            outside::Saved::Written => Ok(Saved::Written),
+            outside::Saved::Changed { on_disk } => Ok(Saved::Changed { on_disk }),
+            outside::Saved::Gone => Err(Error::io(
+                lang::doing::to_find(),
+                path,
+                std::io::ErrorKind::NotFound.into(),
+            )),
+        })
+    })
+}
+
+fn set_with(
+    path: &Path,
+    wanted: &str,
+    line: usize,
+    done: bool,
+    today: Date,
+    save: &dyn Fn(&str, &str) -> Result<Saved>,
+) -> Result<bool> {
     for _ in 0..TRIES {
         let contents = library::read_note(path)?;
         let (whole, format) = text::decode(&contents);
@@ -316,7 +351,7 @@ pub fn set(path: &Path, wanted: &str, line: usize, done: bool, today: Date) -> R
                 ));
             }
         };
-        match vault::save_note(path, &text::encode(&changed, format), Some(&contents))? {
+        match save(&text::encode(&changed, format), &contents)? {
             Saved::Written => return Ok(true),
             Saved::Changed { .. } => {}
         }

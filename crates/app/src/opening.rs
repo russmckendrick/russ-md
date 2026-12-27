@@ -10,8 +10,8 @@ use std::path::PathBuf;
 
 use gpui_kit::{App, AppContext, Task};
 use russmd_core::address::{self, Asked};
-use russmd_core::recent::is_away;
-use russmd_core::{lang, reading, vault};
+use russmd_core::lang;
+use russmd_core::outside::{self, Found};
 
 use crate::capture::{self, Form};
 use crate::main_window;
@@ -100,76 +100,39 @@ pub fn files(paths: Vec<PathBuf>, cx: &mut App) {
     let sorted = cx.background_spawn(async move {
         paths
             .into_iter()
-            .map(|path| {
-                let inside = vault::inside(&notes, &path);
-                // With its links resolved, so that one file has one window.
-                let found = std::fs::canonicalize(&path)
-                    .ok()
-                    .filter(|path| path.is_file());
-                let away = found.is_none() && is_away(&path);
-                (inside, found, away, path)
-            })
+            .map(|path| (outside::find(&notes, &path), path))
             .collect::<Vec<_>>()
     });
     cx.spawn(async move |cx| {
         let sorted = sorted.await;
         cx.update(|cx| {
-            for (inside, found, away, path) in sorted {
-                let is_note = path
-                    .extension()
-                    .and_then(|extension| extension.to_str())
-                    .is_some_and(reading::is_markdown);
-                match inside {
-                    _ if !is_note => {
-                        let name = name_of(&path);
-                        main_window::show_and(cx, move |_, _, cx| {
-                            notices::alert(
-                                Level::Info,
-                                lang::opening::is_not_a_note(&name),
-                                lang::opening::russ_md_opens_markdown_files_whose(),
-                                &[],
-                                cx,
-                                |_, _| {},
-                            );
-                        });
+            for (found, path) in sorted {
+                if let Some((title, why)) = found.problem(&name_of(&path)) {
+                    // A file on a drive that is not there is offered still.
+                    if found == (Found::Missing { away: false }) {
+                        recent::forget(&path, cx);
                     }
-                    Some(rel) => main_window::show_and(cx, move |workspace, window, cx| {
+                    main_window::show_and(cx, move |_, _, cx| {
+                        notices::alert(Level::Info, title, why, &[], cx, |_, _| {});
+                    });
+                    continue;
+                }
+                match found {
+                    Found::Note(rel) => main_window::show_and(cx, move |workspace, window, cx| {
                         workspace.answer(
                             Asked::Note(rel.to_string_lossy().into_owned()),
                             window,
                             cx,
                         );
                     }),
-                    None => match found {
-                        Some(found) => {
-                            recent::opened(&found, cx);
-                            // One that could not come back at launch comes back as it was.
-                            let was = recent::remembered(&found, cx);
-                            note_window::open_file(root.clone(), found, was, cx).detach();
-                        }
-                        None => {
-                            // A file on a drive that is not there is offered still.
-                            if !away {
-                                recent::forget(&path, cx);
-                            }
-                            let why = if away {
-                                lang::opening::the_drive_it_is_on_is()
-                            } else {
-                                lang::opening::there_is_no_file_there()
-                            };
-                            let name = name_of(&path);
-                            main_window::show_and(cx, move |_, _, cx| {
-                                notices::alert(
-                                    Level::Info,
-                                    lang::opening::cannot_be_opened(&name),
-                                    why,
-                                    &[],
-                                    cx,
-                                    |_, _| {},
-                                );
-                            });
-                        }
-                    },
+                    Found::File(found) => {
+                        recent::opened(&found, cx);
+                        // One that could not come back at launch comes back as it was.
+                        let was = recent::remembered(&found, cx);
+                        note_window::open_file(root.clone(), found, was, cx).detach();
+                    }
+                    // Said above.
+                    Found::NotANote | Found::Missing { .. } => {}
                 }
             }
         });

@@ -21,6 +21,7 @@ mod listing;
 mod marking;
 mod mouse;
 mod organising;
+mod outside;
 mod past;
 mod picking;
 mod preferences;
@@ -53,6 +54,7 @@ use russmd_core::index::{self, Limits, Line as FoundLine};
 use russmd_core::layout::InfoTab;
 use russmd_core::library::{Folder, INBOX_FOLDER, Note, SavedLink};
 use russmd_core::links::{self, NewNote};
+use russmd_core::outside::Saved as OutsideSaved;
 use russmd_core::past::{Against, Shown as Version, Whose};
 use russmd_core::pins::Pins;
 use russmd_core::reach::{Checks, Tally};
@@ -63,6 +65,7 @@ use russmd_core::spelling::Checked;
 use russmd_core::theme::Accent;
 use russmd_core::timeline;
 use russmd_core::todo::{Group, Item, Plan};
+use russmd_core::vault::Brought;
 use russmd_core::{address, daily, dates, due, lang, library, link, tags, todo};
 
 use self::calendar::Calendars;
@@ -80,6 +83,7 @@ pub use self::info::{Info, MapPlace, no_links};
 pub use self::listing::Selected;
 use self::marking::{Marking, PageText};
 pub use self::mouse::{Spot, matters};
+pub use self::outside::{Errand, File};
 pub use self::past::{Past, Sheet, is_told};
 pub use self::picking::Picker;
 pub use self::preferences::{Has as PaneHas, Line as PaneLine, Pane, Panes, Row as PaneRow, Words};
@@ -93,7 +97,7 @@ use super::editor::{Editor, Save};
 use super::input::Input;
 use super::pictures::{Came, Pictures};
 use crate::look::Look;
-use crate::notes::{Binned, Facts, Filed, Found, Job, Pair, Setting};
+use crate::notes::{Binned, Facts, Filed, Found, Job, Led, Pair, Setting};
 use crate::render::{self, Drawn, Gallery};
 
 /// How long what was said stays at the foot.
@@ -178,6 +182,8 @@ pub enum To {
     },
     /// Where this is to be saved, outside the notes.
     File(Box<Saving>),
+    /// A markdown file that is to be opened, by its path.
+    Path,
 }
 
 impl To {
@@ -187,7 +193,7 @@ impl To {
             To::Todo => To::Note,
             To::Note => To::Link,
             To::Link | To::Template => To::Entry,
-            To::Name | To::Folder { .. } | To::Search { .. } | To::File(_) => self,
+            To::Name | To::Folder { .. } | To::Search { .. } | To::File(_) | To::Path => self,
         }
     }
 }
@@ -195,6 +201,27 @@ impl To {
 /// Something to be done outside the app's state.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
+    /// Open the markdown file at this path, which may be a note.
+    OpenFile(PathBuf),
+    /// Open the file at this path in Russ.MD, as Open With does.
+    OpenInApp(PathBuf),
+    /// Leave the file that the page is of, and do this in the notes.
+    LeaveFile(Option<Errand>),
+    /// Copy the file into the Inbox.
+    BringIn(PathBuf),
+    /// Write the file with this in it, though it has gone.
+    MakeFileAgain(String),
+    /// Let go of what was kept of a file because it could not be saved.
+    ForgetUnsaved,
+    /// Save a file as its page is left, or keep what is typed if it cannot be. `asked` is that
+    /// the user has not said what to keep.
+    PutAwayFile {
+        contents: String,
+        expected: String,
+        asked: bool,
+    },
+    /// Forget which files have been opened.
+    ClearRecent,
     /// Read what is to be imported.
     ReadImport {
         kind: ImportKind,
@@ -407,6 +434,8 @@ impl Ask {
         matches!(
             self,
             Ask::ReadTrash
+                | Ask::OpenFile(_)
+                | Ask::OpenInApp(_)
                 | Ask::Pin { .. }
                 | Ask::DeleteNow(_)
                 | Ask::EmptyTrash
@@ -414,6 +443,9 @@ impl Ask {
                 | Ask::SaveOutside { .. }
                 | Ask::ShowFile(_)
                 | Ask::MakeMap(_)
+                | Ask::ClearRecent
+                | Ask::ForgetUnsaved
+                | Ask::PutAwayFile { .. }
                 | Ask::ReadImport { .. }
                 | Ask::ReadTagged { .. }
                 | Ask::GoThrough { .. }
@@ -438,6 +470,16 @@ impl Ask {
 
 /// What came of it.
 pub enum Told {
+    /// Where a path leads that was to be opened.
+    Led(Led),
+    /// What became of saving a file from outside the notes, and that what was typed in one
+    /// has been kept as its page was left.
+    FileSaved(Result<OutsideSaved, String>),
+    KeptUnsaved,
+    /// A file has been copied into the notes.
+    Brought(Brought),
+    /// The files that have been opened, the latest first.
+    Recent(Vec<PathBuf>),
     /// What there is to import, or why it cannot be, and the folder that it would go in.
     ImportRead {
         found: Result<Box<Importable>, String>,
@@ -763,6 +805,22 @@ pub struct Shown {
     pub lifted: BTreeSet<Folded>,
 }
 
+impl Shown {
+    /// The note from its beginning, with nothing that led to it.
+    fn new(rel: PathBuf) -> Shown {
+        Shown {
+            rel,
+            by: String::new(),
+            scroll: 0,
+            from: None,
+            at_top: false,
+            file: None,
+            chosen: None,
+            lifted: BTreeSet::new(),
+        }
+    }
+}
+
 /// A note as it was last drawn, so that it is not drawn afresh for every key.
 struct Kept {
     rel: PathBuf,
@@ -869,6 +927,12 @@ pub struct App {
     pub picker: Option<Picker>,
     pub tag_sheet: Option<TagSheet>,
     pub form: Option<Form>,
+    /// The file that the page is of, if that is not of the notes.
+    pub file: Option<File>,
+    /// The files that have been opened from outside the notes, the latest first.
+    pub recent: Vec<PathBuf>,
+    /// What is to be said once the program has ended.
+    pub parting: Option<String>,
     /// Something that is being imported, from the path of it to what came of it.
     pub importing: Option<Import>,
     /// Settings, while it is open, and how many changes of a setting are being kept.
@@ -1006,6 +1070,9 @@ impl App {
             picker: None,
             tag_sheet: None,
             importing: None,
+            file: None,
+            recent: Vec::new(),
+            parting: None,
             form: None,
             panes: None,
             keeping: 0,
@@ -1109,18 +1176,17 @@ impl App {
 
     /// The note the third column is to show, what led to it and where in it to begin.
     fn wanted(&self) -> Option<Shown> {
+        if self.file.is_some() {
+            let note = self.found.as_ref()?.library.notes.first()?;
+            return Some(Shown::new(note.rel.clone()));
+        }
         if self.has_selected() || self.is_whole_page() {
             return None;
         }
         let shown = |rel: &Path, by: String, from| Shown {
-            rel: rel.to_path_buf(),
             by,
-            scroll: 0,
             from,
-            at_top: false,
-            file: None,
-            chosen: None,
-            lifted: BTreeSet::new(),
+            ..Shown::new(rel.to_path_buf())
         };
         if let Some(day) = self.empty_day.filter(|_| self.place == Place::Today) {
             return Some(shown(&self.rel_of_day(day), String::new(), None));
@@ -1157,6 +1223,10 @@ impl App {
     /// where it was scrolled to, and so do those its links were followed to.
     fn aim(&mut self) {
         self.aim_at_list();
+        // A file has the page to itself.
+        if self.file.is_some() {
+            self.column = Column::Note;
+        }
         // Todo as a calendar has no list beside it for the keyboard to be in, nor has Explore.
         if self.is_whole_page() && self.column == Column::List {
             self.column = Column::Note;
@@ -1504,6 +1574,12 @@ impl App {
         match told {
             Told::Mapped { of, map, first } => self.mapped(of, *map, first),
             Told::ImportRead { found, folder } => self.import_read(found, folder),
+            Told::FileSaved(saved) => self.file_saved(saved),
+            Told::Led(led) => self.led(led),
+            // It is said once the page has been left.
+            Told::KeptUnsaved => {}
+            Told::Brought(brought) => self.brought(brought),
+            Told::Recent(files) => self.recent = files,
             Told::ImportWritten(count) => self.import_written(count),
             Told::Imported(done) => self.imported(done),
             Told::SavedOutside {
@@ -1511,6 +1587,7 @@ impl App {
                 to,
                 outcome,
             } => self.saved_outside(*saving, to, outcome),
+            Told::Scanned(found) if self.file.is_some() => self.file_read(found),
             Told::Scanned(found) => {
                 self.found = Some(found);
                 self.scan += 1;
@@ -2129,6 +2206,8 @@ impl App {
         } else if self.searching {
             self.query.insert(&text.replace(['\n', '\r'], " "));
             self.searched_anew();
+        } else {
+            self.dropped(text);
         }
     }
 
@@ -2309,6 +2388,9 @@ impl App {
     /// The keys that do something else in each column.
     fn column_key(&mut self, code: KeyCode) -> Option<Ask> {
         use KeyCode::{Backspace, Char, Enter, Esc, Left, Right};
+        if self.file.is_some() && matches!(code, Esc | Backspace) {
+            return self.run(Command::CloseFile);
+        }
         match (self.column, code) {
             (Column::Sidebar, Right | Char('l')) if self.branch() == Some(false) => {
                 self.toggle_branch();
@@ -2422,6 +2504,7 @@ impl App {
             To::Name => lang::common::rename().to_owned(),
             To::Search { .. } => lang::search::name_of_the_search().to_owned(),
             To::File(saving) => saving.label().to_owned(),
+            To::Path => lang::common::open().to_owned(),
         }
     }
 
@@ -2444,6 +2527,7 @@ impl App {
                 return Some(match to {
                     To::Name => return self.named(&text),
                     To::File(saving) => return self.save_at(*saving, &text),
+                    To::Path => return App::file_at(&text),
                     To::Note => Ask::AddNote {
                         folder: self.folder_for_line(),
                         text,
@@ -2595,6 +2679,9 @@ impl App {
 
     /// Opens a note in the app, or a saved page in the browser.
     fn open_elsewhere(&mut self, rel: &Path) -> Option<Ask> {
+        if let Some(file) = &self.file {
+            return Some(Ask::OpenInApp(file.path.clone()));
+        }
         if self.binned(rel).is_some() {
             self.say(lang::terminal::that_is_in_the_trash().to_owned(), false);
             return None;

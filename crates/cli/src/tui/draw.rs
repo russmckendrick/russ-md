@@ -149,6 +149,14 @@ impl Columns {
     /// `whole` is the window without its foot.
     fn of(app: &App, whole: Rect) -> Columns {
         let area = whole;
+        // A file from outside the notes has none of them beside it.
+        if app.file.is_some() {
+            return Columns {
+                sidebar: None,
+                list: None,
+                note: Some(whole),
+            };
+        }
         // From `from` on, `width` wide.
         let part = |from: u16, width: u16| Rect {
             x: whole.x + from,
@@ -457,6 +465,8 @@ fn foot(app: &App, frame: &mut Frame<'_>, foot: Rect) {
             To::Folder { .. } => lang::terminal::make_foot(),
             To::Search { .. } => lang::terminal::keep_foot(),
             To::File(_) => lang::terminal::save_foot(),
+            To::Path if input.text().is_empty() => lang::terminal::type_its_path_or_drop_it(),
+            To::Path => lang::terminal::open_foot(),
             _ => lang::terminal::foot_of_a_box(),
         };
         let width = usize::from(line.width);
@@ -1434,6 +1444,28 @@ fn mark_of(app: &App, place: &Place, open: Option<bool>) -> (&'static str, Style
     }
 }
 
+/// The end of a text, in no more than `width` cells, with `…` for what is before it.
+fn cut_start(text: &str, width: usize) -> String {
+    if text.width() <= width {
+        return text.to_owned();
+    }
+    let mut room = width.saturating_sub(1);
+    let mut from = text.len();
+    for (at, character) in text.char_indices().rev() {
+        let wide = character.width().unwrap_or(0);
+        if wide > room {
+            break;
+        }
+        room -= wide;
+        from = at;
+    }
+    if width == 0 {
+        String::new()
+    } else {
+        format!("…{}", &text[from..])
+    }
+}
+
 /// Spans in no more than `width` cells, with `…` for what is left out.
 fn cut_spans(spans: Vec<Span<'static>>, width: usize) -> Line<'static> {
     let mut line = Line::from(spans);
@@ -1852,6 +1884,18 @@ fn reading(app: &mut App, frame: &mut Frame<'_>, column: Rect, page: Rect, look:
         None => say(frame, page, &not_here(app, &rel), look),
     }
     about.draw(frame, column, titled, look);
+    if app.file.is_some() {
+        let strip = inside(row(column, 0));
+        let end = line_end(strip, &about.end);
+        frame.buffer_mut().set_style(end, look.secondary);
+        // Its name shows it in the Finder, as in the app.
+        let name = Rect {
+            width: strip.width.saturating_sub(end.width + 1),
+            ..strip
+        };
+        spots.push((name, Spot::Do(Do::ShowInFinder)));
+        spots.push((end, Spot::Do(Do::AddFileToInbox)));
+    }
     app.finding = finding;
     if let Some(finding) = &app.finding {
         let text = Rect {
@@ -1907,17 +1951,25 @@ struct About {
     end: String,
     /// It is a link whose page has gone, which is said in the place of its day.
     dead: bool,
+    /// The beginning of a long place is left out for the name and what is at the end.
+    cuts_place: bool,
 }
 
 impl About {
     /// The name is left out while the page itself begins with it (`titled`).
     fn draw(&self, frame: &mut Frame<'_>, column: Rect, titled: bool, look: &Look) {
         let name = if titled { "" } else { self.name.as_str() };
-        let place = match (self.place.is_empty(), name.is_empty()) {
-            (false, false) => format!("{} / ", self.place),
-            _ => self.place.clone(),
-        };
         let room = usize::from(inside(column).width);
+        let place = if self.cuts_place {
+            let taken = name.width() + self.end.width() + " / ".width() + 2;
+            cut_start(&self.place, room.saturating_sub(taken))
+        } else {
+            self.place.clone()
+        };
+        let place = match (place.is_empty(), name.is_empty()) {
+            (false, false) => format!("{place} / "),
+            _ => place,
+        };
         let spans = vec![
             Span::styled(place, look.muted),
             Span::styled(name.to_owned(), look.strong),
@@ -1931,6 +1983,15 @@ impl About {
 }
 
 fn about(app: &App, rel: &std::path::Path) -> About {
+    if let Some(file) = &app.file {
+        return About {
+            place: clean(&file.folder()),
+            name: clean(&file.name()),
+            end: lang::opening::add_to_inbox().to_owned(),
+            cuts_place: true,
+            ..About::default()
+        };
+    }
     if let Some(binned) = app.binned(rel) {
         return About {
             place: app.deleted_from(binned),
@@ -1948,7 +2009,7 @@ fn about(app: &App, rel: &std::path::Path) -> About {
             place,
             name: dates::long_date(day),
             end: dates::relative_day(day, app.today),
-            dead: false,
+            ..About::default()
         };
     }
     if let Some(note) = app.listed(rel) {
@@ -1956,7 +2017,7 @@ fn about(app: &App, rel: &std::path::Path) -> About {
             place,
             name: clean(&note.title),
             end: dates::local(note.modified).map(when).unwrap_or_default(),
-            dead: false,
+            ..About::default()
         };
     }
     if let Some(saved) = app.saved(rel) {
@@ -1969,6 +2030,7 @@ fn about(app: &App, rel: &std::path::Path) -> About {
                 saved.when().map(when).unwrap_or_default()
             },
             dead: app.dead(saved).is_some(),
+            ..About::default()
         };
     }
     About::default()

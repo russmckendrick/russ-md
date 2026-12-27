@@ -307,6 +307,8 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 | "2 more" on a day, which goes to the week | The menu of everything on that day |
 | `+` on a day | `↩` on the day. A line at the foot, with the day after what is typed |
 | The todos with no day, in rows of what fits | One to a line, with their notes |
+| A markdown file from outside the notes, in a window of its own | A page of its own over the notes, with the sheet alone and Add to Inbox at the right of the line with its name. `esc` goes back, and `q` quits. **Open Markdown File…** behind `:` asks for the path in a line at the foot, and one that is dropped on the terminal while nothing is typed is opened. What is for the notes says so and does nothing |
+| The callout when something else has changed such a file | A box with the same two answers. `esc` puts it off: nothing is written until it is answered, and it is asked again at the next save |
 | The window that imports, and the open panel before it | One box, over Settings too. It begins with a line for the path of the file, which one that is dropped on the terminal types. After that it has what the window has, with `space` for a switch and `↩` for the button. `esc` puts it away, and an import that is being written goes on and is told of at the foot |
 | The map on the Explore page | The page, in the place of the list and the note, with Connections at its right. In a window too narrow for both, `tab` goes from one to the other. The ground is a colour behind the cells with its contour lines in braille dots, and a note is `●`, `•`, or `◉` when it is chosen |
 | A pinch, `⌘` with two fingers, and a drag, on the map | `=`, `-` and `0`, the same three buttons over the map, the wheel, which zooms about the pointer, and a drag |
@@ -366,6 +368,7 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 | Recording a shortcut by pressing it | A terminal passes on few keys with `⌃`, `⌥` or `⌘`, and not which they were. It is typed: ctrl+alt+space |
 | Printing, sharing and dragging | They belong to macOS. `o` opens the note in the app |
 | Opening a note in a window of its own | There is one page. The menu has Open in Russ.MD in its place |
+| Opening again, at the next launch, the files from outside the notes that were open | A program in a terminal begins where it is told to. Open Recent lists them |
 | The icons of folders | A row has one cell for one. It has `■` in the folder's colour, and Customise Folder… has the icons by name, for the app to show |
 | Pictures and drawn diagrams, outside Ghostty and kitty | The terminal does not draw them. They are named |
 
@@ -374,7 +377,7 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 These are gaps and not decisions. Take a line out when it is built, and do not add one to put off half of a new feature.
 
 - Folding a heading while a note is written in. The editor there draws every line of the text. Headings are folded in the note as it is read.
-- Markdown files outside the notes folder, and changing a diagram by its parts.
+- Changing a diagram by its parts, and looking at one on a page of its own.
 
 ## 12. Not settled yet
 

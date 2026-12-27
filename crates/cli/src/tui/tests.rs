@@ -16,6 +16,7 @@ mod folding;
 mod importing;
 mod listing;
 mod organising;
+mod outside;
 mod over;
 mod past;
 mod preferences;
@@ -27,6 +28,7 @@ mod typing;
 mod writing;
 
 use std::fs;
+use std::rc::Rc;
 
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
@@ -41,8 +43,9 @@ use crate::args::Places;
 use crate::look::Depth;
 
 struct Run {
-    _dir: TempDir,
-    notes: Notes,
+    /// It goes with the last page that is of anything in it.
+    _dir: Rc<TempDir>,
+    notes: Arc<Notes>,
     app: App,
     terminal: Terminal<TestBackend>,
 }
@@ -80,8 +83,8 @@ impl Run {
         app.clock = notes.clock;
         app.root.clone_from(&notes.root);
         let mut run = Run {
-            _dir: dir,
-            notes,
+            _dir: Rc::new(dir),
+            notes: Arc::new(notes),
             app,
             terminal: Terminal::new(TestBackend::new(width, height)).unwrap(),
         };
@@ -432,7 +435,7 @@ fn the_worker_writes_before_it_ends() {
         .unwrap();
     drop(jobs);
     work(&run.notes, &todo, &tell);
-    assert!(last_trouble(&told).is_none());
+    assert!(last_trouble(&run.app, &told).is_none());
     let note = run.read("Daily/2026-12-24.md");
     assert!(note.contains("one") && note.contains("two"), "{note}");
 }

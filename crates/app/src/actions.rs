@@ -3049,7 +3049,7 @@ pub fn register_for_driver(cx: &mut App) {
     cx.on_action(|_: &PrintRecentFiles, cx| {
         let files = crate::recent::files(cx);
         let home = crate::session::Session::global(cx).home.clone();
-        let mut entries: Vec<crate::menus::Entry> = crate::recent::labelled(&files, &home)
+        let mut entries: Vec<crate::menus::Entry> = russmd_core::recent::labelled(&files, &home)
             .into_iter()
             .map(|(label, path)| crate::menus::Entry::item(label, OpenRecentFile { path }))
             .collect();

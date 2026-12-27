@@ -32,6 +32,41 @@ pub struct View {
     pub within: f32,
 }
 
+/// Each file with what the menu calls it: its name, and its folder too where another has
+/// the same name.
+pub fn labelled(files: &[PathBuf], home: &Path) -> Vec<(String, PathBuf)> {
+    let name = |path: &Path| {
+        path.file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| path.display().to_string())
+    };
+    files
+        .iter()
+        .map(|path| {
+            let own = name(path);
+            let shared = files
+                .iter()
+                .any(|other| other != path && name(other) == own);
+            let label = if shared {
+                format!("{own} — {}", folder_shown(path, home))
+            } else {
+                own
+            };
+            (label, path.clone())
+        })
+        .collect()
+}
+
+/// The folder a file is in, with the home folder written `~`.
+pub fn folder_shown(path: &Path, home: &Path) -> String {
+    let folder = path.parent().unwrap_or(path);
+    match folder.strip_prefix(home) {
+        Ok(rest) if rest.as_os_str().is_empty() => "~".to_owned(),
+        Ok(rest) => format!("~/{}", rest.display()),
+        Err(_) => folder.display().to_string(),
+    }
+}
+
 /// Whether `path` is on a drive that is not connected. macOS has a folder in `/Volumes`
 /// for each drive and share, and takes it away when the drive goes.
 pub fn is_away(path: &Path) -> bool {
@@ -314,5 +349,22 @@ mod tests {
 
         assert!(fs::write(Recent::file(dir.path()), "not json").is_ok());
         assert!(Recent::load(dir.path()).is_err());
+    }
+
+    #[test]
+    fn files_with_one_name_are_told_apart_by_their_folders() {
+        let files = [
+            PathBuf::from("/Users/me/Code/app/README.md"),
+            PathBuf::from("/tmp/README.md"),
+            PathBuf::from("/Users/me/notes.md"),
+        ];
+        let labels: Vec<String> = labelled(&files, Path::new("/Users/me"))
+            .into_iter()
+            .map(|(label, _)| label)
+            .collect();
+        assert_eq!(
+            labels,
+            ["README.md — ~/Code/app", "README.md — /tmp", "notes.md"]
+        );
     }
 }

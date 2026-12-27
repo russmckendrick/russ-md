@@ -112,7 +112,7 @@ impl App {
             self.say(lang::terminal::that_note_is_too_long_to().to_owned(), true);
             return;
         }
-        let template = template::is_template(&self.templates, &rel);
+        let template = self.file.is_none() && template::is_template(&self.templates, &rel);
         let mut editor = Editor::new(rel, contents, opening.line);
         (editor.clock, editor.template) = (self.clock, template);
         if let Some(found) = &self.found {
@@ -192,6 +192,13 @@ impl App {
     /// Asks for an image or a file to be put in the notes folder. The line that it was typed
     /// in stays until it is there.
     fn add(&mut self, adding: Adding) -> Option<Ask> {
+        // A file in somebody else's folder is not given one for its images.
+        if self.file.is_some() {
+            let title = lang::opening::images_and_files_are_not_added();
+            let why = lang::opening::this_file_is_outside_your_notes();
+            self.say(format!("{title}. {why}"), true);
+            return None;
+        }
         let rel = self.editor.as_ref()?.rel.clone();
         let ask = match adding {
             Adding::File(typed) => {
@@ -235,6 +242,17 @@ impl App {
 
     /// Does what a key or a press in the editor asks for. `control` is whether `⌃` was down.
     fn grant(&mut self, wish: Option<Wish>, control: bool) {
+        if self.file.is_some() && matches!(wish, Some(Wish::Save | Wish::Close)) {
+            let is_stuck = self.editor.as_ref().is_some_and(Editor::is_stuck);
+            // What is typed is kept in the app's own folder then.
+            if control && matches!(wish, Some(Wish::Close)) && (is_stuck || self.has_clash()) {
+                self.wished = Some(Ask::LeaveFile(None));
+                return;
+            }
+            if self.has_clash() {
+                return self.ask_what_to_keep();
+            }
+        }
         let Some(editor) = &mut self.editor else {
             return;
         };
@@ -309,6 +327,9 @@ impl App {
         {
             return Some(ask);
         }
+        if self.has_clash() {
+            return None;
+        }
         let editor = self.editor.as_mut()?;
         if let Some(save) = editor.due(now) {
             return Some(Ask::Save(save));
@@ -322,6 +343,9 @@ impl App {
 
     /// What is still to be written when the program ends.
     pub fn last(&mut self) -> Vec<Ask> {
+        if self.file.is_some() {
+            return self.last_of_file().into_iter().collect();
+        }
         let editor = self.editor.as_mut().and_then(Editor::last);
         let named = self.editor.as_ref().and_then(|editor| {
             let (was, now) = editor.titles();
@@ -340,6 +364,9 @@ impl App {
         was: Option<&str>,
         now: Option<String>,
     ) -> Option<Job> {
+        if self.file.is_some() {
+            return None;
+        }
         let title = now.filter(|now| was != Some(now) && note::file_stem(now).is_some())?;
         let is_copy = vault::conflict_original(note).is_some();
         let follows = self.has(note) && !is_copy && vault::follows_title(self.kinds(), note);
@@ -353,7 +380,8 @@ impl App {
 
     /// Has the pages at some addresses in a note asked what they are, as the app does.
     pub(super) fn preview(&mut self, rel: PathBuf, links: Vec<Link>) {
-        if !links.is_empty() {
+        // The picture of a card has no place beside a file that is not a note.
+        if !links.is_empty() && self.file.is_none() {
             self.asking += links.len();
             self.asks.push_back(Ask::Preview { rel, links });
         }

@@ -482,6 +482,30 @@ pub fn scan_with(
     Ok(library)
 }
 
+/// A library with one file in it, `rel` in the folder at `root`, whatever else is there. It is
+/// for a file from outside the notes folder, which is shown as a note is and is not one: no
+/// day, no template and no saved link, whatever its folder is called.
+pub fn of_file(root: &Path, rel: &Path) -> Result<Library> {
+    let path = root.join(rel);
+    let name = rel.file_name().unwrap_or_default().to_string_lossy();
+    let read = read_summary(&path, &name, false)?;
+    Ok(Library {
+        root: root.to_path_buf(),
+        notes: vec![Note {
+            rel: rel.to_path_buf(),
+            title: read.summary.title,
+            snippet: read.summary.snippet,
+            modified: read.modified,
+            created: read.created,
+            cloud: false,
+            daily: None,
+            blank: read.blank,
+            path,
+        }],
+        ..Library::default()
+    })
+}
+
 /// The whole text of a note, for showing it.
 pub fn read_note(path: &Path) -> Result<String> {
     let bytes = fs::read(path).map_err(|error| Error::io(lang::doing::to_read(), path, error))?;

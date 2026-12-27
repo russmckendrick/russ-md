@@ -289,6 +289,11 @@ impl Editor {
         self.stuck
     }
 
+    /// What is being written, until it is told what became of it.
+    pub fn being_saved(&self) -> Option<&str> {
+        self.saving.as_ref().map(|(contents, _)| contents.as_str())
+    }
+
     pub fn is_saving(&self) -> bool {
         self.saving.is_some()
     }
@@ -364,6 +369,55 @@ impl Editor {
         self.over = Over::default();
         self.make(&change, now);
         self.save_now();
+    }
+
+    /// What the file held when it was last read or written.
+    pub fn on_disk(&self) -> &str {
+        &self.disk
+    }
+
+    /// The file has come to hold just what is here.
+    pub fn is_in_file(&mut self, contents: &str) {
+        contents.clone_into(&mut self.disk);
+        (self.state, self.changed) = (State::Saved, None);
+    }
+
+    /// The next save is to replace this, which something else has written, and is due now.
+    pub fn expects(&mut self, contents: &str) {
+        contents.clone_into(&mut self.disk);
+        self.state = State::Edited;
+        self.save_now();
+    }
+
+    /// All of it, to be written whatever the file holds.
+    pub fn save_whole(&mut self) -> String {
+        self.save().contents
+    }
+
+    /// Has text here that the file does not: what was typed before and could not be saved.
+    pub fn hold(&mut self, contents: &str) {
+        let disk = self.disk.clone();
+        self.read_again(contents);
+        self.disk = disk;
+        self.state = State::Edited;
+    }
+
+    /// Takes what the file holds in place of what is here, as one thing to undo.
+    pub fn take_from_file(&mut self, contents: &str, now: Instant) {
+        let (text, format) = text::decode(contents);
+        let mut at = self.place().min(text.len());
+        while !text.is_char_boundary(at) {
+            at -= 1;
+        }
+        let change = Change {
+            range: 0..self.text().len(),
+            with: text,
+            select: at..at,
+        };
+        self.over = Over::default();
+        self.make(&change, now);
+        self.format = format;
+        self.is_in_file(contents);
     }
 
     /// Puts the caret at the start of a line, from 0.

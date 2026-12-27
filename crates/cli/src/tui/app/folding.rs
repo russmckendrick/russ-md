@@ -2,6 +2,7 @@
 //! plan, decision 67). What is folded is what is folded in the app, and is kept in its file.
 //! A note that is written in is shown as the file has it.
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -18,10 +19,20 @@ impl App {
         }
     }
 
+    /// The notes folder, and what what is kept of a note is under. A file from outside is
+    /// known by its whole path, as it is in the app.
+    fn known_as<'a>(&'a self, rel: &'a Path) -> (&'a Path, Cow<'a, Path>) {
+        match &self.file {
+            Some(file) => (&file.notes, Cow::Owned(self.root.join(rel))),
+            None => (&self.root, Cow::Borrowed(rel)),
+        }
+    }
+
     /// What is folded in the note at `rel` as it is drawn: what is kept, but for a heading
     /// that something under it was gone to.
     fn folded_in(&self, rel: &Path) -> BTreeSet<Folded> {
-        let mut folded = self.folds.of(&self.root, rel);
+        let (root, note) = self.known_as(rel);
+        let mut folded = self.folds.of(root, &note);
         if let Some(shown) = self.shown.as_ref().filter(|shown| shown.rel == rel) {
             folded.retain(|key| !shown.lifted.contains(key));
         }
@@ -90,7 +101,9 @@ impl App {
             return None;
         }
         self.shown.as_mut()?.lifted.clear();
-        self.folds.set(&self.root, &note, folded.clone());
+        let (root, known) = self.known_as(&note);
+        let (root, known) = (root.to_path_buf(), known.into_owned());
+        self.folds.set(&root, &known, folded.clone());
         self.forget_drawn();
         Some(Ask::Fold { note, folded })
     }

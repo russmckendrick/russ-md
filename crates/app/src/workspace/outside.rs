@@ -15,8 +15,10 @@ use gpui_kit::{
     ParentElement, Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Task, Window,
     div, px,
 };
+use russmd_core::outside::Clash;
 use russmd_core::reading::{self, LinkTarget};
 use russmd_core::recent::View;
+use russmd_core::recent::folder_shown;
 use russmd_core::theme::Status;
 use russmd_core::watch::{self, FolderWatcher};
 use russmd_core::{lang, library, outside, passage, settings::EditorStyle, text};
@@ -32,7 +34,7 @@ use crate::callout::Offer;
 use crate::document::{self, Document, InFlight, Place, sentence};
 use crate::note_window;
 use crate::notices::{self, Answer, Level};
-use crate::recent::{self, folder_shown};
+use crate::recent;
 use crate::session::Session;
 use crate::spelling::Spelling;
 use crate::theme::Palette;
@@ -52,16 +54,6 @@ pub(super) struct Outside {
     /// The next save makes the file again: it has gone, and the user wants it back.
     remake: bool,
     watcher: Option<FolderWatcher>,
-}
-
-/// Why a save waits to be asked about.
-enum Clash {
-    /// The file holds this now, and there is typing that is not saved.
-    Changed(String),
-    /// There was typing from before that could not be saved. The file holds this.
-    Unsaved(String),
-    /// The file has been moved or deleted.
-    Gone,
 }
 
 impl Outside {
@@ -154,15 +146,11 @@ impl Workspace {
         let file = path.clone();
         let read = cx.background_spawn(async move {
             written.await;
-            let contents = library::read_note(&file)?;
-            let kept = outside::unsaved(&data_dir, &file);
-            if kept.as_ref() == Some(&contents)
-                && let Err(error) = outside::forget_unsaved(&data_dir, &file)
-            {
-                eprintln!("russmd: {error}");
-            }
-            let kept = kept.filter(|kept| *kept != contents);
-            let writable = std::fs::File::options().write(true).open(&file).is_ok();
+            let outside::Opened {
+                contents,
+                kept,
+                writable,
+            } = outside::open(&data_dir, &file)?;
             let (text, format) = text::decode(&contents);
             let parsed = extensions
                 .filter(|_| text.len() >= super::inline::LARGE_NOTE)
@@ -629,29 +617,17 @@ impl Workspace {
         {
             return;
         }
-        let keep = || Offer::act(lang::opening::keep_mine(), KeepMyText);
-        let theirs = || Offer::act(lang::opening::use_the_files(), UseFileText);
-        let (title, words, offers) = match &outside.clash {
-            Some(Clash::Changed(_)) => (
-                lang::opening::this_file_was_changed_by_something(),
-                lang::opening::you_have_changes_that_are_not(),
-                [keep(), theirs()],
-            ),
-            Some(Clash::Unsaved(_)) => (
-                lang::opening::your_last_changes_to_this_file(),
-                lang::opening::they_are_shown_here_keep_them(),
-                [keep(), theirs()],
-            ),
-            Some(Clash::Gone) => (
-                lang::opening::this_file_has_been_moved_or(),
-                lang::opening::save_it_again_where_it_was(),
-                [
-                    Offer::act(lang::opening::save_it_again(), KeepMyText),
-                    Offer::act(lang::common::close_window(), CloseWindow),
-                ],
-            ),
-            None => return,
+        let Some(clash) = &outside.clash else {
+            return;
         };
+        let (title, words) = (clash.title(), clash.about());
+        let offers = [
+            Offer::act(clash.keep(), KeepMyText),
+            match clash.theirs() {
+                Some(_) => Offer::act(lang::opening::use_the_files(), UseFileText),
+                None => Offer::act(lang::common::close_window(), CloseWindow),
+            },
+        ];
         self.call_out(Status::Warning, title, words, offers, cx);
         let id = self.callouts.last().map(|callout| callout.id);
         if let Some(outside) = self.outside.as_mut() {

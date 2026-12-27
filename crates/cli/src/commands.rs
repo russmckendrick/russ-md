@@ -1,6 +1,6 @@
 //! What each command does.
 
-use russmd_core::lang;
+use russmd_core::{BUNDLE_IDENTIFIER, lang};
 use std::ffi::OsStr;
 use std::io::{BufRead, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
@@ -146,7 +146,12 @@ pub fn open_in_app(address: &str) -> Result<(), String> {
     open(&[address.as_ref()])
 }
 
-/// Shows a file of the notes folder in the Finder.
+/// Has the app open a file, as Open With in the Finder does.
+pub fn open_file_in_app(file: &Path) -> Result<(), String> {
+    open(&["-b".as_ref(), BUNDLE_IDENTIFIER.as_ref(), file.as_os_str()])
+}
+
+/// Shows a file in the Finder.
 pub fn show_in_finder(file: &Path) -> Result<(), String> {
     open(&["-R".as_ref(), file.as_os_str()])
 }
