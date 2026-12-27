@@ -572,6 +572,9 @@ impl Editor {
     /// Puts in what was pasted, as a line being typed has it, but with its tabs. The address
     /// of a page, on a line of its own, is given back to be asked about.
     pub fn paste(&mut self, text: &str, now: Instant) -> Option<Link> {
+        if self.paste_address(text) {
+            return None;
+        }
         let link = self.may_be_card(text);
         let text = link.as_ref().map_or(text, |link| &link.address);
         let text = text.replace("\r\n", "\n").replace('\r', "\n");
@@ -706,7 +709,11 @@ impl Editor {
     ) -> (usize, usize) {
         self.colour(usize::from(page.height), look);
         self.area.set_style(look.text);
-        self.area.set_cursor_style(look.caret);
+        // The caret is in the address of a link while that is typed.
+        self.area.set_cursor_style(match self.over.asking {
+            Some(_) => Style::new(),
+            None => look.caret,
+        });
         self.area.set_selection_style(look.chosen);
         frame.render_widget(&self.area, page);
         // Nothing in a note is to be acted on by the terminal, as with everything drawn here.

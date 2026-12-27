@@ -89,7 +89,7 @@ fn the_mark_of_a_format_puts_it_round_what_is_selected() {
     run.select(5);
     let screen = run.screen();
     assert!(
-        screen.contains("* B  _ I  ~ S  = H  ` <>  [ Link  - Todo"),
+        screen.contains("* B  _ I  ~ S  = H  ` <>  [ Link"),
         "{screen}"
     );
     assert!(screen.contains("esc close the bar"), "{screen}");
@@ -118,15 +118,120 @@ fn a_link_and_a_todo_are_made_of_what_is_selected() {
     run.control('e');
     run.select(5);
     run.keys("[");
-    run.keys("x");
-    assert_eq!(run.written(), "# Plan\n\nBuy the [paint](x)\n");
-    run.select(3);
+    let screen = run.screen();
+    assert!(screen.contains("Web address or [[Note]]"), "{screen}");
+    assert!(screen.contains("↩ link"), "{screen}");
+    run.keys("paint.com");
+    run.press(KeyCode::Enter);
+    assert_eq!(
+        run.written(),
+        "# Plan\n\nBuy the [paint](https://paint.com)\n"
+    );
     run.keys("-");
     assert!(
-        run.written().contains("- [ ] Buy the [paint](x)"),
+        run.written()
+            .contains("- [ ] Buy the [paint](https://paint.com)"),
         "{}",
         run.written()
     );
+}
+
+#[test]
+fn a_link_is_changed_and_taken_off_where_its_address_is_typed() {
+    let mut run = plan("Buy [paint](https://a.b) now");
+    run.press(KeyCode::Home);
+    for _ in 0..5 {
+        run.press(KeyCode::Right);
+    }
+    run.app
+        .key(KeyEvent::new(KeyCode::Right, KeyModifiers::SHIFT));
+    run.keys("[");
+    // It is there to be changed, and `esc` leaves it as it was.
+    assert!(run.screen().contains("Link  https://a.b"));
+    run.keys("/c");
+    run.press(KeyCode::Esc);
+    assert_eq!(run.written(), "Buy [paint](https://a.b) now");
+    assert!(run.app.editor.is_some());
+
+    run.keys("[");
+    run.keys("/c");
+    // A click would lose what has been typed, and does nothing.
+    run.press_at((1, 1));
+    run.press(KeyCode::Enter);
+    assert_eq!(run.written(), "Buy [paint](https://a.b/c) now");
+
+    run.keys("[");
+    run.control('u');
+    assert!(run.screen().contains("↩ remove the link"));
+    run.app.paste("[[Shades]]");
+    run.press(KeyCode::Enter);
+    assert_eq!(run.written(), "Buy [[Shades|paint]] now");
+
+    run.keys("[");
+    run.control('u');
+    run.press(KeyCode::Enter);
+    assert_eq!(run.written(), "Buy paint now");
+}
+
+#[test]
+fn the_lines_that_are_selected_become_headings_lists_and_quotations() {
+    let mut run = plan("one\ntwo");
+    run.control('e');
+    run.select(2);
+    for made in ["# one\ntwo", "## one\ntwo", "### one\ntwo", "one\ntwo"] {
+        run.keys("#");
+        assert_eq!(run.written().replace("\n\n", "\n"), made);
+    }
+    let mut run = plan("one\ntwo");
+    run.press(KeyCode::Down);
+    run.control('e');
+    run.select(6);
+    let steps = [
+        ("+", "- one\n- two"),
+        (".", "1. one\n2. two"),
+        (".", "one\ntwo"),
+        (">", "> one\n> two"),
+        (">", "one\ntwo"),
+    ];
+    for (key, made) in steps {
+        run.keys(key);
+        assert_eq!(run.written(), made, "{key}");
+    }
+}
+
+#[test]
+fn a_bar_that_is_too_wide_for_the_page_has_two_lines() {
+    let mut run = plan("# Plan\n\n\n\nBuy the paint\n");
+    run.end();
+    run.press(KeyCode::Up);
+    run.control('e');
+    run.select(5);
+    let (words, lines) = (run.find("* B"), run.find("# H1"));
+    assert_eq!((words.0, words.1 + 1), lines, "{}", run.screen());
+    let screen = run.screen();
+    assert!(screen.contains("# H1  + •  . 1.  - Todo  > “”"), "{screen}");
+    run.press_at((lines.0 + 6, lines.1));
+    assert!(run.written().ends_with("- Buy the paint\n"));
+}
+
+#[test]
+fn a_table_has_the_formats_of_words_alone() {
+    let mut run = plan("| Name |\n| --- |\n| Anna |");
+    run.press(KeyCode::Down);
+    run.press(KeyCode::Down);
+    run.control('e');
+    run.press(KeyCode::Left);
+    run.press(KeyCode::Left);
+    run.select(4);
+    let screen = run.screen();
+    assert!(
+        screen.contains("[ Link") && !screen.contains("- Todo"),
+        "{screen}"
+    );
+    run.keys("*");
+    assert_eq!(run.written(), "| Name |\n| --- |\n| **Anna** |");
+    run.keys("#");
+    assert_eq!(run.written(), "| Name |\n| --- |\n| **Anna** |");
 }
 
 #[test]

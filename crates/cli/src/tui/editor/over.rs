@@ -5,18 +5,20 @@
 //! A terminal has few keys to give, so the key of a format is the mark that it writes.
 
 use russmd_core::lang;
+use std::borrow::Cow;
 use std::ops::{ControlFlow, Range};
 use std::time::Instant;
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::{Position, Rect};
-use russmd_core::formatting::{self, Change, Emphasis};
+use russmd_core::formatting::{self, Block, Change, Emphasis, State};
 use russmd_core::repeat;
 use russmd_core::slash::{self, Insertion, Typing};
 use tui_textarea::CursorMove;
 use unicode_width::UnicodeWidthStr;
 
 use super::{Editor, Wish, byte_at};
+use crate::tui::input::Input;
 
 /// What the bar can do to what is selected, in the order it has them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,18 +29,27 @@ pub enum Face {
     Highlight,
     Code,
     Link,
+    /// One face for the three levels, which come after each other.
+    Heading,
+    Bulleted,
+    Numbered,
     Task,
+    Quotation,
 }
 
 impl Face {
-    pub const ALL: [Face; 7] = [
+    pub const ALL: [Face; 11] = [
         Face::Bold,
         Face::Italic,
         Face::Strike,
         Face::Highlight,
         Face::Code,
         Face::Link,
+        Face::Heading,
+        Face::Bulleted,
+        Face::Numbered,
         Face::Task,
+        Face::Quotation,
     ];
 
     pub fn key(self) -> char {
@@ -49,22 +60,71 @@ impl Face {
             Face::Highlight => '=',
             Face::Code => '`',
             Face::Link => '[',
+            Face::Heading => '#',
+            Face::Bulleted => '+',
+            Face::Numbered => '.',
             Face::Task => '-',
+            Face::Quotation => '>',
         }
     }
 
+    /// Whether it is of the lines, and not of the words in them.
+    pub fn is_of_lines(self) -> bool {
+        matches!(
+            self,
+            Face::Heading | Face::Bulleted | Face::Numbered | Face::Task | Face::Quotation
+        )
+    }
+
     /// What is on the bar, as in the app.
-    pub fn face(self) -> &'static str {
+    pub fn face(self, state: &State) -> Cow<'static, str> {
         match self {
-            Face::Bold => lang::editing::bold_letter(),
-            Face::Italic => lang::editing::italic_letter(),
-            Face::Strike => lang::editing::strikethrough_letter(),
-            Face::Highlight => lang::terminal::h(),
-            Face::Code => "<>",
-            Face::Link => lang::common::link(),
-            Face::Task => lang::common::todo(),
+            Face::Bold => lang::editing::bold_letter().into(),
+            Face::Italic => lang::editing::italic_letter().into(),
+            Face::Strike => lang::editing::strikethrough_letter().into(),
+            Face::Highlight => lang::terminal::h().into(),
+            Face::Code => "<>".into(),
+            Face::Link => lang::common::link().into(),
+            Face::Heading => lang::editing::heading_letter(state.heading().unwrap_or(1)).into(),
+            Face::Bulleted => "•".into(),
+            Face::Numbered => "1.".into(),
+            Face::Task => lang::common::todo().into(),
+            Face::Quotation => "“”".into(),
         }
     }
+
+    /// Whether what is selected has it already.
+    pub fn is_on(self, state: &State) -> bool {
+        match self {
+            Face::Link => state.link,
+            Face::Heading => state.heading().is_some(),
+            Face::Bulleted => state.is(Block::Bulleted),
+            Face::Numbered => state.is(Block::Numbered),
+            Face::Task => state.todo,
+            Face::Quotation => state.is(Block::Quotation),
+            _ => self.emphasis().is_some_and(|kind| state.has(kind)),
+        }
+    }
+
+    fn emphasis(self) -> Option<Emphasis> {
+        match self {
+            Face::Bold => Some(Emphasis::Bold),
+            Face::Italic => Some(Emphasis::Italic),
+            Face::Strike => Some(Emphasis::Strike),
+            Face::Highlight => Some(Emphasis::Highlight),
+            Face::Code => Some(Emphasis::Code),
+            _ => None,
+        }
+    }
+}
+
+/// The address of a link, while it is typed in the bar's place.
+pub struct Asking {
+    pub input: Input,
+    /// The words that are the link or are to be it.
+    pub at: Range<usize>,
+    /// They are a link already.
+    pub is_link: bool,
 }
 
 /// The list at a slash, while it is open.
@@ -87,6 +147,7 @@ pub enum Part {
 #[derive(Default)]
 pub struct Over {
     pub offered: Option<Offered>,
+    pub asking: Option<Asking>,
     /// What was selected when `esc` put the bar away. It comes back for another selection.
     away: Option<Range<usize>>,
     /// Where the slash is that `esc` left as it was written.
@@ -111,6 +172,17 @@ impl Editor {
     pub(super) fn over_key(&mut self, key: KeyEvent, now: Instant) -> ControlFlow<Option<Wish>> {
         let control = key.modifiers.contains(KeyModifiers::CONTROL);
         let plain = !control && !key.modifiers.contains(KeyModifiers::ALT);
+        if let Some(asking) = &mut self.over.asking {
+            match key.code {
+                KeyCode::Enter => self.take_address(now),
+                KeyCode::Esc => self.over.asking = None,
+                KeyCode::Char('c') if control => self.over.asking = None,
+                _ => {
+                    asking.input.key(key);
+                }
+            }
+            return ControlFlow::Break(None);
+        }
         if let Some(offered) = &self.over.offered {
             match key.code {
                 KeyCode::Down if plain => self.move_offer(1),
@@ -158,6 +230,8 @@ impl Editor {
             .rev()
             .find(|(area, _)| area.contains(at));
         match on.map(|(_, part)| *part) {
+            // What is being typed would be lost.
+            _ if self.over.asking.is_some() => {}
             None => return ControlFlow::Continue(()),
             Some(Part::Rest) => {}
             Some(Part::Offer(nth)) => return ControlFlow::Break(self.take_offer(nth, now)),
@@ -205,24 +279,85 @@ impl Editor {
         up.then_some(selection)
     }
 
+    /// What the selection has already.
+    pub fn formats(&self, selection: &Range<usize>) -> State {
+        formatting::state(&self.text, selection, &self.scan.literal_lines())
+    }
+
     fn format_as(&mut self, format: Face, selection: Range<usize>, now: Instant) {
+        let state = self.formats(&selection);
+        if format.is_of_lines() && !state.lines {
+            return;
+        }
         let (text, literal) = (&self.text, self.scan.literal_lines());
-        let emphasis = match format {
-            Face::Bold => Some(Emphasis::Bold),
-            Face::Italic => Some(Emphasis::Italic),
-            Face::Strike => Some(Emphasis::Strike),
-            Face::Highlight => Some(Emphasis::Highlight),
-            Face::Code => Some(Emphasis::Code),
-            Face::Link | Face::Task => None,
-        };
-        let change = match (emphasis, format) {
-            (Some(kind), _) => formatting::toggle_emphasis(text, selection, kind, &literal),
-            (None, Face::Link) => formatting::link(text, selection, &literal),
-            (None, _) => repeat::toggle_task(text, selection, &literal, self.clock.today()),
+        let block = |block| formatting::toggle_block(text, selection.clone(), block, &literal);
+        let change = match format {
+            Face::Link => {
+                if self.ask_for_address(&selection) {
+                    return;
+                }
+                formatting::link(&self.text, selection, &literal)
+            }
+            // The next level, and after the last of them a paragraph.
+            Face::Heading => block(Block::Heading(match state.heading() {
+                None => 1,
+                Some(level @ (1 | 2)) => level + 1,
+                Some(level) => level,
+            })),
+            Face::Bulleted => block(Block::Bulleted),
+            Face::Numbered => block(Block::Numbered),
+            Face::Quotation => block(Block::Quotation),
+            Face::Task => repeat::toggle_task(text, selection, &literal, self.clock.today()),
+            _ => format
+                .emphasis()
+                .and_then(|kind| formatting::toggle_emphasis(text, selection, kind, &literal)),
         };
         if let Some(change) = change {
             self.make(&change, now);
         }
+    }
+
+    // ----- Where a link goes -----------------------------------------------------------------
+
+    /// Puts a line for the address in the bar's place, for the link that the selection is in
+    /// or for the words that are to be one. `false` if there is nothing to ask about.
+    fn ask_for_address(&mut self, selection: &Range<usize>) -> bool {
+        let literal = self.scan.literal_lines();
+        let link = formatting::link_at(&self.text, selection, &literal);
+        if link.is_none() && !formatting::can_link(&self.text, selection, &literal) {
+            return false;
+        }
+        let mut input = Input::default();
+        let is_link = link.is_some();
+        input.insert(&link.map(|link| link.address).unwrap_or_default());
+        self.over.asking = Some(Asking {
+            input,
+            at: selection.clone(),
+            is_link,
+        });
+        true
+    }
+
+    /// Writes the address that was typed. With none, the words are no link any more.
+    fn take_address(&mut self, now: Instant) {
+        let Some(asking) = self.over.asking.take() else {
+            return;
+        };
+        self.read_marks();
+        let literal = self.scan.literal_lines();
+        let typed = asking.input.text();
+        if let Some(change) = formatting::set_link(&self.text, asking.at, &typed, &literal) {
+            self.make(&change, now);
+        }
+    }
+
+    /// Puts what was pasted in the address, if one is being typed.
+    pub(super) fn paste_address(&mut self, text: &str) -> bool {
+        let Some(asking) = &mut self.over.asking else {
+            return false;
+        };
+        asking.input.insert(text.trim());
+        true
     }
 
     // ----- The list at a slash ---------------------------------------------------------------

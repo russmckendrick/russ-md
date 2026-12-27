@@ -507,6 +507,14 @@ impl State {
         self.formats.contains(&kind)
     }
 
+    /// The level of the heading that the lines are, if they are headings of one level.
+    pub fn heading(&self) -> Option<u8> {
+        self.blocks.iter().find_map(|block| match block {
+            Block::Heading(level) => Some(*level),
+            _ => None,
+        })
+    }
+
     pub fn is(&self, block: Block) -> bool {
         self.blocks.contains(&block)
     }

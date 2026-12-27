@@ -81,7 +81,8 @@ const KEYS: [(&str, &[(&str, &str)]); 6] = [
             ("tab, ⇧ tab", lang::terminal::move_an_item_of_a_list()),
             ("/", lang::terminal::on_an_empty_line_what_can()),
             ("* _ ~ = `", lang::terminal::format_what_is_selected()),
-            ("[ -", lang::terminal::make_it_a_link_or_a()),
+            ("[", lang::terminal::make_it_a_link_or_change()),
+            ("# + . - >", lang::terminal::make_its_lines_headings()),
         ],
     ),
     (
@@ -508,6 +509,28 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                 },
                 &[],
             )
+        } else if let Some(asking) = &editor.over.asking {
+            if asking.is_link && asking.input.is_empty() {
+                (
+                    const {
+                        &[
+                            ("↩", lang::terminal::remove_the_link()),
+                            ("esc", lang::terminal::leave_it()),
+                        ]
+                    },
+                    &[],
+                )
+            } else {
+                (
+                    const {
+                        &[
+                            ("↩", lang::terminal::link()),
+                            ("esc", lang::terminal::leave_it()),
+                        ]
+                    },
+                    &[],
+                )
+            }
         } else if editor.is_formatting() {
             (
                 const {
@@ -519,7 +542,11 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                         ("=", lang::terminal::highlight()),
                         ("`", lang::terminal::code()),
                         ("[", lang::terminal::link()),
+                        ("#", lang::terminal::heading()),
+                        ("+", lang::terminal::bullets()),
+                        (".", lang::terminal::numbers()),
                         ("-", lang::terminal::todo()),
+                        (">", lang::terminal::quotation()),
                     ]
                 },
                 &[],
