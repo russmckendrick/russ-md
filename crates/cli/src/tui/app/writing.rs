@@ -1,6 +1,7 @@
 //! Writing in a note, in its own column. The editor has the keyboard until it is closed, so
 //! that nothing typed in a note is taken for a key of the page.
 
+use russmd_core::lang;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -44,7 +45,10 @@ impl App {
             return Some(rel);
         }
         if self.saved(&rel).is_some() {
-            self.say("A saved page is changed in Russ.MD".to_owned(), false);
+            self.say(
+                lang::terminal::a_saved_page_is_changed_in().to_owned(),
+                false,
+            );
         }
         None
     }
@@ -83,10 +87,7 @@ impl App {
             return;
         };
         if editor::too_long(&contents) {
-            self.say(
-                "That note is too long to write in here. Press E for your own editor".to_owned(),
-                true,
-            );
+            self.say(lang::terminal::that_note_is_too_long_to().to_owned(), true);
             return;
         }
         let template = template::is_template(&self.templates, &rel);
@@ -169,7 +170,7 @@ impl App {
             // There has to be a way out of a note that cannot be saved. The foot says it.
             Some(Wish::Close) if control && editor.is_stuck() => {
                 self.editor = None;
-                self.say("Closed without saving".to_owned(), true);
+                self.say(lang::terminal::closed_without_saving().to_owned(), true);
             }
             Some(Wish::Close) => editor.close(),
             Some(Wish::Copy(text)) => self.copied = Some(text),
@@ -308,10 +309,7 @@ impl App {
             return;
         };
         if editor.rel != rel {
-            let text = format!(
-                "That note was changed elsewhere, and is as it was left there. Yours is {}",
-                shown(&rel)
-            );
+            let text = lang::terminal::that_note_was_changed_elsewhere_and(shown(&rel));
             editor.saved(rel);
             self.say(text, true);
             return;
@@ -323,7 +321,7 @@ impl App {
         if let Some(editor) = &mut self.editor {
             editor.not_saved();
         }
-        self.say(format!("that note was not saved: {problem}"), true);
+        self.say(lang::terminal::that_note_was_not_saved(problem), true);
     }
 
     /// The folder has been read again while a note is written in.
@@ -340,7 +338,10 @@ impl App {
                 && found.library.note_at(&editor.rel).is_none() =>
             {
                 self.editor = None;
-                self.say("That note is no longer there".to_owned(), true);
+                self.say(
+                    lang::terminal::that_note_is_no_longer_there().to_owned(),
+                    true,
+                );
             }
             None => {}
         }

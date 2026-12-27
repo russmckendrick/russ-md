@@ -1,31 +1,20 @@
 //! The command line (the plan, section 3.30).
 
+use russmd_core::lang;
 use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand};
 use clap_complete::Shell;
 use russmd_core::dates::Clock;
 
-const EXAMPLES: &str = "\
-Examples:
-  russmd                              the terminal version
-  russmd add Spoke to Dana about the budget
-  russmd todo \"Call the plumber\"
-  git log --oneline -5 | russmd add
-  russmd done plumber
-  russmd save https://example.com
-  russmd search '#work budget'";
-
 #[derive(Debug, Parser)]
 #[command(
     name = "russmd",
     bin_name = "russmd",
     version,
-    about = "Your Russ.MD notes, from a terminal",
-    long_about = "Your Russ.MD notes, from a terminal.\n\n\
-                  With no command, in a terminal, it opens a version of the app that runs there. \
-                  It uses the notes folder chosen in Russ.MD.",
-    after_help = EXAMPLES,
+    about = lang::command_help::about(),
+    long_about = lang::command_help::long_about(),
+    after_help = lang::command_help::examples(),
     disable_help_subcommand = true
 )]
 pub struct Cli {
@@ -38,111 +27,99 @@ pub struct Cli {
 /// Which folder and which settings: for a test or a development run.
 #[derive(Clone, Debug, Default, Args)]
 pub struct Places {
-    /// Use this notes folder in place of the one chosen in Russ.MD
     #[arg(
+        help = lang::command_help::use_this_notes_folder_in_place(),
         long,
         global = true,
-        value_name = "FOLDER",
-        help_heading = "For trying things out"
+        value_name = lang::command_help::a_folder(),
+        help_heading = lang::command_help::for_trying_things_out()
     )]
     pub notes: Option<PathBuf>,
-    /// Read the settings, and keep earlier versions, in this folder
     #[arg(
+        help = lang::command_help::read_the_settings_and_keep_earlier(),
         long,
         global = true,
-        value_name = "FOLDER",
-        help_heading = "For trying things out"
+        value_name = lang::command_help::a_folder(),
+        help_heading = lang::command_help::for_trying_things_out()
     )]
     pub data_dir: Option<PathBuf>,
-    /// Start the clock at this local time, such as 2026-12-19T14:32:00
     #[arg(
+        help = lang::command_help::start_the_clock_at_this_local(),
         long,
         global = true,
-        value_name = "DATE-TIME",
+        value_name = lang::command_help::a_date_and_time(),
         value_parser = clock,
-        help_heading = "For trying things out"
+        help_heading = lang::command_help::for_trying_things_out()
     )]
     pub now: Option<Clock>,
 }
 
 fn clock(given: &str) -> Result<Clock, String> {
-    Clock::starting_at(given)
-        .ok_or_else(|| "it is not a date and time such as 2026-12-19T14:32:00".to_owned())
+    Clock::starting_at(given).ok_or_else(|| lang::command_line::it_is_not_a_date_and().to_owned())
 }
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
-    /// Add an entry to today's note, headed with the time
+    #[command(about = lang::command_help::add_an_entry_to_todays_note())]
     Add {
-        /// What to add; read from standard input when it is left out or is -
+        #[arg(help = lang::command_help::what_to_add_read_from_standard())]
         text: Vec<String>,
     },
-    /// Add a todo to today's note
+    #[command(about = lang::command_help::add_a_todo_to_todays_note())]
     Todo {
-        /// What there is to do; each line of standard input when it is left out or is -
+        #[arg(help = lang::command_help::what_there_is_to_do_each())]
         text: Vec<String>,
     },
-    /// List what there is still to do
+    #[command(about = lang::command_help::list_what_there_is_still_to())]
     Todos {
-        /// List the ones that are done as well
-        #[arg(short, long)]
+        #[arg(short, long, help = lang::command_help::list_the_ones_that_are_done())]
         all: bool,
-        /// Only the ones in today's note
-        #[arg(short, long)]
+        #[arg(short, long, help = lang::command_help::only_the_ones_in_todays_note())]
         today: bool,
-        /// Write JSON
-        #[arg(long)]
+        #[arg(long, help = lang::command_help::write_json())]
         json: bool,
     },
-    /// Tick a todo, found by words that are in it
+    #[command(about = lang::command_help::tick_a_todo_found_by_words())]
     Done {
         #[arg(required = true)]
         words: Vec<String>,
-        /// Clear one that is ticked
-        #[arg(long)]
+        #[arg(long, help = lang::command_help::clear_one_that_is_ticked())]
         undo: bool,
     },
-    /// Show today's note
+    #[command(about = lang::command_help::show_todays_note())]
     Today,
-    /// Show a note
+    #[command(about = lang::command_help::show_a_note())]
     Show {
-        /// The note's name, or its path in the notes folder
-        #[arg(required = true)]
+        #[arg(required = true, help = lang::command_help::the_notes_name_or_its_path())]
         note: Vec<String>,
     },
-    /// Search the text of every note, and of the PDFs and pictures in them
+    #[command(about = lang::command_help::search_the_text_of_every_note())]
     Search {
-        /// Words the note holds; #tag for notes with a tag, "two words" for a phrase,
-        /// changed:week for notes changed lately
-        #[arg(required = true)]
+        #[arg(required = true, help = lang::command_help::words_the_note_holds_tag_for())]
         words: Vec<String>,
-        /// The most notes to list
-        #[arg(short = 'n', long, default_value_t = 20, value_name = "NUMBER")]
+        #[arg(short = 'n', long, default_value_t = 20, value_name = lang::command_help::a_number(), help = lang::command_help::the_most_notes_to_list())]
         most: usize,
-        /// Write JSON
-        #[arg(long)]
+        #[arg(long, help = lang::command_help::write_json())]
         json: bool,
     },
-    /// Make a note in the Inbox
+    #[command(about = lang::command_help::make_a_note_in_the_inbox())]
     New {
-        /// The note's title
+        #[arg(help = lang::command_help::the_notes_title())]
         title: String,
-        /// What goes under it; - to read standard input
+        #[arg(help = lang::command_help::what_goes_under_it_to_read())]
         text: Vec<String>,
     },
-    /// Save a web page in Links
+    #[command(about = lang::command_help::save_a_web_page_in_links())]
     Save {
-        /// The page's address, and after it any words of your own
-        #[arg(required = true)]
+        #[arg(required = true, help = lang::command_help::the_pages_address_and_after_it())]
         page: Vec<String>,
     },
-    /// Show a note in Russ.MD, or today's when none is named
+    #[command(about = lang::command_help::show_a_note_in_russ_md())]
     Open {
-        /// The note's name, or its path in the notes folder
+        #[arg(help = lang::command_help::the_notes_name_or_its_path())]
         note: Vec<String>,
     },
-    /// Write a script that completes this command in a shell
-    #[command(hide = true)]
+    #[command(hide = true, about = lang::command_help::write_a_script_that_completes_this())]
     Completions { shell: Shell },
 }
 

@@ -17,7 +17,7 @@ use russmd_core::links::{self, NewNote};
 use russmd_core::settings::{self, Settings};
 use russmd_core::todo::{self, Group, Item, Plan};
 use russmd_core::vault::Saved;
-use russmd_core::{APP_NAME, Error, daily, link, template, vault};
+use russmd_core::{APP_NAME, Error, daily, lang, link, template, vault};
 
 use crate::args::Places;
 
@@ -52,7 +52,7 @@ pub struct SavedPage {
 fn usual_dirs() -> Result<(PathBuf, PathBuf), String> {
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
-        .ok_or("the HOME folder is not set, so the settings cannot be found")?;
+        .ok_or(lang::command_line::the_home_folder_is_not_set())?;
     Ok(if cfg!(debug_assertions) {
         (
             settings::dev_data_dir(&home),
@@ -76,15 +76,13 @@ impl Notes {
         let root = places
             .notes
             .or_else(|| settings.notes_folder.clone())
-            .ok_or_else(|| {
-                format!("no notes folder has been chosen yet: open {APP_NAME} once and choose one")
-            })?;
+            .ok_or_else(|| lang::command_line::no_notes_folder_has_been_chosen(APP_NAME))?;
         // Looked at first, because a capture makes the folders it needs. A folder on a
         // disk that is not connected must not be made again in its place.
         if let Err(problem) = std::fs::read_dir(&root) {
-            return Err(format!(
-                "the notes folder {} cannot be opened: {problem}",
-                root.display()
+            return Err(lang::command_line::the_notes_folder_cannot_be_opened(
+                root.display(),
+                &problem,
             ));
         }
         let clock = places.now.unwrap_or_default();
@@ -182,7 +180,7 @@ impl Notes {
                     Error::Io { source, .. } => source.to_string(),
                     other => other.to_string(),
                 };
-                format!("that todo could not be changed: {why}")
+                lang::command_line::that_todo_could_not_be_changed(&why)
             })
     }
 
@@ -203,7 +201,7 @@ impl Notes {
         let when = self.clock.now();
         self.as_the_user(|| template::create_from_starter(&self.root, name, folder, when))?
             .map(|(rel, _)| rel)
-            .ok_or_else(|| format!("there is no template called {name}"))
+            .ok_or_else(|| lang::command_line::there_is_no_template_called(name))
     }
 
     /// Makes a template with this name, to be written.
@@ -221,8 +219,8 @@ impl Notes {
     /// Saves the web page whose address is in `typed`, with the rest of the words as the
     /// user's note about it. The page itself is not asked for anything: see [`Self::ask`].
     pub fn save_page(&self, typed: &str) -> Result<SavedPage, String> {
-        let (address, words) = link::from_words(typed)
-            .ok_or("that has no address of a web page in it, such as https://example.com")?;
+        let (address, words) =
+            link::from_words(typed).ok_or(lang::command_line::that_has_no_address_of_a())?;
         let library = library::scan(&self.root, self.settings.places())
             .map_err(|problem| problem.to_string())?;
         if let Some(saved) = link::already(&library.links, &address) {

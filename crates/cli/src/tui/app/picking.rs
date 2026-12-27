@@ -10,7 +10,7 @@ use russmd_core::dates::Date;
 use russmd_core::library::INBOX_FOLDER;
 use russmd_core::template::{self, Template};
 use russmd_core::todo::{Item, Plan};
-use russmd_core::{dates, due, rank};
+use russmd_core::{dates, due, lang, rank};
 
 use super::{App, Ask, Column, Input, Place, Row, To};
 use crate::notes::shown;
@@ -65,13 +65,16 @@ impl Begin {
     /// The name, as the app has it, and what is said of it.
     fn offer(&self) -> Offer {
         let (name, about) = match self {
-            Begin::Empty => ("Empty note".to_owned(), String::new()),
+            Begin::Empty => (lang::templates::empty_note().to_owned(), String::new()),
             Begin::Yours(template) => (template.name.clone(), String::new()),
             Begin::Ready(name) => ((*name).to_owned(), "ready-made".to_owned()),
-            Begin::NewTemplate => ("New Template".to_owned(), String::new()),
+            Begin::NewTemplate => (lang::common::new_template().to_owned(), String::new()),
             Begin::Save(note) => {
                 let name = note.file_stem().unwrap_or_default().to_string_lossy();
-                ("Save as Template".to_owned(), name.into_owned())
+                (
+                    lang::folders::save_as_template().to_owned(),
+                    name.into_owned(),
+                )
             }
         };
         Offer {
@@ -119,16 +122,16 @@ impl Picker {
     /// What can be typed, for the empty line.
     pub fn hint(&self) -> &'static str {
         match self.what {
-            For::Due { .. } => "friday, or 2027-01-31",
-            For::Template { .. } | For::Link { .. } => "its name",
+            For::Due { .. } => lang::terminal::friday_or_2027_01_31(),
+            For::Template { .. } | For::Link { .. } => lang::terminal::its_name(),
         }
     }
 
     pub fn none(&self) -> &'static str {
         match self.what {
-            For::Due { .. } => "That is not a day",
-            For::Template { .. } => "No template is called that",
-            For::Link { .. } => "No note is called that",
+            For::Due { .. } => lang::terminal::that_is_not_a_day(),
+            For::Template { .. } => lang::terminal::no_template_is_called_that(),
+            For::Link { .. } => lang::terminal::no_note_is_called_that(),
         }
     }
 
@@ -192,9 +195,9 @@ fn days(typed: &str, now: Option<Date>, today: Date) -> Vec<Offer> {
     {
         offers.insert(0, offer(due::label(date, today), date));
     }
-    if now.is_some() && ("no due date".starts_with(typed) || typed == "none") {
+    if now.is_some() && (lang::terminal::no_due_date().starts_with(typed) || typed == "none") {
         offers.push(Offer {
-            name: "No due date".to_owned(),
+            name: lang::terminal::no_due_date_label().to_owned(),
             about: String::new(),
             choice: Choice::Due(None),
         });
@@ -216,12 +219,19 @@ impl App {
         };
         let Some((rel, item)) = chosen.filter(|(rel, _)| self.has(rel)) else {
             if self.column == Column::Note {
-                self.say("Which todo? tab goes to the next one".to_owned(), false);
+                self.say(
+                    lang::terminal::which_todo_tab_goes_to_the().to_owned(),
+                    false,
+                );
             }
             return;
         };
         let what = For::Due { rel, item };
-        self.picker = Some(Picker::new("Due".to_owned(), what, self.today));
+        self.picker = Some(Picker::new(
+            lang::terminal::due().to_owned(),
+            what,
+            self.today,
+        ));
     }
 
     /// Whether the folder on show is that of the templates, or one in it.
@@ -241,9 +251,9 @@ impl App {
     pub(super) fn new_note_label(&self) -> String {
         let folder = self.folder_for_new();
         if folder == Path::new(INBOX_FOLDER) {
-            "New note in the Inbox".to_owned()
+            lang::terminal::new_note_in_the_inbox().to_owned()
         } else {
-            format!("New note in {}", shown(&folder))
+            lang::terminal::new_note_in(shown(&folder))
         }
     }
 
@@ -366,7 +376,11 @@ impl App {
             from: editor.rel.clone(),
             all: found.index.titles().map(named).collect(),
         };
-        self.picker = Some(Picker::new("Link to Note".to_owned(), what, self.today));
+        self.picker = Some(Picker::new(
+            lang::terminal::link_to_note().to_owned(),
+            what,
+            self.today,
+        ));
     }
 
     fn plan(&mut self, rel: PathBuf, item: Item, plan: Plan) -> Option<Ask> {

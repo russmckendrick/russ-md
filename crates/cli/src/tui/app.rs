@@ -29,7 +29,7 @@ use russmd_core::links::{self, NewNote};
 use russmd_core::settings::KeptSearch;
 use russmd_core::theme::Accent;
 use russmd_core::todo::{Group, Item, Plan};
-use russmd_core::{address, daily, dates, library, link, tags, todo};
+use russmd_core::{address, daily, dates, lang, library, link, tags, todo};
 
 use self::going::Before;
 pub use self::mouse::{Spot, matters};
@@ -328,7 +328,7 @@ impl Hit {
 }
 
 /// What a note says under its title when nothing is written in it.
-const NOTHING_WRITTEN: &str = "Nothing written yet";
+const NOTHING_WRITTEN: &str = lang::notes::nothing_written_yet_label();
 
 fn under_title(note: &Note) -> &str {
     if note.blank {
@@ -346,7 +346,7 @@ fn briefly(when: LocalTime, today: Date, parted: bool) -> String {
     match day.until(today).map(|span| span.get_days()) {
         Ok(0) => format!("{:02}:{:02}", when.hour, when.minute),
         Ok(1) if parted => format!("{:02}:{:02}", when.hour, when.minute),
-        Ok(1) => "Yesterday".to_owned(),
+        Ok(1) => lang::common::yesterday().to_owned(),
         Ok(2..=6) => short(dates::day_name(day)),
         _ if day.year() == today.year() => {
             format!("{} {}", day.day(), short(dates::month_name(day)))
@@ -678,11 +678,11 @@ impl App {
         });
         let links = library.map_or(0, |library| library.links.len());
         let mut rows = vec![
-            row(Place::Today, "Today", 0),
-            row(Place::All, "All notes", notes),
-            row(Place::inbox(), "Inbox", inbox),
-            row(Place::Todo, "Todo", self.open_todos().0),
-            row(Place::Links, "Links", links),
+            row(Place::Today, lang::common::today(), 0),
+            row(Place::All, lang::common::all_notes(), notes),
+            row(Place::inbox(), lang::common::inbox(), inbox),
+            row(Place::Todo, lang::common::todo(), self.open_todos().0),
+            row(Place::Links, lang::common::links_label(), links),
         ];
         let section = |rows: &mut Vec<Side>, name| rows.extend([Side::Gap, Side::Heading(name)]);
         // The Inbox has its own row above.
@@ -692,13 +692,13 @@ impl App {
             .filter(|folder| folder.rel != Path::new(INBOX_FOLDER))
             .collect();
         if !folders.is_empty() {
-            section(&mut rows, "Folders");
+            section(&mut rows, lang::notes::folders());
             for folder in folders {
                 self.folder_rows(folder, 0, &mut rows);
             }
         }
         if !self.searches.is_empty() {
-            section(&mut rows, "Searches");
+            section(&mut rows, lang::notes::searches());
             rows.extend(
                 self.searches
                     .iter()
@@ -710,7 +710,7 @@ impl App {
             .as_ref()
             .map_or(&[][..], |found| found.index.tags());
         if !all.is_empty() {
-            section(&mut rows, "Tags");
+            section(&mut rows, lang::common::tags());
         }
         for (at, tag) in all.iter().enumerate() {
             // The key of a tag comes first of those it can be nested under, and is itself.
@@ -759,10 +759,10 @@ impl App {
     /// What the list is of.
     pub fn place_name(&self) -> String {
         match &self.place {
-            Place::Today => "Daily notes".to_owned(),
-            Place::All => "All notes".to_owned(),
-            Place::Todo => "Todo".to_owned(),
-            Place::Links => "Links".to_owned(),
+            Place::Today => lang::common::daily_notes().to_owned(),
+            Place::All => lang::common::all_notes().to_owned(),
+            Place::Todo => lang::common::todo().to_owned(),
+            Place::Links => lang::common::links_label().to_owned(),
             Place::Folder(folder) => folder
                 .iter()
                 .map(|part| part.to_string_lossy())
@@ -776,7 +776,7 @@ impl App {
             Place::Tag(key) => format!("#{key}"),
             Place::LinksTo(rel) => {
                 let title = self.found.as_ref().and_then(|found| found.index.title(rel));
-                format!("Links to {}", title.unwrap_or_default())
+                lang::terminal::links_to(title.unwrap_or_default())
             }
         }
     }
@@ -944,7 +944,10 @@ impl App {
                         self.column = Column::List;
                     }
                     if read {
-                        self.say("That note is no longer there".to_owned(), true);
+                        self.say(
+                            lang::terminal::that_note_is_no_longer_there().to_owned(),
+                            true,
+                        );
                     }
                 }
                 self.aim();
@@ -974,10 +977,7 @@ impl App {
             }
             Told::Saved { rel, .. } => {
                 let saved = crate::notes::shown(&rel);
-                self.say(
-                    format!("Saved {saved}. Asking the page for its title…"),
-                    false,
-                );
+                self.say(lang::terminal::saved_asking_the_page_for_its(&saved), false);
             }
             Told::Opened { rel, contents } => self.opened(rel, contents),
             Told::Added { said, rel, links } => {
@@ -999,7 +999,7 @@ impl App {
 
     fn was_made(&mut self, rel: PathBuf) {
         let made = crate::notes::shown(&rel);
-        self.say(format!("Made {made}. Press e to write in it"), false);
+        self.say(lang::terminal::made_press_e_to_write_in(&made), false);
         self.made = Some(rel);
     }
 
@@ -1209,7 +1209,7 @@ impl App {
                 Place::All | Place::Folder(_) | Place::Tag(_) => match self.listed(rel) {
                     Some(note) => dates::local(note.modified)
                         .map(|when| dates::group_label(when.date, self.today)),
-                    None => Some("Links".to_owned()),
+                    None => Some(lang::common::links_label().to_owned()),
                 },
                 _ => None,
             };
@@ -1491,7 +1491,7 @@ impl App {
             KeyCode::Char('p') => {
                 if self.pictures.is_none() {
                     self.say(
-                        "Pictures are drawn in Ghostty and kitty, and named elsewhere".to_owned(),
+                        lang::terminal::pictures_are_drawn_in_ghostty_and().to_owned(),
                         false,
                     );
                 }
@@ -1501,9 +1501,9 @@ impl App {
             KeyCode::Char('m') => {
                 self.mouse_on = !self.mouse_on;
                 let now = if self.mouse_on {
-                    "The mouse works the page again"
+                    lang::terminal::the_mouse_works_the_page_again()
                 } else {
-                    "The mouse selects text now. Press m to have it back"
+                    lang::terminal::the_mouse_selects_text_now_press()
                 };
                 self.say(now.to_owned(), false);
             }
@@ -1591,7 +1591,7 @@ impl App {
     fn next_kept_search(&mut self) {
         if self.searches.is_empty() {
             self.say(
-                "No searches are kept. Keep one in Russ.MD and it is here too".to_owned(),
+                lang::terminal::no_searches_are_kept_keep_one().to_owned(),
                 false,
             );
             return;
@@ -1630,11 +1630,11 @@ impl App {
     /// What the line typed at the foot makes.
     pub fn typing_label(&self, to: To) -> String {
         match to {
-            To::Entry => "Add to today".to_owned(),
-            To::Todo => "Todo for today".to_owned(),
+            To::Entry => lang::capture::add_to_today().to_owned(),
+            To::Todo => lang::terminal::todo_for_today().to_owned(),
             To::Note => self.new_note_label(),
-            To::Template => "New template".to_owned(),
-            To::Link => "Save a page in Links".to_owned(),
+            To::Template => lang::terminal::new_template().to_owned(),
+            To::Link => lang::terminal::save_a_page_in_links().to_owned(),
         }
     }
 

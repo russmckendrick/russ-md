@@ -4,6 +4,7 @@
 //!
 //! A terminal has few keys to give, so the key of a format is the mark that it writes.
 
+use russmd_core::lang;
 use std::ops::{ControlFlow, Range};
 use std::time::Instant;
 
@@ -55,13 +56,13 @@ impl Face {
     /// What is on the bar, as in the app.
     pub fn face(self) -> &'static str {
         match self {
-            Face::Bold => "B",
-            Face::Italic => "I",
-            Face::Strike => "S",
-            Face::Highlight => "H",
+            Face::Bold => lang::editing::bold_letter(),
+            Face::Italic => lang::editing::italic_letter(),
+            Face::Strike => lang::editing::strikethrough_letter(),
+            Face::Highlight => lang::terminal::h(),
             Face::Code => "<>",
-            Face::Link => "Link",
-            Face::Task => "Todo",
+            Face::Link => lang::common::link(),
+            Face::Task => lang::common::todo(),
         }
     }
 }
@@ -294,7 +295,7 @@ impl Editor {
         match insertion {
             Insertion::File | Insertion::ImageAddress => {
                 self.over.left = Some(typing.range.start);
-                return Some(Wish::Say("An image or a file is added in Russ.MD"));
+                return Some(Wish::Say(lang::terminal::an_image_or_a_file_is()));
             }
             Insertion::NoteLink => {
                 self.over.left = Some(typing.range.start);

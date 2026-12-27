@@ -13,6 +13,7 @@ mod pictures;
 #[cfg(test)]
 mod tests;
 
+use russmd_core::lang;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -100,7 +101,7 @@ pub fn run(notes: Notes) -> Result<(), String> {
     });
     if watcher.is_err() {
         app.say(
-            "Changes made elsewhere will not show by themselves".to_owned(),
+            lang::terminal::changes_made_elsewhere_will_not_show().to_owned(),
             true,
         );
     }
@@ -148,13 +149,13 @@ pub fn run(notes: Notes) -> Result<(), String> {
     let trouble = last_trouble(&told);
     ended.map_err(|problem| terminal_problem(&problem))?;
     if finished.is_err() {
-        return Err("something went wrong while the notes were being read".to_owned());
+        return Err(lang::terminal::something_went_wrong_while_the_notes().to_owned());
     }
     trouble.map_or(Ok(()), Err)
 }
 
 fn terminal_problem(problem: &io::Error) -> String {
-    format!("the terminal could not be used: {problem}")
+    lang::terminal::the_terminal_could_not_be_used(problem)
 }
 
 /// Something that went wrong after the last time the page was drawn, which nobody saw.
@@ -491,8 +492,8 @@ fn edit(notes: &Notes, rel: &Path) -> Result<(), String> {
     })?;
     match ran {
         Ok(status) if status.success() => Ok(()),
-        Ok(_) => Err(format!("{editor} ended with an error")),
-        Err(problem) => Err(format!("{editor} could not be started: {problem}")),
+        Ok(_) => Err(lang::terminal::ended_with_an_error(&editor)),
+        Err(problem) => Err(lang::terminal::could_not_be_started(&editor, &problem)),
     }
 }
 
@@ -538,13 +539,12 @@ fn work(notes: &Notes, jobs: &Receiver<Job>, tell: &Sender<Told>) {
 /// Puts what a page said in its link, and says what it is called.
 fn fill(notes: &Notes, rel: &Path, clip: Option<&Clip>) -> Told {
     let Some(clip) = clip else {
-        return Told::Did(Some(format!(
-            "Saved {}. Its title could not be read from the page",
-            shown(rel)
-        )));
+        return Told::Did(Some(lang::terminal::saved_its_title_could_not_be(shown(
+            rel,
+        ))));
     };
     match notes.fill(rel, clip) {
-        Ok(filled) => Told::Did(filled.map(|rel| format!("Saved {}", shown(&rel)))),
+        Ok(filled) => Told::Did(filled.map(|rel| lang::terminal::saved_label(shown(&rel)))),
         Err(problem) => Told::Failed(problem),
     }
 }
@@ -552,9 +552,8 @@ fn fill(notes: &Notes, rel: &Path, clip: Option<&Clip>) -> Told {
 fn perform(notes: &Notes, ask: Ask) -> Told {
     let done = match ask {
         Ask::Add(To::Link, text) => match notes.save_page(&text) {
-            Ok(page) if page.already => Ok(Some(format!(
-                "That page is saved already: {}",
-                shown(&page.rel)
+            Ok(page) if page.already => Ok(Some(lang::terminal::that_page_is_saved_already(
+                shown(&page.rel),
             ))),
             Ok(page) => {
                 return Told::Saved {
@@ -566,11 +565,14 @@ fn perform(notes: &Notes, ask: Ask) -> Told {
         },
         Ask::Add(to, text) => {
             let (what, added) = match to {
-                To::Entry | To::Link => ("Added an entry to", notes.add_entry(&text)),
-                To::Todo => ("Added to", notes.add_todo(&text)),
+                To::Entry | To::Link => (
+                    lang::assistants::added_an_entry_to(),
+                    notes.add_entry(&text),
+                ),
+                To::Todo => (lang::assistants::added_to(), notes.add_todo(&text)),
                 To::Template => return made(notes.add_template(&text)),
                 // This has a folder, and is asked for as `Ask::AddNote`.
-                To::Note => ("Made", notes.add_note(&text, "")),
+                To::Note => (lang::terminal::made(), notes.add_note(&text, "")),
             };
             let links = match to {
                 To::Entry | To::Note => clip::captured(&text),

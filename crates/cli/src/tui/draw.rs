@@ -10,6 +10,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Clear, Paragraph, Shadow};
 use russmd_core::dates;
 use russmd_core::due::When;
+use russmd_core::lang;
 use russmd_core::library::INBOX_FOLDER;
 use russmd_core::settings::SidebarRow;
 use russmd_core::todo::Item;
@@ -19,7 +20,7 @@ use super::app::{App, Column, Hit, Place, Row, Side, Spot};
 use super::editor::State;
 use crate::look::Look;
 use crate::notes::clean;
-use crate::print::{COLUMN, counted, marked};
+use crate::print::{COLUMN, marked};
 use crate::render::{Drawn, Gallery, Goes};
 
 /// How wide the sidebar is.
@@ -35,69 +36,72 @@ const NEAR: usize = 2;
 
 const KEYS: [(&str, &[(&str, &str)]); 6] = [
     (
-        "Anywhere",
+        lang::terminal::anywhere(),
         &[
-            ("← →, h l", "Another column"),
-            ("tab, ⇧ tab", "The same, by way of a note’s links"),
-            ("↑ ↓, j k", "Move"),
-            ("esc", "Back to the list, then choose nothing"),
-            ("g G, pg up, pg dn", "First, last, a page"),
-            ("1 2 3 4", "Today, Todo, All notes, Links"),
-            ("/", "Search"),
-            ("s", "The next search kept in Russ.MD"),
-            ("b, v", "Show or hide the sidebar, the list"),
-            ("z", "The note alone, and back"),
-            ("p", "Show the pictures, or their names"),
-            ("m", "Give the mouse up, to select text"),
-            ("q", "Quit"),
+            ("← →, h l", lang::terminal::another_column()),
+            ("tab, ⇧ tab", lang::terminal::the_same_by_way_of_a()),
+            ("↑ ↓, j k", lang::folders::move_it()),
+            ("esc", lang::terminal::back_to_the_list_then_choose()),
+            ("g G, pg up, pg dn", lang::terminal::first_last_a_page()),
+            ("1 2 3 4", lang::terminal::today_todo_all_notes_links()),
+            ("/", lang::common::search()),
+            ("s", lang::terminal::the_next_search_kept_in_russ()),
+            ("b, v", lang::terminal::show_or_hide_the_sidebar_the()),
+            ("z", lang::terminal::the_note_alone_and_back()),
+            ("p", lang::terminal::show_the_pictures_or_their_names()),
+            ("m", lang::terminal::give_the_mouse_up_to_select()),
+            ("q", lang::terminal::quit()),
         ],
     ),
     (
-        "Add",
+        lang::common::add(),
         &[
-            ("a", "An entry in today’s note"),
-            ("t", "A todo for today"),
-            ("n", "A note in this folder, or the Inbox"),
-            ("N", "A note from a template, or a template"),
-            ("u", "A web page, saved in Links"),
-            ("tab", "While typing, change which"),
+            ("a", lang::terminal::an_entry_in_todays_note()),
+            ("t", lang::terminal::a_todo_for_today()),
+            ("n", lang::terminal::a_note_in_this_folder_or()),
+            ("N", lang::terminal::a_note_from_a_template_or()),
+            ("u", lang::terminal::a_web_page_saved_in_links()),
+            ("tab", lang::terminal::while_typing_change_which()),
         ],
     ),
     (
-        "Writing",
+        lang::terminal::writing(),
         &[
-            ("esc", "Save and go back to reading"),
-            ("⌃S", "Save now. It is also done as you go"),
-            ("⌃Z ⌃Y", "Undo, redo"),
-            ("⌃C ⌃X ⌃V", "Copy, cut, paste"),
-            ("tab, ⇧ tab", "Move an item of a list in or out"),
-            ("/", "On an empty line, what can go there"),
-            ("* _ ~ = `", "Format what is selected"),
-            ("[ -", "Make it a link, or a todo"),
-        ],
-    ),
-    ("Sidebar", &[("space", "Open or close a folder or a tag")]),
-    (
-        "Todo",
-        &[
-            ("space", "Tick or clear"),
-            ("d", "Change the day it is due"),
-            ("c", "Show the completed ones"),
+            ("esc", lang::terminal::save_and_go_back_to_reading()),
+            ("⌃S", lang::terminal::save_now_it_is_also_done()),
+            ("⌃Z ⌃Y", lang::terminal::undo_redo()),
+            ("⌃C ⌃X ⌃V", lang::terminal::copy_cut_paste()),
+            ("tab, ⇧ tab", lang::terminal::move_an_item_of_a_list()),
+            ("/", lang::terminal::on_an_empty_line_what_can()),
+            ("* _ ~ = `", lang::terminal::format_what_is_selected()),
+            ("[ -", lang::terminal::make_it_a_link_or_a()),
         ],
     ),
     (
-        "A note",
+        lang::common::sidebar(),
+        &[("space", lang::terminal::open_or_close_a_folder_or())],
+    ),
+    (
+        lang::common::todo(),
         &[
-            ("↩, esc", "Go to it and back"),
-            ("tab, ⇧ tab", "The next link or box, and the last"),
-            ("↩", "Follow the link"),
-            ("space", "Tick the box, or read on"),
-            ("d", "Change the day the todo is due"),
-            ("L", "What links to it"),
-            ("[ ]", "The daily note before and after"),
-            ("e", "Write in it"),
-            ("E", "The same in your own editor, $EDITOR"),
-            ("o", "Open in Russ.MD, or a link in the browser"),
+            ("space", lang::terminal::tick_or_clear()),
+            ("d", lang::terminal::change_the_day_it_is_due()),
+            ("c", lang::terminal::show_the_completed_ones()),
+        ],
+    ),
+    (
+        lang::terminal::a_note(),
+        &[
+            ("↩, esc", lang::terminal::go_to_it_and_back()),
+            ("tab, ⇧ tab", lang::terminal::the_next_link_or_box_and()),
+            ("↩", lang::terminal::follow_the_link()),
+            ("space", lang::terminal::tick_the_box_or_read_on()),
+            ("d", lang::terminal::change_the_day_the_todo_is()),
+            ("L", lang::terminal::what_links_to_it()),
+            ("[ ]", lang::terminal::the_daily_note_before_and_after()),
+            ("e", lang::terminal::write_in_it()),
+            ("E", lang::terminal::the_same_in_your_own_editor()),
+            ("o", lang::terminal::open_in_russ_md_or_a()),
         ],
     ),
 ];
@@ -166,7 +170,7 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     app.spots.clear();
     app.backdrop.begin();
     if area.height < 6 || area.width < 24 {
-        frame.render_widget(Paragraph::new("Make this wider"), area);
+        frame.render_widget(Paragraph::new(lang::terminal::make_this_wider()), area);
         return;
     }
     let look = app.look.clone();
@@ -354,7 +358,7 @@ fn foot(app: &App, frame: &mut Frame<'_>, foot: Rect) {
     let look = &app.look;
     if let Some((to, input)) = &app.typing {
         let label = format!("{}  ", cut_to(&app.typing_label(*to), 40));
-        let hint = "   ↩ save  tab change  esc close";
+        let hint = lang::terminal::foot_of_a_box();
         let width = usize::from(line.width);
         // The keys are said while there is room to type beside them.
         let hint = if width > label.width() + hint.width() + 30 {
@@ -421,57 +425,92 @@ fn hints(keys: &[(&'static str, &'static str)], look: &Look) -> Line<'static> {
 /// are at the right.
 fn keys_of(app: &App) -> (Keys, Keys) {
     if app.picker.is_some() {
-        return (&[("↩", "choose"), ("↑ ↓", "move"), ("esc", "close")], &[]);
+        return (
+            const {
+                &[
+                    ("↩", lang::terminal::choose()),
+                    ("↑ ↓", lang::terminal::move_it()),
+                    ("esc", lang::terminal::close()),
+                ]
+            },
+            &[],
+        );
     }
     if let Some(editor) = &app.editor {
         return if editor.is_stuck() {
             (
-                &[("esc", "try to save again"), ("⌃C", "close without saving")],
+                const {
+                    &[
+                        ("esc", lang::terminal::try_to_save_again()),
+                        ("⌃C", lang::terminal::close_without_saving()),
+                    ]
+                },
                 &[],
             )
         } else if editor.over.offered.is_some() {
-            (&[("↩", "choose"), ("↑ ↓", "move"), ("esc", "close")], &[])
+            (
+                const {
+                    &[
+                        ("↩", lang::terminal::choose()),
+                        ("↑ ↓", lang::terminal::move_it()),
+                        ("esc", lang::terminal::close()),
+                    ]
+                },
+                &[],
+            )
         } else if editor.is_formatting() {
             (
-                &[
-                    ("esc", "close the bar"),
-                    ("*", "bold"),
-                    ("_", "italic"),
-                    ("~", "strike"),
-                    ("=", "highlight"),
-                    ("`", "code"),
-                    ("[", "link"),
-                    ("-", "todo"),
-                ],
+                const {
+                    &[
+                        ("esc", lang::terminal::close_the_bar()),
+                        ("*", lang::terminal::bold()),
+                        ("_", lang::terminal::italic()),
+                        ("~", lang::terminal::strike()),
+                        ("=", lang::terminal::highlight()),
+                        ("`", lang::terminal::code()),
+                        ("[", lang::terminal::link()),
+                        ("-", lang::terminal::todo()),
+                    ]
+                },
                 &[],
             )
         } else if editor.is_on_empty_line() {
             (
-                &[
-                    ("esc", "save and close"),
-                    ("/", "what can go here"),
-                    ("⌃S", "save"),
-                    ("⌃Z", "undo"),
-                    ("⌃Y", "redo"),
-                ],
+                const {
+                    &[
+                        ("esc", lang::terminal::save_and_close()),
+                        ("/", lang::terminal::what_can_go_here()),
+                        ("⌃S", lang::terminal::save()),
+                        ("⌃Z", lang::terminal::undo()),
+                        ("⌃Y", lang::terminal::redo()),
+                    ]
+                },
                 &[],
             )
         } else {
             (
-                &[
-                    ("esc", "save and close"),
-                    ("⌃S", "save"),
-                    ("⌃Z", "undo"),
-                    ("⌃Y", "redo"),
-                    ("⌃C ⌃X ⌃V", "copy, cut, paste"),
-                ],
+                const {
+                    &[
+                        ("esc", lang::terminal::save_and_close()),
+                        ("⌃S", lang::terminal::save()),
+                        ("⌃Z", lang::terminal::undo()),
+                        ("⌃Y", lang::terminal::redo()),
+                        ("⌃C ⌃X ⌃V", lang::terminal::copy_cut_paste_phrase()),
+                    ]
+                },
                 &[],
             )
         };
     }
     if app.searching {
         return (
-            &[("↩", "to the list"), ("↑ ↓", "choose"), ("esc", "clear")],
+            const {
+                &[
+                    ("↩", lang::terminal::to_the_list()),
+                    ("↑ ↓", lang::terminal::choose()),
+                    ("esc", lang::terminal::clear()),
+                ]
+            },
             &[],
         );
     }
@@ -480,69 +519,120 @@ fn keys_of(app: &App) -> (Keys, Keys) {
         Column::Sidebar | Column::List => None,
     };
     let keys: Keys = match (app.column, &app.place) {
-        (Column::Note, _) if matches!(on, Some(Goes::Box(_))) => &[
-            ("space", "tick"),
-            ("d", "day"),
-            ("tab", "next"),
-            ("esc", "back"),
-        ],
-        (Column::Note, _) if on.is_some() => &[
-            ("↩", "follow"),
-            ("tab", "next"),
-            ("L", "links here"),
-            ("esc", "back"),
-        ],
-        (Column::List, _) if app.unchosen => &[
-            ("↑ ↓", "choose"),
-            ("/", "search"),
-            ("n", "new"),
-            ("N", "from a template"),
-        ],
-        (Column::Sidebar, _) => &[
-            ("→", "list"),
-            ("space", "open"),
-            ("/", "search"),
-            ("a", "add"),
-            ("t", "todo"),
-        ],
-        (Column::List, Place::Todo) => &[
-            ("space", "tick"),
-            ("d", "day"),
-            ("t", "add"),
-            ("↩", "read"),
-            ("c", "completed"),
-        ],
-        (Column::List, Place::Links) => &[
-            ("↩", "read"),
-            ("o", "open in the browser"),
-            ("u", "save one"),
-            ("/", "search"),
-        ],
-        (Column::List, Place::LinksTo(_)) => &[("↩", "read"), ("esc", "back")],
-        (Column::List, _) => &[
-            ("↩", "read"),
-            ("/", "search"),
-            ("n", "new"),
-            ("e", "edit"),
-            ("o", "open in Russ.MD"),
-        ],
-        (Column::Note, Place::Today) if !app.is_visiting() => &[
-            ("a", "add"),
-            ("t", "todo"),
-            ("[ ]", "days"),
-            ("tab", "links"),
-            ("e", "edit"),
-            ("←", "back"),
-        ],
-        (Column::Note, _) => &[
-            ("esc", "back"),
-            ("space", "read on"),
-            ("tab", "links"),
-            ("e", "edit"),
-            ("o", "open"),
-        ],
+        (Column::Note, _) if matches!(on, Some(Goes::Box(_))) => {
+            const {
+                &[
+                    ("space", lang::terminal::tick()),
+                    ("d", lang::terminal::day()),
+                    ("tab", lang::terminal::next()),
+                    ("esc", lang::terminal::back()),
+                ]
+            }
+        }
+        (Column::Note, _) if on.is_some() => {
+            const {
+                &[
+                    ("↩", lang::terminal::follow()),
+                    ("tab", lang::terminal::next()),
+                    ("L", lang::terminal::links_here()),
+                    ("esc", lang::terminal::back()),
+                ]
+            }
+        }
+        (Column::List, _) if app.unchosen => {
+            const {
+                &[
+                    ("↑ ↓", lang::terminal::choose()),
+                    ("/", lang::terminal::search()),
+                    ("n", lang::terminal::new()),
+                    ("N", lang::terminal::from_a_template()),
+                ]
+            }
+        }
+        (Column::Sidebar, _) => {
+            const {
+                &[
+                    ("→", lang::terminal::list()),
+                    ("space", lang::terminal::open()),
+                    ("/", lang::terminal::search()),
+                    ("a", lang::terminal::add()),
+                    ("t", lang::terminal::todo()),
+                ]
+            }
+        }
+        (Column::List, Place::Todo) => {
+            const {
+                &[
+                    ("space", lang::terminal::tick()),
+                    ("d", lang::terminal::day()),
+                    ("t", lang::terminal::add()),
+                    ("↩", lang::terminal::read()),
+                    ("c", lang::terminal::completed()),
+                ]
+            }
+        }
+        (Column::List, Place::Links) => {
+            const {
+                &[
+                    ("↩", lang::terminal::read()),
+                    ("o", lang::terminal::open_in_the_browser()),
+                    ("u", lang::terminal::save_one()),
+                    ("/", lang::terminal::search()),
+                ]
+            }
+        }
+        (Column::List, Place::LinksTo(_)) => {
+            const {
+                &[
+                    ("↩", lang::terminal::read()),
+                    ("esc", lang::terminal::back()),
+                ]
+            }
+        }
+        (Column::List, _) => {
+            const {
+                &[
+                    ("↩", lang::terminal::read()),
+                    ("/", lang::terminal::search()),
+                    ("n", lang::terminal::new()),
+                    ("e", lang::terminal::edit()),
+                    ("o", lang::terminal::open_in_russ_md()),
+                ]
+            }
+        }
+        (Column::Note, Place::Today) if !app.is_visiting() => {
+            const {
+                &[
+                    ("a", lang::terminal::add()),
+                    ("t", lang::terminal::todo()),
+                    ("[ ]", lang::terminal::days()),
+                    ("tab", lang::terminal::links()),
+                    ("e", lang::terminal::edit()),
+                    ("←", lang::terminal::back()),
+                ]
+            }
+        }
+        (Column::Note, _) => {
+            const {
+                &[
+                    ("esc", lang::terminal::back()),
+                    ("space", lang::terminal::read_on()),
+                    ("tab", lang::terminal::links()),
+                    ("e", lang::terminal::edit()),
+                    ("o", lang::terminal::open()),
+                ]
+            }
+        }
     };
-    (keys, &[("?", "keys"), ("q", "quit")])
+    (
+        keys,
+        const {
+            &[
+                ("?", lang::terminal::keys()),
+                ("q", lang::terminal::quit_word()),
+            ]
+        },
+    )
 }
 
 fn line_end(line: Rect, text: &str) -> Rect {
@@ -633,11 +723,9 @@ fn line_at(lines: &[Drawn], at: usize) -> usize {
 
 fn not_here(app: &App, rel: &std::path::Path) -> &'static str {
     match app.listed(rel) {
-        Some(note) if note.cloud => {
-            "This note has not been downloaded yet. Press o to open it in Russ.MD"
-        }
-        Some(_) => "This note could not be read",
-        None => "Nothing is written here yet. Press a to add an entry, or t for a todo",
+        Some(note) if note.cloud => lang::terminal::this_note_has_not_been_downloaded(),
+        Some(_) => lang::terminal::this_note_could_not_be_read(),
+        None => lang::terminal::nothing_is_written_here_yet_press(),
     }
 }
 
@@ -645,7 +733,7 @@ fn sidebar(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
     heading(
         frame,
         column,
-        Line::styled("Russ.MD", look.strong),
+        Line::styled(lang::terminal::russ_md(), look.strong),
         "",
         look,
     );
@@ -787,29 +875,34 @@ fn list(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
     let count = if app.place == Place::Todo {
         match app.open_todos() {
             (0, _) => String::new(),
-            (open, in_notes) => format!("{open} to do, in {}", counted(in_notes, "note")),
+            (open, in_notes) => lang::terminal::to_do_in(lang::common::notes(in_notes), open),
         }
     } else {
-        let what = match app.place {
-            Place::Links => "link",
-            _ => "note",
+        let counted: lang::Counted = match app.place {
+            Place::Links => lang::common::links,
+            _ => lang::common::notes,
         };
-        let count = counted(app.matched, what);
+        let count = counted(app.matched);
         if app.instead.is_empty() {
             count
         } else {
-            format!("{count} for {}", app.instead.join(", "))
+            lang::terminal::found_for(&count, app.instead.join(", "))
         }
     };
     let name = Line::styled(clean(&app.place_name()), look.strong);
     heading(frame, column, name, &count, look);
     field(app, frame, row(column, 1), look);
     if app.found.is_none() {
-        say(frame, inside(area), "Reading your notes…", look);
+        say(
+            frame,
+            inside(area),
+            lang::terminal::reading_your_notes(),
+            look,
+        );
     } else if app.place != Place::Todo {
         hits(app, frame, area, look);
     } else if app.rows.is_empty() {
-        say(frame, inside(area), "Everything is done", look);
+        say(frame, inside(area), lang::todos::everything_is_done(), look);
     } else {
         todo(app, frame, area, look);
     }
@@ -835,8 +928,8 @@ fn field(app: &mut App, frame: &mut Frame<'_>, line: Rect, look: &Look) {
         put(frame, text, Line::from(spans));
     } else if app.query.is_empty() {
         let what = match app.place {
-            Place::Links => "Search links",
-            _ => "Search",
+            Place::Links => lang::links::search_links(),
+            _ => lang::common::search(),
         };
         put(frame, text, Line::styled(what, look.muted));
         put(frame, line_end(text, "/"), Line::styled("/", look.muted));
@@ -884,10 +977,10 @@ fn writing(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
     thumb(frame, page, top, lines, look);
     over::over_text(editor, frame, text, look);
     about.end = match editor.state() {
-        _ if app.asking > 0 => "Asking the page…",
-        State::Saved => "Saved",
-        State::Edited => "Edited",
-        State::Failed => "Not saved",
+        _ if app.asking > 0 => lang::terminal::asking_the_page(),
+        State::Saved => lang::terminal::saved(),
+        State::Edited => lang::terminal::edited(),
+        State::Failed => lang::terminal::not_saved(),
     }
     .to_owned();
     about.draw(frame, column, false, look);
@@ -901,7 +994,7 @@ fn note(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
     let page = page_in(column);
     app.note_height = usize::from(page.height);
     if app.found.is_none() {
-        say(frame, page, "Reading your notes…", look);
+        say(frame, page, lang::terminal::reading_your_notes(), look);
         return;
     }
     let Some(shown) = &app.shown else {
@@ -1163,14 +1256,12 @@ fn hits(app: &mut App, frame: &mut Frame<'_>, area: Rect, look: &Look) {
     let mut spots = Vec::new();
     if app.hits.is_empty() && app.found.is_some() {
         let none = match (app.query.is_empty(), &app.place) {
-            (false, Place::Links) => "No link holds that",
-            (false, _) => "No note holds that",
-            (true, Place::Links) => "No links are saved yet",
-            (true, Place::All) if app.has_notes() => {
-                "No notes but the daily ones yet. Press n to make one"
-            }
-            (true, Place::All) => "There are no notes yet. Press n to make one",
-            (true, _) => "There is nothing here yet",
+            (false, Place::Links) => lang::terminal::no_link_holds_that(),
+            (false, _) => lang::terminal::no_note_holds_that(),
+            (true, Place::Links) => lang::terminal::no_links_are_saved_yet(),
+            (true, Place::All) if app.has_notes() => lang::terminal::no_notes_but_the_daily_ones(),
+            (true, Place::All) => lang::terminal::there_are_no_notes_yet_press(),
+            (true, _) => lang::terminal::there_is_nothing_here_yet(),
         };
         say(frame, inside(area), none, look);
         return;
@@ -1217,7 +1308,7 @@ fn hits(app: &mut App, frame: &mut Frame<'_>, area: Rect, look: &Look) {
         let under = inside(row(area, title_at + 1));
         match (&hit.file, &hit.line) {
             (Some(file), _) => {
-                let page = file.page.map(|page| format!("page {page}"));
+                let page = file.page.map(lang::search::page);
                 let page = page.unwrap_or_default();
                 let room = usize::from(under.width).saturating_sub(page.width() + 1);
                 let name = cut_to(&clean(&file.name), room);
@@ -1423,7 +1514,7 @@ fn help(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     };
     let hidden = (lines.len() + 2).saturating_sub(usize::from(height));
     app.help_top = app.help_top.min(hidden);
-    let more = Line::styled(" ↑ ↓ for the rest ", look.muted).right_aligned();
+    let more = Line::styled(lang::terminal::for_the_rest(), look.muted).right_aligned();
     let page = raise(
         frame,
         over,

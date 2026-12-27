@@ -28,11 +28,13 @@ const NOT_READ: [&str; 11] = [
 
 /// Words in the other files that nobody reads, or that are names, by the file and how they
 /// begin.
-const NOT_SAID: [(&str, &str); 33] = [
-    // Names of files and folders, of fonts, of programs and of services.
+const NOT_SAID: [(&str, &str); 35] = [
+    // Names of files and folders, of fonts, of programs, of services and of keys.
     ("app/src/ai_access.rs", "Claude "),
     ("app/src/reader.rs", "Helvetica Neue"),
     ("app/src/settings_window.rs", "SF Mono"),
+    ("cli/src/tui/draw.rs", "g G, pg up, pg dn"),
+    ("cli/src/tui/pictures.rs", "Helvetica Neue"),
     ("core/src/clients.rs", "Application Support"),
     ("core/src/export.rs", "Helvetica Neue"),
     ("core/src/file_text.rs", "File text"),
@@ -86,11 +88,11 @@ fn rust_files(folder: &Path, into: &mut Vec<PathBuf>) {
     }
 }
 
-/// Every source file of the shared code and the app: its name, as
+/// Every source file of the shared code, the app and the terminal version: its name, as
 /// `app/src/main.rs`, and its text.
 fn sources() -> Vec<(String, String)> {
     let mut files = Vec::new();
-    for name in ["core", "app"] {
+    for name in ["core", "app", "cli"] {
         rust_files(&crates().join(name).join("src"), &mut files);
     }
     files

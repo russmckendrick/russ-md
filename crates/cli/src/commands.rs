@@ -1,5 +1,6 @@
 //! What each command does.
 
+use russmd_core::lang;
 use std::io::{BufRead, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -38,18 +39,21 @@ pub fn run(command: Command, notes: &Notes, output: Output) -> Result<Ended, Str
     match command {
         Command::Add { text } => {
             let text = given(&text, "add")?;
-            wrote("Added an entry to", notes.add_entry(&text)?)
+            wrote(
+                lang::assistants::added_an_entry_to(),
+                notes.add_entry(&text)?,
+            )
         }
         Command::Todo { text } => {
             let text = given(&text, "todo")?;
-            wrote("Added to", notes.add_todo(&text)?)
+            wrote(lang::assistants::added_to(), notes.add_todo(&text)?)
         }
         Command::New { title, text } => {
             let text = match text.as_slice() {
                 [only] if only == "-" => read_input()?,
                 words => words.join(" "),
             };
-            wrote("Made", notes.add_note(&title, &text)?)
+            wrote(lang::terminal::made(), notes.add_note(&title, &text)?)
         }
         Command::Todos { all, today, json } => {
             let mut groups = notes.scan(&Index::default())?.todos(notes);
@@ -73,7 +77,7 @@ pub fn run(command: Command, notes: &Notes, output: Output) -> Result<Ended, Str
         Command::Today => {
             let rel = notes.today();
             if !notes.root.join(&rel).exists() {
-                return Err("there is no note for today yet: russmd add makes it".to_owned());
+                return Err(lang::command_line::there_is_no_note_for_today().to_owned());
             }
             shown_note(&rel, notes, output)
         }
@@ -108,10 +112,9 @@ pub fn run(command: Command, notes: &Notes, output: Output) -> Result<Ended, Str
         Command::Save { page } => {
             let page = notes.save_page(&page.join(" "))?;
             if page.already {
-                return said(format!(
-                    "That page is saved already: {}\n",
-                    shown(&page.rel)
-                ));
+                return said(lang::command_line::that_page_is_saved_already(shown(
+                    &page.rel,
+                )));
             }
             let clip = Notes::ask(&page.address, notes.settings.links_keep_text);
             let rel = match &clip {
@@ -120,9 +123,9 @@ pub fn run(command: Command, notes: &Notes, output: Output) -> Result<Ended, Str
             };
             let unsaid = match clip {
                 Some(_) => "",
-                None => ". Its title could not be read from the page",
+                None => lang::command_line::its_title_could_not_be_read(),
             };
-            said(format!("Saved {}{unsaid}\n", shown(&rel)))
+            said(lang::command_line::saved(shown(&rel), unsaid))
         }
         Command::Open { note } => {
             let address = if note.is_empty() {
@@ -143,14 +146,13 @@ pub fn open_in_app(address: &str) -> Result<(), String> {
     let said = std::process::Command::new("/usr/bin/open")
         .arg(address)
         .output()
-        .map_err(|problem| format!("the app could not be opened: {problem}"))?;
+        .map_err(|problem| lang::command_line::the_app_could_not_be_opened(&problem))?;
     if said.status.success() {
         Ok(())
     } else {
-        Err(format!(
-            "the app could not be opened: {}",
-            clean(String::from_utf8_lossy(&said.stderr).trim())
-        ))
+        Err(lang::command_line::the_app_could_not_be_opened(clean(
+            String::from_utf8_lossy(&said.stderr).trim(),
+        )))
     }
 }
 
@@ -167,7 +169,7 @@ fn shown_note(rel: &Path, notes: &Notes, output: Output) -> Result<Ended, String
 }
 
 fn wrote(what: &str, rel: Option<PathBuf>) -> Result<Ended, String> {
-    let rel = rel.ok_or("there is nothing to add: the text is empty")?;
+    let rel = rel.ok_or(lang::command_line::there_is_nothing_to_add_the())?;
     said(format!("{what} {}\n", shown(&rel)))
 }
 
@@ -196,21 +198,19 @@ fn read_input() -> Result<String, String> {
         .lock()
         .take(LONGEST + 1)
         .read_to_end(&mut bytes)
-        .map_err(|problem| format!("standard input could not be read: {problem}"))?;
+        .map_err(|problem| lang::command_line::standard_input_could_not_be_read(&problem))?;
     if bytes.len() as u64 > LONGEST {
-        return Err("that is too much to add at once: 1 MB is the most".to_owned());
+        return Err(lang::command_line::that_is_too_much_to_add().to_owned());
     }
-    String::from_utf8(bytes).map_err(|_| "what was piped in is not UTF-8 text".to_owned())
+    String::from_utf8(bytes).map_err(|_| lang::command_line::what_was_piped_in_is_not().to_owned())
 }
 
 /// The text on the command line, or what is piped in.
 fn given(text: &[String], command: &str) -> Result<String, String> {
     match text {
         [] if std::io::stdin().is_terminal() => Err(match command {
-            "todo" => "what is there to do? russmd todo \"Call the plumber\" adds one, and \
-                       russmd todos lists them"
-                .to_owned(),
-            _ => format!("what is there to add? For example: russmd {command} \"Spoke to Dana\""),
+            "todo" => lang::command_line::what_is_there_to_do_russmd().to_owned(),
+            _ => lang::command_line::what_is_there_to_add_for(command),
         }),
         [] => read_input(),
         [only] if only == "-" => read_input(),
@@ -231,9 +231,9 @@ fn find(named: &str, notes: &Notes) -> Result<PathBuf, String> {
         .filter_map(|note| Some((matcher.score(&note.title)?.score, shown(&note.rel))))
         .collect();
     close.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
-    let mut problem = format!("there is no note called “{}”", clean(named));
+    let mut problem = lang::command_line::there_is_no_note_called(clean(named));
     if !close.is_empty() {
-        problem.push_str(". These are close:");
+        problem.push_str(lang::command_line::these_are_close());
         for (_, rel) in close.iter().take(OFFERED) {
             problem.push_str("\n  ");
             problem.push_str(rel);
@@ -245,7 +245,7 @@ fn find(named: &str, notes: &Notes) -> Result<PathBuf, String> {
 fn done(typed: &str, tick: bool, notes: &Notes) -> Result<Ended, String> {
     let words = notes::words(typed);
     if words.is_empty() {
-        return Err("which todo? Give some words that are in it".to_owned());
+        return Err(lang::command_line::which_todo_give_some_words_that().to_owned());
     }
     let found = notes.scan(&Index::default())?;
     let groups = found.todos(notes);
@@ -265,21 +265,28 @@ fn done(typed: &str, tick: bool, notes: &Notes) -> Result<Ended, String> {
     }
     let (group, item) = match matching.as_slice() {
         [] => {
-            let kind = if tick { "open" } else { "ticked" };
-            return Err(format!("no {kind} todo holds “{}”", clean(typed)));
+            let kind = if tick {
+                lang::terminal::open()
+            } else {
+                lang::command_line::ticked()
+            };
+            return Err(lang::command_line::no_todo_holds(kind, clean(typed)));
         }
         [one] => *one,
         several => match choose(several)? {
             Some(one) => one,
-            None => return Err("nothing was changed".to_owned()),
+            None => return Err(lang::command_line::nothing_was_changed().to_owned()),
         },
     };
     notes.tick(&group.rel, item, tick)?;
-    said(format!(
-        "{} “{}” in {}\n",
-        if tick { "Ticked" } else { "Cleared" },
+    said(lang::command_line::did_in_a_note(
+        if tick {
+            lang::command_line::ticked_label()
+        } else {
+            lang::command_line::cleared()
+        },
+        shown(&group.rel),
         clean(&item.shown),
-        shown(&group.rel)
     ))
 }
 
@@ -300,19 +307,18 @@ fn choose<'a>(several: &[(&'a Group, &'a Item)]) -> Result<Option<(&'a Group, &'
         .collect();
     let mut asked = std::io::stderr();
     if !std::io::stdin().is_terminal() || !asked.is_terminal() {
-        return Err(format!(
-            "{} todos hold those words, so nothing was changed:\n{}",
+        return Err(lang::command_line::todos_hold_those_words_so_nothing(
             several.len(),
-            list.trim_end()
+            list.trim_end(),
         ));
     }
-    let _ = write!(asked, "{list}Which one? ");
+    let _ = write!(asked, "{}", lang::command_line::which_one(&list));
     let _ = asked.flush();
     let mut answer = String::new();
     std::io::stdin()
         .lock()
         .read_line(&mut answer)
-        .map_err(|problem| format!("the answer could not be read: {problem}"))?;
+        .map_err(|problem| lang::command_line::the_answer_could_not_be_read(&problem))?;
     Ok(answer
         .trim()
         .parse::<usize>()

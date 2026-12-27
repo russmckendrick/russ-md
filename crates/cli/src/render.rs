@@ -11,7 +11,7 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use russmd_core::callout::Callout;
 use russmd_core::embed::{self, Embeds};
-use russmd_core::{clip, emoji, marker, tags};
+use russmd_core::{clip, emoji, lang, marker, tags};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
@@ -1027,9 +1027,12 @@ impl Renderer<'_> {
                 return;
             }
             if self.look.filled {
-                label = "Diagram".to_owned();
+                label = lang::common::diagram().to_owned();
             } else {
-                self.draw(vec![Span::styled("Diagram", self.look.muted)], at);
+                self.draw(
+                    vec![Span::styled(lang::common::diagram(), self.look.muted)],
+                    at,
+                );
             }
         }
         let room = width.saturating_sub(2).max(1);

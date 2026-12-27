@@ -14,6 +14,7 @@ mod print;
 mod render;
 mod tui;
 
+use russmd_core::lang;
 use std::io::{IsTerminal, Write};
 use std::process::ExitCode;
 
@@ -41,10 +42,7 @@ fn run(cli: Cli) -> Result<bool, String> {
     let terminal = std::io::stdout().is_terminal();
     let Some(command) = cli.command else {
         if !terminal || !std::io::stdin().is_terminal() {
-            return Err(
-                "the terminal version needs a terminal. russmd --help lists the commands"
-                    .to_owned(),
-            );
+            return Err(lang::command_line::the_terminal_version_needs_a_terminal().to_owned());
         }
         return tui::run(Notes::open(cli.places)?).map(|()| true);
     };
@@ -71,9 +69,9 @@ fn run(cli: Cli) -> Result<bool, String> {
 fn put(bytes: &[u8]) -> Result<(), String> {
     let mut out = std::io::stdout().lock();
     match out.write_all(bytes).and_then(|()| out.flush()) {
-        Err(problem) if problem.kind() != std::io::ErrorKind::BrokenPipe => {
-            Err(format!("the output could not be written: {problem}"))
-        }
+        Err(problem) if problem.kind() != std::io::ErrorKind::BrokenPipe => Err(
+            lang::command_line::the_output_could_not_be_written(&problem),
+        ),
         _ => Ok(()),
     }
 }

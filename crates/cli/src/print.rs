@@ -1,5 +1,6 @@
 //! What the commands print, as text.
 
+use russmd_core::lang;
 use std::fmt::Write;
 
 use ratatui::style::{Color, Modifier, Style};
@@ -96,15 +97,10 @@ pub fn note(text: &str, embeds: &Embeds, output: Output) -> String {
     out
 }
 
-/// How many there are, as words: `1 note`, `2 notes`.
-pub fn counted(number: usize, what: &str) -> String {
-    format!("{number} {what}{}", if number == 1 { "" } else { "s" })
-}
-
 /// A group's place, beside its title: `Work / Projects`, or that it is today's.
 pub fn place(group: &Group, today: russmd_core::dates::Date) -> String {
     if group.daily == Some(today) {
-        "Today".to_owned()
+        lang::common::today().to_owned()
     } else {
         group.rel.parent().map(shown).unwrap_or_default()
     }
@@ -122,8 +118,8 @@ pub fn item(item: &Item, today: russmd_core::dates::Date, look: &Look) -> Line<'
         let mut spans = vec![Span::styled("☐ ", look.muted), Span::raw(text)];
         if let Some(date) = item.due {
             let (words, style) = match When::of(date, today) {
-                When::Overdue => ("overdue, ", look.strong),
-                When::Today | When::Upcoming => ("due ", look.muted),
+                When::Overdue => (lang::command_line::overdue(), look.strong),
+                When::Today | When::Upcoming => (lang::command_line::due(), look.muted),
             };
             let label = item.due_label(today).unwrap_or_default();
             let every = item.every.map_or_else(String::new, |every| {
@@ -154,9 +150,9 @@ pub fn todos(groups: &[Group], today: russmd_core::dates::Date, output: Output) 
         out.push('\n');
     }
     let summary = if groups.is_empty() {
-        "Nothing to do".to_owned()
+        lang::todos::nothing_to_do().to_owned()
     } else {
-        format!("{open} to do, in {}", counted(groups.len(), "note"))
+        lang::terminal::to_do_in(lang::common::notes(groups.len()), open)
     };
     output.line(&mut out, &Line::styled(summary, look.muted));
     out
@@ -207,7 +203,7 @@ pub fn found(results: &Results, output: Output) -> String {
             for line in &file.lines {
                 let mut spans = vec![Span::raw(" ".repeat(9))];
                 if file.kind == Kind::Pdf {
-                    let page = format!("page {}  ", line.page);
+                    let page = lang::command_line::page(line.page);
                     spans.push(Span::styled(page, look.muted));
                 }
                 spans.extend(marked(&line.text, &line.ranges, Style::new(), &look));
@@ -217,9 +213,9 @@ pub fn found(results: &Results, output: Output) -> String {
         out.push('\n');
     }
     let listed = results.found.len();
-    let mut summary = counted(results.notes, "note");
+    let mut summary = lang::common::notes(results.notes);
     if listed < results.notes {
-        let _ = write!(summary, ", the first {listed} listed");
+        let _ = write!(summary, "{}", lang::command_line::the_first_listed(listed));
     }
     output.line(&mut out, &Line::styled(summary, look.muted));
     out

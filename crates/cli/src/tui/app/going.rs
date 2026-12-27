@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use russmd_core::passage;
 use russmd_core::reading::{self, LinkTarget};
 use russmd_core::todo::Item;
-use russmd_core::{link, links};
+use russmd_core::{lang, link, links};
 
 use super::{App, Ask, Column, Input, Place, Shown};
 use crate::notes::clean;
@@ -162,7 +162,10 @@ impl App {
             return None;
         }
         let Some(new) = links::new_note(&self.daily, &from, parts.target) else {
-            self.say("This link cannot name a note".to_owned(), true);
+            self.say(
+                lang::problems::this_link_cannot_name_a_note().to_owned(),
+                true,
+            );
             return None;
         };
         // Following it makes the note, as in the app, once it has been said that it will.
@@ -171,10 +174,7 @@ impl App {
             return Some(Ask::Make(new));
         }
         let title = clean(&new.title);
-        self.say(
-            format!("There is no note called “{title}” yet. ↩ again makes it"),
-            false,
-        );
+        self.say(lang::terminal::there_is_no_note_called_yet(&title), false);
         self.offered = Some(new);
         None
     }
@@ -195,16 +195,19 @@ impl App {
                 let heading = address.split_once('#').map(|(_, heading)| heading);
                 self.visit_at(rel, heading);
             }
-            LinkTarget::Note(_) => self.say("That note is not there".to_owned(), true),
+            LinkTarget::Note(_) => {
+                self.say(lang::terminal::that_note_is_not_there().to_owned(), true)
+            }
             LinkTarget::Anchor => self.go_to_heading(address.trim().trim_start_matches('#')),
             LinkTarget::Wiki { .. } | LinkTarget::Tag(_) => {}
-            LinkTarget::File(_) => self.say(
-                "That is a file. Press o to open this note in Russ.MD, and open it there"
-                    .to_owned(),
-                false,
-            ),
+            LinkTarget::File(_) => {
+                self.say(lang::terminal::that_is_a_file_press_o().to_owned(), false)
+            }
             LinkTarget::Other => {
-                self.say("That link cannot be opened from here".to_owned(), true);
+                self.say(
+                    lang::terminal::that_link_cannot_be_opened_from().to_owned(),
+                    true,
+                );
             }
         }
         None
@@ -224,7 +227,10 @@ impl App {
                 shown.from = Some(at);
                 shown.chosen = None;
             }
-            _ => self.say("There is no heading of that name here".to_owned(), true),
+            _ => self.say(
+                lang::terminal::there_is_no_heading_of_that().to_owned(),
+                true,
+            ),
         }
     }
 
@@ -248,7 +254,10 @@ impl App {
     fn tick_box(&mut self, at: usize) -> Option<Ask> {
         let (rel, item) = self.box_at(at)?;
         if !self.has(&rel) {
-            self.say("A saved page is changed in Russ.MD".to_owned(), false);
+            self.say(
+                lang::terminal::a_saved_page_is_changed_in().to_owned(),
+                false,
+            );
             return None;
         }
         let done = !item.done;
@@ -276,7 +285,10 @@ impl App {
             return;
         }
         if found.index.backlinks(&shown.rel).is_empty() {
-            self.say("No other note links to this one".to_owned(), false);
+            self.say(
+                lang::terminal::no_other_note_links_to_this().to_owned(),
+                false,
+            );
             return;
         }
         let before = Before {
