@@ -37,6 +37,8 @@ pub(in crate::workspace) struct KeepSearchPanel {
     /// It is kept already, and is being given another name.
     renaming: bool,
     input: Entity<InputState>,
+    /// The name in it to begin with.
+    had: SharedString,
     focus: FocusHandle,
     back_to: Option<FocusHandle>,
     _subscription: Subscription,
@@ -181,6 +183,7 @@ impl Workspace {
         self.keep_search = Some(KeepSearchPanel {
             renaming: Self::is_kept(&words, cx),
             words,
+            had: input.read(cx).value(),
             input,
             focus: cx.focus_handle(),
             back_to,
@@ -366,7 +369,14 @@ impl Workspace {
                 palette,
             ));
         let outside = cx.listener(|this, _, window, cx| {
-            this.close_keep_search(&CloseKeepSearch, window, cx);
+            // A click outside loses nothing that was typed.
+            let unchanged = this
+                .keep_search
+                .as_ref()
+                .is_some_and(|panel| panel.input.read(cx).value() == panel.had);
+            if unchanged {
+                this.close_keep_search(&CloseKeepSearch, window, cx);
+            }
             cx.stop_propagation();
         });
         let sheet = div()

@@ -1,8 +1,9 @@
 //! The tooltips of controls that show no words of their own (the design document, section
 //! 7.16): what the control does, and the key that does the same.
 
+use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::{Action, AnyView, App, SharedString, Styled, Window, px};
+use gpui_kit::{Action, AnyView, App, Keystroke, SharedString, Styled, Window, px};
 
 use crate::workspace::KEY_CONTEXT;
 
@@ -41,6 +42,19 @@ pub fn keyed_in(
     move |window, cx| {
         Tooltip::new(label)
             .action(&action, Some(context))
+            .build(window, cx)
+    }
+}
+
+/// The same, for a key that no binding has: a field or a page takes it as it comes.
+/// `key` is written as in a binding, such as `escape`.
+pub fn with_key(
+    label: &'static str,
+    key: &'static str,
+) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    move |window, cx| {
+        Tooltip::new(label)
+            .key_binding(Keystroke::parse(key).ok().map(Kbd::new))
             .build(window, cx)
     }
 }

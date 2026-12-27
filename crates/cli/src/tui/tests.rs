@@ -293,9 +293,11 @@ fn notes_are_searched_as_they_are_typed_and_read() {
         Some(Ask::Edit("Work/Plan.md".into()))
     );
     run.press(KeyCode::Esc);
-    run.press(KeyCode::Esc);
     assert_eq!(run.app.place, Place::All);
     assert!(run.screen().contains("1 note"));
+    // Back to where it was begun.
+    run.press(KeyCode::Esc);
+    assert_eq!(run.app.place, Place::Today);
     run.keys("/zzz");
     assert!(run.screen().contains("No note holds that"));
 }

@@ -53,6 +53,7 @@ pub use self::reading::{PAGE_CONTEXT, PAGE_KEYS};
 use super::filing::{Job, followed};
 use super::keyboard::Focused;
 use super::list_header::{button as header_button, folder_name};
+use super::organise::move_to;
 use super::{
     DragPreview, Renaming, RowStyle, SWITCH_INSET, Selection, SheetState, TREE_ROW, Workspace,
     can_move_folder, columns, files_to_drag, fixed_row, icon, icon_at, nav_row, section_heading,
@@ -1138,14 +1139,17 @@ impl Workspace {
         });
         places.push(Entry::Separator);
         places.push(Entry::item(
-            "New Collection…",
+            "New Collection",
             NewCollection {
                 parent: None,
                 link: Some(link.rel.clone()),
             },
         ));
         let link_at = || link.rel.clone();
-        let mut entries = vec![Entry::item("Open", OpenSavedLink { link: link_at() })];
+        let mut entries = vec![Entry::item(
+            "Open in Browser",
+            OpenSavedLink { link: link_at() },
+        )];
         if can_be_read(link) {
             entries.push(Entry::item(
                 "Read",
@@ -1175,7 +1179,7 @@ impl Workspace {
             Entry::Separator,
             Entry::submenu("Move To", places),
             Entry::item(
-                "Reveal in Finder",
+                "Show in Finder",
                 RevealInFinder {
                     path: link.path.clone(),
                 },
@@ -1193,9 +1197,11 @@ impl Workspace {
 
     fn collection_menu(&self, folder: &Path) -> Vec<Entry> {
         let folder = folder.to_path_buf();
-        vec![
+        let links = Path::new(&self.links_folder);
+        let move_to = move_to(&folder, ("Links", links), &self.library.collections);
+        let mut entries = vec![
             Entry::item(
-                "Add Link…",
+                "Add a Link…",
                 AddLinkTo {
                     folder: folder.clone(),
                 },
@@ -1215,20 +1221,24 @@ impl Workspace {
                 },
             ),
             Entry::item(
-                "Icon and Description…",
+                "Customise Collection…",
                 CustomiseFolder {
                     folder: folder.clone(),
                 },
             ),
+        ];
+        entries.extend(move_to);
+        entries.extend([
             Entry::item(
-                "Reveal in Finder",
+                "Show in Finder",
                 RevealInFinder {
                     path: self.root.join(&folder),
                 },
             ),
             Entry::Separator,
             Entry::item("Move to Trash", TrashFolder { folder }),
-        ]
+        ]);
+        entries
     }
 
     // ----- The sidebar -----------------------------------------------------------------
@@ -1627,7 +1637,7 @@ impl Workspace {
         let search = match &self.saved.search {
             Some(search) => render_search(search, palette, window, cx),
             None => header_button("search-links", "Search links", Icon::Search, palette)
-                .tooltip(tip::keyed("Search links", SearchLinks))
+                .tooltip(tip::keyed_in("Search links", SearchLinks, LINKS_CONTEXT))
                 .on_click(|_, window, cx| window.dispatch_action(Box::new(SearchLinks), cx))
                 .into_any_element(),
         };
@@ -1681,7 +1691,7 @@ impl Workspace {
             )
             .child(
                 header_button("add-link", "Add a link", Icon::Plus, palette)
-                    .tooltip(tip::keyed("Add a link", AddLink))
+                    .tooltip(tip::keyed_in("Add a link", AddLink, LINKS_CONTEXT))
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(AddLink), cx)),
             )
     }
@@ -1879,7 +1889,7 @@ impl Workspace {
         };
         let add = div().mt(px(8.)).child(button(
             "add-first-link",
-            "Add a Link",
+            "Add a Link…",
             Some(Box::new(AddLink)),
             palette,
         ));
@@ -2559,7 +2569,7 @@ fn render_search(search: &LinkSearch, palette: &Palette, window: &Window, cx: &A
                 .rounded(px(5.))
                 .hover(move |style| style.bg(hover))
                 .child(icon(Icon::Close, 11., palette.muted))
-                .tooltip(tip::plain("Close search (esc)"))
+                .tooltip(tip::with_key("Close search", "escape"))
                 .on_click(|_, window, cx| window.dispatch_action(Box::new(CloseLinkSearch), cx)),
         )
         .into_any_element()

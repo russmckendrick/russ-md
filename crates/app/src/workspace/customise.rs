@@ -377,7 +377,6 @@ impl Workspace {
         let choose = button_labelled("folder-template", label, None, palette)
             .aria_label(SharedString::from(format!("New notes begin from {name}")))
             .text_color(palette.fg)
-            .cursor_pointer()
             .flex()
             .items_center()
             .gap(px(6.))

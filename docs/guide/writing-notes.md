@@ -341,7 +341,7 @@ An image or a file in the middle of a sentence or in a list is part of that text
 
 Folders are real folders. Make one with `⇧⌘N`, **File → New Folder**, or by right-clicking the sidebar. It is made at the top of your notes folder, called **New Folder**, with its name ready to type over.
 
-Right-click a folder for **New Note**, **New Folder** (inside it), **Rename**, **Customise Folder…**, **Move To**, **Reveal in Finder** and **Move to Trash**.
+Right-click a folder for **New Note**, **New Folder** (inside it), **Rename**, **Customise Folder…**, **Move To**, **Show in Finder** and **Move to Trash**.
 
 A folder's name cannot be empty or start with a full stop, and cannot hold `/`, `:`, `#`, `|`, `[` or `]`.
 
@@ -399,7 +399,7 @@ You are then back at the place you were in: the calendar under **Today**, the pa
 - The sidebar or the note list must have the keyboard. Click in one of them first if you have been typing. Inside a note, `⌘Z` undoes your typing.
 - Links that were rewritten are rewritten back. Now and then one comes back written another way, such as `../Reading/Plan.md` for `Plan.md`. It still goes to the same note.
 - What you typed in a note after moving it is kept.
-- **Delete Now**, **Empty Trash**, and changes to pins and to a folder's icon, colour or description, cannot be undone this way. Nor can a deletion from a notes folder on another disk, which goes to the Finder's Trash.
+- **Delete Now…**, **Empty Trash…**, and changes to pins and to a folder's icon, colour or description, cannot be undone this way. Nor can a deletion from a notes folder on another disk, which goes to the Finder's Trash.
 - The app keeps the last 50 changes and forgets them when it quits.
 
 ## The order of the list
@@ -429,9 +429,9 @@ Images and other files go with the note. One in `assets/` that the note shows go
 Click **Trash** at the foot of the sidebar, to see what is in it, the latest first. Its count is beside it. Click an item to read it, with its images. It cannot be changed while it is in the Trash. At the top right are two buttons:
 
 - **Put Back** moves it back to the folder it came from, with its images. If a note of that name is there now, it comes back with a number after its name, and the app tells you.
-- **Delete Now** deletes it. The app asks first, because this cannot be undone.
+- **Delete Now…** deletes it. The app asks first, because this cannot be undone.
 
-Right-click an item in the list for the same two. **Empty** at the top of the list deletes everything in the Trash, after asking. So do **File → Empty Trash** and the right-click menu of the **Trash** row.
+Right-click an item in the list for the same two. **Empty…** at the top of the list deletes everything in the Trash, after asking. So do **File → Empty Trash…** and the right-click menu of the **Trash** row.
 
 Nothing is deleted from the Trash unless you do it. Each notes folder has its own Trash: choose another notes folder and the list shows what was deleted from that one.
 

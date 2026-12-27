@@ -723,7 +723,7 @@ impl Workspace {
                         .rounded(px(6.))
                         .hover(move |style| style.bg(hover))
                         .child(icon(Icon::Close, 11., palette.secondary))
-                        .tooltip(tip::plain("Close (esc)"))
+                        .tooltip(tip::with_key("Close", "escape"))
                         .on_click(|_, window, cx| {
                             window.dispatch_action(Box::new(CloseImageBar), cx);
                         }),

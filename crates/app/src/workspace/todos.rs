@@ -36,7 +36,7 @@ use super::{
 };
 use crate::actions::{
     AddTodo, OpenNote, SetShowDoneTodos, SetTodo, SetTodoDue, SetTodoRepeat, SetTodosAsCalendar,
-    ShowTodo,
+    ShowDayEntry, ShowTodo,
 };
 use crate::assets::Icon;
 use crate::document::{self, TodoChange};
@@ -899,7 +899,17 @@ impl Workspace {
         } else {
             item.shown.clone()
         };
+        let at = ShowDayEntry {
+            note: group.rel.clone(),
+            line: item.line,
+        };
+        // As on the calendar: its words go to it in its note.
         let text = div()
+            .id(("todo-words", id))
+            .role(Role::Link)
+            .aria_label(SharedString::from(format!("Go to {shown}")))
+            .cursor_pointer()
+            .on_click(move |_, window, cx| window.dispatch_action(at.boxed_clone(), cx))
             .min_w_0()
             .text_size(px(15.))
             .line_height(relative(1.5))
@@ -944,7 +954,7 @@ impl Workspace {
                 .child(emoji::shown(&group.title).into_owned())
                 .on_click(move |_, window, cx| window.dispatch_action(open.boxed_clone(), cx))
         });
-        let entries = due_menu(&group.rel, item, self.today);
+        let entries = todo_menu(&group.rel, item, self.today);
         let row = div()
             .id(("todo-item", id))
             .group(named.clone())
@@ -963,14 +973,12 @@ impl Workspace {
                     .children(note),
             )
             .children((!item.done).then(|| self.render_due(id, group, item, named, palette)))
-            .when(!item.done, |row| {
-                row.on_mouse_down(
-                    MouseButton::Right,
-                    cx.listener(move |_, event: &MouseDownEvent, window, cx| {
-                        menus::show(entries(), event.position, window, cx);
-                    }),
-                )
-            })
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |_, event: &MouseDownEvent, window, cx| {
+                    menus::show(entries(), event.position, window, cx);
+                }),
+            )
             .into_any_element();
         match completion {
             Some(c) if goes && item.done => c.dismiss(row, &c.row_height),
@@ -1001,7 +1009,6 @@ impl Workspace {
             .items_center()
             .rounded(px(6.))
             .text_size(px(12.))
-            .cursor_pointer()
             .hover(move |style| style.bg(hover))
             .on_click(move |event, window, cx| {
                 menus::show(entries(), event.position(), window, cx);
@@ -1042,6 +1049,38 @@ impl Workspace {
 }
 
 /// The menu that says when an item is due, and how often it comes round.
+/// The menu of a todo, in the list and on the calendar: ticking it, going to it, and when it
+/// is due unless it is done.
+fn todo_menu(note: &Path, item: &Item, today: Date) -> impl Fn() -> Vec<Entry> + use<> {
+    let tick = SetTodo {
+        note: note.to_path_buf(),
+        line: item.line,
+        text: item.text.clone().into(),
+        done: !item.done,
+    };
+    let at = ShowDayEntry {
+        note: note.to_path_buf(),
+        line: item.line,
+    };
+    let when = (!item.done).then(|| due_menu(note, item, today));
+    move || {
+        let label = if tick.done {
+            "Mark as Done"
+        } else {
+            "Mark as Not Done"
+        };
+        let mut entries = vec![
+            Entry::item(label, tick.clone()),
+            Entry::item("Open Note", at.clone()),
+        ];
+        if let Some(when) = &when {
+            entries.push(Entry::Separator);
+            entries.extend(when());
+        }
+        entries
+    }
+}
+
 fn due_menu(note: &Path, item: &Item, today: Date) -> impl Fn() -> Vec<Entry> + use<> {
     let set = SetTodoDue {
         note: note.to_path_buf(),

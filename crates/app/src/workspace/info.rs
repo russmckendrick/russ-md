@@ -1393,6 +1393,7 @@ impl Workspace {
         div()
             .id("info-explore")
             .role(Role::Button)
+            .aria_label("Explore")
             .px(px(7.))
             .rounded(px(6.))
             .text_color(palette.accent)

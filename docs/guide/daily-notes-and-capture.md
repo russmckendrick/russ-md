@@ -100,7 +100,7 @@ End a todo with `due:` and a day:
 
 The note keeps the date, so `Call Sam due:friday` is saved as `- [ ] Call Sam due:2026-12-26`. In a note, days are suggested once you have typed `due:`. Choose one, because a word left there is not turned into a date. Dates written by the Tasks plugin for Obsidian, `📅 2026-12-28`, are read too.
 
-On the Todo page, **Overdue**, **Due today** and **Upcoming** come first, soonest at the top, and todos with no day are under their notes as before. Click a todo's day to change it or take it off. For one with no day, point at it and click the calendar. **Upcoming** is everything after today, however far off.
+On the Todo page, **Overdue**, **Due today** and **Upcoming** come first, soonest at the top, and todos with no day are under their notes as before. Click a todo to go to it in its note. Click its day to change it or take it off, or right-click the todo for both. For one with no day, point at it and click the calendar. **Upcoming** is everything after today, however far off.
 
 ### Times and reminders
 
@@ -146,7 +146,7 @@ In **Month**, today's date is highlighted and weekends are shaded. If a title is
 
 - Drag a todo to another day to change when it is due.
 - Click a day to add a todo due then. Type what it is and press `↩`. It goes in today’s note.
-- Click a todo to open its note, or right-click it to mark it as done or change its day.
+- Click a todo to go to it in its note, or right-click it to mark it as done or change its day.
 - A repeating todo is shown faintly on the days it will come round again.
 
 Todos with no day are under **Unscheduled** below the calendar. When there are more than seven, expand the list to see every todo and the name of its note. Drag one to a day to give it that day, or drag a todo to the row to take its day off.
@@ -222,7 +222,7 @@ The line along the foot says **Add to today**, **Add to today’s todos**, **Sav
 - Another click on the icon also closes the box.
 - The text is the same unsent text as the capture panel's. What you leave in one is there in the other. The panel and the box are never open together: asking for one closes the other and carries the text across.
 
-Right-click the icon, or click it with `⌃` held, for a short menu: **Open Russ.MD**, **Today’s Note**, **New Capture**, **Settings…** and **Quit Russ.MD**. **New Capture** opens the capture panel.
+Right-click the icon, or click it with `⌃` held, for a short menu: **Open Russ.MD**, **Today’s Note**, **Quick Capture**, **Settings…** and **Quit Russ.MD**. **Quick Capture** opens the capture panel.
 
 To hide the icon, turn off **Settings → Shortcuts → Menu bar → Show Russ.MD in the menu bar**. The shortcuts and the panel carry on without it.
 

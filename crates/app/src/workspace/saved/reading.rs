@@ -740,7 +740,11 @@ impl Workspace {
                     Icon::ChevronLeft,
                     palette,
                 )
-                .tooltip(tip::keyed("Back to the links", ReadChosenLink))
+                .tooltip(tip::keyed_in(
+                    "Back to the links",
+                    ReadChosenLink,
+                    PAGE_CONTEXT,
+                ))
                 .on_click(|_, window, cx| {
                     window.dispatch_action(Box::new(ReadChosenLink), cx);
                 }),
@@ -761,7 +765,7 @@ impl Workspace {
                     "Highlight"
                 };
                 past::button("highlight-passage", label, HighlightPassage, 26., palette)
-                    .tooltip(tip::keyed(label, HighlightPassage))
+                    .tooltip(tip::keyed_in(label, HighlightPassage, PAGE_CONTEXT))
                     // A press anywhere else clears the selection, and the click would then
                     // find nothing to mark.
                     .keep_text_selection("keep")

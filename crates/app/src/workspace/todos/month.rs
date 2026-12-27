@@ -16,10 +16,10 @@ use russmd_core::emoji;
 use russmd_core::theme::Status;
 use russmd_core::todo::{self, Group, Item, OnDay};
 
-use super::due_menu;
+use super::todo_menu;
 use crate::actions::{
-    AddTodoOn, NextTodoMonth, OpenNote, PreviousTodoMonth, SetTodo, SetTodoDue, SetTodosAsCalendar,
-    ShowThisTodoMonth,
+    AddTodoOn, NextTodoMonth, OpenNote, PreviousTodoMonth, SetTodoDue, SetTodosAsCalendar,
+    ShowDayEntry, ShowThisTodoMonth,
 };
 use crate::assets::Icon;
 use crate::menus::{self, Entry};
@@ -469,7 +469,6 @@ impl Workspace {
                                 .aria_label(SharedString::from(title.clone()))
                                 .text_size(px(13.))
                                 .text_color(palette.secondary)
-                                .cursor_pointer()
                                 .hover(move |style| style.text_color(fg).underline())
                                 .child(title)
                                 .on_click(|_, window, cx| {
@@ -604,9 +603,15 @@ impl Workspace {
                 .into_any_element();
         }
         let more = (more > 0).then(|| {
-            let rest: Vec<(PathBuf, String)> = items
+            let rest: Vec<(ShowDayEntry, String)> = items
                 .iter()
-                .map(|(group, item, _)| (group.rel.clone(), named(item)))
+                .map(|(group, item, _)| {
+                    let at = ShowDayEntry {
+                        note: group.rel.clone(),
+                        line: item.line,
+                    };
+                    (at, named(item))
+                })
                 .collect();
             let fg = palette.fg;
             div()
@@ -619,16 +624,13 @@ impl Workspace {
                 .items_center()
                 .text_size(px(11.))
                 .text_color(palette.muted)
-                .cursor_pointer()
                 .hover(move |style| style.text_color(fg))
                 .child(format!("{more} more"))
                 .on_click(move |event, window, cx| {
                     cx.stop_propagation();
                     let entries = rest
                         .iter()
-                        .map(|(note, name)| {
-                            Entry::item(name.clone(), OpenNote { note: note.clone() })
-                        })
+                        .map(|(at, name)| Entry::item(name.clone(), at.clone()))
                         .collect();
                     menus::show(entries, event.position(), window, cx);
                 })
@@ -722,20 +724,11 @@ impl Workspace {
         } else if late {
             said = format!("{said}, overdue");
         }
-        let open = OpenNote {
-            note: group.rel.clone(),
-        };
-        let done = SetTodo {
+        let open = ShowDayEntry {
             note: group.rel.clone(),
             line: item.line,
-            text: item.text.clone().into(),
-            done: !item.done,
         };
-        let (is_done, when, opens) = (
-            item.done,
-            due_menu(&group.rel, item, self.today),
-            open.clone(),
-        );
+        let menu = todo_menu(&group.rel, item, self.today);
         let hint = match time.as_ref().filter(|_| !look.timed) {
             Some(time) => format!("{time} {name} · {}", emoji::shown(&group.title)),
             None => format!("{name} · {}", emoji::shown(&group.title)),
@@ -807,20 +800,7 @@ impl Workspace {
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |_, event: &MouseDownEvent, window, cx| {
-                    let label = if is_done {
-                        "Mark as Not Done"
-                    } else {
-                        "Mark as Done"
-                    };
-                    let mut entries = vec![
-                        Entry::item(label, done.clone()),
-                        Entry::item("Open Note", opens.clone()),
-                        Entry::Separator,
-                    ];
-                    if !is_done {
-                        entries.extend(when());
-                    }
-                    menus::show(entries, event.position, window, cx);
+                    menus::show(menu(), event.position, window, cx);
                 }),
             )
             .into_any_element()
@@ -982,7 +962,7 @@ pub(crate) fn day_number(
 
 /// A button beside the month's name.
 fn step(id: &'static str, palette: &Palette) -> gpui_kit::Stateful<gpui_kit::Div> {
-    let hover = palette.hover;
+    let (hover, pressed) = (palette.hover, palette.pressed);
     div()
         .id(id)
         .role(Role::Button)
@@ -992,8 +972,8 @@ fn step(id: &'static str, palette: &Palette) -> gpui_kit::Stateful<gpui_kit::Div
         .items_center()
         .justify_center()
         .rounded(px(7.))
-        .cursor_pointer()
         .hover(move |style| style.bg(hover))
+        .active(move |style| style.bg(pressed))
 }
 
 #[cfg(test)]

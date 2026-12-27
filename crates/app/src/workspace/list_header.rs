@@ -32,7 +32,7 @@ pub(super) fn button(
     glyph: Icon,
     palette: &Palette,
 ) -> gpui_kit::Stateful<gpui_kit::Div> {
-    let hover = palette.hover;
+    let (hover, pressed) = (palette.hover, palette.pressed);
     div()
         .id(id)
         .role(Role::Button)
@@ -44,6 +44,7 @@ pub(super) fn button(
         .justify_center()
         .rounded(px(7.))
         .hover(move |style| style.bg(hover))
+        .active(move |style| style.bg(pressed))
         .child(icon(glyph, 16., palette.secondary))
 }
 

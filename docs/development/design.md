@@ -189,7 +189,7 @@ This list is complete. Adding to it is a design change, not a detail.
 - Links and wiki links, with an underline at 35% of the accent in the read view (40% as built; section 5.2).
 - Ticked checkboxes.
 - Today in the daily calendar (section 7.12.1) and in the Todo page's calendar (section 7.15.1).
-- All notes, Inbox and selected neutral navigation icons. A row whose icon has been given a colour has that instead, which like a folder's is the user's choice and not a use of the accent.
+- All notes, Inbox, folders and selected neutral navigation icons. A row whose icon has been given a colour has that instead, which like a folder's is the user's choice and not a use of the accent.
 - The selected note in the list and Trash (sections 4 and 8).
 - Selected text in the note, as a wash of the accent at 22% (section 8).
 - Find-in-note matches, as a wash of the accent, with the current match at 35% (section 8). Built in milestone 5 with the accent wash of section 5.2, 12%, in the edit view and the read view; the line a search result points at is marked the same way, at 35%. A PDF or a picture that a search result points at has a ring in the accent (section 7.9), added on 25 December 2026.
@@ -199,11 +199,11 @@ This list is complete. Adding to it is a design change, not a detail.
 
 Selected text and find matches were in the states table of section 8 from the start and were missing from this list, which made the two sections disagree. Asked on 19 December 2026 which held, the user said: "keep them in the accent". Selected text was already built that way in milestone 2.
 
-Everything else is neutral: the selected row in the sidebar and Settings, hover, focus rings on rows, dates, counts, folder icons that have not been given a colour, headings, the new-note button, and tags (section 7.13). A selected tag's row in the sidebar has its icon in the accent, as every selected sidebar row does; that is the entry for the selected sidebar row above, not a new place.
+Everything else is neutral: the selected row in the sidebar and Settings, hover, focus rings on rows, dates, counts, headings, the new-note button, and tags (section 7.13). A selected tag's row in the sidebar has its icon in the accent, as every selected sidebar row does; that is the entry for the selected sidebar row above, not a new place.
 
 In a diagram, emphasis is a wash of the accent (section 7.7). That is the diagram's own content, drawn as a picture, and is not an addition to this list.
 
-A folder's icon can be given a colour of its own from the accent table (section 7.20). Asked for by the user on 22 December 2026: "Lets have custom colors from the accents to them too". Until then every folder icon was neutral. It is the user's choice for that folder and does not follow the accent chosen for the app, so it is not a use of the accent.
+A folder's icon can be given a colour of its own from the accent table (section 7.20). Asked for by the user on 22 December 2026: "Lets have custom colors from the accents to them too". Until then every folder icon was neutral, and since milestone 23b one without a colour of its own has the accent. It is the user's choice for that folder and does not follow the accent chosen for the app, so it is not a use of the accent.
 
 The status colours of a callout (sections 5.2 and 7.11) are not the accent, in the same way as the misspelling mark: they are fixed values borrowed from the accent table, they do not follow the accent the user chose, and they appear only on a callout.
 
@@ -521,7 +521,7 @@ As built in milestone 4:
 - Text: system 17 / 1.5, `fg`, padded 14 × 20, at least three lines high and growing to ten before it scrolls. The caret is the accent. It has the keyboard when the box opens.
 - Options, one row padded 10 × 20: at the left the destination, a two-segment switch built as the edit/read switch is (section 7.4), reading "Inbox" and "Today’s note"; at the right a checkbox as in section 7.5 with the label "Open in Russ.MD after saving" in 12-point secondary text.
 - Footer: as the capture panel's. At the left `⌘↩ Save to Inbox`, or `⌘↩ Add to today` when that is chosen; at the right `esc Close`. A capture that cannot be saved puts the reason there in the error mark colour, as in the panel.
-- A right click or a control-click on the icon shows a native menu: Open Russ.MD, Today's Note, New Capture, a separator, Settings…, a separator, Quit Russ.MD.
+- A right click or a control-click on the icon shows a native menu: Open Russ.MD, Today's Note, Quick Capture, a separator, Settings…, a separator, Quit Russ.MD.
 - The box closes on a click outside it, like the panel, and keeps what was typed.
 
 As built in milestone 4, the same day. Seen in Paper Light and Paper Dark; what could not be seen is in the plan's notes on milestone 4.
@@ -669,9 +669,9 @@ Source and Inline moved to the note switch on 21 December 2026. The Editor pane 
 **Paths and their actions.**
 
 - A path is shown whole, from the root, in 12.5-point text at line height 1.45, and wraps where it has to. It is never shortened with an ellipsis or a tilde, because it is there to be read and copied. It can be selected with the pointer; the selection uses the text selection colour.
-- The notes folder is the main thing in its pane, so it is laid out top to bottom: the path, a caption with the counts ("15 notes in 8 folders"), then a row of buttons, Reveal in Finder and Change…, then a caption saying that changing the folder never moves or copies notes.
+- The notes folder is the main thing in its pane, so it is laid out top to bottom: the path, a caption with the counts ("15 notes in 8 folders"), then a row of buttons, Show in Finder and Change…, then a caption saying that changing the folder never moves or copies notes.
 - Change… opens the choice of folder in place, under that caption: the same rows as first run, a name in 13-point weight 600 over the path in 11.5-point `muted`, ending with "Choose…". While it is open the button reads Cancel. Choosing a row closes it.
-- The app's own folders are secondary, so each is one row: a label 56 points wide in secondary text ("Settings", "Cache"), the path filling the middle and wrapping, and Reveal in Finder at the right, aligned to the top of the row. A folder that does not exist yet has "Not created yet" as a caption under its path and its button drawn as unavailable.
+- The app's own folders are secondary, so each is one row: a label 56 points wide in secondary text ("Settings", "Cache"), the path filling the middle and wrapping, and Show in Finder at the right, aligned to the top of the row. A folder that does not exist yet has "Not created yet" as a caption under its path and its button drawn as unavailable.
 - The group ends with a caption: nothing of the app's is stored in the notes folder.
 - If a folder cannot be used or the settings cannot be saved, the reason is shown as plain 12-point text at the foot of the notes folder group. There is no alert.
 
@@ -1016,7 +1016,7 @@ Decision 85, 27 December 2026. The small page is the one in the Settings pane (s
 | Another window in front | The sidebar and the note list step back: text and the selected icon go to the secondary colour, the sidebar's selected row to the hover tint and the selected note to the same neutral hover tint. The sheet does not change |
 | Focus in the search field | A 1.5 ring in `fg` at 30%; the caret is the accent. Built in milestone 5 |
 | Pressed control | Field tint at double strength |
-| Disabled | 40% opacity |
+| Disabled | The words in `muted`, and no hover |
 | Text selection in the note | Accent at 22% |
 | Find-in-note matches | Accent wash; the current match at accent 35%. Built in milestone 5, in both views. In the read view a match inside a link marks the whole link |
 | Misspelled word | A wavy underline, 1 point, in the misspelling mark colour (section 5.2). The word keeps its own colour and weight. Not shown under the word still being typed, in code, in link targets or in the read view |

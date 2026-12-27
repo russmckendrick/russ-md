@@ -53,7 +53,7 @@ pub fn menu() -> Vec<MenuLine> {
     vec![
         Some(("Open Russ.MD", Box::new(ShowMainWindow))),
         Some(("Today’s Note", Box::new(BringUpToday))),
-        Some(("New Capture", Box::new(ToggleCapture))),
+        Some(("Quick Capture", Box::new(ToggleCapture))),
         None,
         Some(("Settings…", Box::new(OpenSettings))),
         None,

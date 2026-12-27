@@ -34,12 +34,12 @@ use crate::actions::{
     OpenGuide, OpenMarkdownFile, OpenNoteWindow, OpenPalette, OpenReleaseNotes, OpenSettings,
     OpenShortcutsGuide, OpenTroubleshooting, PreviousDay, PrintNote, Quit, RenameOpenNote,
     ReplaceInNote, ResetTextSize, SaveOpenNoteAsTemplate, SearchNotes, SetListReversed,
-    SetNoteSort, ShareOpenNote, ShowAbout, ShowAllApps, ShowDays, ShowExplore, ShowHistory,
-    ShowLinks, ShowMainWindow, ShowToday, ShowTodo, TidyTable, ToggleBold, ToggleCapture,
-    ToggleCode, ToggleEditRead, ToggleFocusMode, ToggleFullWidth, ToggleHighlight, ToggleItalic,
-    ToggleLinkCapture, ToggleNoteInfo, ToggleNoteList, TogglePinOpenNote, ToggleSidebar,
-    ToggleStrikethrough, ToggleTaskAtCaret, ToggleTodoCapture, TrashOpenNote, UnfoldAllHeadings,
-    UnfoldHeading, ZoomWindow,
+    SetNoteSort, ShareOpenNote, ShowAbout, ShowAllApps, ShowAllNotes, ShowDays, ShowExplore,
+    ShowHistory, ShowInbox, ShowLinks, ShowMainWindow, ShowToday, ShowTodo, ShowTrash, TidyTable,
+    ToggleBold, ToggleCapture, ToggleCode, ToggleEditRead, ToggleFocusMode, ToggleFullWidth,
+    ToggleHighlight, ToggleItalic, ToggleLinkCapture, ToggleNoteInfo, ToggleNoteList,
+    TogglePinOpenNote, ToggleSidebar, ToggleStrikethrough, ToggleTaskAtCaret, ToggleTodoCapture,
+    TrashOpenNote, UnfoldAllHeadings, UnfoldHeading, ZoomWindow,
 };
 use crate::actions::{ClearRecentFiles, OpenRecentFile};
 use crate::layout;
@@ -128,7 +128,7 @@ pub fn set_dock_menu(cx: &App) {
         MenuItem::separator(),
         MenuItem::action("Quick Capture", ToggleCapture),
         MenuItem::action("Add a Todo…", ToggleTodoCapture),
-        MenuItem::action("Save a Link…", ToggleLinkCapture),
+        MenuItem::action("Add a Link…", ToggleLinkCapture),
     ]);
 }
 
@@ -337,7 +337,7 @@ fn menus(shown: Shown) -> Vec<Menu> {
                 MenuItem::action("Duplicate Note", DuplicateOpenNote),
                 MenuItem::action("Add Tag…", AddTagToOpenNote),
                 MenuItem::action("Move to Trash", TrashOpenNote),
-                MenuItem::action("Empty Trash", EmptyTrash),
+                MenuItem::action("Empty Trash…", EmptyTrash),
             ],
             disabled: false,
         },
@@ -455,9 +455,12 @@ fn menus(shown: Shown) -> Vec<Menu> {
                 MenuItem::separator(),
                 MenuItem::action("Today", ShowToday),
                 MenuItem::action("Daily Calendar", ShowDays),
+                MenuItem::action("All Notes", ShowAllNotes),
+                MenuItem::action("Inbox", ShowInbox),
                 MenuItem::action("Todo", ShowTodo),
                 MenuItem::action("Links", ShowLinks),
                 MenuItem::action("Explore", ShowExplore),
+                MenuItem::action("Trash", ShowTrash),
                 MenuItem::separator(),
                 MenuItem::action("Previous Day", PreviousDay),
                 MenuItem::action("Next Day", NextDay),
@@ -787,6 +790,7 @@ mod tests {
                 "Import from Bear…",
                 "Import Links…",
                 "Add Tag…",
+                "Empty Trash…",
                 "Add Image or File…",
                 "Add Image from Address…",
                 "Find in Note…",

@@ -158,7 +158,7 @@ The lines move slowly while the window is in front. Turn on Reduce Motion in mac
   </picture>
 </p>
 
-Click a dot to look closer at it. The map moves in until the note and those it is linked to fill the page, with a line to each, and the other notes fade. Click an empty part of the map, or press `esc`, to go back to how it was. **Links here** lists notes that mention the selection and **Links to** lists notes it mentions. Each row shows the words around the link. Click a row to follow it, or a name at the top to go back. Double-click a dot or choose **Open note** to read the note. **Clear selection** does the same as `esc`.
+Click a dot to look closer at it. The map moves in until the note and those it is linked to fill the page, with a line to each, and the other notes fade. Click an empty part of the map, or press `esc`, to go back to how it was. **Links here** lists notes that mention the selection and **Links to** lists notes it mentions. Each row shows the words around the link. Click a row to follow it, or a name at the top to go back. Double-click a dot or choose **Open Note** to read the note. **Clear Selection** does the same as `esc`.
 
 <p align="center">
   <picture>

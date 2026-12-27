@@ -590,7 +590,7 @@ impl Workspace {
                 },
             ),
             Entry::item(
-                "Reveal in Finder",
+                "Show in Finder",
                 RevealInFinder {
                     path: self.root.join(&note),
                 },
@@ -1004,7 +1004,6 @@ impl Workspace {
         let chevron = |label: &'static str, id: &'static str| {
             button_labelled(id, label.into(), None, palette)
                 .text_color(palette.fg)
-                .cursor_pointer()
                 .gap(px(6.))
                 .child(icon(Icon::ChevronDown, 10., palette.secondary))
         };

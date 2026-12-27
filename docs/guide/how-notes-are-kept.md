@@ -53,7 +53,7 @@ Every save goes to a temporary file beside the note, which is then given the not
 
 If the app is stopped in the middle of a save, the note is whole and the temporary file may be left behind. The next time the app starts, a leftover that has lain untouched for ten minutes is moved to the Trash, not deleted.
 
-Moving a note to the Trash, in the app, moves it into the app's own Trash, in `~/Library/Application Support/Russ.MD/Trash`, with the images that go with it. Nothing goes into your notes folder for this. A note stays in the Trash until you choose **Delete Now** or **Empty Trash**, and the app asks first. See [The Trash](writing-notes.md#the-trash).
+Moving a note to the Trash, in the app, moves it into the app's own Trash, in `~/Library/Application Support/Russ.MD/Trash`, with the images that go with it. Nothing goes into your notes folder for this. A note stays in the Trash until you choose **Delete Now…** or **Empty Trash…**, and the app asks first. See [The Trash](writing-notes.md#the-trash).
 
 ## When something else changes a note
 
@@ -94,7 +94,7 @@ The app's own state is never in your notes folder. No index, cache or hidden fil
 | `~/Library/Application Support/Russ.MD/` | `settings.json`, your settings. `folds.json`, the headings you have folded. `window.json`, the window's size, place and column widths, and whether note info is shown. `pins.json`, which notes are pinned. `folders.json`, the icons, colours and descriptions you have given folders. `last-note.json`, the note you last had open. `capture-draft.md` and `capture-draft-title.txt`, text left in the capture panel or quick entry box. `themes/`, your own themes. `activity.jsonl`, the list of changes made by assistants. `backups/`, copies of an assistant's configuration file made by Connect. `Trash/`, what you have deleted, until you empty it. `History/`, [earlier versions](finding-and-linking.md#earlier-versions-of-a-note) of your notes, each a compressed copy you can open from the Finder |
 | `~/Library/Caches/Russ.MD/` | A PDF while it is being made, in `exports/`, and what the PDFs and pictures in your notes say, in `File text/`, so that a [search](finding-and-linking.md#in-pdfs-and-pictures) can look in them. Only your account on the Mac can open that folder |
 
-**Settings → Notes folder** shows both folders, and has a **Reveal in Finder** button for each.
+**Settings → Notes folder** shows both folders, and has a **Show in Finder** button for each.
 
 The search index, which makes search fast, is held in memory only, and so is the list of tags in the sidebar, which is worked out when the index is built. Both are rebuilt when the app starts.
 

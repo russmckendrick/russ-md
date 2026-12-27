@@ -33,10 +33,10 @@ use super::super::reading::paint_tick;
 use super::super::{Workspace, icon, segment_shape};
 use super::{EVENT_ROW, HEIGHT, Info, PADDING, REST, arrive, nothing, page, placed, scroller};
 use crate::actions::{
-    BackToVersions, ClearNoteHistory, CloseComparison, CloseFind, CompareConflict, CompareCopy,
-    ComparisonPageDown, ComparisonPageUp, CopyVersion, KeepThisNote, NewerVersion, OlderVersion,
-    OpenComparison, RestoreVersion, ShowHistory, ShowSinceThen, ShowThisChange, ShowVersion,
-    ToggleNoteInfo, UseMyVersion,
+    BackToVersions, ClearNoteHistory, CloseComparison, CloseFind, CloseNoteInfo, CompareConflict,
+    CompareCopy, ComparisonPageDown, ComparisonPageUp, CopyVersion, KeepThisNote, NewerVersion,
+    OlderVersion, OpenComparison, RestoreVersion, ShowHistory, ShowSinceThen, ShowThisChange,
+    ShowVersion, ToggleNoteInfo, UseMyVersion,
 };
 use crate::assets::Icon;
 use crate::callout::Callout;
@@ -1071,6 +1071,7 @@ impl Workspace {
                             div()
                                 .id("clear-note-history")
                                 .role(Role::Button)
+                                .aria_label("Clear This Note’s History…")
                                 .px(px(7.))
                                 .py(px(3.))
                                 .rounded(px(6.))
@@ -1294,7 +1295,7 @@ impl Workspace {
                     .rounded(px(6.))
                     .hover(move |style| style.bg(hover))
                     .child(icon(Icon::Close, 13., palette.secondary))
-                    .on_click(|_, window, cx| window.dispatch_action(Box::new(BackToVersions), cx)),
+                    .on_click(|_, window, cx| window.dispatch_action(Box::new(CloseNoteInfo), cx)),
             );
         let ready = self.past.ready().cloned();
         let counts = ready.as_ref().map(|shown| shown.counts);

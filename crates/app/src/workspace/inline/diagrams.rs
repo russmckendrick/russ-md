@@ -950,7 +950,7 @@ impl InlineEditor {
                 if !item.label.is_empty() || item.ends.is_some() {
                     bar = bar.child(
                         button("inline-diagram-words".into(), "Edit words".into())
-                            .tooltip(tip::plain("Edit the words on it (↩)"))
+                            .tooltip(tip::with_key("Edit the words on it", "enter"))
                             .on_mouse_down(MouseButton::Left, act(Box::new(EditDiagramLabel)))
                             .child("Words"),
                     );
@@ -1031,11 +1031,7 @@ impl InlineEditor {
         Some(
             bar.child(
                 button("inline-diagram-remove".into(), name.into())
-                    .tooltip(tip::plain(if piece.is_some() {
-                        "Remove from the diagram (⌫)"
-                    } else {
-                        "Remove from the note (⌫)"
-                    }))
+                    .tooltip(tip::with_key(name, "backspace"))
                     .on_mouse_down(MouseButton::Left, act(remove))
                     .child(icon(Icon::Trash, 13., palette.secondary)),
             )

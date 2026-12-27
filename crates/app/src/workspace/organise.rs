@@ -667,7 +667,7 @@ impl Workspace {
                 Entry::item("Explore Links", ExploreNote { note: note.clone() }),
                 Entry::item("Copy Link", CopyNoteLink { note: note.clone() }),
                 Entry::item(
-                    "Reveal in Finder",
+                    "Show in Finder",
                     RevealInFinder {
                         path: self.root.join(note),
                     },
@@ -686,42 +686,11 @@ impl Workspace {
 
     /// The menu of a folder in the sidebar.
     pub(super) fn folder_menu(&self, folder: &Path) -> Vec<Entry> {
-        // Everywhere the folder could go: the top of the notes folder and every folder
-        // but itself, the folders inside it and the one it is in.
-        let mut places = Vec::new();
-        if can_move_folder(folder, Path::new("")) {
-            places.push(Entry::item(
-                "Notes Folder",
-                MoveFolder {
-                    folder: folder.to_path_buf(),
-                    into: PathBuf::new(),
-                },
-            ));
-        }
-        fn list(folders: &[Folder], depth: usize, moving: &Path, into: &mut Vec<Entry>) {
-            for folder in folders {
-                // Nothing inside the folder being moved can take it.
-                if folder.rel == moving {
-                    continue;
-                }
-                if can_move_folder(moving, &folder.rel) {
-                    into.push(Entry::item(
-                        format!("{}{}", "    ".repeat(depth), folder.name),
-                        MoveFolder {
-                            folder: moving.to_path_buf(),
-                            into: folder.rel.clone(),
-                        },
-                    ));
-                }
-                list(&folder.children, depth + 1, moving, into);
-            }
-        }
-        list(&self.library.folders, 0, folder, &mut places);
-        let move_to = if places.is_empty() {
-            Vec::new()
-        } else {
-            vec![Entry::submenu("Move To", places)]
-        };
+        let move_to = move_to(
+            folder,
+            ("Notes Folder", Path::new("")),
+            &self.library.folders,
+        );
         let mut entries = vec![
             Entry::item(
                 "New Note",
@@ -759,7 +728,7 @@ impl Workspace {
         entries.extend(move_to);
         entries.extend([
             Entry::item(
-                "Reveal in Finder",
+                "Show in Finder",
                 RevealInFinder {
                     path: self.root.join(folder),
                 },
@@ -778,6 +747,45 @@ impl Workspace {
     /// The menu of the sidebar itself, away from any row.
     pub(super) fn sidebar_menu(&self) -> Vec<Entry> {
         vec![Entry::item("New Folder", NewFolder)]
+    }
+}
+
+/// Everywhere a folder or a collection could go: all of them but itself, those inside it and
+/// the one it is in. `top` is what holds them all, by the name a menu has for it.
+pub(super) fn move_to(moving: &Path, top: (&'static str, &Path), folders: &[Folder]) -> Vec<Entry> {
+    fn list(folders: &[Folder], depth: usize, moving: &Path, into: &mut Vec<Entry>) {
+        for folder in folders {
+            // Nothing inside the folder being moved can take it.
+            if folder.rel == moving {
+                continue;
+            }
+            if can_move_folder(moving, &folder.rel) {
+                into.push(Entry::item(
+                    format!("{}{}", "    ".repeat(depth), folder.name),
+                    MoveFolder {
+                        folder: moving.to_path_buf(),
+                        into: folder.rel.clone(),
+                    },
+                ));
+            }
+            list(&folder.children, depth + 1, moving, into);
+        }
+    }
+    let mut places = Vec::new();
+    if can_move_folder(moving, top.1) {
+        places.push(Entry::item(
+            top.0,
+            MoveFolder {
+                folder: moving.to_path_buf(),
+                into: top.1.to_path_buf(),
+            },
+        ));
+    }
+    list(folders, 0, moving, &mut places);
+    if places.is_empty() {
+        Vec::new()
+    } else {
+        vec![Entry::submenu("Move To", places)]
     }
 }
 

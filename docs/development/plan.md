@@ -1294,9 +1294,9 @@ Read the chapter on line length again.
 
 **Collections** are groups of links, and are folders inside the links folder.
 
-- **Making one.** The `+` with the collections, **New Collection** in the page's menu, or New Collection… in the field that says which collection a link is in. It is named in its row, as a folder is, and the same names are refused (section 3.1). It is on the disk at once, and stays when it is empty.
+- **Making one.** The `+` with the collections, **New Collection** in the page's menu, or New Collection in the field that says which collection a link is in. It is named in its row, as a folder is, and the same names are refused (section 3.1). It is on the disk at once, and stays when it is empty.
 - **Its look.** An icon, a colour and a description, in the panel folders have (section 3.22), kept where theirs are. The description is under the header when the collection is shown.
-- **Its menu.** Add Link, New Collection inside it, Rename, Icon and Description…, Show in Finder and Move to Trash.
+- **Its menu.** Add a Link…, New Collection inside it, Rename, Customise Collection…, Move To, Show in Finder and Move to Trash.
 - **Collections in collections,** by dragging one on to another, as folders are. A collection shows the links in the ones inside it too.
 - **Filing.** A link is in one collection, or in none, when its file is in the links folder itself and it is listed under **Unsorted**. It is moved by dragging its card on to a collection, or in its details. Something that belongs in two places has tags for that.
 - **Removing one** moves the folder to the Trash with its links, as one step that `⌘Z` takes back, and it can be put back whole. No question is asked, as none is for a folder; the Trash says how many links went with it.

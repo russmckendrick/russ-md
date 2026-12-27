@@ -19,12 +19,13 @@ use russmd_core::explore::{Map, Star};
 use russmd_core::settings::SidebarRow;
 
 use super::info::past::button;
-use super::{Selection, SheetState, Workspace, columns, fixed_row};
+use super::{Selection, SheetState, Workspace, columns, fixed_row, icon};
 use crate::actions::{
     ExploreBack, ExploreDown, ExploreEveryNote, ExploreFolder, ExploreGo, ExploreLeft, ExploreNote,
     ExploreOpenNote, ExploreRight, ExploreUnlinked, ExploreUp, ExploreWholeMap, ExploreZoomIn,
     ExploreZoomOut, OpenNote, ShowExplore,
 };
+use crate::assets::Icon;
 use crate::menus;
 use crate::motion;
 use crate::session::Session;
@@ -832,13 +833,13 @@ impl Workspace {
 
     // ----- Actions ---------------------------------------------------------------------
 
-    pub(super) fn show_explore(
-        &mut self,
-        _: &ShowExplore,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn show_explore(&mut self, _: &ShowExplore, window: &mut Window, cx: &mut Context<Self>) {
+        // The note that was open is picked out on the map.
+        let note = self.open.clone();
         self.show_explore_page(window, cx);
+        if let Some(note) = note {
+            self.pick_out(&note, false, cx);
+        }
     }
 
     /// The Explore page, as it was left. What was open is saved and put away first.
@@ -883,13 +884,17 @@ impl Workspace {
     ) {
         self.show_explore_page(window, cx);
         self.explorer.focus.focus(window, cx);
+        self.pick_out(&action.note, focus, cx);
+    }
+
+    fn pick_out(&mut self, note: &Path, focus: bool, cx: &mut Context<Self>) {
         let explorer = &mut self.explorer;
-        match explorer.trail.iter().position(|note| *note == action.note) {
+        match explorer.trail.iter().position(|before| before == note) {
             // Gone back to: what came after it is no longer the way here.
             Some(at) => explorer.trail.truncate(at + 1),
-            None => explorer.trail.push(action.note.clone()),
+            None => explorer.trail.push(note.to_path_buf()),
         }
-        explorer.middle = Some(action.note.clone());
+        explorer.middle = Some(note.to_path_buf());
         explorer.focus_on(focus);
         explorer.expanded = explorer.worth == 0;
         explorer.set_off();
@@ -909,7 +914,8 @@ impl Workspace {
         }
     }
 
-    /// Out to the map of every note, and from there back to the last note.
+    /// Steps out: from a note to the map of every note, and from a part of that to the whole.
+    /// There it does nothing. `⌫` is what goes back to a note.
     pub(super) fn explore_every_note(
         &mut self,
         _: &ExploreEveryNote,
@@ -927,11 +933,10 @@ impl Workspace {
             return;
         }
         let explorer = &mut self.explorer;
-        explorer.middle = match explorer.middle {
-            Some(_) => None,
-            None => explorer.trail.last().cloned(),
-        };
-        explorer.focus_on(explorer.middle.is_some());
+        if explorer.middle.take().is_none() {
+            return;
+        }
+        explorer.focus_on(false);
         explorer.set_off();
         cx.notify();
     }
@@ -1725,6 +1730,7 @@ impl Workspace {
                         div()
                             .id("open-selected")
                             .role(Role::Button)
+                            .aria_label("Open Note")
                             .mt(px(14.))
                             .py(px(5.))
                             .text_center()
@@ -1732,7 +1738,7 @@ impl Workspace {
                             .bg(p.field)
                             .text_color(p.fg)
                             .hover(move |style| style.bg(hover))
-                            .child("Open note")
+                            .child("Open Note")
                             .on_click(move |_, window, cx| {
                                 window
                                     .dispatch_action(Box::new(OpenNote { note: note.clone() }), cx)
@@ -1777,7 +1783,11 @@ impl Workspace {
         }
         let count = map.stars.len() - e.worth - e.days;
         if count > 0 {
-            let expanded = e.expanded;
+            let (expanded, pressed) = (e.expanded, p.pressed);
+            let without = format!(
+                "{count} {} without links",
+                if count == 1 { "note" } else { "notes" }
+            );
             pane = pane.child(
                 div()
                     .id("unlinked")
@@ -1786,11 +1796,22 @@ impl Workspace {
                     .p(px(9.))
                     .rounded(px(7.))
                     .hover(move |style| style.bg(hover))
-                    .child(format!(
-                        "{}  {count} {} without links",
-                        if expanded { "⌄" } else { "›" },
-                        if count == 1 { "note" } else { "notes" }
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .active(move |style| style.bg(pressed))
+                    .aria_label(SharedString::from(without.clone()))
+                    .aria_expanded(expanded)
+                    .child(icon(
+                        if expanded {
+                            Icon::ChevronDown
+                        } else {
+                            Icon::ChevronRight
+                        },
+                        10.,
+                        p.secondary,
                     ))
+                    .child(without)
                     .on_click(|_, window, cx| {
                         window.dispatch_action(Box::new(ExploreUnlinked {}), cx)
                     }),
@@ -1819,7 +1840,7 @@ impl Workspace {
                 .find(note)
                 .map_or_else(String::new, |at| explorer.map.stars[at].title.clone());
             if nth > trail.len().saturating_sub(5) {
-                crumbs = crumbs.child(div().flex_none().text_color(palette.muted).child("›"));
+                crumbs = crumbs.child(icon(Icon::ChevronRight, 9., palette.muted));
             }
             let note = note.clone();
             crumbs = crumbs.child(
@@ -1860,14 +1881,14 @@ impl Workspace {
         let clear = match (middle, trail.last().cloned()) {
             (Some(_), _) => Some(button(
                 CLEAR,
-                "Clear selection",
+                "Clear Selection",
                 ExploreEveryNote,
                 26.,
                 palette,
             )),
             (None, Some(note)) => Some(button(
                 CLEAR,
-                "Back to the note",
+                "Back to the Note",
                 ExploreNote { note },
                 26.,
                 palette,

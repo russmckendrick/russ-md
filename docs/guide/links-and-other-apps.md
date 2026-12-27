@@ -31,7 +31,7 @@ Your notes are ordinary files, so Spotlight finds them by what is in them, if it
 
 ## The Dock
 
-Right-click the icon in the Dock for **New Note**, **Today’s Note**, **Quick Capture**, **Add a Todo…** and **Save a Link…**. They work with the window closed.
+Right-click the icon in the Dock for **New Note**, **Today’s Note**, **Quick Capture**, **Add a Todo…** and **Add a Link…**. They work with the window closed.
 
 ## Links to the app
 

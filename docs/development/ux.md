@@ -2,7 +2,7 @@
 
 This guide says where things go in Russ.MD, which icon and words they have, and how they react, in the app and in the version that runs in a terminal. Read it before you add or move a button, menu, panel, page or key, so that you get the answer the last person got.
 
-[design.md](design.md) owns how things look: colours, sizes, type and components. This guide names its sections and does not repeat them. The decisions in section 2 of [plan.md](plan.md) are recorded here and not reopened. Most of these rules are what most of the app does already. One marked **(proposed)** has not been agreed by the user: follow it in new work, and ask before changing old work to fit it.
+[design.md](design.md) owns how things look: colours, sizes, type and components. This guide names its sections and does not repeat them. The decisions in section 2 of [plan.md](plan.md) are recorded here and not reopened. Most of these rules are what most of the app does already. One marked **(proposed)** has not been agreed by the user. The app was made to follow each of them on 27 December 2026, so that it does things one way: follow it in new work, and ask before making it a rule or undoing it to fit it.
 
 Find what you are adding in section 2, its icon in 3, its reactions in 4 to 7 and its words in 8. If no rule covers it, do what the nearest thing in the app does, and add the rule here in the same commit.
 
@@ -67,7 +67,7 @@ Add it to each of these that applies, from the top.
 
 In this order, with a line between the groups and without what does not apply. `⋯` in the header is the same menu with group 4 added.
 
-1. Open it, or begin something in it: Open in New Window, New Note, New Folder, Add Link…
+1. Open it, or begin something in it: Open in New Window, New Note, New Folder, Add a Link…
 2. Its name and its place: Pin Note, Rename, Duplicate, Customise…, Move To ▸, Tags ▸
 3. Take it elsewhere: Share…, Explore Links, Copy Link, the Finder
 4. Show Note Info, Show Earlier Versions, then the exports and Print…, in the File menu's order
@@ -128,7 +128,7 @@ Use the helper, which has the states of design [8](design.md#8-states), and do n
 | A button with words | `info::past::button` in a header, `settings_window::button` or `button_labelled` in Settings and sheets |
 | A switch | `view_choice` for two icons, `segment_label` or `segment_shape` for words |
 | Arrows of a calendar, Month and Week | `month::span_steps`, `month::span_choice` |
-| A menu, a tooltip | `menus::show` with `Entry`, and `tip::keyed`, `keyed_in`, `plain` or `words` |
+| A menu, a tooltip | `menus::show` with `Entry`, and `tip::keyed`, `keyed_in`, `plain` or `words`. `tip::with_key` where the key is a field's own, such as `esc`: a key is never typed into the words |
 
 - **Hover** is on everything that can be clicked, and on nothing that cannot. **Pressed** is on every button and segment, and is not the same tint as hover.
 - **Selected** is neutral in the sidebar and has the accent's tint for a note. **The ring** is only for the keyboard, once it is used. A click never draws one.
@@ -145,6 +145,7 @@ Use the helper, which has the states of design [8](design.md#8-states), and do n
 | Double click on a note | Opens it in its own window |
 | `⌘` click, `⇧` click | Adds one to the selection, extends it |
 | Right click | The menu of what is under the pointer, or of the whole selection if it is in that. It opens and selects nothing |
+| A click on a todo's words | Goes to its line in its note, from the Todo page, its calendar and the daily calendar. Its box ticks it, its day opens the days, and its menu is the same in the list and the calendar |
 | Drag | Carries the thing, or the whole selection. What could take it is tinted and ringed. On Trash, it is deleted |
 
 A key or a button that shows something hides it when it is used again: `⌘K`, `⌘\`, `⇧⌘\`, `⇧⌘I`, `⌘E` and the system-wide shortcuts. One that goes to a place does nothing more when you are there.
@@ -157,7 +158,7 @@ One column has the keyboard: the sidebar, the note list or the page. A click giv
 
 1. A menu, or a list that is offered while typing, closes. The text stays.
 2. A sheet, the palette or a diagram at full size closes. Nothing in it is saved.
-3. A name being typed goes back to what it was. A search field is cleared and closes.
+3. A name being typed goes back to what it was. A search field is cleared and closes, and the list is of the place it was begun from.
 4. The find bar or the image bar closes.
 5. A side panel goes back one step and then closes: a version, the list of versions, no panel.
 6. A selection gets smaller: several notes, one, none; a note on the map, then the whole map.
@@ -194,7 +195,7 @@ A new key also has a menu item or a palette command, which shows it. Do not use 
 - **A name alone is changed in place,** in its row. `↩` or a click elsewhere keeps it, `esc` does not.
 - **A click outside a sheet** closes it while nothing in it has been changed. When something has, the sheet stays, so that a slip loses nothing.
 - **The keyboard** goes to the first field when a sheet or a bar opens, and back to what had it when it closes (`back_to`). A change that `⌘Z` takes back puts it in the sidebar, where that key does so.
-- **The buttons of a sheet** are at the right: Cancel, then a verb that says what will happen. Never OK, and no key written on a button (proposed; one sheet has one).
+- **The buttons of a sheet** are at the right: Cancel, then a verb that says what will happen. Never OK, and no key written on a button (proposed).
 - **What can be undone does not ask.** Moving, renaming and Move to Trash happen at once. What cannot be undone asks first and says what will go: Empty Trash, Delete Now, Clear History.
 - **Choosing from many** is a sheet with a search field at the top and the choices under it, where the arrows move and `↩` chooses, as in the palette, the folder panel and the templates (`⌥⌘N`). What is done to one of the choices is in its own menu there, so that nobody has to look for it in Settings.
 - **What a kind of note needs while it is written** is in a bar over the note for as long as it is open, as on a template: what it is, at the left, and what can be done, at the right. It is not a callout, which is about something that happened.
@@ -212,7 +213,7 @@ A new key also has a menu item or a palette command, which shows it. Do not use 
 
 ## 8. Words
 
-- **Commands and buttons have capitals,** as macOS's menus do: New Note, Move to Trash, Open in Browser. **Everything else is in sentence case:** places, headings, settings, tooltips, placeholders, messages (proposed, as the reading of "sentence case" in [AGENTS.md](../../AGENTS.md); most of the app does this).
+- **Commands and buttons have capitals,** as macOS's menus do: New Note, Move to Trash, Open in Browser. **Everything else is in sentence case:** places, headings, settings, tooltips, placeholders, messages (proposed, as the reading of "sentence case" in [AGENTS.md](../../AGENTS.md)).
 - No full stop at the end of a label, a tooltip, a title or the line under a setting. An alert's text and a paragraph that stands by itself are sentences and have them.
 - An ellipsis (`…`) means that something is still to be typed, chosen or confirmed: Rename Tag…, Export as PDF…, Clear History…. What is made and then named in place has none: New Folder, Rename.
 - Keys are glyphs: `⌘ ⌥ ⌃ ⇧ ↩ ⌫`. Where we write them, `esc`, `space` and `tab` are words. In a tooltip GPUI Kit draws them.
@@ -223,7 +224,9 @@ A new key also has a menu item or a palette command, which shows it. Do not use 
 | Todo | A task in a note, and the page of them | To-do. Toggle Task is for any box in a note |
 | Completed, Mark as Done | A todo that is ticked, and ticking it | |
 | Link, saved page | A web page kept in Links; the text of one, read here | Bookmark, which is the browser's |
-| Move to Trash, Delete Now | Deleting what can come back, deleting for good | Delete |
+| Move to Trash, Delete Now… | Deleting what can come back, deleting for good | Delete |
+| Add a Link… | Saving a web page to Links, from anywhere | Save a Link, Add Link |
+| Customise Folder…, Customise Collection… | The icon, colour and description of one | Icon and Description |
 | Remove | Taking one thing off another | Delete |
 | Open in Browser | Opening a web address | Open |
 | Show in Finder | Showing a file in the Finder (proposed) | Reveal in Finder |
@@ -248,6 +251,8 @@ A new key also has a menu item or a palette command, which shows it. Do not use 
 ## 11. In a terminal
 
 **The terminal version has the same features as the app.** The user asked for this to be a rule on 27 December 2026. What a user can do in one they can do in the other, with the same names, in the same order.
+
+**Not everything is possible in a terminal.** What is not is in the first list at the end of this section, with the reason. Everything else is expected in both.
 
 - Build both halves together. What a feature decides or writes goes in `core`, so that both use it, and each has only its own drawing and keys.
 - "It is a terminal" is a reason only when a terminal cannot do the thing: no pointer to hover with, no system panel to choose a file in, no window to put a second one beside. That it is more work, or looks plainer there, is not one.

@@ -130,9 +130,9 @@ impl Workspace {
                 ),
                 Entry::item("Add a Copy to Inbox", AddFileToInbox),
                 Entry::Separator,
-                Entry::item("Print…", PrintNote),
                 Entry::item("Export as Web Page…", ExportHtml),
                 Entry::item("Export as PDF…", ExportPdf),
+                Entry::item("Print…", PrintNote),
             ];
             let width = window.viewport_size().width;
             menus::show(entries, point(width - px(54.), px(56.)), window, cx);
@@ -155,9 +155,9 @@ impl Workspace {
                 Entry::item(info, ToggleNoteInfo),
                 Entry::item("Show Earlier Versions", ShowHistory),
                 Entry::Separator,
-                Entry::item("Print…", PrintNote),
                 Entry::item("Export as Web Page…", ExportHtml),
                 Entry::item("Export as PDF…", ExportPdf),
+                Entry::item("Print…", PrintNote),
                 Entry::Separator,
             ],
         );

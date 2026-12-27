@@ -581,7 +581,7 @@ pub(super) fn header_arrow(
     action: Box<dyn Action>,
     palette: &Palette,
 ) -> impl IntoElement + use<> {
-    let hover = palette.hover;
+    let (hover, pressed) = (palette.hover, palette.pressed);
     let tip_action = action.boxed_clone();
     div()
         .id(id)
@@ -594,6 +594,7 @@ pub(super) fn header_arrow(
         .justify_center()
         .rounded_full()
         .hover(move |style| style.bg(hover))
+        .active(move |style| style.bg(pressed))
         .child(icon(
             if forward {
                 Icon::ChevronRight

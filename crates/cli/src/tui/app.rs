@@ -427,6 +427,8 @@ pub struct App {
 
     pub query: Input,
     pub searching: bool,
+    /// Where a search was begun from, which it goes back to.
+    searched_from: Option<Place>,
     /// The searches kept in the app's sidebar.
     pub searches: Vec<KeptSearch>,
     /// What All notes lists, as the app's does.
@@ -514,6 +516,7 @@ impl App {
             just_ticked: Vec::new(),
             query: Input::default(),
             searching: false,
+            searched_from: None,
             searches: Vec::new(),
             all_notes: Scope::Standalone,
             hits: Vec::new(),
@@ -782,6 +785,7 @@ impl App {
     fn go(&mut self, place: Place, column: Column) {
         self.column = column;
         self.unchosen = false;
+        self.searched_from = None;
         self.home();
         self.befores.clear();
         if place == self.place && place != Place::Today && self.query.is_empty() {
@@ -1364,10 +1368,22 @@ impl App {
     fn begin_search(&mut self) {
         // Links have a search of their own. Anywhere else it is of every note.
         if self.place != Place::Links {
+            let from = self.searched_from.take().unwrap_or(self.place.clone());
             self.go(Place::All, Column::List);
+            self.searched_from = Some(from);
         }
         self.column = Column::List;
         self.searching = true;
+    }
+
+    /// Puts a search away and goes back to where it was begun, as the app does.
+    fn end_search(&mut self) {
+        self.searching = false;
+        match (self.searched_from.take(), &self.place) {
+            (Some(from), _) => self.go(from, Column::List),
+            (None, Place::Links) => self.go(Place::Links, Column::List),
+            (None, _) => self.go(Place::All, Column::List),
+        }
     }
 
     fn searched_anew(&mut self) {
@@ -1537,13 +1553,7 @@ impl App {
             (Column::List, Right | Char('l') | Enter) if self.shown.is_some() => {
                 self.column = Column::Note;
             }
-            (Column::List, Esc) if !self.query.is_empty() => {
-                let place = match self.place {
-                    Place::Links => Place::Links,
-                    _ => Place::All,
-                };
-                self.go(place, Column::List);
-            }
+            (Column::List, Esc) if !self.query.is_empty() => self.end_search(),
             (Column::List, Esc) if matches!(self.place, Place::LinksTo(_)) => {
                 self.leave_links_here();
             }
@@ -1657,10 +1667,7 @@ impl App {
     fn search_key(&mut self, key: KeyEvent) {
         match key.code {
             KeyCode::Esc => {
-                self.searching = false;
-                self.query = Input::default();
-                self.searched_anew();
-                self.column = Column::List;
+                self.end_search();
             }
             KeyCode::Enter | KeyCode::Tab => self.searching = false,
             KeyCode::Down => self.move_by(1),

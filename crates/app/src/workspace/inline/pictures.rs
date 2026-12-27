@@ -656,7 +656,7 @@ impl InlineEditor {
                 )
                 .child(
                     button("inline-picture-remove", "Remove from the note")
-                        .tooltip(tip::plain("Remove from the note (⌫)"))
+                        .tooltip(tip::with_key("Remove from the note", "backspace"))
                         .on_mouse_down(MouseButton::Left, act(Box::new(Backspace)))
                         .child(icon(Icon::Trash, 13., palette.secondary)),
                 )

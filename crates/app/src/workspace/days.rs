@@ -762,7 +762,6 @@ fn render_more(at: usize, more: usize, written: &Rc<Written>, palette: &Palette)
         .items_center()
         .text_size(px(11.))
         .text_color(palette.muted)
-        .cursor_pointer()
         .hover(move |style| style.text_color(fg))
         .child(format!("{more} more"))
         .on_click(move |event, window, cx| {

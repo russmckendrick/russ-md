@@ -500,7 +500,7 @@ impl Workspace {
                     .rounded(px(5.))
                     .hover(move |style| style.bg(hover))
                     .child(icon(Icon::Close, 11., palette.muted))
-                    .tooltip(tip::plain("Close search (esc)"))
+                    .tooltip(tip::with_key("Close search", "escape"))
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(CloseSearch), cx)),
             )
             .into_any_element()

@@ -453,7 +453,7 @@ impl LinkBox {
         });
         entries.push(Entry::Separator);
         entries.push(Entry::item(
-            "New Collection…",
+            "New Collection",
             SetNewLinkFolder { folder: None },
         ));
         menus::show(entries, window.mouse_position(), window, cx);
@@ -546,9 +546,9 @@ impl LinkBox {
         let typed = self.address.read(cx).value().to_string();
         let known = self.known(&typed, cx);
         let (save, ready) = match &known {
-            Known::Already(_) => ("Show It ↩", true),
-            Known::Nothing | Known::NotAnAddress => ("Save ↩", false),
-            _ => ("Save ↩", !self.saving),
+            Known::Already(_) => ("Show It", true),
+            Known::Nothing | Known::NotAnAddress => ("Save", false),
+            _ => ("Save", !self.saving),
         };
         let says = match (&self.refused, &known) {
             (Some(refused), _) => Some((refused.clone(), palette.callout(Callout::Warning).mark)),
@@ -624,7 +624,7 @@ impl LinkBox {
                 div()
                     .id("how-to-bookmark")
                     .role(Role::Button)
-                    .cursor_pointer()
+                    .aria_label("Save from Your Browser…")
                     .text_color(palette.muted)
                     .hover({
                         let fg = palette.fg;

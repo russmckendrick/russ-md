@@ -531,7 +531,7 @@ impl Workspace {
         });
         entries.push(Entry::Separator);
         entries.push(Entry::item(
-            "New Collection…",
+            "New Collection",
             NewCollection {
                 parent: None,
                 link: Some(link.clone()),
@@ -622,7 +622,7 @@ impl Workspace {
             )
             .child(
                 header_button("close-link-details", "Close details", Icon::Close, palette)
-                    .tooltip(tip::plain("Close (esc)"))
+                    .tooltip(tip::with_key("Close details", "escape"))
                     .on_click(|_, window, cx| {
                         window.dispatch_action(Box::new(CloseLinkDetails), cx);
                     }),
@@ -783,7 +783,7 @@ impl Workspace {
             }))
             .child(button(
                 "open-link",
-                "Open",
+                "Open in Browser",
                 Some(Box::new(OpenSavedLink { link })),
                 palette,
             ));

@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-Every command in Russ.MD is in a menu, and most also have a key. The menus show the key beside the command. Everything in the first table below is also in the palette, which you open with `⌘K`. See [Finding and linking](finding-and-linking.md#jump-to-a-note-or-run-a-command).
+Every command in Russ.MD is in a menu or in the palette, which you open with `⌘K`, and most also have a key. The menus and the palette show the key beside the command. See [Finding and linking](finding-and-linking.md#jump-to-a-note-or-run-a-command).
 
 The keys are written in the order macOS writes them: `⌃` Control, `⌥` Option, `⇧` Shift, `⌘` Command.
 
@@ -132,7 +132,7 @@ These work in the inline style, with a diagram selected.
 
 ### Commands with no keys
 
-These are in the menus and the palette only: **Strikethrough**, **Code**, **Link**, **Insert Table**, **Convert to Table** and the **Table**, **Insert Callout** and **Insert Diagram** submenus in **Format**; **Add Image or File…** and **Add Image from Address…** in **Edit**; **Open Note in New Window**, **Share…**, **Export as Web Page…**, **Export as PDF…**, **Import from Bear…**, **Pin Note**, **Rename Note**, **Duplicate Note** and **Empty Trash** in **File**, with the **New from Template** submenu; everything in **Help**; **Explore** in **Go**; and **Sort Notes By** folding or opening every heading, and showing or hiding the note list and the calendar in **View**. Listing the notes that have a tag has no key either. Click the tag in the sidebar or in a note, or choose it in the palette.
+These are in the menus and the palette only: **Strikethrough**, **Code**, **Link**, **Insert Table**, **Convert to Table** and the **Table**, **Insert Callout** and **Insert Diagram** submenus in **Format**; **Add Image or File…** and **Add Image from Address…** in **Edit**; **Open Note in New Window**, **Share…**, **Export as Web Page…**, **Export as PDF…**, **Import from Bear…**, **Pin Note**, **Rename Note**, **Duplicate Note** and **Empty Trash…** in **File**, with the **New from Template** submenu; everything in **Help**; **Explore** in **Go**; and **Sort Notes By** folding or opening every heading, and showing or hiding the note list and the calendar in **View**. Listing the notes that have a tag has no key either. Click the tag in the sidebar or in a note, or choose it in the palette.
 
 ## Writing
 

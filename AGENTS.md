@@ -8,7 +8,7 @@ Russ.MD is a native macOS markdown notes app written in Rust on [GPUI](https://g
 > - If no rule covers what you are adding, do what the nearest thing in the app does, and add the rule to the guide in the same commit.
 > - Do not give an icon a second meaning, or a command a second name.
 >
-> **Important: the terminal version must have the same features as the desktop app.** The user asked for this on 27 December 2026. A feature that is added to or changed in `crates/app` is added or changed in `crates/cli` in the same piece of work, and the other way round. Put what both need in `crates/core`. It is not done while only one of them has it. Leave something out only when a terminal cannot do it, and list it with the reason in [section 11 of the guide](docs/development/ux.md#11-in-a-terminal), which also has the gaps that are still to be closed.
+> **Important: the terminal version must have the same features as the desktop app.** The user asked for this on 27 December 2026. A feature that is added to or changed in `crates/app` is added or changed in `crates/cli` in the same piece of work, and the other way round. Put what both need in `crates/core`. It is not done while only one of them has it. Not everything is possible in a terminal: leave something out only when a terminal cannot do it, and list it with the reason in [section 11 of the guide](docs/development/ux.md#11-in-a-terminal), which also has the gaps that are still to be closed.
 
 ## Read these first
 

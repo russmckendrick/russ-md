@@ -165,12 +165,12 @@ The **Text** group controls Inline and Read.
 
 **Current folder** shows the full path of your notes folder, which you can select and copy, and how many notes and folders are in it, such as `12 notes in 4 folders`.
 
-- **Reveal in Finder** shows it in the Finder.
+- **Show in Finder** shows it in the Finder.
 - **Change…** shows the same choice as the first time you opened the app: the places found on your Mac, then **Choose…**. The main window switches to the new folder at once. The button reads **Cancel** while the choice is open.
 
 Changing the folder never moves or copies notes. The notes in the old folder stay where they are.
 
-**Russ.MD’s own files** lists where the app keeps what is its own, **Settings** and **Cache**, each with its path and a **Reveal in Finder** button. A folder that has not been made yet says **Not created yet**. Nothing of the app's is stored in your notes folder. See [How your notes are kept](how-notes-are-kept.md#what-the-app-keeps-elsewhere).
+**Russ.MD’s own files** lists where the app keeps what is its own, **Settings** and **Cache**, each with its path and a **Show in Finder** button. A folder that has not been made yet says **Not created yet**. Nothing of the app's is stored in your notes folder. See [How your notes are kept](how-notes-are-kept.md#what-the-app-keeps-elsewhere).
 
 ## Terminal
 

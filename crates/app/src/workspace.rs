@@ -92,9 +92,9 @@ use russmd_core::watch::{self, FolderWatcher};
 
 use self::keyboard::Focused;
 use crate::actions::{
-    CancelName, DeselectNote, ExploreOpenNote, ExtendSelection, FindInNote, MoveFolder, MoveNotes,
-    NewFolder, NewTableRow, NextTableCell, OpenNote, OpenNoteInWindow, PreviousTableCell,
-    SearchNotes, SetNoteMode, SetSidebarColour, ShowAllNotes, ShowFolder, ShowInbox, ShowLinks,
+    CancelName, DeselectNote, ExtendSelection, FindInNote, MoveFolder, MoveNotes, NewFolder,
+    NewTableRow, NextTableCell, OpenNote, OpenNoteInWindow, PreviousTableCell, SearchNotes,
+    SetNoteMode, SetSidebarColour, ShowAllNotes, ShowExplore, ShowFolder, ShowInbox, ShowLinks,
     ShowTag, ShowToday, ShowTodo, ToggleFolder, ToggleFoldersSection, ToggleNoteSelected,
     ToggleSearchesSection, ToggleTag, ToggleTagsSection,
 };
@@ -308,6 +308,7 @@ fn view_choice<A: Action>(
         .when(chosen, |view| {
             view.bg(palette.bg).shadow(palette.control_shadow())
         })
+        .when(!chosen, |view| other_segment(view, palette))
         .child(icon(glyph, 14., colour))
         .tooltip(tip::plain(label))
         .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
@@ -1042,7 +1043,11 @@ impl Workspace {
             // asks for that (the plan, section 3.2).
             None if first => match self.asked.take() {
                 Some(asked) => self.answer(asked, window, cx),
-                None => self.open_at_launch(window, cx),
+                None if matches!(self.sheet, SheetState::Loading) => {
+                    self.open_at_launch(window, cx);
+                }
+                // Todo, Links or Explore was gone to before the folder had been read.
+                None => {}
             },
             None => {
                 if matches!(self.sheet, SheetState::Loading)
@@ -1202,7 +1207,11 @@ impl Workspace {
                 this.resuming = false;
                 // Something was asked for while the record was being read: a shortcut
                 // for today's note, or a click in the list.
-                if this.open.is_some() || this.going_to.is_some() || this.day.is_some() {
+                if this.open.is_some()
+                    || this.going_to.is_some()
+                    || this.day.is_some()
+                    || !matches!(this.sheet, SheetState::Loading)
+                {
                     return;
                 }
                 let last = last.unwrap_or_else(|error| {
@@ -2430,7 +2439,7 @@ impl Workspace {
                        shown,
                        action: Box<dyn gpui_kit::Action>| {
             let tip_action = action.boxed_clone();
-            let hover = palette.hover;
+            let (hover, pressed) = (palette.hover, palette.pressed);
             div()
                 .id(id)
                 .role(Role::Button)
@@ -2442,6 +2451,7 @@ impl Workspace {
                 .justify_center()
                 .rounded(px(7.))
                 .hover(move |s| s.bg(hover))
+                .active(move |s| s.bg(pressed))
                 .child(icon(
                     symbol,
                     17.,
@@ -2687,7 +2697,7 @@ impl Workspace {
                     .tooltip(tip::plain(match editor {
                         Some(EditorStyle::Source) => "Edit the note’s markdown",
                         Some(EditorStyle::Inline) => "Edit the note as it reads",
-                        None => "Read the note (⌘E switches)",
+                        None => "Read the note",
                     }))
                     .on_click(move |_, window, cx| {
                         window.dispatch_action(Box::new(SetNoteMode { editor }), cx)
@@ -3607,7 +3617,7 @@ fn fixed_row(
         SidebarRow::Inbox => ("inbox", Box::new(ShowInbox)),
         SidebarRow::Todo => ("todo-row", Box::new(ShowTodo)),
         SidebarRow::Links => ("links-row", Box::new(ShowLinks)),
-        SidebarRow::Explore => ("explore-row", Box::new(ExploreOpenNote)),
+        SidebarRow::Explore => ("explore-row", Box::new(ShowExplore)),
     };
     let icon = (sidebar_glyph(row), palette.sidebar_icon(row));
     nav_row(id, icon, row.label(), count, selected, action, palette).on_mouse_down(
@@ -3705,7 +3715,19 @@ fn segment_label(
         } else {
             palette.secondary
         })
+        .when(!active, |segment| other_segment(segment, palette))
         .child(label)
+}
+
+/// A segment that is not the one in force, which a press would make it.
+fn other_segment(
+    segment: gpui_kit::Stateful<gpui_kit::Div>,
+    palette: &Palette,
+) -> gpui_kit::Stateful<gpui_kit::Div> {
+    let (hover, pressed) = (palette.hover, palette.pressed);
+    segment
+        .hover(move |segment| segment.bg(hover))
+        .active(move |segment| segment.bg(pressed))
 }
 
 /// The states of a row, which differ only in which theme colours they take.

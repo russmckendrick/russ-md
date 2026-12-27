@@ -20,7 +20,7 @@ It can be turned off. Turn on **Show Russ.MD in the menu bar** in **Settings →
 
 ## My notes are not where I expect
 
-Open **Settings → Notes folder**. **Current folder** shows the folder the app is reading, and how many notes it holds. **Reveal in Finder** shows it. If it is the wrong one, **Change…** points the app somewhere else. Changing the folder never moves your notes, so the ones in the old folder are exactly where they were.
+Open **Settings → Notes folder**. **Current folder** shows the folder the app is reading, and how many notes it holds. **Show in Finder** shows it. If it is the wrong one, **Change…** points the app somewhere else. Changing the folder never moves your notes, so the ones in the old folder are exactly where they were.
 
 If the app opens with **No folder has been chosen yet**, choose one from **Settings → Notes folder → Change…**.
 

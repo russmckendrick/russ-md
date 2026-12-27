@@ -19,10 +19,19 @@ What has changed on `main` since the last release. A change that a user of the a
 
 - **Settings → Templates** is shorter. The ready-made templates are in the panel that `⌥⌘N` opens, where you can use them without adding them first, and the words that are filled in are under **Insert** on a template.
 - **Changes made by assistants**, in Settings → AI access, is a calendar with the number of changes on each day. Click a day to see what was changed. It has moved up to just under the switch, and the app keeps about the last 10,000 changes, where it kept 1,000.
-
 - In the terminal version `n` makes the note in the folder you are in, from the folder's template if it has one, and shows it. It always went to the Inbox before.
+- The same thing now has the same name everywhere. **Reveal in Finder** is **Show in Finder**, **New Capture** in the menu bar icon's menu is **Quick Capture**, **Save a Link…** is **Add a Link…**, and a collection's **Icon and Description…** is **Customise Collection…**. **Delete Now…** and **Empty Trash…** have an ellipsis, because they ask first.
+- Click a todo's words, in the list or the calendar, to go to its line in its note. Its right-click menu is the same in both, and one that is done has it too.
+- **Go** has **All Notes**, **Inbox** and **Trash**, so that every place in the sidebar is there. A collection has **Move To** in its menu, as a folder does.
+- **Explore** opens the same way from the sidebar and from the menus: with the note that was open picked out.
+- `esc` on the whole map in Explore does nothing. It used to go back to the last note, and round again. `⌫` still goes back.
+- The cross on an earlier version closes the panel. The arrow beside it goes back to the list.
+- A click outside **Add Tag** or **Keep This Search** no longer throws away what you have typed.
+- In the terminal version `esc` in a search goes back to where you were. It used to leave you in All notes.
 
 ## Fixed
 
 - Pictures and links in a template still work in a note made in another folder.
 - The Highlight button marks the words you have selected in a saved page. Pressing it used to clear the selection first, so nothing was marked; `⇧⌘H` and the right-click menu were not affected.
+- Choosing Todo, Links or Explore just after the app opens no longer has today's note open over it.
+- Tooltips show the key where some had it typed in the words, and buttons that did not change when pressed now do.

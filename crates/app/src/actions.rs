@@ -2113,7 +2113,7 @@ pub fn register(cx: &mut App) {
     });
     cx.on_action(|_: &ShowExplore, cx| {
         main_window::show_and(cx, |workspace, window, cx| {
-            workspace.show_explore_page(window, cx);
+            workspace.show_explore(&ShowExplore, window, cx);
         });
     });
     // The menu bar icon (decision 27): its click, and the settings that go with it.
@@ -2729,7 +2729,7 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ),
         ("Move Note to Trash", Box::new(TrashOpenNote)),
         ("Show Trash", Box::new(ShowTrash)),
-        ("Empty Trash", Box::new(EmptyTrash)),
+        ("Empty Trash…", Box::new(EmptyTrash)),
         ("Import from Bear…", Box::new(ImportFromBear)),
         ("Import Links…", Box::new(ImportLinks)),
         ("Settings…", Box::new(OpenSettings)),

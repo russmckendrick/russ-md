@@ -420,7 +420,6 @@ impl Workspace {
                 .px(px(9.))
                 .rounded(px(7.))
                 .text_size(px(13.))
-                .cursor_pointer()
                 .when(chosen, |row| row.bg(selection))
                 .when(!chosen, |row| row.hover(move |style| style.bg(hover)))
                 .child(div().flex_1().min_w_0().truncate().child(name.clone()))
@@ -454,7 +453,14 @@ impl Workspace {
                 palette,
             ));
         let outside = cx.listener(|this, _, window, cx| {
-            this.close_add_tag(&CloseAddTag, window, cx);
+            // A click outside loses nothing that was typed.
+            let empty = this
+                .add_tag
+                .as_ref()
+                .is_some_and(|panel| panel.input.read(cx).value().trim().is_empty());
+            if empty {
+                this.close_add_tag(&CloseAddTag, window, cx);
+            }
             cx.stop_propagation();
         });
         let sheet = div()

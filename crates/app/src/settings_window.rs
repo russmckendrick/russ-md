@@ -225,7 +225,7 @@ pub struct SettingsView {
     choosing: bool,
     /// The locations found on this Mac. `None` until the detection has run.
     locations: Option<Vec<Location>>,
-    /// Which of the app's own folders exist yet, so that Reveal in Finder is only
+    /// Which of the app's own folders exist yet, so that Show in Finder is only
     /// offered for one that does.
     existing: Vec<PathBuf>,
     /// The glass slider. It holds the position of its thumb; the setting is the session's.
@@ -1553,7 +1553,6 @@ fn swatches(
             } else {
                 palette.bg.opacity(0.)
             })
-            .cursor_pointer()
             .child(
                 div()
                     .size(px(SWATCH))
@@ -2287,7 +2286,6 @@ fn templates_daily(model: &Model) -> AnyElement {
     let choose = button_labelled("daily-template", label.clone().into(), None, palette)
         .aria_label(format!("New daily notes start as: {label}"))
         .text_color(palette.fg)
-        .cursor_pointer()
         .flex()
         .items_center()
         .gap(px(6.))
@@ -2328,7 +2326,6 @@ fn copied_word(word: &'static str, about: String, palette: &Palette) -> Stateful
         .px(px(6.))
         .py(px(4.))
         .rounded(px(7.))
-        .cursor_pointer()
         .hover(move |style| style.bg(hover))
         .flex()
         .flex_col()
@@ -2678,7 +2675,6 @@ fn todo_reminders(model: &Model) -> AnyElement {
     let time = button_labelled("reminder-time", due::clock(now).into(), None, palette)
         .aria_label(format!("The day’s todos at {}", due::clock(now)))
         .text_color(palette.fg)
-        .cursor_pointer()
         .flex()
         .items_center()
         .gap(px(6.))
@@ -2703,7 +2699,6 @@ fn todo_reminders(model: &Model) -> AnyElement {
     let ahead = button_labelled("reminder-ahead", ahead_label(before).into(), None, palette)
         .aria_label(format!("A todo with a time, {}", ahead_label(before)))
         .text_color(palette.fg)
-        .cursor_pointer()
         .flex()
         .items_center()
         .gap(px(6.))
@@ -2933,7 +2928,7 @@ fn folder(model: &Model) -> AnyElement {
                     .gap(px(8.))
                     .child(button(
                         "reveal-notes-folder",
-                        "Reveal in Finder",
+                        "Show in Finder",
                         Some(Box::new(RevealInFinder {
                             path: folder.clone(),
                         })),
@@ -3006,7 +3001,7 @@ fn own_files(model: &Model) -> AnyElement {
             )
             .child(button(
                 (id, 1usize),
-                "Reveal in Finder",
+                "Show in Finder",
                 exists.then(|| {
                     Box::new(RevealInFinder {
                         path: folder.to_path_buf(),

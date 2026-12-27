@@ -757,7 +757,7 @@ pub(super) fn bar(
         )
         .child(
             button("find-close", "Close", Icon::Close)
-                .tooltip(tip::plain("Close (esc)"))
+                .tooltip(tip::with_key("Close", "escape"))
                 .on_click(|_, window, cx| window.dispatch_action(Box::new(CloseFind), cx)),
         );
     let replace = replace.map(|(input, any)| {

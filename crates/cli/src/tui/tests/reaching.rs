@@ -597,3 +597,22 @@ fn the_lines_move_only_while_someone_may_be_looking() {
     run.app.backdrop.away = false;
     assert!(!run.app.backdrop.moves(later(600_000)), "no key for long");
 }
+
+#[test]
+fn a_search_goes_back_to_where_it_was_begun() {
+    let mut run = Run::new(120, 24, &sample());
+    run.app.key(KeyEvent::from(KeyCode::Char('2')));
+    let from = run.app.place.clone();
+    assert!(!matches!(from, Place::All | Place::Links), "{from:?}");
+    run.keys("/budget");
+    assert_eq!(run.app.place, Place::All);
+    run.press(KeyCode::Esc);
+    assert_eq!(run.app.place, from);
+    // From what it found, too, and after another is begun there.
+    run.keys("/budget");
+    run.press(KeyCode::Enter);
+    run.keys("/plan");
+    run.press(KeyCode::Enter);
+    run.press(KeyCode::Esc);
+    assert_eq!(run.app.place, from);
+}

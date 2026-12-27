@@ -592,7 +592,7 @@ impl Workspace {
             MouseButton::Right,
             cx.listener(|_, event: &MouseDownEvent, window, cx| {
                 menus::show(
-                    vec![MenuEntry::item("Empty Trash", EmptyTrash)],
+                    vec![MenuEntry::item("Empty Trash…", EmptyTrash)],
                     event.position,
                     window,
                     cx,
@@ -611,7 +611,6 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let entries = Arc::clone(&self.trashed.entries);
-        let pressed = palette.pressed;
         let header = div()
             .flex()
             .flex_none()
@@ -631,23 +630,7 @@ impl Workspace {
                     .child("Trash"),
             )
             .children((!entries.is_empty()).then(|| {
-                div()
-                    .id("empty-trash")
-                    .role(Role::Button)
-                    .aria_label("Empty Trash")
-                    .h(px(28.))
-                    .px(px(11.))
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .rounded(px(8.))
-                    .bg(palette.field)
-                    .hover(move |style| style.bg(pressed))
-                    .text_size(px(12.5))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(palette.fg)
-                    .child("Empty")
-                    .on_click(|_, window, cx| window.dispatch_action(EmptyTrash.boxed_clone(), cx))
+                button("empty-trash", "Empty…", EmptyTrash, 28., palette).aria_label("Empty Trash…")
             }));
 
         let body = if entries.is_empty() {
@@ -796,7 +779,7 @@ impl Workspace {
                     let menu = vec![
                         MenuEntry::item("Put Back", PutBack { id: id.clone() }),
                         MenuEntry::Separator,
-                        MenuEntry::item("Delete Now", DeleteNow { id: id.clone() }),
+                        MenuEntry::item("Delete Now…", DeleteNow { id: id.clone() }),
                     ];
                     menus::show(menu, event.position, window, cx);
                 }),
@@ -825,7 +808,7 @@ impl Workspace {
                     let back = PutBack { id: id.clone() };
                     [
                         button("put-back", "Put Back", back, 26., palette),
-                        button("delete-now", "Delete Now", DeleteNow { id }, 26., palette),
+                        button("delete-now", "Delete Now…", DeleteNow { id }, 26., palette),
                     ]
                 })
                 .into_iter()
