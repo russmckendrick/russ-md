@@ -12,6 +12,7 @@ use russmd_core::clients::Places;
 use russmd_core::dates::Clock;
 use russmd_core::locations;
 use russmd_core::settings::Settings;
+use russmd_core::shared::{self, Held};
 use russmd_core::theme::{self as themes, Appearance, Contrast, ThemeInfo, ThemeTokens, Themes};
 
 use crate::theme;
@@ -81,12 +82,24 @@ pub struct Session {
     pub server_args: Vec<String>,
     /// Why the last change could not be carried out or saved, for the views to show.
     pub problem: Option<SharedString>,
-    /// The save in progress. The next one waits for it, so the file always ends up
-    /// holding the latest settings.
-    saving: Option<Task<()>>,
 }
 
 impl Global for Session {}
+
+/// The settings file, which the terminal version writes too. It is not in the [`Session`],
+/// because every view draws again when that is written to.
+#[derive(Default)]
+struct SettingsFile {
+    /// What it is known to hold. Before the first change that is what the session began with.
+    held: Option<Held<Settings>>,
+    /// The save in progress. The next one waits for it, so the file always ends up
+    /// holding the latest settings.
+    saving: Option<Task<()>>,
+    /// How many saves have been asked for and are not done.
+    saves: usize,
+}
+
+impl Global for SettingsFile {}
 
 impl Session {
     pub fn new(home: PathBuf, data_dir: PathBuf, cache_dir: PathBuf, settings: Settings) -> Self {
@@ -106,7 +119,6 @@ impl Session {
             clients,
             server_args: Vec::new(),
             problem: None,
-            saving: None,
         }
     }
 
@@ -228,38 +240,81 @@ impl Session {
 
     /// Changes the session, saves the settings and shows the result at once.
     ///
-    /// Only `settings` is written to the file. The overrides from the command line stay
+    /// Only `settings` is written to the file, and of them only what was changed here: the
+    /// terminal version may have changed others. The overrides from the command line stay
     /// out of it, so a sample folder given with `--notes` can never become the saved
     /// notes folder.
     pub fn change(cx: &mut App, change: impl FnOnce(&mut Session)) {
-        let session = cx.global_mut::<Session>();
-        change(session);
-        let settings = session.settings.clone();
-        let data_dir = session.data_dir.clone();
-        let previous = session.saving.take();
+        let before = Session::global(cx).settings.clone();
+        let file = cx.default_global::<SettingsFile>();
+        file.held.get_or_insert_with(|| Held::new(before));
+        file.saves += 1;
+        let previous = file.saving.take();
+        change(cx.global_mut::<Session>());
         let saving = cx.spawn(async move |cx| {
             if let Some(previous) = previous {
                 previous.await;
             }
-            let saved = cx
-                .background_spawn(async move { settings.save(&data_dir) })
+            // As they are by now, beside what the last save left in the file.
+            let (dir, known, sent) = cx.update(|cx| {
+                let known = cx.default_global::<SettingsFile>().held.clone();
+                let session = Session::global(cx);
+                let sent = session.settings.clone();
+                let known = known.map_or_else(|| sent.clone(), |held| held.known().clone());
+                (session.data_dir.clone(), known, sent)
+            });
+            let (saved, sent) = cx
+                .background_spawn(async move { (shared::save(&dir, &known, &sent), sent) })
                 .await;
-            cx.update(|cx| match saved {
-                Ok(()) => {
-                    // Only when there is something to clear: writing to the session tells
-                    // every view that shows it to draw again.
-                    if Session::global(cx).problem.is_some() {
-                        cx.global_mut::<Session>().problem = None;
+            cx.update(|cx| {
+                cx.default_global::<SettingsFile>().saves -= 1;
+                match saved {
+                    Ok(holds) => {
+                        Session::take_in(cx, |held, settings| {
+                            held.saved(settings, &sent, holds);
+                        });
+                        // Only when there is something to clear: writing to the session tells
+                        // every view that shows it to draw again.
+                        if Session::global(cx).problem.is_some() {
+                            cx.global_mut::<Session>().problem = None;
+                        }
                     }
-                }
-                Err(error) => {
-                    eprintln!("russmd: {error}");
-                    cx.global_mut::<Session>().problem = Some(error.to_string().into());
+                    Err(error) => {
+                        eprintln!("russmd: {error}");
+                        cx.global_mut::<Session>().problem = Some(error.to_string().into());
+                    }
                 }
             });
         });
-        cx.global_mut::<Session>().saving = Some(saving);
+        cx.default_global::<SettingsFile>().saving = Some(saving);
         theme::refresh(cx);
+    }
+
+    /// Whether the settings are being saved, which says itself what is in the file then.
+    pub fn is_saving(cx: &App) -> bool {
+        cx.try_global::<SettingsFile>()
+            .is_some_and(|file| file.saves > 0)
+    }
+
+    /// The settings file was read again. What another program changed in it is taken in and
+    /// shown, as if it had been changed here.
+    pub fn found(holds: Settings, cx: &mut App) {
+        Session::take_in(cx, |held, settings| {
+            held.found(settings, holds);
+        });
+    }
+
+    /// Lets `take` change the settings by what the file holds. The session is written to only
+    /// if that brought anything new.
+    fn take_in(cx: &mut App, take: impl FnOnce(&mut Held<Settings>, &mut Settings)) {
+        let mut settings = Session::global(cx).settings.clone();
+        let file = cx.default_global::<SettingsFile>();
+        let held = file.held.get_or_insert_with(|| Held::new(settings.clone()));
+        take(held, &mut settings);
+        if settings != Session::global(cx).settings {
+            cx.global_mut::<Session>().settings = settings;
+            theme::refresh(cx);
+        }
     }
 
     /// Makes `folder` the notes folder: creates it if it is not there, then remembers it.

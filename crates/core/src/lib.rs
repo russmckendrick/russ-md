@@ -112,6 +112,7 @@ pub mod repeat;
 pub mod resume;
 pub mod retag;
 pub mod settings;
+pub mod shared;
 pub mod shortcut;
 pub mod sketch;
 pub mod slash;

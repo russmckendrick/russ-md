@@ -183,7 +183,7 @@ impl Workspace {
     }
 
     /// The list is put in order again, keeping its place.
-    fn pins_changed(&mut self, cx: &mut Context<Self>) {
+    pub fn pins_changed(&mut self, cx: &mut Context<Self>) {
         if self.alone {
             crate::note_window::tell_main(cx, |main, _, cx| main.pins_changed(cx));
             cx.notify();

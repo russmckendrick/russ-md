@@ -43,12 +43,29 @@ pub fn watch(root: &Path, on_change: impl Fn() + Send + 'static) -> Result<Folde
 /// another file in its place is seen. Nothing below that folder is watched, and what
 /// happens to the other files in it is not passed on.
 pub fn watch_file(path: &Path, on_change: impl Fn() + Send + 'static) -> Result<FolderWatcher> {
+    watch_files(path.parent().unwrap_or(path), &[path], on_change)
+}
+
+/// The same for several files, which are all in `folder`.
+pub fn watch_files(
+    folder: &Path,
+    paths: &[impl AsRef<Path>],
+    on_change: impl Fn() + Send + 'static,
+) -> Result<FolderWatcher> {
+    // A failure is said of the file, if there is one alone.
+    let about = match paths {
+        [path] => path.as_ref(),
+        _ => folder,
+    };
     let failed = |error: notify::Error| Error::Watch {
-        path: path.to_path_buf(),
+        path: about.to_path_buf(),
         detail: error.to_string(),
     };
-    let folder = path.parent().unwrap_or(path);
-    let name = path.file_name().map(std::ffi::OsStr::to_owned);
+    let names: Vec<_> = paths
+        .iter()
+        .filter_map(|path| path.as_ref().file_name())
+        .map(std::ffi::OsStr::to_owned)
+        .collect();
     let mut watcher =
         notify::recommended_watcher(move |event: notify::Result<notify::Event>| match event {
             Ok(event) if matches!(event.kind, EventKind::Access(_)) => {}
@@ -57,7 +74,8 @@ pub fn watch_file(path: &Path, on_change: impl Fn() + Send + 'static) -> Result<
                     || event
                         .paths
                         .iter()
-                        .any(|path| path.file_name() == name.as_deref());
+                        .filter_map(|path| path.file_name())
+                        .any(|name| names.iter().any(|watched| watched == name));
                 if about {
                     on_change();
                 }

@@ -47,6 +47,7 @@ mod recent;
 mod reminders;
 mod session;
 mod settings_window;
+mod shared;
 mod sharing;
 mod shell;
 mod spelling;
@@ -291,10 +292,11 @@ fn main() -> ExitCode {
         Session::clear_strays(cx);
         versions::init(cx);
         layout::init(window_layout, cx);
-        pins::init(pinned, cx);
+        shared::init(pinned, cx);
         recent::init(outside_files, cx);
-        folds::init(folded, cx);
-        folders::init(folder_details, cx);
+        shared::init(folded, cx);
+        shared::init(folder_details, cx);
+        shared::watch(cx);
         // Before any window, so that each one is drawn in the theme from its first frame.
         theme::refresh(cx);
         actions::register(cx);
