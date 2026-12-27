@@ -1,6 +1,6 @@
 # Russ.MD — development plan
 
-Status as of 27 December 2026. Milestone 25, which brings the terminal version level with the app, is under way, with its first part built. Milestone 24, a round of tidying in the app and the terminal version, is built, and what was not seen of it is under the milestones' table. Milestone 23 and its [Pro refinements](pro.md) are built. The [window preview](mockups/pro.html) shows the current app in Pro Light and Pro Dark. The [brand sheet](mockups/brand.html) shows the Pro wordmark and the seven notebook colours with Graphite as the default.
+Status as of 27 December 2026. Milestone 25, which brought the terminal version level with the app, is built. Folding a heading while a note is written in is the one thing left of it ([the guide](ux.md#11-in-a-terminal), section 11). Milestone 24, a round of tidying in the app and the terminal version, is built, and what was not seen of it is under the milestones' table. Milestone 23 and its [Pro refinements](pro.md) are built. The [window preview](mockups/pro.html) shows the current app in Pro Light and Pro Dark. The [brand sheet](mockups/brand.html) shows the Pro wordmark and the seven notebook colours with Graphite as the default.
 
 The design record below preserves decisions in their original order. Decision 75 incorporates the follow-up changes to navigation, calendars, Links, Explore and themes.
 
