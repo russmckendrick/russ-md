@@ -1,4 +1,4 @@
-// Only the home page needs the latest GitHub release.
+// Only the home page needs the latest GitHub release, and only its film is sent in parts.
 // scripts/site.sh builds the files into target/site and copies this file beside them.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
@@ -8,7 +8,7 @@
   "compatibility_date": "2026-12-01",
   "assets": {
     "binding": "ASSETS",
-    "run_worker_first": ["/"],
+    "run_worker_first": ["/", "/images/app-tour-*"],
     "directory": "../site",
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"

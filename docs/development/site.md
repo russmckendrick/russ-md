@@ -4,7 +4,7 @@ russ.md is a home page with a Mac download, a Homebrew command and links to the 
 
 Astro builds the pages in `site/src/pages/` with the assets in `site/public/`. The page and the notes follow the system appearance by default. The appearance button cycles through System, Light and Dark. The choice follows the reader across pages in the same tab. The home page shows seven views of the Mac app using the guide screenshots, with Writing first. The preview and its full-size link follow the chosen appearance. The Contour drawing extends behind the navigation.
 
-The home page preview uses the same captures as the guide. Writing shows the Source gutter with Todo folded. Today shows the same note in Read. Calendar shows the daily notes by month. Todo uses Week and Explore shows the whole map. The appearance switch changes both the preview and the full-size image. The window buttons are drawn in CSS over the preview only.
+The home page preview opens on the [tour of the app](#the-tour-of-the-app), and the rest of it uses the same captures as the guide. Writing shows the Source gutter with Todo folded. Today shows the same note in Read. Calendar shows the daily notes by month. Todo uses Week and Explore shows the whole map. The appearance switch changes both the preview and the full-size image. The window buttons are drawn in CSS over the preview only.
 
 The [notebook](../../site/src/Notebook.astro) opens from the cover, the Open me button or one of eight [shortcuts](../../site/src/Examples.astro). Markdown comes first. MCP opens the app’s default instructions. Wide screens show two leaves. On small screens the shortcuts sit above the note. During a turn the printed face stops edge-on and a plain lining completes the movement. Reduce Motion opens the page immediately.
 
@@ -131,6 +131,27 @@ With names, as in `node scripts/screenshots.mjs slash`, it makes only the runs t
 cp target/screenshots/*.png docs/images/
 git add docs/images/
 ```
+
+### The tour of the app
+
+The home page opens on a film of the app: a todo ticked, a sentence highlighted, a table put in, the map, a todo moved to another day of the week and a new note from a template. It needs ffmpeg (`brew install ffmpeg`).
+
+```sh
+scripts/app-tour.py --sheet
+```
+
+It builds an optimised copy of the app with its test driver in `target/tour-build/`, then does the same things at the same pace in Pro Light and in Pro Dark, on the notes of `writePlans` under `target/`. It takes about a minute after the build. The driver films its own window, so nothing else on the screen is in the film, and the Mac can be used meanwhile. It does not film the pointer, so the script draws one where the driver's was. What is done, and for how long each thing stays, is `tour()` at the top of the script. The places are points of the window, so a change to the layout can move something from under a click: the script looks in the notes at the end, and stops if they do not hold what was done. `--sheet` puts a frame of every second on one picture for each appearance. Look at those and at the films in `target/app-tour/`, then copy them:
+
+```sh
+cp target/app-tour/app-tour-*.mp4 target/app-tour/app-tour-light.png target/app-tour/app-tour-dark.png docs/images/
+```
+
+| Files | What they are for |
+|---|---|
+| `app-tour-light.mp4`, `app-tour-dark.mp4` | The film, 40 seconds and about 1.1 MB each. Its last half second fades into its first frame, because it goes round |
+| `app-tour-light.png`, `app-tour-dark.png` | Its first frame, which the page shows until the film plays |
+
+Make them again when what they show looks different, and before a release. `site.js` fetches a film when the preview is on screen, plays it while it is there and pauses it when it is not. The button under it stops it. With Reduce Motion there is only the still until the button is pressed, and with scripting off there is only the still. Apple asks that a film for an iPhone or an iPad comes from a server that can send it in parts, which Cloudflare's asset store does not do, so `worker.mjs` does it for `/images/app-tour-*`. Safari on macOS 27 plays the film either way. In a local preview through the Worker Safari does not play it, because the site's policy has it ask for https, which the preview does not have.
 
 ### The tour of the terminal version
 

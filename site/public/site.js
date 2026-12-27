@@ -296,10 +296,47 @@ function syncPreview() {
   for (const preview of document.querySelectorAll('.window')) {
     const source = preview.querySelector('source');
     source.media = dark ? 'all' : 'not all';
-    if (!preview.closest('.tour')) preview.href = dark ? source.srcset : preview.querySelector('img').src;
+    if (preview.matches('a') && !preview.closest('.tour')) preview.href = dark ? source.srcset : preview.querySelector('img').src;
   }
   showTour(dark);
+  showFilm(dark);
 }
+
+// The tour of the app, over a still of its first frame. It plays while it is on screen, and
+// is not fetched before that. With Reduce Motion it waits for the button.
+const video = document.querySelector('.film video');
+const playFilm = document.querySelector('#view-tour button');
+let filming = !reduced.matches;
+let inView = false;
+function showFilm(dark) {
+  const film = `/images/app-tour-${dark ? 'dark' : 'light'}.mp4`;
+  playFilm.textContent = filming ? 'Stop the tour' : 'Play the tour';
+  if (!inView || !filming) {
+    video.pause();
+    return;
+  }
+  if (video.getAttribute('src') !== film) {
+    // The still of the other appearance until this one has something to show.
+    video.hidden = true;
+    video.src = film;
+  }
+  video.play().catch(error => {
+    // Stopped before it began, by the button or by going off screen, is not a refusal.
+    if (error.name === 'AbortError') return;
+    filming = false;
+    playFilm.textContent = 'Play the tour';
+  });
+}
+video.onplaying = () => video.hidden = false;
+playFilm.onclick = () => {
+  filming = !filming;
+  syncPreview();
+};
+playFilm.hidden = false;
+new IntersectionObserver(entries => {
+  inView = entries.at(-1).isIntersecting;
+  syncPreview();
+}, {threshold: .3}).observe(video.parentElement);
 
 // The tour of the terminal version. It is a still until the window is on screen, so that it
 // begins at the beginning, and again when it is stopped. With Reduce Motion it stays one.

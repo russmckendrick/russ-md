@@ -56,15 +56,26 @@ const views = [
     <small><a href={`https://github.com/russmckendrick/russ-md/releases/tag/v${version}`}>v{version}</a> · macOS 15 or later · Apple silicon</small>
     <div class="showcase">
       <div class="switcher" role="group" aria-label="App preview" hidden>
-	{views.map(([id, label], i) => <button aria-pressed={i === 0 ? 'true' : 'false'} aria-controls={`view-${id}`}>{label}</button>)}
+	<button aria-pressed="true" aria-controls="view-tour">Tour</button>
+	{views.map(([id, label]) => <button aria-pressed="false" aria-controls={`view-${id}`}>{label}</button>)}
       </div>
       <div aria-live="polite">
-	{views.map(([id, label, text, guide], i) => (
-	  <figure id={`view-${id}`} hidden={i !== 0}>
+	<figure id="view-tour">
+	  <div class="window film">
+	    <picture>
+	      <source media="(prefers-color-scheme: dark)" srcset="/images/app-tour-dark.png" />
+	      <img src="/images/app-tour-light.png" width="1600" height="1092" alt="Russ.MD on Mac, with the sidebar, the daily notes and today’s note" loading="eager" />
+	    </picture>
+	    <video muted loop playsinline preload="none" tabindex="-1" aria-hidden="true" hidden></video>
+	  </div>
+	  <figcaption>A todo, a highlight, a table, the map, the week and a new note from a template. <button class="more" hidden>Play the tour</button></figcaption>
+	</figure>
+	{views.map(([id, label, text, guide]) => (
+	  <figure id={`view-${id}`} hidden>
 	    <a class="window" href={`/images/${id}-light.png`} aria-label={`Enlarge ${label} screenshot`}>
 	      <picture>
 		<source media="(prefers-color-scheme: dark)" srcset={`/images/${id}-dark.png`} />
-		<img src={`/images/${id}-light.png`} width="1600" height="1093" alt={`Russ.MD on Mac · ${label}`} loading={i ? "lazy" : "eager"} />
+		<img src={`/images/${id}-light.png`} width="1600" height="1093" alt={`Russ.MD on Mac · ${label}`} loading="lazy" />
 	      </picture>
 	    </a>
 	    <figcaption><Fragment set:html={text} /> <a class="more" href={`/guide/${guide}`}>Read the guide ›</a></figcaption>

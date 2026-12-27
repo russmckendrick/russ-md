@@ -51,6 +51,9 @@ figure { margin:0 }
   box-shadow:1.825cqw 0 #ffbd44, 3.65cqw 0 #29c840;
 }
 .window img { display:block; width:100%; height:auto }
+.film { cursor:default }
+.film video { position:absolute; inset:0; width:100%; height:100% }
+#view-tour button { font:inherit; font-weight:500 }
 figcaption { max-width:590px; margin:45px auto 0; padding:0 20px; font-size:18px; letter-spacing:-.015em }
 .spread { display:grid; grid-template-columns:42% 53%; justify-content:space-between; align-items:center; text-align:left; padding:clamp(84px,10vw,154px) 3% }
 .keep { padding-block:clamp(54px,6vw,90px); background:linear-gradient(var(--paper),var(--panel) 45%,var(--paper)) }
@@ -314,7 +317,7 @@ figcaption{color:var(--muted);font-size:16px}
 .landing header{height:auto;padding-bottom:10px}.landing .wordmark svg{width:128px}
 .hero h1{font-size:clamp(45px,10vw,64px)}.hero h1 em{display:block}
 .lead{font-size:17px}.actions{gap:14px;flex-wrap:wrap}.download{font-size:14px;padding:11px 16px}.actions .more{font-size:14px}
-.switcher button{padding:8px .95vw;font-size:clamp(9px,2.7vw,14px)}
+.switcher button{padding:8px .68vw;font-size:clamp(9px,2.7vw,14px)}
 .switcher{gap:0}.showcase{margin-top:30px}
 .pier img{width:90px;height:auto}.landing header nav{font-size:13px}.spread h2,.desk h2,.install h2,.access h3{font-size:42px}
 }

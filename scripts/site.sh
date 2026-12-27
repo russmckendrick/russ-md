@@ -38,7 +38,7 @@ mkdir -p "$assets/images" "$assets/icons"
 node site/render.mjs "${2:-}"
 cp assets/brand/icon/icon-default.svg assets/brand/icon/icon-dark.svg "$assets/icons/"
 # The about page draws with the website artwork, as it is in assets/brand/website.
-cp docs/images/*.png docs/images/*.svg assets/brand/website/*.svg "$assets/images/"
+cp docs/images/*.png docs/images/*.svg docs/images/*.mp4 assets/brand/website/*.svg "$assets/images/"
 if [ "$mode" != release ]; then
     cp target/screenshots/*.png "$assets/images/"
 fi

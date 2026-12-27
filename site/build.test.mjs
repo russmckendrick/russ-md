@@ -115,6 +115,29 @@ test('the tour of the terminal version is there in both appearances, with a stil
   }
 });
 
+test('the tour of the app is there in both appearances, as long and as large as its still says', () => {
+  const html = readFileSync('target/site/index.html', 'utf8');
+  const [, width, height] = html.match(/app-tour-light\.png" width="(\d+)" height="(\d+)"/).map(Number);
+  // Nothing plays or is fetched before the page asks for it, and never with sound.
+  const [video] = html.match(/<video[^>]*>/);
+  for (const has of ['muted', 'loop', 'playsinline', 'preload="none"', 'hidden']) assert.ok(video.includes(has), has);
+  assert.doesNotMatch(video, /autoplay|src=/);
+  const lengths = ['light', 'dark'].map(mode => {
+    const film = readFileSync(`target/site/images/app-tour-${mode}.mp4`);
+    // What a browser reads first is at the front, and one file is small enough to serve.
+    assert.ok(film.indexOf('moov') < film.indexOf('mdat'), mode);
+    assert.ok(film.length < 4_000_000, mode);
+    assert.equal(film.indexOf('soun'), -1, mode);
+    const still = readFileSync(`target/site/images/app-tour-${mode}.png`);
+    assert.deepEqual([still.readUInt32BE(16), still.readUInt32BE(20)], [width, height], mode);
+    const header = film.indexOf('mvhd') + 4;
+    return film.readUInt32BE(header + 16) / film.readUInt32BE(header + 12);
+  });
+  assert.ok(lengths.every(length => length > 20 && length < 60), String(lengths));
+  const settings = readFileSync('site/wrangler.jsonc', 'utf8');
+  assert.ok(settings.includes('"/images/app-tour-*"'));
+});
+
 test('the notebook opens on Markdown and every shortcut has a page in reading order', () => {
   const html = readFileSync('target/site/index.html', 'utf8');
   assert.match(html, /<button class="hint" aria-controls="page"[^>]*>Open me<\/button>/);

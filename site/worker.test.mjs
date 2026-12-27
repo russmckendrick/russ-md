@@ -42,3 +42,30 @@ test('a published image updates both downloads and the version, including withou
   github.mock.mockImplementation(async () => new Response(null, {status: 503}));
   assert.match(await read(), /v1\.2\.3/);
 });
+
+test('a film is sent in the parts a browser asks for, and whole when it asks for no part', async () => {
+  const film = Uint8Array.from({length: 1000}, (_, i) => i % 251);
+  const env = {ASSETS: {fetch: async () => new Response(film, {headers: {
+    'Content-Type': 'video/mp4', 'Content-Length': '1000', ETag: '"one"', 'X-Frame-Options': 'DENY',
+  }})}};
+  const ask = (headers, method = 'GET') =>
+    worker.fetch(new Request('https://russ.md/images/app-tour-light.mp4', {headers, method}), env);
+  for (const [range, start, end] of [['bytes=0-1', 0, 1], ['bytes=990-', 990, 999], ['bytes=500-5000', 500, 999]]) {
+    const reply = await ask({Range: range});
+    assert.equal(reply.status, 206, range);
+    assert.equal(reply.headers.get('Content-Range'), `bytes ${start}-${end}/1000`);
+    assert.equal(reply.headers.get('Content-Type'), 'video/mp4');
+    assert.equal(reply.headers.get('X-Frame-Options'), 'DENY');
+    assert.deepEqual(new Uint8Array(await reply.arrayBuffer()), film.slice(start, end + 1));
+  }
+  const beyond = await ask({Range: 'bytes=1000-'});
+  assert.equal(beyond.status, 416);
+  assert.equal(beyond.headers.get('Content-Range'), 'bytes */1000');
+  assert.equal((await ask({Range: 'bytes=0-9', 'If-Range': '"one"'})).status, 206);
+  for (const whole of [{}, {Range: 'bytes=-5'}, {Range: 'bytes=0-9', 'If-Range': '"two"'}]) {
+    const reply = await ask(whole);
+    assert.equal(reply.status, 200);
+    assert.equal((await reply.arrayBuffer()).byteLength, 1000);
+  }
+  assert.equal((await ask({Range: 'bytes=0-1'}, 'HEAD')).status, 200);
+});

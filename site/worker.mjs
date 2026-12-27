@@ -34,9 +34,30 @@ export async function latest(cache, request = fetch) {
   return version;
 }
 
+// Apple asks that a film for an iPhone or an iPad comes from a server that can send it in
+// parts, and the asset store sends the whole of a file whatever it is asked for.
+async function part(request, asset) {
+  const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.get('Range'));
+  const known = request.headers.get('If-Range');
+  if (!range || request.method !== 'GET' || asset.status !== 200 ||
+      (known && known !== asset.headers.get('ETag'))) return asset;
+  const file = await asset.arrayBuffer();
+  const start = Number(range[1]);
+  const end = Math.min(range[2] ? Number(range[2]) : Infinity, file.byteLength - 1);
+  const headers = new Headers(asset.headers);
+  headers.delete('Content-Length');
+  if (start > end) {
+    headers.set('Content-Range', `bytes */${file.byteLength}`);
+    return new Response(null, {status: 416, headers});
+  }
+  headers.set('Content-Range', `bytes ${start}-${end}/${file.byteLength}`);
+  return new Response(file.slice(start, end + 1), {status: 206, headers});
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname.endsWith('.mp4')) return part(request, await env.ASSETS.fetch(request));
     if (url.pathname !== '/' || !['GET', 'HEAD'].includes(request.method)) {
       return env.ASSETS.fetch(request);
     }
