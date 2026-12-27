@@ -8,9 +8,17 @@
 //!
 //! Lines inside a fenced code block are left alone: a `- [ ]` or a `**` there is code.
 
+mod lines;
+mod links;
+mod marks;
+
+use std::borrow::Cow;
 use std::ops::Range;
 
-use crate::marker;
+use crate::{marker, markup};
+
+pub use lines::{Block, toggle_block};
+pub use links::{Link, can_link, link_at, set_link, unlink};
 
 /// One replacement in a note, and the selection to leave behind.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -201,7 +209,7 @@ fn trimmed_len(line: &str) -> usize {
 /// An edit inside a larger change: these bytes go, and this text comes.
 struct Edit {
     range: Range<usize>,
-    with: &'static str,
+    with: Cow<'static, str>,
 }
 
 /// Where `at` is once `edits`, which are in order, have been made. Text put in exactly at
@@ -230,7 +238,7 @@ fn change(text: &str, edits: &[Edit], select: Range<usize>) -> Option<Change> {
     let mut at = range.start;
     for edit in edits {
         with.push_str(text.get(at..edit.range.start)?);
-        with.push_str(edit.with);
+        with.push_str(&edit.with);
         at = edit.range.end;
     }
     Some(Change {
@@ -287,14 +295,14 @@ pub fn toggle_task(
                 };
                 edits.push(Edit {
                     range: at..at,
-                    with,
+                    with: with.into(),
                 });
             }
             None => {
                 let at = line.start + prefix.lead;
                 edits.push(Edit {
                     range: at..at,
-                    with: "- [ ] ",
+                    with: "- [ ] ".into(),
                 });
             }
             Some((at, ticked)) if all_tasks => {
@@ -303,7 +311,7 @@ pub fn toggle_task(
                     let at = line.start + at + 1;
                     edits.push(Edit {
                         range: at..at + 1,
-                        with,
+                        with: with.into(),
                     });
                 }
             }
@@ -365,13 +373,42 @@ fn is_read_as_more(text: &str, line: &Line, at: usize, kind: Emphasis) -> bool {
     }
 }
 
+/// What is selected on each line, without the line's prefix and without blanks at either
+/// end.
+fn stretches(
+    text: &str,
+    selection: &Range<usize>,
+    code_blocks: &[Range<usize>],
+) -> Vec<Range<usize>> {
+    let mut stretches: Vec<Range<usize>> = Vec::new();
+    for line in &lines_of(text, selection) {
+        if in_code(line, code_blocks) {
+            continue;
+        }
+        let own = line.start + prefix(line.text).text;
+        let start = selection.start.max(own);
+        let end = selection.end.min(line.start + line.text.len());
+        if start >= end {
+            continue;
+        }
+        let part = &text[start..end];
+        let inner = part.trim_matches([' ', '\t', '\r']);
+        if inner.is_empty() {
+            continue;
+        }
+        let start = start + (part.len() - part.trim_start_matches([' ', '\t', '\r']).len());
+        stretches.push(start..start + inner.len());
+    }
+    stretches
+}
+
 /// `⌘B` and `⌘I`: makes the selection bold or italic, or takes that away if it is so
 /// already.
 ///
 /// With a selection, the marks go round what is selected on each line, inside any list
 /// marker, box, quote mark or heading mark and inside any spaces at either end, since a
-/// mark beside a space is not emphasis. If every such stretch has the marks already,
-/// just outside the selection or just inside it, they are taken away. The words stay
+/// mark beside a space is not emphasis. If all the words have the emphasis already it is
+/// taken away from them, and from no others that share their marks. The words stay
 /// selected.
 ///
 /// With only a caret, an empty pair is written with the caret in the middle. Pressed
@@ -443,108 +480,78 @@ pub fn toggle_emphasis(
         });
     }
 
-    // What is selected on each line, without the line's prefix and without blanks at
-    // either end.
-    let mut stretches: Vec<Range<usize>> = Vec::new();
-    for line in &lines {
-        if in_code(line, code_blocks) {
-            continue;
-        }
-        let own = line.start + prefix(line.text).text;
-        let start = selection.start.max(own);
-        let end = selection.end.min(line.start + line.text.len());
-        if start >= end {
-            continue;
-        }
-        let part = &text[start..end];
-        let inner = part.trim_matches([' ', '\t', '\r']);
-        if inner.is_empty() {
-            continue;
-        }
-        let start = start + (part.len() - part.trim_start_matches([' ', '\t', '\r']).len());
-        stretches.push(start..start + inner.len());
-    }
+    let stretches = stretches(text, &selection, code_blocks);
     if stretches.is_empty() {
         return None;
     }
+    marks::toggle(text, &stretches, kind, code_blocks)
+}
 
-    /// Where a stretch's marks are, if it has them.
-    #[derive(Clone, Copy, PartialEq)]
-    enum Marked {
-        /// Just outside what is selected.
-        Outside,
-        /// Just inside it: the marks were selected with the words.
-        Inside,
-        No,
+/// What the words that are selected are now, for a bar that shows it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct State {
+    /// The formats that all of the words have.
+    formats: Vec<Emphasis>,
+    /// What all of the lines are.
+    blocks: Vec<Block>,
+    /// All of the lines are todos.
+    pub todo: bool,
+    /// The lines can be made headings and lists: they are not in a table.
+    pub lines: bool,
+    /// Some of the words are a link.
+    pub link: bool,
+}
+
+impl State {
+    pub fn has(&self, kind: Emphasis) -> bool {
+        self.formats.contains(&kind)
     }
-    let marked = |stretch: &Range<usize>| {
-        let (before, after) = (
-            stars_before(&text[..stretch.start], sign),
-            stars_after(&text[stretch.end..], sign),
-        );
-        if kind.in_run(before) && kind.in_run(after) {
-            return Marked::Outside;
-        }
-        let part = &text[stretch.clone()];
-        let (starts, ends) = (stars_after(part, sign), stars_before(part, sign));
-        if kind.in_run(starts) && kind.in_run(ends) && part.len() > starts + ends {
-            return Marked::Inside;
-        }
-        Marked::No
+
+    pub fn is(&self, block: Block) -> bool {
+        self.blocks.contains(&block)
+    }
+}
+
+/// What the selection has. A press on what it has takes it away.
+pub fn state(text: &str, selection: &Range<usize>, code_blocks: &[Range<usize>]) -> State {
+    let Some(selection) = sound(text, selection.clone()) else {
+        return State::default();
     };
-    let states: Vec<Marked> = stretches.iter().map(marked).collect();
-    let remove = states.iter().all(|state| *state != Marked::No);
-
-    let mut edits = Vec::new();
-    // The words that are left selected: from the first stretch's to the last's.
-    let mut words = Vec::new();
-    for (stretch, state) in stretches.iter().zip(&states) {
-        let (start, end) = (stretch.start, stretch.end);
-        match (remove, state) {
-            (true, Marked::Outside) => {
-                edits.push(Edit {
-                    range: start - size..start,
-                    with: "",
-                });
-                edits.push(Edit {
-                    range: end..end + size,
-                    with: "",
-                });
-                words.push(start..end);
-            }
-            (true, _) => {
-                edits.push(Edit {
-                    range: start..start + size,
-                    with: "",
-                });
-                edits.push(Edit {
-                    range: end - size..end,
-                    with: "",
-                });
-                words.push(start + size..end - size);
-            }
-            (false, Marked::No) => {
-                edits.push(Edit {
-                    range: start..start,
-                    with: mark,
-                });
-                edits.push(Edit {
-                    range: end..end,
-                    with: mark,
-                });
-                words.push(start..end);
-            }
-            // Emphasised already, among stretches that are not: left as it is.
-            (false, Marked::Inside) => {
-                let run = stars_after(&text[start..end], sign);
-                words.push(start + run..end - run);
-            }
-            (false, Marked::Outside) => words.push(start..end),
-        }
+    let stretches = stretches(text, &selection, code_blocks);
+    let spans = markup::around(text, &selection, code_blocks);
+    let (lines, blocks, todo) = lines::blocks(text, &selection, code_blocks);
+    State {
+        lines,
+        blocks,
+        todo,
+        link: link_at(text, &selection, code_blocks).is_some(),
+        formats: [
+            Emphasis::Bold,
+            Emphasis::Italic,
+            Emphasis::Strike,
+            Emphasis::Code,
+            Emphasis::Highlight,
+        ]
+        .into_iter()
+        .filter(|kind| marks::has(text, &stretches, *kind, &spans))
+        .collect(),
     }
-    let (first, last) = (words.first()?, words.last()?);
-    let select = moved(first.start, &edits, true)..moved(last.end, &edits, false);
-    change(text, &edits, select)
+}
+
+/// What to do when `with` is typed over the selection, or when it is deleted and `with` is
+/// empty, so that no mark is left without its partner. `None` when there is no such mark,
+/// and the editor can replace what is selected as it is.
+pub fn replace(
+    text: &str,
+    selection: Range<usize>,
+    with: &str,
+    code_blocks: &[Range<usize>],
+) -> Option<Change> {
+    let selection = sound(text, selection)?;
+    if selection.is_empty() {
+        return None;
+    }
+    marks::replace(text, &selection, with, code_blocks)
 }
 
 /// What an address begins with, for [`link`] to tell one from words.
@@ -906,8 +913,8 @@ mod tests {
         assert_eq!(bold("a ‹***big***› cat"), "a ‹*big*› cat");
         // Part of the marks selected: still a change, never nothing.
         assert_eq!(italic("a **‹big**› cat"), "a ***‹big**›* cat");
-        // A selection that is only asterisks is words to emphasise, not marks to take.
-        assert_eq!(bold("‹****›"), "**‹****›**");
+        // Four asterisks with more round them would be read as a rule: nothing is done.
+        assert_eq!(bold("‹****›"), "nothing");
     }
 
     #[test]

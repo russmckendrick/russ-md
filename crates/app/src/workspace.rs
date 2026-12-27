@@ -1537,6 +1537,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> gpui_kit::Task<Option<PathBuf>> {
+        self.settle_address(window, cx);
         self.relink_unread(cx);
         self.put_away_find(false, window, cx);
         self.put_away_image_bar(window, cx);
@@ -3090,6 +3091,8 @@ impl Workspace {
             .on_action(cx.listener(Self::toggle_code))
             .on_action(cx.listener(Self::toggle_highlight))
             .on_action(cx.listener(Self::make_link))
+            .on_action(cx.listener(Self::remove_link))
+            .on_action(cx.listener(Self::toggle_block))
             .on_action(cx.listener(Self::insert_table))
             .on_action(cx.listener(Self::convert_to_table))
             .on_action(cx.listener(Self::insert_callout))

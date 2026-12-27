@@ -23,8 +23,8 @@ use crate::actions::{
     DeleteTableColumn, DeleteTableRow, InsertCallout, InsertDiagram, InsertTable,
     InsertTableColumnLeft, InsertTableColumnRight, InsertTableRowAbove, InsertTableRowBelow,
     MakeLink, MoveTableColumnLeft, MoveTableColumnRight, MoveTableRowDown, MoveTableRowUp,
-    NewTableRow, NextTableCell, PreviousTableCell, TidyTable, ToggleBold, ToggleCode,
-    ToggleHighlight, ToggleItalic, ToggleStrikethrough, ToggleTaskAtCaret,
+    NewTableRow, NextTableCell, PreviousTableCell, RemoveLink, TidyTable, ToggleBlock, ToggleBold,
+    ToggleCode, ToggleHighlight, ToggleItalic, ToggleStrikethrough, ToggleTaskAtCaret,
 };
 use crate::session::Session;
 
@@ -134,8 +134,33 @@ impl Workspace {
         });
     }
 
+    /// Link: asks where the words that are selected are to go, on the bar, or where the link
+    /// they are in goes. With nothing to ask about, an empty link is written to type in.
     pub(super) fn make_link(&mut self, _: &MakeLink, window: &mut Window, cx: &mut Context<Self>) {
-        self.format(window, cx, formatting::link);
+        if !self.ask_for_address(window, cx) {
+            self.format(window, cx, formatting::link);
+        }
+    }
+
+    pub(super) fn remove_link(
+        &mut self,
+        _: &RemoveLink,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.format(window, cx, formatting::unlink);
+    }
+
+    pub(super) fn toggle_block(
+        &mut self,
+        action: &ToggleBlock,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let block = action.block;
+        self.format(window, cx, |text, selection, literal| {
+            formatting::toggle_block(text, selection, block, literal)
+        });
     }
 
     pub(super) fn insert_table(
@@ -198,6 +223,10 @@ impl Workspace {
         if self.mode != Mode::Edit || !matches!(self.sheet, SheetState::Note) {
             return false;
         }
+        // The keys are the field's while a link's address is being typed on the bar.
+        if self.is_asking_for_address() {
+            return false;
+        }
         let editor = self.editor.read(cx);
         if editor.completion_menu_state().open {
             return false;
@@ -257,11 +286,16 @@ impl Workspace {
         let Some(change) = change(&text, selection, &literal) else {
             return false;
         };
+        self.make(change, window, cx);
+        true
+    }
+
+    /// Puts one change into the note, as one step for undo.
+    pub(super) fn make(&mut self, change: Change, window: &mut Window, cx: &mut Context<Self>) {
         let edits = !change.range.is_empty() || !change.with.is_empty();
         self.editor.update(cx, |editor, cx| {
             if edits {
                 editor.set_selected_range(change.range.clone(), cx);
-                // One replacement, so one step for undo.
                 editor.replace(change.with, window, cx);
             }
             editor.set_selected_range(change.select, cx);
@@ -269,6 +303,5 @@ impl Workspace {
         if edits {
             self.text_changed(window, cx);
         }
-        true
     }
 }

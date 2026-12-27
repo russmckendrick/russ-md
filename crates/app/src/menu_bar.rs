@@ -33,14 +33,14 @@ use crate::actions::{
     InsertTableRowBelow, MakeLink, MinimiseWindow, MoveTableColumnLeft, MoveTableColumnRight,
     MoveTableRowDown, MoveTableRowUp, NewFolder, NewFromTemplate, NewNote, NewTemplate, NextDay,
     OpenGuide, OpenMarkdownFile, OpenNoteWindow, OpenPalette, OpenReleaseNotes, OpenSettings,
-    OpenShortcutsGuide, OpenTroubleshooting, PreviousDay, PrintNote, Quit, RenameOpenNote,
-    ReplaceInNote, ResetTextSize, SaveOpenNoteAsTemplate, SearchNotes, SetListReversed,
-    SetNoteSort, ShareOpenNote, ShowAbout, ShowAllApps, ShowAllNotes, ShowDays, ShowExplore,
-    ShowHistory, ShowInbox, ShowLinks, ShowMainWindow, ShowToday, ShowTodo, ShowTrash, TidyTable,
-    ToggleBold, ToggleCapture, ToggleCode, ToggleEditRead, ToggleFocusMode, ToggleFullWidth,
-    ToggleHighlight, ToggleItalic, ToggleLinkCapture, ToggleNoteInfo, ToggleNoteList,
-    TogglePinOpenNote, ToggleSidebar, ToggleStrikethrough, ToggleTaskAtCaret, ToggleTodoCapture,
-    TrashOpenNote, UnfoldAllHeadings, UnfoldHeading, ZoomWindow,
+    OpenShortcutsGuide, OpenTroubleshooting, PreviousDay, PrintNote, Quit, RemoveLink,
+    RenameOpenNote, ReplaceInNote, ResetTextSize, SaveOpenNoteAsTemplate, SearchNotes,
+    SetListReversed, SetNoteSort, ShareOpenNote, ShowAbout, ShowAllApps, ShowAllNotes, ShowDays,
+    ShowExplore, ShowHistory, ShowInbox, ShowLinks, ShowMainWindow, ShowToday, ShowTodo, ShowTrash,
+    TidyTable, ToggleBlock, ToggleBold, ToggleCapture, ToggleCode, ToggleEditRead, ToggleFocusMode,
+    ToggleFullWidth, ToggleHighlight, ToggleItalic, ToggleLinkCapture, ToggleNoteInfo,
+    ToggleNoteList, TogglePinOpenNote, ToggleSidebar, ToggleStrikethrough, ToggleTaskAtCaret,
+    ToggleTodoCapture, TrashOpenNote, UnfoldAllHeadings, UnfoldHeading, ZoomWindow,
 };
 use crate::actions::{ClearRecentFiles, OpenRecentFile};
 use crate::layout;
@@ -50,6 +50,7 @@ use crate::recent;
 use crate::session::Session;
 use crate::workspace::{directions, reversed, templates_of};
 use russmd_core::callout::Callout;
+use russmd_core::formatting::Block;
 use russmd_core::library::{Order, SortBy};
 use russmd_core::settings::EditorStyle;
 use russmd_core::sketch::Family;
@@ -153,6 +154,10 @@ fn recent_menu(files: &[(String, PathBuf)]) -> Menu {
         items,
         disabled: false,
     }
+}
+
+fn block_item(name: &'static str, block: Block) -> MenuItem {
+    MenuItem::action(name, ToggleBlock { block })
 }
 
 /// The Insert Diagram submenu of the Format menu (the plan, section 3.26).
@@ -385,8 +390,15 @@ fn menus(shown: Shown) -> Vec<Menu> {
                 MenuItem::action(lang::common::strikethrough(), ToggleStrikethrough),
                 MenuItem::action(lang::common::code(), ToggleCode),
                 MenuItem::action(lang::common::link(), MakeLink),
+                MenuItem::action(lang::common::remove_link(), RemoveLink),
                 MenuItem::separator(),
+                block_item(lang::common::heading_1(), Block::Heading(1)),
+                block_item(lang::common::heading_2(), Block::Heading(2)),
+                block_item(lang::common::heading_3(), Block::Heading(3)),
+                block_item(lang::common::bulleted_list(), Block::Bulleted),
+                block_item(lang::common::numbered_list(), Block::Numbered),
                 MenuItem::action(lang::common::toggle_todo(), ToggleTaskAtCaret),
+                block_item(lang::common::quotation(), Block::Quotation),
                 MenuItem::separator(),
                 MenuItem::action(lang::common::insert_table(), InsertTable),
                 MenuItem::submenu(table_menu()),

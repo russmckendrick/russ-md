@@ -83,11 +83,13 @@ impl Insertion {
     /// more ends in an ellipsis.
     pub fn name(self) -> String {
         match self {
-            Insertion::Heading(level) => lang::inserting::heading(level),
-            Insertion::BulletedList => lang::inserting::bulleted_list().into(),
-            Insertion::NumberedList => lang::inserting::numbered_list().into(),
+            Insertion::Heading(1) => lang::common::heading_1().into(),
+            Insertion::Heading(2) => lang::common::heading_2().into(),
+            Insertion::Heading(_) => lang::common::heading_3().into(),
+            Insertion::BulletedList => lang::common::bulleted_list().into(),
+            Insertion::NumberedList => lang::common::numbered_list().into(),
             Insertion::Task => lang::common::todo().into(),
-            Insertion::Quotation => lang::inserting::quotation().into(),
+            Insertion::Quotation => lang::common::quotation().into(),
             Insertion::Table => lang::common::table().into(),
             Insertion::File => lang::inserting::image_or_file().into(),
             Insertion::ImageAddress => lang::inserting::image_from_address().into(),

@@ -14,6 +14,8 @@ use std::ops::Range;
 
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::markup;
+
 /// The source, the selection, and what an input method is still composing.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Buffer {
@@ -320,6 +322,19 @@ pub fn floor(text: &str, offset: usize) -> usize {
         offset -= 1;
     }
     offset
+}
+
+/// The place one character on from `offset`, as a reader sees characters, or one back. It is
+/// `offset` at the end of the text.
+pub fn beside(text: &str, offset: usize, forward: bool) -> usize {
+    let at = floor(text, offset);
+    if forward {
+        let next = text[at..].graphemes(true).next();
+        at + next.map_or(0, str::len)
+    } else {
+        let before = text[..at].graphemes(true).next_back();
+        at - before.map_or(0, str::len)
+    }
 }
 
 /// The place on the other side of the line break that a deletion at `offset` would take:
@@ -1124,7 +1139,6 @@ mod tests {
 /// Display the formatting around the caret, leaving other inline syntax
 /// hidden. All offsets remain byte offsets into the shared editor buffer.
 pub fn focused_markup(text: &str, caret: usize, heading: bool) -> Option<(String, Alignment)> {
-    use pulldown_cmark::{Event, Options, Parser, Tag};
     if text.len() > 8192 {
         return None;
     }
@@ -1136,46 +1150,25 @@ pub fn focused_markup(text: &str, caret: usize, heading: bool) -> Option<(String
             hide.push(0..hashes + 1);
         }
     }
-    let options =
-        Options::ENABLE_STRIKETHROUGH | Options::ENABLE_WIKILINKS | Options::ENABLE_FOOTNOTES;
-    for (event, span) in Parser::new_ext(text, options).into_offset_iter() {
-        if (span.start..=span.end).contains(&caret) {
+    for span in markup::spans(text) {
+        let whole = span.outer();
+        if (whole.start..=whole.end).contains(&caret) {
             continue;
         }
-        let chunk = &text[span.clone()];
-        let (left, right) = match event {
-            Event::Start(Tag::Link { .. }) if chunk.starts_with('<') && chunk.ends_with('>') => {
-                (1, 1)
+        if span.form != markup::Form::Fixed {
+            if !span.inner().is_empty() {
+                hide.extend([span.open, span.close]);
             }
-            Event::InlineHtml(_) if matches!(chunk, "<kbd>" | "</kbd>") => {
-                hide.push(span);
-                continue;
+            continue;
+        }
+        // A key's tags are out of sight, and so are the brackets of a footnote's number.
+        // An image or a formula is written as it is.
+        match &text[whole.clone()] {
+            "<kbd>" | "</kbd>" => hide.push(whole),
+            written if written.starts_with("[^") => {
+                hide.extend([whole.start..whole.start + 2, whole.end - 1..whole.end]);
             }
-            Event::FootnoteReference(_) if chunk.starts_with("[^") => (2, 1),
-            Event::Start(Tag::Emphasis) => (1, 1),
-            Event::Start(Tag::Strong) => (2, 2),
-            Event::Start(Tag::Strikethrough) => {
-                let n = if chunk.starts_with("~~") { 2 } else { 1 };
-                (n, n)
-            }
-            Event::Code(_) => {
-                let n = chunk.bytes().take_while(|&b| b == b'`').count();
-                (n, n)
-            }
-            Event::Start(Tag::Link { .. }) if chunk.starts_with("[[") && chunk.ends_with("]]") => {
-                (chunk.find('|').map_or(2, |i| i + 1), 2)
-            }
-            Event::Start(Tag::Link { .. }) if chunk.starts_with('[') && chunk.ends_with(')') => {
-                let Some(end) = chunk.find("](") else {
-                    continue;
-                };
-                (1, chunk.len() - end)
-            }
-            _ => continue,
-        };
-        if left + right < chunk.len() && left > 0 {
-            hide.push(span.start..span.start + left);
-            hide.push(span.end - right..span.end);
+            _ => {}
         }
     }
     if hide.is_empty() {
@@ -1217,6 +1210,9 @@ mod focused_tests {
         let (keys, _) = focused_markup("Tap <kbd>E</kbd> <https://example.com>", 0, false)
             .ok_or("missing keys")?;
         assert_eq!(keys, "Tap E https://example.com");
+        let (marked, _) = focused_markup("==lit== and [k][l] here\n\n[l]: m", 20, false)
+            .ok_or("missing highlight")?;
+        assert_eq!(marked, "lit and k here\n\n[l]: m");
         let (title, map) = focused_markup("## René", 5, true).ok_or("missing title")?;
         assert_eq!(title, "René");
         assert_eq!(map.to_source(0), 3);

@@ -497,11 +497,13 @@ impl InlineEditor {
         cx.notify();
     }
 
+    /// Whether the keyboard is in a field on a bar, whose keys the note does not take.
     pub(super) fn describing(&self, window: &Window, cx: &App) -> bool {
         self.about
             .as_ref()
             .is_some_and(|about| about.input.focus_handle(cx).is_focused(window))
             || self.writing_field(window, cx)
+            || self.is_linking(window, cx)
     }
 
     /// The keyboard back to the note, leaving the description as it was.

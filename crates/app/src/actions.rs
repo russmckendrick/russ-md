@@ -12,6 +12,7 @@ use gpui_kit::{
 use russmd_core::access::AccessLevel;
 use russmd_core::attachment;
 use russmd_core::callout::Callout;
+use russmd_core::formatting::Block;
 use russmd_core::layout::InfoTab;
 use russmd_core::library::SortBy;
 use russmd_core::link::{self, Place};
@@ -190,8 +191,10 @@ actions!(
         ToggleStrikethrough,
         /// Make the selection code, or words again.
         ToggleCode,
-        /// Write a link round the selection.
+        /// Make the selection a link, or change where the link it is in goes.
         MakeLink,
+        /// Take the link off the words that are selected, or that the caret is in.
+        RemoveLink,
         /// Go to the next cell of the table the caret is in, adding a row after the last:
         /// `⇥` in a table (the plan, section 3.16).
         NextTableCell,
@@ -1500,6 +1503,14 @@ pub struct SetTheme {
     pub theme: SharedString,
 }
 
+/// Make the selected lines headings, items of a list or a quotation, or paragraphs again
+/// when that is what they are.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct ToggleBlock {
+    pub block: Block,
+}
+
 /// Make the selected lines a callout, or start an empty one at the caret.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
@@ -2544,6 +2555,10 @@ fn insert_diagram(family: Family) -> Box<dyn Action> {
     Box::new(InsertDiagram { family })
 }
 
+fn toggle_block(block: Block) -> Box<dyn Action> {
+    Box::new(ToggleBlock { block })
+}
+
 fn insert_callout(callout: Callout) -> Box<dyn Action> {
     Box::new(InsertCallout { callout })
 }
@@ -2722,7 +2737,14 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         (lang::common::strikethrough(), Box::new(ToggleStrikethrough)),
         (lang::common::code(), Box::new(ToggleCode)),
         (lang::common::link(), Box::new(MakeLink)),
+        (lang::common::remove_link(), Box::new(RemoveLink)),
+        (lang::common::heading_1(), toggle_block(Block::Heading(1))),
+        (lang::common::heading_2(), toggle_block(Block::Heading(2))),
+        (lang::common::heading_3(), toggle_block(Block::Heading(3))),
+        (lang::common::bulleted_list(), toggle_block(Block::Bulleted)),
+        (lang::common::numbered_list(), toggle_block(Block::Numbered)),
         (lang::common::toggle_todo(), Box::new(ToggleTaskAtCaret)),
+        (lang::common::quotation(), toggle_block(Block::Quotation)),
         (lang::common::insert_table(), Box::new(InsertTable)),
         (lang::common::convert_to_table(), Box::new(ConvertToTable)),
         (

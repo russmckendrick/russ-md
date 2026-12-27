@@ -345,6 +345,10 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // The words that an address was being typed for may not be there now.
+        if self.is_asking_for_address() {
+            self.leave_address(true, window, cx);
+        }
         self.editor.update(cx, |editor, cx| {
             let selection = editor.selected_range();
             let scroll = editor.scroll_y_f64();
@@ -1378,6 +1382,7 @@ impl Workspace {
         if self.mode == mode {
             return;
         }
+        self.settle_address(window, cx);
         // Carry the visible block across modes without moving the insertion point.
         if Session::global(cx).settings.editor_style() == EditorStyle::Inline {
             match mode {

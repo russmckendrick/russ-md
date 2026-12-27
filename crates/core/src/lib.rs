@@ -94,6 +94,7 @@ pub mod locations;
 pub mod login;
 pub mod markdown;
 pub mod marker;
+pub mod markup;
 pub mod maths;
 pub mod note;
 pub mod outside;

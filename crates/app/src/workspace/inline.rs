@@ -30,8 +30,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::{
-    Anchor as Corner, AnyElement, App, AppContext, AvailableSpace, Bounds, Context, Element,
-    ElementId, ElementInputHandler, Entity, EntityInputHandler, FocusHandle, Focusable,
+    Anchor as Corner, AnyElement, App, AppContext, AvailableSpace, Bounds, ClipboardItem, Context,
+    Element, ElementId, ElementInputHandler, Entity, EntityInputHandler, FocusHandle, Focusable,
     GlobalElementId, Hsla, InspectorElementId, InteractiveElement, IntoElement, LayoutId,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point,
     Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Style, Styled,
@@ -47,10 +47,10 @@ use gpui_kit::{
         },
     },
     component::input::{
-        Backspace, Copy, Delete, Editor, EditorState, Enter, Escape, IndentInline, MoveDown,
-        MoveEnd, MoveHome, MoveLeft, MovePageDown, MovePageUp, MoveRight, MoveToNextWord,
-        MoveToPreviousWord, MoveUp, OutdentInline, Paste, Redo, SelectToEndOfLine,
-        SelectToStartOfLine, Undo,
+        Backspace, Copy, Cut, Delete, DeleteToNextWordEnd, DeleteToPreviousWordStart, Editor,
+        EditorState, Enter, Escape, IndentInline, MoveDown, MoveEnd, MoveHome, MoveLeft,
+        MovePageDown, MovePageUp, MoveRight, MoveToNextWord, MoveToPreviousWord, MoveUp,
+        OutdentInline, Paste, Redo, SelectToEndOfLine, SelectToStartOfLine, Undo,
     },
     deferred, div, fill, point,
     prelude::FluentBuilder,
@@ -61,6 +61,7 @@ use russmd_core::embed::{self, Embeds};
 use russmd_core::formatting;
 use russmd_core::inline::{self, Alignment};
 use russmd_core::markdown::{self, Scan};
+use russmd_core::markup;
 use russmd_core::passage;
 use russmd_core::reading::{self, ReadSource};
 use russmd_core::sketch::{Edit, Spot};
@@ -180,6 +181,39 @@ pub(super) fn difference(old: &str, new: &str) -> Option<usize> {
 }
 
 impl Parsed {
+    /// Whether what is selected is markdown and not what is drawn from it: a mark, the
+    /// address of a link, the language of a code block, or the source of a formula.
+    fn is_markdown(&self, selection: &Range<usize>, literal: &[Range<usize>]) -> bool {
+        let ix = self
+            .parts
+            .partition_point(|part| part.source.end <= selection.start)
+            .min(self.parts.len().saturating_sub(1));
+        if let Some(part) = self.parts.get(ix)
+            && selection.end <= part.source.end
+        {
+            let drawn = part.leaves.iter().any(|leaf| {
+                let from = selection.start.max(leaf.base) - leaf.base;
+                let to = selection.end.max(leaf.base) - leaf.base;
+                !leaf.align.drawn_range(&(from..to)).is_empty()
+            });
+            // Code is drawn without its fences, which are written in while they are shown.
+            let on_fence = part.kind == Kind::Code
+                && selection.end < part.content.end
+                && part
+                    .leaves
+                    .first()
+                    .is_some_and(|leaf| selection.start < leaf.base);
+            if !drawn && !part.pending || on_fence {
+                return true;
+            }
+        }
+        // Only the ends can be in a mark, however much is between them.
+        [selection.start, selection.end].iter().any(|at| {
+            let spans = markup::around(&self.text, &(*at..*at), literal);
+            markup::is_on_marks(selection, &spans)
+        })
+    }
+
     #[cfg(test)]
     fn new(text: SharedString, extensions: &Arc<MarkdownExtensions>) -> Self {
         Self::with(text, extensions, &Embeds::default())
@@ -436,10 +470,8 @@ enum Pin {
         key: u64,
         index: usize,
     },
-    /// Over a place in the note's markdown, where a block shows it.
-    Above {
-        offset: usize,
-    },
+    /// Over what is selected in the note, where the blocks show it.
+    Above(Range<usize>),
     /// Over a picture, by its part's place in the note.
     Picture(usize),
     /// On a part of a diagram: the diagram's place in the reader's record, where the
@@ -474,6 +506,25 @@ struct Hit {
     task: Option<Range<usize>>,
 }
 
+/// What is painted behind the text of a leaf, and where in it.
+type Tints = Vec<(Range<usize>, Hsla)>;
+
+/// A place in the note, found in the last frame.
+struct Spotted<'a> {
+    part: usize,
+    leaf: &'a ShownLeaf,
+    /// Where it is in the text of the leaf.
+    index: usize,
+    geometry: &'a LeafGeometry,
+}
+
+impl ShownLeaf {
+    /// Where the markdown that it shows ends in the note.
+    fn end(&self) -> usize {
+        self.base + self.align.to_source(self.align.drawn_len())
+    }
+}
+
 impl Frame {
     /// The part that holds `offset`.
     fn part_at(&self, offset: usize) -> Option<usize> {
@@ -485,38 +536,44 @@ impl Frame {
         }
     }
 
-    /// The leaf that shows the markdown at `offset`, the index of `offset` in it, where
-    /// it was laid out, and the stretch of the note it shows. `None` if the part that
-    /// holds `offset` was drawn as the read view draws it, or was out of sight. In a
-    /// table drawn as a grid it is the cell whose text holds `offset`.
-    fn raw_at(&self, offset: usize) -> Option<(usize, usize, &LeafGeometry, Range<usize>)> {
+    /// The leaf that shows the markdown at `offset`, where it was laid out, and the index of
+    /// `offset` in it. In a table it is the cell whose text holds `offset`, and in a list the
+    /// item. `None` if the block was out of sight, or has no text of its own.
+    fn place_at(&self, offset: usize) -> Option<Spotted<'_>> {
         let ix = self.part_at(offset)?;
         let part = &self.parts[ix];
-        if part.grid {
-            let leaf = part
-                .leaves
+        let leaf = if part.grid {
+            part.leaves
                 .iter()
-                .find(|leaf| leaf.base <= offset && offset <= leaf.base + leaf.align.drawn_len())?;
-            let geometry = self.leaves.get(&leaf.key)?;
-            let shows = leaf.base..leaf.base + leaf.align.drawn_len();
-            return Some((
-                ix,
-                (offset - leaf.base).min(geometry.len()),
-                geometry,
-                shows,
-            ));
-        }
-        let raw = part.raw.as_ref()?;
-        let leaf = part.leaves.first()?;
+                .find(|leaf| leaf.base <= offset && offset <= leaf.end())?
+        } else if part.raw.is_some() {
+            part.leaves.first()?
+        } else {
+            let after = part.leaves.partition_point(|leaf| leaf.base <= offset);
+            part.leaves.get(after.saturating_sub(1))?
+        };
         let geometry = self.leaves.get(&leaf.key)?;
-        let index = leaf
-            .align
-            .to_drawn(offset.clamp(raw.start, raw.end) - raw.start);
-        Some((ix, index.min(geometry.len()), geometry, raw.clone()))
+        let index = leaf.align.to_drawn(offset.saturating_sub(leaf.base));
+        Some(Spotted {
+            part: ix,
+            leaf,
+            index: index.min(geometry.len()),
+            geometry,
+        })
+    }
+
+    /// The same for a block that shows its markdown, or is a table drawn as a grid.
+    fn raw_at(&self, offset: usize) -> Option<Spotted<'_>> {
+        let place = self.place_at(offset)?;
+        let part = &self.parts[place.part];
+        (part.grid || part.raw.is_some()).then_some(place)
     }
 
     fn tick_box(&self, marker: usize) -> Option<Bounds<Pixels>> {
-        if let Some((_, index, geometry, _)) = self.raw_at(marker + 1) {
+        if let Some(Spotted {
+            index, geometry, ..
+        }) = self.raw_at(marker + 1)
+        {
             let from = geometry.position_for_index(index);
             let to = geometry.position_for_index((index + 1).min(geometry.len()));
             let side = self.rem * 0.9375;
@@ -674,6 +731,25 @@ impl Frame {
         }
     }
 
+    /// The leaf of part `ix` that is next above or below the leaf called `key`. In a table
+    /// the cells beside it are passed over.
+    fn leaf_beside(&self, ix: usize, key: u64, down: bool) -> Option<&LeafGeometry> {
+        let from = self.leaves.get(&key)?.bounds();
+        let others = self.parts[ix]
+            .leaves
+            .iter()
+            .filter_map(|leaf| self.leaves.get(&leaf.key));
+        if down {
+            others
+                .filter(|other| other.bounds().top() >= from.bottom() - px(1.))
+                .min_by_key(|other| (f32::from(other.bounds().top()) * 16.) as i64)
+        } else {
+            others
+                .filter(|other| other.bounds().bottom() <= from.top() + px(1.))
+                .max_by_key(|other| (f32::from(other.bounds().bottom()) * 16.) as i64)
+        }
+    }
+
     /// Where the caret goes when it comes into part `ix` from the part above it
     /// (`from_above`) or below it, keeping to the column `x`.
     fn enter(&self, ix: usize, x: Pixels, from_above: bool) -> Hit {
@@ -727,6 +803,8 @@ pub struct InlineEditor {
     seen_tail: Option<usize>,
     /// The mouse button is down and the selection follows the pointer.
     dragging: bool,
+    /// The place in the note whose marks were shown in the last frame, if any were.
+    revealed: Option<usize>,
     drag_unit: Option<(Range<usize>, bool)>,
     first_click: Option<(Point<Pixels>, usize)>,
     dismissed_bar: bool,
@@ -790,6 +868,7 @@ impl InlineEditor {
             seen: None,
             seen_tail: None,
             dragging: false,
+            revealed: None,
             drag_unit: None,
             first_click: None,
             dismissed_bar: false,
@@ -1014,7 +1093,13 @@ impl InlineEditor {
         }
         let target = {
             let frame = self.frame.borrow();
-            let Some((ix, index, geometry, raw)) = frame.raw_at(head) else {
+            let Some(Spotted {
+                part: ix,
+                leaf,
+                index,
+                geometry,
+            }) = frame.place_at(head)
+            else {
                 return false;
             };
             let at = geometry.position_for_caret(Caret {
@@ -1022,6 +1107,8 @@ impl InlineEditor {
                 affinity: self.affinity,
             });
             let column = *self.column.get_or_insert(at.x);
+            // A list or a table has other leaves above and below this one.
+            let several = frame.parts[ix].grid || frame.parts[ix].raw.is_none();
             let row = geometry.line_height();
             let step = rows.unwrap_or(row);
             let y = at.y + row / 2. + if down { step } else { -step };
@@ -1035,21 +1122,16 @@ impl InlineEditor {
             } else if y >= bounds.top() && y <= bounds.bottom() {
                 let caret = geometry.caret_for_position(point(column, y));
                 (
-                    raw.start
-                        + if frame.parts[ix].grid {
-                            caret.index
-                        } else {
-                            frame.parts[ix].leaves[0].align.to_source(caret.index)
-                        },
+                    leaf.base + leaf.align.to_source(caret.index),
                     caret.affinity,
                 )
-            } else if frame.parts[ix].grid
-                && let Some(hit) = frame.parts[ix]
-                    .bounds
-                    .contains(&point(column, y))
-                    .then(|| frame.hit_in(ix, point(column, y)))
-            {
-                // A row up or down in a table drawn as a grid: the cell above or below.
+            } else if several && let Some(next) = frame.leaf_beside(ix, leaf.key, down) {
+                let edge = next.bounds();
+                let y = if down { edge.top() } else { edge.bottom() };
+                let half = next.line_height() / 2.;
+                let y = y + if down { half } else { -half };
+                // A row up or down in a table: the cell above or below. In a list, the item.
+                let hit = frame.hit_in(ix, point(column, y));
                 (hit.offset, hit.affinity)
             } else if let Some(next) = frame.beside(ix, down) {
                 let hit = frame.enter(next, column, down);
@@ -1057,7 +1139,7 @@ impl InlineEditor {
             } else if down {
                 // The end of the note, or of the heading that the end is folded under.
                 let folded = frame.parts.last().is_some_and(|part| part.hidden);
-                let end = if folded { raw.end } else { frame.length };
+                let end = if folded { leaf.end() } else { frame.length };
                 (end, CaretAffinity::Downstream)
             } else {
                 (0, CaretAffinity::Downstream)
@@ -1074,7 +1156,13 @@ impl InlineEditor {
         let head = self.editor.read(cx).cursor();
         let target = {
             let frame = self.frame.borrow();
-            let Some((ix, index, geometry, raw)) = frame.raw_at(head) else {
+            let Some(Spotted {
+                leaf,
+                index,
+                geometry,
+                ..
+            }) = frame.place_at(head)
+            else {
                 return false;
             };
             let at = geometry.position_for_caret(Caret {
@@ -1089,12 +1177,7 @@ impl InlineEditor {
             };
             let caret = geometry.caret_for_position(point(x, at.y + geometry.line_height() / 2.));
             (
-                raw.start
-                    + if frame.parts[ix].grid {
-                        caret.index
-                    } else {
-                        frame.parts[ix].leaves[0].align.to_source(caret.index)
-                    },
+                leaf.base + leaf.align.to_source(caret.index),
                 caret.affinity,
             )
         };
@@ -1199,6 +1282,93 @@ impl InlineEditor {
         cx.notify();
     }
 
+    /// The selection one character longer or shorter, by what is drawn: a mark that is out
+    /// of sight is passed over with the character beside it. Says whether it did it, which
+    /// it leaves to the editor while the marks are shown.
+    fn grow(&mut self, forward: bool, cx: &mut Context<Self>) -> bool {
+        let editor = self.editor.read(cx);
+        let (text, head) = (editor.value(), editor.cursor());
+        if editor.selected_range().is_empty() || self.revealed.is_some() {
+            return false;
+        }
+        let to = {
+            let frame = self.frame.borrow();
+            let Some(place) = frame.place_at(head).filter(|place| {
+                let leaf = place.leaf;
+                (leaf.base..=leaf.end()).contains(&head)
+            }) else {
+                return false;
+            };
+            let leaf = place.leaf;
+            let drawn = |at: usize| leaf.align.to_drawn(at.saturating_sub(leaf.base));
+            let from = drawn(head);
+            let mut to = head;
+            loop {
+                let next = inline::beside(&text, to, forward);
+                if next == to {
+                    break;
+                }
+                to = next;
+                if !(leaf.base..=leaf.end()).contains(&to) || drawn(to) != from {
+                    break;
+                }
+            }
+            to
+        };
+        self.move_to(to, CaretAffinity::Downstream, true, cx);
+        self.column = None;
+        cx.notify();
+        true
+    }
+
+    /// Leaves out of the selection a mark at either end that is out of sight and whose
+    /// partner is not in it, so that what is copied is what was seen to be selected.
+    fn tidy(&mut self, cx: &mut Context<Self>) {
+        let editor = self.editor.read(cx);
+        let selection = editor.selected_range();
+        if selection.is_empty() || self.revealed.is_some() {
+            return;
+        }
+        let (text, reversed) = (editor.value(), editor.is_selection_reversed());
+        let spans = markup::around(&text, &selection, &self.linked.scan().literal_lines());
+        let tidied = markup::tidy(&selection, &spans);
+        if tidied != selection && !tidied.is_empty() {
+            self.placed = Some(if reversed { tidied.start } else { tidied.end });
+            self.editor.update(cx, |editor, cx| {
+                editor.set_selected_range_with_direction(tidied, reversed, cx);
+            });
+        }
+    }
+
+    /// The markdown of what is selected, if it is not the note's own text there: a mark that
+    /// is out of sight can have its partner outside the selection.
+    fn copied(&self, cx: &App) -> Option<String> {
+        let editor = self.editor.read(cx);
+        let (text, selection) = (editor.value(), editor.selected_range());
+        if selection.is_empty() || self.revealed.is_some() {
+            return None;
+        }
+        let spans = markup::around(&text, &selection, &self.linked.scan().literal_lines());
+        let copied = markup::completed(&text, &selection, &spans);
+        (text.get(selection) != Some(&copied)).then_some(copied)
+    }
+
+    /// Puts `with` in place of what is selected, or deletes it, when marks that are out of
+    /// sight have to go or to stay with it. Says whether that was so. If not, it is the
+    /// editor's to do.
+    fn replace_drawn(&mut self, with: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.revealed.is_some() || self.picture_selected(cx).is_some() {
+            return false;
+        }
+        self.workspace
+            .update(cx, |workspace, cx| {
+                workspace.format(window, cx, |text, selection, literal| {
+                    formatting::replace(text, selection, with, literal)
+                })
+            })
+            .unwrap_or(false)
+    }
+
     fn select_unit(&mut self, character: usize, lines: bool, cx: &mut Context<Self>) {
         let text = self.text();
         let range = if lines {
@@ -1259,6 +1429,11 @@ impl InlineEditor {
     fn mouse_up(&mut self, event: &MouseUpEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.release_board(event.position, window, cx);
         if std::mem::take(&mut self.dragging) {
+            if !self.editor.read(cx).selected_range().is_empty() {
+                // The marks go out of sight as the button comes up.
+                self.revealed = None;
+                self.tidy(cx);
+            }
             // The formatting bar waits for the button to come up.
             cx.notify();
         }
@@ -1347,8 +1522,15 @@ impl InlineEditor {
         }
     }
 
-    /// Edit, in a link's popover: the caret goes into the link's text in the markdown,
-    /// so the block shows its markdown with the link as it is written.
+    /// Whether the keyboard is in the field for where a link goes, on the formatting bar.
+    fn is_linking(&self, window: &Window, cx: &App) -> bool {
+        self.workspace
+            .read_with(cx, |workspace, cx| workspace.is_typing_address(window, cx))
+            .unwrap_or(false)
+    }
+
+    /// Edit, in a link's popover: a field for where it goes. For an address written by
+    /// itself, whose words are the address, the caret goes into it instead.
     fn edit_link(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(hover) = self.hover.take() else {
             return;
@@ -1363,6 +1545,11 @@ impl InlineEditor {
             .update(cx, |editor, cx| editor.focus(window, cx));
         self.move_to(at, CaretAffinity::Downstream, false, cx);
         self.column = None;
+        let workspace = self.workspace.clone();
+        // The keyboard is the note's from the next frame on, which the field is asked for in.
+        window.defer(cx, move |window, cx| {
+            let _ = workspace.update(cx, |workspace, cx| workspace.ask_for_address(window, cx));
+        });
         cx.notify();
     }
 
@@ -1923,6 +2110,45 @@ fn drawn_of(paragraph: &Paragraph) -> (String, Vec<(Range<usize>, SharedString)>
         drawn.push_str(run.text());
     }
     (drawn, links)
+}
+
+/// Where the text of `range` is, row by row.
+fn rows(geometry: &LeafGeometry, range: &Range<usize>) -> Vec<Bounds<Pixels>> {
+    let end = range.end.min(geometry.len());
+    let height = geometry.line_height();
+    let mut rows = Vec::new();
+    let mut at = range.start;
+    while at < end {
+        let from = geometry.position_for_index(at);
+        // The first place that is on a row below, which a longer range never comes back from.
+        let (mut here, mut below) = (at, end + 1);
+        while here + 1 < below {
+            let middle = here + (below - here) / 2;
+            if geometry.position_for_caret(Caret::upstream(middle)).y > from.y {
+                below = middle;
+            } else {
+                here = middle;
+            }
+        }
+        if here == at {
+            break;
+        }
+        let to = geometry.position_for_caret(Caret::upstream(here));
+        rows.push(Bounds::from_corners(from, point(to.x, from.y + height)));
+        at = here;
+    }
+    rows
+}
+
+/// Puts what was cut on the clipboard. A driver run can ask for the user's to be left
+/// alone, and is told what it was.
+fn keep_copied(text: String, cx: &mut App) {
+    #[cfg(feature = "driver")]
+    if std::env::var_os("RUSSMD_DRIVER_KEEP_CLIPBOARD").is_some() {
+        eprintln!("russmd: copied: {}", text.replace('\n', "\\n"));
+        return;
+    }
+    cx.write_to_clipboard(ClipboardItem::new_string(text));
 }
 
 /// What a link's popover says of where the link goes.
@@ -2491,6 +2717,21 @@ impl Render for InlineEditor {
             })
             .collect();
         let last = parsed.parts.len().saturating_sub(1);
+        // The place whose block shows its markdown. It is the caret's. What is selected is
+        // shown as it is drawn, so that a format can be seen to change, unless it is the
+        // markdown itself that is selected. Nothing changes while the mouse button is
+        // down, so the words do not move from under the pointer.
+        let revealed = if self.dragging && composing.is_none() {
+            self.revealed
+        } else if selection.is_empty()
+            || composing.is_some()
+            || parsed.is_markdown(&selection, &self.linked.scan().literal_lines())
+        {
+            Some(head)
+        } else {
+            None
+        };
+        self.revealed = revealed;
         // The parts that show their markdown, and how much of each: the block, and any
         // blank lines after it as far as the caret or the selection goes into them.
         let shown: Vec<Option<Range<usize>>> = parsed
@@ -2504,14 +2745,19 @@ impl Render for InlineEditor {
                 let holds = |offset: usize| {
                     part.source.contains(&offset) || (ix == last && offset >= part.source.end)
                 };
-                let touched = part.pending
-                    || holds(head)
-                    || (selection.start < part.source.end && selection.end > part.source.start);
-                if !touched || !known.editing {
+                let at = revealed.filter(|at| holds(*at));
+                if (at.is_none() && !part.pending) || !known.editing {
                     return (part.kind == Kind::Loose).then(|| part.content.clone());
                 }
-                let from = selection.start.clamp(part.source.start, part.content.start);
-                let to = selection
+                let touches =
+                    selection.start < part.source.end && selection.end > part.source.start;
+                let within = if touches || holds(selection.start) {
+                    selection.clone()
+                } else {
+                    at.map_or(part.content.clone(), |at| at..at)
+                };
+                let from = within.start.clamp(part.source.start, part.content.start);
+                let to = within
                     .end
                     .clamp(part.content.end, part.source.end.max(part.content.end));
                 // The line break that ends the block has no row of its own: shown, it
@@ -2521,6 +2767,23 @@ impl Render for InlineEditor {
                     _ => to,
                 };
                 Some(from..to)
+            })
+            .collect();
+        // The parts that are drawn as the read view draws them and have the caret, while the
+        // mouse button is down on them, or some of the selection.
+        let selected: Vec<bool> = parsed
+            .parts
+            .iter()
+            .enumerate()
+            .map(|(ix, part)| {
+                let holds_head =
+                    part.source.contains(&head) || (ix == last && head >= part.source.end);
+                known.editing
+                    && !hidden[ix]
+                    && shown[ix].is_none()
+                    && !self.stays_drawn(part)
+                    && (holds_head
+                        || (selection.start < part.source.end && selection.end > part.source.start))
             })
             .collect();
         let style = reader::style(&palette, cx);
@@ -2553,8 +2816,8 @@ impl Render for InlineEditor {
             .iter()
             .zip(&shown)
             .map(|(part, shown)| {
-                let inside = (part.content.start..=part.content.end).contains(&head)
-                    || (selection.start < part.content.end && selection.end > part.content.start);
+                let inside = revealed
+                    .is_some_and(|at| (part.content.start..=part.content.end).contains(&at));
                 let mut cells = (part.kind == Kind::Table && shown.is_some() && inside)
                     .then(|| parsed.tables.at(part.content.start).cloned())
                     .flatten()?;
@@ -2570,7 +2833,7 @@ impl Render for InlineEditor {
                 Some(cells)
             })
             .collect();
-        let mut behind: HashMap<u64, Vec<(Range<usize>, Hsla)>> = HashMap::new();
+        let mut behind: HashMap<u64, Tints> = HashMap::new();
         let mut wavy: Vec<(u64, Range<usize>)> = Vec::new();
         // After measuring once, one spacer per distant run keeps scroll
         // coordinates exact. Always lay out a block changing presentation,
@@ -2628,6 +2891,11 @@ impl Render for InlineEditor {
                 y += old.bounds.size.height;
                 if (y < -reach * 2. || top > reach * 3.)
                     && shown.is_none()
+                    // The bar and the view go by where a selection begins and ends.
+                    && !(selected[ix]
+                        && [head, selection.start]
+                            .iter()
+                            .any(|at| part.source.contains(at)))
                     && old.raw.is_none()
                     // It has no height to go by.
                     && !old.hidden
@@ -2654,17 +2922,21 @@ impl Render for InlineEditor {
             let focused = shown.as_ref().and_then(|range| {
                 if grid.is_some()
                     || composing.is_some()
-                    || !selection.is_empty()
-                    || part.pending
                     || !matches!(part.kind, Kind::Heading(_) | Kind::Text)
-                    || part.leaves.len() != 1
-                    || part.leaves[0].task.is_some()
                 {
                     return None;
                 }
+                // A block that has just been formatted is not read again at once in a long
+                // note. Its marks stay out of sight until it has been.
+                let formatted = part.pending && !selection.is_empty();
+                let is_plain = part.leaves.len() == 1 && part.leaves[0].task.is_none();
+                if !formatted && (part.pending || !is_plain) {
+                    return None;
+                }
+                let at = revealed.unwrap_or(text.len());
                 inline::focused_markup(
                     &text[range.clone()],
-                    head.saturating_sub(range.start),
+                    at.checked_sub(range.start).unwrap_or(usize::MAX),
                     matches!(part.kind, Kind::Heading(_)),
                 )
             });
@@ -2733,7 +3005,7 @@ impl Render for InlineEditor {
                         ));
                     }
                 }
-                if shown.is_some() && !selection.is_empty() {
+                if (shown.is_some() || selected[ix]) && !selection.is_empty() {
                     let range = local(&selection);
                     if !range.is_empty() {
                         tints.push((range, palette.text_selection));
@@ -2870,6 +3142,15 @@ impl Render for InlineEditor {
                     },
                 ));
             }
+            if selected[ix] && caret.is_none() {
+                // Where the caret is in what is drawn: the view follows it.
+                let after = leaves.partition_point(|leaf| leaf.base <= head);
+                caret = leaves.get(after.saturating_sub(1)).map(|leaf| {
+                    let index = leaf.align.to_drawn(head.saturating_sub(leaf.base));
+                    let affinity = self.affinity;
+                    (leaf.key, Caret { index, affinity })
+                });
+            }
             frame_parts.push(Shown {
                 bounds: Bounds::default(),
                 source: part.source.clone(),
@@ -2880,6 +3161,19 @@ impl Render for InlineEditor {
                 leaves,
             });
         }
+        // A block with no text of its own to be tinted, such as a rule or a formula.
+        let washed: Vec<usize> = parsed
+            .parts
+            .iter()
+            .enumerate()
+            .filter(|(ix, part)| {
+                selected[*ix]
+                    && part.leaves.is_empty()
+                    && selection.start < part.content.end
+                    && selection.end > part.content.start
+            })
+            .map(|(ix, _)| ix)
+            .collect();
 
         drop(previous);
         let nodes: Vec<&BlockNode> = parsed
@@ -2954,7 +3248,9 @@ impl Render for InlineEditor {
                             window,
                             cx,
                         );
-                        if let Some(preview) = previews.remove(&ix) {
+                        if raws[ix].is_some()
+                            && let Some(preview) = previews.remove(&ix)
+                        {
                             return Some((
                                 ix..ix + 1,
                                 div()
@@ -3021,11 +3317,23 @@ impl Render for InlineEditor {
             )
         {
             floats.push((
-                Pin::Above {
-                    offset: selection.start,
-                },
-                format_bar::bar(&palette),
+                Pin::Above(selection.clone()),
+                format_bar::bar(
+                    &self
+                        .workspace
+                        .read_with(cx, |workspace, cx| workspace.formats(&selection, cx))
+                        .unwrap_or_default(),
+                    &palette,
+                ),
             ));
+        }
+        // Where a link goes, while it is typed, in the bar's place.
+        if known.editing
+            && let Ok(Some((over, bar))) = self
+                .workspace
+                .update(cx, |workspace, cx| workspace.address_bar(&palette, cx))
+        {
+            floats.push((Pin::Above(over), bar));
         }
         if let Some(hover) = self.hover.as_ref().filter(|hover| hover.shown) {
             floats.push((
@@ -3145,21 +3453,23 @@ impl Render for InlineEditor {
             }))
             .capture_action(cx.listener(
                 |this, _: &gpui_kit::base::actions::SelectLeft, window, cx| {
-                    if this.step_off(false, false, true, window, cx) {
+                    if this.step_off(false, false, true, window, cx) || this.grow(false, cx) {
                         cx.stop_propagation();
                     }
                 },
             ))
             .capture_action(cx.listener(
                 |this, _: &gpui_kit::base::actions::SelectRight, window, cx| {
-                    if this.step_off(true, false, true, window, cx) {
+                    if this.step_off(true, false, true, window, cx) || this.grow(true, cx) {
                         cx.stop_propagation();
                     }
                 },
             ))
             // What is pasted, or brought back, is not being typed: it is drawn at once.
             .capture_action(cx.listener(|this, _: &Paste, window, cx| {
-                this.line_beside(true, window, cx);
+                if !this.line_beside(true, window, cx) {
+                    this.replace_drawn("", window, cx);
+                }
                 this.settle();
             }))
             .capture_action(cx.listener(|this, _: &Undo, _, _| this.settle()))
@@ -3244,6 +3554,13 @@ impl Render for InlineEditor {
                     cx.stop_propagation();
                 }
             }))
+            .capture_action(cx.listener(|this, _: &Copy, _, cx| {
+                this.tidy(cx);
+                if let Some(copied) = this.copied(cx) {
+                    keep_copied(copied, cx);
+                    cx.stop_propagation();
+                }
+            }))
             // A driver run can ask for the user's clipboard to be left alone, as Copy on
             // drawn code does, and is told what the editor state would have copied.
             .when(
@@ -3267,7 +3584,9 @@ impl Render for InlineEditor {
                 }
             }))
             .capture_action(cx.listener(|this, _: &Escape, window, cx| {
-                if this.leave_piece(window, cx) {
+                if this.is_linking(window, cx) {
+                    // The field's own.
+                } else if this.leave_piece(window, cx) {
                     cx.stop_propagation();
                 } else if this.describing(window, cx) {
                     this.leave_description(window, cx);
@@ -3299,6 +3618,7 @@ impl Render for InlineEditor {
                     .cell_at_caret(cx)
                     .is_some_and(|cell| head == cell.start)
                     || this.delete_reaches_picture(false, window, cx)
+                    || this.replace_drawn("", window, cx)
                 {
                     cx.stop_propagation();
                 }
@@ -3312,6 +3632,7 @@ impl Render for InlineEditor {
                 let head = this.editor.read(cx).cursor();
                 if this.cell_at_caret(cx).is_some_and(|cell| head == cell.end)
                     || this.delete_reaches_picture(true, window, cx)
+                    || this.replace_drawn("", window, cx)
                 {
                     cx.stop_propagation();
                 }
@@ -3346,6 +3667,35 @@ impl Render for InlineEditor {
                 } else if !action.secondary && !action.shift && this.takes_table_keys(cx) {
                     cx.stop_propagation();
                     window.dispatch_action(Box::new(NewTableRow), cx);
+                } else if this.replace_drawn("\n", window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            // The other keys that delete take what is selected first, as ⌫ does.
+            .capture_action(
+                cx.listener(|this, _: &DeleteToPreviousWordStart, window, cx| {
+                    if this.replace_drawn("", window, cx) {
+                        cx.stop_propagation();
+                    }
+                }),
+            )
+            .capture_action(cx.listener(|this, _: &DeleteToNextWordEnd, window, cx| {
+                if this.replace_drawn("", window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &Cut, window, cx| {
+                this.tidy(cx);
+                let selected = this.copied(cx).unwrap_or_else(|| {
+                    let editor = this.editor.read(cx);
+                    let text = editor.value();
+                    text.get(editor.selected_range())
+                        .unwrap_or_default()
+                        .to_owned()
+                });
+                if this.replace_drawn("", window, cx) {
+                    keep_copied(selected, cx);
+                    cx.stop_propagation();
                 }
             }))
             // The editor state, out of sight. It has the keyboard, so its keys, its
@@ -3382,7 +3732,13 @@ impl Render for InlineEditor {
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
                     .on_mouse_down(MouseButton::Right, cx.listener(Self::secondary_down))
                     .on_mouse_move(cx.listener(Self::mouse_move))
-                    .on_mouse_up(MouseButton::Left, cx.listener(Self::mouse_up))
+                    // Before a link has it, which lets no one else see it: a selection can end
+                    // on one.
+                    .capture_any_mouse_up(cx.listener(|this, event: &MouseUpEvent, window, cx| {
+                        if event.button == MouseButton::Left {
+                            this.mouse_up(event, window, cx);
+                        }
+                    }))
                     .on_mouse_up_out(MouseButton::Left, cx.listener(Self::mouse_up))
                     .on_hover(cx.listener(|this, over: &bool, _, cx| {
                         if !*over {
@@ -3439,6 +3795,9 @@ impl Render for InlineEditor {
                                             palette.secondary
                                         },
                                         overlay,
+                                        tints: Vec::new(),
+                                        washed,
+                                        wash: palette.text_selection,
                                         places,
                                     }),
                             ),
@@ -3469,7 +3828,7 @@ struct Host {
     #[cfg(feature = "driver")]
     timings: (std::time::Instant, Duration, Duration, bool),
     blocks: Vec<(Range<usize>, AnyElement)>,
-    behind: HashMap<u64, Vec<(Range<usize>, Hsla)>>,
+    behind: HashMap<u64, Tints>,
     parts: Vec<Shown>,
     length: usize,
     frame: Rc<RefCell<Frame>>,
@@ -3504,6 +3863,12 @@ struct Host {
     ring_colour: Hsla,
     /// What is painted over the diagram that is selected.
     overlay: Option<diagrams::Overlay>,
+    /// Those of `behind` that are painted here.
+    tints: Vec<(u64, Tints)>,
+    /// The parts that are selected and have no text to show it, and the colour it is
+    /// shown in behind them.
+    washed: Vec<usize>,
+    wash: Hsla,
     /// Where the reader has put each picture.
     places: reader::NoteFolder,
 }
@@ -3621,6 +3986,13 @@ impl Element for Host {
             *near = true;
         }
         let behind = std::mem::take(&mut self.behind);
+        // A second-level heading is drawn by the reader, which says where its words are and
+        // is not told what goes behind them.
+        self.tints = behind
+            .iter()
+            .filter(|(key, _)| **key & reader::HEADING_KEY != 0)
+            .map(|(key, tints)| (*key, tints.clone()))
+            .collect();
         let near = laid.near.clone();
         let blocks = &mut laid.blocks;
         let ((), leaves) = collect_leaf_geometry(behind, || {
@@ -3779,16 +4151,20 @@ impl Element for Host {
                     }),
                     Corner::TopLeft,
                 ),
-                Pin::Above { offset } => (
-                    frame.raw_at(offset).map(|(_, index, geometry, _)| {
-                        let at = geometry.position_for_index(index);
-                        // Kept in the view where the selection begins above it.
-                        let highest = frame.viewport.top() + px(BAR_ROOM - 4.);
-                        let lowest = frame.viewport.bottom() - px(8.);
-                        point(at.x, (at.y - px(4.)).clamp(highest, lowest.max(highest)))
-                    }),
-                    Corner::BottomLeft,
-                ),
+                Pin::Above(selection) => {
+                    let row = |offset: usize, caret: fn(usize) -> Caret| {
+                        let place = frame.place_at(offset)?;
+                        let at = place.geometry.position_for_caret(caret(place.index));
+                        Some(Bounds::new(at, size(px(0.), place.geometry.line_height())))
+                    };
+                    let last = row(selection.end, Caret::upstream);
+                    let placed = row(selection.start, Caret::new)
+                        .map(|row| format_bar::over(row, last, frame.viewport));
+                    match placed {
+                        Some((at, corner)) => (Some(at), corner),
+                        None => (None, Corner::BottomLeft),
+                    }
+                }
                 Pin::Picture(ix) => (
                     frame.parts.get(ix).map(|part| {
                         let highest = frame.viewport.top() + px(BAR_ROOM - 4.);
@@ -3840,6 +4216,22 @@ impl Element for Host {
         // to offer itself is the one macOS talks to.
         if let Some(view) = self.view.upgrade() {
             window.handle_input(&self.focus, ElementInputHandler::new(bounds, view), cx);
+        }
+        for ix in &self.washed {
+            if laid.near.get(*ix).copied().unwrap_or(false)
+                && let Some(part) = self.frame.borrow().parts.get(*ix)
+            {
+                window.paint_quad(fill(part.bounds, self.wash).corner_radii(px(4.)));
+            }
+        }
+        for (key, tints) in &self.tints {
+            if let Some(geometry) = self.frame.borrow().leaves.get(key) {
+                for (range, colour) in tints {
+                    for row in rows(geometry, range) {
+                        window.paint_quad(fill(row, *colour));
+                    }
+                }
+            }
         }
         for (range, block, _) in &mut laid.blocks {
             if laid.near[range.start] {
@@ -3986,7 +4378,9 @@ impl EntityInputHandler for InlineEditor {
             {
                 return;
             }
-            self.line_beside(true, window, cx);
+            if !self.line_beside(true, window, cx) && self.replace_drawn(text, window, cx) {
+                return;
+            }
         }
         self.editor.update(cx, |editor, cx| {
             editor.replace_text_in_range(range_utf16, text, window, cx);
@@ -4001,8 +4395,8 @@ impl EntityInputHandler for InlineEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if range_utf16.is_none() && !new_text.is_empty() {
-            self.line_beside(true, window, cx);
+        if range_utf16.is_none() && !new_text.is_empty() && !self.line_beside(true, window, cx) {
+            self.replace_drawn("", window, cx);
         }
         self.editor.update(cx, |editor, cx| {
             editor.replace_and_mark_text_in_range(
@@ -4030,14 +4424,14 @@ impl EntityInputHandler for InlineEditor {
         let start = inline::from_utf16(&text, range_utf16.start);
         let end = inline::from_utf16(&text, range_utf16.end);
         let frame = self.frame.borrow();
-        let (ix, index, geometry, raw) = frame.raw_at(start)?;
+        let Spotted {
+            leaf,
+            index,
+            geometry,
+            ..
+        } = frame.place_at(start)?;
         let from = geometry.position_for_index(index);
-        let last = end.clamp(raw.start, raw.end) - raw.start;
-        let last = if frame.parts[ix].grid {
-            last
-        } else {
-            frame.parts[ix].leaves.first()?.align.to_drawn(last)
-        };
+        let last = leaf.align.to_drawn(end.saturating_sub(leaf.base));
         let to = geometry.position_for_caret(Caret::upstream(last.min(geometry.len())));
         // A stretch that runs over a row's end is answered with its first row.
         let right = if to.y == from.y {

@@ -1713,6 +1713,10 @@ pub(super) fn section_line(
     )
 }
 
+/// What the keys of second-level headings have in them, which keeps them apart from those of
+/// ordinary paragraphs and table cells.
+pub(super) const HEADING_KEY: u64 = 1 << 62;
+
 /// A heading's text, flattened to one string with its marks as ranges.
 #[derive(Default)]
 pub(super) struct HeadingLine {
@@ -1744,9 +1748,8 @@ enum Mark {
 }
 
 impl HeadingLine {
-    /// A separate key space from ordinary paragraphs and table cells.
     pub(super) fn leaf_key(&self) -> u64 {
-        (1 << 62) | self.at as u64
+        HEADING_KEY | self.at as u64
     }
 
     fn top(&self) -> Pixels {

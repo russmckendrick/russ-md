@@ -58,6 +58,9 @@ const ICONS: &[(&str, &[u8])] = icons![
     "copy",
     "read",
     "highlight",
+    "bulleted",
+    "numbered",
+    "quote",
     "template",
     "repeat",
     "keep",
@@ -161,6 +164,11 @@ pub enum Icon {
     Read,
     /// A marker pen: highlight what is selected.
     Highlight,
+    /// Lines with a dot, or a number, before each, and a pair of quotation marks: what the
+    /// formatting bar makes of a line.
+    Bulleted,
+    Numbered,
+    Quote,
     /// A page with its parts marked out: the Templates pane in Settings.
     Template,
     /// Two arrows going round: a todo that comes round again.
@@ -210,6 +218,9 @@ impl Icon {
             Icon::Copy => "icons/copy.svg",
             Icon::Read => "icons/read.svg",
             Icon::Highlight => "icons/highlight.svg",
+            Icon::Bulleted => "icons/bulleted.svg",
+            Icon::Numbered => "icons/numbered.svg",
+            Icon::Quote => "icons/quote.svg",
             Icon::Template => "icons/template.svg",
             Icon::Repeat => "icons/repeat.svg",
             Icon::Keep => "icons/keep.svg",
@@ -313,6 +324,9 @@ mod tests {
             Icon::Keyboard,
             Icon::Links,
             Icon::Highlight,
+            Icon::Bulleted,
+            Icon::Numbered,
+            Icon::Quote,
             Icon::Template,
             Icon::Repeat,
         ] {
