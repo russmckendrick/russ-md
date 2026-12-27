@@ -1,0 +1,851 @@
+//! What moves, renames, copies and deletes notes and folders on the disk, and what takes it
+//! back (the plan, section 3.5). The app and the terminal version both do it with this.
+//!
+//! What is asked for is a list of [`Act`]s, which [`Tools::run`] does one after another. Its
+//! [`Outcome`] says what became of each, as [`Change`]s, from which the way back can be
+//! worked out: a note goes back where it was, something deleted is put back from the app's
+//! Trash, a copy goes to the Trash. [`Steps`] keeps them for Undo and Redo, in memory only.
+//!
+//! Nothing here knows of a window. The app gives an open note's text and its record of the
+//! file along, so that what is being typed goes with the note.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::SystemTime;
+
+use crate::deleted::Trash;
+use crate::index::Index;
+use crate::retag::Retag;
+use crate::vault::Saved;
+use crate::{Error, Result, images, library, link, note, template, vault};
+
+/// How many steps can be taken back.
+const STEPS: usize = 50;
+
+/// Where the open note is, and what its file is known to hold. Whatever writes or moves the
+/// note changes this with it.
+#[derive(Debug)]
+pub struct Disk {
+    /// The note's path inside the notes folder.
+    pub rel: PathBuf,
+    /// The file's contents when it was last read or written.
+    pub contents: String,
+}
+
+/// One thing that was done to one note or folder. `to` and `rel` are where it is now, and
+/// follow it as it goes on being moved.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Change {
+    Moved {
+        from: PathBuf,
+        to: PathBuf,
+        folder: bool,
+    },
+    /// The line that holds the title went from `was` to `line`, and the file with it.
+    Retitled {
+        from: PathBuf,
+        to: PathBuf,
+        was: Option<String>,
+        line: Option<String>,
+    },
+    /// In the app's Trash, as the entry `id`.
+    Trashed {
+        id: String,
+        rel: PathBuf,
+        folder: bool,
+        /// The notes that were pinned, which are pinned again when it comes back.
+        pins: Vec<PathBuf>,
+    },
+    /// In the notes folder, where it was not: a copy, or something put back.
+    Arrived { rel: PathBuf, folder: bool },
+    /// The whole file went from `was` to `now`.
+    Rewritten {
+        rel: PathBuf,
+        was: String,
+        now: String,
+    },
+}
+
+/// What one job did.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Step {
+    pub name: &'static str,
+    /// The tag that was renamed, for the list of its notes to follow.
+    pub retag: Option<Retag>,
+    pub changes: Vec<Change>,
+}
+
+/// What can be taken back, and what was.
+#[derive(Clone, Debug, Default)]
+pub struct Steps {
+    undo: Vec<Step>,
+    redo: Vec<Step>,
+}
+
+impl Steps {
+    /// What Undo and Redo would take back.
+    pub fn names(&self) -> (Option<&'static str>, Option<&'static str>) {
+        let name = |steps: &[Step]| steps.last().map(|step| step.name);
+        (name(&self.undo), name(&self.redo))
+    }
+
+    /// The step that going `way` takes back. There is none for going forward.
+    pub fn take(&mut self, way: Way) -> Option<Step> {
+        match way {
+            Way::Forward => None,
+            Way::Back => self.undo.pop(),
+            Way::Again => self.redo.pop(),
+        }
+    }
+
+    /// Keeps what was done by going `way`. Something new is the end of what was taken back.
+    pub fn done(&mut self, way: Way, step: Step) {
+        if step.changes.is_empty() {
+            return;
+        }
+        let steps = match way {
+            Way::Forward => {
+                self.redo.clear();
+                &mut self.undo
+            }
+            Way::Back => &mut self.redo,
+            Way::Again => &mut self.undo,
+        };
+        if steps.len() == STEPS {
+            steps.remove(0);
+        }
+        steps.push(step);
+    }
+
+    /// Something has a new path: what could be taken back names it by that. A note is a path
+    /// like any other here; nothing is inside it.
+    pub fn follow(&mut self, from: &Path, to: &Path) {
+        let follow = |path: &mut PathBuf| {
+            if let Some(now) = followed(path, from, to) {
+                *path = now;
+            }
+        };
+        for step in self.undo.iter_mut().chain(&mut self.redo) {
+            for change in &mut step.changes {
+                match change {
+                    Change::Moved {
+                        from: back, to: at, ..
+                    } => {
+                        let name = at.file_name().map(ToOwned::to_owned);
+                        let itself = at.as_path() == from;
+                        follow(at);
+                        // Renamed since it was moved: it goes back with the name it has.
+                        if itself
+                            && at.file_name() != name.as_deref()
+                            && let Some(name) = at.file_name()
+                        {
+                            back.set_file_name(name);
+                        }
+                        follow(back);
+                    }
+                    Change::Retitled {
+                        from: back, to: at, ..
+                    } => {
+                        follow(at);
+                        follow(back);
+                    }
+                    Change::Arrived { rel, .. } | Change::Rewritten { rel, .. } => follow(rel),
+                    // It is not in the notes folder.
+                    Change::Trashed { .. } => {}
+                }
+            }
+        }
+    }
+
+    /// What can no longer be put back, because it is not in the Trash any more, is not
+    /// offered.
+    pub fn only_in_trash(&mut self, there: impl Fn(&str) -> bool) {
+        for steps in [&mut self.undo, &mut self.redo] {
+            for step in steps.iter_mut() {
+                step.changes
+                    .retain(|change| !matches!(change, Change::Trashed { id, .. } if !there(id)));
+            }
+            steps.retain(|step| !step.changes.is_empty());
+        }
+    }
+}
+
+/// Where a path that was at `from`, or in it, is now.
+pub fn followed(path: &Path, from: &Path, to: &Path) -> Option<PathBuf> {
+    let inside = path.strip_prefix(from).ok()?;
+    Some(if inside.as_os_str().is_empty() {
+        to.to_path_buf()
+    } else {
+        to.join(inside)
+    })
+}
+
+/// Which way a job goes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Way {
+    Forward,
+    Back,
+    Again,
+}
+
+/// One piece of a job, for the thread that does it.
+pub enum Act {
+    MoveNote {
+        note: PathBuf,
+        folder: PathBuf,
+    },
+    MoveFolder {
+        folder: PathBuf,
+        into: PathBuf,
+    },
+    NameFolder {
+        folder: PathBuf,
+        name: String,
+    },
+    Retitle {
+        note: PathBuf,
+        title: String,
+    },
+    /// The open note, whose text the editor has: what to write, and where the file goes
+    /// if that is not for the title to say.
+    RetitleOpen {
+        note: PathBuf,
+        whole: String,
+        was: Option<String>,
+        line: Option<String>,
+        to: Option<PathBuf>,
+    },
+    Duplicate {
+        note: PathBuf,
+    },
+    Discard {
+        rel: PathBuf,
+        folder: bool,
+        /// Whether the note may be read for its images: one that has not been downloaded
+        /// is not, since that would fetch it.
+        read: bool,
+        pins: Vec<PathBuf>,
+    },
+    PutBack {
+        id: String,
+        rel: PathBuf,
+        folder: bool,
+        pins: Vec<PathBuf>,
+    },
+    PlaceBack {
+        from: PathBuf,
+        to: PathBuf,
+        folder: bool,
+    },
+    TitleBack {
+        note: PathBuf,
+        expected: Option<String>,
+        line: Option<String>,
+        to: PathBuf,
+    },
+    /// Puts `now` in a file that holds `was`. `retag` is how one came from the other, for
+    /// a note whose text has moved on in the editor.
+    Rewrite {
+        note: PathBuf,
+        was: String,
+        now: String,
+        retag: Option<Retag>,
+    },
+    /// The same for the open note, whose text the editor already has.
+    RewriteOpen {
+        note: PathBuf,
+        was: String,
+        now: String,
+    },
+}
+
+impl Act {
+    /// What it is about to take out of the notes folder.
+    pub fn takes(&self) -> Option<&Path> {
+        match self {
+            Act::Discard { rel, .. } => Some(rel),
+            _ => None,
+        }
+    }
+
+    /// What it writes, moves or reads, other than by taking it away.
+    pub fn touches(&self) -> Option<&Path> {
+        match self {
+            Act::MoveNote { note, .. }
+            | Act::Retitle { note, .. }
+            | Act::RetitleOpen { note, .. }
+            | Act::Duplicate { note }
+            | Act::Rewrite { note, .. }
+            | Act::RewriteOpen { note, .. }
+            | Act::TitleBack { note, .. } => Some(note),
+            Act::MoveFolder { folder, .. } | Act::NameFolder { folder, .. } => Some(folder),
+            Act::PlaceBack { from, .. } => Some(from),
+            Act::Discard { .. } | Act::PutBack { .. } => None,
+        }
+    }
+}
+
+/// What the acts are done with.
+pub struct Tools {
+    pub root: PathBuf,
+    pub bin: Trash,
+    pub index: Arc<Index>,
+    /// The text of the open note as it is being typed, which the index may not have yet.
+    pub open_text: Option<String>,
+    pub now: SystemTime,
+    /// The folder saved links are in.
+    pub links: PathBuf,
+    /// The folder templates are in.
+    pub templates: String,
+}
+
+/// What came of a job.
+#[derive(Default)]
+pub struct Outcome {
+    pub changes: Vec<Change>,
+    /// Pins to put back, of what was put back.
+    pub pins: Vec<PathBuf>,
+    pub problems: Vec<Error>,
+    /// The folders that went there, which leave their icons and descriptions behind.
+    pub lost: Vec<PathBuf>,
+    /// The saved links among what was put back, which are not notes to show.
+    pub links: Vec<PathBuf>,
+    /// What was put back: the entry it was in the Trash, and where it is.
+    pub back: Vec<(String, PathBuf)>,
+    /// What went to the Finder's Trash, by name.
+    pub to_finder: Vec<String>,
+    /// What was put back under another name: where it was, and where it is.
+    pub renamed: Vec<(PathBuf, PathBuf, bool)>,
+    /// What the open note's file holds, if it was written.
+    pub wrote: Option<String>,
+    /// The notes that were not rewritten: something else had changed them, or they could
+    /// not be written.
+    pub moved_on: Vec<PathBuf>,
+    pub failed: Vec<(PathBuf, Error)>,
+}
+
+impl Outcome {
+    /// What has another path, from where it was to where it is.
+    pub fn moves(&self) -> Vec<(PathBuf, PathBuf)> {
+        self.changes
+            .iter()
+            .filter_map(|change| match change {
+                Change::Moved { from, to, .. } | Change::Retitled { from, to, .. }
+                    if from != to =>
+                {
+                    Some((from.clone(), to.clone()))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+}
+
+impl Tools {
+    pub fn run(
+        &self,
+        acts: Vec<Act>,
+        mut disk: Option<&mut Disk>,
+        unsaved: Option<String>,
+    ) -> Outcome {
+        let mut done = Outcome::default();
+        // What is being typed goes with the note, so that nothing is lost of what is
+        // copied, or put back later.
+        if let (Some(disk), Some(unsaved)) = (disk.as_deref_mut(), unsaved)
+            && let Err(error) = self.write(disk, &unsaved, &mut done)
+        {
+            done.problems.push(error);
+        }
+        let mut gone = Vec::new();
+        for act in acts {
+            match self.act(act, disk.as_deref_mut(), &mut gone, &mut done) {
+                Ok(Some(change)) => {
+                    if let (
+                        Some(disk),
+                        Change::Moved { from, to, .. } | Change::Retitled { from, to, .. },
+                    ) = (disk.as_deref_mut(), &change)
+                        && let Some(now) = followed(&disk.rel, from, to)
+                    {
+                        disk.rel = now;
+                    }
+                    done.changes.push(change);
+                }
+                Ok(None) => {}
+                Err(error) => done.problems.push(error),
+            }
+        }
+        done
+    }
+
+    /// Writes the open note, unless something else has changed it.
+    fn write(&self, disk: &mut Disk, whole: &str, done: &mut Outcome) -> Result<()> {
+        let path = vault::resolve(&self.root, &disk.rel)?;
+        match vault::save_note(&path, whole, Some(&disk.contents))? {
+            Saved::Written => {
+                disk.contents = whole.to_owned();
+                done.wrote = Some(whole.to_owned());
+                Ok(())
+            }
+            Saved::Changed { .. } => Err(vault::changed_meanwhile(&path)),
+        }
+    }
+
+    fn act(
+        &self,
+        act: Act,
+        disk: Option<&mut Disk>,
+        gone: &mut Vec<PathBuf>,
+        done: &mut Outcome,
+    ) -> Result<Option<Change>> {
+        let root = &self.root;
+        let moved = |from: PathBuf, to: Option<PathBuf>, folder| {
+            to.map(|to| Change::Moved { from, to, folder })
+        };
+        Ok(match act {
+            Act::MoveNote { note, folder } => {
+                let to = vault::move_note(root, &note, &folder)?;
+                moved(note, to, false)
+            }
+            Act::MoveFolder { folder, into } => {
+                let to = vault::move_folder(root, &folder, &into)?;
+                moved(folder, to, true)
+            }
+            Act::NameFolder { folder, name } => {
+                let to = vault::rename_folder(root, &folder, &name)?;
+                moved(folder, to, true)
+            }
+            Act::PlaceBack { from, to, folder } => {
+                let at = if folder {
+                    vault::place_folder(root, &from, &to)?
+                } else {
+                    vault::place_note(root, &from, &to)?
+                };
+                moved(from, Some(at), folder)
+            }
+            // A template's name is its file's, and its heading is left as it is.
+            Act::Retitle { note, title } if template::is_template(&self.templates, &note) => {
+                let to = vault::rename_file(root, &note, &title)?;
+                moved(note, to, false)
+            }
+            Act::Retitle { note, title } => {
+                let retitled = vault::retitle_note(root, &note, &title)?;
+                Some(Change::Retitled {
+                    from: note,
+                    to: retitled.rel,
+                    was: retitled.was,
+                    line: Some(retitled.line),
+                })
+            }
+            Act::RetitleOpen {
+                note,
+                whole,
+                was,
+                line,
+                to,
+            } => {
+                let Some(disk) = disk else {
+                    return Ok(None);
+                };
+                self.write(disk, &whole, done)?;
+                let at = match to {
+                    Some(to) => vault::place_note(root, &note, &to)?,
+                    None => match note::title(&whole) {
+                        Some(title) => vault::rename_for_title(root, &note, &title)?
+                            .unwrap_or_else(|| note.clone()),
+                        None => note.clone(),
+                    },
+                };
+                Some(Change::Retitled {
+                    from: note,
+                    to: at,
+                    was,
+                    line,
+                })
+            }
+            Act::TitleBack {
+                note,
+                expected,
+                line,
+                to,
+            } => {
+                let at =
+                    vault::put_title_back(root, &note, expected.as_deref(), line.as_deref(), &to)?;
+                Some(Change::Retitled {
+                    from: note,
+                    to: at,
+                    was: expected,
+                    line,
+                })
+            }
+            Act::Rewrite { note, was, now, .. } => match self.rewrite(&note, &was, &now) {
+                Ok(true) => Some(Change::Rewritten {
+                    rel: note,
+                    was,
+                    now,
+                }),
+                Ok(false) => {
+                    done.moved_on.push(note);
+                    None
+                }
+                Err(error) => {
+                    done.failed.push((note, error));
+                    None
+                }
+            },
+            Act::RewriteOpen { note, was, now } => {
+                let Some(disk) = disk else {
+                    return Ok(None);
+                };
+                self.write(disk, &now, done)?;
+                Some(Change::Rewritten {
+                    rel: note,
+                    was,
+                    now,
+                })
+            }
+            Act::Duplicate { note } => Some(Change::Arrived {
+                rel: vault::duplicate_note(root, &note)?,
+                folder: false,
+            }),
+            Act::Discard {
+                rel,
+                folder,
+                read,
+                pins,
+            } => {
+                let images = if folder {
+                    Vec::new()
+                } else {
+                    self.images_going(&rel, read, gone)
+                };
+                let discarded = self.bin.discard(root, &rel, &images, self.now)?;
+                gone.push(rel.clone());
+                done.problems.extend(discarded.problems);
+                if discarded.to_finder {
+                    done.to_finder.push(stem_of(&rel));
+                    if folder {
+                        done.lost.push(rel.clone());
+                    }
+                }
+                discarded.id.map(|id| Change::Trashed {
+                    id,
+                    rel,
+                    folder,
+                    pins,
+                })
+            }
+            Act::PutBack {
+                id,
+                rel,
+                folder,
+                pins,
+            } => {
+                let back = self.bin.put_back(root, &id)?;
+                done.problems.extend(back.problems);
+                done.pins.extend(
+                    pins.iter()
+                        .filter_map(|note| followed(note, &rel, &back.rel)),
+                );
+                done.back.push((id, back.rel.clone()));
+                if !folder && self.is_link(&back.rel) {
+                    done.links.push(back.rel.clone());
+                }
+                if back.rel.file_name() != rel.file_name() {
+                    done.renamed.push((rel, back.rel.clone(), folder));
+                }
+                Some(Change::Arrived {
+                    rel: back.rel,
+                    folder,
+                })
+            }
+        })
+    }
+
+    /// Whether the file at `rel` is a saved link.
+    fn is_link(&self, rel: &Path) -> bool {
+        rel.starts_with(&self.links)
+            && vault::resolve(&self.root, rel)
+                .and_then(|path| library::read_note(&path))
+                .is_ok_and(|text| link::read(&text, rel).is_some())
+    }
+
+    /// Puts `now` in the note, if it still holds `was`. Returns whether it did.
+    fn rewrite(&self, note: &Path, was: &str, now: &str) -> Result<bool> {
+        let path = vault::resolve(&self.root, note)?;
+        // Read first: a note that has gone is not to be made again.
+        if vault::read_whole(&self.root, note)? != was {
+            return Ok(false);
+        }
+        Ok(matches!(
+            vault::save_note(&path, now, Some(was))?,
+            Saved::Written
+        ))
+    }
+
+    /// The images in `assets/` that go to the Trash with a note: those it shows that no
+    /// note left behind mentions (see [`images::going_with`]). `gone` is what has gone
+    /// already in the same job.
+    fn images_going(&self, rel: &Path, read: bool, gone: &[PathBuf]) -> Vec<PathBuf> {
+        let text = read
+            .then(|| vault::resolve(&self.root, rel).ok())
+            .flatten()
+            .and_then(|path| library::read_note(&path).ok());
+        let Some(text) = text else {
+            return Vec::new();
+        };
+        let others = self
+            .index
+            .texts_but(|other| other == rel || gone.iter().any(|gone| gone == other))
+            .map(|mut others| {
+                others.extend(self.open_text.as_deref());
+                others
+            });
+        images::going_with(&text, rel, others.as_deref())
+    }
+}
+
+/// A note's or a folder's name, from its path, for when the library has no title for it.
+pub fn stem_of(rel: &Path) -> String {
+    rel.file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+impl Change {
+    /// What takes it back. `discard` makes the act that deletes what is at a path, which is
+    /// a folder if that is said.
+    pub fn back(self, discard: impl FnOnce(PathBuf, bool) -> Act) -> Act {
+        match self {
+            Change::Moved { from, to, folder } => Act::PlaceBack {
+                from: to,
+                to: from,
+                folder,
+            },
+            Change::Retitled {
+                from,
+                to,
+                was,
+                line,
+            } => Act::TitleBack {
+                note: to,
+                expected: line,
+                line: was,
+                to: from,
+            },
+            Change::Trashed {
+                id,
+                rel,
+                folder,
+                pins,
+            } => Act::PutBack {
+                id,
+                rel,
+                folder,
+                pins,
+            },
+            Change::Arrived { rel, folder } => discard(rel, folder),
+            Change::Rewritten { rel, was, now } => Act::Rewrite {
+                note: rel,
+                was: now,
+                now: was,
+                retag: None,
+            },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn moved(from: &str, to: &str, folder: bool) -> Change {
+        Change::Moved {
+            from: from.into(),
+            to: to.into(),
+            folder,
+        }
+    }
+
+    fn steps(changes: Vec<Change>) -> Steps {
+        let mut steps = Steps::default();
+        steps.done(
+            Way::Forward,
+            Step {
+                name: "Move",
+                retag: None,
+                changes,
+            },
+        );
+        steps
+    }
+
+    #[test]
+    fn what_can_be_taken_back_follows_a_later_move() {
+        let mut steps = steps(vec![moved("Inbox/Plan.md", "Work/Plan 2.md", false)]);
+        // Moved on: it still goes back to where it was first.
+        steps.follow(Path::new("Work/Plan 2.md"), Path::new("Old/Plan 2.md"));
+        assert_eq!(
+            steps.undo[0].changes,
+            [moved("Inbox/Plan.md", "Old/Plan 2.md", false)]
+        );
+        // Its folder renamed, and the one it goes back to.
+        steps.follow(Path::new("Old"), Path::new("Archive"));
+        steps.follow(Path::new("Inbox"), Path::new("Unsorted"));
+        assert_eq!(
+            steps.undo[0].changes,
+            [moved("Unsorted/Plan.md", "Archive/Plan 2.md", false)]
+        );
+        // Given another title: it goes back with that name.
+        steps.follow(
+            Path::new("Archive/Plan 2.md"),
+            Path::new("Archive/Kickoff.md"),
+        );
+        assert_eq!(
+            steps.undo[0].changes,
+            [moved("Unsorted/Kickoff.md", "Archive/Kickoff.md", false)]
+        );
+    }
+
+    #[test]
+    fn what_has_left_the_trash_is_not_offered() {
+        let trashed = |id: &str| Change::Trashed {
+            id: id.into(),
+            rel: "Plan.md".into(),
+            folder: false,
+            pins: Vec::new(),
+        };
+        let mut steps = steps(vec![trashed("1"), trashed("2")]);
+        steps.only_in_trash(|id| id == "2");
+        assert_eq!(steps.undo[0].changes, [trashed("2")]);
+        assert_eq!(steps.names(), (Some("Move"), None));
+        steps.only_in_trash(|_| false);
+        assert_eq!(steps.names(), (None, None));
+    }
+
+    #[test]
+    fn a_note_is_rewritten_only_while_it_holds_what_was_read()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path().to_path_buf();
+        std::fs::write(root.join("A.md"), "#work\r\n")?;
+        std::fs::write(root.join("B.md"), "#work and more\n")?;
+        std::fs::write(root.join("Open.md"), "#work\n")?;
+        let tools = Tools {
+            root: root.clone(),
+            bin: Trash::new(&dir.path().join("data")),
+            index: Arc::default(),
+            open_text: None,
+            now: SystemTime::now(),
+            links: PathBuf::from("Links"),
+            templates: "Templates".to_owned(),
+        };
+        let mut disk = Disk {
+            rel: "Open.md".into(),
+            contents: "#work\n".into(),
+        };
+        let rewrite = |note: &str, was: &str, now: &str| Act::Rewrite {
+            note: note.into(),
+            was: was.into(),
+            now: now.into(),
+            retag: None,
+        };
+        let acts = vec![
+            rewrite("A.md", "#work\r\n", "#job\r\n"),
+            rewrite("B.md", "#work\n", "#job\n"),
+            rewrite("Gone.md", "#work\n", "#job\n"),
+            Act::RewriteOpen {
+                note: "Open.md".into(),
+                was: "#work\n".into(),
+                now: "#job and typed\n".into(),
+            },
+        ];
+        let done = tools.run(acts, Some(&mut disk), None);
+        assert_eq!(done.moved_on, [Path::new("B.md")]);
+        assert_eq!(done.failed.len(), 1);
+        assert_eq!(done.failed[0].0, Path::new("Gone.md"));
+        assert_eq!((done.changes.len(), done.problems.len()), (2, 0));
+        assert_eq!(done.wrote.as_deref(), Some("#job and typed\n"));
+        let read = |name: &str| std::fs::read_to_string(root.join(name));
+        assert_eq!(read("A.md")?, "#job\r\n");
+        assert_eq!(read("B.md")?, "#work and more\n");
+        assert_eq!(read("Open.md")?, disk.contents);
+        // A note that has gone is not made again.
+        assert!(!root.join("Gone.md").exists());
+        Ok(())
+    }
+
+    #[test]
+    fn a_job_can_be_taken_back_on_the_disk() -> std::result::Result<(), Box<dyn std::error::Error>>
+    {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path().join("notes");
+        std::fs::create_dir_all(root.join("Work"))?;
+        std::fs::write(root.join("Plan.md"), "# Plan\n")?;
+        std::fs::write(root.join("Ideas.md"), "# Ideas\n")?;
+        let tools = Tools {
+            root: root.clone(),
+            bin: Trash::new(&dir.path().join("data")),
+            index: Arc::default(),
+            open_text: None,
+            now: SystemTime::now(),
+            links: PathBuf::from("Links"),
+            templates: "Templates".to_owned(),
+        };
+        // The open note goes with the others, with what was being typed in it.
+        let mut disk = Disk {
+            rel: "Plan.md".into(),
+            contents: "# Plan\n".into(),
+        };
+        let discard = |rel: &str| Act::Discard {
+            rel: rel.into(),
+            folder: false,
+            read: true,
+            pins: vec![rel.into()],
+        };
+        let done = tools.run(
+            vec![discard("Plan.md"), discard("Ideas.md"), discard("None.md")],
+            Some(&mut disk),
+            Some("# Plan\n\nTyped.\n".into()),
+        );
+        // What could not be done is said, and the rest is done.
+        assert_eq!((done.changes.len(), done.problems.len()), (2, 1));
+        assert!(!root.join("Plan.md").exists() && !root.join("Ideas.md").exists());
+
+        let back = done
+            .changes
+            .into_iter()
+            .filter_map(|change| match change {
+                Change::Trashed {
+                    id,
+                    rel,
+                    folder,
+                    pins,
+                } => Some(Act::PutBack {
+                    id,
+                    rel,
+                    folder,
+                    pins,
+                }),
+                _ => None,
+            })
+            .collect();
+        let done = tools.run(back, None, None);
+        assert!(done.problems.is_empty() && done.renamed.is_empty());
+        assert_eq!(done.pins, [Path::new("Plan.md"), Path::new("Ideas.md")]);
+        assert_eq!(
+            std::fs::read_to_string(root.join("Plan.md"))?,
+            "# Plan\n\nTyped.\n"
+        );
+
+        // A move carries the open note's own record of where it is.
+        disk.contents = "# Plan\n\nTyped.\n".into();
+        let act = Act::MoveNote {
+            note: "Plan.md".into(),
+            folder: "Work".into(),
+        };
+        let done = tools.run(vec![act], Some(&mut disk), None);
+        assert_eq!(done.changes, [moved("Plan.md", "Work/Plan.md", false)]);
+        assert_eq!(disk.rel, Path::new("Work/Plan.md"));
+        Ok(())
+    }
+}

@@ -73,6 +73,7 @@ pub mod explore;
 pub mod export;
 pub mod fetch;
 pub mod file_text;
+pub mod filing;
 pub mod flipbook;
 pub mod folder_icons;
 pub mod folders;

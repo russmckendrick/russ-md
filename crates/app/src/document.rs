@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use gpui_kit::{App, AppContext, Global, SharedString};
 use russmd_core::dates::LocalTime;
+pub use russmd_core::filing::Disk;
 use russmd_core::history::{self, By, History};
 use russmd_core::library::Places;
 use russmd_core::text::Format;
@@ -302,15 +303,6 @@ pub fn card_to_file(root: PathBuf, rel: PathBuf, link: clip::Link, card: clip::C
         drop(write);
     })
     .detach();
-}
-
-/// Where the open note is and what its file holds, as of the last job.
-#[derive(Debug)]
-pub struct Disk {
-    /// The note's path inside the notes folder.
-    pub rel: PathBuf,
-    /// The file's contents when it was last read or written.
-    pub contents: String,
 }
 
 /// A note's [`Disk`], shared between the jobs for it.
