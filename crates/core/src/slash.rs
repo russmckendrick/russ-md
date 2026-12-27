@@ -13,7 +13,7 @@ use crate::callout::{self, Callout};
 use crate::dates::{self, LocalTime};
 use crate::formatting::Change;
 use crate::sketch::{self, Family};
-use crate::table;
+use crate::table::{self, Size};
 
 /// The most that is typed after a slash before it is taken to be writing.
 const LONGEST: usize = 24;
@@ -90,7 +90,7 @@ impl Insertion {
             Insertion::NumberedList => lang::common::numbered_list().into(),
             Insertion::Task => lang::common::todo().into(),
             Insertion::Quotation => lang::common::quotation().into(),
-            Insertion::Table => lang::common::table().into(),
+            Insertion::Table => lang::inserting::table().into(),
             Insertion::File => lang::inserting::image_or_file().into(),
             Insertion::ImageAddress => lang::inserting::image_from_address().into(),
             Insertion::NoteLink => lang::inserting::link_to_note().into(),
@@ -229,7 +229,7 @@ impl Insertion {
             Insertion::NumberedList => mark("1. "),
             Insertion::Task => mark("- [ ] "),
             Insertion::Quotation => mark("> "),
-            Insertion::Table => table::insert(text, at..at, literal),
+            Insertion::Table => table::insert(text, at..at, literal, Size::USUAL),
             Insertion::NoteLink => mark("[["),
             Insertion::Callout(callout) => callout::insert(text, at..at, literal, callout),
             Insertion::Diagram(family) => sketch::insert(text, at..at, literal, family),
@@ -313,11 +313,36 @@ pub fn insert(
     literal: &[Range<usize>],
     when: Option<LocalTime>,
 ) -> Option<Change> {
+    put_at(text, typing, |without, at| {
+        insertion.put(without, at, literal, when)
+    })
+}
+
+/// The same for a table of a size that was asked for. The slash and what was typed after it
+/// stay until the size is known.
+pub fn insert_table(
+    text: &str,
+    typing: &Typing,
+    size: Size,
+    literal: &[Range<usize>],
+) -> Option<Change> {
+    put_at(text, typing, |without, at| {
+        table::insert(without, at..at, literal, size)
+    })
+}
+
+/// Makes one change of taking the slash out and of what `put` does to the empty line that
+/// is left.
+fn put_at(
+    text: &str,
+    typing: &Typing,
+    put: impl FnOnce(&str, usize) -> Option<Change>,
+) -> Option<Change> {
     let slash = typing.range.clone();
     text.get(slash.clone())?;
     let mut without = text.to_owned();
     without.replace_range(slash.clone(), "");
-    let put = insertion.put(&without, slash.start, literal, when)?;
+    let put = put(&without, slash.start)?;
     // One change that does both: what lies between the slash and the place that was
     // written in stays as it is.
     let start = put.range.start.min(slash.start);
@@ -392,10 +417,25 @@ mod tests {
     }
 
     #[test]
+    fn a_table_of_a_size_takes_the_place_of_the_slash() {
+        let text = "Before\n/tab\nAfter";
+        let made = typing("/tab", "", 7)
+            .and_then(|typing| insert_table(text, &typing, Size::of(1, 2), &[]))
+            .map(|change| {
+                let mut made = text.to_owned();
+                made.replace_range(change.range, &change.with);
+                made.insert(change.select.start, '‸');
+                made
+            });
+        let table = "Before\n\n| ‸ |\n| --- |\n|  |\n\nAfter";
+        assert_eq!(made.as_deref(), Some(table));
+    }
+
+    #[test]
     fn what_is_typed_finds_things_by_name_and_by_other_words() {
         let first = |typed: &str| offer(typed).first().map(|found| found.name());
         for (typed, name) in [
-            ("tab", "Table"),
+            ("tab", "Table…"),
             ("IMG", ""),
             ("image", "Image or File…"),
             ("photo", "Image or File…"),

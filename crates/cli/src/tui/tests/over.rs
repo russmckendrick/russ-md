@@ -282,6 +282,13 @@ fn a_slash_on_an_empty_line_offers_what_can_go_there() {
         screen.contains("Table") && !screen.contains("Heading 1"),
         "{screen}"
     );
+    // How big it is to be is asked first, on a grid in the place of the list.
+    run.press(KeyCode::Enter);
+    let screen = run.screen();
+    assert!(
+        screen.contains("3 columns, 3 rows") && screen.contains("add the table"),
+        "{screen}"
+    );
     run.press(KeyCode::Enter);
     let text = run.written();
     assert!(
@@ -297,6 +304,66 @@ fn a_slash_on_an_empty_line_offers_what_can_go_there() {
     run.keys("/date");
     run.press(KeyCode::Tab);
     assert_eq!(run.written(), "2026-12-24");
+}
+
+#[test]
+fn a_table_has_the_columns_and_rows_that_were_chosen() {
+    let mut run = plan("");
+    run.keys("/tab");
+    run.press(KeyCode::Enter);
+    for key in [KeyCode::Right, KeyCode::Up, KeyCode::Left, KeyCode::Left] {
+        run.press(key);
+    }
+    let screen = run.screen();
+    assert!(screen.contains("2 columns, 2 rows"), "{screen}");
+    run.press(KeyCode::Enter);
+    assert_eq!(run.written(), "|  |  |\n| --- | --- |\n|  |  |");
+
+    // A square of the grid is the size, for the mouse. There is always a row under the header.
+    let mut run = plan("");
+    run.keys("/tab");
+    run.press(KeyCode::Enter);
+    let (column, row) = run.find("■ ■ ■ □");
+    run.press_at((column + 6, row));
+    assert_eq!(
+        run.written(),
+        "|  |  |  |  |\n| --- | --- | --- | --- |\n|  |  |  |  |"
+    );
+
+    // `esc` leaves the slash as it was written, and typing goes on with it.
+    let mut run = plan("");
+    run.keys("/tab");
+    run.press(KeyCode::Enter);
+    run.press(KeyCode::Esc);
+    assert!(!run.screen().contains("3 columns"));
+    run.keys("s");
+    assert_eq!(run.written(), "/tabs");
+    let mut run = plan("");
+    run.keys("/tab");
+    run.press(KeyCode::Enter);
+    run.keys("s");
+    assert!(!run.screen().contains("3 columns"));
+    assert_eq!(run.written(), "/tabs");
+}
+
+#[test]
+fn return_carries_a_list_on_and_ends_it_on_an_empty_item() {
+    let mut run = plan("- [x] Milk");
+    run.control('e');
+    run.press(KeyCode::Enter);
+    run.keys("Eggs");
+    assert_eq!(run.written(), "- [x] Milk\n- [ ] Eggs");
+    run.press(KeyCode::Enter);
+    run.press(KeyCode::Enter);
+    run.keys("Then");
+    assert_eq!(run.written(), "- [x] Milk\n- [ ] Eggs\n\nThen");
+
+    // Not in code, and not on a line that is no list.
+    let mut run = plan("```\n- one\n```");
+    run.press(KeyCode::Down);
+    run.control('e');
+    run.press(KeyCode::Enter);
+    assert_eq!(run.written(), "```\n- one\n\n```");
 }
 
 #[test]

@@ -10,7 +10,7 @@ use russmd_core::callout::Callout;
 use russmd_core::colour::{Rgb, Rgba};
 use russmd_core::markdown::colour::Colour;
 use russmd_core::settings::{Settings, SidebarRow};
-use russmd_core::theme::{self, Accent, Appearance, MARKER, ThemeTokens, Themes};
+use russmd_core::theme::{self, Accent, Appearance, Highlight, ThemeTokens, Themes};
 
 /// How much of a callout's colour is behind it.
 const CARD: f32 = 0.09;
@@ -169,7 +169,10 @@ impl Look {
         };
         let id = &settings.terminal_theme_in_use(&themes, system).id;
         match themes.tokens(id, settings.accent) {
-            Some(tokens) => Look::theme(&tokens, depth).with_rows(settings),
+            Some(tokens) => {
+                let tokens = tokens.with_highlight(settings.highlight);
+                Look::theme(&tokens, depth).with_rows(settings)
+            }
             None => Look::plain(),
         }
     }
@@ -200,7 +203,7 @@ impl Look {
             tag: ink(derived.secondary).bg(laid(derived.field)),
             // The code background is too near the sheet to be seen behind one word.
             code: ink(tokens.fg).bg(laid(derived.field)),
-            highlight: Style::new().bg(laid(Accent::Ochre.colour(tokens.appearance).alpha(MARKER))),
+            highlight: Style::new().bg(laid(tokens.highlight_ink())),
             block: ink(tokens.fg).bg(depth.colour(derived.code_background)),
             syntax: [tokens.keyword, tokens.function, tokens.type_, tokens.string].map(ink),
             filled: true,
@@ -238,6 +241,18 @@ impl Look {
     }
 
     /// The colours chosen in Settings for the icons of the sidebar's fixed rows.
+    /// The same theme, with the colours that these settings choose for the icons and for
+    /// highlighted words.
+    pub fn dressed(&self, settings: &Settings) -> Look {
+        match self.tokens.clone() {
+            Some(tokens) => {
+                let tokens = tokens.with_highlight(settings.highlight);
+                Look::theme(&tokens, self.depth).with_rows(settings)
+            }
+            None => self.clone(),
+        }
+    }
+
     fn with_rows(mut self, settings: &Settings) -> Look {
         self.rows = SidebarRow::ALL.map(|row| {
             let colour = settings.sidebar_colour(row);
@@ -358,6 +373,14 @@ impl Look {
     /// What is behind a callout, where one is drawn as a card.
     pub fn wash(&self, callout: Callout) -> Option<Style> {
         Some(self.washes?[nth_of(&Callout::ALL, callout)?])
+    }
+
+    /// A pen that words can be highlighted with, in its own colour.
+    pub fn pen(&self, highlight: Highlight) -> Style {
+        self.tokens.as_ref().map_or(self.text, |tokens| {
+            let ink = highlight.ink(tokens.appearance).rgb;
+            Style::new().fg(self.depth.colour(ink))
+        })
     }
 
     /// One of the seven accents, whichever is chosen for the theme.

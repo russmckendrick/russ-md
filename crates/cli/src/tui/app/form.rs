@@ -5,15 +5,20 @@ use std::path::PathBuf;
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use russmd_core::folders::Details;
-use russmd_core::theme::Accent;
+use russmd_core::theme::{Accent, Highlight};
 use russmd_core::{folder_icons, lang, template};
 
 use super::picking::{For, Picker};
 use super::{App, Ask, Input};
 
-/// A colour that something is drawn in, with none for the one it has by itself.
+/// A colour that something is drawn in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Tint(pub Option<Accent>);
+pub enum Tint {
+    /// Of an icon, with none for the one it has by itself.
+    Icon(Option<Accent>),
+    /// Of the pen that words are highlighted with.
+    Pen(Highlight),
+}
 
 /// One of a few things that a field can be.
 #[derive(Clone)]
@@ -191,7 +196,7 @@ impl App {
             name: colour
                 .map_or(lang::folders::no_colour(), Accent::label)
                 .to_owned(),
-            tint: Some(Tint(colour)),
+            tint: Some(Tint::Icon(colour)),
         };
         let colour = colours().position(|colour| colour == had.colour);
         let mut fields = vec![

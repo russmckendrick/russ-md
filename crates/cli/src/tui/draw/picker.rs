@@ -150,7 +150,9 @@ fn width_of_menu(picker: &Picker) -> u16 {
         let (tick, mark) = offer.marks();
         wide(&offer.name, &offer.about, tick.width() + mark.width())
     });
-    let widest = widest.max();
+    // A menu that asks something has its name on its border, with a corner at either end.
+    let title = clean(&picker.title).width() + 6;
+    let widest = widest.max().max(Some(title));
     u16::try_from(widest.unwrap_or(0))
         .unwrap_or(WIDTH)
         .clamp(20, WIDTH)

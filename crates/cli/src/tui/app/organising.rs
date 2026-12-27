@@ -10,7 +10,7 @@ use russmd_core::library::{Folder, INBOX_FOLDER, Library};
 use russmd_core::link;
 use russmd_core::settings::SidebarRow;
 use russmd_core::template;
-use russmd_core::theme::Accent;
+use russmd_core::theme::{Accent, Highlight};
 
 use super::commands::Command;
 use super::filing::{Going, Into, Wanted};
@@ -325,6 +325,23 @@ impl App {
         menu
     }
 
+    /// The pens that words can be highlighted with, with a tick by the one in use.
+    pub(super) fn offer_highlights(&mut self) {
+        let chosen = self.settings.highlight;
+        let all = Highlight::ALL.map(|highlight| {
+            let choice = Choice::Do(Command::Set(Setting::Highlight(highlight)));
+            Offer::new(highlight.label().to_owned(), "", choice)
+                .ticked(highlight == chosen)
+                .tinted(Tint::Pen(highlight))
+        });
+        let what = For::Menu {
+            all: all.into(),
+            on: None,
+        };
+        let title = lang::common::highlight_colour().to_owned();
+        self.picker = Some(Picker::new(title, what, self.today));
+    }
+
     /// The colours that the icon of a row can have, with a tick by the one it has.
     pub(super) fn offer_colours(&mut self, row: SidebarRow) {
         let chosen = self.settings.sidebar_choice(row);
@@ -335,7 +352,7 @@ impl App {
         let mut all = vec![choice(lang::common::default(), None), Offer::rule()];
         all.extend(colours().flatten().map(|colour| {
             let offer = choice(colour.label(), Some(colour));
-            offer.tinted(Tint(Some(colour)))
+            offer.tinted(Tint::Icon(Some(colour)))
         }));
         let what = For::Menu { all, on: None };
         let title = lang::notes::icon_colour().to_owned();

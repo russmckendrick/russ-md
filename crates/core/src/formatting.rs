@@ -8,6 +8,7 @@
 //!
 //! Lines inside a fenced code block are left alone: a `- [ ]` or a `**` there is code.
 
+mod items;
 mod lines;
 mod links;
 mod marks;
@@ -17,6 +18,7 @@ use std::ops::Range;
 
 use crate::{marker, markup};
 
+pub use items::next_item;
 pub use lines::{Block, toggle_block};
 pub use links::{Link, can_link, link_at, set_link, unlink};
 

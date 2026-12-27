@@ -3,6 +3,7 @@
 
 use russmd_core::folders::Folders;
 use russmd_core::settings::Settings;
+use russmd_core::theme::Highlight;
 
 use super::app::Side;
 use super::*;
@@ -352,6 +353,20 @@ fn the_colour_of_an_icon_that_is_always_there_is_the_apps_too() {
     let kept = Settings::load(&run.notes.data_dir).unwrap();
     let todo = russmd_core::settings::SidebarRow::Todo;
     assert_eq!(kept.sidebar_choice(todo), Some(Accent::Plum));
+}
+
+#[test]
+fn the_highlight_colour_is_the_apps_too_and_is_seen_at_once() {
+    let mut run = notes();
+    let before = run.app.look.highlight;
+    run.keys(":highlight colour");
+    run.does(KeyCode::Enter);
+    assert_eq!(run.offered()[0], "✓ Yellow");
+    run.keys("g");
+    run.does(KeyCode::Enter);
+    let kept = Settings::load(&run.notes.data_dir).unwrap();
+    assert_eq!(kept.highlight, Highlight::Green);
+    assert_ne!(run.app.look.highlight, before);
 }
 
 #[test]

@@ -306,6 +306,30 @@ impl Workspace {
         .detach();
     }
 
+    /// Has the notes on show read again when the theme or the pen for highlighted words is
+    /// another: the ink and the diagrams are in what was made of them.
+    pub(super) fn recolour(&mut self, cx: &mut Context<Self>) {
+        let painter = Diagrams::painter(cx);
+        let marker = Palette::global(cx).marker();
+        let (theme, _) = self.read_colours;
+        if self.read_colours == (painter.key(), marker) {
+            return;
+        }
+        self.read_colours = (painter.key(), marker);
+        // In another theme the read view and the Trash wait for the diagrams to be drawn,
+        // and see to it themselves.
+        let is_waiting = theme != painter.key();
+        if self.mode != Mode::Read || !is_waiting {
+            self.read_extensions = reader::extensions(&painter, &self.note_folder, marker);
+        }
+        if !is_waiting {
+            self.trashed.repen(&painter, marker);
+        }
+        self.inline
+            .update(cx, |inline, cx| inline.colours_changed(cx));
+        cx.notify();
+    }
+
     // ----- Keeping the place across the switch -----------------------------------------
 
     /// Turns the place the inline view had at its top, as the switch was thrown, into the

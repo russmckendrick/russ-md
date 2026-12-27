@@ -14,7 +14,7 @@ use crate::access::AccessLevel;
 use crate::due;
 use crate::library::{Order, Scope, SortBy};
 use crate::shortcut::Shortcut;
-use crate::theme::{self, Accent, Appearance, ThemeInfo, Themes};
+use crate::theme::{self, Accent, Appearance, Highlight, ThemeInfo, Themes};
 use crate::{Error, Result, lang};
 
 const FILE_NAME: &str = "settings.json";
@@ -423,6 +423,8 @@ pub struct Settings {
     /// [`SidebarRow::key`]. A row that is not here has the usual one. Read them with
     /// [`Settings::sidebar_colour`].
     pub sidebar_colours: BTreeMap<String, Accent>,
+    /// The pen that highlighted words are marked with, in every theme.
+    pub highlight: Highlight,
     /// How opaque the window's glass is, in percent: 50 to 100, where 100 is a solid
     /// window. Read it with [`Settings::glass`], which keeps it in range.
     pub glass_opacity: u8,
@@ -616,6 +618,7 @@ impl Default for Settings {
             accent: None,
             old_accent: None,
             sidebar_colours: BTreeMap::new(),
+            highlight: Highlight::default(),
             glass_opacity: GLASS_DEFAULT,
             spell_check: true,
             capture_hotkey: CAPTURE_HOTKEY_DEFAULT.to_owned(),

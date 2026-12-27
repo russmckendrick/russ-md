@@ -56,6 +56,8 @@ pub enum Command {
     Customise(PathBuf),
     /// Choose the colour of the icon of a row that is always there.
     IconColours(SidebarRow),
+    /// Choose the pen that words are highlighted with.
+    HighlightColours,
     /// Choose something that is kept for the app too.
     Set(Setting),
     /// Choose the order of the list, or put its notes in this one.
@@ -371,6 +373,7 @@ impl App {
             Command::NewFolder(parent, link) => self.begin_folder(parent, link),
             Command::Customise(folder) => self.customise(folder),
             Command::IconColours(row) => self.offer_colours(row),
+            Command::HighlightColours => self.offer_highlights(),
             Command::Set(setting) => return self.set(setting),
             Command::Sort => {
                 let name = self.spot_of(&Spot::ListName);
@@ -722,6 +725,12 @@ impl App {
                 Do::ClearHistory { every: true },
             ),
             (
+                true,
+                lang::common::highlight_colour(),
+                "",
+                Do::HighlightColours,
+            ),
+            (
                 self.shown.is_some(),
                 lang::common::deselect_note(),
                 "esc",
@@ -977,6 +986,11 @@ impl App {
             text(
                 lang::common::highlight(),
                 Make::Emphasis(Emphasis::Highlight),
+            ),
+            Offer::new(
+                lang::common::highlight_colour().to_owned(),
+                "▸",
+                Choice::Do(Command::HighlightColours),
             ),
             text(
                 lang::common::strikethrough(),

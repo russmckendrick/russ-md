@@ -173,11 +173,15 @@ On an empty line in Source or Inline, type `/`. A list comes up with headings, l
   </picture>
 </p>
 
+**Table…** then asks how big it is to be. Move over the grid and click, or use the arrow keys and press `↩`. The first row is the header.
+
 Press `esc` if you wanted the slash. A line such as `/usr/bin` is left alone.
 
 ### Todos
 
 A todo is a line that begins `- [ ]`, or `- [x]` when it is done. `⌘L` on a line that is not a todo makes it an open one. On an open todo it ticks it, and on a ticked one it opens it again. With several lines selected, lines that are not todos are made todos first. When all are todos they are all ticked, and when all are ticked they are all opened. A todo can have [a day it is due](daily-notes-and-capture.md#due-dates), and can [repeat](daily-notes-and-capture.md#repeating-todos).
+
+Press `↩` at the end of a todo to start another under it. Press `↩` again without typing anything to stop. Bulleted and numbered lists do the same, and `⇧↩` starts a new line without a mark.
 
 In Inline and Read, click a todo’s box to complete it. The todo stays in the note with its text struck through. Click again to reopen it and the tick draws backwards.
 
@@ -193,7 +197,7 @@ A table is written as GitHub writes one: a header row, a row of dashes, then the
 
 You don't have to type all of that yourself.
 
-- **Format → Insert Table** puts an empty table of two columns on lines of its own after the caret's line, with the caret in the first cell.
+- **Format → Insert Table…**, or `/table` on an empty line, asks how many columns and rows you want and puts an empty table on lines of its own after the caret's line, with the caret in the first cell.
 - While the caret is in a table, `⇥` goes to the next cell and selects what is in it, and `⇧⇥` goes back a cell. `⇥` in the last cell adds a row. `↩` starts a new row below the caret's. `↩` on an empty last row takes that row away and leaves the table, with the caret on a line of its own below it. `⇧↩` still breaks the line.
 - **Format → Table**, also on a right click in a table and in the palette, adds a row above or below, adds a column to the left or right, deletes the row or the column, moves the row up or down or the column left or right, and aligns the column left, centre or right, which writes the `:` marks in the row of dashes.
 - Cells copied from Numbers, Excel or Google Sheets become a table when you paste them with `⌘V`, the first row the header. Pasted into a table, they fill its cells from the caret's, and rows and columns are added as needed. A `|` in a cell is written `\|` so that it stays in its cell.
@@ -209,7 +213,7 @@ The table keys and commands work in a table at the left edge or in a list. A tab
 
 Russ.MD reads CommonMark with the GitHub extensions: headings, lists, block quotes, links, images, tables, task lists, strikethrough, footnotes and fenced code. A fenced block marked `mermaid` is drawn as a diagram. See [Diagrams](#diagrams).
 
-It also reads highlights, which are written `==like this==`. Obsidian, Bear, Typora and iA Writer use the same marks. An app that does not know them shows the equals signs. Put them right against the words, as with `**`. Text such as `x==1 and y==2` is left as it is.
+It also reads highlights, which are written `==like this==`. Obsidian, Bear, Typora and iA Writer use the same marks. An app that does not know them shows the equals signs. Put them right against the words, as with `**`. Text such as `x==1 and y==2` is left as it is. Choose the colour they are marked with from **Format → Highlight Colour**, or in [Settings](themes-and-settings.md#highlight).
 
 ### Callouts
 

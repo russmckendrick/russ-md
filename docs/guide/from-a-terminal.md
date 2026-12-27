@@ -232,7 +232,11 @@ Press `e` to write in the note you are reading. Its markdown is shown as it is t
 
 `[` asks for the address where the bar was. Type or paste it, or a note's title in double square brackets, and press `↩`. If the words are a link already, its address is there to change, and with nothing left there (`⌃U` clears it) `↩` takes the link off. `esc` leaves it as it was.
 
-**To put something in the note,** type `/` on an empty line. A list comes up with headings, lists, a table, callouts, diagrams, today's date and more. Type a few letters to narrow it, and press `↩`. **Link to Note…** lets you find the note. `esc` puts the list away and leaves the slash.
+`↩` in a list or on a todo starts the next one, and on an empty one it ends the list.
+
+To choose the colour of [highlighted words](themes-and-settings.md#highlight), press `:` and choose **Highlight Colour**. The app uses it too.
+
+**To put something in the note,** type `/` on an empty line. A list comes up with headings, lists, a table, callouts, diagrams, today's date and more. Type a few letters to narrow it, and press `↩`. **Table…** shows a grid: the arrow keys choose how many columns and rows, and `↩` adds the table. **Link to Note…** lets you find the note. `esc` puts the list away and leaves the slash.
 
 **To add an image or a file,** type `/image`. **Image or File…** asks for its path: type it, or drop the file on the terminal. **Image from Address…** fetches an image from the web. Both are copied into your notes folder, as they are in the app.
 

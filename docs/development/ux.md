@@ -213,7 +213,11 @@ A new key also has a menu item or a palette command, which shows it. Do not use 
 - **The formatting bar** is one bar, `workspace/format_bar`, in Source and in Inline. It comes when the selection is finished and not during the drag, sits above it, or under it at the top of a note so that it never covers what is selected, and goes on typing or with `esc`, which leaves the text selected. It is not there when nothing in the selection can be formatted.
 - In a saved page the one thing to do is Highlight, and its button is in the header.
 
-**Lists that are offered while typing** come after `/`, `[[`, `#`, `:`, `> [!` and `due:`. They are all under the caret, or over it when there is no room. `↑` `↓` choose, `↩` or `⇥` takes one, a click does, and `esc` puts the list away and leaves what was typed. A list never takes the keyboard. What is new to put in a note goes in the list after `/` (`core::slash`) as well as in its menu, with the menu's name without "Insert".
+**Lists that are offered while typing** come after `/`, `[[`, `#`, `:`, `> [!` and `due:`. They are all under the caret, or over it when there is no room. `↑` `↓` choose, `↩` or `⇥` takes one, a click does, and `esc` puts the list away and leaves what was typed. A list never takes the keyboard. **The grid for the size of a table** takes the place of the list after `/`, and is the same but for `←` and `→`, which it needs too: what is chosen from a list and needs one more answer is asked for there, and not in a sheet. What is new to put in a note goes in the list after `/` (`core::slash`) as well as in its menu, with the menu's name without "Insert".
+
+**`↩` goes on with what is being written.** In a list it starts the next item, and in an empty one it ends the list. In a table it starts the next row, and in an empty last one it leaves the table. `⇧↩` is always a plain new line. A new kind of block that repeats itself does the same.
+
+**A space is a space.** A letter or a space that is typed goes where the caret is, and the caret stays after it. Only `⇥`, `↩` and the arrows move it on.
 
 ## 8. Words
 
@@ -338,7 +342,7 @@ These are gaps and not decisions. Take a line out when it is built, and do not a
 - Changing a saved link, checking whether it is dead, and highlighting in a saved page.
 - Folding a heading while a note is written in. The editor there draws every line of the text. Headings are folded in the note as it is read.
 - Exporting a note as HTML or PDF.
-- Settings. They are read, and what is chosen in a menu here is kept in them: the colour of an icon, the order of a list and the searches.
+- Settings. They are read, and what is chosen in a menu here is kept in them: the colour of an icon, the highlight colour, the order of a list and the searches.
 - Importing notes from Bear and links from a file, Markdown files outside the notes folder, and changing a diagram by its parts.
 
 ## 12. Not settled yet

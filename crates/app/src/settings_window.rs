@@ -46,7 +46,7 @@ use russmd_core::settings::{
 };
 use russmd_core::shortcut::{Refused, Shortcut};
 use russmd_core::template::{self, Part, Template};
-use russmd_core::theme::{Accent, Appearance, Status};
+use russmd_core::theme::{Accent, Appearance, Highlight, Status};
 use russmd_core::update::{Install, UPGRADE_COMMAND};
 use russmd_core::{
     lang::{self, grouped},
@@ -62,8 +62,8 @@ use crate::actions::{
     RevealInFinder, SetAccent, SetAiAccess, SetAiAccessLevel, SetAssistantFolder,
     SetCheckForUpdates, SetCollections, SetDailyFolder, SetDailyTemplate,
     SetDefaultQuickEntryDestination, SetExportInCurrentTheme, SetFolderPrivate, SetFollowSystem,
-    SetGlass, SetHistoryKeptFor, SetHotkey, SetKeepHistory, SetKeepPageText, SetLaunchAtLogin,
-    SetLineWidth, SetLinksAsList, SetLinksFolder, SetMenuBarIcon, SetNoteFont,
+    SetGlass, SetHighlight, SetHistoryKeptFor, SetHotkey, SetKeepHistory, SetKeepPageText,
+    SetLaunchAtLogin, SetLineWidth, SetLinksAsList, SetLinksFolder, SetMenuBarIcon, SetNoteFont,
     SetOpenAfterQuickEntry, SetReminderAhead, SetReminderTime, SetReopenLastNote, SetSearchFiles,
     SetSidebarColour, SetSpellChecking, SetTemplatesFolder, SetTerminalFollowsApp, SetTerminalList,
     SetTerminalSidebar, SetTextSize, SetTheme, SetTodoReminders, ShowBookmark, ShowNote,
@@ -816,6 +816,7 @@ impl SettingsView {
                 problem: cx.global::<TerminalCommand>().problem.clone(),
             },
             accent: session.settings.accent,
+            highlight: session.settings.highlight,
             sidebar_colours: SidebarRow::ALL.map(|row| session.settings.sidebar_choice(row)),
             theme_accent: session
                 .themes
@@ -933,6 +934,8 @@ struct Model {
     terminal: TerminalModel,
     /// The accent chosen, or `None` for each theme's own.
     accent: Option<Accent>,
+    /// The pen for highlighted words.
+    highlight: Highlight,
     /// The colours chosen for the icons at the top of the sidebar.
     sidebar_colours: [Option<Accent>; 6],
     /// The accent the theme in use brings, which is what `None` gives.
@@ -1115,6 +1118,7 @@ impl Render for SettingsView {
             .group(group(lang::settings::theme().into(), theme_picker))
             .group(group(lang::settings::your_own_themes().into(), own_themes))
             .group(group(lang::settings::accent().into(), accent_row))
+            .group(group(lang::common::highlight().into(), highlight_row))
             .group(group(lang::settings::sidebar_icons().into(), sidebar_icons))
             .group(group(lang::common::window().into(), window_controls))
             .group(group(lang::settings::exports().into(), exports));
@@ -1562,32 +1566,17 @@ fn swatches(
     let palette = &model.palette;
     let id = id.into();
     let swatch = |index: usize, accent: Option<Accent>| {
-        let on = accent == chosen;
-        let label = accent.map_or(usual_label, Accent::label);
         let choose = choose.clone();
-        div()
-            .id(ElementId::NamedInteger(id.clone(), index as u64))
-            .role(Role::RadioButton)
-            .aria_label(label)
-            .aria_selected(on)
-            .p(px(2.))
-            .rounded_full()
-            .border_2()
-            .border_color(if on {
-                palette.fg
-            } else {
-                palette.bg.opacity(0.)
-            })
-            .child(
-                div()
-                    .size(px(SWATCH))
-                    .rounded_full()
-                    .bg(accent.map_or(usual, |accent| {
-                        theme::solid(accent.colour(model.appearance))
-                    })),
-            )
-            .tooltip(tip::plain(label))
-            .on_click(move |_, window, cx| window.dispatch_action(choose(accent), cx))
+        swatch(
+            ElementId::NamedInteger(id.clone(), index as u64),
+            accent == chosen,
+            accent.map_or(usual_label, Accent::label),
+            accent.map_or(usual, |accent| {
+                theme::solid(accent.colour(model.appearance))
+            }),
+            palette,
+        )
+        .on_click(move |_, window, cx| window.dispatch_action(choose(accent), cx))
     };
     let others = Accent::ALL
         .into_iter()
@@ -1600,6 +1589,71 @@ fn swatches(
         .child(swatch(0, None))
         .child(div().mx(px(4.)).w(px(1.)).h(px(18.)).bg(palette.hairline))
         .children(others)
+}
+
+/// The pens that highlighted words can be marked with, and the one in use on its name.
+fn highlight_row(model: &Model) -> AnyElement {
+    let palette = &model.palette;
+    let swatches = Highlight::ALL.map(|highlight| {
+        swatch(
+            ElementId::NamedInteger("highlight".into(), highlight as u64),
+            highlight == model.highlight,
+            highlight.label(),
+            palette.pen(highlight),
+            palette,
+        )
+        .on_click(move |_, window, cx| {
+            window.dispatch_action(Box::new(SetHighlight { highlight }), cx);
+        })
+    });
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(8.))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .children(swatches)
+                .child(
+                    div()
+                        .ml(px(8.))
+                        .px(px(3.))
+                        .bg(palette.marker())
+                        .child(model.highlight.label()),
+                ),
+        )
+        .child(caption(
+            lang::settings::words_marked_with_highlight(),
+            palette,
+        ))
+        .into_any_element()
+}
+
+/// A colour to choose, with a ring round the one that is chosen.
+fn swatch(
+    id: ElementId,
+    chosen: bool,
+    label: &'static str,
+    colour: gpui_kit::Hsla,
+    palette: &Palette,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::RadioButton)
+        .aria_label(label)
+        .aria_selected(chosen)
+        .p(px(2.))
+        .rounded_full()
+        .border_2()
+        .border_color(if chosen {
+            palette.fg
+        } else {
+            palette.bg.opacity(0.)
+        })
+        .child(div().size(px(SWATCH)).rounded_full().bg(colour))
+        .tooltip(tip::plain(label))
 }
 
 /// The icons at the top of the sidebar, each with the colours it can have.

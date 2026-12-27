@@ -35,12 +35,13 @@ use crate::actions::{
     OpenGuide, OpenMarkdownFile, OpenNoteWindow, OpenPalette, OpenReleaseNotes, OpenSettings,
     OpenShortcutsGuide, OpenTroubleshooting, PreviousDay, PrintNote, Quit, RemoveLink,
     RenameOpenNote, ReplaceInNote, ResetTextSize, SaveOpenNoteAsTemplate, SearchNotes,
-    SetListReversed, SetNoteSort, ShareOpenNote, ShowAbout, ShowAllApps, ShowAllNotes, ShowDays,
-    ShowExplore, ShowHistory, ShowInbox, ShowLinks, ShowMainWindow, ShowToday, ShowTodo, ShowTrash,
-    TidyTable, ToggleBlock, ToggleBold, ToggleCapture, ToggleCode, ToggleEditRead, ToggleFocusMode,
-    ToggleFullWidth, ToggleHighlight, ToggleItalic, ToggleLinkCapture, ToggleNoteInfo,
-    ToggleNoteList, TogglePinOpenNote, ToggleSidebar, ToggleStrikethrough, ToggleTaskAtCaret,
-    ToggleTodoCapture, TrashOpenNote, UnfoldAllHeadings, UnfoldHeading, ZoomWindow,
+    SetHighlight, SetListReversed, SetNoteSort, ShareOpenNote, ShowAbout, ShowAllApps,
+    ShowAllNotes, ShowDays, ShowExplore, ShowHistory, ShowInbox, ShowLinks, ShowMainWindow,
+    ShowToday, ShowTodo, ShowTrash, TidyTable, ToggleBlock, ToggleBold, ToggleCapture, ToggleCode,
+    ToggleEditRead, ToggleFocusMode, ToggleFullWidth, ToggleHighlight, ToggleItalic,
+    ToggleLinkCapture, ToggleNoteInfo, ToggleNoteList, TogglePinOpenNote, ToggleSidebar,
+    ToggleStrikethrough, ToggleTaskAtCaret, ToggleTodoCapture, TrashOpenNote, UnfoldAllHeadings,
+    UnfoldHeading, ZoomWindow,
 };
 use crate::actions::{ClearRecentFiles, OpenRecentFile};
 use crate::layout;
@@ -55,6 +56,7 @@ use russmd_core::library::{Order, SortBy};
 use russmd_core::settings::EditorStyle;
 use russmd_core::sketch::Family;
 use russmd_core::template::Template;
+use russmd_core::theme::Highlight;
 
 /// What the items that show or hide something are named for.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -69,6 +71,8 @@ pub struct Shown {
     /// none, the menu has an item of ours that opens it.
     pub window: bool,
     pub full_width: bool,
+    /// The pen for highlighted words.
+    pub highlight: Highlight,
     pub told: Told,
     /// The templates a note can be made from.
     pub templates: Vec<Template>,
@@ -105,6 +109,7 @@ pub fn refresh(cx: &mut App) {
     let columns = layout::get(cx);
     let shown = Shown {
         full_width: Session::global(cx).settings.editor_full_width,
+        highlight: Session::global(cx).settings.highlight,
         told: told(cx),
         sidebar: columns.sidebar,
         list: columns.list,
@@ -237,6 +242,20 @@ fn table_menu() -> Menu {
             MenuItem::separator(),
             MenuItem::action(lang::common::tidy_table(), TidyTable),
         ],
+        disabled: false,
+    }
+}
+
+/// The Highlight Colour submenu of the Format menu.
+fn highlight_menu(chosen: Highlight) -> Menu {
+    Menu {
+        name: lang::common::highlight_colour().into(),
+        items: Highlight::ALL
+            .map(|highlight| {
+                MenuItem::action(highlight.label(), SetHighlight { highlight })
+                    .checked(highlight == chosen)
+            })
+            .into(),
         disabled: false,
     }
 }
@@ -388,6 +407,7 @@ fn menus(shown: Shown) -> Vec<Menu> {
                 MenuItem::action(lang::common::bold(), ToggleBold),
                 MenuItem::action(lang::common::italic(), ToggleItalic),
                 MenuItem::action(lang::common::highlight(), ToggleHighlight),
+                MenuItem::submenu(highlight_menu(shown.highlight)),
                 MenuItem::action(lang::common::strikethrough(), ToggleStrikethrough),
                 MenuItem::action(lang::common::code(), ToggleCode),
                 MenuItem::action(lang::common::link(), MakeLink),
@@ -829,6 +849,7 @@ mod tests {
                 "Find in Note…",
                 "Find and Replace…",
                 "Search All Notes…",
+                "Insert Table…",
                 "Go to Note or Command…"
             ]
         );

@@ -40,7 +40,7 @@ use crate::html::{self, Piece};
 use crate::images::Kind;
 use crate::links;
 use crate::reading::{self, ImageTarget, LinkTarget, MERMAID};
-use crate::theme::{Accent, Appearance, Contrast, MARKER, ThemeTokens};
+use crate::theme::{Appearance, Contrast, ThemeTokens};
 use crate::vault;
 use crate::{emoji, lang, marker, maths, tags};
 
@@ -287,7 +287,7 @@ fn style_sheet(tokens: &ThemeTokens) -> String {
         panel = tokens.panel,
         near = translucent(derived.sheet_shadow_near),
         far = translucent(derived.sheet_shadow_far),
-        highlight = translucent(Accent::Ochre.colour(tokens.appearance).alpha(MARKER)),
+        highlight = translucent(tokens.highlight_ink()),
         fg = tokens.fg,
         secondary = derived.secondary,
         muted = tokens.muted,

@@ -145,6 +145,25 @@ fn every_command_for_the_text_is_listed_by_its_name() {
 }
 
 #[test]
+fn insert_table_asks_how_big_it_is_to_be() {
+    let mut run = plan("Costs");
+    run.control('o');
+    run.keys("c");
+    run.press(KeyCode::Enter);
+    run.keys("insert table");
+    run.press(KeyCode::Enter);
+    assert!(run.screen().contains("3 columns, 3 rows"));
+    run.press(KeyCode::Left);
+    run.press(KeyCode::Up);
+    run.press(KeyCode::Enter);
+    assert_eq!(run.written(), "Costs\n\n|  |  |\n| --- | --- |\n|  |  |");
+    // In a table `↩` is a row, and with `⇧` a line, where the terminal says that it is held.
+    let key = KeyEvent::new(KeyCode::Enter, KeyModifiers::SHIFT);
+    run.app.key(key);
+    assert_eq!(run.written().lines().count(), 6);
+}
+
+#[test]
 fn a_right_click_goes_to_where_it_is_and_keeps_what_is_selected() {
     let mut run = plan("one two\n\nthree");
     let three = run.find("three");

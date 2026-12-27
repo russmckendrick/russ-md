@@ -113,6 +113,10 @@ Choose one of the seven and it is used in every theme, in a lighter or darker sh
 
 The accent is used sparingly: for the caret, links, ticked boxes, today in the calendar, the selected sidebar icon, and as a wash behind selected text and matches when you find in a note.
 
+### Highlight
+
+The colour behind words marked with **Highlight**: **Yellow**, **Orange**, **Pink**, **Purple**, **Blue** or **Green**. It is used in every theme, a little brighter or darker to suit, in your notes, in saved pages and in what you export. You can also choose it from **Format → Highlight Colour**. The terminal version uses the same colour.
+
 ### Sidebar icons
 
 Each icon at the top of the sidebar can have a colour of its own: **Today**, **All notes**, **Inbox**, **Todo**, **Links** and **Explore**. Choose it in this group, or right-click the row and pick from **Icon Colour**. The first swatch, **Default** in the menu, is the usual colour, which for **All notes** and **Inbox** is the accent. The terminal version uses the same colours.

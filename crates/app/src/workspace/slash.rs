@@ -6,7 +6,9 @@
 //! Source and Inline have the same list. It is a list of the note's and not a menu: the
 //! keyboard stays in the text, and what is typed narrows it.
 
-use gpui_kit::component::input::{Enter, Escape, IndentInline, MoveDown, MoveUp};
+use gpui_kit::component::input::{
+    Enter, Escape, IndentInline, MoveDown, MoveLeft, MoveRight, MoveUp,
+};
 use gpui_kit::{
     AnyElement, App, Context, Div, Focusable as _, InteractiveElement, IntoElement, MouseButton,
     ParentElement, Pixels, Role, ScrollHandle, SharedString, StatefulInteractiveElement as _,
@@ -17,6 +19,7 @@ use russmd_core::lang;
 use russmd_core::slash::{self, Insertion, Typing};
 
 use super::format_bar::{Side, pinned};
+use super::table_size::{self, Sizing};
 use super::{Mode, SheetState, Workspace, inline};
 use crate::actions::{AddImageFromUrl, AddImageOrFile};
 use crate::session::Session;
@@ -34,6 +37,15 @@ pub(super) struct Slash {
     /// Where the slash is that `esc` left as it was written. It is only a slash until its
     /// line is something else.
     left: Option<usize>,
+    /// The size of the table that was chosen, while that is asked for in the list's place.
+    pub(super) sizing: Option<Sizing>,
+}
+
+impl Slash {
+    pub(super) fn ask_for_size(&mut self, sizing: Sizing) {
+        self.open = None;
+        self.sizing = Some(sizing);
+    }
 }
 
 struct Open {
@@ -79,6 +91,9 @@ impl Workspace {
     /// Something was typed: the list opens at a slash, follows what is typed after it, and
     /// closes when nothing answers to that.
     pub(super) fn slash_typed(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if self.slash.sizing.take().is_some() {
+            cx.notify();
+        }
         let typing = self.slash_at_caret(window, cx);
         if typing.as_ref().map(|typing| typing.range.start) != self.slash.left {
             self.slash.left = None;
@@ -101,6 +116,10 @@ impl Workspace {
     /// The caret moved, or the keyboard went somewhere else: the list closes unless it is
     /// still for what is at the caret.
     pub(super) fn slash_moved(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if self.slash.sizing.is_some() && !table_size::is_at_caret(self, window, cx) {
+            self.slash.sizing = None;
+            cx.notify();
+        }
         let Some(open) = &self.slash.open else {
             return;
         };
@@ -111,6 +130,9 @@ impl Workspace {
     }
 
     fn move_in_slash(&mut self, down: bool, cx: &mut Context<Self>) -> bool {
+        if self.resize_table(0, if down { 1 } else { -1 }, cx) {
+            return true;
+        }
         let Some(open) = self.slash.open.as_mut() else {
             return false;
         };
@@ -127,6 +149,11 @@ impl Workspace {
 
     /// Puts the list away and leaves the slash as it was written.
     fn leave_slash(&mut self, cx: &mut Context<Self>) -> bool {
+        if let Some(sizing) = self.slash.sizing.take() {
+            self.slash.left = sizing.typing().map(|typing| typing.range.start);
+            cx.notify();
+            return true;
+        }
         let Some(open) = self.slash.open.take() else {
             return false;
         };
@@ -142,6 +169,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        if self.take_table(window, cx) {
+            return true;
+        }
         let Some(open) = self.slash.open.take() else {
             return false;
         };
@@ -149,6 +179,10 @@ impl Workspace {
         let Some(insertion) = open.offered.get(chosen.unwrap_or(open.chosen)).copied() else {
             return true;
         };
+        if insertion == Insertion::Table {
+            self.slash.ask_for_size(Sizing::after(open.typing));
+            return true;
+        }
         let when = self.slash_when(cx);
         let made = self.format(window, cx, |text, _, literal| {
             slash::insert(text, &open.typing, insertion, literal, when)
@@ -204,6 +238,16 @@ impl Workspace {
                 cx.stop_propagation();
             }
         }))
+        .capture_action(cx.listener(|this, _: &MoveLeft, _, cx| {
+            if this.resize_table(-1, 0, cx) {
+                cx.stop_propagation();
+            }
+        }))
+        .capture_action(cx.listener(|this, _: &MoveRight, _, cx| {
+            if this.resize_table(1, 0, cx) {
+                cx.stop_propagation();
+            }
+        }))
         .capture_action(cx.listener(|this, _: &Enter, window, cx| {
             if this.take_from_slash(None, window, cx) {
                 cx.stop_propagation();
@@ -227,11 +271,14 @@ impl Workspace {
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let open = self.slash.open.as_ref()?;
+        let at = match (&self.slash.sizing, &self.slash.open) {
+            (Some(sizing), _) => sizing.place(),
+            (None, open) => open.as_ref()?.typing.range.start,
+        };
         let (list, height) = self.render_slash(palette, cx)?;
         Some(pinned(
             self.editor.clone(),
-            open.typing.range.start,
+            at,
             Side::Under { height },
             list,
         ))
@@ -243,6 +290,9 @@ impl Workspace {
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> Option<(AnyElement, Pixels)> {
+        if self.slash.sizing.is_some() {
+            return self.render_table_size(palette, cx);
+        }
         let open = self.slash.open.as_ref()?;
         let when = self.slash_when(cx);
         let height = px(open.offered.len().min(ROWS) as f32 * ROW + 2. * EDGE);

@@ -18,9 +18,11 @@ use russmd_core::dates::LocalTime;
 use russmd_core::formatting::{self, Block, Change, Emphasis, State};
 use russmd_core::repeat;
 use russmd_core::slash::{self, Insertion, Typing};
+use russmd_core::table::Size;
 use tui_textarea::CursorMove;
 use unicode_width::UnicodeWidthStr;
 
+use super::sizing::Sizing;
 use super::{Adding, Editor, Wish, byte_at};
 use crate::tui::input::Input;
 
@@ -184,6 +186,8 @@ pub struct Offered {
 pub enum Part {
     Format(Face),
     Offer(usize),
+    /// A square of the grid that a table's size is chosen on.
+    Size(Size),
     /// The rest of it, where a click does nothing.
     Rest,
 }
@@ -192,10 +196,12 @@ pub enum Part {
 pub struct Over {
     pub offered: Option<Offered>,
     pub asking: Option<Asking>,
+    /// The size of a table, while that is chosen.
+    pub sizing: Option<Sizing>,
     /// What was selected when `esc` put the bar away. It comes back for another selection.
     away: Option<Range<usize>>,
     /// Where what was typed begins that `esc` left as it was written.
-    left: Option<usize>,
+    pub(super) left: Option<usize>,
     /// The slash whose place a link to a note is to have, while the note is chosen.
     linking: Option<Typing>,
     drawn: Vec<(Rect, Part)>,
@@ -214,6 +220,9 @@ impl Editor {
 
     /// A key while something is up. One that is not for it goes on to the text.
     pub(super) fn over_key(&mut self, key: KeyEvent, now: Instant) -> ControlFlow<Option<Wish>> {
+        if self.over.sizing.is_some() {
+            return self.size_key(key, now);
+        }
         let control = key.modifiers.contains(KeyModifiers::CONTROL);
         let plain = !control && !key.modifiers.contains(KeyModifiers::ALT);
         if let Some(asking) = &mut self.over.asking {
@@ -277,8 +286,12 @@ impl Editor {
         match on.map(|(_, part)| *part) {
             // What is being typed would be lost.
             _ if self.over.asking.is_some() => {}
-            None => return ControlFlow::Continue(()),
+            None => {
+                self.over.sizing = None;
+                return ControlFlow::Continue(());
+            }
             Some(Part::Rest) => {}
+            Some(Part::Size(size)) => self.take_size(size, now),
             Some(Part::Offer(nth)) => return ControlFlow::Break(self.take_offer(nth, now)),
             Some(Part::Format(format)) => {
                 if let Some(selection) = self.formattable() {
@@ -589,6 +602,10 @@ impl Editor {
                     Asked::Image
                 };
                 self.ask(what, typing.range);
+                return None;
+            }
+            Insertion::Table => {
+                self.over.sizing = Some(Sizing::after(typing));
                 return None;
             }
             Insertion::NoteLink => {
