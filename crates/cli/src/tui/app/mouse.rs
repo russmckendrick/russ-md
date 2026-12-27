@@ -1,10 +1,10 @@
 //! What a click and a turn of the wheel do. The page says where it drew each thing as it
 //! draws it, as [`Spot`]s.
 
-use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
-use super::commands::Thing;
+use super::commands::{Command, Thing};
 use super::{App, Ask, Column, Place};
 use crate::render::Goes;
 
@@ -24,6 +24,8 @@ pub enum Spot {
     KeepForm,
     /// The mark before a folder or a tag that opens it.
     Opens(Place),
+    /// The name of the list, which its order is under.
+    ListName,
     /// The field over the list.
     Search,
     Hit(usize),
@@ -63,7 +65,7 @@ impl App {
         }
         let at = Position::new(event.column, event.row);
         let ask = match event.kind {
-            MouseEventKind::Down(MouseButton::Left) => self.click(at),
+            MouseEventKind::Down(MouseButton::Left) => self.click(at, event.modifiers),
             MouseEventKind::Down(MouseButton::Right) => {
                 self.menu_at(at);
                 None
@@ -103,6 +105,7 @@ impl App {
                 Some(Thing::Todo)
             }
             Some(Spot::Place(place) | Spot::Opens(place)) => Some(Thing::Place(place)),
+            Some(Spot::ListName) => Some(Thing::List),
             Some(Spot::Mark(..) | Spot::Column(Column::Note)) => {
                 let shown = self.shown.as_ref();
                 shown.map(|shown| Thing::File(shown.rel.clone()))
@@ -114,7 +117,7 @@ impl App {
         }
     }
 
-    fn click(&mut self, at: Position) -> Option<Ask> {
+    fn click(&mut self, at: Position, held: KeyModifiers) -> Option<Ask> {
         if self.help {
             self.help = false;
             return None;
@@ -173,11 +176,21 @@ impl App {
                     self.open.insert(place);
                 }
             }
+            Spot::ListName => {
+                self.column = Column::List;
+                return self.run(Command::Sort);
+            }
             Spot::Search => self.begin_search(),
+            // Many terminals keep a click with `⇧` for selecting text, and none has `⌘`.
+            Spot::Hit(hit) if held.contains(KeyModifiers::SHIFT) => self.select_to(hit),
+            Spot::Hit(hit) if held.intersects(KeyModifiers::ALT | KeyModifiers::CONTROL) => {
+                self.toggle_selected(hit);
+            }
             // A click on the one that is chosen goes to the note, which is how it is read in
             // a window too narrow for both.
             Spot::Hit(hit) => {
                 self.home();
+                self.let_go_of_selected();
                 let again = self.hit == hit && self.column == Column::List && !self.unchosen;
                 self.unchosen = false;
                 self.hit = hit;

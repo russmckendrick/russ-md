@@ -278,11 +278,14 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 | Quick add, New Note | A line at the foot, where `tab` changes what it makes |
 | Sheet with fields (Customise Folder…) | A box with a field to a line, its name at the left. `↑` and `↓` go from one to the next, `←` and `→` change one that is one of a few, `space` or its first letter lists what it can be, and `↩` saves the box |
 | Collections, along the top of Links or in the place of Folders | Under Links in the sidebar, which `→` opens, with Unsorted last. The list is too narrow for a row of them, and Folders stays where the arrows can reach it |
+| Sort menu under the list's name | The same, from `S` or a click on the name, which has `▾` after it while there is an order to choose |
+| `⌘` click, `⇧` click, `⌘A` in the note list | `x` selects the note that is chosen as well as the others, `⇧↑` and `⇧↓` or `K` and `J` extend, `⌃A` selects them all. Also `⌥` click, and `⇧` click where the terminal passes it on |
+| Bookmark in the search field, and the sheet that names a search | `⌃S` while searching, and a line at the foot |
 | Callout, an alert that only tells | A line at the foot for four seconds |
 | An alert that asks | A box over a dimmed page that says what will go. Cancel is chosen first, so that `↩` alone deletes nothing |
 | Double click, drag | Nothing. A second click on the chosen row goes to the note |
 
-- Letters are commands wherever nothing is being typed. A capital is the same idea done another way: `n` a note and `N` one from a template, `e` write here and `E` in your own editor.
+- Letters are commands wherever nothing is being typed. A capital is the same idea done another way: `n` a note and `N` one from a template, `e` write here and `E` in your own editor. `s` goes through the kept searches and `S` sorts: it is the one pair that is not alike.
 - `esc` is as in section 5: a box or a line, then the search, then from the note to the list. It never quits. `q` does, and so does `⌃C`, which first puts away what is being typed.
 - `↩` opens or follows, `space` ticks or reads on, `tab` goes to the next link or box and then the next column, and the arrows or `h j k l` move.
 - **What is done to a note** has the app's keys as near as a terminal has them: `r` Rename, `⌫` Move to Trash, `⌃Z` and `⌃Y` undo and redo. `⌫` deletes only from the list. In a note it goes back, as it did before, and there the menu deletes.
@@ -290,6 +293,7 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 - **A name is changed at the foot,** with the old one there to be changed. `↩` keeps it and `esc` does not.
 - **A folder is named before it is made,** at the foot, as a note is. It is then the one that is chosen, with those it is in open.
 - **A menu of a folder is about that folder,** wherever the page is: New Note there makes one in it.
+- **Selected notes stay selected while the arrows move,** which they do not in the app, because `x` has no pointer to choose the next one with. The tint is on each that is selected and `▌` is on the one the keys are at. `esc` goes back to one. A command for one note says that it is.
 - **What changes in many notes at once is seen first,** in a box with the lines before and after, as the app's sheet has them. The arrows scroll the lines and `↩` does it, with its words at the foot of the box: "Rename in 4 Notes". `r` on a tag in the sidebar opens it, because what the sidebar has chosen is what `r` is about there.
 - **A note that leaves the list says where it went,** at the foot: "“Plan” is in the Trash. ⌃Z puts it back". Nothing else that worked is announced, but undo and redo say what they undid, since it may be out of sight. The next note in the list is chosen.
 - **In a menu,** the arrows pass over the lines and what cannot be used, and a letter goes to the next thing that begins with it. `.` closes it again.
@@ -317,14 +321,12 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 These are gaps and not decisions. Take a line out when it is built, and do not add one to put off half of a new feature.
 
 - The calendar of the daily notes and of Todo, and the Explore page.
-- The order chosen for a list, and choosing several notes.
 - The information panel: earlier versions, comparing with the original, the outline and what a note links to. `L` has what links to it.
 - Changing a saved link, checking whether it is dead, and highlighting in a saved page.
 - What is offered while `[[`, `#`, `:`, `> [!` and `due:` are typed. Find and replace in a note, and spelling. Image from Address… after a slash.
 - The commands for tables, and folding a heading.
 - Exporting a note as HTML or PDF.
-- Keeping a search. Those kept in the app are there.
-- Settings. They are read, and changed only where a note they name is moved or renamed (the plan, section 3.30).
+- Settings. They are read, and what is chosen in a menu here is kept in them: the colour of an icon, the order of a list and the searches.
 - Importing notes from Bear and links from a file, Markdown files outside the notes folder, and changing a diagram by its parts.
 
 ## 12. Not settled yet

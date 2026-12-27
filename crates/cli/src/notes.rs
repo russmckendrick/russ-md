@@ -5,6 +5,7 @@
 //! capture and todos use, and is kept in the history as the user's own change.
 
 mod filing;
+mod setting;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -23,6 +24,7 @@ use russmd_core::vault::Saved;
 use russmd_core::{APP_NAME, Error, daily, lang, link, template, vault};
 
 pub use self::filing::{Binned, Filed, Job};
+pub use self::setting::Setting;
 use crate::args::Places;
 
 pub struct Notes {

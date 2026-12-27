@@ -17,7 +17,7 @@ use super::filing::{Going, Into, Wanted};
 use super::form::{Tint, colours};
 use super::picking::{Choice, For, Offer, Picker};
 use super::{App, Ask, Column, Input, Place, Side, To};
-use crate::notes::Job;
+use crate::notes::{Job, Setting};
 
 impl Place {
     /// The folder or the collection that it is.
@@ -327,12 +327,9 @@ impl App {
 
     /// The colours that the icon of a row can have, with a tick by the one it has.
     pub(super) fn offer_colours(&mut self, row: SidebarRow) {
-        let mut rows = SidebarRow::ALL.into_iter().zip(self.row_colours);
-        let chosen = rows
-            .find(|(one, _)| *one == row)
-            .and_then(|(_, colour)| colour);
+        let chosen = self.settings.sidebar_choice(row);
         let choice = |name: &str, colour: Option<Accent>| {
-            let choice = Choice::Do(Command::IconColour(row, colour));
+            let choice = Choice::Do(Command::Set(Setting::IconColour(row, colour)));
             Offer::new(name.to_owned(), "", choice).ticked(colour == chosen)
         };
         let mut all = vec![choice(lang::common::default(), None), Offer::rule()];

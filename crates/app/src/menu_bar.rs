@@ -48,7 +48,7 @@ use crate::main_window;
 use crate::pins;
 use crate::recent;
 use crate::session::Session;
-use crate::workspace::{directions, reversed, templates_of};
+use crate::workspace::templates_of;
 use russmd_core::callout::Callout;
 use russmd_core::formatting::Block;
 use russmd_core::library::{Order, SortBy};
@@ -254,11 +254,12 @@ fn sort_menu(order: Option<Order>) -> Menu {
         items.push(MenuItem::separator());
     }
     items.extend(
-        directions(order)
+        order
+            .directions()
             .into_iter()
             .zip([false, true])
             .map(|(label, on)| {
-                MenuItem::action(label, SetListReversed { on }).checked(reversed(order) == on)
+                MenuItem::action(label, SetListReversed { on }).checked(order.is_reversed() == on)
             }),
     );
     Menu {

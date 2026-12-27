@@ -18,8 +18,7 @@ use russmd_core::index::Index;
 use russmd_core::links::{self, Renames};
 use russmd_core::pins::Pins;
 use russmd_core::retag::Retag;
-use russmd_core::settings::{Settings, SidebarRow};
-use russmd_core::theme::Accent;
+use russmd_core::settings::Settings;
 use russmd_core::{Error, cloud, lang, library, link, retagging, shared, vault};
 
 use super::Notes;
@@ -541,17 +540,6 @@ impl Notes {
     /// Keeps what a folder has been given, and gives back what all of them have then.
     pub fn customise(&self, folder: &Path, details: Details) -> Result<Folders, String> {
         self.change_folders(|folders| folders.set(&self.root, folder, details))
-    }
-
-    /// Gives the icon of a row of the sidebar a colour, here and in the app.
-    pub fn icon_colour(&self, row: SidebarRow, colour: Option<Accent>) -> Result<(), String> {
-        shared::change::<Settings>(&self.data_dir, |settings| {
-            let differs = settings.sidebar_choice(row) != colour;
-            settings.set_sidebar_colour(row, colour);
-            differs
-        })
-        .map(|_| ())
-        .map_err(|problem| problem.to_string())
     }
 
     fn change_folders(&self, change: impl FnOnce(&mut Folders) -> bool) -> Result<Folders, String> {

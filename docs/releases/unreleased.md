@@ -18,6 +18,7 @@ What has changed on `main` since the last release. A change that a user of the a
 - In the terminal version you can rename, move, duplicate, pin and delete notes. Press `.` on one, or right-click it, for the same menu as in the app. `r` renames and `⌫` in the list moves to the Trash, and links in your other notes follow. `⌃Z` takes back a move, a rename, a copy or a deletion, and `⌃Y` does it again.
 - The terminal version changes tags. Press `#` on a note to add tags or take them off, and `.` on a tag in the sidebar for **Rename Tag…** and **Remove Tag…**, which show you every line that will change first.
 - The terminal version has the menu of a folder. You can make, rename, move and delete folders there, and **Customise Folder…** gives one its icon, colour, description and template. Collections are under **Links** in its sidebar, with the same menu, and a saved link can be moved from one to another.
+- Lists in the terminal version are in the order you choose for them, and `S` chooses it. `x` and `⇧↓` select several notes, to pin, copy, move, tag or delete together. `⌃S` keeps the search you are making, here and in the app.
 - The terminal version has the **Trash**, at the foot of its sidebar, with **Put Back**, **Delete Now…** and **Empty Trash…**.
 - Press `:` in the terminal version for every command by its name.
 

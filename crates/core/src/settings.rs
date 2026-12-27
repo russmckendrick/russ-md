@@ -1163,6 +1163,12 @@ impl Settings {
         }
     }
 
+    /// Chooses what the links are in order of, the usual way round.
+    pub fn set_links_sort(&mut self, by: crate::link::SortBy) {
+        self.links_sort = by.id().to_owned();
+        self.links_reversed = false;
+    }
+
     /// The folders a scan of the notes folder has to know by name.
     pub fn places(&self) -> crate::library::Places<'_> {
         crate::library::Places {

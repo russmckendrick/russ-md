@@ -154,7 +154,59 @@ impl Default for Order {
     }
 }
 
+/// The run of `listed` between two of them, whichever comes first.
+pub fn between<'a>(listed: &'a [PathBuf], from: &Path, to: &Path) -> &'a [PathBuf] {
+    let at = |rel: &Path| listed.iter().position(|listed| listed == rel);
+    match (at(from), at(to)) {
+        (Some(from), Some(to)) => &listed[from.min(to)..=from.max(to)],
+        (None, Some(at)) | (Some(at), None) => &listed[at..=at],
+        (None, None) => &[],
+    }
+}
+
 impl Order {
+    /// The two directions, as the menus name them, the usual one first.
+    pub fn directions(self) -> [&'static str; 2] {
+        match self {
+            Order::By {
+                sort: SortBy::Title,
+                ..
+            } => [lang::common::a_to_z(), lang::common::z_to_a()],
+            _ => [lang::common::newest_first(), lang::common::oldest_first()],
+        }
+    }
+
+    /// Whether it is turned round.
+    pub fn is_reversed(self) -> bool {
+        match self {
+            Order::By { reversed, .. } => reversed,
+            Order::Days { oldest_first } => oldest_first,
+        }
+    }
+
+    /// The date a list in this order says of a note: the one that it is in order of, where
+    /// that is a date, and otherwise that of its last edit.
+    pub fn date_of(self, note: &Note) -> SystemTime {
+        match self {
+            Order::By {
+                sort: SortBy::Created,
+                ..
+            } => note.created.unwrap_or(note.modified),
+            _ => note.modified,
+        }
+    }
+
+    /// Whether the list is parted by those dates.
+    pub fn is_by_date(self) -> bool {
+        matches!(
+            self,
+            Order::By {
+                sort: SortBy::Edited | SortBy::Created,
+                ..
+            }
+        )
+    }
+
     /// Puts `notes`, which come newest edit first, in this order. Notes that are equal in
     /// it stay as they came.
     pub fn arrange<T>(self, notes: &mut [T], note: impl Fn(&T) -> &Note) {
@@ -741,6 +793,18 @@ mod tests {
 
     fn titles<'a>(notes: impl Iterator<Item = &'a Note>) -> Vec<&'a str> {
         notes.map(|note| note.title.as_str()).collect()
+    }
+
+    #[test]
+    fn a_run_goes_either_way_and_needs_both_ends() {
+        let listed: Vec<PathBuf> = ["A", "B", "C", "D"].map(PathBuf::from).to_vec();
+        let run = |from: &str, to: &str| between(&listed, Path::new(from), Path::new(to)).to_vec();
+        assert_eq!(run("B", "D"), listed[1..]);
+        assert_eq!(run("D", "B"), listed[1..]);
+        assert_eq!(run("C", "C"), listed[2..3]);
+        // The note it began at has left the list.
+        assert_eq!(run("Z", "B"), listed[1..2]);
+        assert!(run("Y", "Z").is_empty());
     }
 
     #[test]

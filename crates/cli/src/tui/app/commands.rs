@@ -4,15 +4,14 @@
 use std::path::{Path, PathBuf};
 
 use ratatui::layout::Rect;
-use russmd_core::library::INBOX_FOLDER;
+use russmd_core::library::{INBOX_FOLDER, SortBy};
 use russmd_core::settings::SidebarRow;
-use russmd_core::theme::Accent;
 use russmd_core::{address, lang, template, vault};
 
 use super::filing::Wanted;
 use super::picking::{Choice, For, Offer, Picker};
 use super::{App, Ask, Column, Input, Place, Row, Spot, To};
-use crate::notes::Job;
+use crate::notes::{Job, Setting};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
@@ -49,9 +48,20 @@ pub enum Command {
     NewFolder(PathBuf, Option<PathBuf>),
     /// Give a folder an icon, a colour and what it is for.
     Customise(PathBuf),
-    /// Choose the colour of the icon of a row that is always there, and give it one.
+    /// Choose the colour of the icon of a row that is always there.
     IconColours(SidebarRow),
-    IconColour(SidebarRow, Option<Accent>),
+    /// Choose something that is kept for the app too.
+    Set(Setting),
+    /// Choose the order of the list, or put its notes in this one.
+    Sort,
+    SortBy(SortBy),
+    /// Select the note as well as others, or every note there is in the list.
+    Select,
+    SelectAll,
+    /// Keep what is searched for, give a kept search another name, or keep it no more.
+    KeepSearch,
+    RenameSearch(String),
+    RemoveSearch(String),
     /// Choose the tags of a note.
     Tags,
     /// Give the tag with this key another name, or take it out of every note.
@@ -76,6 +86,22 @@ pub enum Command {
 }
 
 impl Command {
+    /// Whether it can only be done to one note at a time.
+    fn is_of_one(&self) -> bool {
+        use Command as Do;
+        matches!(
+            self,
+            Do::SaveAsTemplate
+                | Do::Edit
+                | Do::EditElsewhere
+                | Do::Open
+                | Do::Rename
+                | Do::CopyLink
+                | Do::ShowInFinder
+                | Do::LinksHere
+        )
+    }
+
     /// What a letter or a mark asks for, wherever the keyboard is.
     pub(super) fn of_key(key: char) -> Option<Command> {
         Some(match key {
@@ -92,6 +118,7 @@ impl Command {
             'z' => Command::ToggleFocus,
             '/' => Command::Search,
             's' => Command::NextSearch,
+            'S' => Command::Sort,
             'e' => Command::Edit,
             'E' => Command::EditElsewhere,
             'o' => Command::Open,
@@ -117,9 +144,12 @@ impl Command {
 type Named = (String, &'static str, Command);
 
 impl App {
-    /// What a command is about when nothing else is named: the note that is shown, or what is
-    /// of the Trash.
+    /// What a command is about when nothing else is named: the note that is shown or what is
+    /// of the Trash. With several selected it is the first, which stands for them all.
     fn on_show(&self) -> Option<PathBuf> {
+        if self.has_selected() {
+            return self.all_selected().into_iter().next();
+        }
         self.shown.as_ref().map(|shown| shown.rel.clone())
     }
 
@@ -131,9 +161,16 @@ impl App {
             if let Some(tag) = self.shown_tag() {
                 return self.run_on(Command::RenameTag(tag), None);
             }
+            if let Place::Search(words) = &self.place {
+                return self.run_on(Command::RenameSearch(words.clone()), None);
+            }
             let folder = self.place.folder();
             let folder = folder.filter(|folder| *folder != Path::new(INBOX_FOLDER));
             on = folder.map(Path::to_path_buf).or(on);
+        }
+        if command.is_of_one() && self.has_selected() && self.column != Column::Sidebar {
+            self.say(lang::terminal::that_is_for_one_note_at().to_owned(), false);
+            return None;
         }
         self.run_on(command, on)
     }
@@ -202,18 +239,39 @@ impl App {
             Command::NewFolder(parent, link) => self.begin_folder(parent, link),
             Command::Customise(folder) => self.customise(folder),
             Command::IconColours(row) => self.offer_colours(row),
-            Command::IconColour(row, colour) => {
-                return Some(Ask::IconColour(row, colour));
+            Command::Set(setting) => return self.set(setting),
+            Command::Sort => {
+                let name = self.spot_of(&Spot::ListName);
+                if !self.show_menu(Thing::List, name) {
+                    let said = if self.query.is_empty() {
+                        lang::terminal::this_list_has_an_order_of()
+                    } else {
+                        lang::terminal::what_is_found_has_the_best()
+                    };
+                    self.say(said.to_owned(), false);
+                }
             }
+            Command::SortBy(by) => return self.sort_by(by),
+            Command::Select => self.toggle_selected(self.hit),
+            Command::SelectAll => self.select_all(),
+            Command::KeepSearch => match self.words_to_keep() {
+                Some(words) => self.begin_keeping(words),
+                None => {
+                    let said = lang::terminal::there_is_no_search_to_keep();
+                    self.say(said.to_owned(), false);
+                }
+            },
+            Command::RenameSearch(words) => self.begin_keeping(words),
+            Command::RemoveSearch(words) => return self.set(Setting::DropSearch(words)),
             Command::Tick => return self.tick_chosen(),
             Command::Due => self.offer_days(),
             Command::Pin(pinned) => {
-                let notes = vec![self.a_note(on)?];
+                let notes = self.notes_at(on)?;
                 return self.file(Wanted::Pin { notes, pinned });
             }
             Command::Rename => self.begin_name(on),
             Command::Duplicate => {
-                let notes = vec![self.a_note(on)?];
+                let notes = self.notes_at(on)?;
                 return self.file(Wanted::Job(Job::Duplicate { notes }));
             }
             Command::MoveTo => self.offer_folders(on),
@@ -237,7 +295,8 @@ impl App {
                 }
                 // A saved page goes there as a note does.
                 let page = on.clone().filter(|rel| self.saved(rel).is_some());
-                let notes = vec![page.or_else(|| self.a_note(on))?];
+                let notes = page.map(|page| vec![page]);
+                let notes = notes.or_else(|| self.notes_at(on))?;
                 return self.file(Wanted::Job(Job::Trash { notes }));
             }
             Command::PutBack => return self.binned(&on?).map(|at| Ask::PutBack(at.entry.clone())),
@@ -319,8 +378,13 @@ impl App {
     /// are its own. Those that only a terminal has are at the end.
     fn commands(&self) -> Vec<Named> {
         use Command as Do;
-        let note = self.on_show().filter(|rel| self.has(rel));
-        let is_note = note.is_some();
+        // What is done to several is done to those that are selected.
+        let notes = self.notes_on_show();
+        let note = notes
+            .first()
+            .filter(|_| notes.len() == 1 && !self.has_selected());
+        let (is_note, are_notes) = (note.is_some(), !notes.is_empty());
+        let pinned = notes.iter().all(|rel| self.is_pinned(rel));
         let is_template = note
             .as_ref()
             .is_some_and(|rel| template::is_template(&self.templates, rel));
@@ -436,6 +500,12 @@ impl App {
             ),
             (true, lang::common::search_all_notes(), "/", Do::Search),
             (
+                self.words_to_keep().is_some(),
+                lang::commands::keep_this_search(),
+                "⌃S",
+                Do::KeepSearch,
+            ),
+            (
                 is_day,
                 lang::common::switch_between_edit_and_read(),
                 "e",
@@ -447,10 +517,10 @@ impl App {
             (true, lang::common::add_a_link(), "u", Do::AddLink),
             (true, lang::common::add_a_todo(), "t", Do::AddTodo),
             (
-                is_note,
+                are_notes,
                 lang::commands::pin_or_unpin_note(),
                 "",
-                Do::Pin(!note.as_ref().is_some_and(|rel| self.is_pinned(rel))),
+                Do::Pin(!pinned),
             ),
             (
                 note.as_ref().is_some_and(|rel| self.can_rename(rel)),
@@ -458,10 +528,28 @@ impl App {
                 "r",
                 Do::Rename,
             ),
-            (is_note, lang::common::duplicate_note(), "", Do::Duplicate),
-            (is_note, lang::common::add_tag(), "#", Do::Tags),
+            (are_notes, lang::common::duplicate_note(), "", Do::Duplicate),
+            (are_notes, lang::common::add_tag(), "#", Do::Tags),
             (
-                is_note,
+                self.can_sort_notes(),
+                lang::commands::sort_notes_by_date_edited(),
+                "",
+                Do::SortBy(SortBy::Edited),
+            ),
+            (
+                self.can_sort_notes(),
+                lang::commands::sort_notes_by_date_created(),
+                "",
+                Do::SortBy(SortBy::Created),
+            ),
+            (
+                self.can_sort_notes(),
+                lang::commands::sort_notes_by_name(),
+                "",
+                Do::SortBy(SortBy::Title),
+            ),
+            (
+                are_notes,
                 lang::commands::move_note_to_trash(),
                 "⌫",
                 Do::MoveToTrash,
@@ -506,7 +594,25 @@ impl App {
                 Do::Mouse,
             ),
             (
-                !self.searches.is_empty(),
+                self.can_order(),
+                lang::terminal::sort_this_list(),
+                "S",
+                Do::Sort,
+            ),
+            (
+                are_notes && self.can_order(),
+                lang::terminal::select_or_deselect_this_note(),
+                "x",
+                Do::Select,
+            ),
+            (
+                are_notes && self.can_order(),
+                lang::common::select_all(),
+                "⌃A",
+                Do::SelectAll,
+            ),
+            (
+                !self.settings.searches.is_empty(),
                 lang::terminal::next_kept_search(),
                 "s",
                 Do::NextSearch,
@@ -531,7 +637,7 @@ impl App {
                 let name = lang::commands::new_note_from_template(&template.name);
                 (name, "", Do::FromTemplate(template.rel))
             });
-        let searches = self.searches.iter().map(|search| {
+        let searches = self.settings.searches.iter().map(|search| {
             let name = lang::commands::search(&search.name);
             (name, "", Do::Go(Place::Search(search.words.clone())))
         });
@@ -572,11 +678,7 @@ impl App {
             Column::List => (self.on_show().map(Thing::File), Spot::Hit(self.hit)),
             Column::Note => (self.on_show().map(Thing::File), Spot::Column(Column::Note)),
         };
-        let near = self
-            .spots
-            .iter()
-            .find(|(_, drawn)| *drawn == spot)
-            .map(|(area, _)| *area);
+        let near = self.spot_of(&spot);
         // A menu of the note is under the line that names it, and not under the whole of it.
         let near = near.map(|area| Rect {
             height: if self.column == Column::Note {
@@ -594,10 +696,24 @@ impl App {
         }
     }
 
+    /// Where something was last drawn.
+    fn spot_of(&self, spot: &Spot) -> Option<Rect> {
+        let mut spots = self.spots.iter();
+        spots
+            .find(|(_, drawn)| drawn == spot)
+            .map(|(area, _)| *area)
+    }
+
     /// Opens the menu of a thing by `near`. `false` if it has none.
     pub(super) fn show_menu(&mut self, what: Thing, near: Option<Rect>) -> bool {
         let (title, offers, on) = match what {
             Thing::Todo => (String::new(), self.todo_menu(), None),
+            Thing::List => (String::new(), self.sort_menu(), None),
+            Thing::File(rel) if self.is_selected(&rel) && self.has_selected() => {
+                let notes = self.all_selected();
+                let title = lang::common::notes(notes.len());
+                (title, self.notes_menu(&notes), Some(rel))
+            }
             Thing::Place(place) => {
                 let on = place.folder().map(Path::to_path_buf);
                 (String::new(), self.place_menu(&place), on)
@@ -672,6 +788,37 @@ impl App {
         menu
     }
 
+    /// The menu of several notes that are selected, in the app's order.
+    fn notes_menu(&self, notes: &[PathBuf]) -> Vec<Offer> {
+        use Command as Do;
+        let item = |name: &str, key, command| Offer::new(name.to_owned(), key, Choice::Do(command));
+        // They are unpinned only if all of them are pinned.
+        let pinned = notes.iter().all(|rel| self.is_pinned(rel));
+        let pin = if pinned {
+            lang::folders::unpin_notes()
+        } else {
+            lang::folders::pin_notes()
+        };
+        vec![
+            item(pin, "", Do::Pin(!pinned)),
+            Offer::rule(),
+            item(lang::common::duplicate(), "", Do::Duplicate),
+            item(lang::common::move_to(), "▸", Do::MoveTo),
+            item(lang::common::tags(), "#", Do::Tags),
+            Offer::rule(),
+            item(lang::common::move_to_trash(), "⌫", Do::MoveToTrash),
+        ]
+    }
+
+    /// The notes that the commands are about.
+    fn notes_on_show(&self) -> Vec<PathBuf> {
+        if self.has_selected() {
+            return self.all_selected();
+        }
+        let shown = self.shown.as_ref().map(|shown| shown.rel.clone());
+        shown.filter(|rel| self.has(rel)).into_iter().collect()
+    }
+
     /// The menu of a row of the sidebar.
     fn place_menu(&self, place: &Place) -> Vec<Offer> {
         let item = |name: &str, key, command| Offer::new(name.to_owned(), key, Choice::Do(command));
@@ -690,6 +837,18 @@ impl App {
                     lang::common::remove_tag(),
                     "",
                     Command::RemoveTag(key.clone()),
+                ),
+            ],
+            Place::Search(words) => vec![
+                item(
+                    lang::search::rename(),
+                    "r",
+                    Command::RenameSearch(words.clone()),
+                ),
+                item(
+                    lang::common::remove(),
+                    "",
+                    Command::RemoveSearch(words.clone()),
                 ),
             ],
             place => match (place.folder(), place.row()) {
@@ -732,4 +891,6 @@ pub(super) enum Thing {
     Place(Place),
     /// The todo that is chosen.
     Todo,
+    /// The list itself, whose menu is its order.
+    List,
 }

@@ -8,6 +8,7 @@ mod drawing;
 mod dressing;
 mod files;
 mod filing;
+mod listing;
 mod organising;
 mod over;
 mod reaching;
@@ -20,7 +21,6 @@ use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use russmd_core::dates::Clock;
-use russmd_core::library::Scope;
 use russmd_core::theme::{Accent, ThemeTokens};
 use tempfile::TempDir;
 
@@ -53,7 +53,7 @@ impl Run {
         })
         .unwrap();
         let look = Look::theme(&ThemeTokens::pro_light(Accent::default()), Depth::Full);
-        let mut app = App::new(look, "Daily".to_owned(), notes.clock.today(), false);
+        let mut app = App::new(look, notes.settings.clone(), notes.clock.today());
         app.clock = notes.clock;
         let mut run = Run {
             _dir: dir,
@@ -169,9 +169,12 @@ fn all_notes_leaves_out_the_daily_ones_unless_the_app_lists_them() {
     run.keys("/wrapped");
     assert_eq!(run.app.hits[0].rel, Path::new("Daily/2026-12-20.md"));
     run.press(KeyCode::Esc);
-    run.app.list_in_all_notes(Scope::All);
+    run.app.settings_are(Settings {
+        days_in_all_notes: true,
+        ..Settings::default()
+    });
     assert_eq!(run.app.matched, 4);
-    run.app.list_in_all_notes(Scope::Standalone);
+    run.app.settings_are(Settings::default());
     assert_eq!(run.app.matched, 1);
 
     let mut run = Run::new(120, 20, &sample()[..2]);
@@ -439,7 +442,7 @@ fn s_goes_through_the_searches_kept_in_the_app() {
     let mut settings = Settings::default();
     settings.keep_search("Money", "budget");
     settings.keep_search("", "wrapped");
-    run.app.searches = settings.searches;
+    run.app.settings_are(settings);
     run.app.said = None;
     run.keys("s");
     // It goes by its name, and finds what its words do.
@@ -613,7 +616,7 @@ fn the_list_of_keys_scrolls_in_a_short_window() {
     let screen = run.screen();
     assert!(screen.contains("Another column") && screen.contains("for the rest"));
     assert!(!screen.contains("your own editor, $EDITOR"), "{screen}");
-    for _ in 0..40 {
+    for _ in 0..60 {
         run.keys("j");
     }
     assert!(run.screen().contains("your own editor, $EDITOR"));

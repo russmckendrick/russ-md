@@ -38,7 +38,7 @@ const AIRY: u16 = 16;
 /// The lines kept between the chosen row and the edge of the page.
 const NEAR: usize = 2;
 
-const KEYS: [(&str, &[(&str, &str)]); 6] = [
+const KEYS: [(&str, &[(&str, &str)]); 7] = [
     (
         lang::terminal::anywhere(),
         &[
@@ -52,12 +52,22 @@ const KEYS: [(&str, &[(&str, &str)]); 6] = [
             (":", lang::terminal::every_command_by_name()),
             (".", lang::terminal::the_menu_of_what_is_chosen()),
             ("⌃Z ⌃Y", lang::terminal::undo_redo_what_was_done_to()),
-            ("s", lang::terminal::the_next_search_kept_in_russ()),
+            ("⌃S", lang::terminal::keep_what_is_searched_for()),
+            ("s", lang::terminal::the_next_search_that_is_kept()),
             ("b, v", lang::terminal::show_or_hide_the_sidebar_the()),
             ("z", lang::terminal::the_note_alone_and_back()),
             ("p", lang::terminal::show_the_pictures_or_their_names()),
             ("m", lang::terminal::give_the_mouse_up_to_select()),
             ("q", lang::terminal::quit()),
+        ],
+    ),
+    (
+        lang::terminal::a_list(),
+        &[
+            ("S", lang::terminal::sort_it()),
+            ("x", lang::terminal::select_it_as_well_as_others()),
+            ("⇧ ↑ ↓, J K", lang::terminal::select_more_or_fewer()),
+            ("⌃A", lang::terminal::select_them_all()),
         ],
     ),
     (
@@ -378,6 +388,7 @@ fn foot(app: &App, frame: &mut Frame<'_>, foot: Rect) {
         let hint = match to {
             To::Name => lang::terminal::rename_foot(),
             To::Folder { .. } => lang::terminal::make_foot(),
+            To::Search { .. } => lang::terminal::keep_foot(),
             _ => lang::terminal::foot_of_a_box(),
         };
         let width = usize::from(line.width);
@@ -585,6 +596,7 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                 &[
                     ("↩", lang::terminal::to_the_list()),
                     ("↑ ↓", lang::terminal::choose()),
+                    ("⌃S", lang::terminal::keep()),
                     ("esc", lang::terminal::clear()),
                 ]
             },
@@ -616,6 +628,18 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                 ]
             }
         }
+        (Column::List, _) if app.has_selected() => {
+            const {
+                &[
+                    ("x", lang::terminal::select()),
+                    ("⇧ ↑ ↓", lang::terminal::more()),
+                    (".", lang::terminal::menu()),
+                    ("#", lang::terminal::tags_word()),
+                    ("⌫", lang::terminal::to_the_trash()),
+                    ("esc", lang::terminal::one_note()),
+                ]
+            }
+        }
         (Column::List, _) if app.unchosen => {
             const {
                 &[
@@ -631,6 +655,16 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                 &[
                     ("→", lang::terminal::list()),
                     (".", lang::terminal::menu()),
+                    ("/", lang::terminal::search()),
+                ]
+            }
+        }
+        (Column::Sidebar, Place::Search(_)) => {
+            const {
+                &[
+                    ("→", lang::terminal::list()),
+                    (".", lang::terminal::menu()),
+                    ("r", lang::terminal::rename()),
                     ("/", lang::terminal::search()),
                 ]
             }
@@ -1071,6 +1105,8 @@ fn list(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
             (0, _) => String::new(),
             (open, in_notes) => lang::terminal::to_do_in(lang::common::notes(in_notes), open),
         }
+    } else if app.has_selected() {
+        lang::notes::notes_selected(app.all_selected().len())
     } else {
         let counted: lang::Counted = match app.place {
             _ if app.place.links().is_some() => lang::common::links,
@@ -1084,7 +1120,20 @@ fn list(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
             lang::terminal::found_for(&count, app.instead.join(", "))
         }
     };
-    let name = Line::styled(clean(&app.place_name()), look.strong);
+    let mut name = Line::from(Span::styled(clean(&app.place_name()), look.strong));
+    // Its order is chosen in a menu under its name, as in the app.
+    if app.can_order() {
+        let room = usize::from(inside(column).width).saturating_sub(2);
+        name = cut_spans(name.spans, room);
+        name.push_span(Span::styled(" ▾", look.muted));
+        let line = inside(row(column, 0));
+        let wide = u16::try_from(name.width()).unwrap_or(line.width);
+        let area = Rect {
+            width: wide.min(line.width),
+            ..line
+        };
+        app.drew(area, Spot::ListName);
+    }
     heading(frame, column, name, &count, look);
     // The Trash is not searched, as it is not in the app.
     if app.place != Place::Trash {
@@ -1223,6 +1272,9 @@ fn note(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
         say(frame, page, lang::terminal::reading_your_notes(), look);
         return;
     }
+    if app.has_selected() {
+        return several(app, frame, page, look);
+    }
     let Some(shown) = &app.shown else {
         // From edge to edge, under the line that is over every column.
         let sheet = Rect {
@@ -1297,6 +1349,21 @@ fn note(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
     if let Some(shown) = &mut app.shown {
         shown.scroll = scroll;
         shown.from = None;
+    }
+}
+
+/// What is where the note would be while several are selected: how many, and what can be done.
+fn several(app: &App, frame: &mut Frame<'_>, page: Rect, look: &Look) {
+    let count = lang::notes::notes_selected(app.all_selected().len());
+    let what = lang::notes::move_pin_duplicate_or_delete_them().to_owned();
+    let lines = [
+        vec![Line::styled(count, look.strong)],
+        wrapped(&[(what, look.muted)], usize::from(page.width)),
+    ];
+    let lines: Vec<Line<'static>> = lines.into_iter().flatten().collect();
+    let from = usize::from(page.height).saturating_sub(lines.len()) / 2;
+    for (nth, line) in lines.into_iter().enumerate() {
+        put(frame, row(page, from + nth), line.centered());
     }
 }
 
@@ -1499,6 +1566,7 @@ fn hits(app: &mut App, frame: &mut Frame<'_>, area: Rect, look: &Look) {
         say(frame, inside(area), none, look);
         return;
     }
+    let several = app.has_selected();
     let mut from = 0;
     for (nth, hit) in app.hits.iter().enumerate().skip(app.hits_top) {
         // The blank line before a group is not wanted at the top.
@@ -1519,10 +1587,20 @@ fn hits(app: &mut App, frame: &mut Frame<'_>, area: Rect, look: &Look) {
         };
         for at in title_at..title_at + hit.lines() {
             let line = row(area, at);
-            if nth == app.hit && !app.unchosen {
-                let keyboard = app.column == Column::List;
-                choose(frame, line, keyboard, look.chosen_note, look);
-            }
+            let is_chosen = nth == app.hit && !app.unchosen;
+            // With several selected, the bar goes through them and the tint is on each.
+            let is_selected = if several {
+                app.is_selected(&hit.rel)
+            } else {
+                is_chosen
+            };
+            let tint = if is_selected {
+                look.chosen_note
+            } else {
+                Style::new()
+            };
+            let keyboard = is_chosen && app.column == Column::List;
+            choose(frame, line, keyboard, tint, look);
             whole.height += line.height;
         }
         let title = inside(row(area, title_at));
@@ -1650,7 +1728,7 @@ fn help(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
         lines
     };
     // Side by side where there is room for that, so that there is nothing to scroll.
-    let (first, second) = (part(&KEYS[..2]), part(&KEYS[2..]));
+    let (first, second) = (part(&KEYS[..3]), part(&KEYS[3..]));
     let wide = |lines: &[Line<'_>]| lines.iter().map(Line::width).max().unwrap_or(0);
     let left = wide(&first) + 4;
     let mut lines = if left + wide(&second) + 4 <= usize::from(area.width) {

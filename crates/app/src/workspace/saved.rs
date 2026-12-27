@@ -314,14 +314,6 @@ impl CardSize {
     }
 }
 
-/// The two directions of an order, as the menu names them, the usual one first.
-fn directions(by: SortBy) -> [&'static str; 2] {
-    match by {
-        SortBy::Saved => [lang::common::newest_first(), lang::common::oldest_first()],
-        SortBy::Title | SortBy::Site => [lang::common::a_to_z(), lang::common::z_to_a()],
-    }
-}
-
 fn first_letter(title: &str) -> SharedString {
     title
         .chars()
@@ -988,7 +980,9 @@ impl Workspace {
             .into();
         entries.push(Entry::Separator);
         entries.extend(
-            directions(order.by)
+            order
+                .by
+                .directions()
                 .into_iter()
                 .zip([false, true])
                 .map(|(label, on)| {

@@ -5,7 +5,7 @@
 //! [`Picked`], and while they are no note is open: the sheet says how many there are, and
 //! what is done to a note is done to all of them.
 
-use russmd_core::lang;
+use russmd_core::{lang, library};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -28,16 +28,6 @@ pub(super) struct Picked {
     /// Where a run of notes begins, and the note it was last taken to.
     anchor: Option<PathBuf>,
     pub(super) lead: Option<PathBuf>,
-}
-
-/// The run of `listed` between two of them, whichever comes first.
-fn run<'a>(listed: &'a [PathBuf], from: &Path, to: &Path) -> &'a [PathBuf] {
-    let at = |rel: &Path| listed.iter().position(|listed| listed == rel);
-    match (at(from), at(to)) {
-        (Some(from), Some(to)) => &listed[from.min(to)..=from.max(to)],
-        (None, Some(at)) | (Some(at), None) => &listed[at..=at],
-        (None, None) => &[],
-    }
 }
 
 impl Workspace {
@@ -155,7 +145,10 @@ impl Workspace {
             .0
             .filter(|anchor| listed.contains(anchor))
             .unwrap_or_else(|| note.clone());
-        let notes = run(&listed, &anchor, &note).iter().cloned().collect();
+        let notes = library::between(&listed, &anchor, &note)
+            .iter()
+            .cloned()
+            .collect();
         self.pick(notes, Some(anchor), Some(note), window, cx);
     }
 
@@ -358,22 +351,5 @@ fn deselect(event: &ClickEvent, window: &mut Window, cx: &mut gpui_kit::App) {
     let held = event.modifiers();
     if !held.platform && !held.shift {
         window.dispatch_action(Box::new(DeselectNote), cx);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_run_goes_either_way_and_needs_both_ends() {
-        let listed: Vec<PathBuf> = ["A", "B", "C", "D"].map(PathBuf::from).to_vec();
-        let between = |from: &str, to: &str| run(&listed, Path::new(from), Path::new(to)).to_vec();
-        assert_eq!(between("B", "D"), listed[1..]);
-        assert_eq!(between("D", "B"), listed[1..]);
-        assert_eq!(between("C", "C"), listed[2..3]);
-        // The note it began at has left the list.
-        assert_eq!(between("Z", "B"), listed[1..2]);
-        assert!(between("Y", "Z").is_empty());
     }
 }

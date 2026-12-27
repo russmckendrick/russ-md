@@ -3,7 +3,6 @@
 //! order of their own. The daily notes are always in order of their days, and only the
 //! direction can be chosen.
 
-use russmd_core::lang;
 use std::path::Path;
 
 use gpui_kit::{App, Context, Window, point, px};
@@ -15,25 +14,6 @@ use crate::actions::{SetListReversed, SetNoteSort, ShowSortMenu};
 use crate::menu_bar::{self, Told};
 use crate::menus::{self, Entry};
 use crate::session::Session;
-
-/// The two directions of an order, as the menus name them, the usual one first.
-pub fn directions(order: Order) -> [&'static str; 2] {
-    match order {
-        Order::By {
-            sort: SortBy::Title,
-            ..
-        } => [lang::common::a_to_z(), lang::common::z_to_a()],
-        _ => [lang::common::newest_first(), lang::common::oldest_first()],
-    }
-}
-
-/// Whether an order is turned round.
-pub fn reversed(order: Order) -> bool {
-    match order {
-        Order::By { reversed, .. } => reversed,
-        Order::Days { oldest_first } => oldest_first,
-    }
-}
 
 impl Workspace {
     /// Whether the list is of the days' folder, from Today or from its row in the tree.
@@ -133,12 +113,13 @@ impl Workspace {
             entries.push(Entry::Separator);
         }
         entries.extend(
-            directions(order)
+            order
+                .directions()
                 .into_iter()
                 .zip([false, true])
                 .map(|(label, on)| {
                     let action = SetListReversed { on };
-                    Entry::ticked(label, reversed(order) == on, action)
+                    Entry::ticked(label, order.is_reversed() == on, action)
                 }),
         );
         if let Some(days) = self.days_in_all_notes_item(cx) {

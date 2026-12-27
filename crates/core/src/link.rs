@@ -825,6 +825,14 @@ impl SortBy {
     pub fn from_id(id: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|by| by.id() == id)
     }
+
+    /// The two directions of this order, as the menu names them, the usual one first.
+    pub fn directions(self) -> [&'static str; 2] {
+        match self {
+            SortBy::Saved => [lang::common::newest_first(), lang::common::oldest_first()],
+            SortBy::Title | SortBy::Site => [lang::common::a_to_z(), lang::common::z_to_a()],
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

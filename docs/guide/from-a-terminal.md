@@ -78,8 +78,8 @@ Type `russmd` with nothing after it. It has the app's three columns:
   </picture>
 </p>
 
-- **The sidebar** has Today, All notes, Inbox, Todo and Links, which opens to show your [collections](saving-links.md#collections), then your folders in the colours they have in the app, the [searches you have kept](finding-and-linking.md#keeping-a-search) and your tags. Moving to one lists what is in it. All notes leaves out the daily notes, unless you have chosen to list them there in the app.
-- **The list** has the notes by when they were changed, the days by month, the links or the todos. Click **Search** at the top, or press `/`, to search. On Todo, what is overdue, due today and coming up is listed first, and then the rest by note. `space` ticks a todo, and `d` changes the day it is due. A todo you have ticked stays on the page until you leave, so you can clear it again.
+- **The sidebar** has Today, All notes, Inbox, Todo and Links, which opens to show your [collections](saving-links.md#collections), then your folders in the colours they have in the app, the [searches you have kept](finding-and-linking.md#keeping-a-search) and your tags. Moving to one lists what is in it. All notes leaves out the daily notes, unless you choose **Show Daily Notes** in its [order menu](#the-order-of-a-list).
+- **The list** has the notes, the days, the links or the todos, in [the order you choose](#the-order-of-a-list). Click **Search** at the top, or press `/`, to search. On Todo, what is overdue, due today and coming up is listed first, and then the rest by note. `space` ticks a todo, and `d` changes the day it is due. A todo you have ticked stays on the page until you leave, so you can clear it again.
 - **The note** beside it is the one chosen in the list. When you go to another place and come back, the note you were on is still chosen. Today always opens today's note.
 
 **Trash** is at the foot of the sidebar. See [the Trash](#the-trash).
@@ -106,7 +106,7 @@ In a narrower window the list and the note take turns, and in a very narrow one 
 | `[` and `]` | The daily note before and after |
 | `.` | Open the menu of what you are on: a note, a todo, a saved link, or a folder, tag or other row of the sidebar. A right click opens the menu of what is under the pointer |
 | `:` | List every command. Type a few letters of its name and press `↩` |
-| `r` | [Rename the note](#renaming-moving-and-deleting). On a folder, collection or tag in the sidebar, rename that |
+| `r` | [Rename the note](#renaming-moving-and-deleting). On a folder, collection, tag or search in the sidebar, rename that |
 | `#` | [Add or take off tags](#tags) |
 | `⌫` | In the list, move the note to the Trash. In a note, go back |
 | `⌃Z`, `⌃Y` | Undo or redo the last move, rename, copy or deletion, or the last change to a tag |
@@ -114,6 +114,9 @@ In a narrower window the list and the note take turns, and in a very narrow one 
 | `E` | Open the note in your own editor |
 | `o` | Open the note in the app, or a link in your browser |
 | `c` | On Todo, show the completed ones |
+| `S` | Choose [the order of the list](#the-order-of-a-list) |
+| `x` | [Select the note](#several-notes-at-once) as well as others. `⇧↑` and `⇧↓`, or `K` and `J`, select more or fewer, and `⌃A` all of them |
+| `⌃S` | While you search, [keep the search](#keeping-a-search) |
 | `s` | Go to the next search you have kept, and after the last to every note |
 | `b`, `v` | Hide the sidebar or the list, or bring it back. A hidden one is still there while you are in it |
 | `z` | Leave only the note, or bring both back |
@@ -133,6 +136,18 @@ Press `.` on a note for its menu, which has what the app's has: **Pin Note**, **
 - **Rename** puts the note's name at the foot for you to change. Links to the note in your other notes are changed too. A daily note is called by its date and keeps its name.
 - **Move To** lists your folders. Type a few letters to find one.
 - **Move to Trash** does not ask, because `⌃Z` puts the note back. So does `⌃Z` after a move, a rename or a copy, and `⌃Y` does it again. It goes back through what you have done since you opened the terminal version.
+
+### The order of a list
+
+Press `S`, or click the list's name, to choose what it is in order of: the date the notes were edited, the date they were made or their name, and which way round. Each folder and tag keeps its own order, as in the app, and it is the same order in both. The daily notes are always by day, and only their direction can be chosen. Links can be by the date they were saved, their title or their site.
+
+### Several notes at once
+
+Press `x` on a note to select it, move to another and press `x` again. `⇧↓` and `⇧↑` select the notes you go over. Then press `.` to pin, duplicate, move, tag or delete them together, or use the same keys as for one note. `esc` goes back to one note.
+
+### Keeping a search
+
+Press `⌃S` while you search, or with what it found in front of you, and give the search a name. It is then in the sidebar under **Searches**, here and in the app. Press `.` on it there to rename or remove it.
 
 ### Folders and collections
 
@@ -191,7 +206,7 @@ If the note is changed somewhere else while you have unsaved words in it, both a
 
 ### Using the mouse
 
-Click a place, a note or a todo to choose it, and click it again to go to it. Click a box to tick it, a link to follow it, the arrow beside a folder to open it, and **Search** to search. Right-click a note, a todo or a row of the sidebar for its menu. The wheel scrolls the column it is over.
+Click a place, a note or a todo to choose it, and click it again to go to it. Click a box to tick it, a link to follow it, the arrow beside a folder to open it, and **Search** to search. Click the list's name to change its order. Right-click a note, a todo or a row of the sidebar for its menu. `⌥`-click notes to select several, if your terminal passes that on. The wheel scrolls the column it is over.
 
 While the terminal version has the mouse, the terminal does not select text with it. Press `m` first, or hold the key your terminal has for this: `fn` in Terminal and `⌥` in iTerm2.
 

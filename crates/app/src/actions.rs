@@ -2086,10 +2086,7 @@ pub fn register(cx: &mut App) {
     // How the links are shown, and which folder they are in (the plan, section 3.31).
     cx.on_action(|action: &SetLinkSort, cx| {
         let by = action.by;
-        Session::change(cx, |session| {
-            session.settings.links_sort = by.id().to_owned();
-            session.settings.links_reversed = false;
-        });
+        Session::change(cx, |session| session.settings.set_links_sort(by));
     });
     cx.on_action(|action: &SetLinksReversed, cx| {
         let on = action.on;

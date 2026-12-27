@@ -33,8 +33,7 @@ use russmd_core::folders::Folders;
 use russmd_core::index::Index;
 use russmd_core::pins::Pins;
 use russmd_core::retagging;
-use russmd_core::settings::{self, Settings, SidebarRow};
-use russmd_core::theme::Accent;
+use russmd_core::settings::{self, Settings};
 use russmd_core::watch;
 
 use self::app::{App, Ask, Card, To, Told};
@@ -79,24 +78,12 @@ enum Job {
 pub fn run(notes: Notes) -> Result<(), String> {
     let notes = Arc::new(notes);
     let look = Look::of_settings(&notes.settings, &notes.data_dir);
-    let mut app = App::new(
-        look,
-        notes.settings.daily_folder().to_owned(),
-        notes.clock.today(),
-        notes.settings.show_done_todos,
-    );
-    app.templates = notes.settings.templates_folder().to_owned();
-    app.links = notes.settings.links_folder().to_owned();
-    app.row_colours = row_colours(&notes.settings);
-    app.searches = notes.settings.searches.clone();
-    app.all_notes = notes.settings.all_notes();
+    let mut app = App::new(look, notes.settings.clone(), notes.clock.today());
     app.root.clone_from(&notes.root);
     app.folders = notes.folders();
     app.pins = notes.pins();
     app.clock = notes.clock;
     app.backdrop.still = backdrop::reduce_motion();
-    app.sidebar = notes.settings.terminal_sidebar;
-    app.list = notes.settings.terminal_list;
     let (jobs, todo) = mpsc::channel();
     let (tell, told) = mpsc::channel();
     let tell_pictures = tell.clone();
@@ -405,9 +392,7 @@ fn main_loop(
                 columns = chosen;
                 (app.sidebar, app.list) = chosen;
             }
-            app.list_in_all_notes(settings.all_notes());
-            app.row_colours = row_colours(&settings);
-            app.keep_searches(settings.searches);
+            app.settings_are(settings);
             app.folders = notes.folders();
             app.pins_are(notes.pins());
             // Something may have been put back or deleted in the app.
@@ -415,11 +400,6 @@ fn main_loop(
             stale = true;
         }
     }
-}
-
-/// The colours chosen for the icons of the rows that are always in the sidebar.
-fn row_colours(settings: &Settings) -> [Option<Accent>; 6] {
-    SidebarRow::ALL.map(|row| settings.sidebar_choice(row))
 }
 
 /// Watches for what the app keeps being saved: the settings, which have the theme and the
@@ -629,7 +609,7 @@ fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
                 To::Template => return made(notes.add_template(&text)),
                 // The others have a folder or a note with them, and are asked for in ways of
                 // their own.
-                To::Note | To::Link | To::Name | To::Folder { .. } => {
+                To::Note | To::Link | To::Name | To::Folder { .. } | To::Search { .. } => {
                     (lang::terminal::made(), notes.add_note(&text, ""))
                 }
             };
@@ -698,7 +678,7 @@ fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
             Ok(folders) => return Told::Folders(folders),
             Err(problem) => Err(problem),
         },
-        Ask::IconColour(row, colour) => notes.icon_colour(row, colour).map(|()| None),
+        Ask::Set(setting) => notes.set(&setting).map(|()| None),
         Ask::File(job) => {
             return Told::Filed {
                 filed: Box::new(notes.file(index, job)),

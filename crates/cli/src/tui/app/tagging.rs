@@ -59,30 +59,33 @@ pub(super) struct Known {
 impl App {
     // ----- The tags of a note ----------------------------------------------------------------
 
-    /// Offers the tags for a note: those most used and those it has, ticked, and any other as
+    /// Offers the tags for notes: those most used and those they have, ticked if all of them do, and any other as
     /// it is typed. A name that is no tag yet is offered too.
     pub(super) fn offer_tags(&mut self, on: Option<PathBuf>) {
-        let Some(note) = self.a_note(on) else {
+        let Some(notes) = self.notes_at(on) else {
             return;
         };
         let Some(found) = &self.found else {
             return;
         };
         let (known, index) = (found.index.tags(), &found.index);
-        let notes = vec![note];
         let first = retagging::in_menu(known, index, &notes);
-        let own: Vec<String> = index
-            .tags_of(&notes[0])
-            .iter()
-            .map(|n| tags::key(n))
-            .collect();
+        let on = |key: &str| {
+            let has = |note: &PathBuf| {
+                index
+                    .tags_of(note)
+                    .iter()
+                    .any(|name| tags::key(name) == key)
+            };
+            notes.iter().all(has)
+        };
         let all = known
             .iter()
             .filter(|tag| tag.notes > 0)
             .map(|tag| Known {
                 name: tag.name.clone(),
                 notes: tag.notes,
-                on: own.contains(&tag.key),
+                on: on(&tag.key),
                 first: first.iter().any(|(listed, _)| listed.key == tag.key),
             })
             .collect();

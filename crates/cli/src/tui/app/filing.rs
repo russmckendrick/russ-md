@@ -160,6 +160,10 @@ impl App {
             self.say(said, true);
             return;
         }
+        let changes = filed.step.changes.iter();
+        let count = changes
+            .filter(|change| matches!(change, Change::Trashed { .. } | Change::Moved { .. }));
+        let count = count.count();
         let said = match (filed.to_finder.as_slice(), filed.renamed.first()) {
             ([name], _) => Some(lang::folders::is_in_the_finders_trash(name)),
             ([_, ..], _) => Some(lang::folders::notes_are_in_the_finders_trash(
@@ -170,10 +174,18 @@ impl App {
                 (_, None) => None,
                 (Way::Back, _) => Some(lang::terminal::step_undone(filed.step.name)),
                 (Way::Again, _) => Some(lang::terminal::step_done_again(filed.step.name)),
+                (_, Some(Change::Trashed { .. })) if count > 1 => {
+                    Some(lang::terminal::notes_are_in_the_trash(count))
+                }
                 (_, Some(Change::Trashed { rel, .. })) => {
                     Some(lang::terminal::is_in_the_trash(self.title_of(rel)))
                 }
                 (_, Some(Change::Moved { from, to, .. })) if from.parent() != to.parent() => {
+                    if count > 1 {
+                        let said = lang::terminal::notes_are_in_now(count, place_of(to));
+                        self.say(said, false);
+                        return;
+                    }
                     let title = self.title_of(from);
                     Some(lang::terminal::is_in_now(place_of(to), title))
                 }
@@ -218,6 +230,7 @@ impl App {
             .for_each(|before| before.follow(&follow));
         let cards = self.cards.iter_mut().map(|card| &mut card.rel);
         cards.chain(&mut self.naming).for_each(follow);
+        self.selected_follow(follow);
         let follow_place = |place: &mut Place| {
             if let Place::Folder(path) | Place::Collection(path) | Place::LinksTo(path) = place {
                 follow(path);
@@ -280,6 +293,7 @@ impl App {
         match at.filter(|_| self.place != Place::Todo) {
             Some(at) => {
                 self.home();
+                self.let_go_of_selected();
                 (self.hit, self.unchosen) = (at, false);
                 self.aim();
             }
@@ -331,7 +345,7 @@ impl App {
         self.file(Wanted::Job(Job::Rename { note, title }))
     }
 
-    /// Offers every folder the note could go to: all but the one it is in.
+    /// Offers every folder the notes could go to: all but the one they are in.
     pub(super) fn offer_folders(&mut self, on: Option<PathBuf>) {
         let on = match on {
             Some(rel) if self.saved(&rel).is_some() => return self.offer_collections(rel),
@@ -340,7 +354,7 @@ impl App {
                 None => on,
             },
         };
-        let Some(note) = self.a_note(on) else {
+        let Some(notes) = self.notes_at(on) else {
             return;
         };
         let Some(found) = &self.found else {
@@ -348,8 +362,13 @@ impl App {
         };
         let top = (PathBuf::new(), lang::folders::notes_folder());
         let mut all = Into::all(top, &found.library.folders);
-        all.retain(|into| Some(into.rel.as_path()) != note.parent());
-        self.offer_into(Going::Notes(vec![note]), all);
+        // The folder that they are all in is not somewhere to move them to.
+        all.retain(|into| {
+            notes
+                .iter()
+                .any(|note| Some(into.rel.as_path()) != note.parent())
+        });
+        self.offer_into(Going::Notes(notes), all);
     }
 
     pub fn is_pinned(&self, note: &Path) -> bool {

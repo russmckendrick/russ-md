@@ -10,6 +10,7 @@ mod commands;
 mod filing;
 mod form;
 mod going;
+mod listing;
 mod mouse;
 mod organising;
 mod picking;
@@ -31,12 +32,12 @@ use russmd_core::file_text::{Kind, Texts};
 use russmd_core::filing::Steps;
 use russmd_core::folders::{Details, Folders};
 use russmd_core::index::{self, Limits, Line as FoundLine};
-use russmd_core::library::{Folder, INBOX_FOLDER, Note, SavedLink, Scope};
+use russmd_core::library::{Folder, INBOX_FOLDER, Note, SavedLink};
 use russmd_core::links::{self, NewNote};
 use russmd_core::pins::Pins;
 use russmd_core::retag::Retag;
 use russmd_core::retagging::{Has, Ready, Tagged};
-use russmd_core::settings::{KeptSearch, SidebarRow};
+use russmd_core::settings::Settings;
 use russmd_core::theme::Accent;
 use russmd_core::todo::{Group, Item, Plan};
 use russmd_core::{address, daily, dates, lang, library, link, tags, todo};
@@ -45,6 +46,7 @@ use self::commands::Command;
 use self::filing::{Doing, Wanted};
 pub use self::form::{Form, Holds, Tint};
 use self::going::Before;
+pub use self::listing::Selected;
 pub use self::mouse::{Spot, matters};
 pub use self::picking::Picker;
 pub use self::tagging::TagSheet;
@@ -55,7 +57,7 @@ use super::editor::{Editor, Save};
 use super::input::Input;
 use super::pictures::{Came, Pictures};
 use crate::look::Look;
-use crate::notes::{Binned, Filed, Found, Job};
+use crate::notes::{Binned, Filed, Found, Job, Setting};
 use crate::render::{self, Drawn, Gallery};
 
 /// How long what was said stays at the foot.
@@ -126,6 +128,10 @@ pub enum To {
     Folder {
         link: Option<PathBuf>,
     },
+    /// The name of a search for these words, which is to be kept.
+    Search {
+        words: String,
+    },
 }
 
 impl To {
@@ -135,7 +141,7 @@ impl To {
             To::Todo => To::Note,
             To::Note => To::Link,
             To::Link | To::Template => To::Entry,
-            To::Name | To::Folder { .. } => self,
+            To::Name | To::Folder { .. } | To::Search { .. } => self,
         }
     }
 }
@@ -230,8 +236,8 @@ pub enum Ask {
         folder: PathBuf,
         details: Details,
     },
-    /// Give the icon of a row of the sidebar a colour, or its own again.
-    IconColour(SidebarRow, Option<Accent>),
+    /// Keep something that was chosen, for the app too.
+    Set(Setting),
     /// Give the app an address.
     Open(String),
     Quit,
@@ -250,7 +256,7 @@ impl Ask {
                 | Ask::ReadTagged { .. }
                 | Ask::GoThrough { .. }
                 | Ask::Customise { .. }
-                | Ask::IconColour(..)
+                | Ask::Set(_)
                 | Ask::Open(_)
         )
     }
@@ -501,6 +507,8 @@ struct Kept {
 
 pub struct App {
     pub look: Look,
+    /// What the user has chosen, here and in the app.
+    pub settings: Settings,
     pub daily: String,
     /// The folder templates are in, whose boxes are not todos.
     pub templates: String,
@@ -560,16 +568,14 @@ pub struct App {
     pub searching: bool,
     /// Where a search was begun from, which it goes back to.
     searched_from: Option<Place>,
-    /// The searches kept in the app's sidebar.
-    pub searches: Vec<KeptSearch>,
-    /// What All notes lists, as the app's does.
-    pub all_notes: Scope,
     pub hits: Vec<Hit>,
     pub matched: usize,
     /// What was searched for in place of a word with a slip in it.
     pub instead: Vec<String>,
     pub hit: usize,
     pub hits_top: usize,
+    /// The notes in the list that are selected together.
+    selected: Selected,
 
     pub shown: Option<Shown>,
     /// What was shown before each link that was followed. The first is the list's.
@@ -589,8 +595,6 @@ pub struct App {
     line_in: Option<PathBuf>,
     /// What the last menu was beside, for one that opens from it.
     menu_near: Option<Rect>,
-    /// The colours chosen for the icons of the rows that are always there.
-    pub row_colours: [Option<Accent>; 6],
     /// The tag that a job has changed, until the notes have been read since.
     retagged: Option<Retag>,
     pub typing: Option<(To, Input)>,
@@ -628,17 +632,17 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(look: Look, daily: String, today: Date, show_done: bool) -> App {
+    pub fn new(look: Look, settings: Settings, today: Date) -> App {
         App {
             look,
-            daily,
-            templates: russmd_core::template::TEMPLATES_FOLDER.to_owned(),
-            links: russmd_core::link::LINKS_FOLDER.to_owned(),
+            daily: settings.daily_folder().to_owned(),
+            templates: settings.templates_folder().to_owned(),
+            links: settings.links_folder().to_owned(),
             today,
             place: Place::Today,
             column: Column::Note,
-            sidebar: true,
-            list: true,
+            sidebar: settings.terminal_sidebar,
+            list: settings.terminal_list,
             open: HashSet::new(),
             root: PathBuf::new(),
             folders: Folders::default(),
@@ -664,18 +668,17 @@ impl App {
             rows: Vec::new(),
             row: 0,
             rows_top: 0,
-            show_done,
+            show_done: settings.show_done_todos,
             just_ticked: Vec::new(),
             query: Input::default(),
             searching: false,
             searched_from: None,
-            searches: Vec::new(),
-            all_notes: Scope::Standalone,
             hits: Vec::new(),
             matched: 0,
             instead: Vec::new(),
             hit: 0,
             hits_top: 0,
+            selected: Selected::default(),
             shown: None,
             trail: Vec::new(),
             befores: Vec::new(),
@@ -687,7 +690,6 @@ impl App {
             made_folder: None,
             line_in: None,
             menu_near: None,
-            row_colours: [None; 6],
             retagged: None,
             typing: None,
             editor: None,
@@ -707,6 +709,7 @@ impl App {
             spots: Vec::new(),
             side_loose: false,
             list_loose: false,
+            settings,
         }
     }
 
@@ -756,7 +759,8 @@ impl App {
     }
 
     fn in_all_notes(&self, note: &Note) -> bool {
-        self.all_notes.holds(&note.rel, note.daily.is_some())
+        let scope = self.settings.all_notes();
+        scope.holds(&note.rel, note.daily.is_some())
     }
 
     /// The day the note at `rel` is for, if it is a daily note.
@@ -766,7 +770,7 @@ impl App {
 
     /// The note the third column is to show, what led to it and where in it to begin.
     fn wanted(&self) -> Option<Shown> {
-        if self.unchosen {
+        if self.unchosen || self.has_selected() {
             return None;
         }
         let shown = |rel: &Path, by: String, from| Shown {
@@ -869,10 +873,11 @@ impl App {
                 self.folder_rows(folder, 0, &mut rows);
             }
         }
-        if !self.searches.is_empty() {
+        if !self.settings.searches.is_empty() {
             section(&mut rows, lang::notes::searches());
             rows.extend(
-                self.searches
+                self.settings
+                    .searches
                     .iter()
                     .map(|search| row(Place::Search(search.words.clone()), &search.name, 0)),
             );
@@ -948,9 +953,8 @@ impl App {
                 .collect::<Vec<_>>()
                 .join(" / "),
             Place::Search(words) => self
-                .searches
-                .iter()
-                .find(|search| search.words == *words)
+                .settings
+                .kept_search(words)
                 .map_or_else(|| words.clone(), |search| search.name.clone()),
             Place::Tag(key) => format!("#{key}"),
             Place::Trash => lang::common::trash().to_owned(),
@@ -967,6 +971,7 @@ impl App {
         self.unchosen = false;
         self.searched_from = None;
         self.home();
+        self.let_go_of_selected();
         self.befores.clear();
         if place == self.place && place != Place::Today && self.query.is_empty() {
             return;
@@ -1440,6 +1445,7 @@ impl App {
             });
             self.hits = hits.collect();
         }
+        self.tidy_selected();
         let at = |rel: &Path| self.hits.iter().position(|hit| hit.rel == rel);
         self.hit = match chosen {
             // With the one that was chosen gone, it is the one that has its place.
@@ -1479,15 +1485,23 @@ impl App {
     /// Names the groups of the list, as the app does: the daily notes by month, and notes by
     /// when they were last changed. Links are one list, and in a tag come after its notes.
     fn part(&mut self) {
+        let (order, days) = (self.order(), self.lists_days());
+        // Without dates to part them by, the notes have a name only to part them from the
+        // pinned ones and from the links.
+        let others = self.pinned > 0 || self.hits.iter().any(|hit| self.saved(&hit.rel).is_some());
         let mut last = None;
         for at in 0..self.hits.len() {
             let rel = &self.hits[at].rel;
             let group = match self.place {
                 _ if at < self.pinned => Some(lang::terminal::pinned().to_owned()),
-                Place::Today => self.day_of(rel).map(dates::month_label),
+                _ if days => {
+                    let month = self.day_of(rel).map(dates::month_label);
+                    Some(month.unwrap_or_else(|| lang::terminal::other_notes().to_owned()))
+                }
                 Place::All | Place::Folder(_) | Place::Tag(_) => match self.listed(rel) {
-                    Some(note) => dates::local(note.modified)
+                    Some(note) if order.is_by_date() => dates::local(order.date_of(note))
                         .map(|when| dates::group_label(when.date, self.today)),
+                    Some(_) => others.then(|| lang::common::notes_label().to_owned()),
                     None => Some(lang::common::links_label().to_owned()),
                 },
                 _ => None,
@@ -1510,7 +1524,7 @@ impl App {
             (false, true) => place,
             (true, _) => said.to_owned(),
         };
-        let when = dates::local(note.modified);
+        let when = dates::local(self.order().date_of(note));
         Hit {
             when: when
                 .map(|when| briefly(when, self.today, parted))
@@ -1535,6 +1549,43 @@ impl App {
         }
     }
 
+    /// The rows of the daily notes' folder, whose `notes` come in their order: the days, and
+    /// then what is in it that is for no day. Today is one of the days even when nothing is
+    /// written in it yet.
+    fn days(&self, notes: &[&Note]) -> Vec<Hit> {
+        let day_hit = |rel: &Path, day: Date, under: &str| {
+            // The title has the day. These two are what is worth saying again.
+            let near = [self.today, dates::add_days(self.today, -1)].contains(&day);
+            let when = near.then(|| dates::relative_day(day, self.today));
+            Hit {
+                when: when.unwrap_or_default(),
+                ..Hit::plain(rel, &dates::long_date(day), under.to_owned())
+            }
+        };
+        let day_of = |note: &Note| self.day_of(&note.rel);
+        let hit = |note: &&Note| match day_of(note) {
+            Some(day) => day_hit(&note.rel, day, under_title(note)),
+            None => self.note_hit(note, Path::new(&self.daily), false),
+        };
+        let mut hits: Vec<Hit> = notes.iter().map(hit).collect();
+        if !notes.iter().any(|note| day_of(note) == Some(self.today)) {
+            let oldest_first = self.order().is_reversed();
+            let is_after = |day: Date| {
+                if oldest_first {
+                    day > self.today
+                } else {
+                    day < self.today
+                }
+            };
+            let at = notes
+                .iter()
+                .position(|note| day_of(note).is_none_or(is_after));
+            let today = day_hit(&self.today_rel(), self.today, NOTHING_WRITTEN);
+            hits.insert(at.unwrap_or(hits.len()), today);
+        }
+        hits
+    }
+
     /// The notes or the links of the place, with nothing searched for.
     fn in_place(&self, found: &Found) -> Vec<Hit> {
         let folder = match &self.place {
@@ -1542,67 +1593,40 @@ impl App {
             _ => Path::new(""),
         };
         let hit = Hit::plain;
-        let link = |saved: &SavedLink| self.link_hit(saved);
-        let note = |note: &Note| self.note_hit(note, folder, true);
+        let order = self.order();
+        let note = |note: &Note| self.note_hit(note, folder, order.is_by_date());
         let library = &found.library;
+        let in_order = |holds: &dyn Fn(&Note) -> bool| {
+            let mut notes: Vec<&Note> = library.notes.iter().filter(|note| holds(note)).collect();
+            order.arrange(&mut notes, |note| *note);
+            notes
+        };
+        if self.lists_days() {
+            return self.days(&in_order(&|note| note.rel.starts_with(&self.daily)));
+        }
         match &self.place {
-            Place::Today => {
-                let mut days: Vec<(Date, Hit)> = library
-                    .notes
-                    .iter()
-                    .filter_map(|note| {
-                        let day = self.day_of(&note.rel)?;
-                        let title = dates::long_date(day);
-                        // The title has the day. These two are what is worth saying again.
-                        let near = [self.today, dates::add_days(self.today, -1)].contains(&day);
-                        let day_hit = Hit {
-                            when: if near {
-                                dates::relative_day(day, self.today)
-                            } else {
-                                String::new()
-                            },
-                            ..hit(&note.rel, &title, under_title(note).to_owned())
-                        };
-                        Some((day, day_hit))
-                    })
-                    .collect();
-                // Today is one of them even when nothing is written in it yet.
-                if days.iter().all(|(day, _)| *day != self.today) {
-                    let nothing = NOTHING_WRITTEN.to_owned();
-                    let title = dates::long_date(self.today);
-                    let today = Hit {
-                        when: dates::relative_day(self.today, self.today),
-                        ..hit(&self.today_rel(), &title, nothing)
-                    };
-                    days.push((self.today, today));
-                }
-                days.sort_by_key(|(day, _)| std::cmp::Reverse(*day));
-                days.into_iter().map(|(_, hit)| hit).collect()
-            }
             Place::Links | Place::Unsorted | Place::Collection(_) => {
                 let of = self.place.links().unwrap_or_default();
-                let links = library.links.iter();
-                links
-                    .filter(|saved| of.holds(saved, Path::new(&self.links)))
-                    .map(link)
-                    .collect()
+                let (links, top) = (&library.links, Path::new(&self.links));
+                let order = self.settings.links_order();
+                let listed = link::listed(links, top, &of, order, "", |_| false);
+                let links = listed.into_iter().filter_map(|at| links.get(at));
+                links.map(|saved| self.link_hit(saved)).collect()
             }
             Place::Tag(key) => {
                 let (tagged, pages) = (found.index.tagged(key), found.index.links_tagged(key));
-                let notes = library.notes.iter();
+                let notes = in_order(&|note| tagged.contains(&note.rel)).into_iter();
                 let links = library.links.iter();
+                let link = |saved: &SavedLink| self.link_hit(saved);
                 notes
-                    .filter(|note| tagged.contains(&note.rel))
                     .map(note)
                     .chain(links.filter(|saved| pages.contains(&saved.rel)).map(link))
                     .collect()
             }
-            Place::Folder(folder) => library
-                .notes
-                .iter()
-                .filter(|note| note.rel.starts_with(folder))
-                .map(note)
-                .collect(),
+            Place::Folder(folder) => {
+                let notes = in_order(&|note| note.rel.starts_with(folder));
+                notes.into_iter().map(note).collect()
+            }
             Place::LinksTo(rel) => {
                 let mut hits: Vec<Hit> = Vec::new();
                 for link in found.index.backlinks(rel) {
@@ -1625,13 +1649,13 @@ impl App {
                 }
                 hits
             }
-            Place::All => library
-                .notes
-                .iter()
-                .filter(|note| self.in_all_notes(note))
-                .map(note)
-                .collect(),
-            Place::Todo | Place::Search(_) => library.notes.iter().map(note).collect(),
+            Place::All => {
+                let notes = in_order(&|note| self.in_all_notes(note));
+                notes.into_iter().map(note).collect()
+            }
+            Place::Today | Place::Todo | Place::Search(_) => {
+                library.notes.iter().map(note).collect()
+            }
             Place::Trash => self.trash_hits(),
         }
     }
@@ -1682,6 +1706,7 @@ impl App {
     fn searched_anew(&mut self) {
         // The best match is the first, so the choice goes back to the top.
         self.unchosen = false;
+        self.let_go_of_selected();
         self.hits.clear();
         self.hits_top = 0;
         self.search();
@@ -1747,6 +1772,8 @@ impl App {
                 KeyCode::Char('u') => self.move_by(-self.half()),
                 KeyCode::Char('z') => return self.run(Command::Undo),
                 KeyCode::Char('y') => return self.run(Command::Redo),
+                KeyCode::Char('a') => return self.run(Command::SelectAll),
+                KeyCode::Char('s') => return self.run(Command::KeepSearch),
                 _ => {}
             }
             return None;
@@ -1756,12 +1783,15 @@ impl App {
         {
             return self.run(command);
         }
+        let more = self.column == Column::List && key.modifiers.contains(KeyModifiers::SHIFT);
         match key.code {
             // In a note they go through its links and boxes first, as in a browser.
             KeyCode::Tab if self.column == Column::Note && self.next_mark(true) => {}
             KeyCode::BackTab if self.column == Column::Note && self.next_mark(false) => {}
             KeyCode::Tab => self.turn(1),
             KeyCode::BackTab => self.turn(2),
+            KeyCode::Up if more => self.select_by(-1),
+            KeyCode::Down if more => self.select_by(1),
             KeyCode::Up | KeyCode::Char('k') => self.move_by(-1),
             KeyCode::Down | KeyCode::Char('j') => self.move_by(1),
             KeyCode::PageUp => self.move_by(-self.whole()),
@@ -1801,6 +1831,10 @@ impl App {
             (Column::List, Right | Char('l') | Enter) if self.shown.is_some() => {
                 self.column = Column::Note;
             }
+            (Column::List, Char('x')) => self.toggle_selected(self.hit),
+            (Column::List, Char('J')) => self.select_by(1),
+            (Column::List, Char('K')) => self.select_by(-1),
+            (Column::List, Esc) if self.has_selected() => self.let_go_of_selected(),
             (Column::List, Esc) if !self.query.is_empty() => self.end_search(),
             (Column::List, Esc) if matches!(self.place, Place::LinksTo(_)) => {
                 self.leave_links_here();
@@ -1843,42 +1877,20 @@ impl App {
 
     /// Goes to the next search kept in the app, and after the last to every note.
     fn next_kept_search(&mut self) {
-        if self.searches.is_empty() {
+        let searches = &self.settings.searches;
+        if searches.is_empty() {
             self.say(
                 lang::terminal::no_searches_are_kept_keep_one().to_owned(),
                 false,
             );
             return;
         }
-        let at = self
-            .searches
+        let at = searches
             .iter()
             .position(|search| self.place == Place::Search(search.words.clone()));
-        let next = self.searches.get(at.map_or(0, |at| at + 1));
+        let next = searches.get(at.map_or(0, |at| at + 1));
         let place = next.map_or(Place::All, |search| Place::Search(search.words.clone()));
         self.go(place, Column::List);
-    }
-
-    /// What All notes lists in the app now.
-    pub fn list_in_all_notes(&mut self, scope: Scope) {
-        if self.all_notes != scope {
-            self.all_notes = scope;
-            self.search();
-            // The note that is being written in stays.
-            if self.editor.is_none() {
-                self.aim();
-            }
-        }
-    }
-
-    /// The searches as the app has them now.
-    pub fn keep_searches(&mut self, searches: Vec<KeptSearch>) {
-        self.searches = searches;
-        if let Place::Search(words) = &self.place
-            && !self.searches.iter().any(|search| search.words == *words)
-        {
-            self.go(Place::All, self.column);
-        }
     }
 
     /// What the line typed at the foot makes.
@@ -1897,6 +1909,7 @@ impl App {
             ),
             To::Folder { .. } => self.new_folder_label(),
             To::Name => lang::common::rename().to_owned(),
+            To::Search { .. } => lang::search::name_of_the_search().to_owned(),
         }
     }
 
@@ -1908,6 +1921,9 @@ impl App {
             KeyCode::Enter => {
                 let (to, input) = self.typing.take()?;
                 let text = input.text();
+                if let To::Search { words } = to {
+                    return self.keep_search(text, words);
+                }
                 if text.trim().is_empty() {
                     return None;
                 }
@@ -1944,6 +1960,11 @@ impl App {
             KeyCode::Enter | KeyCode::Tab => self.searching = false,
             KeyCode::Down => self.move_by(1),
             KeyCode::Up => self.move_by(-1),
+            KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                if let Some(words) = self.words_to_keep() {
+                    self.begin_keeping(words);
+                }
+            }
             _ => {
                 let before = self.query.text();
                 self.query.key(key);

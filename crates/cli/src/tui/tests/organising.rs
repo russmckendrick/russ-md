@@ -39,7 +39,7 @@ fn collection(rel: &str) -> Place {
 
 impl Run {
     /// Goes to a place in the sidebar with the arrows, opening what it is in.
-    fn go_to(&mut self, place: &Place) {
+    pub(super) fn go_to(&mut self, place: &Place) {
         self.app.column = Column::Sidebar;
         self.press(KeyCode::Char('g'));
         for _ in 0..60 {

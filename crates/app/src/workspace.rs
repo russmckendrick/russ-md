@@ -60,7 +60,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
@@ -82,7 +82,7 @@ use russmd_core::emoji;
 use russmd_core::filing::can_move_folder;
 use russmd_core::index::Index;
 use russmd_core::index::TagCount;
-use russmd_core::library::{self, Folder, INBOX_FOLDER, Library, Order, Places, Scope, SortBy};
+use russmd_core::library::{self, Folder, INBOX_FOLDER, Library, Order, Places, Scope};
 use russmd_core::link::{self, Place};
 use russmd_core::links::Renames;
 use russmd_core::markdown::Scan;
@@ -134,7 +134,6 @@ pub use saved::{
     Shelf, Start, copied_address,
 };
 pub use search::{KEEP_SEARCH_CONTEXT, SEARCH_FIELD_KEYS};
-pub use sorting::{directions, reversed};
 pub use tagging::{ADD_TAG_CONTEXT, ADD_TAG_KEYS, TAG_PANEL_CONTEXT};
 pub use templates::TEMPLATES_CONTEXT;
 
@@ -1144,22 +1143,11 @@ impl Workspace {
         self.rows = pinning::rows(self.visible.len(), pinned, |at| {
             let note = self.visible.get(at).and_then(|at| library.notes.get(*at));
             note.and_then(|note| {
-                let timestamp = match order {
-                    Order::Days { .. } => return Some(pinning::month_group(note.daily)),
-                    Order::By {
-                        sort: SortBy::Created,
-                        ..
-                    } => note.created.unwrap_or(note.modified),
-                    Order::By {
-                        sort: SortBy::Edited,
-                        ..
-                    } => note.modified,
-                    Order::By {
-                        sort: SortBy::Title,
-                        ..
-                    } => return None,
-                };
-                dates::local(timestamp).map(|when| dates::group_label(when.date, today).into())
+                if let Order::Days { .. } = order {
+                    return Some(pinning::month_group(note.daily));
+                }
+                let when = order.is_by_date().then(|| order.date_of(note))?;
+                dates::local(when).map(|when| dates::group_label(when.date, today).into())
             })
             .or_else(|| (!links.is_empty()).then(|| lang::common::notes_caps().into()))
         });
@@ -2156,21 +2144,12 @@ impl Workspace {
             .is_none_or(|lead| *lead == note.rel);
         let rule = joins(row.checked_add(1)) || (!selected && self.row_has_rule(row));
         // The date is the one the list is in order of, where that is a date.
-        let edited_or = |other: Option<SystemTime>| {
-            dates::local(other.unwrap_or(note.modified))
-                .map(|when| dates::relative_label(when, self.today))
-                .unwrap_or_default()
-        };
-        let date = match (self.order(cx), note.daily) {
+        let order = self.order(cx);
+        let date = match (order, note.daily) {
             (Order::Days { .. }, Some(day)) => dates::relative_day(day, self.today),
-            (
-                Order::By {
-                    sort: SortBy::Created,
-                    ..
-                },
-                _,
-            ) => edited_or(note.created),
-            _ => edited_or(None),
+            _ => dates::local(order.date_of(note))
+                .map(|when| dates::relative_label(when, self.today))
+                .unwrap_or_default(),
         };
         let rel = note.rel.clone();
         let naming = self
