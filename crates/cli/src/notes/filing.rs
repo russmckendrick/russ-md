@@ -20,7 +20,7 @@ use russmd_core::links::{self, Renames};
 use russmd_core::pins::Pins;
 use russmd_core::retag::Retag;
 use russmd_core::settings::Settings;
-use russmd_core::{Error, cloud, lang, library, link, retagging, shared, vault};
+use russmd_core::{Error, cloud, lang, library, link, note, retagging, shared, text, vault};
 
 use super::Notes;
 
@@ -32,6 +32,12 @@ pub enum Job {
         folder: PathBuf,
     },
     Rename {
+        note: PathBuf,
+        title: String,
+    },
+    /// Names a note's file for the title that has been written in it. It is part of writing
+    /// that, and nothing that is undone by itself.
+    FollowTitle {
         note: PathBuf,
         title: String,
     },
@@ -81,7 +87,7 @@ impl Job {
             | Job::Trash { notes }
             | Job::Tag { notes, .. }
             | Job::Retag { notes, .. } => notes,
-            Job::Rename { note, .. } => std::slice::from_mut(note),
+            Job::Rename { note, .. } | Job::FollowTitle { note, .. } => std::slice::from_mut(note),
             Job::MoveFolder { folder, into } => {
                 if let Some(now) = followed(into, from, to) {
                     *into = now;
@@ -189,6 +195,7 @@ impl Notes {
         };
         let (mut left, mut away) = (Vec::new(), Vec::new());
         let mut retagged = None;
+        let mut follows = false;
         let (name, way, acts): (_, _, Vec<Act>) = match job {
             Job::Move { notes, folder } => (
                 lang::folders::move_it(),
@@ -200,6 +207,15 @@ impl Notes {
                 Way::Forward,
                 vec![Act::Retitle { note, title }],
             ),
+            Job::FollowTitle { note, title } => {
+                follows = true;
+                // Something else may have written the note since, and then its name is not
+                // for us to change.
+                let text = self.read(&note).unwrap_or_default();
+                let has_it = note::title(&text::decode(&text).0).as_ref() == Some(&title);
+                let act = has_it.then_some(Act::FollowTitle { note, title });
+                (lang::common::rename(), Way::Forward, Vec::from_iter(act))
+            }
             Job::Duplicate { notes } => (
                 lang::common::duplicate(),
                 Way::Forward,
@@ -300,7 +316,7 @@ impl Notes {
             step: Step {
                 name,
                 retag: retagged.clone(),
-                changes: done.changes,
+                changes: if follows { Vec::new() } else { done.changes },
             },
             moves,
             renamed: done

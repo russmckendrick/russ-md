@@ -93,7 +93,7 @@ In a narrower window the list and the note take turns, and in a very narrow one 
 | `←` and `→`, or `h` and `l` | Go to another column. In the sidebar, `→` opens a folder or tag that has others in it and `←` closes it |
 | `↑` and `↓`, or `j` and `k` | Move, or scroll the note |
 | `1`, `2`, `3`, `4` | Go to Today, Todo, All notes or Links |
-| `tab` and `⇧tab` | In a note, go to the next link, box or heading, or the one before. After the last, and in the other columns, go to the next column |
+| `tab` and `⇧tab` | In a note, go to the next link, box or heading, or the one before. After the last, and in the other columns, go to the next column, or into note info if it is open |
 | `/` | Search every note as you type, with the PDFs and pictures in them, or on Links, every link |
 | `⌃F` | [Find in the note](#finding-in-a-note) you are reading or writing in, and replace what you find |
 | `a`, `t`, `n` | Add an entry, a todo or a note. The note goes in the folder you are in, or the Inbox. `tab` changes which while you type. An entry or a note that is the address of a web page or a video becomes a card |
@@ -104,6 +104,7 @@ In a narrower window the list and the note take turns, and in a very narrow one 
 | `space` | Tick a todo, in the list or in a note, or [fold the heading](#folding-headings) you have gone to. Otherwise read on in the note, or open a folder in the sidebar |
 | `d` | Change the day the todo is due. Choose one, or type `friday` or a date |
 | `L` | List the notes that link to this one. `esc` goes back |
+| `i` | Show or hide [note info](#note-info): the headings, the note's figures, its links and its earlier versions |
 | `[` and `]` | The daily note before and after |
 | `.` | Open the menu of what you are on: a note, a todo, a saved link, or a folder, tag or other row of the sidebar. A right click opens the menu of what is under the pointer |
 | `:` | List every command. Type a few letters of its name and press `↩` |
@@ -142,9 +143,28 @@ Press `tab` until you are on a heading, and `space` to fold away what is under i
 
 If you go to something under a folded heading, by a search or a link, the heading opens while you are there. While you write in a note all of it is shown.
 
+### Note info
+
+Press `i` to open [note info](finding-and-linking.md#note-info) in the bottom right corner of the note. It has the same four tabs as in the app, and `←` and `→` go from one to the next.
+
+- **Contents** lists the headings beside a small map of the note. `↑` and `↓` go to the section before or after, and the note moves with them. With the mouse, click a heading, or drag on the map.
+- **Stats** counts the words, sections, links and todos.
+- **Links** has the notes that link here on the left and those this one links to on the right. Choose one with `↑` and `↓`, and press `↩` to go to it.
+- **History** lists the changes made to the note.
+
+`esc` or `i` puts the panel away. `tab` goes back to the note and leaves the map in the corner, and `→` or `i` brings the rest back.
+
+### Earlier versions
+
+In the **History** tab, press `↩` on a change to see the lines it added and took away. `←` and `→` switch between **This change** and **Since then**, and `↑` and `↓` go to another change. `↩` again shows the whole note with the changes marked, and `esc` goes back.
+
+`r` restores the note to what it said before that change, and `⌃Z` takes that back. `c` copies the older text. **Clear This Note’s History…** is the last line of the list. [Earlier versions of a note](finding-and-linking.md#earlier-versions-of-a-note) says how long they are kept.
+
+If a note has a [conflict copy](how-notes-are-kept.md#when-something-else-changes-a-note), press `.` on the copy and choose **Compare with Original**. `n` keeps the note as it is and `m` puts your version in it. The copy goes to the Trash either way.
+
 ### Renaming, moving and deleting
 
-Press `.` on a note for its menu, which has what the app's has: **Pin Note**, **Rename**, **Duplicate**, **Save as Template**, **Move To**, **Tags**, **Copy Link**, **Show in Finder** and **Move to Trash**. Choose with the arrows, or press the first letter of what you want, and then `↩`.
+Press `.` on a note for its menu, which has what the app's has: **Pin Note**, **Rename**, **Duplicate**, **Save as Template**, **Move To**, **Tags**, **Copy Link**, **Show in Finder**, **Show Note Info**, **Show Earlier Versions** and **Move to Trash**. Choose with the arrows, or press the first letter of what you want, and then `↩`.
 
 - **Rename** puts the note's name at the foot for you to change. Links to the note in your other notes are changed too. A daily note is called by its date and keeps its name.
 - **Move To** lists your folders. Type a few letters to find one.
@@ -184,7 +204,7 @@ Go to **Trash**, at the foot of the sidebar, to see what has been deleted here o
 
 ### Writing in a note
 
-Press `e` to write in the note you are reading. Its markdown is shown as it is typed. What you write is saved a moment after you stop, and `esc` saves it and goes back to reading.
+Press `e` to write in the note you are reading. Its markdown is shown as it is typed. What you write is saved a moment after you stop, and `esc` saves it and goes back to reading. If you changed the note's title, its file is then renamed to match, as in the app.
 
 | Keys | What it does |
 |------|--------------|

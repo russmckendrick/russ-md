@@ -20,13 +20,14 @@ use gpui_kit::{
     ListState, ParentElement, Role, SharedString, StatefulInteractiveElement, StrikethroughStyle,
     Styled, StyledText, Task, UnderlineStyle, Window, canvas, div, list, px, relative,
 };
-use russmd_core::compare::{self, Kind, Piece};
-use russmd_core::compared::{self, Drawn, Look, Shape};
-use russmd_core::history::{self, By};
+use russmd_core::compare::{Kind, Piece};
+use russmd_core::compared::{Drawn, Look, Shape};
+use russmd_core::history::By;
 use russmd_core::index::Index;
 use russmd_core::layout::InfoTab;
+use russmd_core::past::{self, Against, Change, Shown, Whose};
 use russmd_core::timeline::{self, Row, What};
-use russmd_core::{activity, dates, lang, text, vault};
+use russmd_core::{dates, lang, text};
 
 use super::super::filing::Job;
 use super::super::reading::paint_tick;
@@ -57,29 +58,6 @@ const DAY_ROW: f32 = 27.;
 const COPIED_FOR: Duration = Duration::from_millis(1400);
 /// How many changes have their lines counted before the list is drawn again.
 const COUNTED_AT_ONCE: usize = 8;
-
-/// What the note is being compared with.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(in crate::workspace) enum Against {
-    /// One of its versions, by the version's id. `since` compares it with the note as it
-    /// is, and not with the version after it.
-    Version { id: String, since: bool },
-    /// The conflict copy of the note, which holds what the user was typing.
-    Copy(PathBuf),
-}
-
-/// The version being looked at, ready to be drawn.
-struct Shown {
-    against: Against,
-    /// The text of the version, or of the copy, which Restore or Use My Version puts in
-    /// the note.
-    text: String,
-    lines: Vec<Drawn>,
-    pieces: Vec<Piece>,
-    counts: (usize, usize),
-    /// Only blank lines differ, so they are shown as lines.
-    only_blank: bool,
-}
 
 /// What the rows were made from.
 struct Source {
@@ -212,36 +190,6 @@ impl Past {
     }
 }
 
-/// A row that has the version from before its change.
-#[derive(Clone, Copy)]
-struct Change<'a> {
-    at: Option<SystemTime>,
-    id: &'a str,
-    next: Option<&'a str>,
-    by: &'a By,
-    later: usize,
-}
-
-impl<'a> Change<'a> {
-    fn of(row: &'a Row) -> Option<Change<'a>> {
-        match &row.what {
-            What::Changed {
-                id,
-                next,
-                by,
-                later,
-            } => Some(Change {
-                at: row.at,
-                id,
-                next: next.as_deref(),
-                by,
-                later: *later,
-            }),
-            _ => None,
-        }
-    }
-}
-
 impl Workspace {
     // ----- Reading and comparing -------------------------------------------------------
 
@@ -346,30 +294,24 @@ impl Workspace {
         let wait = self.past.rows.is_some();
         let history = versions::of(&self.root, cx);
         let data_dir = Session::global(cx).data_dir.clone();
+        let whose = Whose {
+            note,
+            text: now.to_string(),
+            unsaved: dirty,
+            created,
+            modified,
+        };
         self.past.listing = Some(cx.spawn(async move |this, cx| {
             if wait {
                 cx.background_executor().timer(REST).await;
             }
             let rows = cx
                 .background_spawn(async move {
-                    let versions = history.versions(&note).unwrap_or_else(|error| {
-                        eprintln!("russmd: {error}");
-                        Vec::new()
-                    });
-                    // What is being typed has not been saved, and is not another app's.
-                    let settled = versions.first().is_some_and(|version| {
-                        version.by.is_none()
-                            && (dirty
-                                || history
-                                    .read(&note, &version.id)
-                                    .is_ok_and(|was| history::same_text(&was, &now)))
-                    });
-                    let changes = activity::recent(&data_dir, usize::MAX).unwrap_or_else(|error| {
-                        eprintln!("russmd: {error}");
-                        Vec::new()
-                    });
-                    let changes = activity::of_note(changes, &note);
-                    timeline::rows(&versions, settled, &changes, created, modified)
+                    let (rows, problems) = past::list(&history, &data_dir, &whose);
+                    for problem in problems {
+                        eprintln!("russmd: {problem}");
+                    }
+                    rows
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
@@ -402,12 +344,8 @@ impl Workspace {
                     .background_spawn(async move {
                         some.into_iter()
                             .filter_map(|(id, next)| {
-                                let was = history.read(&note, &id).ok()?;
-                                let after = match &next {
-                                    Some(next) => history.read(&note, next).ok()?,
-                                    None => now.to_string(),
-                                };
-                                let counts = compare::compare(&was, &after).counts();
+                                let counts =
+                                    past::count(&history, &note, &id, next.as_deref(), &now)?;
                                 Some(((id, next), counts))
                             })
                             .collect::<Vec<_>>()
@@ -429,22 +367,20 @@ impl Workspace {
         let (Some(against), Some(note)) = (self.past.chosen.clone(), self.past.note.clone()) else {
             return;
         };
-        let (id, since) = match &against {
-            Against::Version { id, since } => (id, since),
-            Against::Copy(copy) => {
-                self.compare_with(copy.clone(), cx);
-                return;
+        let next = match &against {
+            Against::Version { id, since } => {
+                if self.past.rows.is_none() {
+                    return;
+                }
+                let Some(change) = self.past.change(id) else {
+                    // It has been cleared, or was old enough to go.
+                    self.past.put_down();
+                    return;
+                };
+                change.next.filter(|_| !since).map(str::to_owned)
             }
+            Against::Copy(_) => None,
         };
-        if self.past.rows.is_none() {
-            return;
-        }
-        let Some(change) = self.past.change(id) else {
-            // It has been cleared, or was old enough to go.
-            self.past.put_down();
-            return;
-        };
-        let next = change.next.filter(|_| !since).map(str::to_owned);
         let wanted = Compared {
             now: next.is_none().then(|| self.text.clone()),
             next: next.clone(),
@@ -462,60 +398,14 @@ impl Workspace {
         // The same version again: the note is being typed in.
         let again = self.past.ready().is_some();
         let history = versions::of(&self.root, cx);
-        let now = self.text.clone();
-        let id = id.clone();
+        let (root, now) = (self.root.clone(), self.text.clone());
         self.past.comparing = Some(cx.spawn(async move |this, cx| {
             if again {
                 cx.background_executor().timer(REST).await;
             }
             let shown = cx
                 .background_spawn(async move {
-                    let was = history.read(&note, &id)?;
-                    let after = match &next {
-                        Some(next) => history.read(&note, next)?,
-                        None => now.to_string(),
-                    };
-                    Ok::<_, russmd_core::Error>(Shown::of(against, was.clone(), &was, &after))
-                })
-                .await;
-            let _ = this.update(cx, |this, cx| {
-                match shown {
-                    Ok(shown) => this.show_lines(shown, again),
-                    Err(error) => {
-                        this.past.put_down();
-                        this.report(&error, cx);
-                    }
-                }
-                cx.notify();
-            });
-        }));
-    }
-
-    /// Compares the note with its conflict copy, if that has not been done. What is only
-    /// in the copy, which the user typed, is what is added.
-    fn compare_with(&mut self, copy: PathBuf, cx: &mut Context<Self>) {
-        let wanted = Compared {
-            against: Against::Copy(copy.clone()),
-            next: None,
-            now: Some(self.text.clone()),
-        };
-        if self
-            .past
-            .compared
-            .as_ref()
-            .is_some_and(|compared| compared.is(&wanted))
-        {
-            return;
-        }
-        self.past.compared = Some(wanted);
-        let again = self.past.ready().is_some();
-        let (root, now) = (self.root.clone(), self.text.clone());
-        self.past.comparing = Some(cx.spawn(async move |this, cx| {
-            let shown = cx
-                .background_spawn(async move {
-                    let mine = vault::read_whole(&root, &copy)?;
-                    let against = Against::Copy(copy);
-                    Ok::<_, russmd_core::Error>(Shown::of(against, mine.clone(), &now, &mine))
+                    Shown::read(&root, &history, &note, against, next.as_deref(), &now)
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
@@ -546,7 +436,7 @@ impl Workspace {
         }
         if !again {
             // The comparison opens where the first change is, a little way down.
-            let first = shown.lines.iter().position(|line| line.kind != Kind::Same);
+            let first = shown.first();
             self.past.large.scroll_to(ListOffset {
                 item_ix: first.unwrap_or(0).saturating_sub(3),
                 offset_in_item: px(0.),
@@ -784,7 +674,7 @@ impl Workspace {
 
     /// The note a conflict copy came from, while it is still there.
     pub(in crate::workspace) fn original_of(&self, copy: &Path) -> Option<PathBuf> {
-        vault::conflict_original(copy).filter(|note| self.library.note_at(note).is_some())
+        past::original(&self.library, copy)
     }
 
     /// Whether the comparison on the sheet is of the conflict that `callout` tells of.
@@ -827,18 +717,7 @@ impl Workspace {
         let Some(open) = self.open.clone().filter(|_| self.has_note_menu()) else {
             return;
         };
-        let copy = if self.original_of(&open).is_some() {
-            Some(open)
-        } else {
-            self.library
-                .notes
-                .iter()
-                .map(|note| &note.rel)
-                .filter(|rel| vault::conflict_original(rel).as_ref() == Some(&open))
-                .max()
-                .cloned()
-        };
-        if let Some(copy) = copy {
+        if let Some((_, copy)) = past::conflict(&self.library, &open) {
             self.compare_copy(&CompareCopy { copy }, window, cx);
         }
     }
@@ -1108,17 +987,11 @@ impl Workspace {
         last: bool,
         palette: &Palette,
     ) -> impl IntoElement + use<> {
-        let time = time_of(row.at);
+        let time = past::time_of(row.at);
         let (said, under, spark) = match &row.what {
             What::Now => (
                 SharedString::from(lang::history::now()),
-                match row.at.and_then(dates::local) {
-                    Some(when) => {
-                        let day = in_a_sentence(dates::relative_day(when.date, self.today));
-                        lang::history::last_edited(&day, &time)
-                    }
-                    None => String::new(),
-                },
+                past::last_edited(row.at, self.today),
                 false,
             ),
             What::Changed { by, .. } => (
@@ -1240,7 +1113,7 @@ impl Workspace {
         let Some(change) = self.past.chosen_id().and_then(|id| self.past.change(id)) else {
             return div().into_any_element();
         };
-        let when = when_of(change.at, self.today);
+        let when = past::when_of(change.at, self.today);
         let hover = palette.hover;
         let header = div()
             .flex()
@@ -1508,22 +1381,11 @@ impl Workspace {
                 lang::history::two_versions_of_this_note().to_owned(),
                 String::new(),
             ),
-            Some(change) => {
-                let when = change
-                    .at
-                    .and_then(dates::local)
-                    .map_or_else(String::new, |at| {
-                        let day = in_a_sentence(dates::relative_day(at.date, self.today));
-                        lang::history::at(&day, time_of(change.at))
-                    });
-                let counts = ready.as_ref().map_or_else(String::new, |shown| {
-                    format!("{}. ", lines_told(shown.counts.0, shown.counts.1))
-                });
-                (
-                    format!("{}{when}", timeline::before(change.by)),
-                    format!("{counts}{}.", timeline::undoes(change.later)),
-                )
-            }
+            Some(change) => past::headline(
+                &change,
+                ready.as_ref().map(|shown| shown.counts),
+                self.today,
+            ),
             None => (String::new(), String::new()),
         };
         let bar = div()
@@ -1612,24 +1474,6 @@ impl Workspace {
             .child(bar)
             .child(div().flex_1().min_h_0().child(body))
             .into_any_element()
-    }
-}
-
-impl Shown {
-    /// What differs between `was` and `now`. `text` is the one that can be put in the note.
-    fn of(against: Against, text: String, was: &str, now: &str) -> Shown {
-        let comparison = compare::compare(was, now);
-        let lines = compared::draw(was, now, &comparison);
-        Shown {
-            pieces: comparison.excerpt(),
-            counts: comparison.counts(),
-            only_blank: !lines
-                .iter()
-                .any(|line| line.kind != Kind::Same && line.shape != Shape::Blank),
-            lines,
-            text,
-            against,
-        }
     }
 }
 
@@ -1918,30 +1762,6 @@ fn unchanged(count: usize) -> String {
     lang::history::unchanged_lines(count)
 }
 
-fn time_of(at: Option<SystemTime>) -> String {
-    at.and_then(dates::local)
-        .map(|when| format!("{:02}:{:02}", when.hour, when.minute))
-        .unwrap_or_default()
-}
-
-fn when_of(at: Option<SystemTime>, today: dates::Date) -> String {
-    at.and_then(dates::local)
-        .map(|when| {
-            let day = dates::relative_day(when.date, today);
-            format!("{day}, {}", time_of(at))
-        })
-        .unwrap_or_default()
-}
-
-/// "Today" and "Yesterday" as they are written after other words.
-fn in_a_sentence(day: String) -> String {
-    if day == lang::common::today() || day == lang::common::yesterday() {
-        day.to_lowercase()
-    } else {
-        day
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1952,29 +1772,5 @@ mod tests {
         assert_eq!(lines_told(3, 2), "3 lines added, 2 taken away");
         assert_eq!(unchanged(1), "1 unchanged line");
         assert_eq!(unchanged(12), "12 unchanged lines");
-        assert_eq!(in_a_sentence("Today".into()), "today");
-        assert_eq!(in_a_sentence("Tuesday".into()), "Tuesday");
-    }
-
-    #[test]
-    fn a_version_is_ready_with_its_lines_and_what_is_left_out() {
-        let against = Against::Version {
-            id: "one".into(),
-            since: false,
-        };
-        let was = "# Plan\n\none\ntwo\nthree\nfour\n";
-        let shown = Shown::of(
-            against.clone(),
-            was.into(),
-            was,
-            &was.replace("four", "five"),
-        );
-        assert_eq!(shown.counts, (1, 1));
-        assert!(!shown.only_blank);
-        assert_eq!(shown.text, was);
-        assert!(matches!(shown.pieces[0], Piece::Gap(3)));
-        let blank = Shown::of(against, was.into(), was, &was.replace("one\n", "one\n\n"));
-        assert!(blank.only_blank);
-        assert_eq!(blank.counts, (1, 0));
     }
 }

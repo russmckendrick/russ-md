@@ -3,7 +3,9 @@
 
 mod compared;
 mod form;
+mod info;
 mod over;
+mod past;
 mod picker;
 mod tagging;
 
@@ -118,12 +120,12 @@ const KEYS: [(&str, &[(&str, &str)]); 7] = [
             ("space", lang::terminal::tick_the_box_or_read_on()),
             ("d", lang::terminal::change_the_day_the_todo_is()),
             ("L", lang::terminal::what_links_to_it()),
+            ("i", lang::terminal::what_is_in_it_and_its()),
             ("[ ]", lang::terminal::the_daily_note_before_and_after()),
             ("r", lang::terminal::rename_it()),
             ("#", lang::terminal::its_tags()),
             ("⌫", lang::terminal::move_it_to_the_trash()),
-            ("e", lang::terminal::write_in_it()),
-            ("E", lang::terminal::the_same_in_your_own_editor()),
+            ("e, E", lang::terminal::write_in_it_here_or_in_your()),
             ("o", lang::terminal::open_in_russ_md_or_a()),
         ],
     ),
@@ -526,6 +528,9 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                 &[],
             )
         };
+    }
+    if let Some(keys) = info::keys_of(app) {
+        return (keys, &[]);
     }
     if let Some(editor) = &app.editor {
         return if editor.is_stuck() {
@@ -1341,11 +1346,23 @@ fn writing(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
 }
 
 fn note(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
-    if app.editor.is_some() {
-        writing(app, frame, column, look);
-        return;
-    }
+    app.look_at_past();
     let page = page_in(column);
+    if app.comparing() {
+        app.note_height = usize::from(page.height);
+        past::comparison(app, frame, column, page, look);
+    } else if app.editor.is_some() {
+        writing(app, frame, column, look);
+    } else {
+        reading(app, frame, column, page, look);
+    }
+    app.look_at_info();
+    app.info_drawn();
+    info::info(app, frame, column, look);
+}
+
+/// The note as it is read, or what is there while none is chosen.
+fn reading(app: &mut App, frame: &mut Frame<'_>, column: Rect, page: Rect, look: &Look) {
     app.note_height = usize::from(page.height);
     if app.found.is_none() {
         say(frame, page, lang::terminal::reading_your_notes(), look);
@@ -1369,6 +1386,11 @@ fn note(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
         return;
     };
     let (rel, from, mut scroll) = (shown.rel.clone(), shown.from, shown.scroll);
+    let over = if shown.at_top {
+        0
+    } else {
+        usize::from(page.height) / 3
+    };
     let about = about(app, &rel);
     let mut words = sought(&app.query.text());
     // A file that led here is marked by its name, which is what is drawn of it.
@@ -1390,7 +1412,7 @@ fn note(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
     match app.drawn(&rel, width_of(page)) {
         Some(lines) => {
             if let Some(from) = from {
-                scroll = render::line_at(lines, from).saturating_sub(usize::from(page.height) / 3);
+                scroll = render::line_at(lines, from).saturating_sub(over);
             }
             scroll = page_of(frame, page, lines, scroll, &marked, look);
             // Tags can be above the title.
@@ -1445,7 +1467,7 @@ fn note(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
     app.spots.extend(spots);
     if let Some(shown) = &mut app.shown {
         shown.scroll = scroll;
-        shown.from = None;
+        (shown.from, shown.at_top) = (None, false);
     }
 }
 
@@ -1786,15 +1808,23 @@ fn raise<'a>(frame: &mut Frame<'_>, over: Rect, look: &Look, dress: Dress<'a>) -
 
 /// A box over the page as it is, and the area inside it.
 fn boxed<'a>(frame: &mut Frame<'_>, over: Rect, look: &Look, dress: Dress<'a>) -> Rect {
+    let shadow = Shadow::overlay()
+        .style(look.shadow)
+        .offset(Offset::new(1, 1));
+    flat(frame, over, look, |block| dress(block).shadow(shadow))
+}
+
+/// The same with no shadow, for one that stays while the page beside it is read.
+fn flat<'a>(
+    frame: &mut Frame<'_>,
+    over: Rect,
+    look: &Look,
+    dress: impl FnOnce(Block<'a>) -> Block<'a>,
+) -> Rect {
     let block = Block::bordered()
         .border_type(BorderType::Rounded)
         .border_style(look.rule)
-        .style(look.text)
-        .shadow(
-            Shadow::overlay()
-                .style(look.shadow)
-                .offset(Offset::new(1, 1)),
-        );
+        .style(look.text);
     let block = dress(block);
     let page = block.inner(over);
     frame.render_widget(Clear, over);

@@ -6,6 +6,7 @@
 
 mod adding;
 mod filing;
+mod past;
 mod setting;
 
 use std::path::{Path, PathBuf};
@@ -26,6 +27,7 @@ use russmd_core::{APP_NAME, Error, daily, lang, link, template, vault};
 
 pub use self::adding::file_typed;
 pub use self::filing::{Binned, Filed, Job};
+pub use self::past::{Apart, Pair};
 pub use self::setting::Setting;
 use crate::args::Places;
 

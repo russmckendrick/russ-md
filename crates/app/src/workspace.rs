@@ -125,7 +125,6 @@ pub use customise::{FOLDER_COLOURS_CONTEXT, FOLDER_ICONS_CONTEXT, FOLDER_PANEL_C
 pub use explore::EXPLORE_CONTEXT;
 pub use finding::FIND_FIELD_KEYS;
 pub use info::INFO_CONTEXT;
-pub(crate) use info::grouped;
 pub use info::past::{COMPARISON_CONTEXT, VERSION_CONTEXT};
 pub use keyboard::{COLUMN_CONTEXT, SHEET_CONTEXT};
 pub use reading::DIAGRAM_CONTEXT;

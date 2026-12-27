@@ -22,6 +22,8 @@ What has changed on `main` since the last release. A change that a user of the a
 - Writing in the terminal version has the rest of what the app has. Notes are offered after `[[`, and tags, days, callouts and emoji as you type them. `⌃F` finds in a note and `tab` replaces. Misspelt words are underlined, and `⌃O` or a right click has the guesses for one, the **Table** menu and every command for the text. `/` adds an image or a file, by its path or its address.
 - In a table in the terminal version, `tab` goes to the next cell and `↩` makes a row.
 - Headings fold in the terminal version. Go to one with `tab` and press `space`. What you fold there is folded in the app too.
+- The terminal version has note info. Press `i` for the headings beside a map of the note, its figures, its links both ways and its history.
+- Earlier versions of a note are in the terminal version too. Open one to see what changed, compare the whole note, restore it with `r` or copy it with `c`. A conflict copy can be compared with its note there, and either one kept.
 - The terminal version has the **Trash**, at the foot of its sidebar, with **Put Back**, **Delete Now…** and **Empty Trash…**.
 - Press `:` in the terminal version for every command by its name.
 
@@ -41,6 +43,7 @@ What has changed on `main` since the last release. A change that a user of the a
 - The cross on an earlier version closes the panel. The arrow beside it goes back to the list.
 - A click outside **Add Tag** or **Keep This Search** no longer throws away what you have typed.
 - Pinned notes come first in the terminal version too, and what you pin, delete, keep or colour in one shows in the other at once.
+- When you change a note's title in the terminal version, its file is renamed to match once you close the note, as in the app. It used to keep its old name.
 - In the terminal version `esc` in a search goes back to where you were. It used to leave you in All notes.
 
 ## Fixed

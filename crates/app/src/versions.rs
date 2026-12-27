@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use gpui_kit::{App, AppContext, Global};
-use russmd_core::deleted::Trash;
 use russmd_core::history::History;
+use russmd_core::past;
 
 use crate::notices::{self, Answer, Level};
 use crate::session::Session;
@@ -114,15 +114,8 @@ pub fn ask_to_clear(cx: &mut App) {
 
 fn clear(root: PathBuf, cx: &mut App) {
     let history = of(&root, cx);
-    let bin = Trash::new(&Session::global(cx).data_dir);
-    let cleared = cx.background_spawn(async move {
-        let (entries, _) = bin.list(&root);
-        let trashed: Vec<PathBuf> = entries
-            .iter()
-            .map(|entry| bin.dir().join(&entry.id))
-            .collect();
-        history.clear(&trashed)
-    });
+    let data_dir = Session::global(cx).data_dir.clone();
+    let cleared = cx.background_spawn(async move { past::clear_all(&history, &data_dir, &root) });
     cx.spawn(async move |cx| {
         let cleared = cleared.await;
         cx.update(|cx| {

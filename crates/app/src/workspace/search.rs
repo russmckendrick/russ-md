@@ -22,7 +22,10 @@ use gpui_kit::{
 use russmd_core::file_text::{Kind, Texts};
 use russmd_core::index::{Found, InFile, Limits, Results};
 use russmd_core::tags;
-use russmd_core::{attachment, emoji, lang};
+use russmd_core::{
+    attachment, emoji,
+    lang::{self, grouped},
+};
 
 mod kept;
 pub use kept::KEEP_SEARCH_CONTEXT;
@@ -30,7 +33,7 @@ pub(super) use kept::KeepSearchPanel;
 
 use super::finding::Jump;
 use super::keyboard::Focused;
-use super::{Mode, RowStyle, Workspace, grouped, icon};
+use super::{Mode, RowStyle, Workspace, icon};
 use crate::actions::{
     CloseSearch, InShownFile, NextSearchResult, OpenSavedLink, OpenSearchResult,
     PreviousSearchResult, SearchNotes,

@@ -42,6 +42,12 @@ impl Run {
         self.app.editor.as_ref().unwrap()
     }
 
+    /// What the note that is shown holds. Its file is called by its title, which may have
+    /// been written in it.
+    fn shown_file(&self) -> String {
+        self.read(&self.app.shown.as_ref().unwrap().rel.to_string_lossy())
+    }
+
     fn write(&self, rel: &str, text: &str) {
         fs::write(self.notes.root.join(rel), text).unwrap();
     }
@@ -66,10 +72,11 @@ fn a_note_is_written_in_and_saved_as_you_go() {
     run.press(KeyCode::Esc);
     run.rest();
     assert!(run.app.editor.is_none());
-    assert!(run.read(PLAN).contains("q?3!"));
+    assert_eq!(run.shown_file(), "# Planq?3!\n\nOne\n");
     assert!(run.screen().contains("q?3!"), "and is read again");
     let history = History::new(&run.notes.data_dir, &run.notes.root);
-    let versions = history.versions(Path::new(PLAN)).unwrap();
+    let note = &run.app.shown.as_ref().unwrap().rel;
+    let versions = history.versions(note).unwrap();
     assert_eq!(versions.len(), 1, "what it said before is kept");
 }
 
@@ -104,7 +111,7 @@ fn a_change_leaves_every_other_byte_as_it_was() {
         run.keys("x");
         run.press(KeyCode::Esc);
         run.rest();
-        assert_eq!(run.read(PLAN), now);
+        assert_eq!(run.shown_file(), now);
     }
 }
 
@@ -187,7 +194,7 @@ fn a_note_that_cannot_be_saved_stays_open_until_it_is_let_go() {
     run.press(KeyCode::Esc);
     run.rest();
     assert!(run.app.editor.is_none());
-    assert_eq!(run.read(PLAN), "xOne\n");
+    assert_eq!(run.shown_file(), "xOne\n");
 
     run.open();
     run.keys("y");
@@ -199,7 +206,7 @@ fn a_note_that_cannot_be_saved_stays_open_until_it_is_let_go() {
     run.control('c');
     assert!(run.app.editor.is_none());
     allow(0o700);
-    assert_eq!(run.read(PLAN), "xOne\n");
+    assert_eq!(run.shown_file(), "xOne\n");
 }
 
 #[test]
@@ -215,7 +222,8 @@ fn what_is_unsaved_when_the_program_ends_is_written() {
     for ask in last {
         run.app.told(perform(&run.notes, &run.index(), ask));
     }
-    assert_eq!(run.read(PLAN), "xyOne\n");
+    // The file is called by its first line, as after closing it.
+    assert_eq!(run.read("Work/xyOne.md"), "xyOne\n");
 }
 
 #[test]
@@ -285,7 +293,7 @@ fn what_a_terminal_would_act_on_is_not_drawn_but_is_kept() {
     run.keys("x");
     run.press(KeyCode::Esc);
     run.rest();
-    assert_eq!(run.read(PLAN), "xa\x1b]0;x\x07b\u{202e}c\n");
+    assert_eq!(run.shown_file(), "xa\x1b]0;x\x07b\u{202e}c\n");
 }
 
 #[test]

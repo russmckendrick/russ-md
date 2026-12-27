@@ -22,8 +22,11 @@ use ratatui::text::Line;
 use ratatui::widgets::{Clear, Paragraph};
 use russmd_core::clip::{self, Link};
 use russmd_core::dates::{Clock, LocalTime};
+use russmd_core::formatting::Change;
+use russmd_core::history::By;
 use russmd_core::index::Index;
 use russmd_core::markdown::{self, Scan};
+use russmd_core::note;
 use russmd_core::spelling;
 use russmd_core::table;
 use russmd_core::text::{self, Format, LineEnding};
@@ -35,7 +38,7 @@ pub use self::making::Make;
 use self::over::Over;
 pub use self::over::{Asked, Face, Part};
 use crate::look::Look;
-use crate::notes::is_direction;
+use crate::notes::{Apart, is_direction};
 use crate::render::{self, Gallery, Preview};
 
 /// How long after the last change a note is saved by itself.
@@ -88,6 +91,8 @@ pub struct Save {
     pub rel: PathBuf,
     pub contents: String,
     pub expected: String,
+    /// A version was put in it, which is a step of its own in the note's history.
+    pub apart: Option<Apart>,
 }
 
 pub struct Editor {
@@ -114,8 +119,12 @@ pub struct Editor {
     format: Format,
     /// What the file held when it was last read or written.
     disk: String,
-    /// What is being written.
-    saving: Option<String>,
+    /// What is being written, and the version that was put in it since the last time.
+    saving: Option<(String, Option<Apart>)>,
+    /// A version that was put in and has not been saved yet.
+    apart: Option<Apart>,
+    /// The title the note had, which its file is called by.
+    title: Option<String>,
     state: State,
     /// When the text was last changed, until that is saved.
     changed: Option<Instant>,
@@ -173,6 +182,8 @@ impl Editor {
             format,
             disk: contents,
             saving: None,
+            apart: None,
+            title: note::title(&text),
             state: State::Saved,
             changed: None,
             closing: false,
@@ -201,7 +212,7 @@ impl Editor {
     // ----- Saving ----------------------------------------------------------------------------
 
     /// The text as the file is to have it.
-    fn contents(&self) -> String {
+    pub fn contents(&self) -> String {
         text::encode(&self.area.lines().join("\n"), self.format)
     }
 
@@ -249,13 +260,15 @@ impl Editor {
 
     fn save(&mut self) -> Save {
         let contents = self.contents();
-        self.saving = Some(contents.clone());
+        let apart = self.apart.take();
+        self.saving = Some((contents.clone(), apart.clone()));
         self.state = State::Saved;
         self.changed = None;
         Save {
             rel: self.rel.clone(),
             contents,
             expected: self.disk.clone(),
+            apart,
         }
     }
 
@@ -265,7 +278,7 @@ impl Editor {
             return None;
         }
         // One that is still being written is written before this.
-        if let Some(before) = self.saving.take() {
+        if let Some((before, _)) = self.saving.take() {
             self.disk = before;
         }
         Some(self.save())
@@ -286,14 +299,16 @@ impl Editor {
 
     /// What was asked for has been written, at `rel`: elsewhere if the note had been changed.
     pub fn saved(&mut self, rel: PathBuf) {
-        if let Some(contents) = self.saving.take() {
+        if let Some((contents, _)) = self.saving.take() {
             self.disk = contents;
         }
         self.rel = rel;
     }
 
     pub fn not_saved(&mut self) {
-        self.saving = None;
+        if let Some((_, apart)) = self.saving.take() {
+            self.apart = apart.or(self.apart.take());
+        }
         self.stuck = std::mem::take(&mut self.closing);
         // Changed again since, it is tried again after a pause like any other.
         if self.state == State::Saved {
@@ -319,9 +334,42 @@ impl Editor {
         self.misspelt.clear();
         contents.clone_into(&mut self.disk);
         self.scan = markdown::scan(&text);
+        self.title = note::title(&text);
         self.text = text;
         self.stale = false;
         self.over = Over::default();
+    }
+
+    /// The title the note had when it was last read, and the one it has.
+    pub fn titles(&self) -> (Option<&str>, Option<String>) {
+        let text = self.area.lines().join("\n");
+        (self.title.as_deref(), note::title(&text))
+    }
+
+    /// Puts another text in place of this one, as one thing to undo.
+    pub fn put_text(&mut self, text: &str, by: By, now: Instant) {
+        if self.text() == text {
+            return;
+        }
+        self.apart = Some(Apart {
+            by,
+            before: self.contents(),
+        });
+        let change = Change {
+            range: 0..self.text.len(),
+            with: text.to_owned(),
+            select: 0..0,
+        };
+        self.over = Over::default();
+        self.make(&change, now);
+        self.save_now();
+    }
+
+    /// Puts the caret at the start of a line, from 0.
+    pub fn go_to_line(&mut self, line: usize) {
+        self.area.cancel_selection();
+        self.go(line, 0);
+        self.moved();
     }
 
     // ----- Typing ----------------------------------------------------------------------------
@@ -656,7 +704,22 @@ impl Editor {
 
     /// Where the caret is, as a place in the file.
     pub fn place(&self) -> usize {
-        let (row, column) = self.area.cursor();
+        self.place_in_file(self.area.cursor())
+    }
+
+    /// Where the first line in view begins and the last, as places in the file. Nothing until
+    /// it has been drawn.
+    pub fn view(&self) -> Option<(usize, usize)> {
+        let at = |y| {
+            let at = Position::new(self.page.x, y);
+            let row = self.area.cursor_at_position(at)?.0;
+            Some(self.place_in_file((row, 0)))
+        };
+        let last = self.page.bottom().checked_sub(1)?;
+        Some((at(self.page.y)?, at(last)?))
+    }
+
+    fn place_in_file(&self, (row, column): (usize, usize)) -> usize {
         let lines = self.area.lines();
         let ends = 1 + usize::from(self.format.line_ending == LineEnding::CrLf);
         let before: usize = lines[..row].iter().map(|line| line.len() + ends).sum();

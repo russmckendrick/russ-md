@@ -85,7 +85,14 @@ impl App {
         if self.doing != Doing::Nothing {
             return None;
         }
-        let (way, nothing) = match self.waiting.pop_front()? {
+        let wanted = self.waiting.pop_front()?;
+        // A version that was put in the note that is read comes before what was done to notes.
+        if matches!(wanted, Wanted::Undo | Wanted::Redo)
+            && let Some(ask) = self.turn_restore(matches!(wanted, Wanted::Undo))
+        {
+            return Some(ask);
+        }
+        let (way, nothing) = match wanted {
             Wanted::Job(job) => {
                 self.doing = Doing::Job;
                 return Some(Ask::File(job));
@@ -233,6 +240,7 @@ impl App {
         self.selected_follow(follow);
         self.folds.moved(&self.root, from, to);
         self.spelling.follow(from, to);
+        self.past.follow(follow);
         let follow_place = |place: &mut Place| {
             if let Place::Folder(path) | Place::Collection(path) | Place::LinksTo(path) = place {
                 follow(path);
@@ -487,7 +495,7 @@ impl App {
     }
 
     /// Asks before something that cannot be taken back. What does nothing is chosen first.
-    fn make_sure(&mut self, title: String, detail: String, yes: &'static str, ask: Ask) {
+    pub(super) fn make_sure(&mut self, title: String, detail: String, yes: &'static str, ask: Ask) {
         let all = vec![
             Offer::new(lang::common::cancel().to_owned(), "", Choice::No),
             Offer::new(yes.to_owned(), "", Choice::Yes),

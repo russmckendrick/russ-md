@@ -48,7 +48,10 @@ use russmd_core::shortcut::{Refused, Shortcut};
 use russmd_core::template::{self, Part, Template};
 use russmd_core::theme::{Accent, Appearance, Status};
 use russmd_core::update::{Install, UPGRADE_COMMAND};
-use russmd_core::{lang, library, text, vault};
+use russmd_core::{
+    lang::{self, grouped},
+    library, text, vault,
+};
 
 use crate::actions::{
     CancelClientChange, CancelHotkeyRecording, ChangeNotesFolder, CheckForUpdates, ClearHistory,
@@ -81,7 +84,7 @@ use crate::tip;
 use crate::updates::{Phase, Updates};
 use crate::versions::{self, Kept};
 use crate::workspace::{
-    LibraryCounts, grouped, icon as svg_icon, segment_shape, sidebar_glyph, templates_of,
+    LibraryCounts, icon as svg_icon, segment_shape, sidebar_glyph, templates_of,
 };
 
 /// The key context of the window, for the keys that belong to it alone.

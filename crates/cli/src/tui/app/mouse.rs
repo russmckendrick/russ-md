@@ -38,6 +38,12 @@ pub enum Spot {
     FindBar,
     /// A link, a box or a heading in the note, by its number.
     Mark(usize, Goes),
+    /// Note info, a row in it, its map, and anything there or over a comparison that does a
+    /// command.
+    Info,
+    InfoRow(usize),
+    Map,
+    Do(Command),
     /// The box over the page, and a row in it.
     Over,
     Offer(usize),
@@ -59,7 +65,7 @@ impl App {
         self.spots.push((area, spot));
     }
 
-    fn spot(&self, at: Position) -> Option<&Spot> {
+    pub(super) fn spot(&self, at: Position) -> Option<&Spot> {
         let on = self.spots.iter().rev().find(|(area, _)| area.contains(at));
         on.map(|(_, spot)| spot)
     }
@@ -80,6 +86,11 @@ impl App {
                 // Anywhere else the keyboard goes there, and what was found is let go of.
                 _ => self.put_away_find(),
             }
+        }
+        let free = !self.is_boxed() && !self.help && self.typing.is_none();
+        if free && let Some(ask) = self.info_mouse(&event) {
+            self.aim();
+            return ask;
         }
         if !self.is_boxed() && self.writing_mouse(&event) {
             return self.wished.take();
@@ -246,6 +257,7 @@ impl App {
                 return self.act(&goes);
             }
             Spot::Find { .. } | Spot::FindBar => {}
+            Spot::Info | Spot::InfoRow(_) | Spot::Map | Spot::Do(_) => {}
             Spot::Over | Spot::Offer(_) | Spot::ChangeTag | Spot::Field(_) | Spot::KeepForm => {}
         }
         None
@@ -292,6 +304,7 @@ impl App {
                 }
                 self.list_loose = true;
             }
+            Some(Column::Note) if self.comparing() => self.scroll_comparison(by * TURN),
             Some(Column::Note) => self.scroll_note(by * TURN),
             None => {}
         }

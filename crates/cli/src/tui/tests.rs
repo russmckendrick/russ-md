@@ -13,6 +13,7 @@ mod folding;
 mod listing;
 mod organising;
 mod over;
+mod past;
 mod reaching;
 mod spelling;
 mod tagging;
@@ -622,13 +623,13 @@ fn the_list_of_keys_scrolls_in_a_short_window() {
     run.keys("?");
     let screen = run.screen();
     assert!(screen.contains("Another column") && screen.contains("for the rest"));
-    assert!(!screen.contains("your own editor, $EDITOR"), "{screen}");
+    assert!(!screen.contains("or in your $EDITOR"), "{screen}");
     for _ in 0..60 {
         run.keys("j");
     }
-    assert!(run.screen().contains("your own editor, $EDITOR"));
+    assert!(run.screen().contains("or in your $EDITOR"));
     // Any other key puts it away, and does nothing else.
     run.keys("2");
     assert_eq!(run.app.place, Place::Today);
-    assert!(!run.screen().contains("your own editor, $EDITOR"));
+    assert!(!run.screen().contains("or in your $EDITOR"));
 }

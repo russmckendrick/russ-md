@@ -55,11 +55,13 @@ impl App {
 
     /// Shows the note at `rel` on top of the one that is read, from the place `from` in it.
     pub(super) fn visit(&mut self, rel: PathBuf, from: Option<usize>) {
+        self.let_go_of_info();
         let was = self.shown.replace(Shown {
             rel,
             by: String::new(),
             scroll: 0,
             from,
+            at_top: false,
             file: None,
             chosen: None,
             lifted: BTreeSet::new(),

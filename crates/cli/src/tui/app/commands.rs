@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use ratatui::layout::Rect;
 use russmd_core::callout::Callout;
 use russmd_core::formatting::{Block, Emphasis};
-use russmd_core::library::{INBOX_FOLDER, SortBy};
+use russmd_core::layout::InfoTab;
+use russmd_core::library::{self, INBOX_FOLDER, SortBy};
 use russmd_core::settings::SidebarRow;
 use russmd_core::sketch::Family;
 use russmd_core::table::{self, Align};
@@ -82,6 +83,28 @@ pub enum Command {
     Undo,
     Redo,
     LinksHere,
+    /// Show note info, or put it away.
+    NoteInfo,
+    InfoTab(InfoTab),
+    /// The versions of the note, one of them beside it and in place of it, and what can be
+    /// done with that.
+    ShowHistory,
+    OpenComparison,
+    CloseComparison,
+    BackToVersions,
+    NewerVersion,
+    OlderVersion,
+    SinceThen(bool),
+    RestoreVersion,
+    CopyVersion,
+    /// Compare a note with its conflict copy, from either of them, and choose one.
+    CompareConflict,
+    KeepThisNote,
+    UseMyVersion,
+    /// Delete every version of the note, or of every note.
+    ClearHistory {
+        every: bool,
+    },
     /// Find in the note that is on show, and replace what is found.
     Find,
     Replace,
@@ -120,6 +143,10 @@ impl Command {
                 | Do::CopyLink
                 | Do::ShowInFinder
                 | Do::LinksHere
+                | Do::NoteInfo
+                | Do::ShowHistory
+                | Do::CompareConflict
+                | Do::ClearHistory { every: false }
         )
     }
 
@@ -150,6 +177,7 @@ impl Command {
             'r' => Command::Rename,
             '#' => Command::Tags,
             'L' => Command::LinksHere,
+            'i' => Command::NoteInfo,
             'p' => Command::Pictures,
             'm' => Command::Mouse,
             '.' => Command::Menu,
@@ -409,6 +437,23 @@ impl App {
             Command::Undo => return self.file(Wanted::Undo),
             Command::Redo => return self.file(Wanted::Redo),
             Command::LinksHere => self.list_links_here(),
+            Command::NoteInfo => self.toggle_info(),
+            Command::InfoTab(tab) => {
+                self.show_info(Some(tab));
+            }
+            Command::ShowHistory => self.show_history(),
+            Command::OpenComparison => self.open_comparison(),
+            Command::CloseComparison => self.leave_comparison(),
+            Command::BackToVersions => self.put_down_version(),
+            Command::NewerVersion => self.step_version(false),
+            Command::OlderVersion => self.step_version(true),
+            Command::SinceThen(to) => self.compare_since(to),
+            Command::RestoreVersion => return self.restore_version(),
+            Command::CopyVersion => self.copy_version(),
+            Command::CompareConflict => self.compare_conflict(&on?),
+            Command::KeepThisNote => return self.keep_this_note(),
+            Command::UseMyVersion => return self.use_my_version(),
+            Command::ClearHistory { every } => self.ask_to_clear(every),
             Command::Find => return self.find_in_note(false),
             Command::Replace => return self.find_in_note(true),
             Command::Fold(on) => return self.fold_heading(on),
@@ -480,12 +525,16 @@ impl App {
 
     /// Whether the note's title can be changed. A daily note's is its date.
     pub(super) fn can_rename(&self, note: &Path) -> bool {
-        let places = russmd_core::library::Places {
+        vault::follows_title(self.kinds(), note) || template::is_template(&self.templates, note)
+    }
+
+    /// The folders that notes of a kind of their own are in.
+    pub(super) fn kinds(&self) -> library::Places<'_> {
+        library::Places {
             daily: &self.daily,
             templates: &self.templates,
-            ..russmd_core::library::Places::default()
-        };
-        vault::follows_title(places, note) || template::is_template(&self.templates, note)
+            ..library::Places::default()
+        }
     }
 
     // ----- Every command ---------------------------------------------------------------------
@@ -506,7 +555,10 @@ impl App {
             .is_some_and(|rel| template::is_template(&self.templates, rel));
         let is_day = self.shown.is_some() && self.place != Place::Trash;
         let (can_fold, can_open) = self.can_fold();
-        let (undo, redo) = self.steps.names();
+        let (undo, redo) = self.step_names();
+        let about = self.info_note().is_some();
+        let version = self.past.change().is_some();
+        let (comparing, conflict) = (self.comparing(), self.past.copy().is_some());
         let tag = self.shown_tag();
         let folder = self.place.folder().map(Path::to_path_buf);
         let customise = if matches!(self.place, Place::Collection(_)) {
@@ -578,6 +630,96 @@ impl App {
                 lang::commands::enter_or_exit_focus_mode(),
                 "z",
                 Do::ToggleFocus,
+            ),
+            (
+                about,
+                lang::commands::show_or_hide_note_info(),
+                "i",
+                Do::NoteInfo,
+            ),
+            (
+                about,
+                lang::common::show_earlier_versions(),
+                "",
+                Do::ShowHistory,
+            ),
+            (
+                version && !comparing,
+                lang::commands::open_comparison_with_version(),
+                "↩",
+                Do::OpenComparison,
+            ),
+            (
+                comparing,
+                lang::commands::close_comparison(),
+                "esc",
+                Do::CloseComparison,
+            ),
+            (
+                version,
+                lang::commands::show_newer_version(),
+                "↑",
+                Do::NewerVersion,
+            ),
+            (
+                version,
+                lang::commands::show_older_version(),
+                "↓",
+                Do::OlderVersion,
+            ),
+            (
+                version && self.past.is_since(),
+                lang::commands::compare_this_change(),
+                "←",
+                Do::SinceThen(false),
+            ),
+            (
+                version && !self.past.is_since(),
+                lang::commands::compare_since_then(),
+                "→",
+                Do::SinceThen(true),
+            ),
+            (
+                version,
+                lang::commands::restore_version(),
+                "r",
+                Do::RestoreVersion,
+            ),
+            (
+                version || conflict,
+                lang::commands::copy_version(),
+                "c",
+                Do::CopyVersion,
+            ),
+            (
+                !conflict && self.conflict().is_some(),
+                lang::commands::compare_conflict_copy(),
+                "",
+                Do::CompareConflict,
+            ),
+            (
+                conflict,
+                lang::common::keep_this_note(),
+                "n",
+                Do::KeepThisNote,
+            ),
+            (
+                conflict,
+                lang::common::use_my_version(),
+                "m",
+                Do::UseMyVersion,
+            ),
+            (
+                about,
+                lang::common::clear_this_notes_history(),
+                "",
+                Do::ClearHistory { every: false },
+            ),
+            (
+                true,
+                lang::commands::clear_the_history_of_every_note(),
+                "",
+                Do::ClearHistory { every: true },
             ),
             (
                 self.shown.is_some(),
@@ -905,7 +1047,12 @@ impl App {
             let named = IN_TABLE.into_iter().flatten();
             all.extend(named.map(|(_, name, command)| text(name, Make::InTable(*command))));
         }
+        let named = |name: &str, command| Offer::new(name.to_owned(), "", Choice::Do(command));
+        let info = lang::commands::show_or_hide_note_info();
+        let versions = lang::common::show_earlier_versions();
         all.extend([
+            named(info, Command::NoteInfo),
+            named(versions, Command::ShowHistory),
             text(lang::common::add_image_or_file(), Make::File),
             text(lang::common::add_image_from_address(), Make::Image),
         ]);
@@ -1109,7 +1256,26 @@ impl App {
             Offer::rule(),
             item(lang::folders::copy_link(), "", Do::CopyLink),
         ];
-        menu.extend(last);
+        let conflict = vault::conflict_original(rel).filter(|note| self.has(note));
+        if conflict.is_some() {
+            let compare = lang::folders::compare_with_original();
+            menu.insert(menu.len() - 1, item(compare, "", Do::CompareConflict));
+        }
+        let [finder, rule, trash] = last;
+        menu.push(finder);
+        // Both are of the note that is shown, and the menu can be of another.
+        if self.info_note() == Some(rel) {
+            let info = if self.info_has_keys() {
+                lang::notes::hide_note_info()
+            } else {
+                lang::notes::show_note_info()
+            };
+            menu.push(Offer::rule());
+            menu.push(item(info, "i", Do::NoteInfo));
+            let versions = lang::common::show_earlier_versions();
+            menu.push(item(versions, "", Do::ShowHistory));
+        }
+        menu.extend([rule, trash]);
         menu
     }
 

@@ -12,9 +12,11 @@ mod finding;
 mod folding;
 mod form;
 mod going;
+mod info;
 mod listing;
 mod mouse;
 mod organising;
+mod past;
 mod picking;
 mod spelling;
 mod tagging;
@@ -36,25 +38,32 @@ use russmd_core::file_text::{Kind, Texts};
 use russmd_core::filing::Steps;
 use russmd_core::folders::{Details, Folders};
 use russmd_core::folds::{Folded, Folds};
+use russmd_core::history::By;
 use russmd_core::index::{self, Limits, Line as FoundLine};
+use russmd_core::layout::InfoTab;
 use russmd_core::library::{Folder, INBOX_FOLDER, Note, SavedLink};
 use russmd_core::links::{self, NewNote};
+use russmd_core::past::{Against, Shown as Version, Whose};
 use russmd_core::pins::Pins;
 use russmd_core::retag::Retag;
 use russmd_core::retagging::{Has, Ready, Tagged};
 use russmd_core::settings::Settings;
 use russmd_core::spelling::Checked;
 use russmd_core::theme::Accent;
+use russmd_core::timeline;
 use russmd_core::todo::{Group, Item, Plan};
 use russmd_core::{address, daily, dates, lang, library, link, tags, todo};
 
+pub use self::commands::Command as Do;
 use self::commands::Command;
 use self::filing::{Doing, Wanted};
 pub use self::finding::Finding;
 pub use self::form::{Form, Holds, Tint};
 use self::going::Before;
+pub use self::info::{Info, MapPlace, no_links};
 pub use self::listing::Selected;
 pub use self::mouse::{Spot, matters};
+pub use self::past::{Past, Sheet, is_told};
 pub use self::picking::Picker;
 use self::spelling::{Guesses, Spelling};
 pub use self::tagging::TagSheet;
@@ -65,7 +74,7 @@ use super::editor::{Editor, Save};
 use super::input::Input;
 use super::pictures::{Came, Pictures};
 use crate::look::Look;
-use crate::notes::{Binned, Filed, Found, Job, Setting};
+use crate::notes::{Binned, Filed, Found, Job, Pair, Setting};
 use crate::render::{self, Drawn, Gallery};
 
 /// How long what was said stays at the foot.
@@ -269,6 +278,37 @@ pub enum Ask {
         folder: PathBuf,
         details: Details,
     },
+    /// Read what has happened to a note.
+    ReadHistory(Whose),
+    /// Count the lines that some changes of it added and took away.
+    CountLines {
+        note: PathBuf,
+        pairs: Vec<Pair>,
+        now: String,
+    },
+    /// Compare the note with a version of it or with its conflict copy.
+    Compare {
+        note: PathBuf,
+        against: Against,
+        /// The version after it, for what one change did.
+        next: Option<String>,
+        now: String,
+    },
+    /// Put the text of a version in a note that holds `expected`.
+    PutText {
+        rel: PathBuf,
+        version: String,
+        expected: String,
+        by: By,
+    },
+    /// Take that back, or do it again.
+    TurnText {
+        rel: PathBuf,
+        version: String,
+        expected: String,
+    },
+    /// Delete every version of a note, or of them all.
+    ClearHistory(Option<PathBuf>),
     /// Keep something that was chosen, for the app too.
     Set(Setting),
     /// Give the app an address.
@@ -293,6 +333,10 @@ impl Ask {
                 | Ask::Fold { .. }
                 | Ask::Spell(_)
                 | Ask::Learn(_)
+                | Ask::ReadHistory(_)
+                | Ask::CountLines { .. }
+                | Ask::Compare { .. }
+                | Ask::ClearHistory(_)
                 | Ask::Open(_)
         )
     }
@@ -369,6 +413,32 @@ pub enum Told {
     },
     /// It could not be put there, and why.
     NoImage(String),
+    /// What has happened to a note, and what of it could not be read.
+    History {
+        note: PathBuf,
+        rows: Vec<timeline::Row>,
+        problem: Option<String>,
+    },
+    Counted {
+        note: PathBuf,
+        counts: Vec<(Pair, (usize, usize))>,
+    },
+    Compared {
+        against: Against,
+        shown: Result<Box<Version>, String>,
+    },
+    /// The text of a version is in a note, or was taken out again.
+    TextPut {
+        rel: PathBuf,
+        before: String,
+        after: String,
+    },
+    TextTurned {
+        rel: PathBuf,
+        before: String,
+        after: String,
+    },
+    HistoryCleared,
     /// Which words in some lines are misspelt.
     Spelt(Checked),
     /// The checker has learned a word.
@@ -536,8 +606,10 @@ pub struct Shown {
     /// What led to it: the todo, or the words searched for. Another is another place in it.
     by: String,
     pub scroll: usize,
-    /// A place in the note to begin at, until it has been drawn once.
+    /// A place in the note to begin at, until it has been drawn once. It is a little way down
+    /// the page, or at its top.
     pub from: Option<usize>,
+    pub at_top: bool,
     /// The name of the file that a search found it by, which is marked in it.
     pub file: Option<String>,
     /// The link, the box or the heading in it that is chosen, by its number.
@@ -638,6 +710,13 @@ pub struct App {
     offered: Option<NewNote>,
     /// A note that has been made and not yet been read.
     made: Option<PathBuf>,
+    /// Note info, while it is on show, and the versions of the note that it is about.
+    pub info: Option<Info>,
+    /// The tab it was at when it was last put away.
+    info_tab: InfoTab,
+    pub past: Past,
+    /// The note that is to be gone to once the one that is written in is closed.
+    going: Option<(PathBuf, Option<usize>)>,
     pub picker: Option<Picker>,
     pub tag_sheet: Option<TagSheet>,
     pub form: Option<Form>,
@@ -744,6 +823,10 @@ impl App {
             befores: Vec::new(),
             offered: None,
             made: None,
+            info: None,
+            info_tab: InfoTab::default(),
+            past: Past::default(),
+            going: None,
             picker: None,
             tag_sheet: None,
             form: None,
@@ -784,6 +867,7 @@ impl App {
         }
         self.look = look;
         self.kept = None;
+        self.past.redraw();
     }
 
     /// The note is drawn afresh the next time.
@@ -842,6 +926,7 @@ impl App {
             by,
             scroll: 0,
             from,
+            at_top: false,
             file: None,
             chosen: None,
             lifted: BTreeSet::new(),
@@ -1037,6 +1122,7 @@ impl App {
 
     /// Goes to a place. The keyboard goes with `column`.
     fn go(&mut self, place: Place, column: Column) {
+        self.let_go_of_info();
         self.column = column;
         self.unchosen = false;
         self.searched_from = None;
@@ -1297,6 +1383,18 @@ impl App {
             Told::Card { address, card } => self.card_made(&address, &card),
             Told::Image { rel, markdown } => self.image_added(&rel, &markdown),
             Told::NoImage(problem) => self.no_image(problem),
+            Told::History {
+                note,
+                rows,
+                problem,
+            } => self.history_read(&note, rows, problem),
+            Told::Counted { note, counts } => self.lines_counted(&note, counts),
+            Told::Compared { against, shown } => {
+                self.was_compared(&against, shown.map(|shown| *shown));
+            }
+            Told::TextPut { rel, before, after } => self.text_put(rel, before, after),
+            Told::TextTurned { rel, before, after } => self.text_turned(&rel, &before, &after),
+            Told::HistoryCleared => self.history_cleared(),
             Told::Spelt(checked) => self.spelt(checked),
             Told::Learned => self.learned(),
             // A note that was named for an address is named for its card now.
@@ -1345,6 +1443,10 @@ impl App {
             .is_some_and(|said| said.until <= Instant::now())
         {
             self.said = None;
+            changed = true;
+        }
+        if self.info_is_due() {
+            self.look_at_info();
             changed = true;
         }
         if today != self.today {
@@ -1808,6 +1910,9 @@ impl App {
             if control && key.code == KeyCode::Char('f') && self.editor.is_some() {
                 return self.run(Command::Find);
             }
+            if let Some(done) = self.beside_key(key) {
+                return done;
+            }
             if self.writing_key(key) {
                 return self.wished.take();
             }
@@ -1876,6 +1981,10 @@ impl App {
             // In a note they go through its links and boxes first, as in a browser.
             KeyCode::Tab if self.column == Column::Note && self.next_mark(true) => {}
             KeyCode::BackTab if self.column == Column::Note && self.next_mark(false) => {}
+            // Note info is after the note, as if it were a column of its own.
+            KeyCode::Tab if self.column == Column::Note && self.info_is_there() => {
+                self.show_info(None);
+            }
             KeyCode::Tab => self.turn(1),
             KeyCode::BackTab => self.turn(2),
             KeyCode::Up if more => self.select_by(-1),
@@ -1887,6 +1996,26 @@ impl App {
             KeyCode::Home | KeyCode::Char('g') => self.move_by(isize::MIN / 2),
             KeyCode::End | KeyCode::Char('G') => self.move_by(isize::MAX / 2),
             _ => return self.column_key(key.code),
+        }
+        None
+    }
+
+    /// What a key does in note info or in the comparison, while one of them has the keyboard.
+    /// `None` for a key that is for the page.
+    fn beside_key(&mut self, key: KeyEvent) -> Option<Option<Ask>> {
+        let boxed = self.help || self.typing.is_some() || self.searching;
+        if boxed || self.tag_sheet.is_some() || self.form.is_some() {
+            return None;
+        }
+        if self.info_has_keys() {
+            return self.info_key(key);
+        }
+        if self.comparing() && self.column == Column::Note {
+            let done = self.comparison_key(key);
+            // The note that is written in is under it, and nothing is changed there unseen.
+            let is_way_out = key.modifiers.contains(KeyModifiers::CONTROL)
+                && matches!(key.code, KeyCode::Char('c' | 's'));
+            return done.or((!is_way_out && self.editor.is_some()).then_some(None));
         }
         None
     }
@@ -1942,6 +2071,9 @@ impl App {
                 }
             }
             (Column::Note, Left | Char('h')) => self.column = Column::List,
+            (Column::Note, Right | Char('l')) if self.info_is_there() => {
+                self.show_info(None);
+            }
             (Column::Note, Enter) => {
                 let goes = self.chosen_mark()?.goes.clone();
                 return self.act(&goes);

@@ -212,6 +212,11 @@ pub enum Act {
         note: PathBuf,
         title: String,
     },
+    /// Names the file for a title that has been written in the note, which is not changed.
+    FollowTitle {
+        note: PathBuf,
+        title: String,
+    },
     /// The open note, whose text the editor has: what to write, and where the file goes
     /// if that is not for the title to say.
     RetitleOpen {
@@ -279,6 +284,7 @@ impl Act {
         match self {
             Act::MoveNote { note, .. }
             | Act::Retitle { note, .. }
+            | Act::FollowTitle { note, .. }
             | Act::RetitleOpen { note, .. }
             | Act::Duplicate { note }
             | Act::Rewrite { note, .. }
@@ -441,6 +447,10 @@ impl Tools {
                     was: retitled.was,
                     line: Some(retitled.line),
                 })
+            }
+            Act::FollowTitle { note, title } => {
+                let to = vault::rename_for_title(root, &note, &title)?;
+                moved(note, to, false)
             }
             Act::RetitleOpen {
                 note,

@@ -11,10 +11,11 @@ use ratatui::crossterm::event::{
 };
 use ratatui::layout::{Position, Rect};
 use russmd_core::clip::{Clip, Link};
-use russmd_core::{fetch, template};
+use russmd_core::{fetch, note, template, vault};
 
+use super::filing::Wanted;
 use super::{App, Ask, Column, Place};
-use crate::notes::{file_typed, shown};
+use crate::notes::{Job, file_typed, shown};
 use crate::tui::editor::{self, Adding, Editor, Make, State, Wish};
 
 /// A note that has been asked for, and what was typed before it came.
@@ -60,6 +61,9 @@ impl App {
 
     pub(super) fn write(&mut self) -> Option<Ask> {
         let rel = self.editable()?;
+        self.let_go_of_info();
+        self.leave_comparison();
+        self.let_go_of_info();
         self.opening = Some(Opening {
             line: self.line_read(),
             rel: rel.clone(),
@@ -295,7 +299,10 @@ impl App {
         if let Some(ask) = self.next_job() {
             return Some(ask);
         }
-        if let Some(ask) = self.next_look_at_tags() {
+        if let Some(ask) = self
+            .next_look_at_tags()
+            .or_else(|| self.next_look_at_past())
+        {
             return Some(ask);
         }
         let editor = self.editor.as_mut()?;
@@ -304,6 +311,7 @@ impl App {
         }
         if editor.is_done() && !self.unread && !self.placing {
             self.close_editor();
+            return self.asks.pop_front();
         }
         None
     }
@@ -311,8 +319,30 @@ impl App {
     /// What is still to be written when the program ends.
     pub fn last(&mut self) -> Vec<Ask> {
         let editor = self.editor.as_mut().and_then(Editor::last);
+        let named = self.editor.as_ref().and_then(|editor| {
+            let (was, now) = editor.titles();
+            self.title_to_follow(&editor.rel, was, now)
+        });
         let cards = self.cards.drain(..).map(Ask::PutCard);
-        editor.map(Ask::Save).into_iter().chain(cards).collect()
+        let editor = editor.map(Ask::Save).into_iter().chain(cards);
+        editor.chain(named.map(Ask::File)).collect()
+    }
+
+    /// Names a note's file for its title, once that has been changed. A daily note is named
+    /// by its date, a template by its file, and a conflict copy by the note it is of.
+    pub(super) fn title_to_follow(
+        &self,
+        note: &Path,
+        was: Option<&str>,
+        now: Option<String>,
+    ) -> Option<Job> {
+        let title = now.filter(|now| was != Some(now) && note::file_stem(now).is_some())?;
+        let is_copy = vault::conflict_original(note).is_some();
+        let follows = self.has(note) && !is_copy && vault::follows_title(self.kinds(), note);
+        follows.then(|| Job::FollowTitle {
+            note: note.to_path_buf(),
+            title,
+        })
     }
 
     // ----- Cards -----------------------------------------------------------------------------
@@ -366,6 +396,8 @@ impl App {
             return;
         };
         let from = Some(editor.place());
+        let (was, now) = editor.titles();
+        let job = self.title_to_follow(&editor.rel, was, now);
         if let Some(shown) = &mut self.shown
             && shown.rel == editor.rel
         {
@@ -374,6 +406,12 @@ impl App {
         } else if self.is_there(&editor.rel) {
             // The list has gone on to another, as when a search no longer finds this one.
             self.visit(editor.rel, from);
+        }
+        let ask = job.and_then(|job| self.file(Wanted::Job(job)));
+        self.asks.extend(ask);
+        // It was closed to go to another.
+        if let Some((rel, from)) = self.going.take() {
+            self.visit(rel, from);
         }
     }
 
@@ -397,6 +435,7 @@ impl App {
         if let Some(editor) = &mut self.editor {
             editor.not_saved();
         }
+        self.going = None;
         self.say(lang::terminal::that_note_was_not_saved(problem), true);
     }
 

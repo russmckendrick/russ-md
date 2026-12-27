@@ -15,7 +15,7 @@
 mod linked;
 pub(super) mod past;
 
-use russmd_core::lang;
+use russmd_core::lang::{self, grouped};
 use std::cell::Cell;
 use std::ops::Range;
 use std::path::PathBuf;
@@ -31,6 +31,7 @@ use gpui_kit::{
     SharedString, StatefulInteractiveElement, Styled, Task, Window, canvas, div, ease_out_quint,
     fill, point, px, relative, size,
 };
+use russmd_core::explore::Around;
 use russmd_core::index::Index;
 use russmd_core::layout::InfoTab;
 use russmd_core::overview::{COLUMNS, Ink, Overview};
@@ -98,7 +99,7 @@ struct Facts {
     note: PathBuf,
     overview: Overview,
     /// The notes at the other end of its links, both ways.
-    around: linked::Around,
+    around: Around,
 }
 
 /// What the facts were worked out from.
@@ -288,19 +289,6 @@ impl MapPlace {
             0.
         }
     }
-}
-
-/// `1284` as `1,284`.
-pub(crate) fn grouped(number: usize) -> String {
-    let digits = number.to_string();
-    let mut out = String::new();
-    for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(digit);
-    }
-    out
 }
 
 /// The rows of a list of `count` that can be seen, and one more at either end.
@@ -561,10 +549,9 @@ impl Workspace {
             }
             let facts = cx
                 .background_spawn(async move {
-                    let links = index.backlinks(&note);
                     Facts {
                         overview: Overview::of(&text),
-                        around: linked::Around::of(&note, &text, &links, &index),
+                        around: Around::of(&note, &text, &index),
                         note,
                     }
                 })
@@ -1739,13 +1726,5 @@ mod tests {
         ] {
             assert!(place.lens.is_finite() && place.shift.is_finite());
         }
-    }
-
-    #[test]
-    fn numbers_are_grouped_in_threes() {
-        assert_eq!(grouped(0), "0");
-        assert_eq!(grouped(999), "999");
-        assert_eq!(grouped(1284), "1,284");
-        assert_eq!(grouped(1_234_567), "1,234,567");
     }
 }

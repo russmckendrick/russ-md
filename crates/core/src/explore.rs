@@ -899,6 +899,62 @@ pub fn linked_from<'a>(index: &'a Index, rel: &Path, text: &str) -> Vec<(&'a Pat
     found
 }
 
+/// A note at the other end of a link.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Linked {
+    pub note: PathBuf,
+    pub title: String,
+    /// The folder at the top of the notes folder that it is in, for its colour.
+    pub group: PathBuf,
+    /// The line of it that the link to this note is on, if it is one that links here.
+    pub line: Option<usize>,
+    /// Each links to the other.
+    pub both: bool,
+}
+
+/// The notes that link to one, and those it links to. A note that does both is with the
+/// second, as on the Explore page.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Around {
+    pub sides: [Vec<Linked>; 2],
+}
+
+impl Around {
+    /// `text` is what the note at `note` says now, which may be more than is saved.
+    pub fn of(note: &Path, text: &str, index: &Index) -> Around {
+        let mut here: Vec<Linked> = Vec::new();
+        for link in index.backlinks(note) {
+            // Several links in one note are one line on the picture.
+            if here.last().is_some_and(|last| last.note == link.from) {
+                continue;
+            }
+            here.push(Linked {
+                group: group_of(&link.from),
+                note: link.from,
+                title: link.title,
+                line: Some(link.line),
+                both: false,
+            });
+        }
+        let out: Vec<Linked> = linked_from(index, note, text)
+            .into_iter()
+            .map(|(to, _)| Linked {
+                group: group_of(to),
+                note: to.to_path_buf(),
+                title: index.title(to).unwrap_or_default().to_owned(),
+                line: None,
+                both: here.iter().any(|link| link.note == to),
+            })
+            .collect();
+        here.retain(|link| !out.iter().any(|other| other.note == link.note));
+        Around { sides: [here, out] }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.sides.iter().all(Vec::is_empty)
+    }
+}
+
 /// The folder at the top of the notes folder that a note is in.
 pub fn group_of(rel: &Path) -> PathBuf {
     let mut parts = rel.components();
@@ -1333,5 +1389,25 @@ mod tests {
             again.links.len(),
             start.elapsed()
         );
+    }
+
+    #[test]
+    fn a_note_that_links_both_ways_is_shown_once() {
+        let index = Index::of_texts([
+            ("Work/One.md", "# One\n\n[[Two]] and [[Three]], [[Two]]\n"),
+            ("Two.md", "# Two\n\n[[One]]\n\n[[One]]\n"),
+            ("Home/Three.md", "# Three\n"),
+            ("Home/Four.md", "# Four\n\n[[One]] and [[One]]\n"),
+        ]);
+        let text = "# One\n\n[[Two]] and [[Three]], [[Two]]\n";
+        let around = Around::of(Path::new("Work/One.md"), text, &index);
+        let titles = |side: usize| -> Vec<(&str, bool)> {
+            around.sides[side]
+                .iter()
+                .map(|link| (link.title.as_ref(), link.both))
+                .collect()
+        };
+        assert_eq!(titles(0), [("Four", false)]);
+        assert_eq!(titles(1), [("Two", true), ("Three", false)]);
     }
 }

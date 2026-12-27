@@ -2,15 +2,12 @@
 //! and those it links to on the right. It is the Explore page with a note in the middle,
 //! drawn by the same code, with only the titles, since that is what there is room for.
 
-use std::path::{Path, PathBuf};
-
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     Animation, AnimationExt, AnyElement, FontWeight, InteractiveElement, IntoElement,
     ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, canvas, div, px,
 };
-use russmd_core::index::{Backlink, Index};
-use russmd_core::{dates, explore, lang};
+use russmd_core::{dates, lang};
 
 use super::{COUNTING, Facts, Info, PADDING, WIDTH, arrive, grouped, nothing, page};
 use crate::actions::{ExploreOpenNote, OpenBacklink, OpenNote};
@@ -31,59 +28,6 @@ const TABS: f32 = 46.;
 /// The note's dot, and those of the others.
 const NOTE: f32 = 8.;
 const DOT: f32 = 4.;
-
-/// A note at the other end of a link.
-pub(super) struct Linked {
-    note: PathBuf,
-    title: SharedString,
-    group: PathBuf,
-    /// The line of it that the link to this note is on, if it is one that links here.
-    line: Option<usize>,
-    /// Each links to the other.
-    both: bool,
-}
-
-/// The notes that link to this one, and those it links to. One that does both is with
-/// the second, as on the Explore page.
-#[derive(Default)]
-pub(super) struct Around {
-    sides: [Vec<Linked>; 2],
-}
-
-impl Around {
-    pub(super) fn of(note: &Path, text: &str, backlinks: &[Backlink], index: &Index) -> Around {
-        let mut here: Vec<Linked> = Vec::new();
-        for link in backlinks {
-            // Several links in one note are one line on the picture.
-            if here.last().is_some_and(|last| last.note == link.from) {
-                continue;
-            }
-            here.push(Linked {
-                group: explore::group_of(&link.from),
-                note: link.from.clone(),
-                title: link.title.clone().into(),
-                line: Some(link.line),
-                both: false,
-            });
-        }
-        let out: Vec<Linked> = explore::linked_from(index, note, text)
-            .into_iter()
-            .map(|(to, _)| Linked {
-                group: explore::group_of(to),
-                note: to.to_path_buf(),
-                title: index.title(to).unwrap_or_default().to_owned().into(),
-                line: None,
-                both: here.iter().any(|link| link.note == to),
-            })
-            .collect();
-        here.retain(|link| !out.iter().any(|other| other.note == link.note));
-        Around { sides: [here, out] }
-    }
-
-    pub(super) fn is_empty(&self) -> bool {
-        self.sides.iter().all(Vec::is_empty)
-    }
-}
 
 /// How many of a side's notes are shown in `room` rows: all, or all but the row that says
 /// how many more there are.
@@ -157,7 +101,7 @@ impl Workspace {
                 }
                 let title = link.map_or_else(
                     || SharedString::from(lang::notes::more(grouped(list.len() - few))),
-                    |link| link.title.clone(),
+                    |link| SharedString::from(link.title.clone()),
                 );
                 // A day is said as the note list says it, which is shorter.
                 let day = link
@@ -309,26 +253,5 @@ mod tests {
         assert_eq!(shown(7, 7), 7);
         assert_eq!(shown(8, 7), 6);
         assert_eq!(shown(3, 1), 0);
-    }
-
-    #[test]
-    fn a_note_that_links_both_ways_is_shown_once() {
-        let index = Index::of_texts([
-            ("Work/One.md", "# One\n\n[[Two]] and [[Three]], [[Two]]\n"),
-            ("Two.md", "# Two\n\n[[One]]\n\n[[One]]\n"),
-            ("Home/Three.md", "# Three\n"),
-            ("Home/Four.md", "# Four\n\n[[One]] and [[One]]\n"),
-        ]);
-        let note = Path::new("Work/One.md");
-        let text = "# One\n\n[[Two]] and [[Three]], [[Two]]\n";
-        let around = Around::of(note, text, &index.backlinks(note), &index);
-        let titles = |side: usize| -> Vec<(&str, bool)> {
-            around.sides[side]
-                .iter()
-                .map(|link| (link.title.as_ref(), link.both))
-                .collect()
-        };
-        assert_eq!(titles(0), [("Four", false)]);
-        assert_eq!(titles(1), [("Two", true), ("Three", false)]);
     }
 }

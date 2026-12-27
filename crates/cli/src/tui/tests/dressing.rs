@@ -264,12 +264,7 @@ fn the_keys_at_the_foot_are_whole_and_the_help_fits_a_wide_window() {
     run.keys("?");
     let screen = run.screen();
     assert!(!screen.contains("for the rest"), "{screen}");
-    for there in [
-        "╭",
-        "Another column",
-        "your own editor, $EDITOR",
-        "While typing",
-    ] {
+    for there in ["╭", "Another column", "or in your $EDITOR", "While typing"] {
         assert!(screen.contains(there), "{there}: {screen}");
     }
 }

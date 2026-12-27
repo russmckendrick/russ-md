@@ -32,6 +32,7 @@ use russmd_core::file_text::Texts;
 use russmd_core::filing::stem_of;
 use russmd_core::folders::Folders;
 use russmd_core::folds::Folds;
+use russmd_core::history::By;
 use russmd_core::index::Index;
 use russmd_core::pins::Pins;
 use russmd_core::retagging;
@@ -713,7 +714,8 @@ fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
             Err(problem) => Err(problem),
         },
         Ask::Save(save) => {
-            return match notes.save(&save.rel, &save.contents, &save.expected) {
+            let apart = save.apart.as_ref();
+            return match notes.save_apart(&save.rel, &save.contents, &save.expected, apart) {
                 Ok(rel) => Told::Stored(rel),
                 Err(problem) => Told::NotStored(problem),
             };
@@ -742,6 +744,69 @@ fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
             Ok(folders) => return Told::Folders(folders),
             Err(problem) => Err(problem),
         },
+        Ask::ReadHistory(whose) => {
+            let (rows, problem) = notes.happened(&whose);
+            return Told::History {
+                note: whose.note,
+                rows,
+                problem,
+            };
+        }
+        Ask::CountLines { note, pairs, now } => {
+            let counts = notes.count_lines(&note, pairs, &now);
+            return Told::Counted { note, counts };
+        }
+        Ask::Compare {
+            note,
+            against,
+            next,
+            now,
+        } => {
+            let shown = notes.compare(&note, against.clone(), next.as_deref(), &now);
+            return Told::Compared {
+                against,
+                shown: shown.map(Box::new),
+            };
+        }
+        Ask::PutText {
+            rel,
+            version,
+            expected,
+            by,
+        } => match notes.put_text(&rel, &version, &expected, by) {
+            Ok(after) => {
+                return Told::TextPut {
+                    rel,
+                    before: expected,
+                    after,
+                };
+            }
+            Err(problem) => Err(problem),
+        },
+        Ask::TurnText {
+            rel,
+            version,
+            expected,
+        } => match notes.put_text(&rel, &version, &expected, By::You) {
+            Ok(after) => {
+                return Told::TextTurned {
+                    rel,
+                    before: expected,
+                    after,
+                };
+            }
+            Err(problem) => Err(problem),
+        },
+        Ask::ClearHistory(note) => {
+            let cleared = note.map_or_else(
+                || notes.clear_every_history(),
+                |note| notes.clear_history(&note),
+            );
+            match cleared {
+                Ok(()) => return Told::HistoryCleared,
+                Err(problem) => Err(problem),
+            }
+        }
         Ask::Set(setting) => notes.set(&setting).map(|()| None),
         Ask::File(job) => {
             return Told::Filed {

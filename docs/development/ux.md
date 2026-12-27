@@ -286,6 +286,9 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 | Sort menu under the list's name | The same, from `S` or a click on the name, which has `▾` after it while there is an order to choose |
 | `⌘` click, `⇧` click, `⌘A` in the note list | `x` selects the note that is chosen as well as the others, `⇧↑` and `⇧↓` or `K` and `J` extend, `⌃A` selects them all. Also `⌥` click, and `⇧` click where the terminal passes it on |
 | Bookmark in the search field, and the sheet that names a search | `⌃S` while searching, and a line at the foot |
+| Note info, at the bottom right of the sheet (`⇧⌘I`) | The same four tabs in the same place, from `i`. It is whole while the keyboard is in it and is its map alone when that is somewhere else, as the app's is with the pointer. `→` or `tab` from the note goes in, `tab` goes back to the note |
+| The map beside the headings, and the picture of the links | Braille dots, four rows of the map to a cell, and lines joined as a table's are |
+| A comparison on the sheet | In the place of the note, with note info out of the way of it until it is closed |
 | Callout, an alert that only tells | A line at the foot for four seconds |
 | An alert that asks | A box over a dimmed page that says what will go. Cancel is chosen first, so that `↩` alone deletes nothing |
 | Double click, drag | Nothing. A second click on the chosen row goes to the note |
@@ -310,6 +313,9 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 - **A list by the text opens while something is typed,** and not when the caret goes past it or something is deleted. `esc` leaves what was typed, and typing more of it does not bring the list back.
 - **In a table `tab`, `⇧tab` and `↩` are the table's,** as in the app: the next cell, the one before and a new row. Anywhere else `tab` moves an item of a list in.
 - **In the find bar `↩` and `↓` go on and `↑` goes back.** `tab` goes to Replace with, where `↩` replaces one and `⌃R` replaces all, as one thing to undo. A note that is read is opened to be written in for that. `esc` closes the bar and leaves what it was on selected. `⌃Z`, `⌃Y` and `⌃S` work from the bar, and a click in the text puts it away.
+- **In note info** the arrows are the app's: `←` and `→` another tab, `↑` and `↓` another section, link or change, `↩` opens it. `esc` puts the panel away and the keyboard goes back to where it was. A version has `r` Restore and `c` Copy, here and in the comparison, and the two sides of a conflict have `n` Keep This Note and `m` Use My Version. What can be pressed is written as a button too, for the mouse.
+- **A version that was put back is undone with `⌃Z`,** for as long as the note says just what it did then. In a note that is written in it is one of the editor's own steps.
+- **A file follows its title,** as in the app, once the note is closed. A daily note, a template and a conflict copy keep their names.
 - **What is gone to is never hidden.** A heading folded over it is open for as long as the note is shown, and is still folded the next time.
 - A new note goes where the app would put it: in the folder on show, from that folder's template, or in the Inbox. The note that was made is shown.
 - When something cannot be done there, the foot says so and where it can be: "A saved page is changed in Russ.MD".
@@ -328,8 +334,7 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 
 These are gaps and not decisions. Take a line out when it is built, and do not add one to put off half of a new feature.
 
-- The calendar of the daily notes and of Todo, and the Explore page.
-- The information panel: earlier versions, comparing with the original, the outline and what a note links to. `L` has what links to it.
+- The calendar of the daily notes and of Todo, and the Explore page, with the button in note info's Links that opens it.
 - Changing a saved link, checking whether it is dead, and highlighting in a saved page.
 - Folding a heading while a note is written in. The editor there draws every line of the text. Headings are folded in the note as it is read.
 - Exporting a note as HTML or PDF.
