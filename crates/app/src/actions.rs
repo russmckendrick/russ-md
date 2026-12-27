@@ -22,7 +22,7 @@ use russmd_core::settings::{
 };
 use russmd_core::shortcut::Shortcut;
 use russmd_core::sketch::Family;
-use russmd_core::theme::Accent;
+use russmd_core::theme::{Accent, Highlight};
 
 use crate::ai_access::{self, Client};
 use crate::reminders;
@@ -203,6 +203,8 @@ actions!(
         /// Start a row below the caret's, or leave the table from an empty last row: `↩`
         /// in a table.
         NewTableRow,
+        /// Carry a list on to the next line, or end it on an item with nothing in it.
+        NextListItem,
         /// Put an empty table on lines of its own after the caret's line.
         InsertTable,
         /// Turn the selected lines of comma or tab separated text into a table.
@@ -1534,6 +1536,13 @@ pub struct SetSidebarColour {
     pub colour: Option<Accent>,
 }
 
+/// Choose the pen that highlighted words are marked with.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = russmd, no_json)]
+pub struct SetHighlight {
+    pub highlight: Highlight,
+}
+
 /// Set how opaque the window's glass is, in percent.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = russmd, no_json)]
@@ -1826,6 +1835,11 @@ pub fn register(cx: &mut App) {
         Session::change(cx, |session| {
             session.settings.set_sidebar_colour(row, colour)
         });
+    });
+    cx.on_action(|action: &SetHighlight, cx| {
+        let highlight = action.highlight;
+        Session::change(cx, |session| session.settings.highlight = highlight);
+        crate::menu_bar::refresh(cx);
     });
     cx.on_action(|action: &SetGlass, cx| set_glass(action.percent, cx));
     cx.on_action(|_: &ResetGlass, cx| set_glass(GLASS_DEFAULT, cx));
@@ -2556,6 +2570,10 @@ fn toggle_block(block: Block) -> Box<dyn Action> {
     Box::new(ToggleBlock { block })
 }
 
+fn pen(highlight: Highlight) -> Box<dyn Action> {
+    Box::new(SetHighlight { highlight })
+}
+
 fn insert_callout(callout: Callout) -> Box<dyn Action> {
     Box::new(InsertCallout { callout })
 }
@@ -2731,6 +2749,30 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         (lang::common::bold(), Box::new(ToggleBold)),
         (lang::common::italic(), Box::new(ToggleItalic)),
         (lang::common::highlight(), Box::new(ToggleHighlight)),
+        (
+            lang::commands::highlight_colour_yellow(),
+            pen(Highlight::Yellow),
+        ),
+        (
+            lang::commands::highlight_colour_orange(),
+            pen(Highlight::Orange),
+        ),
+        (
+            lang::commands::highlight_colour_pink(),
+            pen(Highlight::Pink),
+        ),
+        (
+            lang::commands::highlight_colour_purple(),
+            pen(Highlight::Purple),
+        ),
+        (
+            lang::commands::highlight_colour_blue(),
+            pen(Highlight::Blue),
+        ),
+        (
+            lang::commands::highlight_colour_green(),
+            pen(Highlight::Green),
+        ),
         (lang::common::strikethrough(), Box::new(ToggleStrikethrough)),
         (lang::common::code(), Box::new(ToggleCode)),
         (lang::common::link(), Box::new(MakeLink)),

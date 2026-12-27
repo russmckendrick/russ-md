@@ -12,7 +12,7 @@ use ratatui::widgets::Clear;
 use russmd_core::lang;
 use unicode_width::UnicodeWidthStr;
 
-use super::{boxed, choose, cut_to, inside, kept_in_view, line_end, put, row};
+use super::{boxed, choose, cut_to, inside, kept_in_view, line_end, put, row, sizing};
 use crate::look::Look;
 use crate::tui::app::{Finding, Spot};
 use crate::tui::editor::{Asked, Editor, Face, Part};
@@ -31,6 +31,8 @@ pub(super) fn over_text(editor: &mut Editor, frame: &mut Frame<'_>, page: Rect, 
     editor.draw_anew();
     if editor.found.is_some() {
         // The bar that finds is up, and has the keyboard.
+    } else if let Some(at) = editor.sizing_at() {
+        sizing::grid(editor, at, frame, page, look);
     } else if let Some(typed) = editor.offered_at() {
         list(editor, typed, frame, page, look);
     } else if let Some(at) = editor.over.asking.as_ref().map(|asking| asking.at.clone()) {

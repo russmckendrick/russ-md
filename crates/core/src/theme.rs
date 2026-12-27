@@ -138,8 +138,63 @@ impl Status {
     }
 }
 
-/// How strong a highlight's ink is over the sheet. The ink is ochre in every theme.
-pub const MARKER: f32 = 0.30;
+/// The pen that highlighted words are marked with, which the user chooses for every theme
+/// (the design document, section 5.4). Each is an ink that the sheet shows through.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Highlight {
+    #[default]
+    Yellow,
+    Orange,
+    Pink,
+    Purple,
+    Blue,
+    Green,
+}
+
+impl Highlight {
+    /// Every pen, in the order they are offered.
+    pub const ALL: [Highlight; 6] = [
+        Highlight::Yellow,
+        Highlight::Orange,
+        Highlight::Pink,
+        Highlight::Purple,
+        Highlight::Blue,
+        Highlight::Green,
+    ];
+
+    /// The least that the ink is thinned to for the words on it to be read.
+    const THINNEST: f32 = 0.17;
+
+    /// The name shown to the user.
+    pub fn label(self) -> &'static str {
+        match self {
+            Highlight::Yellow => lang::themes::yellow(),
+            Highlight::Orange => lang::themes::orange(),
+            Highlight::Pink => lang::themes::pink(),
+            Highlight::Purple => lang::themes::purple(),
+            Highlight::Blue => lang::themes::blue(),
+            Highlight::Green => lang::themes::green(),
+        }
+    }
+
+    /// The ink over a light or a dark sheet, as strong as it is ever laid on.
+    pub fn ink(self, appearance: Appearance) -> Rgba {
+        let (light, dark) = match self {
+            Highlight::Yellow => ((0xffd60a, 0.50), (0xffbe0b, 0.50)),
+            Highlight::Orange => ((0xff9f0a, 0.40), (0xff8a1f, 0.42)),
+            Highlight::Pink => ((0xff4f8b, 0.28), (0xff5c93, 0.42)),
+            Highlight::Purple => ((0xa259ff, 0.24), (0xb07cff, 0.42)),
+            Highlight::Blue => ((0x2f9bff, 0.28), (0x3ba0ff, 0.40)),
+            Highlight::Green => ((0x30c558, 0.34), (0x34d167, 0.36)),
+        };
+        let (colour, strength) = match appearance {
+            Appearance::Light => light,
+            Appearance::Dark => dark,
+        };
+        Rgb::hex(colour).alpha(strength)
+    }
+}
 
 /// How much contrast macOS asks for: its Increase Contrast setting (System Settings →
 /// Accessibility → Display), which the design document's section 10 answers with
@@ -559,6 +614,7 @@ impl Nine {
             function: self.function,
             type_: self.type_,
             string: self.string,
+            highlight: Highlight::default(),
         }
     }
 }
@@ -583,6 +639,8 @@ pub struct ThemeTokens {
     pub function: Rgb,
     pub type_: Rgb,
     pub string: Rgb,
+    /// The pen for highlighted words, which is the user's and no theme's.
+    pub highlight: Highlight,
 }
 
 impl Entry {
@@ -596,6 +654,23 @@ impl Entry {
 }
 
 impl ThemeTokens {
+    /// The same colours with this pen for highlighted words.
+    pub fn with_highlight(self, highlight: Highlight) -> Self {
+        Self { highlight, ..self }
+    }
+
+    /// The ink behind highlighted words. In a theme whose text is faint it is thinned until
+    /// the words on it have the contrast that text needs, or nearly.
+    pub fn highlight_ink(&self) -> Rgba {
+        let mut ink = self.highlight.ink(self.appearance);
+        while ink.alpha > Highlight::THINNEST
+            && self.fg.contrast(ink.rgb.mix(self.bg, ink.alpha)) < 4.5
+        {
+            ink.alpha -= 0.01;
+        }
+        ink
+    }
+
     /// Use the same compiled palettes for standalone renders and the picker.
     fn pro(appearance: Appearance, accent: Option<Accent>) -> Self {
         static THEMES: std::sync::LazyLock<Themes> = std::sync::LazyLock::new(Themes::bundled);
@@ -787,36 +862,50 @@ mod tests {
 
     #[test]
     fn quiet_text_in_the_pro_themes_can_be_read_on_the_sheet_and_the_glass() {
-        // Relative luminance and contrast, as WCAG 2 defines them.
-        fn luminance(colour: Rgb) -> f64 {
-            let hex = colour.to_string();
-            let part = |at: usize| {
-                let value = u8::from_str_radix(&hex[at..at + 2], 16).unwrap_or_default();
-                let value = f64::from(value) / 255.;
-                if value <= 0.03928 {
-                    value / 12.92
-                } else {
-                    ((value + 0.055) / 1.055).powf(2.4)
-                }
-            };
-            0.2126 * part(1) + 0.7152 * part(3) + 0.0722 * part(5)
-        }
-        let contrast = |a: Rgb, b: Rgb| {
-            let (a, b) = (luminance(a), luminance(b));
-            (a.max(b) + 0.05) / (a.min(b) + 0.05)
-        };
         for theme in [
             ThemeTokens::pro_light(Accent::default()),
             ThemeTokens::pro_dark(Accent::default()),
         ] {
             let secondary = theme.derived().secondary;
             for behind in [theme.bg, theme.panel, theme.list_panel()] {
-                let muted = contrast(theme.muted, behind);
+                let muted = theme.muted.contrast(behind);
                 assert!(muted >= 4.5, "{}: {muted:.2}", theme.name);
                 // The two stay apart.
-                assert!(contrast(secondary, behind) > muted + 1., "{}", theme.name);
+                assert!(secondary.contrast(behind) > muted + 1., "{}", theme.name);
             }
         }
+    }
+
+    #[test]
+    fn highlighted_words_can_be_read_in_every_theme() {
+        let themes = Themes::bundled();
+        for theme in themes.list() {
+            for highlight in Highlight::ALL {
+                let Some(tokens) = themes.tokens(&theme.id, None) else {
+                    continue;
+                };
+                let tokens = tokens.with_highlight(highlight);
+                let ink = tokens.highlight_ink();
+                let behind = ink.rgb.mix(tokens.bg, ink.alpha);
+                let contrast = tokens.fg.contrast(behind);
+                let name = format!("{} on {}: {contrast:.2}", highlight.label(), theme.id);
+                // The text of Solarized is faint before anything is laid under it.
+                let least = if theme.id.starts_with("solarized") {
+                    3.
+                } else {
+                    4.5
+                };
+                assert!(contrast >= least, "{name}");
+                assert!(behind.contrast(tokens.bg) > 1.05, "{name} cannot be seen");
+            }
+        }
+    }
+
+    #[test]
+    fn a_highlight_is_kept_by_name() {
+        let named = serde_json::to_string(&Highlight::Purple).unwrap_or_default();
+        assert_eq!(named, "\"purple\"");
+        assert_eq!(Highlight::default(), Highlight::Yellow);
     }
 
     #[test]

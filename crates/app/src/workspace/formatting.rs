@@ -20,10 +20,10 @@ use russmd_core::table::{self, Align, Command};
 use super::{Mode, SheetState, Workspace};
 use crate::actions::{
     AlignTableColumnCentre, AlignTableColumnLeft, AlignTableColumnRight, ConvertToTable,
-    DeleteTableColumn, DeleteTableRow, InsertCallout, InsertDiagram, InsertTable,
-    InsertTableColumnLeft, InsertTableColumnRight, InsertTableRowAbove, InsertTableRowBelow,
-    MakeLink, MoveTableColumnLeft, MoveTableColumnRight, MoveTableRowDown, MoveTableRowUp,
-    NewTableRow, NextTableCell, PreviousTableCell, RemoveLink, TidyTable, ToggleBlock, ToggleBold,
+    DeleteTableColumn, DeleteTableRow, InsertCallout, InsertDiagram, InsertTableColumnLeft,
+    InsertTableColumnRight, InsertTableRowAbove, InsertTableRowBelow, MakeLink,
+    MoveTableColumnLeft, MoveTableColumnRight, MoveTableRowDown, MoveTableRowUp, NewTableRow,
+    NextListItem, NextTableCell, PreviousTableCell, RemoveLink, TidyTable, ToggleBlock, ToggleBold,
     ToggleCode, ToggleHighlight, ToggleItalic, ToggleStrikethrough, ToggleTaskAtCaret,
 };
 use crate::session::Session;
@@ -163,15 +163,6 @@ impl Workspace {
         });
     }
 
-    pub(super) fn insert_table(
-        &mut self,
-        _: &InsertTable,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.format(window, cx, table::insert);
-    }
-
     pub(super) fn convert_to_table(
         &mut self,
         _: &ConvertToTable,
@@ -234,6 +225,43 @@ impl Workspace {
         let text = editor.value();
         let selection = editor.selected_range();
         table::is_in_table(&text, selection.start) && table::is_in_table(&text, selection.end)
+    }
+
+    /// Whether `↩` carries on the list that the caret is in, or ends it.
+    pub(super) fn takes_list_keys(&self, cx: &App) -> bool {
+        self.next_item(cx).is_some()
+    }
+
+    /// What `↩` does in a list, if the caret is in an item of one.
+    fn next_item(&self, cx: &App) -> Option<Change> {
+        if self.mode != Mode::Edit
+            || !matches!(self.sheet, SheetState::Note)
+            || self.is_asking_for_address()
+        {
+            return None;
+        }
+        let editor = self.editor.read(cx);
+        if editor.completion_menu_state().open {
+            return None;
+        }
+        let text = editor.value();
+        let selection = editor.selected_range();
+        // Most lines are no item, and the note is not looked at any further for them.
+        formatting::next_item(&text, selection.clone(), &[])?;
+        let literal = russmd_core::markdown::scan(&text).literal_lines();
+        formatting::next_item(&text, selection, &literal)
+    }
+
+    /// `↩` in a list: another item, or the end of the list if this one is empty.
+    pub(super) fn next_list_item(
+        &mut self,
+        _: &NextListItem,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(change) = self.next_item(cx) {
+            self.make(change, window, cx);
+        }
     }
 
     /// Text from a spreadsheet pasted into the note: in a table it fills the cells from

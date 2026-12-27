@@ -6,7 +6,7 @@ use russmd_core::library::SortBy;
 use russmd_core::link;
 use russmd_core::settings::{ListKey, Settings, SidebarRow};
 use russmd_core::shared;
-use russmd_core::theme::Accent;
+use russmd_core::theme::{Accent, Highlight};
 
 use super::Notes;
 
@@ -14,6 +14,8 @@ use super::Notes;
 pub enum Setting {
     /// The colour of the icon of a row of the sidebar, or its own again.
     IconColour(SidebarRow, Option<Accent>),
+    /// The pen that highlighted words are marked with.
+    Highlight(Highlight),
     /// What a list of notes is in order of, and whether that is turned round.
     Sort(ListKey, SortBy),
     Reversed(ListKey, bool),
@@ -36,6 +38,7 @@ impl Setting {
         let before = settings.clone();
         match self {
             Setting::IconColour(row, colour) => settings.set_sidebar_colour(*row, *colour),
+            Setting::Highlight(highlight) => settings.highlight = *highlight,
             Setting::Sort(list, by) => settings.set_note_sort(list, *by),
             Setting::Reversed(list, on) => settings.set_note_order_reversed(list, *on),
             Setting::SortLinks(by) => settings.set_links_sort(*by),

@@ -5,6 +5,7 @@ mod compared;
 mod form;
 mod over;
 mod picker;
+mod sizing;
 mod tagging;
 
 use ratatui::Frame;
@@ -534,6 +535,18 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                     &[
                         ("esc", lang::terminal::try_to_save_again()),
                         ("⌃C", lang::terminal::close_without_saving()),
+                    ]
+                },
+                &[],
+            )
+        } else if editor.over.sizing.is_some() {
+            (
+                const {
+                    &[
+                        ("↩", lang::terminal::add_the_table()),
+                        ("← →", lang::terminal::columns()),
+                        ("↑ ↓", lang::terminal::rows()),
+                        ("esc", lang::terminal::close()),
                     ]
                 },
                 &[],

@@ -225,6 +225,7 @@ impl Session {
                 Appearance::Light => ThemeTokens::pro_light(self.settings.accent),
                 Appearance::Dark => ThemeTokens::pro_dark(self.settings.accent),
             })
+            .with_highlight(self.settings.highlight)
     }
 
     /// The colours an export is made in: Pro Light, unless the setting says to use the
@@ -236,6 +237,7 @@ impl Session {
         self.themes
             .tokens(&theme.id, self.settings.accent)
             .unwrap_or_else(|| ThemeTokens::pro_light(self.settings.accent))
+            .with_highlight(self.settings.highlight)
     }
 
     /// Changes the session, saves the settings and shows the result at once.

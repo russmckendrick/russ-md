@@ -71,6 +71,24 @@ impl Rgb {
         self.alpha(1.)
     }
 
+    /// How well one of two colours can be read on the other, from 1 to 21, as WCAG 2 defines
+    /// it. Text needs 4.5.
+    pub fn contrast(self, other: Rgb) -> f32 {
+        let light = |colour: Rgb| {
+            let part = |value: u8| {
+                let value = f32::from(value) / 255.;
+                if value <= 0.03928 {
+                    value / 12.92
+                } else {
+                    ((value + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * part(colour.r) + 0.7152 * part(colour.g) + 0.0722 * part(colour.b)
+        };
+        let (a, b) = (light(self), light(other));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
     /// `0xRRGGBB`.
     pub fn to_u32(self) -> u32 {
         (u32::from(self.r) << 16) | (u32::from(self.g) << 8) | u32::from(self.b)

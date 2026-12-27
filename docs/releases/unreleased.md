@@ -24,9 +24,13 @@ What has changed on `main` since the last release. A change that a user of the a
 - Headings fold in the terminal version. Go to one with `tab` and press `space`. What you fold there is folded in the app too.
 - The terminal version has the **Trash**, at the foot of its sidebar, with **Put Back**, **Delete Now…** and **Empty Trash…**.
 - Press `:` in the terminal version for every command by its name.
+- Choose the colour of highlighted words: yellow, orange, pink, purple, blue or green. It is under **Highlight** in Settings → Appearance and in **Format → Highlight Colour**, and behind `:` in the terminal version.
+- **Table…** after a slash, and **Insert Table…** in the Format menu, ask how many columns and rows you want.
+- `↩` at the end of a todo starts another one, and `↩` on an empty one stops. Bulleted and numbered lists do the same, in the app and in the terminal version. `⇧↩` starts a plain new line.
 
 ## Changed
 
+- Highlighted words are on a clear yellow. They were on a brown that was hard to see.
 - In Inline, what you select stays formatted. The line used to turn back into markdown while you formatted it. Typing over some of it, deleting or cutting keeps the formatting of the rest whole, and what you copy has all its marks.
 - **Edit** on a link in Inline opens its address for you to change.
 - **Settings → Templates** is shorter. The ready-made templates are in the panel that `⌥⌘N` opens, where you can use them without adding them first, and the words that are filled in are under **Insert** on a template.
@@ -45,6 +49,8 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## Fixed
 
+- A space typed at the end of a table’s cell in Inline stays there. The caret used to jump to the next cell, and what you typed next went there.
+- Highlighted words and diagrams in an open note change with the theme in Inline. They kept the colours of the one before.
 - Words you select or find in a second-level heading are tinted in Inline, as everywhere else.
 - The formatting bar comes up when a selection ends on a link, and at the top of a note it no longer covers what you selected.
 - Pictures and links in a template still work in a note made in another folder.

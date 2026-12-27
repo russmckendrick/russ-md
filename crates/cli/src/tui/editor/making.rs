@@ -84,7 +84,12 @@ impl Editor {
             Make::Unlink => formatting::unlink(text, at, &literal),
             Make::Block(block) => formatting::toggle_block(text, at, *block, &literal),
             Make::Task => repeat::toggle_task(text, at, &literal, self.clock.today()),
-            Make::Table => table::insert(text, at, &literal),
+            Make::Table => {
+                if table::can_insert(text, &at, &literal) {
+                    self.ask_for_size(at.end);
+                }
+                return None;
+            }
             Make::ToTable => table::convert(text, at, &literal),
             Make::InTable(command) => {
                 self.in_table(*command, now);

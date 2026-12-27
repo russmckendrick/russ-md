@@ -88,7 +88,7 @@ impl Row<'_> {
     }
 }
 
-fn is_rule(text: &str) -> bool {
+pub(super) fn is_rule(text: &str) -> bool {
     let marks: Vec<char> = text.chars().filter(|c| !c.is_whitespace()).collect();
     marks.len() >= 3
         && matches!(marks[0], '-' | '*' | '_')

@@ -15,7 +15,7 @@ use russmd_core::colour;
 use russmd_core::contours::Variant;
 use russmd_core::settings::{NoteFont, SidebarRow};
 use russmd_core::terrain::{COLOURS, Inks};
-use russmd_core::theme::{Accent, Appearance, Contrast, MARKER, Status, ThemeTokens};
+use russmd_core::theme::{Accent, Appearance, Contrast, Highlight, Status, ThemeTokens};
 
 use crate::reader::Diagrams;
 use crate::session::Session;
@@ -141,6 +141,10 @@ pub struct Palette {
     /// The wavy line under a misspelt word: the red accent for the theme's appearance,
     /// whatever accent is chosen.
     pub misspelling: Hsla,
+    /// Behind highlighted words. Read it with [`Palette::marker`].
+    marker: Hsla,
+    /// The pen it is, solid: the rule beside a highlighted passage in a list.
+    pub marker_rule: Hsla,
     /// The accents as the theme shows them, in the order of `Accent::ALL`, for the icons of
     /// folders that have been given one.
     folder_colours: [Hsla; Accent::ALL.len()],
@@ -249,6 +253,8 @@ impl Palette {
             selected_note_edge: derived.selected_note_edge.map(translucent),
             code_background: solid(derived.code_background),
             misspelling: solid(Accent::Red.colour(theme.appearance)),
+            marker: translucent(theme.highlight_ink()),
+            marker_rule: solid(theme.highlight.ink(theme.appearance).rgb),
             folder_colours: Accent::ALL.map(|accent| solid(accent.colour(theme.appearance))),
             map_dots: theme.map_dots().map(solid),
             map_inks: theme.map_inks(contrast),
@@ -342,7 +348,18 @@ impl Palette {
 
     /// The ink behind highlighted words.
     pub fn marker(&self) -> Hsla {
-        self.folder_colour(Accent::Ochre).opacity(MARKER)
+        self.marker
+    }
+
+    /// A pen for highlighted words, as it is shown to be chosen: its colour and nothing of
+    /// the sheet.
+    pub fn pen(&self, highlight: Highlight) -> Hsla {
+        let appearance = if self.dark {
+            Appearance::Dark
+        } else {
+            Appearance::Light
+        };
+        solid(highlight.ink(appearance).rgb)
     }
 
     /// The colours of a callout in a note.
@@ -554,6 +571,7 @@ pub fn apply(
                     session.settings.accent,
                 )
             })
+            .map(|tokens| tokens.with_highlight(session.settings.highlight))
             .map(|tokens| Box::new(Palette::at(&tokens, contrast)));
     }
     palette.glass = translucent(theme.list_panel().alpha(glass));

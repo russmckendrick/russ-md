@@ -19,7 +19,6 @@ use gpui_kit::{
 };
 use russmd_core::article::{self, Places, Why};
 use russmd_core::link::{self, Change};
-use russmd_core::theme::Accent;
 use russmd_core::{lang, library, links, page};
 
 use super::{What, can_be_read, link_title};
@@ -643,7 +642,7 @@ impl Workspace {
         passages: &[String],
         palette: &Palette,
     ) -> impl IntoElement + use<> {
-        let ink = palette.folder_colour(Accent::Ochre);
+        let ink = palette.marker_rule;
         let hover = palette.field;
         div()
             .flex()

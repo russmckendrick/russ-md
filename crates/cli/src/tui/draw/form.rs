@@ -103,5 +103,8 @@ pub(super) fn form(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
 
 /// A folder with no colour of its own has the accent, as in the sidebar.
 pub(super) fn ink(tint: Tint, look: &Look) -> Style {
-    tint.0.map_or(look.accent, |colour| look.ink(colour))
+    match tint {
+        Tint::Icon(colour) => colour.map_or(look.accent, |colour| look.ink(colour)),
+        Tint::Pen(highlight) => look.pen(highlight),
+    }
 }

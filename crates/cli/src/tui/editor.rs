@@ -7,6 +7,7 @@
 
 mod making;
 mod over;
+mod sizing;
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::{ControlFlow, Range};
@@ -22,6 +23,7 @@ use ratatui::text::Line;
 use ratatui::widgets::{Clear, Paragraph};
 use russmd_core::clip::{self, Link};
 use russmd_core::dates::{Clock, LocalTime};
+use russmd_core::formatting;
 use russmd_core::index::Index;
 use russmd_core::markdown::{self, Scan};
 use russmd_core::spelling;
@@ -373,10 +375,12 @@ impl Editor {
         let control = key.modifiers.contains(KeyModifiers::CONTROL);
         let option = key.modifiers.contains(KeyModifiers::ALT);
         let plain = !control && !option;
+        // With `⇧` it is a new line and no more, where the terminal says that it is held.
+        let breaks = plain && !key.modifiers.contains(KeyModifiers::SHIFT);
         let of_table = match key.code {
             KeyCode::Tab => Some(table::Command::NextCell),
             KeyCode::BackTab => Some(table::Command::PreviousCell),
-            KeyCode::Enter if plain => Some(table::Command::NewRow),
+            KeyCode::Enter if breaks => Some(table::Command::NewRow),
             _ => None,
         };
         if let Some(command) = of_table
@@ -419,6 +423,7 @@ impl Editor {
                 }
                 false
             }
+            KeyCode::Enter if breaks => self.next_item(now) || self.area.input(key),
             KeyCode::Tab => self.tab(true),
             KeyCode::BackTab => self.tab(false),
             _ => self.area.input(key),
@@ -431,6 +436,22 @@ impl Editor {
             self.moved();
         }
         None
+    }
+
+    /// Carries a list on to the next line, or ends it on an item with nothing in it.
+    /// `false` if the caret is not in one.
+    fn next_item(&mut self, now: Instant) -> bool {
+        self.read_marks();
+        let caret = match self.area.selection_range() {
+            Some((from, to)) if from != to => return false,
+            _ => self.caret_at(),
+        };
+        let literal = self.scan.literal_lines();
+        let change = formatting::next_item(&self.text, caret..caret, &literal);
+        if let Some(change) = &change {
+            self.make(change, now);
+        }
+        change.is_some()
     }
 
     fn delete(&mut self, forward: bool) -> bool {

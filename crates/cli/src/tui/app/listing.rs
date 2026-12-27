@@ -50,6 +50,9 @@ impl App {
         if !setting.put(&mut settings) {
             return None;
         }
+        if matches!(setting, Setting::Highlight(_) | Setting::IconColour(..)) {
+            self.restyle(self.look.dressed(&settings));
+        }
         self.settings_are(settings);
         Some(Ask::Set(setting))
     }

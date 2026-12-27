@@ -244,6 +244,18 @@ pub fn snap(text: &str, offset: usize, forward: bool) -> Option<usize> {
 }
 
 impl Cells {
+    /// The cell that `offset` is in, bars left out: its text, with any of the spaces round it
+    /// that lie between the text and `offset`. A space typed at the end of a cell is one of
+    /// those until something is typed after it.
+    pub fn reaching(&self, offset: usize) -> Option<Range<usize>> {
+        self.rows
+            .iter()
+            .zip(&self.between)
+            .flat_map(|(row, whole)| row.iter().zip(whole))
+            .find(|(_, whole)| whole.start <= offset && offset <= whole.end)
+            .map(|(cell, _)| cell.start.min(offset)..cell.end.max(offset))
+    }
+
     /// As [snap], using the grid already drawn for this revision.
     pub fn snap(&self, offset: usize, forward: bool) -> Option<usize> {
         if offset < self.range.start || offset > self.range.end {
@@ -391,12 +403,60 @@ pub fn apply(text: &str, selection: Range<usize>, command: Command) -> Option<Ch
     Some(grid.change_to(text, &edit, place))
 }
 
-/// Inserts an empty table of two columns, a header and two rows, on lines of its own
+/// How big a new table is. The header is one of its rows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Size {
+    pub columns: usize,
+    pub rows: usize,
+}
+
+impl Size {
+    /// What is offered first.
+    pub const USUAL: Size = Size {
+        columns: 3,
+        rows: 3,
+    };
+    /// The most that is offered. A table that is there can be made larger than this.
+    pub const MOST: Size = Size {
+        columns: 8,
+        rows: 8,
+    };
+
+    /// So many columns and rows, or the nearest to it that is offered: a table has a column
+    /// and a row under its header at the least.
+    pub fn of(columns: usize, rows: usize) -> Size {
+        Size {
+            columns: columns.clamp(1, Self::MOST.columns),
+            rows: rows.clamp(2, Self::MOST.rows),
+        }
+    }
+
+    /// This size with some more columns or rows, or fewer.
+    pub fn with(self, columns: isize, rows: isize) -> Size {
+        Size::of(
+            self.columns.saturating_add_signed(columns),
+            self.rows.saturating_add_signed(rows),
+        )
+    }
+}
+
+/// Whether [`insert`] puts a table in here: not in a table or in code.
+pub fn can_insert(text: &str, selection: &Range<usize>, code_blocks: &[Range<usize>]) -> bool {
+    let offset = selection.end.min(text.len());
+    Grid::at(text, offset).is_none() && !in_code(text, offset, code_blocks)
+}
+
+/// Inserts an empty table of this size, its first row the header, on lines of its own
 /// after the line the caret is on, with the caret in its first cell. Nothing happens in
 /// a table or in code.
-pub fn insert(text: &str, selection: Range<usize>, code_blocks: &[Range<usize>]) -> Option<Change> {
+pub fn insert(
+    text: &str,
+    selection: Range<usize>,
+    code_blocks: &[Range<usize>],
+    size: Size,
+) -> Option<Change> {
     let offset = selection.end.min(text.len());
-    if Grid::at(text, offset).is_some() || in_code(text, offset, code_blocks) {
+    if !can_insert(text, &selection, code_blocks) {
         return None;
     }
     let start = text[..offset].rfind('\n').map_or(0, |at| at + 1);
@@ -408,7 +468,7 @@ pub fn insert(text: &str, selection: Range<usize>, code_blocks: &[Range<usize>])
     } else {
         end..end
     };
-    let rows = vec![vec![String::new(); 2]; 3];
+    let rows = vec![vec![String::new(); size.columns]; size.rows];
     Some(place_block(text, at, &rows, (0, 0)))
 }
 
@@ -1578,28 +1638,29 @@ mod tests {
     fn insert_table_goes_on_lines_of_its_own() {
         let (text, selection) = caret("Some ‸words\nMore");
         assert_eq!(
-            after(&text, insert(&text, selection, &[])),
+            after(&text, insert(&text, selection, &[], Size::of(2, 3))),
             "Some words\n\n| ‸ |  |\n| --- | --- |\n|  |  |\n|  |  |\n\nMore"
         );
         let (text, selection) = caret("Title\n\n‸\n\nMore");
         assert_eq!(
-            after(&text, insert(&text, selection, &[])),
+            after(&text, insert(&text, selection, &[], Size::of(2, 3))),
             "Title\n\n| ‸ |  |\n| --- | --- |\n|  |  |\n|  |  |\n\nMore"
         );
         let (text, selection) = caret("‸");
         assert_eq!(
-            after(&text, insert(&text, selection, &[])),
+            after(&text, insert(&text, selection, &[], Size::of(2, 3))),
             "| ‸ |  |\n| --- | --- |\n|  |  |\n|  |  |"
         );
         // Not in a table, nor in code.
         let (text, selection) = caret("| a |\n|---|\n| ‸1 |");
-        assert!(insert(&text, selection, &[]).is_none());
+        assert!(insert(&text, selection, &[], Size::of(2, 3)).is_none());
         let (text, selection) = caret("```\n‸\n```");
         assert!(
             insert(
                 &text,
                 selection,
-                &crate::markdown::scan(&text).literal_lines()
+                &crate::markdown::scan(&text).literal_lines(),
+                Size::USUAL
             )
             .is_none()
         );
@@ -1685,5 +1746,38 @@ mod tests {
         assert_eq!(change.with, "a");
         let change = diff("é|é", 0..5, "é||é", 0..0);
         assert_eq!(change.with, "|");
+    }
+
+    #[test]
+    fn a_table_is_as_big_as_was_asked_for() {
+        let (text, selection) = caret("‸");
+        assert_eq!(
+            after(&text, insert(&text, selection.clone(), &[], Size::of(1, 2))),
+            "| ‸ |\n| --- |\n|  |"
+        );
+        assert_eq!(
+            after(&text, insert(&text, selection, &[], Size::of(4, 3))),
+            "| ‸ |  |  |  |\n| --- | --- | --- | --- |\n|  |  |  |  |\n|  |  |  |  |"
+        );
+        assert_eq!(Size::USUAL.with(1, -1), Size::of(4, 2));
+        assert_eq!(Size::of(1, 2).with(-1, -1), Size::of(1, 2));
+        assert_eq!(Size::MOST.with(1, 1), Size::MOST);
+    }
+
+    #[test]
+    fn a_caret_in_the_spaces_of_a_cell_is_in_that_cell() {
+        let text = "| Name  | Place |\n| --- | --- |\n|  | York |";
+        let cells = cells_at(text, 0);
+        let reached = |offset: usize| {
+            let cell = cells.as_ref()?.reaching(offset)?;
+            Some(&text[cell])
+        };
+        assert_eq!(reached(6), Some("Name"));
+        // After a space typed at the end of the word, and after the one before the bar.
+        assert_eq!(reached(7), Some("Name "));
+        assert_eq!(reached(8), Some("Name  "));
+        assert_eq!(reached(9), Some(" Place"));
+        assert_eq!(reached(0), None);
+        assert_eq!(reached(text.find("York").unwrap_or(0)), Some("York"));
     }
 }

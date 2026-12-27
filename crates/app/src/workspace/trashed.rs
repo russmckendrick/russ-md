@@ -33,7 +33,7 @@ use crate::assets::Icon;
 use crate::folders;
 use crate::menus::{self, Entry as MenuEntry};
 use crate::notices::{self, Answer, Level};
-use crate::reader::{self, Diagrams, NoteFolder};
+use crate::reader::{self, Diagrams, NoteFolder, Painter};
 use crate::session::Session;
 use crate::theme::{NoteType, Palette, SANS};
 use crate::versions;
@@ -83,6 +83,11 @@ impl Trashed {
             listing: 0,
             preview: 0,
         }
+    }
+
+    /// Another pen for highlighted words.
+    pub(super) fn repen(&mut self, painter: &Painter, marker: gpui_kit::Hsla) {
+        self.extensions = reader::extensions(painter, &self.folder, marker);
     }
 
     /// The Trash itself, for a job off the main thread.

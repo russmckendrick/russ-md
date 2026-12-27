@@ -74,8 +74,8 @@ use super::{Mode, Workspace};
 use crate::actions::{
     AddToDiagram, ChooseInDiagram, DescribeImage, EditCode, EditDiagramDetails, EditDiagramLabel,
     EditDiagramSource, EditImageMarkdown, MoveDiagramPartDown, MoveDiagramPartUp, NewTableRow,
-    NextTableCell, OpenClip, OpenFile, OpenLink, PreviousTableCell, RemoveDiagramPart,
-    ReverseDiagramLine,
+    NextListItem, NextTableCell, OpenClip, OpenFile, OpenLink, PreviousTableCell,
+    RemoveDiagramPart, ReverseDiagramLine,
 };
 use crate::session::Session;
 use crate::theme::{NoteType, Palette, SANS};
@@ -785,6 +785,8 @@ pub struct InlineEditor {
     parsed: Option<Parsed>,
     /// A note that this one shows may have changed since `parsed` was made.
     embeds_changed: bool,
+    /// The ink of highlighted words may be another, or the theme of the diagrams.
+    colours_changed: bool,
     frame: Rc<RefCell<Frame>>,
     scroll: ScrollHandle,
     refresh: Option<Task<()>>,
@@ -797,6 +799,8 @@ pub struct InlineEditor {
     /// Where this view last put the caret. A caret found anywhere else was moved by the
     /// editor state: by a key of its own, by typing or by the workspace.
     placed: Option<usize>,
+    /// Where a space was typed at the end of a table's cell, until the caret leaves it.
+    spaced: Option<usize>,
     /// Where the caret was when the view was last drawn.
     seen: Option<usize>,
     /// Where the other end of the selection was then.
@@ -857,6 +861,7 @@ impl InlineEditor {
             linked,
             parsed: None,
             embeds_changed: false,
+            colours_changed: false,
             frame: Rc::default(),
             scroll: ScrollHandle::new(),
             refresh: None,
@@ -865,6 +870,7 @@ impl InlineEditor {
             affinity: CaretAffinity::Downstream,
             placed: None,
             tick: None,
+            spaced: None,
             seen: None,
             seen_tail: None,
             dragging: false,
@@ -964,6 +970,12 @@ impl InlineEditor {
         cx.notify();
     }
 
+    /// The theme or the pen is another, and both are in what was read.
+    pub(super) fn colours_changed(&mut self, cx: &mut Context<Self>) {
+        self.colours_changed = true;
+        cx.notify();
+    }
+
     pub(super) fn install(&mut self, parsed: Parsed) {
         self.refresh = None;
         self.measured = None;
@@ -978,6 +990,14 @@ impl InlineEditor {
         embeds: &Embeds,
         cx: &mut Context<Self>,
     ) {
+        if std::mem::take(&mut self.colours_changed) && self.parsed.is_some() {
+            if text.len() < LARGE_NOTE {
+                self.install(Parsed::with(text.clone(), extensions, embeds));
+                return;
+            }
+            self.refresh = None;
+            self.refresh_soon(extensions, embeds, cx);
+        }
         if let Some(parsed) = &self.parsed
             && parsed.text == *text
         {
@@ -1011,43 +1031,54 @@ impl InlineEditor {
             && let Some(at) = self.seen
             && self.parsed.as_mut().is_some_and(|p| p.stage(text, at))
         {
-            // At most one parse in flight. Coalesce edits while it runs and
-            // never install a result over a newer revision.
-            if self.refresh.is_none() {
-                let extensions = extensions.clone();
-                let embeds = embeds.clone();
-                self.refresh = Some(cx.spawn(async move |this, cx| {
-                    loop {
-                        cx.background_executor()
-                            .timer(Duration::from_millis(160))
-                            .await;
-                        let Ok(text) = this.read_with(cx, |view, _| view.text()) else {
-                            return;
-                        };
-                        let (ext, embeds) = (extensions.clone(), embeds.clone());
-                        let exact = cx
-                            .background_spawn(async move { Parsed::with(text, &ext, &embeds) })
-                            .await;
-                        let again = this.update(cx, |view, cx| {
-                            if view.text() != exact.text {
-                                cx.background_spawn(async move { drop(exact) }).detach();
-                                return true;
-                            }
-                            let stale = view.parsed.replace(exact);
-                            cx.background_spawn(async move { drop(stale) }).detach();
-                            view.refresh = None;
-                            cx.notify();
-                            false
-                        });
-                        if !matches!(again, Ok(true)) {
-                            break;
-                        }
-                    }
-                }));
-            }
+            self.refresh_soon(extensions, embeds, cx);
             return;
         }
         self.install(Parsed::with(text.clone(), extensions, embeds));
+    }
+
+    /// Reads the whole of a long note again away from the main thread, a moment from now.
+    fn refresh_soon(
+        &mut self,
+        extensions: &Arc<MarkdownExtensions>,
+        embeds: &Embeds,
+        cx: &mut Context<Self>,
+    ) {
+        // At most one parse in flight. Coalesce edits while it runs and
+        // never install a result over a newer revision.
+        if self.refresh.is_some() {
+            return;
+        }
+        let extensions = extensions.clone();
+        let embeds = embeds.clone();
+        self.refresh = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(160))
+                    .await;
+                let Ok(text) = this.read_with(cx, |view, _| view.text()) else {
+                    return;
+                };
+                let (ext, embeds) = (extensions.clone(), embeds.clone());
+                let exact = cx
+                    .background_spawn(async move { Parsed::with(text, &ext, &embeds) })
+                    .await;
+                let again = this.update(cx, |view, cx| {
+                    if view.text() != exact.text {
+                        cx.background_spawn(async move { drop(exact) }).detach();
+                        return true;
+                    }
+                    let stale = view.parsed.replace(exact);
+                    cx.background_spawn(async move { drop(stale) }).detach();
+                    view.refresh = None;
+                    cx.notify();
+                    false
+                });
+                if !matches!(again, Ok(true)) {
+                    break;
+                }
+            }
+        }));
     }
 
     fn text(&self) -> SharedString {
@@ -1603,14 +1634,7 @@ impl InlineEditor {
             .parsed
             .as_ref()
             .filter(|parsed| parsed.text == editor.value())?;
-        parsed
-            .tables
-            .at(selection.start)?
-            .rows
-            .iter()
-            .flatten()
-            .find(|cell| cell.start <= selection.start && selection.start <= cell.end)
-            .cloned()
+        parsed.tables.at(selection.start)?.reaching(selection.start)
     }
 
     /// Whether the keys that move through a table are the table's: never while notes
@@ -1620,6 +1644,15 @@ impl InlineEditor {
             && self
                 .workspace
                 .read_with(cx, |workspace, cx| workspace.takes_table_keys(cx))
+                .unwrap_or(false)
+    }
+
+    /// The same for `↩` in a list.
+    fn takes_list_keys(&self, cx: &App) -> bool {
+        self.offer.is_none()
+            && self
+                .workspace
+                .read_with(cx, |workspace, cx| workspace.takes_list_keys(cx))
                 .unwrap_or(false)
     }
 
@@ -2580,13 +2613,19 @@ impl Render for InlineEditor {
                     .flatten()
                     .any(|cell| cell.start <= head && head <= cell.end)
             });
+        // It stays there until the caret goes somewhere else, however often it is drawn.
+        if typed_in_cell {
+            self.spaced = Some(head);
+        } else if self.spaced != Some(head) {
+            self.spaced = None;
+        }
         let snapped = (known.editing
             && selection.is_empty()
             && composing.is_none()
             && !self.dragging
-            && !typed_in_cell)
-            .then(|| grid?.snap(head, self.seen.is_none_or(|seen| head >= seen)))
-            .flatten();
+            && self.spaced.is_none())
+        .then(|| grid?.snap(head, self.seen.is_none_or(|seen| head >= seen)))
+        .flatten();
         let (head, selection) = match snapped {
             Some(to) => {
                 self.editor
@@ -3667,6 +3706,9 @@ impl Render for InlineEditor {
                 } else if !action.secondary && !action.shift && this.takes_table_keys(cx) {
                     cx.stop_propagation();
                     window.dispatch_action(Box::new(NewTableRow), cx);
+                } else if !action.secondary && !action.shift && this.takes_list_keys(cx) {
+                    cx.stop_propagation();
+                    window.dispatch_action(Box::new(NextListItem), cx);
                 } else if this.replace_drawn("\n", window, cx) {
                     cx.stop_propagation();
                 }

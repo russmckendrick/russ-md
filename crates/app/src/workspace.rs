@@ -46,6 +46,7 @@ mod saved;
 mod search;
 mod slash;
 mod sorting;
+mod table_size;
 mod tagging;
 mod templates;
 mod todos;
@@ -95,10 +96,10 @@ use russmd_core::watch::{self, FolderWatcher};
 use self::keyboard::Focused;
 use crate::actions::{
     CancelName, DeselectNote, ExtendSelection, FindInNote, MoveFolder, MoveNotes, NewFolder,
-    NewTableRow, NextTableCell, OpenNote, OpenNoteInWindow, PreviousTableCell, SearchNotes,
-    SetNoteMode, SetSidebarColour, ShowAllNotes, ShowExplore, ShowFolder, ShowInbox, ShowLinks,
-    ShowTag, ShowToday, ShowTodo, ToggleFolder, ToggleFoldersSection, ToggleNoteSelected,
-    ToggleSearchesSection, ToggleTag, ToggleTagsSection,
+    NewTableRow, NextListItem, NextTableCell, OpenNote, OpenNoteInWindow, PreviousTableCell,
+    SearchNotes, SetNoteMode, SetSidebarColour, ShowAllNotes, ShowExplore, ShowFolder, ShowInbox,
+    ShowLinks, ShowTag, ShowToday, ShowTodo, ToggleFolder, ToggleFoldersSection,
+    ToggleNoteSelected, ToggleSearchesSection, ToggleTag, ToggleTagsSection,
 };
 use crate::assets::Icon;
 use crate::callout::Callout;
@@ -483,6 +484,8 @@ pub struct Workspace {
     reader: Entity<TextViewState>,
     /// The markdown the read view understands, with the theme its diagrams are drawn in.
     read_extensions: MarkdownExtensions,
+    /// The colours that are in them: the theme of the diagrams, and the pen.
+    read_colours: (u64, Hsla),
     /// Where the note on show is, for the plugin that draws its images.
     note_folder: reader::NoteFolder,
     /// The app's Trash: what is in it, and the one on the sheet.
@@ -639,11 +642,9 @@ impl Workspace {
         // the task that was ticked (`reading::Tick`).
         let reader = cx.new(|cx| TextViewState::markdown("", cx).hit_testable(true));
         let note_folder = reader::NoteFolder::default();
-        let read_extensions = reader::extensions(
-            &Diagrams::painter(cx),
-            &note_folder,
-            Palette::global(cx).marker(),
-        );
+        let painter = Diagrams::painter(cx);
+        let read_colours = (painter.key(), Palette::global(cx).marker());
+        let read_extensions = reader::extensions(&painter, &note_folder, read_colours.1);
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         let pages = crate::keeping::Pages::global(cx);
@@ -679,6 +680,7 @@ impl Workspace {
             cx.observe_global_in::<Palette>(window, |this, _, cx| {
                 this.restyle(cx);
                 this.restyle_page(cx);
+                this.recolour(cx);
             }),
             // The checker has answered, a word was learned or ignored, or spell checking
             // was switched in Settings.
@@ -806,6 +808,7 @@ impl Workspace {
             caret_on_load: None,
             reader,
             read_extensions,
+            read_colours,
             note_folder,
             trashed: trashed::Trashed::new(cx),
             todos: todos::Todos::new(window, cx),
@@ -2767,9 +2770,15 @@ impl Workspace {
                 }
             }))
             .capture_action(cx.listener(|this, action: &Enter, window, cx| {
-                if !action.secondary && !action.shift && this.takes_table_keys(cx) {
+                if action.secondary || action.shift {
+                    return;
+                }
+                if this.takes_table_keys(cx) {
                     cx.stop_propagation();
                     window.dispatch_action(Box::new(NewTableRow), cx);
+                } else if this.takes_list_keys(cx) {
+                    cx.stop_propagation();
+                    window.dispatch_action(Box::new(NextListItem), cx);
                 }
             }))
             // `esc` puts the formatting bar away first, and leaves the text selected.
@@ -3079,6 +3088,7 @@ impl Workspace {
             .on_action(cx.listener(Self::next_table_cell))
             .on_action(cx.listener(Self::previous_table_cell))
             .on_action(cx.listener(Self::new_table_row))
+            .on_action(cx.listener(Self::next_list_item))
             .on_action(cx.listener(Self::insert_table_row_above))
             .on_action(cx.listener(Self::insert_table_row_below))
             .on_action(cx.listener(Self::insert_table_column_left))
