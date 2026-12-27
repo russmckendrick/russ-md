@@ -527,6 +527,7 @@ pub fn state(text: &str, selection: &Range<usize>, code_blocks: &[Range<usize>])
     };
     let stretches = stretches(text, &selection, code_blocks);
     let spans = markup::around(text, &selection, code_blocks);
+    let groups = marks::Groups::new(&spans);
     let (lines, blocks, todo) = lines::blocks(text, &selection, code_blocks);
     State {
         lines,
@@ -541,7 +542,7 @@ pub fn state(text: &str, selection: &Range<usize>, code_blocks: &[Range<usize>])
             Emphasis::Highlight,
         ]
         .into_iter()
-        .filter(|kind| marks::has(text, &stretches, *kind, &spans))
+        .filter(|kind| marks::has(text, &stretches, *kind, &groups))
         .collect(),
     }
 }
@@ -1016,5 +1017,43 @@ mod tests {
             Some("- [ ] ".into())
         );
         assert!(toggle_emphasis("one", 50..50, Emphasis::Bold, &[]).is_some());
+    }
+
+    /// The marks of a long note are looked at a group at a time, which must not change what
+    /// is found or written.
+    #[test]
+    fn a_format_does_the_same_in_a_long_note_as_in_a_short_one() {
+        let part = "Some **bold *words* here**, ==lit== and a [link **in** it](https://a.b).\n\n";
+        let before = part.repeat(40);
+        let long = [before.as_str(), part, &part.repeat(40)].concat();
+        let kinds = [
+            Emphasis::Bold,
+            Emphasis::Italic,
+            Emphasis::Strike,
+            Emphasis::Code,
+            Emphasis::Highlight,
+        ];
+        let words = part.trim_end().len();
+        for start in 0..words {
+            for end in start + 1..=words {
+                let (short, there) = (start..end, before.len() + start..before.len() + end);
+                assert_eq!(
+                    state(part, &short, &[]),
+                    state(&long, &there, &[]),
+                    "{short:?}"
+                );
+                for kind in kinds {
+                    let here = toggle_emphasis(part, short.clone(), kind, &[]);
+                    let moved = |at: Range<usize>| before.len() + at.start..before.len() + at.end;
+                    let here = here.map(|change| Change {
+                        range: moved(change.range),
+                        select: moved(change.select),
+                        ..change
+                    });
+                    let there = toggle_emphasis(&long, there.clone(), kind, &[]);
+                    assert_eq!(here, there, "{kind:?} {short:?}");
+                }
+            }
+        }
     }
 }

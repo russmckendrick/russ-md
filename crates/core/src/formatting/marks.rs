@@ -33,6 +33,47 @@ fn holds(outer: &Range<usize>, inner: &Range<usize>) -> bool {
     outer.start <= inner.start && inner.end <= outer.end
 }
 
+/// Pairs of marks in groups that touch each other. What is done to some of the text only
+/// concerns those of the groups that it touches, and a long note has a great many.
+pub(super) struct Groups<'a> {
+    spans: &'a [Span],
+    /// Where each group is in the text, and which of the pairs are in it.
+    groups: Vec<(Range<usize>, Range<usize>)>,
+}
+
+impl<'a> Groups<'a> {
+    /// `spans` are in the order that they begin in.
+    pub(super) fn new(spans: &'a [Span]) -> Self {
+        let mut groups: Vec<(Range<usize>, Range<usize>)> = Vec::new();
+        for (nth, span) in spans.iter().enumerate() {
+            let outer = span.outer();
+            match groups.last_mut() {
+                Some((place, within)) if outer.start <= place.end => {
+                    place.end = place.end.max(outer.end);
+                    within.end = nth + 1;
+                }
+                _ => groups.push((outer, nth..nth + 1)),
+            }
+        }
+        Self { spans, groups }
+    }
+
+    /// The pairs in the groups that `range` is in or up against.
+    fn at(&self, range: &Range<usize>) -> &'a [Span] {
+        let from = self
+            .groups
+            .partition_point(|(place, _)| place.end < range.start);
+        let to = self
+            .groups
+            .partition_point(|(place, _)| place.start <= range.end);
+        match self.groups.get(from..to) {
+            Some([(_, first), .., (_, last)]) => &self.spans[first.start..last.end],
+            Some([(_, only)]) => &self.spans[only.clone()],
+            _ => &[],
+        }
+    }
+}
+
 /// `range` without the blanks at either end.
 fn trimmed(text: &str, range: Range<usize>) -> Range<usize> {
     let part = &text[range.clone()];
@@ -169,17 +210,27 @@ fn segments(text: &str, range: Range<usize>, others: &[Span], is_code: bool) -> 
 fn seen<'a>(
     text: &'a str,
     range: &Range<usize>,
-    spans: &'a [Span],
+    spans: &[Span],
 ) -> impl Iterator<Item = usize> + 'a {
     let start = range.start;
+    let mut marks: Vec<Range<usize>> = spans
+        .iter()
+        .filter(|span| span.form != Form::Fixed)
+        .flat_map(|span| [&span.open, &span.close])
+        .filter(|mark| overlaps(mark, range))
+        .cloned()
+        .collect();
+    marks.sort_unstable_by_key(|mark| (mark.start, mark.end));
+    let mut next = 0;
     text[range.clone()]
         .char_indices()
         .filter(|(_, character)| !BLANKS.contains(character))
         .map(move |(at, _)| start + at)
-        .filter(|at| {
-            !spans.iter().any(|span| {
-                span.form != Form::Fixed && (span.open.contains(at) || span.close.contains(at))
-            })
+        .filter(move |at| {
+            while marks.get(next).is_some_and(|mark| mark.end <= *at) {
+                next += 1;
+            }
+            !marks.get(next).is_some_and(|mark| mark.contains(at))
         })
 }
 
@@ -188,48 +239,38 @@ fn is_covered(text: &str, range: &Range<usize>, same: &[&Span], spans: &[Span]) 
     seen(text, range, spans).all(|at| same.iter().any(|span| span.inner().contains(&at)))
 }
 
-/// The words of `selection` for a format, and whether all of them have it.
-struct Found<'a> {
-    same: Vec<&'a Span>,
-    others: Vec<Span>,
+/// Those of `spans` that are of this format, and those that are not.
+fn parted(spans: &[Span], kind: Emphasis) -> (Vec<&Span>, Vec<Span>) {
+    let same = spans.iter().filter(|span| span.form == kind.form());
+    let others = spans.iter().filter(|span| span.form != kind.form());
+    (same.collect(), others.cloned().collect())
+}
+
+/// The words of a selection for a format, in order, and whether all of them have it.
+struct Found {
     targets: Vec<Range<usize>>,
     has: bool,
 }
 
-fn find<'a>(
-    text: &str,
-    words: &[Range<usize>],
-    kind: Emphasis,
-    spans: &'a [Span],
-) -> Option<Found<'a>> {
-    let same: Vec<&Span> = spans
-        .iter()
-        .filter(|span| span.form == kind.form())
-        .collect();
-    let others: Vec<Span> = spans
-        .iter()
-        .filter(|span| span.form != kind.form())
-        .cloned()
-        .collect();
-    let targets: Vec<Range<usize>> = words
-        .iter()
-        .flat_map(|stretch| segments(text, stretch.clone(), &others, kind == Emphasis::Code))
-        .filter(|target| seen(text, target, spans).next().is_some())
-        .collect();
-    let has = targets
-        .iter()
-        .all(|target| is_covered(text, target, &same, spans));
-    (!targets.is_empty()).then_some(Found {
-        same,
-        others,
-        targets,
-        has,
-    })
+fn find(text: &str, words: &[Range<usize>], kind: Emphasis, groups: &Groups<'_>) -> Option<Found> {
+    let mut targets = Vec::new();
+    let mut has = true;
+    for stretch in words {
+        let spans = groups.at(stretch);
+        let (same, others) = parted(spans, kind);
+        for target in segments(text, stretch.clone(), &others, kind == Emphasis::Code) {
+            if seen(text, &target, spans).next().is_some() {
+                has = has && is_covered(text, &target, &same, spans);
+                targets.push(target);
+            }
+        }
+    }
+    (!targets.is_empty()).then_some(Found { targets, has })
 }
 
 /// Whether everything that is drawn of the selection has this format.
-pub(super) fn has(text: &str, words: &[Range<usize>], kind: Emphasis, spans: &[Span]) -> bool {
-    find(text, words, kind, spans).is_some_and(|found| found.has)
+pub(super) fn has(text: &str, words: &[Range<usize>], kind: Emphasis, groups: &Groups<'_>) -> bool {
+    find(text, words, kind, groups).is_some_and(|found| found.has)
 }
 
 /// What is to be written at a place, and whether it closes a pair.
@@ -251,7 +292,8 @@ pub(super) fn toggle(
     literal: &[Range<usize>],
 ) -> Option<Change> {
     let spans = markup::around(text, &(words.first()?.start..words.last()?.end), literal);
-    let had = has(text, words, kind, &spans);
+    let groups = Groups::new(&spans);
+    let had = has(text, words, kind, &groups);
     let is_read = |change: &Change| {
         let new = [
             &text[..change.range.start],
@@ -262,10 +304,10 @@ pub(super) fn toggle(
         let written = change.range.start..change.range.start + change.with.len();
         let spans = markup::around(&new, &written, literal);
         let now = super::stretches(&new, &change.select, literal);
-        has(&new, &now, kind, &spans) != had
+        has(&new, &now, kind, &Groups::new(&spans)) != had
             && drawn(&new, &written, literal) == drawn(text, &change.range, literal)
     };
-    written(text, words, kind, &spans)
+    written(text, words, kind, &groups)
         .filter(is_read)
         .or_else(|| {
             let letter = |character: char| character.is_alphanumeric();
@@ -276,7 +318,7 @@ pub(super) fn toggle(
                 let end = text.len() - rest.trim_start_matches(letter).len();
                 whole.push(start..end);
             }
-            written(text, &whole, kind, &spans).filter(is_read)
+            written(text, &whole, kind, &groups).filter(is_read)
         })
 }
 
@@ -289,13 +331,14 @@ fn drawn(text: &str, range: &Range<usize>, literal: &[Range<usize>]) -> String {
         .collect()
 }
 
-fn written(text: &str, words: &[Range<usize>], kind: Emphasis, spans: &[Span]) -> Option<Change> {
-    let Found {
-        same,
-        others,
-        targets,
-        has,
-    } = find(text, words, kind, spans)?;
+fn written(
+    text: &str,
+    words: &[Range<usize>],
+    kind: Emphasis,
+    groups: &Groups<'_>,
+) -> Option<Change> {
+    let Found { targets, has } = find(text, words, kind, groups)?;
+    let (same, others) = parted(groups.spans, kind);
     let is_code = kind == Emphasis::Code;
     // Where the marks are to go round, and which of those there are go.
     let mut rounds: Vec<Range<usize>> = Vec::new();
@@ -306,24 +349,32 @@ fn written(text: &str, words: &[Range<usize>], kind: Emphasis, spans: &[Span]) -
     if has {
         for span in &same {
             let inner = span.inner();
-            if !targets.iter().any(|target| overlaps(target, &inner)) {
+            let first = targets.partition_point(|target| target.end <= inner.start);
+            let chosen: Vec<_> = targets[first..]
+                .iter()
+                .take_while(|target| target.start < inner.end)
+                .collect();
+            if chosen.is_empty() {
                 continue;
             }
             take(span);
             // What of it was not selected keeps the format.
             let mut from = inner.start;
             let mut left = Vec::new();
-            for target in targets.iter().filter(|target| overlaps(target, &inner)) {
+            for target in chosen {
                 left.push(from..target.start.max(from));
                 from = from.max(target.end);
             }
             left.push(from..inner.end.max(from));
             for piece in left.iter().flat_map(|piece| stretches(text, piece)) {
+                let (_, others) = parted(groups.at(&piece), kind);
                 rounds.extend(segments(text, piece, &others, is_code));
             }
         }
     } else {
         for target in targets {
+            let spans = groups.at(&target);
+            let (same, _) = parted(spans, kind);
             if is_covered(text, &target, &same, spans) {
                 continue;
             }
@@ -346,24 +397,25 @@ fn written(text: &str, words: &[Range<usize>], kind: Emphasis, spans: &[Span]) -
                     round.start = before.trim_end_matches(word).len();
                 }
             }
-            match rounds.iter_mut().find(|other| overlaps(other, &round)) {
-                Some(other) => {
-                    *other = other.start.min(round.start)..other.end.max(round.end);
-                }
-                None => rounds.push(round),
+            while let Some(last) = rounds.pop_if(|last| overlaps(last, &round)) {
+                round = round.start.min(last.start)..round.end.max(last.end);
             }
+            rounds.push(round);
         }
+        let is_held = |span: &Span| {
+            let outer = span.outer();
+            let after = rounds.partition_point(|round| round.start <= outer.start);
+            after > 0 && holds(&rounds[after - 1], &outer)
+        };
         for span in &same {
-            if rounds.iter().any(|round| holds(round, &span.outer())) {
+            if is_held(span) {
                 take(span);
             }
         }
         if is_code {
             // What is written in code is drawn as it is written, marks and all.
             for span in &others {
-                if span.form != Form::Fixed
-                    && rounds.iter().any(|round| holds(round, &span.outer()))
-                {
+                if span.form != Form::Fixed && is_held(span) {
                     take(span);
                 }
             }
@@ -476,11 +528,13 @@ fn replaced(
     // typed, those that close first.
     let mut closes: Vec<&Span> = Vec::new();
     let mut opens: Vec<&Span> = Vec::new();
+    let groups = Groups::new(spans);
     for span in spans.iter().filter(|span| span.form != Form::Fixed) {
-        let (outer, core) = (span.outer(), core(span, spans));
+        let outer = span.outer();
         if !overlaps(selection, &outer) {
             continue;
         }
+        let core = core(span, groups.at(&outer));
         if !overlaps(selection, &core) {
             // Only its marks, which were not what was meant if there is more.
             if !holds(&outer, selection) {

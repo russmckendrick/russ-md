@@ -168,13 +168,18 @@ Press `e` to write in the note you are reading. Its markdown is shown as it is t
 | `tab`, `⇧tab` | Move an item of a list in or out |
 | `⌥←`, `⌥→` | Go back or on by a word, if your terminal sends `⌥` |
 
-**To format some text,** select it. A bar comes up over it, and the key for each format is the mark it writes. Press it again to take the format off. A click on the bar does the same, and `esc` puts the bar away.
+**To format some text,** select it. A bar comes up over it, and the key for each format is the mark it writes. What the text already has is tinted. Press its key again to take it off. A click on the bar does the same, and `esc` puts the bar away.
 
 | Keys | What it does |
 |------|--------------|
 | `*`, `_`, `~` | Bold, italic, strikethrough |
 | `=`, `` ` `` | Highlight, code |
-| `[`, `-` | Make it a link, or its lines a todo |
+| `[` | Make it a link, or change where one goes |
+| `#` | Make its lines a heading. Again for the second level and the third, and once more for none |
+| `+`, `.` | Make its lines a bulleted or a numbered list |
+| `-`, `>` | Make its lines todos, or a quotation |
+
+`[` asks for the address where the bar was. Type or paste it, or a note's title in double square brackets, and press `↩`. If the words are a link already, its address is there to change, and with nothing left there (`⌃U` clears it) `↩` takes the link off. `esc` leaves it as it was.
 
 **To put something in the note,** type `/` on an empty line. A list comes up with headings, lists, a table, callouts, diagrams, today's date and more. Type a few letters to narrow it, and press `↩`. **Link to Note…** lets you find the note. An image or a file is added in the app. `esc` puts the list away and leaves the slash.
 

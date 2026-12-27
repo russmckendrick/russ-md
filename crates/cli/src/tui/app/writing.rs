@@ -98,6 +98,13 @@ impl App {
         let template = template::is_template(&self.templates, &rel);
         let mut editor = Editor::new(rel, contents, opening.line);
         (editor.clock, editor.template) = (self.clock, template);
+        if let Some(found) = &self.found {
+            let notes = found.library.notes.iter();
+            editor.beside = notes
+                .filter(|note| note.rel.parent() == editor.rel.parent())
+                .filter_map(|note| Some(note.rel.file_name()?.to_str()?.to_owned()))
+                .collect();
+        }
         // A day is written on from where it ends.
         if self.place == Place::Today && opening.line.is_none() {
             editor.go_to_end();

@@ -7,7 +7,7 @@ use super::{Change, Edit, lines_of, marks, moved, sound};
 use crate::link::{self, destination};
 use crate::links::destination_at;
 use crate::markup::{self, Form, Span};
-use crate::{attachment, images, reading};
+use crate::{attachment, images, library, reading};
 
 /// A link in the note.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -99,16 +99,26 @@ pub fn can_link(text: &str, selection: &Range<usize>, literal: &[Range<usize>]) 
 }
 
 /// An address as it is typed, as a link has it. A site without its `https://` is given it,
-/// unless it looks like the name of a file.
-fn typed(address: &str) -> String {
+/// unless it looks like the name of a file. A note's name ends as the sites of a country do,
+/// so it is one only if `is_beside` knows of a note with that name in the same folder.
+fn typed(address: &str, is_beside: impl Fn(&str) -> bool) -> String {
     let is_file = address.contains(char::is_whitespace)
         || address.starts_with(['/', '.', '#'])
         || reading::scheme(address).is_some()
-        || is_named_as_file(address);
+        || match note_file(address) {
+            Some(name) => name.contains('%') || is_beside(name),
+            None => is_named_as_file(address),
+        };
     if is_file {
         return address.to_owned();
     }
     link::address(address).unwrap_or_else(|_| address.to_owned())
+}
+
+/// The name of the file, if that is all that was typed and it is a note's.
+fn note_file(address: &str) -> Option<&str> {
+    let name = address.split(['#', '?']).next().unwrap_or_default();
+    (!address.contains('/') && library::is_note_name(name)).then_some(name)
 }
 
 fn is_named_as_file(address: &str) -> bool {
@@ -127,7 +137,8 @@ fn note_named(address: &str) -> Option<&str> {
 }
 
 /// Gives the link in the selection this address, or makes the words that are selected a
-/// link to it. An empty address takes the link off. The words stay selected.
+/// link to it. An empty address takes the link off. The words stay selected. `is_beside`
+/// says whether there is a note of this file name in the folder of the one written in.
 ///
 /// `None` if nothing changes: the selection has no words, is on more than one line or is
 /// in code.
@@ -136,14 +147,18 @@ pub fn set_link(
     selection: Range<usize>,
     address: &str,
     literal: &[Range<usize>],
+    is_beside: impl Fn(&str) -> bool,
 ) -> Option<Change> {
     let selection = sound(text, selection)?;
     let address = address.trim();
     if address.is_empty() {
         return unlink(text, selection, literal);
     }
+    if link_at(text, &selection, literal).is_some_and(|link| link.address == address) {
+        return None;
+    }
     let note = note_named(address);
-    let written = destination(&typed(address));
+    let written = destination(&typed(address, is_beside));
     let words;
     let (outer, open, close) = if let Some(span) = at(text, &selection, literal).first() {
         words = if selection.is_empty() {
@@ -281,7 +296,21 @@ mod tests {
 
     fn linked(note: &str, address: &str) -> String {
         let (text, selection) = parts(note);
-        shown(&text, set_link(&text, selection, address, &[]))
+        let is_beside = |name: &str| name == "Plan.md";
+        shown(&text, set_link(&text, selection, address, &[], is_beside))
+    }
+
+    #[test]
+    fn a_name_that_ends_as_a_note_does_is_a_site_unless_there_is_that_note() {
+        assert_eq!(linked("‹it›", "russ.md"), "[‹it›](https://russ.md)");
+        assert_eq!(linked("‹it›", "russ.md/a"), "[‹it›](https://russ.md/a)");
+        assert_eq!(linked("‹it›", "Plan.md"), "[‹it›](Plan.md)");
+        assert_eq!(linked("‹it›", "Plan.md#Next"), "[‹it›](Plan.md#Next)");
+        assert_eq!(linked("‹it›", "../Shed.md"), "[‹it›](../Shed.md)");
+        assert_eq!(linked("‹it›", "Old%20plan.md"), "[‹it›](Old%20plan.md)");
+        assert_eq!(linked("‹it›", "tides.pdf"), "[‹it›](tides.pdf)");
+        // Left as it was, it is not another address.
+        assert_eq!(linked("[‹it›](russ.md)", "russ.md"), "nothing");
     }
 
     fn freed(note: &str) -> String {

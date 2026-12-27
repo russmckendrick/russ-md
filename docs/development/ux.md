@@ -114,6 +114,7 @@ The icons are the `Icon` enum in `crates/app/src/assets.rs`. If the meaning is h
 | `Update`, `Cloud`, `Repeat` | A new version of the app, a note not on this Mac yet, a todo that comes round again | Its row |
 | `Read`, `Copy` | Read it here, copy its address | A saved link |
 | `Highlight`, `Image`, `Play` | Mark text, a picture, a film | Formatting bars, the image bar, a film in a note |
+| `Bulleted`, `Numbered`, `Quote` | A list, a numbered list, a quotation | The formatting bar |
 
 - Callouts written in notes, kinds of files and the icons a user gives a folder are sets of their own (design [7.17](design.md#717-callouts-in-a-note), [7.19](design.md#719-files-in-a-note), [7.20](design.md#720-a-folders-icon-and-description)) and are never used for controls.
 - Do not write a glyph such as `›`, `⌄` or `×` where an icon exists.
@@ -205,9 +206,11 @@ A new key also has a menu item or a palette command, which shows it. Do not use 
 
 - A press anywhere clears selected text before the click is heard. A button that acts on it must be marked with GPUI Kit's `.keep_text_selection("…")`, or do its work on the press, as Inline's bar does. Without that, Highlight in a saved page did nothing until 27 December 2026.
 - The same text is still selected afterwards, so that a second format can follow.
-- An action has one name, key and icon in the Format menu, the bar and the palette. A bar has them in this order: Bold, Italic, Strikethrough, Highlight, Code, then Link and Todo.
-- What applies only to selected text appears with the selection and goes with it. It never takes the keyboard.
-- **The formatting bar** is one bar, `workspace/format_bar`, in Source and in Inline. It comes when the selection is finished and not during the drag, sits above it, and goes on typing or with `esc`, which leaves the text selected. It is not there when nothing in the selection can be formatted.
+- An action has one name, key and icon in the Format menu, the bar and the palette. A bar has them in this order: Bold, Italic, Strikethrough, Highlight, Code and Link, which are for words, then Heading 1 to 3, Bulleted List, Numbered List, Todo and Quotation, which are for lines. What cannot be done where the selection is, as with lines in a table, is not on the bar.
+- **What the selection already has is tinted,** and pressing it takes it off. A button that is on has the selection tint, as a chosen row has, and never the accent.
+- **A format never changes how the text is shown.** What is selected in Inline stays formatted, so that what the button did can be seen. Markdown is shown for the caret, not for a selection.
+- What applies only to selected text appears with the selection and goes with it. It never takes the keyboard, with one exception: the field for where a link goes, which is in the bar's place because the user asked to type there. `↩` or going elsewhere keeps it, `esc` leaves the link as it was, and the words stay selected. A picture's description is typed on its bar in the same way.
+- **The formatting bar** is one bar, `workspace/format_bar`, in Source and in Inline. It comes when the selection is finished and not during the drag, sits above it, or under it at the top of a note so that it never covers what is selected, and goes on typing or with `esc`, which leaves the text selected. It is not there when nothing in the selection can be formatted.
 - In a saved page the one thing to do is Highlight, and its button is in the header.
 
 **Lists that are offered while typing** come after `/`, `[[`, `#`, `:`, `> [!` and `due:`. They are all under the caret, or over it when there is no room. `↑` `↓` choose, `↩` or `⇥` takes one, a click does, and `esc` puts the list away and leaves what was typed. A list never takes the keyboard. What is new to put in a note goes in the list after `/` (`core::slash`) as well as in its menu, with the menu's name without "Insert".
@@ -293,7 +296,8 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 - A new command goes in `Command` (`tui/app/commands.rs`), so that its key, the menu and the list behind `:` have the same one.
 - A click outside a box closes it, unless a new name has been typed in it, which would be lost. A click while a line is being typed does nothing, so that the line is not lost. Everything the mouse does has a key.
 - `esc` in the list chooses nothing, as in the app, and in the sidebar it does nothing.
-- A key that is a mark formats what is selected with that mark, since `⌃` has no letters to spare: `*` bold, `_` italic, `~` struck through, `=` highlighted, `` ` `` code, `[` a link, `-` a todo. The bar over the selection has them, and so does the foot.
+- A key that is a mark formats what is selected with that mark, since `⌃` has no letters to spare: `*` bold, `_` italic, `~` struck through, `=` highlighted, `` ` `` code, `[` a link, `#` the next level of heading and after the third none, `+` a bulleted list, `.` a numbered one, `-` a todo, `>` a quotation. The bar over the selection has them, and so does the foot. A digit is not a key there, because one is often typed over a selection.
+- **The address of a link is typed in the bar's place,** as in the app, and not at the foot. With none typed the foot says "remove the link".
 - A new note goes where the app would put it: in the folder on show, from that folder's template, or in the Inbox. The note that was made is shown.
 - When something cannot be done there, the foot says so and where it can be: "A saved page is changed in Russ.MD".
 

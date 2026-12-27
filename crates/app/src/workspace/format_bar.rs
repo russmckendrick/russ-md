@@ -445,6 +445,15 @@ impl Workspace {
         true
     }
 
+    /// Whether there is a note of this file name beside the one that is open. Beside a file
+    /// from outside the notes folder it is taken that there is.
+    fn is_beside(&self, name: &str) -> bool {
+        match (&self.open, &self.outside) {
+            (Some(open), None) => self.library.note_at(&open.with_file_name(name)).is_some(),
+            _ => true,
+        }
+    }
+
     /// Writes the address that was typed, if one was being typed, before the note is left or
     /// is shown another way.
     pub(super) fn settle_address(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -467,7 +476,8 @@ impl Workspace {
         let change = (text == asking.text)
             .then(|| {
                 let literal = self.linked.scan().literal_lines();
-                formatting::set_link(&text, asking.at.clone(), &typed, &literal)
+                let is_beside = |name: &str| self.is_beside(name);
+                formatting::set_link(&text, asking.at.clone(), &typed, &literal, is_beside)
             })
             .flatten();
         if let Some(mut change) = change {

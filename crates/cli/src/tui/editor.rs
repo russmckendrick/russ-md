@@ -80,6 +80,8 @@ pub struct Editor {
     /// For a day or a time that is put in, unless the note is a template.
     pub clock: Clock,
     pub template: bool,
+    /// The file names of the notes in its folder, for the address of a link.
+    pub beside: Vec<String>,
     /// What is up over the text.
     pub over: Over,
     area: TextArea<'static>,
@@ -134,6 +136,7 @@ impl Editor {
             rel,
             clock: Clock::default(),
             template: false,
+            beside: Vec::new(),
             over: Over::default(),
             area,
             format,

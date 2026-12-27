@@ -86,7 +86,7 @@ Source uses the full pane. Fold arrows beside headings let you hide and reveal s
   </picture>
 </p>
 
-Choose **Source** or **Inline** at the top of the note, in the View menu or through `⌘K`. Inline shows the formatting marks around the words you are editing. Selections, complex blocks and long paragraphs can show the whole block’s Markdown. The app remembers your choice. **Read** shows the rendered note and `⌘E` switches between Read and your last editor.
+Choose **Source** or **Inline** at the top of the note, in the View menu or through `⌘K`. Inline shows the formatting marks around the words you are editing. Complex blocks and long paragraphs can show the whole block’s Markdown while the caret is in them. What you select stays formatted. The app remembers your choice. **Read** shows the rendered note and `⌘E` switches between Read and your last editor.
 
 <p align="center">
   <picture>
@@ -101,7 +101,7 @@ Choose **View → Use Full Width** to use the space between the page margins in 
 
 Inline and Read keep single line breaks in prose. One blank line between blocks shows as a small gap, and any more show as empty lines. Click a blank line in Inline to type there. Footnote numbers take you to the definition and the return arrows take you back.
 
-Select some text in Source or Inline and a bar comes up above it, with bold, italic, strikethrough, highlight, code, link and todo. Press one again to take the format off. `esc` hides the bar and keeps the text selected.
+Select some text in Source or Inline and a bar comes up beside it. The first part is for words: bold, italic, strikethrough, highlight, code and link. The second is for whole lines: headings 1 to 3, a bulleted or numbered list, a todo and a quotation. What the text already has is tinted. Press it again to take it off. `esc` hides the bar and keeps the text selected.
 
 <p align="center">
   <picture>
@@ -112,7 +112,8 @@ Select some text in Source or Inline and a bar comes up above it, with bold, ita
 
 In the inline style:
 
-- A link is a link. Click it to follow it, and rest the pointer on it for a moment to see where it goes, with an **Edit** button.
+- A link is a link. Click it to follow it, and rest the pointer on it for a moment to see where it goes, with an **Edit** button to change that.
+- Selected text stays as it is drawn, so you can see each format as you apply it. What you copy is markdown.
 - Double-click and drag to select whole words, or triple-click and drag to select lines.
 - An image or a file on a line of its own stays drawn when you click it. [Changing an image or a file](#changing-an-image-or-a-file) says what you can do with it.
 
@@ -155,7 +156,9 @@ You format by typing markdown, or with keys.
 | `⇧⌘H` | Highlight: puts `==` round the selection, or takes it off |
 | `⌘L` | Makes the line a todo, ticks it, or opens it again |
 
-**Format** also has **Strikethrough**, **Code** and **Link**, with no key. **Strikethrough** puts `~~` round the selection and **Code** puts backticks round it. **Link** makes the selected words a link's text, `[words]()`, with the caret where the address goes. If you select an address, it makes that the link's address instead.
+**Format** also has **Strikethrough**, **Code**, **Link**, **Heading 1** to **Heading 3**, **Bulleted List**, **Numbered List** and **Quotation**, with no key. **Strikethrough** puts `~~` round the selection and **Code** puts backticks round it. The lines you select become headings, lists or a quotation, and choosing the same again makes them plain.
+
+**To make a link,** select the words and choose **Link**. Type or paste the address where the bar was, and press `↩`. `example.com` is enough for a site. For a link to a note, type its title in double square brackets, such as `[[Budget 2027]]`. On words that are a link already, **Link** has the address there to change, with **Remove** beside it, and **Remove Link** is in **Format** too. `esc` leaves the link as it was. If you select a web address by itself, it becomes the address, with the caret where the words go. With nothing selected, **Link** writes `[]()` for you to fill in.
 
 With nothing selected, `⌘B`, `⌘I` and `⇧⌘H` write an empty pair with the caret in the middle. Press the key again there and the pair goes. On an empty line right under a paragraph, the highlight has a selected space in the middle, because `====` there would make the paragraph a heading. What you type takes the place of the space. Press the key at the end of emphasised words and the caret steps over the closing mark. Each press is one step for undo. None of them does anything in the read view, in a fenced code block or in the front matter.
 

@@ -155,7 +155,7 @@ These windows are not opened again when you next start the app.
 | **Russ.MD** | **About Russ.MD**, **Settings…**, **Services**, **Hide Russ.MD**, **Hide Others**, **Show All**, **Quit Russ.MD** |
 | **File** | **New Note**, **New from Template**, **New Folder**, **Quick Capture**, **Open Note in New Window**, **Close Window**, **Share…**, **Export as Web Page…**, **Export as PDF…**, **Print…**, **Import from Bear…**, **Import Links…**, **Pin Note** or **Unpin Note**, **Rename Note**, **Duplicate Note**, **Add Tag…**, **Move to Trash**, **Empty Trash…** |
 | **Edit** | **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Select All**, **Add Image or File…**, **Add Image from Address…**, **Find in Note…**, **Find and Replace…**, **Find Next**, **Find Previous**, **Search All Notes…** |
-| **Format** | **Bold**, **Italic**, **Highlight**, **Strikethrough**, **Code**, **Link**, **Toggle Todo** |
+| **Format** | **Bold**, **Italic**, **Highlight**, **Strikethrough**, **Code**, **Link**, headings, lists, **Toggle Todo**, **Quotation** |
 | **View** | **Switch Between Edit and Read**, **Edit as Source**, **Edit Inline**, **Read Note**, **Make Text Bigger**, **Make Text Smaller**, **Actual Size**, the sidebar, note list and focus mode items, **Sort Notes By**, and the note info, earlier versions and full screen items |
 | **Go** | **Go to Note or Command…**, **Follow Link**, **Today**, **Daily Calendar**, **All Notes**, **Inbox**, **Todo**, **Links**, **Explore**, **Trash**, **Previous Day**, **Next Day** |
 | **Window** | **Minimise**, **Zoom**, and **Russ.MD** to open the window again after it has been closed |

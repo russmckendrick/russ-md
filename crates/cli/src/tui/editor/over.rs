@@ -346,7 +346,9 @@ impl Editor {
         self.read_marks();
         let literal = self.scan.literal_lines();
         let typed = asking.input.text();
-        if let Some(change) = formatting::set_link(&self.text, asking.at, &typed, &literal) {
+        let is_beside = |name: &str| self.beside.iter().any(|note| note == name);
+        let change = formatting::set_link(&self.text, asking.at, &typed, &literal, is_beside);
+        if let Some(change) = change {
             self.make(&change, now);
         }
     }

@@ -10,10 +10,11 @@ What has changed on `main` since the last release. A change that a user of the a
 - Templates are chosen by sight. Press `⌥⌘N` to see each one as a small page, with the ready-made ones beside your own, and click one to start a note. A new note with nothing in it offers a few too.
 - **Save as Template**, in a note's menu, makes a template of a note you already have.
 - A template you are editing has a bar at the top. **Insert** adds the date, the time or the title's place, so there are no words to remember. **Use For** makes daily notes or a folder's new notes start from it.
-- Select some text in Source and a bar comes up over it with bold, italic, strikethrough, highlight, code, link and todo, as it does in Inline. `esc` puts it away.
+- Select some text in Source and a bar comes up over it, as it does in Inline. `esc` puts it away.
+- That bar does more in both. It makes headings, bulleted and numbered lists and quotations as well as todos, tints what the text already has, and takes it off again. **Link** asks for the address right there, and changes or removes the link you are on. They are all in **Format** too.
 - Type `/` on an empty line, in Source or Inline, for a list of what you can put there: a table, an image, a callout, a diagram, a todo, today's date and more. Type a few letters to narrow it and press `↩`.
 - **Add Image or File…** in **Edit** lets you pick a file to put in the note.
-- The terminal version has these too. `esc` in its list chooses nothing. `N` has the ready-made templates, **New Template** and **Save as Template**. While you write, a bar comes up over selected text, where `*` makes it bold, `_` italic and `=` highlighted, and `/` on an empty line lists what you can put there.
+- The terminal version has these too. `esc` in its list chooses nothing. `N` has the ready-made templates, **New Template** and **Save as Template**. While you write, a bar comes up over selected text, where `*` makes it bold, `_` italic, `=` highlighted, `#` a heading, `+` or `.` a list, `>` a quotation and `[` a link, and `/` on an empty line lists what you can put there.
 - In the terminal version you can rename, move, duplicate, pin and delete notes. Press `.` on one, or right-click it, for the same menu as in the app. `r` renames and `⌫` in the list moves to the Trash, and links in your other notes follow. `⌃Z` takes back a move, a rename, a copy or a deletion, and `⌃Y` does it again.
 - The terminal version changes tags. Press `#` on a note to add tags or take them off, and `.` on a tag in the sidebar for **Rename Tag…** and **Remove Tag…**, which show you every line that will change first.
 - The terminal version has the menu of a folder. You can make, rename, move and delete folders there, and **Customise Folder…** gives one its icon, colour, description and template. Collections are under **Links** in its sidebar, with the same menu, and a saved link can be moved from one to another.
@@ -22,6 +23,8 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## Changed
 
+- In Inline, what you select stays formatted. The line used to turn back into markdown while you formatted it. Typing over some of it, deleting or cutting keeps the formatting of the rest whole, and what you copy has all its marks.
+- **Edit** on a link in Inline opens its address for you to change.
 - **Settings → Templates** is shorter. The ready-made templates are in the panel that `⌥⌘N` opens, where you can use them without adding them first, and the words that are filled in are under **Insert** on a template.
 - **Changes made by assistants**, in Settings → AI access, is a calendar with the number of changes on each day. Click a day to see what was changed. It has moved up to just under the switch, and the app keeps about the last 10,000 changes, where it kept 1,000.
 - In the terminal version `n` makes the note in the folder you are in, from the folder's template if it has one, and shows it. It always went to the Inbox before.
@@ -38,6 +41,8 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## Fixed
 
+- Words you select or find in a second-level heading are tinted in Inline, as everywhere else.
+- The formatting bar comes up when a selection ends on a link, and at the top of a note it no longer covers what you selected.
 - Pictures and links in a template still work in a note made in another folder.
 - The Highlight button marks the words you have selected in a saved page. Pressing it used to clear the selection first, so nothing was marked; `⇧⌘H` and the right-click menu were not affected.
 - Choosing Todo, Links or Explore just after the app opens no longer has today's note open over it.
