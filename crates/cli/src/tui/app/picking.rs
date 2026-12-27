@@ -247,6 +247,12 @@ impl Picker {
         }
     }
 
+    /// Whether this can be chosen in it.
+    fn offers(&self, command: &Command) -> bool {
+        let is_it = |offer: &Offer| matches!(&offer.choice, Some(Choice::Do(it)) if it == command);
+        !self.has_field() && self.offers.iter().any(is_it)
+    }
+
     /// Whether what is offered can be narrowed down by typing.
     pub fn has_field(&self) -> bool {
         !matches!(self.what, For::Menu { .. } | For::Sure { .. })
@@ -526,6 +532,12 @@ impl App {
             KeyCode::Up | KeyCode::BackTab => picker.move_by(-1),
             KeyCode::Char('n') if control => picker.move_by(1),
             KeyCode::Char('p') if control => picker.move_by(-1),
+            KeyCode::Char('o') if control && !picker.has_field() => self.picker = None,
+            // Every command is a key away from the few that a menu has of them.
+            KeyCode::Char(':') if picker.offers(&Command::TextCommands) => {
+                self.picker = None;
+                return self.run(Command::TextCommands);
+            }
             KeyCode::Char(letter) if !picker.has_field() => {
                 // The key that opened the menu puts it away again.
                 if letter == '.' {

@@ -20,12 +20,12 @@ use russmd_core::settings::SidebarRow;
 use russmd_core::todo::Item;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-use super::app::{App, Column, Hit, Place, Row, Side, Spot, To};
-use super::editor::State;
+use super::app::{App, Column, Finding, Hit, Place, Row, Side, Spot, To};
+use super::editor::{Asked, State};
 use crate::look::Look;
 use crate::notes::clean;
 use crate::print::{COLUMN, marked};
-use crate::render::{Drawn, Gallery, Goes};
+use crate::render::{self, Drawn, Gallery, Goes};
 
 /// How wide the sidebar is.
 const SIDEBAR: u16 = 26;
@@ -49,6 +49,7 @@ const KEYS: [(&str, &[(&str, &str)]); 7] = [
             ("g G, pg up, pg dn", lang::terminal::first_last_a_page()),
             ("1 2 3 4", lang::terminal::today_todo_all_notes_links()),
             ("/", lang::common::search()),
+            ("⌃F", lang::terminal::find_in_the_note_and_replace()),
             (":", lang::terminal::every_command_by_name()),
             (".", lang::terminal::the_menu_of_what_is_chosen()),
             ("⌃Z ⌃Y", lang::terminal::undo_redo_what_was_done_to()),
@@ -93,6 +94,7 @@ const KEYS: [(&str, &[(&str, &str)]); 7] = [
             ("* _ ~ = `", lang::terminal::format_what_is_selected()),
             ("[", lang::terminal::make_it_a_link_or_change()),
             ("# + . - >", lang::terminal::make_its_lines_headings()),
+            ("⌃O", lang::terminal::the_menu_of_the_text()),
         ],
     ),
     (
@@ -498,6 +500,33 @@ fn keys_of(app: &App) -> (Keys, Keys) {
             &[],
         );
     }
+    if let Some(finding) = &app.finding {
+        return if finding.in_with {
+            (
+                const {
+                    &[
+                        ("↩", lang::terminal::replace()),
+                        ("⌃R", lang::terminal::replace_all()),
+                        ("tab", lang::terminal::back()),
+                        ("esc", lang::terminal::close()),
+                    ]
+                },
+                &[],
+            )
+        } else {
+            (
+                const {
+                    &[
+                        ("↩", lang::terminal::next()),
+                        ("↑", lang::terminal::previous()),
+                        ("tab", lang::terminal::replace()),
+                        ("esc", lang::terminal::close()),
+                    ]
+                },
+                &[],
+            )
+        };
+    }
     if let Some(editor) = &app.editor {
         return if editor.is_stuck() {
             (
@@ -521,11 +550,23 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                 &[],
             )
         } else if let Some(asking) = &editor.over.asking {
-            if asking.is_link && asking.input.is_empty() {
+            if asking.what == (Asked::Link { is_link: true }) && asking.input.is_empty() {
                 (
                     const {
                         &[
                             ("↩", lang::terminal::remove_the_link()),
+                            ("esc", lang::terminal::leave_it()),
+                        ]
+                    },
+                    &[],
+                )
+            } else if asking.waiting {
+                (const { &[("esc", lang::terminal::leave_it())] }, &[])
+            } else if matches!(asking.what, Asked::Image | Asked::File) {
+                (
+                    const {
+                        &[
+                            ("↩", lang::terminal::add()),
                             ("esc", lang::terminal::leave_it()),
                         ]
                     },
@@ -571,6 +612,8 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                         ("⌃S", lang::terminal::save()),
                         ("⌃Z", lang::terminal::undo()),
                         ("⌃Y", lang::terminal::redo()),
+                        ("⌃F", lang::terminal::find()),
+                        ("⌃O", lang::terminal::menu()),
                     ]
                 },
                 &[],
@@ -584,6 +627,8 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                         ("⌃Z", lang::terminal::undo()),
                         ("⌃Y", lang::terminal::redo()),
                         ("⌃C ⌃X ⌃V", lang::terminal::copy_cut_paste_phrase()),
+                        ("⌃F", lang::terminal::find()),
+                        ("⌃O", lang::terminal::menu()),
                     ]
                 },
                 &[],
@@ -613,6 +658,15 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                 &[
                     ("space", lang::terminal::tick()),
                     ("d", lang::terminal::day()),
+                    ("tab", lang::terminal::next()),
+                    ("esc", lang::terminal::back()),
+                ]
+            }
+        }
+        (Column::Note, _) if matches!(on, Some(Goes::Heading(_))) => {
+            const {
+                &[
+                    ("space", lang::terminal::fold_or_open()),
                     ("tab", lang::terminal::next()),
                     ("esc", lang::terminal::back()),
                 ]
@@ -803,13 +857,17 @@ fn page_of(
     area: Rect,
     lines: &[Drawn],
     scroll: usize,
-    words: &[String],
+    marked: &dyn Fn(&Drawn) -> Vec<Marked>,
     look: &Look,
 ) -> usize {
     let height = usize::from(area.height);
     let scroll = scroll.min(lines.len().saturating_sub(height));
     for (at, drawn) in lines.iter().skip(scroll).take(height).enumerate() {
-        put(frame, row(area, at), with_found(&drawn.line, words, look));
+        put(
+            frame,
+            row(area, at),
+            with_marks(&drawn.line, &marked(drawn)),
+        );
     }
     thumb(frame, area, scroll, lines.len(), look);
     scroll
@@ -824,21 +882,49 @@ fn sought(typed: &str) -> Vec<String> {
         .collect()
 }
 
-/// A line with each of the words in it marked.
-fn with_found(line: &Line<'static>, words: &[String], look: &Look) -> Line<'static> {
+/// Some bytes of a line, and what they are marked with.
+type Marked = (std::ops::Range<usize>, Style);
+
+/// Each of the words where it is on a line.
+fn words_on(line: &Line<'static>, words: &[String], look: &Look) -> Vec<Marked> {
     if words.is_empty() {
-        return line.clone();
+        return Vec::new();
     }
     // Lower case for the letters of ASCII alone, which leaves every position as it was.
     let text = line.to_string().to_ascii_lowercase();
-    let ranges: Vec<_> = words
-        .iter()
-        .flat_map(|word| {
-            text.match_indices(word.as_str())
-                .map(|(at, found)| at..at + found.len())
-        })
-        .collect();
-    if ranges.is_empty() {
+    let on = |word: &String| {
+        let places = text.match_indices(word.as_str());
+        let marked = places.map(|(at, found)| (at..at + found.len(), look.found));
+        marked.collect::<Vec<_>>()
+    };
+    words.iter().flat_map(on).collect()
+}
+
+/// What the bar has found, where it is on a line of the page.
+fn found_on(drawn: &Drawn, finding: &Finding, look: &Look) -> Vec<Marked> {
+    let Some(from) = drawn.comes_from() else {
+        return Vec::new();
+    };
+    let first = finding
+        .matches
+        .partition_point(|place| place.end <= from.start);
+    let on = |(_, place): &(usize, &std::ops::Range<usize>)| place.start < from.end;
+    let places = (first..).zip(&finding.matches[first..]).take_while(on);
+    let marked = |(nth, place)| {
+        let style = if finding.current == Some(nth) {
+            look.found
+        } else {
+            look.also_found
+        };
+        let parts = drawn.shows(place).into_iter();
+        parts.map(move |part| (part, style)).collect::<Vec<_>>()
+    };
+    places.flat_map(marked).collect()
+}
+
+/// A line with some of it marked.
+fn with_marks(line: &Line<'static>, marked: &[Marked]) -> Line<'static> {
+    if marked.is_empty() {
         return line.clone();
     }
     let mut spans: Vec<Span<'static>> = Vec::new();
@@ -846,11 +932,8 @@ fn with_found(line: &Line<'static>, words: &[String], look: &Look) -> Line<'stat
     for span in &line.spans {
         for (at, character) in span.content.char_indices() {
             let place = offset + at;
-            let style = if ranges.iter().any(|range| range.contains(&place)) {
-                span.style.patch(look.found)
-            } else {
-                span.style
-            };
+            let on = marked.iter().find(|(range, _)| range.contains(&place));
+            let style = on.map_or(span.style, |(_, mark)| span.style.patch(*mark));
             match spans.last_mut() {
                 Some(last) if last.style == style => last.content.to_mut().push(character),
                 _ => spans.push(Span::styled(character.to_string(), style)),
@@ -859,13 +942,6 @@ fn with_found(line: &Line<'static>, words: &[String], look: &Look) -> Line<'stat
         offset += span.content.len();
     }
     Line::from(spans)
-}
-
-/// The last line that begins at or before `at` in the note.
-fn line_at(lines: &[Drawn], at: usize) -> usize {
-    lines
-        .partition_point(|drawn| drawn.at <= at)
-        .saturating_sub(1)
 }
 
 fn not_here(app: &App, rel: &std::path::Path) -> String {
@@ -1251,6 +1327,9 @@ fn writing(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
     let (lines, top) = editor.draw(frame, text, look, pictures);
     thumb(frame, page, top, lines, look);
     over::over_text(editor, frame, text, look);
+    let bar = app.finding.as_ref();
+    let bar = bar.map(|finding| over::find_bar(finding, frame, text, look));
+    app.spots.extend(bar.into_iter().flatten());
     about.end = match editor.state() {
         _ if app.asking > 0 => lang::terminal::asking_the_page(),
         State::Saved => lang::terminal::saved(),
@@ -1275,6 +1354,10 @@ fn note(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
     if app.has_selected() {
         return several(app, frame, page, look);
     }
+    // Nothing that is gone to is under a heading that is folded.
+    if let Some(at) = app.shown.as_ref().and_then(|shown| shown.from) {
+        app.lift_folds(at);
+    }
     let Some(shown) = &app.shown else {
         // From edge to edge, under the line that is over every column.
         let sheet = Rect {
@@ -1298,12 +1381,18 @@ fn note(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
     let chosen = shown_mark(app);
     let mut spots = Vec::new();
     let mut titled = false;
+    // Taken while the lines are, which are the app's too.
+    let finding = app.finding.take();
+    let marked = |drawn: &Drawn| match &finding {
+        Some(finding) => found_on(drawn, finding, look),
+        None => words_on(&drawn.line, &words, look),
+    };
     match app.drawn(&rel, width_of(page)) {
         Some(lines) => {
             if let Some(from) = from {
-                scroll = line_at(lines, from).saturating_sub(usize::from(page.height) / 3);
+                scroll = render::line_at(lines, from).saturating_sub(usize::from(page.height) / 3);
             }
-            scroll = page_of(frame, page, lines, scroll, &words, look);
+            scroll = page_of(frame, page, lines, scroll, &marked, look);
             // Tags can be above the title.
             titled = lines
                 .iter()
@@ -1325,7 +1414,7 @@ fn note(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
                             Goes::Box(_) => {
                                 cells(row(page, at), &(mark.cells.start..drawn.line.width()))
                             }
-                            Goes::Wiki(_) | Goes::Address(_) => place,
+                            Goes::Wiki(_) | Goes::Address(_) | Goes::Heading(_) => place,
                         };
                         frame.buffer_mut().set_style(whole, look.chosen);
                         if !barred {
@@ -1345,6 +1434,14 @@ fn note(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
         None => say(frame, page, &not_here(app, &rel), look),
     }
     about.draw(frame, column, titled, look);
+    app.finding = finding;
+    if let Some(finding) = &app.finding {
+        let text = Rect {
+            width: u16::try_from(width_of(page)).unwrap_or(page.width),
+            ..page
+        };
+        spots.extend(over::find_bar(finding, frame, text, look));
+    }
     app.spots.extend(spots);
     if let Some(shown) = &mut app.shown {
         shown.scroll = scroll;

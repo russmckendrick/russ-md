@@ -275,6 +275,11 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 | Button | A key, which the foot shows while it does something |
 | Sheet, chooser (`⌘K`, `⌥⌘N`) | A box in the middle over a dimmed page: a line to type in, and the choices under it. What can be done besides choosing is at its foot |
 | Bar over a selection, list at a `/` | The same two, by the text, with the page not dimmed |
+| What finishes a link, a tag, a day, a callout or an emoji while it is typed | The same list as at a `/`, by what is typed |
+| Context menu of the text | `⌃O` or a right click while writing, in the app's order. The Format and Edit commands for the text, which have no menu bar to be in, are under Commands… there, or `:` |
+| Find bar | At the top right of the note, from `⌃F`, with Replace with under it from `tab` |
+| Arrow beside a heading | `tab` goes to a heading as it does to a link, and `space`, `↩` or a second click folds it. `▸` is before one that is folded |
+| Open panel for an image or a file | A line in the bar's place for its path. A file dropped on the terminal types its path there |
 | Quick add, New Note | A line at the foot, where `tab` changes what it makes |
 | Sheet with fields (Customise Folder…) | A box with a field to a line, its name at the left. `↑` and `↓` go from one to the next, `←` and `→` change one that is one of a few, `space` or its first letter lists what it can be, and `↩` saves the box |
 | Collections, along the top of Links or in the place of Folders | Under Links in the sidebar, which `→` opens, with Unsorted last. The list is too narrow for a row of them, and Folders stays where the arrows can reach it |
@@ -301,7 +306,11 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 - A click outside a box closes it, unless a new name has been typed in it, which would be lost. A click while a line is being typed does nothing, so that the line is not lost. Everything the mouse does has a key.
 - `esc` in the list chooses nothing, as in the app, and in the sidebar it does nothing.
 - A key that is a mark formats what is selected with that mark, since `⌃` has no letters to spare: `*` bold, `_` italic, `~` struck through, `=` highlighted, `` ` `` code, `[` a link, `#` the next level of heading and after the third none, `+` a bulleted list, `.` a numbered one, `-` a todo, `>` a quotation. The bar over the selection has them, and so does the foot. A digit is not a key there, because one is often typed over a selection.
-- **The address of a link is typed in the bar's place,** as in the app, and not at the foot. With none typed the foot says "remove the link".
+- **The address of a link is typed in the bar's place,** as in the app, and not at the foot. With none typed the foot says "remove the link". So is the address of an image and the path of a file. One that cannot be had stays there to be put right, and the foot says why.
+- **A list by the text opens while something is typed,** and not when the caret goes past it or something is deleted. `esc` leaves what was typed, and typing more of it does not bring the list back.
+- **In a table `tab`, `⇧tab` and `↩` are the table's,** as in the app: the next cell, the one before and a new row. Anywhere else `tab` moves an item of a list in.
+- **In the find bar `↩` and `↓` go on and `↑` goes back.** `tab` goes to Replace with, where `↩` replaces one and `⌃R` replaces all, as one thing to undo. A note that is read is opened to be written in for that. `esc` closes the bar and leaves what it was on selected. `⌃Z`, `⌃Y` and `⌃S` work from the bar, and a click in the text puts it away.
+- **What is gone to is never hidden.** A heading folded over it is open for as long as the note is shown, and is still folded the next time.
 - A new note goes where the app would put it: in the folder on show, from that folder's template, or in the Inbox. The note that was made is shown.
 - When something cannot be done there, the foot says so and where it can be: "A saved page is changed in Russ.MD".
 
@@ -309,7 +318,6 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 
 | In the app | Why, and what there is instead |
 |------------|--------------------------------|
-| Choosing an image or a file for a note | There is no system panel. The foot says that it is done in Russ.MD |
 | The menu bar icon, the capture panel and shortcuts that work from other apps | They belong to macOS. `russmd add` does it from any shell |
 | Printing, sharing and dragging | They belong to macOS. `o` opens the note in the app |
 | Opening a note in a window of its own | There is one page. The menu has Open in Russ.MD in its place |
@@ -323,8 +331,7 @@ These are gaps and not decisions. Take a line out when it is built, and do not a
 - The calendar of the daily notes and of Todo, and the Explore page.
 - The information panel: earlier versions, comparing with the original, the outline and what a note links to. `L` has what links to it.
 - Changing a saved link, checking whether it is dead, and highlighting in a saved page.
-- What is offered while `[[`, `#`, `:`, `> [!` and `due:` are typed. Find and replace in a note, and spelling. Image from Address… after a slash.
-- The commands for tables, and folding a heading.
+- Folding a heading while a note is written in. The editor there draws every line of the text. Headings are folded in the note as it is read.
 - Exporting a note as HTML or PDF.
 - Settings. They are read, and what is chosen in a menu here is kept in them: the colour of an icon, the order of a list and the searches.
 - Importing notes from Bear and links from a file, Markdown files outside the notes folder, and changing a diagram by its parts.

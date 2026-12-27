@@ -58,6 +58,7 @@ pub mod colour;
 pub mod command;
 pub mod compare;
 pub mod compared;
+pub mod complete;
 pub mod contours;
 pub mod daily;
 pub mod dates;
@@ -119,6 +120,8 @@ pub mod shared;
 pub mod shortcut;
 pub mod sketch;
 pub mod slash;
+#[cfg(target_os = "macos")]
+pub mod speller;
 pub mod spelling;
 pub mod stray;
 pub mod table;

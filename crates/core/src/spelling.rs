@@ -1,8 +1,8 @@
 //! What the app remembers about spelling, so that the system's checker is asked as
 //! little as possible and never while the user waits (the plan, sections 3.11 and 5.1).
 //!
-//! The checker itself is the system's and lives in the app. This is the part that needs
-//! no system: a cache of lines already checked, keyed by their prose, and the arithmetic
+//! The checker itself is the system's, and is asked in `crate::speller`. This is the part
+//! that needs no system: a cache of lines already checked, keyed by their prose, and the arithmetic
 //! between a whole note and its lines. Typing changes one line, so one line is checked;
 //! the rest of the note is answered from here.
 
@@ -15,6 +15,10 @@ use crate::markdown::Scan;
 /// at the outside; past it the cache starts again, which costs one more check of the
 /// note on screen.
 const CAPACITY: usize = 20_000;
+
+/// What the checker found in some lines: each line's prose, and the byte ranges of the
+/// misspelt words in it.
+pub type Checked = Vec<(String, Vec<Range<usize>>)>;
 
 /// Lines that have been checked, and what was found in them.
 #[derive(Debug, Default)]

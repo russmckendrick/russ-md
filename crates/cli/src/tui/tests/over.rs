@@ -7,7 +7,7 @@ use super::*;
 
 const PLAN: &str = "Work/Plan.md";
 
-fn plan(text: &str) -> Run {
+pub(super) fn plan(text: &str) -> Run {
     let mut run = Run::new(
         120,
         30,
@@ -28,11 +28,11 @@ fn plan(text: &str) -> Run {
 }
 
 impl Run {
-    fn written(&self) -> String {
+    pub(super) fn written(&self) -> String {
         self.app.editor.as_ref().unwrap().lines().join("\n")
     }
 
-    fn end(&mut self) {
+    pub(super) fn end(&mut self) {
         let key = KeyEvent::new(KeyCode::Down, KeyModifiers::CONTROL);
         self.app.key(key);
         for _ in 0..40 {
@@ -42,7 +42,7 @@ impl Run {
     }
 
     /// Selects this many letters before the caret.
-    fn select(&mut self, letters: usize) {
+    pub(super) fn select(&mut self, letters: usize) {
         self.screen();
         for _ in 0..letters {
             let key = KeyEvent::new(KeyCode::Left, KeyModifiers::SHIFT);
@@ -51,7 +51,7 @@ impl Run {
     }
 
     /// Where `text` begins on the page, right of the list.
-    fn find(&mut self, text: &str) -> (u16, u16) {
+    pub(super) fn find(&mut self, text: &str) -> (u16, u16) {
         self.screen();
         let buffer = self.terminal.backend().buffer().clone();
         for y in 0..buffer.area.height {
@@ -67,7 +67,7 @@ impl Run {
         panic!("{text:?} is not on the page: {}", self.screen());
     }
 
-    fn press_at(&mut self, (column, row): (u16, u16)) {
+    pub(super) fn press_at(&mut self, (column, row): (u16, u16)) {
         let kind = MouseEventKind::Down(MouseButton::Left);
         let modifiers = KeyModifiers::NONE;
         let ask = self.app.mouse(MouseEvent {
@@ -349,20 +349,6 @@ fn a_note_is_chosen_for_a_link() {
     assert!(run.app.picker.is_none());
     run.keys("ed");
     assert_eq!(run.written(), "/linked");
-}
-
-#[test]
-fn an_image_is_said_to_be_added_in_the_app() {
-    let mut run = plan("");
-    run.keys("/");
-    assert!(!run.screen().contains("Image"));
-    run.keys("image");
-    run.press(KeyCode::Enter);
-    assert!(
-        run.screen()
-            .contains("An image or a file is added in Russ.MD")
-    );
-    assert_eq!(run.written(), "/image");
 }
 
 #[test]

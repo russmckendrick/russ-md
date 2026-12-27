@@ -4,6 +4,7 @@
 //! It acts as the user. What it writes goes through the functions in `core` that the app's
 //! capture and todos use, and is kept in the history as the user's own change.
 
+mod adding;
 mod filing;
 mod setting;
 
@@ -23,6 +24,7 @@ use russmd_core::todo::{self, Group, Item, Plan};
 use russmd_core::vault::Saved;
 use russmd_core::{APP_NAME, Error, daily, lang, link, template, vault};
 
+pub use self::adding::file_typed;
 pub use self::filing::{Binned, Filed, Job};
 pub use self::setting::Setting;
 use crate::args::Places;

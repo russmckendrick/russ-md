@@ -83,19 +83,6 @@ fn on_line(text: &str, line: usize, column: &Range<usize>) -> Option<Range<usize
     Some(if fits { range } else { start..start })
 }
 
-/// `text` with `new` in the place of each of the `matches`, which are in order.
-fn with_replaced(text: &str, matches: &[Range<usize>], new: &str) -> String {
-    let mut whole = String::with_capacity(text.len());
-    let mut from = 0;
-    for range in matches {
-        whole.push_str(&text[from..range.start]);
-        whole.push_str(new);
-        from = range.end;
-    }
-    whole.push_str(&text[from..]);
-    whole
-}
-
 impl Workspace {
     // ----- Going to a place ------------------------------------------------------------
 
@@ -626,7 +613,7 @@ impl Workspace {
         if matches.is_empty() {
             return;
         }
-        let after = with_replaced(&before, &matches, &new);
+        let after = links::replaced(&before, &matches, &new);
         self.edit_to(&before, &after, window, cx);
         if let Some(find) = &mut self.find {
             find.replaced = Some(matches.len());
@@ -827,11 +814,11 @@ mod tests {
         let text = "Cat, cat and catalogue\n";
         let matches = links::occurrences(text, "cat");
         assert_eq!(
-            with_replaced(text, &matches, "a cat"),
+            links::replaced(text, &matches, "a cat"),
             "a cat, a cat and a catalogue\n"
         );
-        assert_eq!(with_replaced(text, &matches, ""), ",  and alogue\n");
-        assert_eq!(with_replaced(text, &[], "x"), text);
+        assert_eq!(links::replaced(text, &matches, ""), ",  and alogue\n");
+        assert_eq!(links::replaced(text, &[], "x"), text);
     }
 
     #[test]

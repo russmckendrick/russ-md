@@ -2,6 +2,7 @@
 //! back again. A note that was gone to is on top of the one the list has chosen, which is
 //! under it for as long as the same row is.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use russmd_core::passage;
@@ -61,6 +62,7 @@ impl App {
             from,
             file: None,
             chosen: None,
+            lifted: BTreeSet::new(),
         });
         self.trail.push(was);
         self.column = Column::Note;
@@ -158,10 +160,17 @@ impl App {
             Goes::Box(at) => self.tick_box(*at),
             Goes::Wiki(inner) => self.follow_wiki(inner),
             Goes::Address(address) => self.follow_address(address),
+            Goes::Heading(at) => self.toggle_fold(*at),
         }
     }
 
-    fn text_of(&self, rel: &Path) -> Option<&str> {
+    /// Whether what is chosen in the note is a box or a heading, which `space` is for.
+    pub(super) fn is_on_box_or_heading(&self) -> bool {
+        let goes = self.chosen_mark().map(|mark| &mark.goes);
+        matches!(goes, Some(Goes::Heading(_))) || self.chosen_box().is_some()
+    }
+
+    pub(super) fn text_of(&self, rel: &Path) -> Option<&str> {
         self.found.as_ref()?.index.text(rel)
     }
 

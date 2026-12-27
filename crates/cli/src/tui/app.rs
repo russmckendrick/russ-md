@@ -8,16 +8,19 @@
 
 mod commands;
 mod filing;
+mod finding;
+mod folding;
 mod form;
 mod going;
 mod listing;
 mod mouse;
 mod organising;
 mod picking;
+mod spelling;
 mod tagging;
 mod writing;
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -28,9 +31,11 @@ use russmd_core::clip::Link;
 use russmd_core::dates::{Clock, Date, LocalTime};
 use russmd_core::deleted::Entry;
 use russmd_core::embed::{self, Embeds};
+use russmd_core::fetch::Fetched;
 use russmd_core::file_text::{Kind, Texts};
 use russmd_core::filing::Steps;
 use russmd_core::folders::{Details, Folders};
+use russmd_core::folds::{Folded, Folds};
 use russmd_core::index::{self, Limits, Line as FoundLine};
 use russmd_core::library::{Folder, INBOX_FOLDER, Note, SavedLink};
 use russmd_core::links::{self, NewNote};
@@ -38,17 +43,20 @@ use russmd_core::pins::Pins;
 use russmd_core::retag::Retag;
 use russmd_core::retagging::{Has, Ready, Tagged};
 use russmd_core::settings::Settings;
+use russmd_core::spelling::Checked;
 use russmd_core::theme::Accent;
 use russmd_core::todo::{Group, Item, Plan};
 use russmd_core::{address, daily, dates, lang, library, link, tags, todo};
 
 use self::commands::Command;
 use self::filing::{Doing, Wanted};
+pub use self::finding::Finding;
 pub use self::form::{Form, Holds, Tint};
 use self::going::Before;
 pub use self::listing::Selected;
 pub use self::mouse::{Spot, matters};
 pub use self::picking::Picker;
+use self::spelling::{Guesses, Spelling};
 pub use self::tagging::TagSheet;
 pub use self::writing::Card;
 use self::writing::Opening;
@@ -193,6 +201,31 @@ pub enum Ask {
     MakeCard(Card),
     /// Put a card in its note.
     PutCard(Card),
+    /// Fetch the image at this address, for the note that is written in.
+    FetchImage {
+        rel: PathBuf,
+        address: String,
+    },
+    /// Save what was fetched, and say what shows it.
+    SaveImage {
+        rel: PathBuf,
+        address: String,
+        fetched: Box<Fetched>,
+    },
+    /// Copy a file into the notes folder, for the same.
+    AddFile {
+        rel: PathBuf,
+        file: PathBuf,
+    },
+    /// Ask which words in these lines are misspelt.
+    Spell(Vec<String>),
+    /// Teach the checker a word, for every app.
+    Learn(String),
+    /// Keep which headings of a note are folded.
+    Fold {
+        note: PathBuf,
+        folded: BTreeSet<Folded>,
+    },
     /// Give the note to the user's own editor.
     Edit(PathBuf),
     /// Move, rename, copy or delete notes, or take that back.
@@ -257,6 +290,9 @@ impl Ask {
                 | Ask::GoThrough { .. }
                 | Ask::Customise { .. }
                 | Ask::Set(_)
+                | Ask::Fold { .. }
+                | Ask::Spell(_)
+                | Ask::Learn(_)
                 | Ask::Open(_)
         )
     }
@@ -326,6 +362,17 @@ pub enum Told {
         address: String,
         card: String,
     },
+    /// The image or the file is in the notes folder, and this shows it in the note at `rel`.
+    Image {
+        rel: PathBuf,
+        markdown: String,
+    },
+    /// It could not be put there, and why.
+    NoImage(String),
+    /// Which words in some lines are misspelt.
+    Spelt(Checked),
+    /// The checker has learned a word.
+    Learned,
     /// A card was put in a note, which may have a name from it now.
     Carded {
         from: PathBuf,
@@ -493,8 +540,11 @@ pub struct Shown {
     pub from: Option<usize>,
     /// The name of the file that a search found it by, which is marked in it.
     pub file: Option<String>,
-    /// The link or the box in it that is chosen, by its number.
+    /// The link, the box or the heading in it that is chosen, by its number.
     pub chosen: Option<usize>,
+    /// Folded headings that are open while it is shown, since something under them was gone
+    /// to.
+    pub lifted: BTreeSet<Folded>,
 }
 
 /// A note as it was last drawn, so that it is not drawn afresh for every key.
@@ -527,6 +577,8 @@ pub struct App {
     pub root: PathBuf,
     pub folders: Folders,
     pub pins: Pins,
+    /// The headings that are folded, in the notes that are read.
+    folds: Folds,
     /// How many of the list, at its top, are pinned.
     pinned: usize,
     pub trash: Vec<Binned>,
@@ -598,6 +650,11 @@ pub struct App {
     /// The tag that a job has changed, until the notes have been read since.
     retagged: Option<Retag>,
     pub typing: Option<(To, Input)>,
+    /// The bar that finds in the note.
+    pub finding: Option<Finding>,
+    spelling: Spelling,
+    /// What a misspelt word may have been meant to be. The system answers it at once.
+    pub guesses: Guesses,
     /// The note that is written in, and one that has been asked for.
     pub editor: Option<Editor>,
     opening: Option<Opening>,
@@ -611,6 +668,8 @@ pub struct App {
     cards: VecDeque<Card>,
     /// A card is being made for the note that is written in.
     placing: bool,
+    /// What something done in the editor asks for, until the key that did it is answered.
+    wished: Option<Ask>,
     /// Text for the clipboard, until it is put there.
     pub copied: Option<String>,
     pub help: bool,
@@ -647,6 +706,7 @@ impl App {
             root: PathBuf::new(),
             folders: Folders::default(),
             pins: Pins::default(),
+            folds: Folds::default(),
             pinned: 0,
             trash: Vec::new(),
             steps: Steps::default(),
@@ -692,6 +752,9 @@ impl App {
             menu_near: None,
             retagged: None,
             typing: None,
+            finding: None,
+            spelling: Spelling::default(),
+            guesses: |_| Vec::new(),
             editor: None,
             opening: None,
             unread: false,
@@ -699,6 +762,7 @@ impl App {
             asking: 0,
             cards: VecDeque::new(),
             placing: false,
+            wished: None,
             copied: None,
             help: false,
             help_top: 0,
@@ -780,6 +844,7 @@ impl App {
             from,
             file: None,
             chosen: None,
+            lifted: BTreeSet::new(),
         };
         if self.place == Place::Todo {
             return match self.rows.get(self.row)? {
@@ -809,6 +874,11 @@ impl App {
     /// Turns the third column to the note that is chosen. One that is there already stays
     /// where it was scrolled to, and so do those its links were followed to.
     fn aim(&mut self) {
+        self.aim_at_list();
+        self.tidy_find();
+    }
+
+    fn aim_at_list(&mut self) {
         let wanted = self.wanted();
         let listed = self.trail.first().unwrap_or(&self.shown);
         let same = match (listed, &wanted) {
@@ -1112,6 +1182,8 @@ impl App {
             // What is in the Trash is only read. Its links and boxes do nothing.
             if in_trash {
                 lines.iter_mut().for_each(|line| line.marks.clear());
+            } else if self.has(rel) {
+                lines = self.with_folds(rel, text, lines);
             }
             self.kept = Some(Kept {
                 rel: rel.to_path_buf(),
@@ -1223,6 +1295,10 @@ impl App {
                 self.preview(rel, links);
             }
             Told::Card { address, card } => self.card_made(&address, &card),
+            Told::Image { rel, markdown } => self.image_added(&rel, &markdown),
+            Told::NoImage(problem) => self.no_image(problem),
+            Told::Spelt(checked) => self.spelt(checked),
+            Told::Learned => self.learned(),
             // A note that was named for an address is named for its card now.
             Told::Carded { from, to } => self.follow(&from, &to),
             Told::Stored(rel) => self.stored(rel),
@@ -1669,6 +1745,9 @@ impl App {
         if self.form.is_some() && self.picker.is_none() {
             return self.form_paste(text);
         }
+        if self.picker.is_none() && self.finding.is_some() {
+            return self.finding_paste(text);
+        }
         if self.picker.is_none() && self.writing_paste(text) {
             return;
         }
@@ -1720,15 +1799,23 @@ impl App {
     }
 
     fn act_on(&mut self, key: KeyEvent) -> Option<Ask> {
+        let control = key.modifiers.contains(KeyModifiers::CONTROL);
         // A box that is up over a note that is written in is for that, and has the keys.
-        if self.picker.is_none() && self.writing_key(key) {
-            return None;
+        if self.picker.is_none() {
+            if self.finding.is_some() {
+                return self.finding_key(key);
+            }
+            if control && key.code == KeyCode::Char('f') && self.editor.is_some() {
+                return self.run(Command::Find);
+            }
+            if self.writing_key(key) {
+                return self.wished.take();
+            }
         }
         (self.side_loose, self.list_loose) = (false, false);
         if key.code != KeyCode::Enter {
             self.offered = None;
         }
-        let control = key.modifiers.contains(KeyModifiers::CONTROL);
         if control && key.code == KeyCode::Char('c') {
             // The first puts away what is being typed, so that a slip loses only that.
             if self.typing.take().is_some()
@@ -1774,6 +1861,7 @@ impl App {
                 KeyCode::Char('y') => return self.run(Command::Redo),
                 KeyCode::Char('a') => return self.run(Command::SelectAll),
                 KeyCode::Char('s') => return self.run(Command::KeepSearch),
+                KeyCode::Char('f') => return self.run(Command::Find),
                 _ => {}
             }
             return None;
@@ -1858,7 +1946,7 @@ impl App {
                 let goes = self.chosen_mark()?.goes.clone();
                 return self.act(&goes);
             }
-            (Column::Note, Char(' ' | 'x')) if self.chosen_box().is_some() => {
+            (Column::Note, Char(' ' | 'x')) if self.is_on_box_or_heading() => {
                 let goes = self.chosen_mark()?.goes.clone();
                 return self.act(&goes);
             }

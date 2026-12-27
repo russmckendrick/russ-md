@@ -107,7 +107,11 @@ pub fn address(typed: &str) -> Result<String> {
 /// in the notes folder at `root`. What comes back must be an image, whatever the server calls it; anything else
 /// is refused and nothing is written.
 pub fn add_image(root: &Path, date: Date, address: &str) -> Result<Added> {
-    let fetched = image(address)?;
+    save(root, date, address, &image(address)?)
+}
+
+/// The second half of [`add_image`]: saves what was fetched from `address`.
+pub fn save(root: &Path, date: Date, address: &str, fetched: &Fetched) -> Result<Added> {
     if images::Kind::sniff(&fetched.bytes).is_none() {
         return Err(Error::Fetch {
             address: address.trim().to_owned(),

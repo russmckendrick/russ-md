@@ -14,11 +14,14 @@ use unicode_width::UnicodeWidthStr;
 
 use super::{boxed, choose, cut_to, inside, kept_in_view, line_end, put, row};
 use crate::look::Look;
-use crate::tui::editor::{Editor, Face, Part};
+use crate::tui::app::{Finding, Spot};
+use crate::tui::editor::{Asked, Editor, Face, Part};
 
 /// The most of the list that is in view, and how wide it is.
 const MOST: usize = 8;
 const WIDTH: u16 = 42;
+/// How wide the bar that finds is, for as long as the page has room for it.
+const FIND: u16 = 48;
 /// How wide a line for an address is, and the key of a format with the spaces round it.
 const ADDRESS: u16 = 44;
 const KEY: u16 = 4;
@@ -26,8 +29,10 @@ const KEY: u16 = 4;
 /// Draws what is up, over the text that was drawn in `page`.
 pub(super) fn over_text(editor: &mut Editor, frame: &mut Frame<'_>, page: Rect, look: &Look) {
     editor.draw_anew();
-    if let Some(slash) = editor.slash_at() {
-        list(editor, slash, frame, page, look);
+    if editor.found.is_some() {
+        // The bar that finds is up, and has the keyboard.
+    } else if let Some(typed) = editor.offered_at() {
+        list(editor, typed, frame, page, look);
     } else if let Some(at) = editor.over.asking.as_ref().map(|asking| asking.at.clone()) {
         address(editor, &at, frame, page, look);
     } else if let Some(selection) = editor.formattable() {
@@ -61,8 +66,66 @@ fn beside(
     })
 }
 
-/// Clears a place for the bar, on a tone of its own.
-fn lay(editor: &mut Editor, frame: &mut Frame<'_>, at: Rect, look: &Look) {
+/// Draws the bar that finds in a note, at the top right of its `page`, and says where its
+/// fields are.
+pub(super) fn find_bar(
+    finding: &Finding,
+    frame: &mut Frame<'_>,
+    page: Rect,
+    look: &Look,
+) -> Vec<(Rect, Spot)> {
+    let width = FIND.min(page.width);
+    let bar = Rect {
+        x: page.right() - width,
+        width,
+        height: (1 + u16::from(finding.with.is_some())).min(page.height),
+        ..page
+    };
+    tone(frame, bar, look);
+    let mut spots = vec![(bar, Spot::FindBar)];
+    let count = finding.count();
+    let fields = [
+        (
+            Some(&finding.input),
+            lang::find::find_in_note(),
+            count.as_str(),
+            false,
+        ),
+        (finding.with.as_ref(), lang::find::replace_with(), "", true),
+    ];
+    for ((input, empty, end, in_with), y) in fields.into_iter().zip(bar.y..bar.bottom()) {
+        let Some(input) = input else { continue };
+        let line = inside(Rect {
+            y,
+            height: 1,
+            ..bar
+        });
+        let end = cut_to(end, usize::from(line.width));
+        let room = usize::from(line.width).saturating_sub(end.width() + 2);
+        let mut spans = if finding.in_with == in_with {
+            input.draw(room, look)
+        } else {
+            vec![Span::raw(cut_to(&super::clean(&input.text()), room))]
+        };
+        if input.is_empty() {
+            let empty = cut_to(empty, room.saturating_sub(1));
+            spans.push(Span::styled(empty, look.muted));
+        }
+        put(frame, line, Line::from(spans));
+        let end = Line::styled(end, look.muted);
+        put(frame, line_end(line, &end.to_string()), end);
+        let field = Rect {
+            y,
+            height: 1,
+            ..bar
+        };
+        spots.push((field, Spot::Find { in_with }));
+    }
+    spots
+}
+
+/// Clears a place for something that is up over the text, on a tone of its own.
+fn tone(frame: &mut Frame<'_>, at: Rect, look: &Look) {
     frame.render_widget(Clear, at);
     let style = if look.tokens.is_some() {
         look.text.patch(look.raised)
@@ -70,10 +133,15 @@ fn lay(editor: &mut Editor, frame: &mut Frame<'_>, at: Rect, look: &Look) {
         look.chosen
     };
     frame.buffer_mut().set_style(at, style);
+}
+
+/// The same for the bar of the editor, which a press on it is for.
+fn lay(editor: &mut Editor, frame: &mut Frame<'_>, at: Rect, look: &Look) {
+    tone(frame, at, look);
     editor.drew(at, Part::Rest);
 }
 
-/// Where a link goes, while it is typed: a line in the bar's place.
+/// Where a link goes, or an image or a file is, while it is typed: a line in the bar's place.
 fn address(editor: &mut Editor, at: &Range<usize>, frame: &mut Frame<'_>, page: Rect, look: &Look) {
     let Some(bar) = beside(editor, at, (ADDRESS.min(page.width), 1), page) else {
         return;
@@ -83,17 +151,25 @@ fn address(editor: &mut Editor, at: &Range<usize>, frame: &mut Frame<'_>, page: 
         return;
     };
     let line = inside(bar);
-    let label = format!("{}  ", lang::common::link());
+    let (label, empty) = match asking.what {
+        Asked::Link { is_link: true } => (lang::common::link(), lang::common::remove_link()),
+        Asked::Link { .. } => (lang::common::link(), lang::editing::web_address_or_note()),
+        Asked::Image => (lang::editing::image_address(), ""),
+        Asked::File => (
+            lang::common::file(),
+            lang::terminal::type_its_path_or_drop_it(),
+        ),
+    };
+    let label = format!("{label}  ");
     let room = usize::from(line.width).saturating_sub(label.width());
     let mut spans = vec![Span::styled(label, look.strong)];
-    spans.extend(asking.input.draw(room, look));
+    if asking.waiting {
+        spans.push(Span::styled(lang::editing::fetching(), look.muted));
+    } else {
+        spans.extend(asking.input.draw(room, look));
+    }
     if asking.input.is_empty() {
-        // What `↩` does with nothing typed.
-        let empty = if asking.is_link {
-            lang::common::remove_link()
-        } else {
-            lang::editing::web_address_or_note()
-        };
+        // What is to be typed, or what `↩` does with nothing typed.
         spans.push(Span::styled(
             cut_to(&format!(" {empty}"), room.saturating_sub(1)),
             look.muted,
@@ -181,10 +257,10 @@ fn dressed(format: Face) -> Style {
     }
 }
 
-/// The list is under the slash, or over it where there is more room.
-fn list(editor: &mut Editor, slash: usize, frame: &mut Frame<'_>, page: Rect, look: &Look) {
+/// The list is under what is typed, or over it where there is more room.
+fn list(editor: &mut Editor, typed: usize, frame: &mut Frame<'_>, page: Rect, look: &Look) {
     let when = editor.when();
-    let Some(at) = editor.over_at(page, slash) else {
+    let Some(at) = editor.over_at(page, typed) else {
         return;
     };
     let Some(offered) = &mut editor.over.offered else {
@@ -209,12 +285,12 @@ fn list(editor: &mut Editor, slash: usize, frame: &mut Frame<'_>, page: Rect, lo
     let fits = usize::from(inner.height);
     offered.top = kept_in_view(offered.top, offered.at, fits, offered.all.len());
     let mut parts = vec![(over, Part::Rest)];
-    for (nth, insertion) in offered.all.iter().enumerate().skip(offered.top).take(fits) {
+    for (nth, choice) in offered.all.iter().enumerate().skip(offered.top).take(fits) {
         let place = row(inner, nth - offered.top);
         let line = inside(place);
-        let name = cut_to(&insertion.name(), usize::from(line.width));
+        let name = cut_to(&super::clean(&choice.name()), usize::from(line.width));
         let room = usize::from(line.width).saturating_sub(name.width() + 2);
-        let hint = cut_to(&insertion.hint(when), room);
+        let hint = cut_to(&super::clean(&choice.hint(when)), room);
         put(frame, line, Line::raw(name));
         put(frame, line_end(line, &hint), Line::styled(hint, look.muted));
         if nth == offered.at {

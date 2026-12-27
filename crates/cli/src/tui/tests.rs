@@ -8,11 +8,15 @@ mod drawing;
 mod dressing;
 mod files;
 mod filing;
+mod finding;
+mod folding;
 mod listing;
 mod organising;
 mod over;
 mod reaching;
+mod spelling;
 mod tagging;
+mod typing;
 mod writing;
 
 use std::fs;
@@ -55,6 +59,9 @@ impl Run {
         let look = Look::theme(&ThemeTokens::pro_light(Accent::default()), Depth::Full);
         let mut app = App::new(look, notes.settings.clone(), notes.clock.today());
         app.clock = notes.clock;
+        app.root.clone_from(&notes.root);
+        // What is asked of the checker is tested by itself.
+        app.settings.spell_check = false;
         let mut run = Run {
             _dir: dir,
             notes,

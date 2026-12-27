@@ -231,6 +231,8 @@ impl App {
         let cards = self.cards.iter_mut().map(|card| &mut card.rel);
         cards.chain(&mut self.naming).for_each(follow);
         self.selected_follow(follow);
+        self.folds.moved(&self.root, from, to);
+        self.spelling.follow(from, to);
         let follow_place = |place: &mut Place| {
             if let Place::Folder(path) | Place::Collection(path) | Place::LinksTo(path) = place {
                 follow(path);

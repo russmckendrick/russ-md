@@ -3,19 +3,19 @@
 
 use russmd_core::lang;
 use std::ops::ControlFlow;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use ratatui::crossterm::event::{
     KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
-use ratatui::layout::Position;
+use ratatui::layout::{Position, Rect};
 use russmd_core::clip::{Clip, Link};
-use russmd_core::template;
+use russmd_core::{fetch, template};
 
 use super::{App, Ask, Column, Place};
-use crate::notes::shown;
-use crate::tui::editor::{self, Editor, State, Wish};
+use crate::notes::{file_typed, shown};
+use crate::tui::editor::{self, Adding, Editor, Make, State, Wish};
 
 /// A note that has been asked for, and what was typed before it came.
 pub struct Opening {
@@ -61,7 +61,7 @@ impl App {
     pub(super) fn write(&mut self) -> Option<Ask> {
         let rel = self.editable()?;
         self.opening = Some(Opening {
-            line: self.reading_at(),
+            line: self.line_read(),
             rel: rel.clone(),
             typed: Vec::new(),
         });
@@ -70,20 +70,30 @@ impl App {
 
     /// The line of the note that is being read, from 0: the one that was looked for while it
     /// is in view, or the first that is once the note has been scrolled.
-    fn reading_at(&self) -> Option<usize> {
+    fn line_read(&self) -> Option<usize> {
+        let text = self.text_of(&self.shown.as_ref()?.rel)?;
+        Some(editor::line_of(text, self.reading_at()?))
+    }
+
+    /// Where in the note the first and the last line that are in view begin.
+    pub(super) fn reading_view(&self) -> Option<(usize, usize)> {
         let shown = self.shown.as_ref()?;
-        let text = self.found.as_ref()?.index.text(&shown.rel)?;
         let kept = self.kept.as_ref().filter(|kept| kept.rel == shown.rel)?;
         let mut view = kept.lines.iter().skip(shown.scroll).take(self.note_height);
         let first = view.clone().next()?.at;
-        let last = view.next_back()?.at;
+        Some((first, view.next_back()?.at))
+    }
+
+    /// The same as a place in the note.
+    pub(super) fn reading_at(&self) -> Option<usize> {
+        let shown = self.shown.as_ref()?;
+        let (first, last) = self.reading_view()?;
         let sought = self
             .wanted()
             .filter(|wanted| wanted.rel == shown.rel)
             .and_then(|wanted| wanted.from)
             .filter(|from| (first..=last).contains(from));
-        let at = sought.or((shown.scroll > 0).then_some(first))?;
-        Some(editor::line_of(text, at))
+        sought.or((shown.scroll > 0).then_some(first))
     }
 
     /// The note has been read, to be written in.
@@ -99,6 +109,7 @@ impl App {
         let mut editor = Editor::new(rel, contents, opening.line);
         (editor.clock, editor.template) = (self.clock, template);
         if let Some(found) = &self.found {
+            editor.index = found.index.clone();
             let notes = found.library.notes.iter();
             editor.beside = notes
                 .filter(|note| note.rel.parent() == editor.rel.parent())
@@ -118,6 +129,8 @@ impl App {
                 Typed::Paste(text) => self.editor_paste(&text),
             }
         }
+        // It may have been opened for something in it to be replaced.
+        self.find_again();
     }
 
     /// Whether a key is for the editor, or for the note that is on its way to it.
@@ -169,6 +182,50 @@ impl App {
         self.grant(wish, control);
     }
 
+    /// Asks for an image or a file to be put in the notes folder. The line that it was typed
+    /// in stays until it is there.
+    fn add(&mut self, adding: Adding) -> Option<Ask> {
+        let rel = self.editor.as_ref()?.rel.clone();
+        let ask = match adding {
+            Adding::File(typed) => {
+                let home = std::env::home_dir();
+                let file = file_typed(&typed, home.as_deref());
+                Ask::AddFile { rel, file }
+            }
+            Adding::Address(typed) => match fetch::address(&typed) {
+                Ok(address) => Ask::FetchImage { rel, address },
+                Err(problem) => {
+                    self.say(problem.to_string(), true);
+                    return None;
+                }
+            },
+        };
+        self.editor.as_mut()?.wait_for_it(true);
+        Some(ask)
+    }
+
+    /// The image or the file is in the notes folder.
+    pub(super) fn image_added(&mut self, rel: &Path, markdown: &str) {
+        match self.editor.as_mut().filter(|editor| editor.rel == rel) {
+            Some(editor) => editor.put_image(markdown, Instant::now()),
+            None => self.say(lang::editing::the_file_was_saved_but_not().to_owned(), true),
+        }
+    }
+
+    pub(super) fn no_image(&mut self, problem: String) {
+        if let Some(editor) = &mut self.editor {
+            editor.wait_for_it(false);
+        }
+        self.say(problem, true);
+    }
+
+    /// Does a command in the text of the note that is written in.
+    pub(super) fn make(&mut self, make: &Make) -> Option<Ask> {
+        let wish = self.editor.as_mut()?.carry_out(make, Instant::now());
+        self.grant(wish, false);
+        self.wished.take()
+    }
+
     /// Does what a key or a press in the editor asks for. `control` is whether `⌃` was down.
     fn grant(&mut self, wish: Option<Wish>, control: bool) {
         let Some(editor) = &mut self.editor else {
@@ -176,8 +233,9 @@ impl App {
         };
         match wish {
             None => {}
-            Some(Wish::Say(text)) => self.say(text.to_owned(), false),
             Some(Wish::ChooseNote) => self.offer_notes(),
+            Some(Wish::Menu) => self.open_text_menu(None),
+            Some(Wish::Add(adding)) => self.wished = self.add(adding),
             Some(Wish::Save) => editor.save_now(),
             // There has to be a way out of a note that cannot be saved. The foot says it.
             Some(Wish::Close) if control && editor.is_stuck() => {
@@ -201,6 +259,14 @@ impl App {
         };
         let at = Position::new(event.column, event.row);
         match event.kind {
+            MouseEventKind::Down(MouseButton::Right) => {
+                // What is selected stays so, for the menu to be about.
+                let is_selecting = editor.is_selecting();
+                if !is_selecting {
+                    editor.point(at, false);
+                }
+                self.open_text_menu(Some(Rect::new(at.x, at.y, 1, 1)));
+            }
             MouseEventKind::Down(MouseButton::Left) => match editor.press(at, Instant::now()) {
                 ControlFlow::Break(wish) => self.grant(wish, false),
                 ControlFlow::Continue(()) => editor.point(at, false),
@@ -219,6 +285,9 @@ impl App {
     /// a note is saved by itself a moment after the last change. A note that was to be closed
     /// is, once it is saved and has been read as it is now.
     pub fn due(&mut self, now: Instant) -> Option<Ask> {
+        if let Some(ask) = self.check_spelling() {
+            return Some(ask);
+        }
         if let Some(ask) = self.asks.pop_front().or_else(|| self.place_card()) {
             return Some(ask);
         }
@@ -337,6 +406,7 @@ impl App {
         let (Some(editor), Some(found)) = (&mut self.editor, &self.found) else {
             return;
         };
+        editor.index = found.index.clone();
         match found.index.text(&editor.rel) {
             Some(text) => editor.read_again(text),
             // Gone, or moved. Unsaved text is still written, where it was.

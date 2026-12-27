@@ -229,6 +229,20 @@ pub fn occurrences(text: &str, typed: &str) -> Vec<Range<usize>> {
     crate::index::occurrences(text, typed)
 }
 
+/// `text` with `new` in the place of each of the `matches`, which are in order: what
+/// find-in-note replaces.
+pub fn replaced(text: &str, matches: &[Range<usize>], new: &str) -> String {
+    let mut whole = String::with_capacity(text.len());
+    let mut from = 0;
+    for range in matches {
+        whole.push_str(&text[from..range.start]);
+        whole.push_str(new);
+        from = range.end;
+    }
+    whole.push_str(&text[from..]);
+    whole
+}
+
 /// Where the heading a link names is in a note: the range of the heading's line, without
 /// its line break. Headings are compared as note names are, without regard to case or to
 /// how much space is between the words. `None` when the note has no such heading.

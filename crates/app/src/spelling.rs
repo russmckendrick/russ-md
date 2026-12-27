@@ -1,6 +1,6 @@
 //! Spell checking with the macOS checker (the plan, sections 3.11 and 5.1).
 //!
-//! The checker is `NSSpellChecker`, the one every Mac app uses, with the user's own
+//! The checker is `core::speller`'s: the one every Mac app uses, with the user's own
 //! dictionary and languages. It is never asked while a key press waits: a note's lines go
 //! to it in one request that it answers in the background, and what it finds is kept in
 //! `core`'s cache, so that typing in a line asks about that line only. The underlines
@@ -14,23 +14,11 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::ptr::NonNull;
 
-use block2::RcBlock;
 use gpui_kit::{App, Global, SharedString, component::input::SpellChecker};
-use objc2_app_kit::NSSpellChecker;
-use objc2_foundation::{
-    NSArray, NSInteger, NSOrthography, NSRange, NSString, NSTextCheckingResult, NSTextCheckingType,
-};
 use russmd_core::markdown::{self, Scan};
-use russmd_core::spelling::{self, Cache};
-
-/// The most guesses offered for a word.
-const GUESSES: usize = 6;
-
-/// What the checker found in some lines: each line's prose, and the byte ranges of the
-/// misspelt words in it.
-type Checked = Vec<(String, Vec<Range<usize>>)>;
+use russmd_core::speller;
+use russmd_core::spelling::{Cache, Checked};
 
 /// What the app knows about spelling. Changing it tells the workspace to draw again.
 pub struct Spelling {
@@ -106,7 +94,10 @@ impl Spelling {
                 .collect()
         };
         if !lines.is_empty() {
-            request(lines, spelling.answers.clone());
+            let answers = spelling.answers.clone();
+            speller::check(lines, move |checked| {
+                let _ = answers.try_send(checked);
+            });
         }
         lookup.misspelt
     }
@@ -187,66 +178,15 @@ fn known(note: Option<&Path>, text: &str, cx: &App) -> Vec<Range<usize>> {
 
 /// Teaches the system's checker a word, for every app.
 fn learn(word: &str, cx: &mut App) {
-    NSSpellChecker::sharedSpellChecker().learnWord(&NSString::from_str(word));
+    speller::learn(word);
     // An input is in the middle of an update here; the cache is cleared after it.
     cx.defer(Spelling::learned);
 }
 
-/// What `word` may have been meant to be, best first. One word, asked for by a right
-/// click: the system answers this at once.
+/// What `word` may have been meant to be, best first.
 pub fn guesses(word: &str) -> Vec<SharedString> {
-    let string = NSString::from_str(word);
-    let range = NSRange::new(0, string.length());
-    NSSpellChecker::sharedSpellChecker()
-        .guessesForWordRange_inString_language_inSpellDocumentWithTag(range, &string, None, 0)
-        .map(|found| {
-            found
-                .iter()
-                .take(GUESSES)
-                .map(|guess| SharedString::from(guess.to_string()))
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// Asks the system's checker about `lines`, in the background. The answer is sent to
-/// `answers` from whatever thread the system calls back on.
-fn request(lines: Vec<String>, answers: async_channel::Sender<Checked>) {
-    let joined = NSString::from_str(&lines.join("\n"));
-    let range = NSRange::new(0, joined.length());
-    let handler = RcBlock::new(
-        move |_sequence: NSInteger,
-              results: NonNull<NSArray<NSTextCheckingResult>>,
-              _orthography: NonNull<NSOrthography>,
-              _words: NSInteger| {
-            // SAFETY: AppKit passes a valid array that lives for the length of this call.
-            #[allow(unsafe_code)]
-            let results = unsafe { results.as_ref() };
-            let found: Vec<(usize, usize)> = results
-                .iter()
-                .filter(|result| result.resultType() == NSTextCheckingType::Spelling)
-                .map(|result| {
-                    let range = result.range();
-                    (range.location, range.length)
-                })
-                .collect();
-            let shared = spelling::share_out(&lines, &found);
-            let checked: Checked = lines.iter().cloned().zip(shared).collect();
-            let _ = answers.try_send(checked);
-        },
-    );
-    // SAFETY: no options are passed, so there is no dictionary whose value types could be
-    // wrong; the string and the block are valid, and AppKit copies the block.
-    #[allow(unsafe_code)]
-    unsafe {
-        NSSpellChecker::sharedSpellChecker()
-            .requestCheckingOfString_range_types_options_inSpellDocumentWithTag_completionHandler(
-                &joined,
-                range,
-                NSTextCheckingType::Spelling.0,
-                None,
-                0,
-                Some(&handler),
-            );
-    }
+    speller::guesses(word)
+        .into_iter()
+        .map(SharedString::from)
+        .collect()
 }

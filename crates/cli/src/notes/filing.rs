@@ -5,6 +5,7 @@
 //! around them: what named a note follows it, on the disk. The app may be open on the same
 //! notes, so its files are changed as they are now (`core::shared`), and it takes that in.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -12,7 +13,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use russmd_core::deleted::{Entry, PutBack, Trash};
 use russmd_core::filing::{Act, Change, Outcome, Step, Tools, Way, followed};
 use russmd_core::folders::{Details, Folders};
-use russmd_core::folds::Folds;
+use russmd_core::folds::{Folded, Folds};
 use russmd_core::history::{self, By};
 use russmd_core::index::Index;
 use russmd_core::links::{self, Renames};
@@ -150,6 +151,20 @@ impl Notes {
     /// Which notes are pinned. With none, or a file that cannot be read, none are.
     pub fn pins(&self) -> Pins {
         Pins::load(&self.data_dir).unwrap_or_default()
+    }
+
+    /// Which headings are folded. With none, or a file that cannot be read, none are.
+    pub fn folds(&self) -> Folds {
+        Folds::load(&self.data_dir).unwrap_or_default()
+    }
+
+    /// Keeps which headings of a note are folded.
+    pub fn fold(&self, note: &Path, folded: &BTreeSet<Folded>) -> Result<(), String> {
+        shared::change::<Folds>(&self.data_dir, |folds| {
+            folds.set(&self.root, note, folded.clone())
+        })
+        .map(|_| ())
+        .map_err(|problem| problem.to_string())
     }
 
     /// Pins notes or lets them go, and gives back what is pinned then.

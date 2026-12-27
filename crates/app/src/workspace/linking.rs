@@ -20,8 +20,8 @@ use lsp_types::{
     CompletionContext, CompletionItem, CompletionItemKind, CompletionResponse, CompletionTextEdit,
     LocationLink, ShowDocumentParams, TextEdit, Uri,
 };
-use russmd_core::callout::{self, Callout};
-use russmd_core::dates::{self, Date};
+use russmd_core::complete::{self, Typed};
+use russmd_core::dates::Date;
 use russmd_core::embed::{self, Embeds};
 use russmd_core::history::{self, By};
 use russmd_core::index::Index;
@@ -30,7 +30,7 @@ use russmd_core::link::Place;
 use russmd_core::links::{self, Names, Renames, Rewritten};
 use russmd_core::markdown::Scan;
 use russmd_core::theme::Status;
-use russmd_core::{due, emoji, lang, rank, reading, repeat, tags};
+use russmd_core::{lang, reading};
 
 use super::finding::Jump;
 use super::{Mode, Selection, SheetState, Workspace};
@@ -38,13 +38,6 @@ use crate::actions::{FollowLink, OpenWikiLink};
 use crate::document::{InFlight, sentence};
 use crate::session::Session;
 use crate::versions;
-
-/// How many notes are offered after `[[`.
-const OFFERED: usize = 12;
-/// How many tags are offered after `#`.
-const TAGS_OFFERED: usize = 8;
-/// How many emoji are offered after `:`.
-const EMOJI_OFFERED: usize = 8;
 
 /// What the callout about links that could not be brought up to date is called.
 const NOT_UPDATED: &str = lang::problems::some_links_could_not_be_updated();
@@ -88,8 +81,9 @@ impl Linked {
         self.inline.set(inline);
     }
 
-    /// The notes to offer where the caret, at `offset` of `text`, is typing the target
-    /// of a wiki link. Each says what to write and where.
+    /// What to offer for what is being typed at `offset` of `text`: the notes there are in a
+    /// wiki link, and the rest that `core::complete` knows of. Each says what to write and
+    /// where.
     pub(super) fn offer(&self, text: &Rope, offset: usize, today: Date) -> Vec<CompletionItem> {
         let row = text.offset_to_point(offset).row;
         // In a fenced code block the brackets are code: a shell test is written `[[ ... ]]`.
@@ -106,189 +100,42 @@ impl Linked {
         }
         let line_start = text.line_start_offset(row);
         let before = text.slice(line_start..offset).to_string();
-        let Some(at) = links::typing(&before) else {
-            return others(
-                &self.index.borrow(),
-                today,
-                text,
-                line_start,
-                offset,
-                &before,
-            );
-        };
-        let typed = &before[at..];
-        let closed = text
-            .slice(offset..text.len())
-            .chars()
-            .take(2)
-            .eq("]]".chars());
-
-        let index = self.index.borrow().clone();
-        let from = self.note.borrow().clone().unwrap_or_default();
-        // A note is offered by its file name, which is what a link is written with, and
-        // found by its title too where the two differ, as they do for a daily note.
-        let notes: Vec<(&Path, &str)> = index.titles().collect();
-        let stems: Vec<String> = notes
-            .iter()
-            .map(|(rel, _)| {
-                rel.file_stem()
-                    .map(|stem| stem.to_string_lossy().into_owned())
-                    .unwrap_or_default()
-            })
-            .collect();
-        let candidates = notes.iter().enumerate().flat_map(|(at, (_, title))| {
-            let stem = stems[at].as_str();
-            let by_title = (!title.eq_ignore_ascii_case(stem)).then_some((at, *title));
-            std::iter::once((at, stem)).chain(by_title)
-        });
-        let mut offered: Vec<usize> = Vec::new();
-        for (at, _) in rank::rank(typed, candidates, OFFERED * 3) {
-            if !offered.contains(&at) {
-                offered.push(at);
-            }
-            if offered.len() == OFFERED {
-                break;
-            }
-        }
-
-        let range = lsp_types::Range {
-            start: text.offset_to_position(line_start + at),
-            end: text.offset_to_position(offset),
-        };
-        offered
-            .into_iter()
-            .map(|at| {
-                let (rel, title) = notes[at];
-                let target = index.names().target_for(&from, rel, false, false);
-                let folder = rel
-                    .parent()
-                    .map(|folder| folder.to_string_lossy().into_owned())
-                    .filter(|folder| !folder.is_empty());
-                let detail = if title.eq_ignore_ascii_case(&stems[at]) {
-                    folder
-                } else {
-                    Some(title.to_owned())
-                };
-                CompletionItem {
-                    label: target.clone(),
-                    detail,
-                    kind: Some(CompletionItemKind::FILE),
-                    text_edit: Some(CompletionTextEdit::Edit(TextEdit {
-                        range,
-                        new_text: if closed {
-                            target
-                        } else {
-                            format!("{target}]]")
-                        },
-                    })),
-                    ..Default::default()
-                }
-            })
-            .collect()
-    }
-}
-
-/// What else is offered while it is typed: the five callouts after `> [!`, the days to
-/// come after `due:` in a todo, the tags there are after `#` and a letter, and emoji after
-/// `:` and two letters.
-fn others(
-    index: &Index,
-    today: Date,
-    text: &Rope,
-    line_start: usize,
-    offset: usize,
-    before: &str,
-) -> Vec<CompletionItem> {
-    let item = |label: String, detail: Option<String>, from: usize, new_text: String| {
-        let range = lsp_types::Range {
-            start: text.offset_to_position(line_start + from),
-            end: text.offset_to_position(offset),
-        };
-        CompletionItem {
-            label,
-            detail,
-            kind: Some(CompletionItemKind::TEXT),
-            text_edit: Some(CompletionTextEdit::Edit(TextEdit { range, new_text })),
-            ..Default::default()
-        }
-    };
-    if let Some(at) = callout::typing(before) {
-        let typed = before[at..].to_ascii_lowercase();
-        // The rest of the line, which may already have the bracket that closes it.
-        let row = text.offset_to_point(offset).row;
         let line = text.slice_line(row).to_string();
-        let after = line.get(before.len()..).unwrap_or_default().trim_end();
-        // The note keeps the line endings it has.
-        let ending = if text.to_string().contains("\r\n") {
-            "\r\n"
-        } else {
-            "\n"
+        let typed = Typed {
+            before: &before,
+            after: line.get(before.len()..).unwrap_or_default(),
+            // The note keeps the line endings it has.
+            ending: if text.to_string().contains("\r\n") {
+                "\r\n"
+            } else {
+                "\n"
+            },
         };
-        if !matches!(after, "" | "]") {
+        let from = self.note.borrow().clone().unwrap_or_default();
+        let index = self.index.borrow().clone();
+        let Some(offered) = complete::offer(&index, &from, typed, today) else {
             return Vec::new();
-        }
-        let end = if after.is_empty() {
-            format!("]{ending}> ")
-        } else {
-            String::new()
         };
-        return Callout::ALL
-            .into_iter()
-            .filter(|callout| callout.name().starts_with(&typed))
-            .map(|callout| {
-                let name = callout.name().to_ascii_uppercase();
-                item(callout.label().to_owned(), None, at, format!("{name}{end}"))
-            })
-            .collect();
+        let range = lsp_types::Range {
+            start: text.offset_to_position(line_start + offered.at),
+            end: text.offset_to_position(offset),
+        };
+        let item = |offer: complete::Offer| CompletionItem {
+            label: offer.label,
+            detail: offer.detail,
+            kind: Some(if offer.note {
+                CompletionItemKind::FILE
+            } else {
+                CompletionItemKind::TEXT
+            }),
+            text_edit: Some(CompletionTextEdit::Edit(TextEdit {
+                range,
+                new_text: offer.with,
+            })),
+            ..Default::default()
+        };
+        offered.all.into_iter().map(item).collect()
     }
-    if let Some(at) = due::typing(before) {
-        return due::offer(&before[at..], today)
-            .into_iter()
-            .map(|(name, date)| {
-                let written = dates::daily_stem(date);
-                item(name, Some(written.clone()), at, written)
-            })
-            .collect();
-    }
-    if let Some(at) = repeat::typing(before) {
-        return repeat::offer(&before[at..])
-            .into_iter()
-            .map(|(written, label)| item(label, Some(written.clone()), at, written))
-            .collect();
-    }
-    if let Some(at) = tags::typing(before) {
-        let known: Vec<(&str, usize)> = index
-            .tags()
-            .iter()
-            .map(|tag| (tag.name.as_str(), tag.notes + tag.links))
-            .collect();
-        return tags::offer(&before[at..], &known, TAGS_OFFERED)
-            .into_iter()
-            .map(|place| {
-                let (name, count) = known[place];
-                item(
-                    format!("#{name}"),
-                    Some(count.to_string()),
-                    at,
-                    name.to_owned(),
-                )
-            })
-            .collect();
-    }
-    let Some(at) = emoji::typing(before) else {
-        return Vec::new();
-    };
-    emoji::offer(&before[at..], EMOJI_OFFERED)
-        .into_iter()
-        .map(|offered| {
-            item(
-                format!("{}  {}", offered.emoji, offered.shortcode),
-                None,
-                at,
-                format!("{}:", offered.shortcode),
-            )
-        })
-        .collect()
 }
 
 /// What a note has moved from and to.

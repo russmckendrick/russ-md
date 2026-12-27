@@ -52,8 +52,10 @@ unicode-normalization.workspace = true
 tempfile.workspace = true
 
 # Deleting moves to the Trash, which only the system can do properly, and an image added
-# by its address is fetched by the system's own loader (decision 26).
+# by its address is fetched by the system's own loader (decision 26). Spelling is checked
+# by the system's own checker, which is in AppKit.
 [target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit.workspace = true
 objc2.workspace = true
 objc2-foundation.workspace = true
 block2.workspace = true

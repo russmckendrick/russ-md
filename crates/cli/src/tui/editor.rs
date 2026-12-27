@@ -5,11 +5,13 @@
 //! uses, a caret never stops inside a letter that is made of several characters, and it is
 //! known what the file held, so that a save never goes over what something else wrote.
 
+mod making;
 mod over;
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::{ControlFlow, Range};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ratatui::Frame;
@@ -20,14 +22,18 @@ use ratatui::text::Line;
 use ratatui::widgets::{Clear, Paragraph};
 use russmd_core::clip::{self, Link};
 use russmd_core::dates::{Clock, LocalTime};
+use russmd_core::index::Index;
 use russmd_core::markdown::{self, Scan};
+use russmd_core::spelling;
+use russmd_core::table;
 use russmd_core::text::{self, Format, LineEnding};
 use tui_textarea::{CursorMove, TextArea, WrapMode};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
+pub use self::making::Make;
 use self::over::Over;
-pub use self::over::{Face, Part};
+pub use self::over::{Asked, Face, Part};
 use crate::look::Look;
 use crate::notes::is_direction;
 use crate::render::{self, Gallery, Preview};
@@ -54,8 +60,17 @@ pub enum Wish {
     Ask(Link),
     /// Choose the note that a link is to go to.
     ChooseNote,
-    /// Say something at the foot.
-    Say(&'static str),
+    /// Put an image or a file in the notes folder, for the note to show.
+    Add(Adding),
+    /// Open the menu of what is at the caret.
+    Menu,
+}
+
+/// An image that is to be added by its address, or it or another file by its path, as typed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Adding {
+    Address(String),
+    File(String),
 }
 
 /// How the text stands to the file.
@@ -82,8 +97,19 @@ pub struct Editor {
     pub template: bool,
     /// The file names of the notes in its folder, for the address of a link.
     pub beside: Vec<String>,
+    /// The notes and the tags there are, for what is offered while one is typed.
+    pub index: Arc<Index>,
     /// What is up over the text.
     pub over: Over,
+    /// What the find bar has found and which of it the bar is on, while it is there. The
+    /// caret is in the bar then.
+    pub found: Option<(Vec<Range<usize>>, Option<usize>)>,
+    /// How often the text has been changed.
+    pub changes: u64,
+    /// Where it was last drawn.
+    page: Rect,
+    /// The misspelt words that are known of.
+    pub misspelt: Vec<Range<usize>>,
     area: TextArea<'static>,
     format: Format,
     /// What the file held when it was last read or written.
@@ -137,7 +163,12 @@ impl Editor {
             clock: Clock::default(),
             template: false,
             beside: Vec::new(),
+            index: Arc::default(),
             over: Over::default(),
+            found: None,
+            changes: 0,
+            page: Rect::default(),
+            misspelt: Vec::new(),
             area,
             format,
             disk: contents,
@@ -180,6 +211,7 @@ impl Editor {
 
     fn touched(&mut self, now: Instant) {
         self.stale = true;
+        self.changes += 1;
         self.state = State::Edited;
         self.changed = Some(now);
         (self.closing, self.stuck) = (false, false);
@@ -283,6 +315,8 @@ impl Editor {
         self.area
             .set_lines(text.split('\n').map(str::to_owned).collect(), at);
         self.format = format;
+        self.changes += 1;
+        self.misspelt.clear();
         contents.clone_into(&mut self.disk);
         self.scan = markdown::scan(&text);
         self.text = text;
@@ -339,21 +373,26 @@ impl Editor {
         let control = key.modifiers.contains(KeyModifiers::CONTROL);
         let option = key.modifiers.contains(KeyModifiers::ALT);
         let plain = !control && !option;
+        let of_table = match key.code {
+            KeyCode::Tab => Some(table::Command::NextCell),
+            KeyCode::BackTab => Some(table::Command::PreviousCell),
+            KeyCode::Enter if plain => Some(table::Command::NewRow),
+            _ => None,
+        };
+        if let Some(command) = of_table
+            && self.is_in_table()
+            && self.in_table(command, now)
+        {
+            return None;
+        }
         let changed = match key.code {
             KeyCode::Esc => return Some(Wish::Close),
             KeyCode::Char(character) if control && !option => match character {
                 's' => return Some(Wish::Save),
-                'c' if self.area.is_selecting() => {
-                    self.area.copy();
-                    return Some(Wish::Copy(self.area.yank_text()));
-                }
+                'o' => return Some(Wish::Menu),
+                'c' if self.area.is_selecting() => return self.copy(),
                 'c' => return Some(Wish::Close),
-                'x' if self.area.is_selecting() => {
-                    self.area.cut();
-                    self.touched(now);
-                    self.slash_typed();
-                    return Some(Wish::Copy(self.area.yank_text()));
-                }
+                'x' if self.area.is_selecting() => return self.cut(now),
                 'z' => self.step(TextArea::undo),
                 'y' | 'r' => self.step(TextArea::redo),
                 'v' => {
@@ -369,7 +408,7 @@ impl Editor {
                 }
                 'h' => self.delete(false),
                 'd' => self.delete(true),
-                'a' | 'e' | 'k' | 'w' | 'n' | 'p' | 'f' | 'b' | 'm' => self.area.input(key),
+                'a' | 'e' | 'k' | 'w' | 'n' | 'p' | 'b' | 'm' => self.area.input(key),
                 _ => false,
             },
             KeyCode::Backspace if plain => self.delete(false),
@@ -387,9 +426,9 @@ impl Editor {
         self.settle();
         if changed {
             self.touched(now);
-            self.slash_typed();
+            self.offer(plain && matches!(key.code, KeyCode::Char(_)));
         } else {
-            self.slash_moved();
+            self.moved();
         }
         None
     }
@@ -522,7 +561,7 @@ impl Editor {
         let closing = self.closing;
         self.touched(now);
         self.closing = closing;
-        self.slash_moved();
+        self.moved();
     }
 
     /// The cards in view, but for one the caret is in or that is selected: its markdown is
@@ -575,7 +614,7 @@ impl Editor {
     /// Puts in what was pasted, as a line being typed has it, but with its tabs. The address
     /// of a page, on a line of its own, is given back to be asked about.
     pub fn paste(&mut self, text: &str, now: Instant) -> Option<Link> {
-        if self.paste_address(text) {
+        if self.paste_address(text) || self.paste_cells(text, now) {
             return None;
         }
         let link = self.may_be_card(text);
@@ -589,7 +628,7 @@ impl Editor {
             self.touched(now);
         }
         self.settle();
-        self.slash_typed();
+        self.offer(false);
         link
     }
 
@@ -605,14 +644,14 @@ impl Editor {
         }
         self.go(row, column);
         self.settle();
-        self.slash_moved();
+        self.moved();
     }
 
     pub fn scroll(&mut self, by: isize) {
         let rows = i16::try_from(by).unwrap_or(0);
         self.area.scroll((rows, 0));
         self.settle();
-        self.slash_moved();
+        self.moved();
     }
 
     /// Where the caret is, as a place in the file.
@@ -660,7 +699,11 @@ impl Editor {
             .iter()
             .map(|line| line.len() + 1)
             .sum();
+        // The word that is being typed is not misspelt yet.
+        let typing = selected.is_none().then(|| self.caret_at());
+        let misspelt = spelling::to_underline(&self.misspelt, typing);
         let mut marked: Vec<(usize, Range<usize>, Style)> = Vec::new();
+        let mut found = Vec::new();
         let lines = self.area.lines().iter().enumerate();
         for (row, line) in lines.skip(first).take(2 * height + 1) {
             let end = start + line.len();
@@ -693,11 +736,38 @@ impl Editor {
                 let part = span.range.start.max(start) - start..span.range.end.min(end) - start;
                 mark(part, style_of(span.style, look));
             }
+            let on_line = |range: &&Range<usize>| range.start < end;
+            let from = misspelt.partition_point(|word| word.end <= start);
+            for word in misspelt[from..].iter().take_while(on_line) {
+                mark(
+                    word.start.max(start) - start..word.end.min(end) - start,
+                    look.misspelt,
+                );
+            }
+            if let Some((places, current)) = &self.found {
+                let from = places.partition_point(|place| place.end <= start);
+                for (nth, place) in (from..).zip(&places[from..]) {
+                    if place.start >= end {
+                        break;
+                    }
+                    let style = if *current == Some(nth) {
+                        look.found
+                    } else {
+                        look.also_found
+                    };
+                    let part = place.start.max(start) - start..place.end.min(end) - start;
+                    found.push((row, part, style));
+                }
+            }
             start = end + 1;
         }
         for (row, part, style) in marked {
             self.area
                 .custom_highlight(((row, part.start), (row, part.end)), style, 1);
+        }
+        for (row, part, style) in found {
+            self.area
+                .custom_highlight(((row, part.start), (row, part.end)), style, 2);
         }
     }
 
@@ -710,11 +780,15 @@ impl Editor {
         look: &Look,
         mut pictures: Option<&mut (dyn Gallery + '_)>,
     ) -> (usize, usize) {
+        self.page = page;
         self.colour(usize::from(page.height), look);
         self.area.set_style(look.text);
-        // The caret is in the address of a link while that is typed.
-        self.area.set_cursor_style(match self.over.asking {
+        // The caret is in the address of a link while that is typed, or in the find bar.
+        self.area.set_cursor_style(match &self.found {
+            // It is where what the bar is on begins, and that is marked from end to end.
+            Some((_, Some(_))) => look.found,
             Some(_) => Style::new(),
+            None if self.over.asking.is_some() => Style::new(),
             None => look.caret,
         });
         self.area.set_selection_style(look.chosen);

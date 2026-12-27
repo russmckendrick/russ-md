@@ -4,14 +4,19 @@
 use std::path::{Path, PathBuf};
 
 use ratatui::layout::Rect;
+use russmd_core::callout::Callout;
+use russmd_core::formatting::{Block, Emphasis};
 use russmd_core::library::{INBOX_FOLDER, SortBy};
 use russmd_core::settings::SidebarRow;
+use russmd_core::sketch::Family;
+use russmd_core::table::{self, Align};
 use russmd_core::{address, lang, template, vault};
 
 use super::filing::Wanted;
 use super::picking::{Choice, For, Offer, Picker};
 use super::{App, Ask, Column, Input, Place, Row, Spot, To};
 use crate::notes::{Job, Setting};
+use crate::tui::editor::Make;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
@@ -77,6 +82,22 @@ pub enum Command {
     Undo,
     Redo,
     LinksHere,
+    /// Find in the note that is on show, and replace what is found.
+    Find,
+    Replace,
+    /// Fold the heading, or open it, or do so with every one of the note.
+    Fold(bool),
+    FoldAll(bool),
+    /// What an entry that only says something does.
+    Nothing,
+    /// Do something in the text of the note that is written in.
+    Text(Make),
+    /// The menu of the table that the caret is in, and every command for the text.
+    TableMenu,
+    TextCommands,
+    /// Teach the checker a word, or leave it alone in this note.
+    Learn(String),
+    Ignore(String),
     Pictures,
     Mouse,
     Menu,
@@ -139,6 +160,89 @@ impl Command {
         })
     }
 }
+
+/// What can be done in a table: its name in the menu, its name among all the commands, and
+/// what it is. The groups are the menu's.
+const IN_TABLE: [&[(&str, &str, table::Command)]; 5] = [
+    &[
+        (
+            lang::common::insert_row_above(),
+            lang::commands::insert_table_row_above(),
+            table::Command::InsertRowAbove,
+        ),
+        (
+            lang::common::insert_row_below(),
+            lang::commands::insert_table_row_below(),
+            table::Command::InsertRowBelow,
+        ),
+        (
+            lang::common::insert_column_left(),
+            lang::commands::insert_table_column_left(),
+            table::Command::InsertColumnLeft,
+        ),
+        (
+            lang::common::insert_column_right(),
+            lang::commands::insert_table_column_right(),
+            table::Command::InsertColumnRight,
+        ),
+    ],
+    &[
+        (
+            lang::common::delete_row(),
+            lang::commands::delete_table_row(),
+            table::Command::DeleteRow,
+        ),
+        (
+            lang::common::delete_column(),
+            lang::commands::delete_table_column(),
+            table::Command::DeleteColumn,
+        ),
+    ],
+    &[
+        (
+            lang::common::move_row_up(),
+            lang::commands::move_table_row_up(),
+            table::Command::MoveRowUp,
+        ),
+        (
+            lang::common::move_row_down(),
+            lang::commands::move_table_row_down(),
+            table::Command::MoveRowDown,
+        ),
+        (
+            lang::common::move_column_left(),
+            lang::commands::move_table_column_left(),
+            table::Command::MoveColumnLeft,
+        ),
+        (
+            lang::common::move_column_right(),
+            lang::commands::move_table_column_right(),
+            table::Command::MoveColumnRight,
+        ),
+    ],
+    &[
+        (
+            lang::common::align_left(),
+            lang::commands::align_table_column_left(),
+            table::Command::Align(Align::Left),
+        ),
+        (
+            lang::common::align_centre(),
+            lang::commands::centre_table_column(),
+            table::Command::Align(Align::Centre),
+        ),
+        (
+            lang::common::align_right(),
+            lang::commands::align_table_column_right(),
+            table::Command::Align(Align::Right),
+        ),
+    ],
+    &[(
+        lang::common::tidy_table(),
+        lang::common::tidy_table(),
+        table::Command::Tidy,
+    )],
+];
 
 /// A command in a list, with the key that asks for it too.
 type Named = (String, &'static str, Command);
@@ -305,6 +409,18 @@ impl App {
             Command::Undo => return self.file(Wanted::Undo),
             Command::Redo => return self.file(Wanted::Redo),
             Command::LinksHere => self.list_links_here(),
+            Command::Find => return self.find_in_note(false),
+            Command::Replace => return self.find_in_note(true),
+            Command::Fold(on) => return self.fold_heading(on),
+            Command::FoldAll(on) => return self.fold_all_headings(on),
+            Command::Text(make) => return self.make(&make),
+            Command::Nothing => {}
+            Command::TableMenu => {
+                self.show_menu(Thing::Table, self.menu_near);
+            }
+            Command::TextCommands => self.offer_text_commands(),
+            Command::Learn(word) => return Some(Ask::Learn(word)),
+            Command::Ignore(word) => self.ignore_word(word),
             Command::Pictures => {
                 if self.pictures.is_none() {
                     self.say(
@@ -389,6 +505,7 @@ impl App {
             .as_ref()
             .is_some_and(|rel| template::is_template(&self.templates, rel));
         let is_day = self.shown.is_some() && self.place != Place::Trash;
+        let (can_fold, can_open) = self.can_fold();
         let (undo, redo) = self.steps.names();
         let tag = self.shown_tag();
         let folder = self.place.folder().map(Path::to_path_buf);
@@ -500,16 +617,47 @@ impl App {
             ),
             (true, lang::common::search_all_notes(), "/", Do::Search),
             (
-                self.words_to_keep().is_some(),
-                lang::commands::keep_this_search(),
-                "⌃S",
-                Do::KeepSearch,
+                self.shown.is_some(),
+                lang::common::find_in_note(),
+                "⌃F",
+                Do::Find,
+            ),
+            (
+                is_day,
+                lang::commands::find_and_replace_in_note(),
+                "",
+                Do::Replace,
             ),
             (
                 is_day,
                 lang::common::switch_between_edit_and_read(),
                 "e",
                 Do::Edit,
+            ),
+            (
+                self.words_to_keep().is_some(),
+                lang::commands::keep_this_search(),
+                "⌃S",
+                Do::KeepSearch,
+            ),
+            (can_fold, lang::common::fold_heading(), "", Do::Fold(true)),
+            (
+                can_open,
+                lang::common::unfold_heading(),
+                "",
+                Do::Fold(false),
+            ),
+            (
+                can_fold,
+                lang::commands::fold_all_headings(),
+                "",
+                Do::FoldAll(true),
+            ),
+            (
+                can_open,
+                lang::commands::unfold_all_headings(),
+                "",
+                Do::FoldAll(false),
             ),
             (true, lang::common::quick_capture(), "a", Do::QuickCapture),
             (true, lang::commands::show_todo(), "2", Do::Go(Place::Todo)),
@@ -660,6 +808,181 @@ impl App {
         self.picker = Some(Picker::new(title, what, self.today));
     }
 
+    /// Offers every command for the text of the note that is written in, by its name in the
+    /// app and in the app's order.
+    fn offer_text_commands(&mut self) {
+        let Some(editor) = &mut self.editor else {
+            return;
+        };
+        let in_table = editor.is_in_table();
+        let text = |name: &str, make| {
+            let command = Command::Text(make);
+            Offer::new(name.to_owned(), "", Choice::Do(command))
+        };
+        let mut all = vec![
+            Offer::new(
+                lang::common::find_in_note().to_owned(),
+                "⌃F",
+                Choice::Do(Command::Find),
+            ),
+            Offer::new(
+                lang::commands::find_and_replace_in_note().to_owned(),
+                "",
+                Choice::Do(Command::Replace),
+            ),
+            text(lang::common::bold(), Make::Emphasis(Emphasis::Bold)),
+            text(lang::common::italic(), Make::Emphasis(Emphasis::Italic)),
+            text(
+                lang::common::highlight(),
+                Make::Emphasis(Emphasis::Highlight),
+            ),
+            text(
+                lang::common::strikethrough(),
+                Make::Emphasis(Emphasis::Strike),
+            ),
+            text(lang::common::code(), Make::Emphasis(Emphasis::Code)),
+            text(lang::common::link(), Make::Link),
+            text(lang::common::remove_link(), Make::Unlink),
+            text(lang::common::heading_1(), Make::Block(Block::Heading(1))),
+            text(lang::common::heading_2(), Make::Block(Block::Heading(2))),
+            text(lang::common::heading_3(), Make::Block(Block::Heading(3))),
+            text(lang::common::bulleted_list(), Make::Block(Block::Bulleted)),
+            text(lang::common::numbered_list(), Make::Block(Block::Numbered)),
+            text(lang::common::toggle_todo(), Make::Task),
+            text(lang::common::quotation(), Make::Block(Block::Quotation)),
+        ];
+        if !in_table {
+            all.push(text(lang::common::insert_table(), Make::Table));
+            all.push(text(lang::common::convert_to_table(), Make::ToTable));
+        }
+        all.extend([
+            text(
+                lang::commands::insert_flowchart(),
+                Make::Diagram(Family::Flowchart),
+            ),
+            text(
+                lang::commands::insert_sequence_diagram(),
+                Make::Diagram(Family::Sequence),
+            ),
+            text(
+                lang::commands::insert_state_diagram(),
+                Make::Diagram(Family::State),
+            ),
+            text(
+                lang::commands::insert_class_diagram(),
+                Make::Diagram(Family::Class),
+            ),
+            text(
+                lang::commands::insert_entity_relationship_diagram(),
+                Make::Diagram(Family::Entity),
+            ),
+            text(
+                lang::commands::insert_mind_map(),
+                Make::Diagram(Family::MindMap),
+            ),
+            text(
+                lang::commands::insert_note_callout(),
+                Make::Callout(Callout::Note),
+            ),
+            text(
+                lang::commands::insert_tip_callout(),
+                Make::Callout(Callout::Tip),
+            ),
+            text(
+                lang::commands::insert_important_callout(),
+                Make::Callout(Callout::Important),
+            ),
+            text(
+                lang::commands::insert_warning_callout(),
+                Make::Callout(Callout::Warning),
+            ),
+            text(
+                lang::commands::insert_caution_callout(),
+                Make::Callout(Callout::Caution),
+            ),
+        ]);
+        if in_table {
+            let named = IN_TABLE.into_iter().flatten();
+            all.extend(named.map(|(_, name, command)| text(name, Make::InTable(*command))));
+        }
+        all.extend([
+            text(lang::common::add_image_or_file(), Make::File),
+            text(lang::common::add_image_from_address(), Make::Image),
+        ]);
+        let what = For::Commands { all, on: None };
+        let title = lang::commands::commands().to_owned();
+        self.picker = Some(Picker::new(title, what, self.today));
+    }
+
+    /// Opens the menu of what is at the caret, by `near` or by the caret.
+    pub(super) fn open_text_menu(&mut self, near: Option<Rect>) {
+        let near = near.or_else(|| self.editor.as_ref()?.caret_spot());
+        self.show_menu(Thing::Text, near);
+    }
+
+    /// The menu of the text: what a misspelt word may be, and the rest as in the app.
+    fn text_menu(&mut self) -> Vec<Offer> {
+        let word = self.misspelt_here();
+        let guess = self.guesses;
+        let Some(editor) = &mut self.editor else {
+            return Vec::new();
+        };
+        let item = |name: &str, key, command| Offer::new(name.to_owned(), key, Choice::Do(command));
+        let text = |name: &str, key, make| item(name, key, Command::Text(make));
+        let mut menu = Vec::new();
+        if let Some((at, word)) = word {
+            let guesses = guess(&word);
+            if guesses.is_empty() {
+                let none = item(lang::common::no_guesses_found(), "", Command::Nothing);
+                menu.push(none.usable(false));
+            }
+            for guess in guesses {
+                let make = Make::Correct(at.clone(), guess.clone());
+                menu.push(text(&guess, "", make));
+            }
+            menu.extend([
+                Offer::rule(),
+                item(
+                    lang::common::learn_spelling(),
+                    "",
+                    Command::Learn(word.clone()),
+                ),
+                item(lang::common::ignore_spelling(), "", Command::Ignore(word)),
+                Offer::rule(),
+            ]);
+        }
+        if editor.is_in_table() {
+            menu.push(item(lang::common::table(), "▸", Command::TableMenu));
+            menu.push(Offer::rule());
+        }
+        let selected = editor.is_selecting();
+        menu.extend([
+            text(lang::common::cut(), "⌃X", Make::Cut).usable(selected),
+            text(lang::common::copy(), "⌃C", Make::Copy).usable(selected),
+            text(lang::common::paste(), "⌃V", Make::Paste),
+            Offer::rule(),
+            text(lang::common::select_all(), "", Make::SelectAll),
+            Offer::rule(),
+            item(lang::commands::commands_dots(), ":", Command::TextCommands),
+        ]);
+        menu
+    }
+
+    /// The Table menu, item for item the app's.
+    fn table_menu() -> Vec<Offer> {
+        let mut menu = Vec::new();
+        for group in IN_TABLE {
+            if !menu.is_empty() {
+                menu.push(Offer::rule());
+            }
+            menu.extend(group.iter().map(|(name, _, command)| {
+                let make = Make::InTable(*command);
+                Offer::new((*name).to_owned(), "", Choice::Do(Command::Text(make)))
+            }));
+        }
+        menu
+    }
+
     // ----- The menu of a thing ---------------------------------------------------------------
 
     /// Opens the menu of what is chosen where the keyboard is, beside it.
@@ -708,6 +1031,8 @@ impl App {
     pub(super) fn show_menu(&mut self, what: Thing, near: Option<Rect>) -> bool {
         let (title, offers, on) = match what {
             Thing::Todo => (String::new(), self.todo_menu(), None),
+            Thing::Text => (String::new(), self.text_menu(), None),
+            Thing::Table => (String::new(), App::table_menu(), None),
             Thing::List => (String::new(), self.sort_menu(), None),
             Thing::File(rel) if self.is_selected(&rel) && self.has_selected() => {
                 let notes = self.all_selected();
@@ -893,4 +1218,7 @@ pub(super) enum Thing {
     Todo,
     /// The list itself, whose menu is its order.
     List,
+    /// What is at the caret of the note that is written in, and the table that it is in.
+    Text,
+    Table,
 }

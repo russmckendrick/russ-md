@@ -1,6 +1,7 @@
 //! A note drawn for a terminal: markdown in, styled lines out (the design document,
 //! section 7.24). Both `russmd show` and the terminal version use it.
 
+use std::collections::{BTreeSet, HashMap};
 use std::ops::Range;
 
 use pulldown_cmark::{
@@ -11,6 +12,7 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use russmd_core::callout::Callout;
 use russmd_core::embed::{self, Embeds};
+use russmd_core::folds::{self, Folded, Section};
 use russmd_core::{clip, emoji, lang, marker, tags};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
@@ -32,6 +34,47 @@ pub struct Drawn {
     pub at: usize,
     /// What on it can be followed or ticked, from the left.
     pub marks: Vec<Mark>,
+    /// Where the text on it is from: from this byte of the line on it is what the note has
+    /// from this place on, or nothing the note has.
+    seams: Vec<(usize, Option<usize>)>,
+}
+
+impl Drawn {
+    /// Where in the note what is on the line is from, from the first of it to the last.
+    pub fn comes_from(&self) -> Option<Range<usize>> {
+        let whole: usize = self.line.spans.iter().map(|span| span.content.len()).sum();
+        let mut from: Option<Range<usize>> = None;
+        for (nth, &(start, at)) in self.seams.iter().enumerate() {
+            let to = self.seams.get(nth + 1).map_or(whole, |next| next.0);
+            let Some(at) = at else { continue };
+            let part = at..at + (to - start);
+            from = Some(from.map_or(part.clone(), |from| {
+                from.start.min(part.start)..from.end.max(part.end)
+            }));
+        }
+        from
+    }
+
+    /// The bytes of the line that show what the note has at `range`.
+    pub fn shows(&self, range: &Range<usize>) -> Vec<Range<usize>> {
+        let whole: usize = self.line.spans.iter().map(|span| span.content.len()).sum();
+        let mut shown: Vec<Range<usize>> = Vec::new();
+        for (nth, &(from, at)) in self.seams.iter().enumerate() {
+            let to = self.seams.get(nth + 1).map_or(whole, |next| next.0);
+            let Some(at) = at else { continue };
+            let start = range.start.max(at);
+            let end = range.end.min(at + (to - from));
+            if start >= end {
+                continue;
+            }
+            let part = from + start - at..from + end - at;
+            match shown.last_mut() {
+                Some(last) if last.end == part.start => last.end = part.end,
+                _ => shown.push(part),
+            }
+        }
+        shown
+    }
 }
 
 /// A link or a box on a line.
@@ -69,6 +112,8 @@ pub enum Goes {
     Address(String),
     /// It is the box of the item whose marker begins here in the note.
     Box(usize),
+    /// It is the heading that begins here, which can be folded.
+    Heading(usize),
 }
 
 /// A run of text in one style, and where it is in the note.
@@ -246,11 +291,15 @@ pub fn card(
         let last = most
             .checked_sub(1)
             .and_then(|last| lines.get(last))
-            .map(|line| line.1);
+            .map(|line| line.at);
         let too_many = lines.len() > most;
-        let mut lines: Vec<_> = lines.into_iter().take(most).map(|line| line.0).collect();
+        let mut lines: Vec<_> = lines
+            .into_iter()
+            .take(most)
+            .map(|line| line.spans)
+            .collect();
         if let (true, Some(at), Some(line)) = (too_many, last, lines.last_mut()) {
-            *line = shorten(&piece(&text[at..]), room).0;
+            *line = shorten(&piece(&text[at..]), room).spans;
         }
         lines
     };
@@ -268,7 +317,7 @@ pub fn card(
                 link: None,
             };
             line.push(Span::styled("  ", ground));
-            line.extend(shorten(&[text], left).0);
+            line.extend(shorten(&[text], left).spans);
         }
     };
     if most > 1 {
@@ -395,8 +444,11 @@ pub fn render<'a>(
     renderer.flush();
     for drawn in &mut renderer.out {
         drawn.at += shift;
+        for (_, at) in &mut drawn.seams {
+            *at = at.map(|at| at + shift);
+        }
         for mark in &mut drawn.marks {
-            if let Goes::Box(at) = &mut mark.goes {
+            if let Goes::Box(at) | Goes::Heading(at) = &mut mark.goes {
                 *at += shift;
             }
         }
@@ -423,10 +475,107 @@ pub fn render_with<'a>(
                 *at = whole.to_note(*at);
                 !shown
             }
-            Goes::Wiki(_) | Goes::Address(_) => true,
+            Goes::Wiki(_) | Goes::Address(_) | Goes::Heading(_) => true,
         });
+        // What is in the other note is not in this one.
+        for (_, at) in &mut line.seams {
+            *at = at.filter(|at| !whole.quotes.iter().any(|(quote, _)| quote.contains(at)));
+            *at = at.map(|at| whole.to_note(at));
+        }
     }
     lines
+}
+
+/// The last line that begins at or before `at` in the note.
+pub fn line_at(lines: &[Drawn], at: usize) -> usize {
+    lines
+        .partition_point(|drawn| drawn.at <= at)
+        .saturating_sub(1)
+}
+
+/// Makes each heading that has something under it one that can be folded, and takes out what
+/// is under those that are. `sections` and `folded` are `core::folds`' for the note.
+pub fn fold_headings(
+    lines: Vec<Drawn>,
+    sections: &[Section],
+    folded: &BTreeSet<Folded>,
+    look: &Look,
+) -> Vec<Drawn> {
+    let hidden = folds::hidden(sections, folded);
+    let is_hidden = |at: usize| hidden.iter().any(|hidden| folds::holds(hidden, at));
+    // A line with nothing on it goes with what is under it, so that one that is folded has
+    // the room before the next heading, and no more.
+    let is_blank = |drawn: &Drawn| {
+        drawn
+            .line
+            .spans
+            .iter()
+            .all(|span| span.content.trim().is_empty())
+    };
+    let mut keep = vec![true; lines.len()];
+    let mut under = None;
+    for (at, drawn) in lines.iter().enumerate().rev() {
+        let kept = match under {
+            Some(under) if is_blank(drawn) => under,
+            _ => !is_hidden(drawn.at),
+        };
+        (keep[at], under) = (kept, Some(kept));
+    }
+    let mut left = sections.iter().peekable();
+    let mut numbers: HashMap<usize, usize> = HashMap::new();
+    let mut count = 0;
+    let mut out = Vec::new();
+    for (mut drawn, keep) in lines.into_iter().zip(keep) {
+        while left
+            .next_if(|section| section.heading.end <= drawn.at)
+            .is_some()
+        {}
+        let on = left.next_if(|section| section.heading.contains(&drawn.at));
+        // The numbers go on from what is hidden, so that folding changes none above it.
+        let heading = on.map(|section| {
+            count += 1;
+            (count - 1, section)
+        });
+        for mark in &mut drawn.marks {
+            mark.nth = *numbers.entry(mark.nth).or_insert_with(|| {
+                count += 1;
+                count - 1
+            });
+        }
+        if !keep {
+            continue;
+        }
+        if let Some((nth, section)) = heading {
+            if folded.contains(&section.key) {
+                drawn.begin_with(Span::styled("▸ ", look.secondary));
+            }
+            drawn.marks.insert(
+                0,
+                Mark {
+                    cells: 0..drawn.line.width(),
+                    nth,
+                    goes: Goes::Heading(section.heading.start),
+                },
+            );
+        }
+        out.push(drawn);
+    }
+    out
+}
+
+impl Drawn {
+    /// Puts something before the whole line that is not in the note.
+    fn begin_with(&mut self, span: Span<'static>) {
+        let (cells, bytes) = (span.content.width(), span.content.len());
+        self.line.spans.insert(0, span);
+        for mark in &mut self.marks {
+            mark.cells = mark.cells.start + cells..mark.cells.end + cells;
+        }
+        for (from, _) in &mut self.seams {
+            *from += bytes;
+        }
+        self.seams.insert(0, (0, None));
+    }
 }
 
 /// What a line is as plain text, for a test or a terminal with no styles.
@@ -704,7 +853,7 @@ impl Renderer<'_> {
         let nth = self.goes.len();
         self.goes.push(Goes::Address(found.card.address));
         for row in rows {
-            self.draw_linked(row, range.start, &[(nth, 0..width)]);
+            self.draw_linked(row, range.start, &[(nth, 0..width)], Vec::new());
         }
         self.carded = range.start + line.len();
         if range.end > self.carded + 1 {
@@ -835,8 +984,9 @@ impl Renderer<'_> {
         let style = self.style();
         // Where the parser gives the text as something other than what was written, as it
         // does an escaped mark, there is no telling where a tag in it is.
-        if self.linked > 0 || note.get(range.clone()) != Some(text) {
-            self.push(&emoji::shown_in_text(text), style, range.start);
+        let written = note.get(range.clone()).unwrap_or_default();
+        if self.linked > 0 || written != text {
+            self.push_written(text, written, style, range.start);
             return;
         }
         let inside: Vec<Range<usize>> = self
@@ -858,7 +1008,7 @@ impl Renderer<'_> {
         marked.sort_by_key(|(part, _)| part.start);
         let mut from = range.start;
         for (part, address) in marked {
-            self.push(&emoji::shown_in_text(&note[from..part.start]), style, from);
+            self.push_shown(&note[from..part.start], style, from);
             let written = &note[part.clone()];
             if address {
                 self.link = Some(self.goes.len());
@@ -870,7 +1020,27 @@ impl Renderer<'_> {
             }
             from = part.end;
         }
-        self.push(&emoji::shown_in_text(&note[from..range.end]), style, from);
+        self.push_shown(&note[from..range.end], style, from);
+    }
+
+    /// Text as the note has it, with its emoji shown. What is on each side of one is a piece
+    /// of its own, so that where it was written is known.
+    fn push_shown(&mut self, text: &str, style: Style, at: usize) {
+        let mut from = 0;
+        for (place, emoji) in emoji::find(text) {
+            self.push(&text[from..place.start], style, at + from);
+            self.push(emoji, style, at + place.start);
+            from = place.end;
+        }
+        self.push(&text[from..], style, at + from);
+    }
+
+    /// The same for text that the parser gives as something other than what was `written`,
+    /// which is in parts: what is between two escaped marks or named letters.
+    fn push_written(&mut self, text: &str, written: &str, style: Style, at: usize) {
+        for (part, from) in in_parts(text, written) {
+            self.push_shown(part, style, at + from);
+        }
     }
 
     fn push(&mut self, text: &str, style: Style, at: usize) {
@@ -921,16 +1091,24 @@ impl Renderer<'_> {
                 line: Line::from(line),
                 at,
                 marks: Vec::new(),
+                seams: Vec::new(),
             });
         }
     }
 
     fn draw(&mut self, spans: Vec<Span<'static>>, at: usize) {
-        self.draw_linked(spans, at, &[]);
+        self.draw_linked(spans, at, &[], Vec::new());
     }
 
-    /// Draws a line that has links in it, each by its number and the cells it is in.
-    fn draw_linked(&mut self, spans: Vec<Span<'static>>, at: usize, links: &[Linked]) {
+    /// Draws a line that has links in it, each by its number and the cells it is in. `seams`
+    /// says where its text is from, as in [`Drawn`].
+    fn draw_linked(
+        &mut self,
+        spans: Vec<Span<'static>>,
+        at: usize,
+        links: &[Linked],
+        mut seams: Vec<(usize, Option<usize>)>,
+    ) {
         let mut line = Vec::new();
         let mut marks = Vec::new();
         for inset in &mut self.insets {
@@ -949,10 +1127,19 @@ impl Renderer<'_> {
                 .iter()
                 .map(|(nth, cells)| (*nth, from + cells.start..from + cells.end)),
         );
+        let before: usize = line.iter().map(|span: &Span<'_>| span.content.len()).sum();
+        for (from, _) in &mut seams {
+            *from += before;
+        }
         line.extend(spans);
+        // What a card puts after it is not of the note.
+        if !seams.is_empty() {
+            seams.push((line.iter().map(|span| span.content.len()).sum(), None));
+        }
         self.out.push(Drawn {
             line: Line::from(line),
             at,
+            seams,
             marks: marks
                 .into_iter()
                 .filter_map(|(nth, cells)| {
@@ -970,8 +1157,8 @@ impl Renderer<'_> {
             return;
         }
         let pieces = std::mem::take(&mut self.line);
-        for (line, at, links) in fold(&pieces, self.inner()) {
-            self.draw_linked(line, at, &links);
+        for laid in fold(&pieces, self.inner()) {
+            self.draw_linked(laid.spans, laid.at, &laid.links, laid.seams);
         }
     }
 
@@ -1008,7 +1195,7 @@ impl Renderer<'_> {
             .into_iter()
             .collect();
         for row in 0..placed.rows {
-            self.draw_linked(vec![row_of(placed, row)], at, &links);
+            self.draw_linked(vec![row_of(placed, row)], at, &links, Vec::new());
         }
     }
 
@@ -1053,20 +1240,42 @@ impl Renderer<'_> {
         for (text, start) in code {
             let mut at = start;
             for written in text.split_inclusive('\n') {
-                let line = written.trim_end_matches(['\n', '\r']).replace('\t', "    ");
+                let line = written.trim_end_matches(['\n', '\r']);
                 let from = shown.len();
-                shown.push_str(&visible(&line));
-                lines.push((from..shown.len(), at));
+                // A tab is four cells, and what is after it is still where it was written.
+                let mut seams = Vec::new();
+                let mut place = 0;
+                for part in line.split_inclusive('\t') {
+                    seams.push((shown.len(), Some(at + place)));
+                    shown.push_str(&visible(&part.replace('\t', "    ")));
+                    if part.ends_with('\t') {
+                        // The first of the four is the tab, and the others are nothing.
+                        seams.push((shown.len() - 3, None));
+                    }
+                    place += part.len();
+                }
+                lines.push((from..shown.len(), at, seams));
                 shown.push('\n');
                 at += written.len();
             }
         }
         let colours = colouring::code(&self.language, &shown);
         let block = self.look.block;
-        for (line, at) in lines {
+        for (line, at, written) in lines {
             let mut from = line.start;
             for part in cut(&shown[line], room) {
                 let end = from + part.len();
+                // After the cell before the code, and to where the fill begins.
+                let first = written.partition_point(|(place, _)| *place <= from);
+                let mut seams: Vec<(usize, Option<usize>)> = written[first.saturating_sub(1)..]
+                    .iter()
+                    .take_while(|(place, _)| *place < end)
+                    .map(|&(place, at)| {
+                        let into = from.saturating_sub(place);
+                        (1 + place.max(from) - from, at.map(|at| at + into))
+                    })
+                    .collect();
+                seams.push((1 + end - from, None));
                 let mut spans = vec![Span::styled(" ", block)];
                 let first = colours.partition_point(|(range, _)| range.end <= from);
                 for (range, colour) in colours[first..]
@@ -1088,7 +1297,7 @@ impl Renderer<'_> {
                     let fill = " ".repeat(room.saturating_sub(part.width()) + 1);
                     spans.push(Span::styled(fill, block));
                 }
-                self.draw(spans, at);
+                self.draw_linked(spans, at, &[], seams);
                 from = end;
             }
         }
@@ -1126,12 +1335,14 @@ impl Renderer<'_> {
         for (index, row) in table.rows.iter().enumerate() {
             let mut line = Vec::new();
             let mut links: Vec<Linked> = Vec::new();
+            let mut seams = Vec::new();
             for (column, &width) in widths.iter().enumerate() {
                 if column > 0 {
                     line.push(Span::styled(" │ ", self.look.rule));
                 }
                 let empty = Vec::new();
-                let (mut cell, in_cell) = shorten(row.get(column).unwrap_or(&empty), width);
+                let laid = shorten(row.get(column).unwrap_or(&empty), width);
+                let (mut cell, in_cell) = (laid.spans, laid.links);
                 if index == 0 {
                     for span in &mut cell {
                         span.style = span.style.add_modifier(Modifier::BOLD);
@@ -1144,6 +1355,12 @@ impl Renderer<'_> {
                     _ => 0,
                 };
                 line.push(Span::raw(" ".repeat(before)));
+                let bytes = |spans: &[Span<'_>]| -> usize {
+                    spans.iter().map(|span| span.content.len()).sum()
+                };
+                let begins = bytes(&line);
+                seams.extend(laid.seams.iter().map(|(from, at)| (begins + from, *at)));
+                seams.push((begins + bytes(&cell), None));
                 let from = wide(&line);
                 links.extend(
                     in_cell
@@ -1154,7 +1371,7 @@ impl Renderer<'_> {
                 line.push(Span::raw(" ".repeat(spare - before)));
             }
             let at = table.at.get(index).copied().unwrap_or(0);
-            self.draw_linked(line, at, &links);
+            self.draw_linked(line, at, &links, seams);
             if index == 0 {
                 let rule: Vec<String> = widths.iter().map(|&width| "─".repeat(width)).collect();
                 self.draw(vec![Span::styled(rule.join("─┼─"), self.look.rule)], at);
@@ -1236,6 +1453,78 @@ fn cells(pieces: &[Piece]) -> impl Iterator<Item = Cell<'_>> {
     })
 }
 
+/// Text on one line: how it is drawn, where in the note it begins, its links, and where each
+/// part of it is from.
+struct Laid {
+    spans: Vec<Span<'static>>,
+    at: usize,
+    links: Vec<Linked>,
+    seams: Vec<(usize, Option<usize>)>,
+}
+
+impl Laid {
+    fn of(cells: &[Cell<'_>]) -> Laid {
+        let mut seams = Vec::new();
+        let (mut from, mut next) = (0, None);
+        for cell in cells {
+            if next != Some(cell.at) {
+                seams.push((from, Some(cell.at)));
+            }
+            from += cell.text.len();
+            next = Some(cell.at + cell.text.len());
+        }
+        Laid {
+            spans: joined(cells),
+            at: cells.first().map_or(0, |cell| cell.at),
+            links: links_in(cells),
+            seams,
+        }
+    }
+}
+
+/// `text` in parts, each with where it is in what was `written` for it. A mark that is
+/// written with a backslash and a letter that is written by its name begin another.
+fn in_parts<'a>(text: &'a str, written: &str) -> Vec<(&'a str, usize)> {
+    let mut parts = Vec::new();
+    // Where the part that is being gone through begins, in the text and in what was written.
+    let (mut from, mut begins, mut place) = (0, 0, 0);
+    for (at, character) in text.char_indices() {
+        let rest = written.get(place..).unwrap_or_default();
+        let named = rest.starts_with('&')
+            && (character != '&' || AMPERSANDS.iter().any(|name| rest.starts_with(name)));
+        let name = rest.find(';').filter(|_| named);
+        let escaped = rest
+            .strip_prefix('\\')
+            .is_some_and(|rest| character != '\\' && rest.starts_with(character))
+            || rest.starts_with("\\\\");
+        if name.is_none() && !escaped {
+            place += character.len_utf8();
+            continue;
+        }
+        if from < at {
+            parts.push((&text[from..at], begins));
+        }
+        let end = at + character.len_utf8();
+        if let Some(name) = name {
+            // The whole of a name is one letter.
+            parts.push((&text[at..end], place));
+            place += name + 1;
+            (from, begins) = (end, place);
+        } else {
+            place += 1;
+            (from, begins) = (at, place);
+            place += character.len_utf8();
+        }
+    }
+    if from < text.len() {
+        parts.push((&text[from..], begins));
+    }
+    parts
+}
+
+/// How the one letter is written by name that begins every name.
+const AMPERSANDS: [&str; 4] = ["&amp;", "&#38;", "&#x26;", "&#X26;"];
+
 fn joined(cells: &[Cell<'_>]) -> Vec<Span<'static>> {
     let mut spans: Vec<Span<'static>> = Vec::new();
     for cell in cells {
@@ -1249,7 +1538,7 @@ fn joined(cells: &[Cell<'_>]) -> Vec<Span<'static>> {
 
 /// Folds text to lines of `width` at its spaces, or inside a word that is longer than a
 /// line. A line break in the text always ends a line.
-fn fold(pieces: &[Piece], width: usize) -> Vec<(Vec<Span<'static>>, usize, Vec<Linked>)> {
+fn fold(pieces: &[Piece], width: usize) -> Vec<Laid> {
     let cells: Vec<Cell<'_>> = cells(pieces).collect();
     let mut lines = Vec::new();
     let mut start = 0;
@@ -1279,11 +1568,10 @@ fn fold(pieces: &[Piece], width: usize) -> Vec<(Vec<Span<'static>>, usize, Vec<L
             .iter()
             .rposition(|cell| cell.text != " ")
             .map_or(0, |last| last + 1);
-        lines.push((
-            joined(&line[..kept]),
-            cells[start].at,
-            links_in(&line[..kept]),
-        ));
+        lines.push(Laid {
+            at: cells[start].at,
+            ..Laid::of(&line[..kept])
+        });
         start = from;
         // Spaces the fold fell on are not carried to the next line.
         while cells.get(start).is_some_and(|cell| cell.text == " ") {
@@ -1313,7 +1601,7 @@ fn cut(line: &str, width: usize) -> Vec<String> {
 }
 
 /// The text on one line of at most `width`, with `…` where it was cut, and its links.
-fn shorten(pieces: &[Piece], width: usize) -> (Vec<Span<'static>>, Vec<Linked>) {
+fn shorten(pieces: &[Piece], width: usize) -> Laid {
     let mut cells: Vec<Cell<'_>> = cells(pieces).collect();
     for cell in &mut cells {
         if cell.text == "\n" {
@@ -1322,7 +1610,7 @@ fn shorten(pieces: &[Piece], width: usize) -> (Vec<Span<'static>>, Vec<Linked>) 
         }
     }
     if cells.iter().map(|cell| cell.width).sum::<usize>() <= width {
-        return (joined(&cells), links_in(&cells));
+        return Laid::of(&cells);
     }
     let mut used = 0;
     let fits = cells
@@ -1333,9 +1621,11 @@ fn shorten(pieces: &[Piece], width: usize) -> (Vec<Span<'static>>, Vec<Linked>) 
         })
         .count();
     let style = cells.get(fits).map_or(Style::new(), |cell| cell.style);
-    let mut line = joined(&cells[..fits]);
-    line.push(Span::styled("…", style));
-    (line, links_in(&cells[..fits]))
+    let mut laid = Laid::of(&cells[..fits]);
+    let end = laid.spans.iter().map(|span| span.content.len()).sum();
+    laid.seams.push((end, None));
+    laid.spans.push(Span::styled("…", style));
+    laid
 }
 
 #[cfg(test)]
@@ -1614,5 +1904,45 @@ mod tests {
             .map(|(text, nth, _)| (text.as_str(), *nth))
             .collect();
         assert_eq!(parts, [("a long", 0), ("name for the plan", 0)]);
+    }
+
+    /// The part of the page that shows what `word` is in the note, in brackets.
+    fn shown_as(text: &str, word: &str, width: usize) -> Vec<String> {
+        let at = text
+            .rfind(word)
+            .unwrap_or_else(|| panic!("{word} is not in {text}"));
+        let place = at..at + word.len();
+        let lines = render(text, width, &Look::plain(), None);
+        let shown = lines.iter().flat_map(|drawn| {
+            let line = drawn.line.to_string();
+            let parts = drawn.shows(&place).into_iter();
+            parts
+                .map(move |part| line[part].to_owned())
+                .collect::<Vec<_>>()
+        });
+        shown.collect()
+    }
+
+    #[test]
+    fn a_place_in_the_note_is_known_on_the_page() {
+        for (text, word) in [
+            ("# Paint\n\nBuy **paint** now", "paint"),
+            ("Some \\*wet\\* paint", "wet"),
+            ("Salt &amp; vinegar :rocket: here", "vinegar"),
+            ("Salt &amp; vinegar :rocket: here", "here"),
+            ("Salt & vinegar &copy; me", "vinegar"),
+            ("A \\\\ and \\& then &lt;it&gt; here", "here"),
+            ("- one\n  - two paint", "paint"),
+            ("> [!NOTE]\n> The paint", "paint"),
+            ("```rust\nlet\tpaint = 1;\n```", "paint"),
+            ("| A | B |\n| --- | --: |\n| x | paint |", "paint"),
+            ("See [the paint](https://a.b)", "the paint"),
+            ("Caf\u{e9} paint", "paint"),
+        ] {
+            assert_eq!(shown_as(text, word, 40), [word], "{text}");
+        }
+        // Over the end of a line it is in two, and what is not drawn is nowhere.
+        assert_eq!(shown_as("one two three", "two three", 8), ["two", "three"]);
+        assert!(shown_as("See [it](https://paint.com)", "paint", 40).is_empty());
     }
 }

@@ -27,13 +27,17 @@ use ratatui::crossterm::event::{
 };
 use ratatui::crossterm::execute;
 use russmd_core::clip::{self, Clip, Link};
+use russmd_core::fetch::Fetched;
 use russmd_core::file_text::Texts;
 use russmd_core::filing::stem_of;
 use russmd_core::folders::Folders;
+use russmd_core::folds::Folds;
 use russmd_core::index::Index;
 use russmd_core::pins::Pins;
 use russmd_core::retagging;
 use russmd_core::settings::{self, Settings};
+#[cfg(target_os = "macos")]
+use russmd_core::speller;
 use russmd_core::watch;
 
 use self::app::{App, Ask, Card, To, Told};
@@ -64,6 +68,12 @@ enum Came {
     Saved(Answer),
     /// The card of an address in a note.
     Card(PathBuf, Link, Option<Clip>),
+    /// An image that a note asked for by its address, or why there is none.
+    Image {
+        rel: PathBuf,
+        address: String,
+        fetched: Result<Box<Fetched>, String>,
+    },
 }
 
 /// Something for the thread that reads and writes.
@@ -82,11 +92,16 @@ pub fn run(notes: Notes) -> Result<(), String> {
     app.root.clone_from(&notes.root);
     app.folders = notes.folders();
     app.pins = notes.pins();
+    app.folds_are(notes.folds());
+    #[cfg(target_os = "macos")]
+    {
+        app.guesses = speller::guesses;
+    }
     app.clock = notes.clock;
     app.backdrop.still = backdrop::reduce_motion();
     let (jobs, todo) = mpsc::channel();
     let (tell, told) = mpsc::channel();
-    let tell_pictures = tell.clone();
+    let (tell_pictures, tell_words) = (tell.clone(), tell.clone());
     let look_has_colour = app.look.tokens.is_some();
     // Without a watcher the notes are still read when something is written from here.
     let changed = jobs.clone();
@@ -128,7 +143,7 @@ pub fn run(notes: Notes) -> Result<(), String> {
         &notes,
         &jobs,
         &wants,
-        &told,
+        (&tell_words, &told),
         &mut pages,
     );
     stop(&mut app);
@@ -245,6 +260,20 @@ impl Pages {
         });
     }
 
+    /// Fetches an image for a note that is written in.
+    fn fetch(&mut self, rel: PathBuf, address: String) {
+        let answer = self.answer.clone();
+        self.asked += 1;
+        std::thread::spawn(move || {
+            let fetched = Notes::fetch_image(&address).map(Box::new);
+            let _ = answer.send(Came::Image {
+                rel,
+                address,
+                fetched,
+            });
+        });
+    }
+
     /// Says whether there is something new to draw.
     fn pass_on(&mut self, jobs: &Sender<Job>, app: &mut App) -> bool {
         let mut new = false;
@@ -258,6 +287,23 @@ impl Pages {
                     app.answered(rel, link, clip);
                     new = true;
                 }
+                Came::Image {
+                    rel,
+                    address,
+                    fetched,
+                } => match fetched {
+                    Ok(fetched) => {
+                        let _ = jobs.send(Job::Do(Ask::SaveImage {
+                            rel,
+                            address,
+                            fetched,
+                        }));
+                    }
+                    Err(problem) => {
+                        app.told(Told::NoImage(problem));
+                        new = true;
+                    }
+                },
             }
         }
         new
@@ -277,7 +323,8 @@ impl Pages {
                 Came::Card(rel, link, Some(clip)) => {
                     jobs.send(Job::Do(Ask::PutCard(Card { rel, link, clip })))
                 }
-                Came::Card(_, _, None) => Ok(()),
+                // An image has no note to go in once the note is closed.
+                Came::Card(_, _, None) | Came::Image { .. } => Ok(()),
             };
         }
     }
@@ -289,7 +336,7 @@ fn main_loop(
     notes: &Notes,
     jobs: &Sender<Job>,
     wants: &Sender<pictures::Want>,
-    told: &Receiver<Told>,
+    (tell, told): (&Sender<Told>, &Receiver<Told>),
     pages: &mut Pages,
 ) -> io::Result<()> {
     let mut stale = true;
@@ -354,6 +401,7 @@ fn main_loop(
                     }
                     let _ = jobs.send(Job::Scan);
                 }
+                Some(Ask::FetchImage { rel, address }) => pages.fetch(rel, address),
                 Some(ask) => {
                     let _ = jobs.send(Job::Do(ask));
                 }
@@ -376,6 +424,7 @@ fn main_loop(
         let writing = app.editor.is_some();
         match app.due(Instant::now()) {
             Some(Ask::Preview { rel, links }) => pages.preview(rel, links),
+            Some(Ask::Spell(lines)) => spell(lines, tell),
             Some(ask) => {
                 let _ = jobs.send(Job::Do(ask));
             }
@@ -395,6 +444,7 @@ fn main_loop(
             app.settings_are(settings);
             app.folders = notes.folders();
             app.pins_are(notes.pins());
+            app.folds_are(notes.folds());
             // Something may have been put back or deleted in the app.
             let _ = jobs.send(Job::Do(Ask::ReadTrash));
             stale = true;
@@ -402,14 +452,27 @@ fn main_loop(
     }
 }
 
+/// Asks macOS which words are misspelt. It answers on a thread of its own.
+fn spell(lines: Vec<String>, tell: &Sender<Told>) {
+    #[cfg(target_os = "macos")]
+    {
+        let tell = tell.clone();
+        speller::check(lines, move |checked| {
+            let _ = tell.send(Told::Spelt(checked));
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (lines, tell);
+}
+
 /// Watches for what the app keeps being saved: the settings, which have the theme and the
-/// searches that are kept, the folders' colours and the pinned notes, which have a file of
-/// their own each, and the Trash.
+/// searches that are kept, the folders' colours, the pinned notes and the folded headings,
+/// which have a file of their own each, and the Trash.
 struct SettingsWatch {
     data_dir: PathBuf,
-    kept: [PathBuf; 4],
+    kept: [PathBuf; 5],
     looked: Instant,
-    saved: [Option<SystemTime>; 4],
+    saved: [Option<SystemTime>; 5],
 }
 
 impl SettingsWatch {
@@ -418,6 +481,7 @@ impl SettingsWatch {
             settings::file(&notes.data_dir),
             Folders::file(&notes.data_dir),
             Pins::file(&notes.data_dir),
+            Folds::file(&notes.data_dir),
             notes.trash_folder(),
         ];
         SettingsWatch {
@@ -727,14 +791,40 @@ fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
             Err(problem) => Err(problem),
         },
         Ask::Reveal(rel) => show_in_finder(&notes.root.join(rel)).map(|()| None),
+        Ask::Fold { note, folded } => notes.fold(&note, &folded).map(|()| None),
+        Ask::SaveImage {
+            rel,
+            address,
+            fetched,
+        } => {
+            let added = notes.add_image(&rel, &address, &fetched);
+            return image(rel, added);
+        }
+        Ask::AddFile { rel, file } => {
+            let added = notes.add_file(&rel, &file);
+            return image(rel, added);
+        }
+        #[cfg(target_os = "macos")]
+        Ask::Learn(word) => {
+            speller::learn(&word);
+            return Told::Learned;
+        }
+        #[cfg(not(target_os = "macos"))]
+        Ask::Learn(_) => Ok(None),
         // These are the loop's to do.
-        Ask::Edit(_) | Ask::Preview { .. } | Ask::Quit => Ok(None),
+        Ask::Edit(_) | Ask::Preview { .. } | Ask::FetchImage { .. } | Ask::Spell(_) | Ask::Quit => {
+            Ok(None)
+        }
     };
     match done {
         // A tick, or a note opened in the app, is seen without being told of.
         Ok(said) => Told::Did(said),
         Err(problem) => Told::Failed(problem),
     }
+}
+
+fn image(rel: PathBuf, added: Result<String, String>) -> Told {
+    added.map_or_else(Told::NoImage, |markdown| Told::Image { rel, markdown })
 }
 
 fn made(rel: Result<PathBuf, String>) -> Told {

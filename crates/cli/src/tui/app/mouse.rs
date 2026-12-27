@@ -31,7 +31,12 @@ pub enum Spot {
     Hit(usize),
     Row(usize),
     RowBox(usize),
-    /// A link or a box in the note, by its number.
+    /// The two fields of the bar that finds, and the rest of it.
+    Find {
+        in_with: bool,
+    },
+    FindBar,
+    /// A link, a box or a heading in the note, by its number.
     Mark(usize, Goes),
     /// The box over the page, and a row in it.
     Over,
@@ -60,10 +65,25 @@ impl App {
     }
 
     pub fn mouse(&mut self, event: MouseEvent) -> Option<Ask> {
-        if !self.is_boxed() && self.writing_mouse(&event) {
-            return None;
-        }
         let at = Position::new(event.column, event.row);
+        let presses = matches!(event.kind, MouseEventKind::Down(_));
+        if !self.is_boxed() && self.finding.is_some() && presses {
+            match self.spot(at) {
+                Some(Spot::Find { in_with }) => {
+                    let in_with = *in_with;
+                    if let Some(finding) = &mut self.finding {
+                        finding.in_with = in_with;
+                    }
+                    return None;
+                }
+                Some(Spot::FindBar) => return None,
+                // Anywhere else the keyboard goes there, and what was found is let go of.
+                _ => self.put_away_find(),
+            }
+        }
+        if !self.is_boxed() && self.writing_mouse(&event) {
+            return self.wished.take();
+        }
         let ask = match event.kind {
             MouseEventKind::Down(MouseButton::Left) => self.click(at, event.modifiers),
             MouseEventKind::Down(MouseButton::Right) => {
@@ -211,11 +231,21 @@ impl App {
             }
             Spot::Mark(nth, goes) => {
                 self.column = Column::Note;
+                let was = self.chosen_mark().map(|mark| mark.nth);
                 if let Some(shown) = &mut self.shown {
                     shown.chosen = Some(nth);
                 }
+                // Words that are clicked are not expected to fold what is under them. A
+                // heading that is folded has nothing else that a click could be for.
+                if let Goes::Heading(at) = goes
+                    && was != Some(nth)
+                    && !self.is_folded(at)
+                {
+                    return None;
+                }
                 return self.act(&goes);
             }
+            Spot::Find { .. } | Spot::FindBar => {}
             Spot::Over | Spot::Offer(_) | Spot::ChangeTag | Spot::Field(_) | Spot::KeepForm => {}
         }
         None

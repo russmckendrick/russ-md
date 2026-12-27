@@ -19,6 +19,9 @@ What has changed on `main` since the last release. A change that a user of the a
 - The terminal version changes tags. Press `#` on a note to add tags or take them off, and `.` on a tag in the sidebar for **Rename Tag…** and **Remove Tag…**, which show you every line that will change first.
 - The terminal version has the menu of a folder. You can make, rename, move and delete folders there, and **Customise Folder…** gives one its icon, colour, description and template. Collections are under **Links** in its sidebar, with the same menu, and a saved link can be moved from one to another.
 - Lists in the terminal version are in the order you choose for them, and `S` chooses it. `x` and `⇧↓` select several notes, to pin, copy, move, tag or delete together. `⌃S` keeps the search you are making, here and in the app.
+- Writing in the terminal version has the rest of what the app has. Notes are offered after `[[`, and tags, days, callouts and emoji as you type them. `⌃F` finds in a note and `tab` replaces. Misspelt words are underlined, and `⌃O` or a right click has the guesses for one, the **Table** menu and every command for the text. `/` adds an image or a file, by its path or its address.
+- In a table in the terminal version, `tab` goes to the next cell and `↩` makes a row.
+- Headings fold in the terminal version. Go to one with `tab` and press `space`. What you fold there is folded in the app too.
 - The terminal version has the **Trash**, at the foot of its sidebar, with **Put Back**, **Delete Now…** and **Empty Trash…**.
 - Press `:` in the terminal version for every command by its name.
 

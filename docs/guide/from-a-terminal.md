@@ -93,14 +93,15 @@ In a narrower window the list and the note take turns, and in a very narrow one 
 | `←` and `→`, or `h` and `l` | Go to another column. In the sidebar, `→` opens a folder or tag that has others in it and `←` closes it |
 | `↑` and `↓`, or `j` and `k` | Move, or scroll the note |
 | `1`, `2`, `3`, `4` | Go to Today, Todo, All notes or Links |
-| `tab` and `⇧tab` | In a note, go to the next link or box, or the one before. After the last, and in the other columns, go to the next column |
+| `tab` and `⇧tab` | In a note, go to the next link, box or heading, or the one before. After the last, and in the other columns, go to the next column |
 | `/` | Search every note as you type, with the PDFs and pictures in them, or on Links, every link |
+| `⌃F` | [Find in the note](#finding-in-a-note) you are reading or writing in, and replace what you find |
 | `a`, `t`, `n` | Add an entry, a todo or a note. The note goes in the folder you are in, or the Inbox. `tab` changes which while you type. An entry or a note that is the address of a web page or a video becomes a card |
 | `N` | Make a note [from a template](writing-notes.md#templates), yours or a ready-made one, in the folder you are in or the Inbox. **New Template** and **Save as Template**, for the note you are on, are at the foot of the box |
 | `u` | Save a web page in Links. Type or paste its address, and after it a note of your own if you like |
 | `↩` | Go to the note. In the note, follow the link you have gone to |
 | `esc` | Go back: to the note you followed a link from, then to the list. In the list, choose nothing: the note goes, and any key that moves brings it back |
-| `space` | Tick a todo, in the list or in a note. Otherwise read on in the note, or open a folder in the sidebar |
+| `space` | Tick a todo, in the list or in a note, or [fold the heading](#folding-headings) you have gone to. Otherwise read on in the note, or open a folder in the sidebar |
 | `d` | Change the day the todo is due. Choose one, or type `friday` or a date |
 | `L` | List the notes that link to this one. `esc` goes back |
 | `[` and `]` | The daily note before and after |
@@ -128,6 +129,18 @@ In a narrower window the list and the note take turns, and in a very narrow one 
 ### Following links
 
 Press `tab` in a note to go to its first link or box in view, and `↩` to follow it. A link to a note opens it in place, at the heading if the link names one, and `esc` goes back. A link to a web page opens in your browser. A link to a note that is not there yet says so, and `↩` again makes the note. Todos in a [note shown inside another](finding-and-linking.md#showing-a-note-inside-another) are ticked in their own note: follow its title to get there.
+
+### Finding in a note
+
+Press `⌃F` and type. Every match is tinted, the one you are on more strongly, and the bar at the top right says which it is and how many there are. `↩` or `↓` goes to the next and `↑` to the one before.
+
+Press `tab` to replace. Type what should go in its place, and `↩` replaces the match and goes on to the next. `⌃R` replaces every one at once, and `⌃Z` takes that back in one go. If you were reading the note, this opens it to write in. `esc` closes the bar.
+
+### Folding headings
+
+Press `tab` until you are on a heading, and `space` to fold away what is under it. A folded heading has `▸` before it, and `space` opens it again. With the mouse, click the heading twice to fold it and once to open it. **Fold All Headings** and **Unfold All Headings** are under `:`. The app and the terminal version fold the same headings, and the note itself is not changed.
+
+If you go to something under a folded heading, by a search or a link, the heading opens while you are there. While you write in a note all of it is shown.
 
 ### Renaming, moving and deleting
 
@@ -180,7 +193,10 @@ Press `e` to write in the note you are reading. Its markdown is shown as it is t
 | `⌃Z`, `⌃Y` | Undo, redo |
 | `⇧` with the arrow keys | Select. You can also drag with the mouse |
 | `⌃C`, `⌃X`, `⌃V` | Copy, cut and paste. What you copy is on the clipboard too, if your terminal allows it, and `⌘V` pastes from it |
-| `tab`, `⇧tab` | Move an item of a list in or out |
+| `⌃F` | [Find, and replace](#finding-in-a-note) |
+| `⌃O` | Open the [menu of the text](#the-menu-of-the-text). A right click does too |
+| `tab`, `⇧tab` | Move an item of a list in or out. In a table, go to the next cell or the one before |
+| `↩` | In a table, make a new row |
 | `⌥←`, `⌥→` | Go back or on by a word, if your terminal sends `⌥` |
 
 **To format some text,** select it. A bar comes up over it, and the key for each format is the mark it writes. What the text already has is tinted. Press its key again to take it off. A click on the bar does the same, and `esc` puts the bar away.
@@ -196,7 +212,25 @@ Press `e` to write in the note you are reading. Its markdown is shown as it is t
 
 `[` asks for the address where the bar was. Type or paste it, or a note's title in double square brackets, and press `↩`. If the words are a link already, its address is there to change, and with nothing left there (`⌃U` clears it) `↩` takes the link off. `esc` leaves it as it was.
 
-**To put something in the note,** type `/` on an empty line. A list comes up with headings, lists, a table, callouts, diagrams, today's date and more. Type a few letters to narrow it, and press `↩`. **Link to Note…** lets you find the note. An image or a file is added in the app. `esc` puts the list away and leaves the slash.
+**To put something in the note,** type `/` on an empty line. A list comes up with headings, lists, a table, callouts, diagrams, today's date and more. Type a few letters to narrow it, and press `↩`. **Link to Note…** lets you find the note. `esc` puts the list away and leaves the slash.
+
+**To add an image or a file,** type `/image`. **Image or File…** asks for its path: type it, or drop the file on the terminal. **Image from Address…** fetches an image from the web. Both are copied into your notes folder, as they are in the app.
+
+**A list also comes up as you type** some things that Russ.MD can finish. `↩` or `tab` takes what is chosen, and `esc` leaves what you typed.
+
+| Type | What is offered |
+|------|-----------------|
+| `[[` | Your notes, to link to |
+| `#` and a letter | Your tags |
+| `due:` and `every:` in a todo | Days, and how often it repeats |
+| `> [!` | Callouts |
+| `:` and two letters | Emoji |
+
+Cells copied from a spreadsheet are pasted as a table, or into the table you are in.
+
+#### The menu of the text
+
+Press `⌃O`, or right-click, while you write. On a misspelt word, which is underlined in red, it begins with what the word may have been meant to be, and with **Learn Spelling** and **Ignore Spelling**. In a table it has **Table**, to add, move, delete and align rows and columns. **Commands…**, or `:`, lists every command for the text by its name. Spelling is checked if it is in the app, in **Settings → Editor**.
 
 Paste the address of a web page or a video on a line of its own and it becomes a [card](writing-notes.md#links-as-cards) a moment later, as it does in the app. `⌃Z` brings the address back. Move onto a card to see and change its markdown. An address that is already in a note stays as it is: cut it and paste it again to make it a card.
 

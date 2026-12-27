@@ -71,8 +71,12 @@ pub struct Look {
     pub raised: Style,
     /// Beside and under a box over the page.
     pub shadow: Style,
-    /// What a search found.
+    /// What a search found, or the one of the places that the find bar is on, and the others
+    /// that it has found.
     pub found: Style,
+    pub also_found: Style,
+    /// A word that is not in the dictionary.
+    pub misspelt: Style,
     /// The caret of a line being typed.
     pub caret: Style,
     pub trouble: Style,
@@ -214,6 +218,8 @@ impl Look {
             }),
             shadow: Style::new().bg(laid(derived.panel_shadow)),
             found: Style::new().bg(laid(tokens.accent.alpha(0.35))),
+            also_found: Style::new().bg(laid(derived.accent_wash)),
+            misspelt: ink(Accent::Red.colour(tokens.appearance)).add_modifier(Modifier::UNDERLINED),
             caret: Style::new()
                 .fg(depth.colour(tokens.bg))
                 .bg(depth.colour(tokens.accent)),
@@ -300,6 +306,8 @@ impl Look {
             raised: plain,
             shadow: plain,
             found: plain.add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
+            also_found: plain.add_modifier(Modifier::UNDERLINED),
+            misspelt: plain.add_modifier(Modifier::UNDERLINED),
             caret: plain.add_modifier(Modifier::REVERSED),
             trouble: plain.add_modifier(Modifier::BOLD),
             tokens: None,
