@@ -10,7 +10,7 @@ use gpui_kit::{
     SharedString, StatefulInteractiveElement, Styled, Window, div, list, px,
 };
 use russmd_core::link::Place;
-use russmd_core::{dates, lang, tags};
+use russmd_core::{dates, lang, retagging};
 
 use super::super::pinning::render_label;
 use super::super::{Selection, Workspace};
@@ -72,20 +72,9 @@ impl Workspace {
     /// The links with a tag. The index says, which has read all of each file, and so does
     /// a link that it has not read again yet.
     pub(in crate::workspace) fn links_with_tag(&self, key: &str) -> HashSet<PathBuf> {
-        let mut with = self.index.links_tagged(key);
-        with.extend(
-            self.library
-                .links
-                .iter()
-                .filter(|link| {
-                    link.page
-                        .tags
-                        .iter()
-                        .any(|tag| tags::is_under(&tags::key(tag), key))
-                })
-                .map(|link| link.rel.clone()),
-        );
-        with
+        retagging::links_with(&self.library, &self.index, key)
+            .into_iter()
+            .collect()
     }
 
     /// The links the note list has under a tag's notes, the last one saved first, as places

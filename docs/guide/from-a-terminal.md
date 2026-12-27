@@ -104,11 +104,12 @@ In a narrower window the list and the note take turns, and in a very narrow one 
 | `d` | Change the day the todo is due. Choose one, or type `friday` or a date |
 | `L` | List the notes that link to this one. `esc` goes back |
 | `[` and `]` | The daily note before and after |
-| `.` | Open the menu of the note or todo you are on. A right click opens the menu of what is under the pointer |
+| `.` | Open the menu of the note, todo or tag you are on. A right click opens the menu of what is under the pointer |
 | `:` | List every command. Type a few letters of its name and press `↩` |
-| `r` | [Rename the note](#renaming-moving-and-deleting) |
+| `r` | [Rename the note](#renaming-moving-and-deleting). On a tag in the sidebar, rename the tag |
+| `#` | [Add or take off tags](#tags) |
 | `⌫` | In the list, move the note to the Trash. In a note, go back |
-| `⌃Z`, `⌃Y` | Undo or redo the last move, rename, copy or deletion |
+| `⌃Z`, `⌃Y` | Undo or redo the last move, rename, copy or deletion, or the last change to a tag |
 | `e` | [Write in the note](#writing-in-a-note) |
 | `E` | Open the note in your own editor |
 | `o` | Open the note in the app, or a link in your browser |
@@ -127,11 +128,17 @@ Press `tab` in a note to go to its first link or box in view, and `↩` to follo
 
 ### Renaming, moving and deleting
 
-Press `.` on a note for its menu, which has what the app's has: **Pin Note**, **Rename**, **Duplicate**, **Save as Template**, **Move To**, **Copy Link**, **Show in Finder** and **Move to Trash**. Choose with the arrows, or press the first letter of what you want, and then `↩`.
+Press `.` on a note for its menu, which has what the app's has: **Pin Note**, **Rename**, **Duplicate**, **Save as Template**, **Move To**, **Tags**, **Copy Link**, **Show in Finder** and **Move to Trash**. Choose with the arrows, or press the first letter of what you want, and then `↩`.
 
 - **Rename** puts the note's name at the foot for you to change. Links to the note in your other notes are changed too. A daily note is called by its date and keeps its name.
 - **Move To** lists your folders. Type a few letters to find one.
 - **Move to Trash** does not ask, because `⌃Z` puts the note back. So does `⌃Z` after a move, a rename or a copy, and `⌃Y` does it again. It goes back through what you have done since you opened the terminal version.
+
+### Tags
+
+Press `#` on a note for your tags, with a tick by those it has. Choose one to add it, or to take it off if it is ticked. Type a few letters to find a tag, or a new name to make one. The tag goes at the end of the note, as it does in the app.
+
+To [rename or remove a tag](finding-and-linking.md#renaming-or-removing-a-tag) in every note at once, go to it in the sidebar and press `.` for **Rename Tag…** and **Remove Tag…**, or `r` to rename it. A box shows each line that will change, before and after. The arrows scroll it, `↩` makes the change and `esc` leaves everything as it was. `⌃Z` takes it back.
 
 ### The Trash
 
@@ -169,7 +176,7 @@ If the note is changed somewhere else while you have unsaved words in it, both a
 
 ### Using the mouse
 
-Click a place, a note or a todo to choose it, and click it again to go to it. Click a box to tick it, a link to follow it, the arrow beside a folder to open it, and **Search** to search. Right-click a note or a todo for its menu. The wheel scrolls the column it is over.
+Click a place, a note or a todo to choose it, and click it again to go to it. Click a box to tick it, a link to follow it, the arrow beside a folder to open it, and **Search** to search. Right-click a note, a todo or a tag for its menu. The wheel scrolls the column it is over.
 
 While the terminal version has the mouse, the terminal does not select text with it. Press `m` first, or hold the key your terminal has for this: `fn` in Terminal and `⌥` in iTerm2.
 

@@ -281,11 +281,13 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 - `esc` is as in section 5: a box or a line, then the search, then from the note to the list. It never quits. `q` does, and so does `⌃C`, which first puts away what is being typed.
 - `↩` opens or follows, `space` ticks or reads on, `tab` goes to the next link or box and then the next column, and the arrows or `h j k l` move.
 - **What is done to a note** has the app's keys as near as a terminal has them: `r` Rename, `⌫` Move to Trash, `⌃Z` and `⌃Y` undo and redo. `⌫` deletes only from the list. In a note it goes back, as it did before, and there the menu deletes.
+- **`#` is the tags of a note,** in a box that ticks those it has. Choosing one puts it on or takes it off and closes the box, as a menu does.
 - **A name is changed at the foot,** with the old one there to be changed. `↩` keeps it and `esc` does not.
+- **What changes in many notes at once is seen first,** in a box with the lines before and after, as the app's sheet has them. The arrows scroll the lines and `↩` does it, with its words at the foot of the box: "Rename in 4 Notes". `r` on a tag in the sidebar opens it, because what the sidebar has chosen is what `r` is about there.
 - **A note that leaves the list says where it went,** at the foot: "“Plan” is in the Trash. ⌃Z puts it back". Nothing else that worked is announced, but undo and redo say what they undid, since it may be out of sight. The next note in the list is chosen.
 - **In a menu,** the arrows pass over the lines and what cannot be used, and a letter goes to the next thing that begins with it. `.` closes it again.
 - A new command goes in `Command` (`tui/app/commands.rs`), so that its key, the menu and the list behind `:` have the same one.
-- A click outside a box closes it. A click while a line is being typed does nothing, so that the line is not lost. Everything the mouse does has a key.
+- A click outside a box closes it, unless a new name has been typed in it, which would be lost. A click while a line is being typed does nothing, so that the line is not lost. Everything the mouse does has a key.
 - `esc` in the list chooses nothing, as in the app, and in the sidebar it does nothing.
 - A key that is a mark formats what is selected with that mark, since `⌃` has no letters to spare: `*` bold, `_` italic, `~` struck through, `=` highlighted, `` ` `` code, `[` a link, `-` a todo. The bar over the selection has them, and so does the foot.
 - A new note goes where the app would put it: in the folder on show, from that folder's template, or in the Inbox. The note that was made is shown.
@@ -305,7 +307,6 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 
 These are gaps and not decisions. Take a line out when it is built, and do not add one to put off half of a new feature.
 
-- Adding and removing tags, in a note and by renaming one everywhere.
 - Making, renaming, moving, customising and deleting a folder or a collection, and the menu of one. A saved link's menu has only what can be done to its file.
 - The calendar of the daily notes and of Todo, and the Explore page.
 - The order chosen for a list, and choosing several notes.

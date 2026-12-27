@@ -15,12 +15,11 @@ use gpui_kit::{
     prelude::FluentBuilder,
     px,
 };
-use russmd_core::rank;
 use russmd_core::retag::Retag;
+use russmd_core::retagging::{self, Edits, named, trouble};
 use russmd_core::theme::Status;
-use russmd_core::{lang, tags, vault};
+use russmd_core::{lang, tags};
 
-use super::{in_a_row, named, trouble};
 use crate::actions::{
     AddTagTo, AddTagToOpenNote, CloseAddTag, NextTagChoice, PreviousTagChoice, SaveNewTag,
     SetNotesTag,
@@ -30,7 +29,7 @@ use crate::menus::Entry;
 use crate::motion;
 use crate::settings_window::button_labelled;
 use crate::theme::{Palette, SANS};
-use crate::workspace::filing::{Job, stem_of};
+use crate::workspace::filing::Job;
 use crate::workspace::{Workspace, icon};
 
 pub const ADD_TAG_CONTEXT: &str = "AddTag";
@@ -39,8 +38,6 @@ pub const ADD_TAG_KEYS: &str = "AddTag > Input";
 
 const WIDTH: f32 = 380.;
 const TOP: f32 = 96.;
-/// How many tags the menu has. The sheet finds the rest.
-const IN_MENU: usize = 12;
 /// How many tags the sheet offers.
 const OFFERED: usize = 7;
 
@@ -61,29 +58,7 @@ impl Workspace {
     /// The Tags menu of `notes`: the tags most used and those the notes have. One that all
     /// of them have is ticked, and choosing it takes it off.
     pub(in crate::workspace) fn tags_menu(&self, notes: &[PathBuf]) -> Vec<Entry> {
-        let has = |key: &str| {
-            let count = notes
-                .iter()
-                .filter(|note| {
-                    self.index
-                        .tags_of(note)
-                        .iter()
-                        .any(|name| tags::key(name) == key)
-                })
-                .count();
-            (count > 0, count == notes.len())
-        };
-        let mut listed: Vec<_> = self.tags.iter().filter(|tag| tag.notes > 0).collect();
-        listed.sort_by_key(|tag| std::cmp::Reverse(tag.notes));
-        let mut listed: Vec<_> = listed
-            .into_iter()
-            .enumerate()
-            .filter_map(|(at, tag)| {
-                let (some, all) = has(&tag.key);
-                (at < IN_MENU || some).then_some((tag, all))
-            })
-            .collect();
-        listed.sort_by(|(one, _), (other, _)| one.key.cmp(&other.key));
+        let listed = retagging::in_menu(&self.tags, &self.index, notes);
         let mut entries: Vec<Entry> = listed
             .into_iter()
             .map(|(tag, all)| {
@@ -157,28 +132,12 @@ impl Workspace {
         let Some(panel) = &self.add_tag else {
             return;
         };
-        let typed = named(&panel.input.read(cx).value()).to_owned();
-        // One that every note has already is left out.
-        let has_it = |key: &str| {
-            panel.notes.iter().all(|note| {
-                let mut names = self.index.tags_of(note).iter();
-                names.any(|name| tags::key(name) == key)
-            })
-        };
-        let mut all: Vec<_> = self
-            .tags
-            .iter()
-            .filter(|tag| tag.notes > 0 && !has_it(&tag.key))
+        let typed = panel.input.read(cx).value();
+        let (tags, index) = (&self.tags, &self.index);
+        let offered = retagging::matching(tags, index, &panel.notes, &typed, OFFERED)
+            .into_iter()
+            .map(|tag| (SharedString::from(tag.name.clone()), tag.notes))
             .collect();
-        all.sort_by_key(|tag| std::cmp::Reverse(tag.notes));
-        let offered = rank::rank(
-            &typed,
-            all.into_iter().map(|tag| (tag, tag.name.as_str())),
-            OFFERED,
-        )
-        .into_iter()
-        .map(|(tag, _)| (SharedString::from(tag.name.clone()), tag.notes))
-        .collect();
         if let Some(panel) = &mut self.add_tag {
             panel.offered = offered;
             panel.chosen = None;
@@ -234,14 +193,8 @@ impl Workspace {
         if let Some((name, _)) = panel.chosen.and_then(|at| panel.offered.get(at)) {
             return Some(name.clone());
         }
-        let typed = named(&panel.input.read(cx).value()).to_owned();
-        if !tags::is_name(&typed) {
-            return None;
-        }
-        // A tag there is keeps the spelling it has.
-        let key = tags::key(&typed);
-        let there = self.tags.iter().find(|tag| tag.key == key);
-        Some(there.map_or(typed, |tag| tag.name.clone()).into())
+        let typed = panel.input.read(cx).value();
+        retagging::to_add(&self.tags, &typed).map(Into::into)
     }
 
     pub(in crate::workspace) fn save_new_tag(
@@ -288,27 +241,9 @@ impl Workspace {
             .cloned()
             .partition(|rel| self.library.note_at(rel).is_some_and(|note| note.cloud));
         let (root, how) = (self.root.clone(), retag.clone());
-        let work = cx.background_spawn(async move {
-            let mut left = Vec::new();
-            let (mut changed, mut edits) = (Vec::new(), Vec::new());
-            for rel in notes {
-                let Ok(text) = vault::read_whole(&root, &rel) else {
-                    left.push(rel);
-                    continue;
-                };
-                match how.apply(&text) {
-                    Ok(Some(after)) => {
-                        changed.push(rel);
-                        edits.push((text, after));
-                    }
-                    Ok(None) => {}
-                    Err(_) => left.push(rel),
-                }
-            }
-            (changed, edits, left)
-        });
+        let work = cx.background_spawn(async move { retagging::edits(&root, notes, &how) });
         cx.spawn_in(window, async move |this, cx| {
-            let (notes, edits, left) = work.await;
+            let Edits { notes, edits, left } = work.await;
             let _ = this.update_in(cx, |this, window, cx| {
                 this.say_not_tagged(&left, &away, cx);
                 if !notes.is_empty() {
@@ -325,31 +260,9 @@ impl Workspace {
     }
 
     fn say_not_tagged(&mut self, left: &[PathBuf], away: &[PathBuf], cx: &mut Context<Self>) {
-        if left.is_empty() && away.is_empty() {
-            return;
+        if let Some((title, said)) = retagging::left_before(&self.library, left, away) {
+            self.call_out(Status::Warning, title, said, None, cx);
         }
-        let names = |notes: &[PathBuf]| {
-            let names: Vec<String> = notes
-                .iter()
-                .map(|rel| {
-                    let title = self.library.note_at(rel).map(|note| note.title.clone());
-                    format!("“{}”", title.unwrap_or_else(|| stem_of(rel)))
-                })
-                .collect();
-            in_a_row(&names)
-        };
-        let mut said = Vec::new();
-        if !left.is_empty() {
-            said.push(lang::tags::could_not_be_changed_without_changing(names(
-                left,
-            )));
-        }
-        if !away.is_empty() {
-            said.push(lang::tags::not_been_downloaded(away.len(), names(away)));
-        }
-        let title =
-            lang::tags::the_tag_was_not_changed_in(lang::common::notes(left.len() + away.len()));
-        self.call_out(Status::Warning, title, said.join(" "), None, cx);
     }
 
     /// The sheet, over a dimmed window.

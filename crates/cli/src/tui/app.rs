@@ -11,10 +11,12 @@ mod filing;
 mod going;
 mod mouse;
 mod picking;
+mod tagging;
 mod writing;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -30,6 +32,8 @@ use russmd_core::index::{self, Limits, Line as FoundLine};
 use russmd_core::library::{Folder, INBOX_FOLDER, Note, SavedLink, Scope};
 use russmd_core::links::{self, NewNote};
 use russmd_core::pins::Pins;
+use russmd_core::retag::Retag;
+use russmd_core::retagging::{Has, Ready, Tagged};
 use russmd_core::settings::KeptSearch;
 use russmd_core::theme::Accent;
 use russmd_core::todo::{Group, Item, Plan};
@@ -40,6 +44,7 @@ use self::filing::{Doing, Wanted};
 use self::going::Before;
 pub use self::mouse::{Spot, matters};
 pub use self::picking::Picker;
+pub use self::tagging::TagSheet;
 pub use self::writing::Card;
 use self::writing::Opening;
 use super::backdrop::Backdrop;
@@ -188,6 +193,17 @@ pub enum Ask {
     EmptyTrash,
     /// Show the file in the Finder.
     Reveal(PathBuf),
+    /// Read the notes that have a tag, for the sheet that renames it or takes it out.
+    ReadTagged {
+        key: String,
+        notes: Vec<Has>,
+    },
+    /// Work out what that would change in them.
+    GoThrough {
+        key: String,
+        tagged: Arc<Vec<Tagged>>,
+        retag: Option<Retag>,
+    },
     /// Give the app an address.
     Open(String),
     Quit,
@@ -203,6 +219,8 @@ impl Ask {
                 | Ask::DeleteNow(_)
                 | Ask::EmptyTrash
                 | Ask::Reveal(_)
+                | Ask::ReadTagged { .. }
+                | Ask::GoThrough { .. }
                 | Ask::Open(_)
         )
     }
@@ -226,6 +244,16 @@ pub enum Told {
     Pinned(Pins),
     /// What is in the Trash now.
     Trash(Vec<Binned>),
+    /// The notes that have the tag `key`, and how many of them could not be read.
+    Tagged {
+        key: String,
+        tagged: Arc<Vec<Tagged>>,
+        unread: usize,
+    },
+    GoneThrough {
+        key: String,
+        ready: Box<Ready>,
+    },
     /// A note was made, to be gone to once the folder has been read.
     Made(PathBuf),
     /// The same with something in it, and the addresses there that can be cards.
@@ -516,6 +544,9 @@ pub struct App {
     /// A note that has been made and not yet been read.
     made: Option<PathBuf>,
     pub picker: Option<Picker>,
+    pub tag_sheet: Option<TagSheet>,
+    /// The tag that a job has changed, until the notes have been read since.
+    retagged: Option<Retag>,
     pub typing: Option<(To, Input)>,
     /// The note that is written in, and one that has been asked for.
     pub editor: Option<Editor>,
@@ -605,6 +636,8 @@ impl App {
             offered: None,
             made: None,
             picker: None,
+            tag_sheet: None,
+            retagged: None,
             typing: None,
             editor: None,
             opening: None,
@@ -1031,6 +1064,7 @@ impl App {
                     self.doing = Doing::Nothing;
                 }
                 self.list_todos();
+                self.follow_tag();
                 self.leave_what_has_gone();
                 self.search();
                 self.read_while_writing();
@@ -1084,6 +1118,12 @@ impl App {
             }
             Told::Pinned(pins) => self.pins_are(pins),
             Told::Trash(trash) => self.trash_read(trash),
+            Told::Tagged {
+                key,
+                tagged,
+                unread,
+            } => self.tagged(&key, tagged, unread),
+            Told::GoneThrough { key, ready } => self.gone_through(&key, *ready),
             Told::Made(rel) => self.was_made(rel),
             Told::MadeWith { rel, links } => {
                 self.was_made(rel.clone());
@@ -1501,6 +1541,9 @@ impl App {
     // ----- Keys ------------------------------------------------------------------------------
 
     pub fn paste(&mut self, text: &str) {
+        if self.tag_sheet.is_some() {
+            return self.tag_sheet_paste(text);
+        }
         if self.picker.is_none() && self.writing_paste(text) {
             return;
         }
@@ -1562,7 +1605,10 @@ impl App {
         let control = key.modifiers.contains(KeyModifiers::CONTROL);
         if control && key.code == KeyCode::Char('c') {
             // The first puts away what is being typed, so that a slip loses only that.
-            if self.typing.take().is_some() || self.picker.take().is_some() {
+            if self.typing.take().is_some()
+                || self.picker.take().is_some()
+                || self.tag_sheet.take().is_some()
+            {
                 return None;
             }
             return Some(Ask::Quit);
@@ -1579,6 +1625,9 @@ impl App {
         }
         if self.picker.is_some() {
             return self.picker_key(key);
+        }
+        if self.tag_sheet.is_some() {
+            return self.tag_sheet_key(key);
         }
         if self.typing.is_some() {
             return self.typing_key(key);

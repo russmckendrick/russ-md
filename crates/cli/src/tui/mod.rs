@@ -32,6 +32,7 @@ use russmd_core::filing::stem_of;
 use russmd_core::folders::Folders;
 use russmd_core::index::Index;
 use russmd_core::pins::Pins;
+use russmd_core::retagging;
 use russmd_core::settings::{self, Settings};
 use russmd_core::watch;
 
@@ -557,6 +558,10 @@ fn work(notes: &Notes, jobs: &Receiver<Job>, tell: &Sender<Told>) {
         }
         let found = notes.scan(&index).map(|found| {
             index = found.index.clone();
+            let retag = moved.as_ref().and_then(|filed| filed.retag.as_ref());
+            if let Some(Err(problem)) = retag.map(|retag| notes.order_follows(retag, &index)) {
+                let _ = tell.send(Told::Failed(problem));
+            }
             Box::new(found)
         });
         let _ = match (moved, found) {
@@ -686,6 +691,18 @@ fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
             Err(problem) => Err(problem),
         },
         Ask::ReadTrash => return Told::Trash(notes.trash()),
+        Ask::ReadTagged { key, notes: has } => {
+            let (tagged, unread) = retagging::read(&notes.root, has);
+            return Told::Tagged {
+                key,
+                tagged: Arc::new(tagged),
+                unread,
+            };
+        }
+        Ask::GoThrough { key, tagged, retag } => {
+            let ready = Box::new(retagging::go_through(&tagged, &key, retag));
+            return Told::GoneThrough { key, ready };
+        }
         Ask::PutBack(entry) => match notes.put_back(&entry.id) {
             // Put back where it was, it goes without saying. Under another name it would not
             // be found where it is looked for.

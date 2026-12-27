@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use russmd_core::filing::{Change, Way, followed, stem_of};
 use russmd_core::library::Folder;
+use russmd_core::retagging;
 use russmd_core::{dates, lang, template};
 
 use super::picking::{Choice, For, Offer, Picker};
@@ -98,7 +99,7 @@ impl App {
         if self.place != Place::Trash {
             self.reveal = arrived;
         }
-        (self.pins, self.folders) = (filed.pins, filed.folders);
+        (self.pins, self.folders, self.retagged) = (filed.pins, filed.folders, filed.retag);
         self.steps.done(filed.way, filed.step);
         self.aim();
     }
@@ -108,6 +109,15 @@ impl App {
     fn say_filed(&mut self, filed: &Filed) {
         if let Some(problem) = filed.problems.first() {
             self.say(problem.clone(), true);
+            return;
+        }
+        let library = self.found.as_ref().map(|found| &found.library);
+        let left = library.and_then(|library| {
+            retagging::left_after(library, &filed.moved_on, &filed.failed)
+                .or_else(|| retagging::left_before(library, &filed.left, &filed.away))
+        });
+        if let Some((title, said)) = left {
+            self.say(format!("{title}. {said}"), true);
             return;
         }
         if let [(note, _), more @ ..] = filed.unlinked.as_slice() {

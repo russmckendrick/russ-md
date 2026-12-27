@@ -42,6 +42,11 @@ pub enum Command {
     Rename,
     Duplicate,
     MoveTo,
+    /// Choose the tags of a note.
+    Tags,
+    /// Give the tag with this key another name, or take it out of every note.
+    RenameTag(String),
+    RemoveTag(String),
     CopyLink,
     CopyAddress,
     ShowInFinder,
@@ -85,6 +90,7 @@ impl Command {
             'u' => Command::AddLink,
             'd' => Command::Due,
             'r' => Command::Rename,
+            '#' => Command::Tags,
             'L' => Command::LinksHere,
             'p' => Command::Pictures,
             'm' => Command::Mouse,
@@ -172,12 +178,19 @@ impl App {
                 let notes = vec![self.a_note(on)?];
                 return self.file(Wanted::Pin { notes, pinned });
             }
-            Command::Rename => self.begin_name(on),
+            // In the sidebar it is of the tag there.
+            Command::Rename => match self.shown_tag() {
+                Some(tag) if self.column == Column::Sidebar => self.open_tag_sheet(&tag, true),
+                _ => self.begin_name(on),
+            },
             Command::Duplicate => {
                 let notes = vec![self.a_note(on)?];
                 return self.file(Wanted::Job(Job::Duplicate { notes }));
             }
             Command::MoveTo => self.offer_folders(on),
+            Command::Tags => self.offer_tags(on),
+            Command::RenameTag(tag) => self.open_tag_sheet(&tag, true),
+            Command::RemoveTag(tag) => self.open_tag_sheet(&tag, false),
             Command::CopyLink => {
                 let note = self.a_note(on)?;
                 self.copied = Some(address::of_note(&note));
@@ -275,6 +288,7 @@ impl App {
             .is_some_and(|rel| template::is_template(&self.templates, rel));
         let is_day = self.shown.is_some() && self.place != Place::Trash;
         let (undo, redo) = self.steps.names();
+        let tag = self.shown_tag();
         let all = [
             (true, lang::common::new_note(), "n", Do::NewNote),
             (
@@ -289,6 +303,18 @@ impl App {
                 lang::common::save_note_as_template(),
                 "",
                 Do::SaveAsTemplate,
+            ),
+            (
+                tag.is_some(),
+                lang::common::rename_tag(),
+                "",
+                Do::RenameTag(tag.clone().unwrap_or_default()),
+            ),
+            (
+                tag.is_some(),
+                lang::common::remove_tag(),
+                "",
+                Do::RemoveTag(tag.unwrap_or_default()),
             ),
             (
                 true,
@@ -377,6 +403,7 @@ impl App {
                 Do::Rename,
             ),
             (is_note, lang::common::duplicate_note(), "", Do::Duplicate),
+            (is_note, lang::common::add_tag(), "#", Do::Tags),
             (
                 is_note,
                 lang::commands::move_note_to_trash(),
@@ -577,6 +604,7 @@ impl App {
             item(lang::common::duplicate(), "", Do::Duplicate),
             template,
             item(lang::common::move_to(), "▸", Do::MoveTo),
+            item(lang::common::tags(), "#", Do::Tags),
             Offer::rule(),
             item(lang::folders::copy_link(), "", Do::CopyLink),
         ];
@@ -592,6 +620,18 @@ impl App {
                 let empty = item(lang::common::empty_trash(), "", Command::EmptyTrash);
                 vec![empty.usable(!self.trash.is_empty())]
             }
+            Place::Tag(key) => vec![
+                item(
+                    lang::common::rename_tag(),
+                    "r",
+                    Command::RenameTag(key.clone()),
+                ),
+                item(
+                    lang::common::remove_tag(),
+                    "",
+                    Command::RemoveTag(key.clone()),
+                ),
+            ],
             _ => Vec::new(),
         }
     }

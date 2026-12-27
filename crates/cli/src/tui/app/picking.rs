@@ -12,10 +12,11 @@ use russmd_core::dates::Date;
 use russmd_core::library::INBOX_FOLDER;
 use russmd_core::template::{self, Template};
 use russmd_core::todo::{Item, Plan};
-use russmd_core::{dates, due, lang, rank};
+use russmd_core::{dates, due, lang, rank, retagging};
 
 use super::commands::Command;
 use super::filing::{Into, Wanted};
+use super::tagging::{self, Known};
 use super::{App, Ask, Column, Input, Place, Row, To};
 use crate::notes::{Job, shown};
 
@@ -42,6 +43,11 @@ pub(super) enum For {
         notes: Vec<PathBuf>,
         all: Vec<Into>,
     },
+    /// The tags that notes have, and could have.
+    Tags {
+        notes: Vec<PathBuf>,
+        all: Vec<Known>,
+    },
     /// What to do, by its name. It is done to what is at `on`.
     Commands {
         all: Vec<Offer>,
@@ -65,6 +71,11 @@ pub(super) enum Choice {
     Begin(Begin),
     Link(PathBuf),
     Into(PathBuf),
+    /// Put a tag in the notes, or take it off them.
+    Tag {
+        tag: String,
+        on: bool,
+    },
     Do(Command),
     Yes,
     No,
@@ -204,6 +215,11 @@ impl Picker {
             For::Template { .. } => lang::terminal::no_template_is_called_that(),
             For::Link { .. } => lang::terminal::no_note_is_called_that(),
             For::Into { .. } => lang::terminal::no_folder_is_called_that(),
+            For::Tags { .. } => {
+                let typed = self.input.text();
+                retagging::trouble(retagging::named(&typed), "")
+                    .unwrap_or(lang::terminal::type_the_name_of_a_tag())
+            }
             For::Commands { .. } | For::Menu { .. } | For::Sure { .. } => {
                 lang::terminal::no_command_is_called_that()
             }
@@ -253,6 +269,7 @@ impl Picker {
                     .map(|(into, _)| offer(into))
                     .collect()
             }
+            For::Tags { all, .. } => tagging::offers(all, &self.input.text()),
             For::Commands { all, .. } => {
                 let named = all.iter().map(|offer| (offer, offer.name.as_str()));
                 rank::rank(&typed, named, all.len())
@@ -487,6 +504,9 @@ impl App {
             }
             (For::Into { notes, .. }, Choice::Into(folder)) => {
                 self.file(Wanted::Job(Job::Move { notes, folder }))
+            }
+            (For::Tags { notes, .. }, Choice::Tag { tag, on }) => {
+                self.file(Wanted::Job(Job::Tag { notes, tag, on }))
             }
             (For::Commands { on, .. } | For::Menu { on, .. }, Choice::Do(command)) => {
                 self.run_on(command, on)

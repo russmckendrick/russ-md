@@ -6,7 +6,7 @@ use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
-use super::{boxed, choose, cut_to, inside, kept_in_view, line_end, put, raise, row, say};
+use super::{boxed, choose, cut_to, inside, kept_in_view, line_end, put, raise, row, say, wrapped};
 use crate::notes::clean;
 use crate::tui::app::{App, Picker, Spot};
 
@@ -33,11 +33,9 @@ pub(super) fn picker(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     let mut words = Vec::new();
     if !picker.detail.is_empty() {
         let room = usize::from(width).saturating_sub(SIDES);
-        let title = wrapped(&clean(&picker.title), room);
-        words.extend(title.into_iter().map(|line| (line, look.strong)));
-        let detail = wrapped(&picker.detail, room);
-        words.extend(detail.into_iter().map(|line| (line, look.secondary)));
-        words.push((String::new(), look.text));
+        words = wrapped(&[(clean(&picker.title), look.strong)], room);
+        words.extend(wrapped(&[(picker.detail.clone(), look.secondary)], room));
+        words.push(Line::default());
     }
     let over_offers = words.len() + usize::from(has_field);
     let room = usize::from(area.height)
@@ -74,8 +72,8 @@ pub(super) fn picker(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     };
     let mut spots = vec![(over, Spot::Over)];
     let mut at = 0;
-    for (line, style) in words {
-        put(frame, inside(row(page, at)), Line::styled(line, style));
+    for line in words {
+        put(frame, inside(row(page, at)), line);
         at += 1;
     }
     if has_field {
@@ -162,19 +160,4 @@ fn beside(near: Rect, menu: Rect, area: Rect) -> Rect {
         width,
         height,
     }
-}
-
-/// `text` in lines of no more than `width` cells, broken between words.
-fn wrapped(text: &str, width: usize) -> Vec<String> {
-    let mut lines: Vec<String> = Vec::new();
-    for word in text.split_whitespace() {
-        match lines.last_mut() {
-            Some(line) if line.width() + 1 + word.width() <= width => {
-                line.push(' ');
-                line.push_str(word);
-            }
-            _ => lines.push(cut_to(word, width)),
-        }
-    }
-    lines
 }

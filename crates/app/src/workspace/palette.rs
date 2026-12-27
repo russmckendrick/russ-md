@@ -336,7 +336,7 @@ impl Workspace {
                     .into_iter()
                     .map(|tag| Row {
                         label: format!("#{}", tag.name).into(),
-                        hint: super::tagging::notes_and_links(tag.notes, tag.links).into(),
+                        hint: russmd_core::retagging::notes_and_links(tag.notes, tag.links).into(),
                         icon: Icon::Tag,
                         action: Box::new(ShowTag {
                             tag: tag.key.clone().into(),

@@ -13,7 +13,7 @@ use crate::notes::Job;
 impl Run {
     /// Does everything that is asked for, one thing after another as the loop does, until
     /// there is nothing left. The folder is read again after what changes it.
-    fn settle(&mut self, ask: Option<Ask>) {
+    pub(super) fn settle(&mut self, ask: Option<Ask>) {
         let mut next = ask;
         for _ in 0..20 {
             let Some(ask) = next.or_else(|| self.app.due(std::time::Instant::now())) else {
@@ -34,12 +34,12 @@ impl Run {
     }
 
     /// Presses a key and does what it asks for.
-    fn does(&mut self, code: KeyCode) {
+    pub(super) fn does(&mut self, code: KeyCode) {
         let ask = self.press(code);
         self.settle(ask);
     }
 
-    fn does_control(&mut self, letter: char) {
+    pub(super) fn does_control(&mut self, letter: char) {
         self.screen();
         let key = KeyEvent::new(KeyCode::Char(letter), KeyModifiers::CONTROL);
         let ask = self.app.key(key);
@@ -47,7 +47,7 @@ impl Run {
     }
 
     /// Chooses the note called this in the list.
-    fn choose(&mut self, title: &str) {
+    pub(super) fn choose(&mut self, title: &str) {
         let at = self.app.hits.iter().position(|hit| hit.title == title);
         let at = at.unwrap_or_else(|| panic!("{title} is not listed"));
         self.app.column = Column::List;
@@ -59,12 +59,12 @@ impl Run {
     }
 
     /// Opens the menu with `.` and takes what is called this.
-    fn take_from_menu(&mut self, name: &str) {
+    pub(super) fn take_from_menu(&mut self, name: &str) {
         self.keys(".");
         self.pick_named(name);
     }
 
-    fn pick_named(&mut self, name: &str) {
+    pub(super) fn pick_named(&mut self, name: &str) {
         let picker = self.app.picker.as_ref().expect("a box is up");
         let at = picker.offers.iter().position(|offer| offer.name == name);
         let at = at.unwrap_or_else(|| panic!("{name} is not offered: {:?}", self.offered()));
@@ -79,7 +79,7 @@ impl Run {
     }
 
     /// What the box offers, with a line between groups as `-`.
-    fn offered(&self) -> Vec<String> {
+    pub(super) fn offered(&self) -> Vec<String> {
         let offers = &self.app.picker.as_ref().unwrap().offers;
         let mut names = Vec::new();
         for offer in offers {
@@ -93,7 +93,7 @@ impl Run {
         self.app.hits.iter().map(|hit| hit.title.as_str()).collect()
     }
 
-    fn said(&self) -> &str {
+    pub(super) fn said(&self) -> &str {
         self.app.said.as_ref().map_or("", |said| &said.text)
     }
 
@@ -101,7 +101,7 @@ impl Run {
         self.notes.root.join(rel).exists()
     }
 
-    fn right_click(&mut self, column: u16, row: u16) {
+    pub(super) fn right_click(&mut self, column: u16, row: u16) {
         let kind = MouseEventKind::Down(MouseButton::Right);
         let ask = self.app.mouse(MouseEvent {
             kind,
@@ -515,6 +515,7 @@ fn the_menu_is_that_of_what_is_under_the_pointer_and_chooses_nothing() {
             "Duplicate",
             "Save as Template",
             "Move To",
+            "Tags",
             "-",
             "Copy Link",
             "Show in Finder",

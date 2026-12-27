@@ -10,6 +10,7 @@ mod files;
 mod filing;
 mod over;
 mod reaching;
+mod tagging;
 mod writing;
 
 use std::fs;

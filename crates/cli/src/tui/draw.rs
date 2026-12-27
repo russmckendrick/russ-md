@@ -1,8 +1,10 @@
 //! Draws the state (the design document, section 7.24). It changes only how far things
 //! are scrolled, which can be settled only when the size of the page is known.
 
+mod compared;
 mod over;
 mod picker;
+mod tagging;
 
 use ratatui::Frame;
 use ratatui::layout::{Offset, Rect};
@@ -15,7 +17,7 @@ use russmd_core::lang;
 use russmd_core::library::INBOX_FOLDER;
 use russmd_core::settings::SidebarRow;
 use russmd_core::todo::Item;
-use unicode_width::UnicodeWidthStr;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use super::app::{App, Column, Hit, Place, Row, Side, Spot, To};
 use super::editor::State;
@@ -104,6 +106,7 @@ const KEYS: [(&str, &[(&str, &str)]); 6] = [
             ("L", lang::terminal::what_links_to_it()),
             ("[ ]", lang::terminal::the_daily_note_before_and_after()),
             ("r", lang::terminal::rename_it()),
+            ("#", lang::terminal::its_tags()),
             ("⌫", lang::terminal::move_it_to_the_trash()),
             ("e", lang::terminal::write_in_it()),
             ("E", lang::terminal::the_same_in_your_own_editor()),
@@ -209,6 +212,8 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     foot(app, frame, row(area, usize::from(area.height) - 1));
     if app.picker.is_some() {
         picker::picker(app, frame, area);
+    } else if app.tag_sheet.is_some() {
+        tagging::tag_sheet(app, frame, area);
     }
     if app.help {
         help(app, frame, area);
@@ -450,6 +455,17 @@ fn keys_of(app: &App) -> (Keys, Keys) {
             &[],
         );
     }
+    if app.tag_sheet.is_some() {
+        return (
+            const {
+                &[
+                    ("↑ ↓", lang::terminal::move_it()),
+                    ("esc", lang::terminal::close()),
+                ]
+            },
+            &[],
+        );
+    }
     if let Some(editor) = &app.editor {
         return if editor.is_stuck() {
             (
@@ -568,6 +584,17 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                 &[
                     ("→", lang::terminal::list()),
                     (".", lang::terminal::menu()),
+                    ("/", lang::terminal::search()),
+                ]
+            }
+        }
+        (Column::Sidebar, Place::Tag(_)) => {
+            const {
+                &[
+                    ("→", lang::terminal::list()),
+                    ("space", lang::terminal::open()),
+                    (".", lang::terminal::menu()),
+                    ("r", lang::terminal::rename()),
                     ("/", lang::terminal::search()),
                 ]
             }
@@ -910,6 +937,52 @@ fn cut_spans(spans: Vec<Span<'static>>, width: usize) -> Line<'static> {
     }
     line.spans.truncate(fits);
     line
+}
+
+/// Pieces of text, each in its style, in lines of no more than `width` cells that are broken
+/// between words. A word that is longer than a line goes on in the next.
+fn wrapped(pieces: &[(String, Style)], width: usize) -> Vec<Line<'static>> {
+    let width = width.max(1);
+    let letters: Vec<(char, Style)> = pieces
+        .iter()
+        .flat_map(|(text, style)| text.chars().map(|letter| (letter, *style)))
+        .collect();
+    let wide = |letter: char| letter.width().unwrap_or(0);
+    let mut lines = Vec::new();
+    let mut from = 0;
+    while from < letters.len() {
+        let (mut used, mut to, mut gap) = (0, from, None);
+        while let Some((letter, _)) = letters.get(to)
+            && used + wide(*letter) <= width
+        {
+            used += wide(*letter);
+            if *letter == ' ' {
+                gap = Some(to);
+            }
+            to += 1;
+        }
+        // One that is wider than the line has it to itself.
+        to = to.max(from + 1);
+        let next = match (letters.get(to), gap) {
+            (None, _) => to,
+            (Some((' ', _)), _) => to + 1,
+            (Some(_), Some(gap)) if gap > from => {
+                to = gap;
+                gap + 1
+            }
+            _ => to,
+        };
+        let mut spans: Vec<Span<'static>> = Vec::new();
+        for (letter, style) in &letters[from..to] {
+            match spans.last_mut() {
+                Some(span) if span.style == *style => span.content.to_mut().push(*letter),
+                _ => spans.push(Span::styled(letter.to_string(), *style)),
+            }
+        }
+        lines.push(Line::from(spans));
+        from = next;
+    }
+    lines
 }
 
 /// `text` in no more than `width` cells, with `…` for what is left out.

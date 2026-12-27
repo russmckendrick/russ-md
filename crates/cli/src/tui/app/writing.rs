@@ -219,6 +219,9 @@ impl App {
         if let Some(ask) = self.next_job() {
             return Some(ask);
         }
+        if let Some(ask) = self.next_look_at_tags() {
+            return Some(ask);
+        }
         let editor = self.editor.as_mut()?;
         if let Some(save) = editor.due(now) {
             return Some(Ask::Save(save));

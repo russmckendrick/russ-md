@@ -17,8 +17,9 @@ use russmd_core::history::{self, By};
 use russmd_core::index::Index;
 use russmd_core::links::{self, Renames};
 use russmd_core::pins::Pins;
+use russmd_core::retag::Retag;
 use russmd_core::settings::Settings;
-use russmd_core::{Error, cloud, lang, library, shared, vault};
+use russmd_core::{Error, cloud, lang, library, retagging, shared, vault};
 
 use super::Notes;
 
@@ -39,6 +40,19 @@ pub enum Job {
     Trash {
         notes: Vec<PathBuf>,
     },
+    /// Puts a tag in notes, or takes it off them.
+    Tag {
+        notes: Vec<PathBuf>,
+        tag: String,
+        on: bool,
+    },
+    /// Renames a tag or takes it out, in the notes that were gone through for it. The edits
+    /// are what each holds and is to hold.
+    Retag {
+        retag: Retag,
+        notes: Vec<PathBuf>,
+        edits: Vec<(String, String)>,
+    },
     /// Takes a step back, or does it again.
     Turn {
         way: Way,
@@ -50,7 +64,11 @@ impl Job {
     /// What was at `from` is at `to` now.
     pub fn follow(&mut self, from: &Path, to: &Path) {
         let paths = match self {
-            Job::Move { notes, .. } | Job::Duplicate { notes } | Job::Trash { notes } => notes,
+            Job::Move { notes, .. }
+            | Job::Duplicate { notes }
+            | Job::Trash { notes }
+            | Job::Tag { notes, .. }
+            | Job::Retag { notes, .. } => notes,
             Job::Rename { note, .. } => std::slice::from_mut(note),
             Job::Turn { .. } => &mut [],
         };
@@ -76,6 +94,14 @@ pub struct Filed {
     pub problems: Vec<String>,
     /// The notes that still have the old name of what was moved in a link, and why.
     pub unlinked: Vec<(PathBuf, String)>,
+    /// The tag that was changed, for what is on show to follow.
+    pub retag: Option<Retag>,
+    /// The notes whose tag was left as it was: they had changed meanwhile, could not be
+    /// written, would have changed in more than the tag, or have not been downloaded.
+    pub moved_on: Vec<PathBuf>,
+    pub failed: Vec<PathBuf>,
+    pub left: Vec<PathBuf>,
+    pub away: Vec<PathBuf>,
     /// The app's pins and what its folders have been given, as they are after it.
     pub pins: Pins,
     pub folders: Folders,
@@ -85,6 +111,19 @@ pub struct Filed {
 pub struct Binned {
     pub entry: Entry,
     pub text: Option<String>,
+}
+
+/// Writes each note as it is to be, if it still holds what it did.
+fn rewrites(notes: Vec<PathBuf>, edits: Vec<(String, String)>, retag: &Retag) -> Vec<Act> {
+    let edits = notes.into_iter().zip(edits);
+    edits
+        .map(|(note, (was, now))| Act::Rewrite {
+            note,
+            was,
+            now,
+            retag: Some(retag.clone()),
+        })
+        .collect()
 }
 
 impl Notes {
@@ -113,6 +152,8 @@ impl Notes {
                 folder: folder.clone(),
             }
         };
+        let (mut left, mut away) = (Vec::new(), Vec::new());
+        let mut retagged = None;
         let (name, way, acts): (_, _, Vec<Act>) = match job {
             Job::Move { notes, folder } => (
                 lang::folders::move_it(),
@@ -140,8 +181,45 @@ impl Notes {
                     .map(|note| self.discard(note, false))
                     .collect(),
             ),
+            Job::Tag { notes, tag, on } => {
+                let retag = if on {
+                    Retag::add(&tag)
+                } else {
+                    Retag::take_off(&tag)
+                };
+                let name = if on {
+                    lang::folders::add_tag()
+                } else {
+                    lang::folders::remove_tag()
+                };
+                let here: Vec<PathBuf>;
+                (here, away) = notes.into_iter().partition(|note| self.is_here(note));
+                let mut acts = Vec::new();
+                if let Some(retag) = retag {
+                    let edits = retagging::edits(&self.root, here, &retag);
+                    left = edits.left;
+                    acts = rewrites(edits.notes, edits.edits, &retag);
+                    retagged = Some(retag);
+                }
+                (name, Way::Forward, acts)
+            }
+            Job::Retag {
+                retag,
+                notes,
+                edits,
+            } => {
+                let name = if retag.to().is_some() {
+                    lang::folders::rename_tag()
+                } else {
+                    lang::folders::remove_tag()
+                };
+                let acts = rewrites(notes, edits, &retag);
+                retagged = Some(retag);
+                (name, Way::Forward, acts)
+            }
             // The last thing done is the first taken back.
             Job::Turn { way, step } => {
+                retagged = step.retag.as_ref().and_then(Retag::back);
                 let changes = step.changes.into_iter().rev();
                 let back = |change: Change| change.back(|rel, folder| self.discard(rel, folder));
                 (step.name, way, changes.map(back).collect())
@@ -160,13 +238,18 @@ impl Notes {
         let (pins, folders, lost) = self.carry(&done);
         let unlinked = self.relink(index, &done);
         let moves = done.moves();
-        let failed = done.failed.into_iter().map(|(_, problem)| problem);
-        let problems = done.problems.into_iter().chain(failed).chain(lost);
+        // Which notes kept their tag is said by name.
+        let (named, others) = match retagged {
+            Some(_) => (done.failed, Vec::new()),
+            None => (Vec::new(), done.failed),
+        };
+        let others = others.into_iter().map(|(_, problem)| problem);
+        let problems = done.problems.into_iter().chain(others).chain(lost);
         Filed {
             way,
             step: Step {
                 name,
-                retag: None,
+                retag: retagged.clone(),
                 changes: done.changes,
             },
             moves,
@@ -178,20 +261,39 @@ impl Notes {
             to_finder: done.to_finder,
             problems: problems.map(|problem| problem.to_string()).collect(),
             unlinked,
+            retag: retagged,
+            moved_on: done.moved_on,
+            failed: named.into_iter().map(|(note, _)| note).collect(),
+            left,
+            away,
             pins,
             folders,
         }
     }
 
-    fn discard(&self, rel: PathBuf, folder: bool) -> Act {
-        // One that a sync client has not downloaded is not read for its pictures: that would
-        // fetch it.
-        let here = vault::resolve(&self.root, &rel)
+    /// Whether a note's file is on this Mac. One that a sync client has not downloaded is not
+    /// read, since that would fetch it.
+    fn is_here(&self, rel: &Path) -> bool {
+        vault::resolve(&self.root, rel)
             .ok()
             .and_then(|path| std::fs::symlink_metadata(path).ok())
-            .is_some_and(|file| !cloud::is_dataless(&file));
+            .is_some_and(|file| !cloud::is_dataless(&file))
+    }
+
+    /// The order chosen in the app for a tag's notes goes to the name it has been given, once
+    /// no note has the old one.
+    pub fn order_follows(&self, retag: &Retag, index: &Index) -> Result<(), String> {
+        shared::change::<Settings>(&self.data_dir, |settings| {
+            settings.tags_renamed(|key| retagging::follows(retag, index.tags(), key))
+        })
+        .map(|_| ())
+        .map_err(|problem| problem.to_string())
+    }
+
+    fn discard(&self, rel: PathBuf, folder: bool) -> Act {
         Act::Discard {
-            read: here,
+            // For its pictures.
+            read: self.is_here(&rel),
             pins: self.pins().at(&self.root, &rel),
             rel,
             folder,

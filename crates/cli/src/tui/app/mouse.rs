@@ -17,6 +17,8 @@ pub enum Spot {
     /// A column, under what is in it.
     Column(Column),
     Place(Place),
+    /// What `↩` does in the sheet that changes a tag.
+    ChangeTag,
     /// The mark before a folder or a tag that opens it.
     Opens(Place),
     /// The field over the list.
@@ -53,7 +55,7 @@ impl App {
     }
 
     pub fn mouse(&mut self, event: MouseEvent) -> Option<Ask> {
-        if self.picker.is_none() && self.writing_mouse(&event) {
+        if self.picker.is_none() && self.tag_sheet.is_none() && self.writing_mouse(&event) {
             return None;
         }
         let at = Position::new(event.column, event.row);
@@ -83,7 +85,7 @@ impl App {
         if self.help || self.typing.is_some() {
             return;
         }
-        if self.picker.take().is_some() {
+        if self.picker.take().is_some() || self.tag_sheet.is_some() {
             return;
         }
         let thing = match self.spot(at).cloned() {
@@ -121,6 +123,15 @@ impl App {
             }
             return None;
         }
+        if let Some(open) = &self.tag_sheet {
+            match spot {
+                Some(Spot::ChangeTag) => return self.change_tag(),
+                Some(Spot::Over) => {}
+                _ if open.is_untouched() => self.tag_sheet = None,
+                _ => {}
+            }
+            return None;
+        }
         // What is being typed is not lost to a click beside it.
         if self.typing.is_some() {
             return None;
@@ -128,6 +139,7 @@ impl App {
         self.searching = false;
         (self.side_loose, self.list_loose) = (false, false);
         match spot? {
+            Spot::ChangeTag => {}
             // Under the last row there is nothing to choose, as in the app.
             Spot::Column(Column::List) if self.is_under_the_list(at) => {
                 self.column = Column::List;
@@ -192,6 +204,9 @@ impl App {
         if let Some(picker) = &mut self.picker {
             picker.move_by(by);
             return;
+        }
+        if self.tag_sheet.is_some() {
+            return self.tag_sheet_wheel(by * TURN);
         }
         let over = self.spots.iter().find_map(|(area, spot)| match spot {
             Spot::Column(column) if area.contains(at) => Some(*column),

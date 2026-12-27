@@ -112,6 +112,7 @@ pub mod remind;
 pub mod repeat;
 pub mod resume;
 pub mod retag;
+pub mod retagging;
 pub mod settings;
 pub mod shared;
 pub mod shortcut;
