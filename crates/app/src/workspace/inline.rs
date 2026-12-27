@@ -426,7 +426,10 @@ struct Hover {
 /// Where something that floats over the note is put: under the caret, or under a place
 /// in a drawn leaf.
 enum Pin {
-    Caret,
+    /// A list of this height, under the caret or over it.
+    Caret {
+        height: Pixels,
+    },
     Leaf {
         key: u64,
         index: usize,
@@ -2981,7 +2984,16 @@ impl Render for InlineEditor {
         }
         let mut floats: Vec<(Pin, AnyElement)> = Vec::new();
         if let Some(offer) = self.offer.as_ref().filter(|_| focused) {
-            floats.push((Pin::Caret, offered(offer, &palette, cx)));
+            let height = px(offer.items.len() as f32 * 26. + 8.);
+            floats.push((Pin::Caret { height }, offered(offer, &palette, cx)));
+        }
+        // The list after `/` is the workspace's, as it is in the source style.
+        if focused
+            && let Ok(Some((list, height))) = self
+                .workspace
+                .update(cx, |workspace, cx| workspace.render_slash(&palette, cx))
+        {
+            floats.push((Pin::Caret { height }, list));
         }
         let selected = self.picture_selected(cx).filter(|_| known.editing);
         if let Some((ix, _)) = selected {
@@ -3745,14 +3757,19 @@ impl Element for Host {
         for (anchor, float) in std::mem::take(&mut self.floats) {
             // Where it goes, and which of its corners goes there.
             let (at, corner) = match anchor {
-                Pin::Caret => (
-                    self.caret.and_then(|(key, caret)| {
+                Pin::Caret { height } => {
+                    let placed = self.caret.and_then(|(key, caret)| {
                         let geometry = frame.leaves.get(&key)?;
                         let at = geometry.position_for_caret(caret);
-                        Some(point(at.x, at.y + geometry.line_height() + px(2.)))
-                    }),
-                    Corner::TopLeft,
-                ),
+                        let row = Bounds::new(at, size(px(0.), geometry.line_height()));
+                        let foot = window.viewport_size().height;
+                        Some(format_bar::under(row, height, foot))
+                    });
+                    match placed {
+                        Some((at, corner)) => (Some(at), corner),
+                        None => (None, Corner::TopLeft),
+                    }
+                }
                 Pin::Leaf { key, index } => (
                     frame.leaves.get(&key).map(|geometry| {
                         let at = geometry.position_for_index(index.min(geometry.len()));

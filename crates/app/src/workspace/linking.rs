@@ -80,6 +80,10 @@ impl Linked {
         *self.scan.borrow_mut() = scan;
     }
 
+    pub(super) fn is_inline(&self) -> bool {
+        self.inline.get()
+    }
+
     pub(super) fn set_inline(&self, inline: bool) {
         self.inline.set(inline);
     }

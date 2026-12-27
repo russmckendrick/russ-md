@@ -22,9 +22,9 @@ use gpui_kit::{
 
 use crate::actions::SetNoteMode;
 use crate::actions::{
-    AddImageFromUrl, AddTagToOpenNote, AlignTableColumnCentre, AlignTableColumnLeft,
-    AlignTableColumnRight, BringUpToday, CheckForUpdates, ChooseTemplate, CloseWindow,
-    ConvertToTable, DecreaseTextSize, DeleteTableColumn, DeleteTableRow, DeselectNote,
+    AddImageFromUrl, AddImageOrFile, AddTagToOpenNote, AlignTableColumnCentre,
+    AlignTableColumnLeft, AlignTableColumnRight, BringUpToday, CheckForUpdates, ChooseTemplate,
+    CloseWindow, ConvertToTable, DecreaseTextSize, DeleteTableColumn, DeleteTableRow, DeselectNote,
     DuplicateOpenNote, EmptyTrash, ExportHtml, ExportPdf, FindInNote, FindNext, FindPrevious,
     FocusNote, FocusNoteList, FocusSidebar, FoldAllHeadings, FoldHeading, FollowLink, HideApp,
     HideOtherApps, ImportFromBear, ImportLinks, IncreaseTextSize, InsertCallout, InsertDiagram,
@@ -353,6 +353,7 @@ fn menus(shown: Shown) -> Vec<Menu> {
                 MenuItem::os_action("Select All", SelectAll, OsAction::SelectAll),
                 MenuItem::action("Deselect Note", DeselectNote),
                 MenuItem::separator(),
+                MenuItem::action("Add Image or File…", AddImageOrFile),
                 MenuItem::action("Add Image from Address…", AddImageFromUrl),
                 MenuItem::separator(),
                 MenuItem::action("Find in Note…", FindInNote),
@@ -786,6 +787,7 @@ mod tests {
                 "Import from Bear…",
                 "Import Links…",
                 "Add Tag…",
+                "Add Image or File…",
                 "Add Image from Address…",
                 "Find in Note…",
                 "Find and Replace…",

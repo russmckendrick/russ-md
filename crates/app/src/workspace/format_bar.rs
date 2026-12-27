@@ -6,8 +6,8 @@ use std::ops::Range;
 
 use gpui_kit::{
     Action, Anchor as Corner, Animation, AnimationExt as _, AnyElement, App, AvailableSpace,
-    Context, Entity, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    Pixels, Role, StatefulInteractiveElement as _, Styled, anchored, canvas,
+    Bounds, Context, Entity, FontWeight, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, Pixels, Point, Role, StatefulInteractiveElement as _, Styled, anchored, canvas,
     component::input::EditorState, deferred, div, point, px,
 };
 use russmd_core::markdown::Scan;
@@ -135,24 +135,28 @@ pub(super) fn bar(palette: &Palette) -> AnyElement {
         .into_any_element()
 }
 
-/// Puts `float` at a place in the source editor's text: over the row `offset` is in when
-/// `above`, and otherwise under it. It goes after the editor in the tree, which has by then
+/// Which side of its row something floats on.
+#[derive(Clone, Copy)]
+pub(super) enum Side {
+    /// Over it, or at the top of the view when the row is above what can be seen.
+    Over,
+    /// Under it, or over it when there is no room for its `height` below.
+    Under { height: Pixels },
+}
+
+/// Puts `float` beside the row that `offset` is in, in the source editor's text. It goes after the editor in the tree, which has by then
 /// worked out where its text is in this frame, so that what floats does not lag behind a
 /// scroll.
 pub(super) fn pinned(
     editor: Entity<EditorState>,
     offset: usize,
-    above: bool,
+    side: Side,
     float: AnyElement,
 ) -> AnyElement {
     canvas(
         move |bounds, window, cx| {
-            let at = place(&editor, offset, bounds.top(), bounds.bottom(), above, cx)?;
-            let corner = if above {
-                Corner::BottomLeft
-            } else {
-                Corner::TopLeft
-            };
+            let window_foot = window.viewport_size().height;
+            let (at, corner) = place(&editor, offset, bounds, window_foot, side, cx)?;
             let mut float = deferred(
                 anchored()
                     .position(at)
@@ -176,35 +180,50 @@ pub(super) fn pinned(
     .into_any_element()
 }
 
-/// Where `offset` is in the window, kept between `top` and `bottom`. `None` before the
-/// editor has been drawn, and when its row has gone out of sight.
+/// Where it goes, and which of its corners goes there. `None` before the editor has been
+/// drawn, and when the row has gone out of sight.
 fn place(
     editor: &Entity<EditorState>,
     offset: usize,
-    top: Pixels,
-    bottom: Pixels,
-    above: bool,
+    view: Bounds<Pixels>,
+    window_foot: Pixels,
+    side: Side,
     cx: &App,
-) -> Option<gpui_kit::Point<Pixels>> {
+) -> Option<(Point<Pixels>, Corner)> {
     let editor = editor.read(cx);
     let row = editor.range_to_bounds(&(offset..offset));
-    if !above {
-        let row = row?;
-        return Some(point(row.left(), row.bottom() + px(2.)));
+    if let Side::Under { height } = side {
+        return Some(under(row?, height, window_foot));
     }
     // A selection that begins above what can be seen has its bar at the top, for as long
     // as some of it can be seen.
-    let highest = top + px(ROOM);
+    let highest = view.top() + px(ROOM);
     match row {
-        Some(row) if row.top() < bottom => {
-            Some(point(row.left(), (row.top() - px(4.)).max(highest)))
-        }
+        Some(row) if row.top() < view.bottom() => Some((
+            point(row.left(), (row.top() - px(4.)).max(highest)),
+            Corner::BottomLeft,
+        )),
         Some(_) => None,
         None => {
             let head = editor.cursor();
             let caret = editor.range_to_bounds(&(head..head))?;
-            Some(point(caret.left(), highest))
+            Some((point(caret.left(), highest), Corner::BottomLeft))
         }
+    }
+}
+
+/// Where a list of this `height` goes for the text in `row`: under it, or over it when it
+/// would run off the foot of the window and there is more room above.
+pub(super) fn under(
+    row: Bounds<Pixels>,
+    height: Pixels,
+    window_foot: Pixels,
+) -> (Point<Pixels>, Corner) {
+    let top = row.bottom() + px(2.);
+    if top + height + px(8.) > window_foot && row.top() > window_foot - row.bottom() {
+        (point(row.left(), row.top() - px(2.)), Corner::BottomLeft)
+    } else {
+        (point(row.left(), top), Corner::TopLeft)
     }
 }
 
@@ -220,7 +239,7 @@ impl Workspace {
         Some(pinned(
             self.editor.clone(),
             selection.start,
-            true,
+            Side::Over,
             bar(palette),
         ))
     }

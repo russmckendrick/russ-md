@@ -522,6 +522,8 @@ actions!(
         OpenNoteWindow,
         /// Bring the window of the note the sheet is about forward.
         ShowNoteWindow,
+        /// Choose images and other files with the system's panel, to add to the note.
+        AddImageOrFile,
         /// Ask for the address of an image, to fetch it into `assets/` and link to it.
         AddImageFromUrl,
         /// Put away the bar that asks for an image's address.
@@ -2678,6 +2680,7 @@ pub fn palette_commands() -> Vec<(&'static str, Box<dyn Action>)> {
         ("Centre Table Column", Box::new(AlignTableColumnCentre)),
         ("Align Table Column Right", Box::new(AlignTableColumnRight)),
         ("Tidy Table", Box::new(TidyTable)),
+        ("Add Image or File…", Box::new(AddImageOrFile)),
         ("Add Image from Address…", Box::new(AddImageFromUrl)),
         ("Open Note in New Window", Box::new(OpenNoteWindow)),
         ("Share Note…", Box::new(ShareOpenNote)),

@@ -207,6 +207,8 @@ A new key also has a menu item or a palette command, which shows it. Do not use 
 - **The formatting bar** is one bar, `workspace/format_bar`, in Source and in Inline. It comes when the selection is finished and not during the drag, sits above it, and goes on typing or with `esc`, which leaves the text selected. It is not there when nothing in the selection can be formatted.
 - In a saved page the one thing to do is Highlight, and its button is in the header.
 
+**Lists that are offered while typing** come after `/`, `[[`, `#`, `:`, `> [!` and `due:`. They are all under the caret, or over it when there is no room. `↑` `↓` choose, `↩` or `⇥` takes one, a click does, and `esc` puts the list away and leaves what was typed. A list never takes the keyboard. What is new to put in a note goes in the list after `/` (`core::slash`) as well as in its menu, with the menu's name without "Insert".
+
 ## 8. Words
 
 - **Commands and buttons have capitals,** as macOS's menus do: New Note, Move to Trash, Open in Browser. **Everything else is in sentence case:** places, headings, settings, tooltips, placeholders, messages (proposed, as the reading of "sentence case" in [AGENTS.md](../../AGENTS.md); most of the app does this).
@@ -264,12 +266,6 @@ A new key also has a menu item or a palette command, which shows it. Do not use 
 - A click outside a box closes it. A click while a line is being typed does nothing, so that the line is not lost. Everything the mouse does has a key.
 - When something cannot be done there, the foot says so and where it can be: "A saved page is changed in Russ.MD".
 
-## 12. Being built
-
-These were not in the app when this was written, and their rules are all **(proposed)**. When one is built, move what is true into the section it belongs to and take it out of here.
-
-- **The menu after `/`** is the list that comes after `[[`, with the same keys: `↑` `↓` choose, `↩` or `tab` takes it, `esc` puts it away and leaves the `/`. It comes only at the start of an empty line and never in code. It has the Format menu's names in the Format menu's order, and sends the same actions. In a terminal it is the same list under the caret.
-
-## 13. Not settled yet
+## 12. Not settled yet
 
 Whether the terminal's keys `1` to `4` should follow the order of the sidebar. Whether Folders should have the Inbox, which has a row of its own: in the app it does, and in the terminal version it does not.

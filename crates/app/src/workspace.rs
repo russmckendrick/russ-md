@@ -44,6 +44,7 @@ mod pinning;
 mod reading;
 mod saved;
 mod search;
+mod slash;
 mod sorting;
 mod tagging;
 mod templates;
@@ -445,6 +446,8 @@ pub struct Workspace {
     editor: Entity<EditorState>,
     /// The bar of formatting over what is selected in it.
     format_bar: format_bar::FormatBar,
+    /// The list that comes up when a line begins with `/`.
+    slash: slash::Slash,
     /// The same note in the inline style, which is a second view of `editor`.
     inline: Entity<inline::InlineEditor>,
     focus: FocusHandle,
@@ -782,6 +785,7 @@ impl Workspace {
             waiting: Vec::new(),
             editor,
             format_bar: Default::default(),
+            slash: Default::default(),
             inline,
             focus,
             doc: None,
@@ -2727,7 +2731,7 @@ impl Workspace {
         let inline = Session::global(cx).settings.editor_style() == EditorStyle::Inline;
         self.linked.set_inline(inline);
         if inline {
-            return div()
+            return Self::with_slash_keys(div(), cx)
                 .relative()
                 .children(with_reader.then(|| self.render_reader_unseen(palette, cx)))
                 .flex_1()
@@ -2745,7 +2749,7 @@ impl Workspace {
             crate::theme::MONO
         };
         let size = f32::from(source.size.clamp(12, 18));
-        div()
+        Self::with_slash_keys(div(), cx)
             .relative()
             .children(with_reader.then(|| self.render_reader_unseen(palette, cx)))
             .flex_1()
@@ -2835,7 +2839,8 @@ impl Workspace {
                             .line_height(relative(1.6))
                             .h_full(),
                     )
-                    .children(self.render_format_bar(palette, window, cx)),
+                    .children(self.render_format_bar(palette, window, cx))
+                    .children(self.render_slash_in_source(palette, cx)),
             )
             .children(source.status.then(|| {
                 let pos = self.editor.read(cx).cursor_position();
@@ -3004,6 +3009,7 @@ impl Workspace {
     ) -> gpui_kit::Stateful<gpui_kit::Div> {
         root.on_action(cx.listener(Self::toggle_pin_open_note))
             .on_action(cx.listener(Self::set_notes_pinned))
+            .on_action(cx.listener(Self::add_image_or_file))
             .on_action(cx.listener(Self::add_image_from_url))
             .on_action(cx.listener(Self::close_image_bar))
             .on_action(cx.listener(Self::share_open_note))

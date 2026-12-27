@@ -152,6 +152,12 @@ You format by typing markdown, or with keys.
 
 With nothing selected, `⌘B`, `⌘I` and `⇧⌘H` write an empty pair with the caret in the middle. Press the key again there and the pair goes. On an empty line right under a paragraph, the highlight has a selected space in the middle, because `====` there would make the paragraph a heading. What you type takes the place of the space. Press the key at the end of emphasised words and the caret steps over the closing mark. Each press is one step for undo. None of them does anything in the read view, in a fenced code block or in the front matter.
 
+### Adding things with a slash
+
+On an empty line in Source or Inline, type `/`. A list comes up with headings, lists, a task, a table, an image or a file, a link to a note, a callout, a diagram, a code block, a formula, a divider, and today's date and the time. Type a few letters to narrow it: `/tab` finds the table and `/warn` the warning callout. Press `↩` or click to put it in. Beside each is how it is written in markdown.
+
+Press `esc` if you wanted the slash. A line such as `/usr/bin` is left alone.
+
 ### Tasks
 
 A task is a line that begins `- [ ]`, or `- [x]` when it is done. `⌘L` on a line that is not a task makes it an open one. On an open task it ticks it, and on a ticked one it opens it again. With several lines selected, lines that are not tasks are made tasks first. When all are tasks they are all ticked, and when all are ticked they are all opened. A task can have [a day it is due](daily-notes-and-capture.md#due-dates), and can [repeat](daily-notes-and-capture.md#repeating-todos).
@@ -276,6 +282,7 @@ Three ways add an image to a note, all in the edit view:
 
 - Copy an image and press `⌘V`. Image files copied in the Finder work too.
 - Drag image files from the Finder onto the note. They go where you drop them.
+- Choose **Edit → Add Image or File…**, or type `/image` on an empty line, and pick one.
 - Choose **Edit → Add Image from Address…**, type the address of an image in the bar that opens, and press `↩`. Press `esc` to close the bar.
 
 The image is saved in the `assets/` folder at the top of your notes folder, in a folder for the year and month, and the note links to it with an ordinary markdown image, such as `![](../assets/2026/12/2026-12-19-143212.png)`. So the note still shows the image in other markdown programs, and works offline.

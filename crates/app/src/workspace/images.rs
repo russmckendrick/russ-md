@@ -17,7 +17,8 @@ use std::path::{Path, PathBuf};
 use gpui_kit::{
     App, AppContext, ClipboardEntry, ClipboardItem, Context, DragMoveEvent, Entity,
     EntityInputHandler, ExternalPaths, Focusable, InteractiveElement, IntoElement, ParentElement,
-    PlatformInput, Role, StatefulInteractiveElement, Styled, Subscription, Window,
+    PathPromptOptions, PlatformInput, Role, StatefulInteractiveElement, Styled, Subscription,
+    Window,
     component::input::{Escape, Input, InputEvent, InputState},
     div, px,
 };
@@ -27,7 +28,7 @@ use russmd_core::theme::Status;
 use russmd_core::{attachment, clip, fetch, images, inline, markdown};
 
 use super::{Mode, SheetState, Workspace, icon};
-use crate::actions::{AddImageFromUrl, CloseImageBar};
+use crate::actions::{AddImageFromUrl, AddImageOrFile, CloseImageBar};
 use crate::assets::Icon;
 use crate::session::Session;
 use crate::theme::Palette;
@@ -488,7 +489,48 @@ impl Workspace {
         self.text_changed(window, cx);
     }
 
-    // ----- By address ------------------------------------------------------------------
+    // ----- By the system's panel, and by address ------------------------------------------------------------------
+
+    /// Asks which images or other files to add, with the system's panel, and puts them where
+    /// the caret is, as a paste would.
+    pub(super) fn add_image_or_file(
+        &mut self,
+        _: &AddImageOrFile,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.takes_images() {
+            self.say_images_need_the_edit_view(cx);
+            return;
+        }
+        // A driver run cannot answer the system's panel, and names the file instead.
+        #[cfg(feature = "driver")]
+        if let Some(path) = std::env::var_os("RUSSMD_DRIVER_OPEN") {
+            self.add_images(vec![Source::File(path.into())], None, window, cx);
+            return;
+        }
+        let chosen = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: true,
+            prompt: Some("Add".into()),
+        });
+        let note = self.doc.as_ref().map(|doc| doc.place.clone());
+        cx.spawn_in(window, async move |this, cx| {
+            // Cancelled, or the panel could not be shown.
+            let Ok(Ok(Some(paths))) = chosen.await else {
+                return;
+            };
+            let _ = this.update_in(cx, |this, window, cx| {
+                // The note may have been left while the panel was up.
+                if this.takes_images() && this.doc.as_ref().map(|doc| doc.place.clone()) == note {
+                    let sources = paths.into_iter().map(Source::File).collect();
+                    this.add_images(sources, None, window, cx);
+                }
+            });
+        })
+        .detach();
+    }
 
     /// Opens the bar that asks for an image's address, or goes back to it.
     pub(super) fn add_image_from_url(

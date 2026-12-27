@@ -113,6 +113,7 @@ pub mod retag;
 pub mod settings;
 pub mod shortcut;
 pub mod sketch;
+pub mod slash;
 pub mod spelling;
 pub mod stray;
 pub mod table;

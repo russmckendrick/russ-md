@@ -11,6 +11,8 @@ What has changed on `main` since the last release. A change that a user of the a
 - **Save as Template**, in a note's menu, makes a template of a note you already have.
 - A template you are editing has a bar at the top. **Insert** adds the date, the time or the title's place, so there are no words to remember. **Use For** makes daily notes or a folder's new notes start from it.
 - Select some text in Source and a bar comes up over it with bold, italic, strikethrough, highlight, code, link and task, as it does in Inline. `esc` puts it away.
+- Type `/` on an empty line, in Source or Inline, for a list of what you can put there: a table, an image, a callout, a diagram, a task, today's date and more. Type a few letters to narrow it and press `↩`.
+- **Add Image or File…** in **Edit** lets you pick a file to put in the note.
 
 ## Changed
 

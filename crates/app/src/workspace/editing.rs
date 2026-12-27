@@ -534,6 +534,7 @@ impl Workspace {
 
     /// Draws the wavy lines, leaving out the word still being typed.
     pub(super) fn underline(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.slash_moved(window, cx);
         let editor = self.editor.read(cx);
         let selection = editor.selected_range();
         let typing = selection.is_empty() && editor.focus_handle(cx).is_focused(window);
@@ -577,6 +578,7 @@ impl Workspace {
             InputEvent::Change => {
                 if self.editor.read(cx).value() != self.text {
                     self.text_changed(window, cx);
+                    self.slash_typed(window, cx);
                 }
             }
             // Leaving the note saves it at once, and the title has settled.
