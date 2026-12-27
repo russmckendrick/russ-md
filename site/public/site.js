@@ -302,8 +302,9 @@ function syncPreview() {
   showFilm(dark);
 }
 
-// The tour of the app, over a still of its first frame. It plays while it is on screen, and
-// is not fetched before that. With Reduce Motion it waits for the button.
+// The tour of the app, over a still of its first frame. It plays while it is on screen in a
+// tab that is in front, and is not fetched before that. With Reduce Motion it waits for the
+// button.
 const video = document.querySelector('.film video');
 const playFilm = document.querySelector('#view-tour button');
 let filming = !reduced.matches;
@@ -311,7 +312,7 @@ let inView = false;
 function showFilm(dark) {
   const film = `/images/app-tour-${dark ? 'dark' : 'light'}.mp4`;
   playFilm.textContent = filming ? 'Stop the tour' : 'Play the tour';
-  if (!inView || !filming) {
+  if (!inView || !filming || document.hidden) {
     video.pause();
     return;
   }
@@ -333,6 +334,7 @@ playFilm.onclick = () => {
   syncPreview();
 };
 playFilm.hidden = false;
+document.addEventListener('visibilitychange', syncPreview);
 new IntersectionObserver(entries => {
   inView = entries.at(-1).isIntersecting;
   syncPreview();
