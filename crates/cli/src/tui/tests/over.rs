@@ -307,6 +307,24 @@ fn a_slash_on_an_empty_line_offers_what_can_go_there() {
 }
 
 #[test]
+fn the_shadow_of_a_list_over_the_line_leaves_what_is_typed_clear() {
+    // The line is at the foot of the page, so the list and the grid are over it.
+    let mut run = plan(&"A line\n\n".repeat(20));
+    run.end();
+    run.keys("/tab");
+    let is_clear = |run: &mut Run| {
+        let (_, row) = run.find("/tab");
+        let (buffer, shadow) = (run.terminal.backend().buffer(), run.app.look.shadow.bg);
+        assert!(shadow.is_some());
+        (0..buffer.area.width).all(|column| Some(buffer[(column, row)].bg) != shadow)
+    };
+    assert!(is_clear(&mut run));
+    run.press(KeyCode::Enter);
+    assert!(run.screen().contains("3 columns, 3 rows"));
+    assert!(is_clear(&mut run));
+}
+
+#[test]
 fn a_table_has_the_columns_and_rows_that_were_chosen() {
     let mut run = plan("");
     run.keys("/tab");

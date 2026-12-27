@@ -2,6 +2,8 @@
 //! dots of braille over the wash of their folders' colours, and beside it what the chosen
 //! note is linked to. Where everything goes is `core`'s work.
 
+use std::path::PathBuf;
+
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -92,10 +94,14 @@ pub(super) fn explore(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: 
         width: column.width - if both { BESIDE + 1 } else { 0 },
         ..column
     };
+    // The names of the folders take what lines they need, up to a quarter of the page.
+    let names = names(app, inside(map).width);
+    let foot = names.last().map_or(1, |last| last.line + 1);
+    let foot = foot.min((map.height / 4).max(1));
     // With the page as it is now, before anything is said of it.
     let sheet = Rect {
         y: map.y + 2,
-        height: map.height.saturating_sub(3),
+        height: map.height.saturating_sub(2 + foot),
         ..map
     };
     app.note_height = usize::from(column.height.saturating_sub(2));
@@ -143,7 +149,12 @@ pub(super) fn explore(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: 
         app.drew(sheet, Spot::Chart);
         the_map(app, frame, sheet, look);
     }
-    folders(app, frame, row(map, usize::from(map.height) - 1), look);
+    let foot = Rect {
+        y: map.bottom() - foot.min(map.height),
+        height: foot,
+        ..map
+    };
+    folders(app, frame, inside(foot), names, look);
     if both {
         for at in 0..usize::from(column.height) {
             let cell = Rect {
@@ -245,42 +256,64 @@ fn head(app: &mut App, frame: &mut Frame<'_>, map: Rect, look: &Look) {
     }
 }
 
-/// The folders at the foot of the map, each with the colour of its notes. A click picks one
-/// out.
-fn folders(app: &mut App, frame: &mut Frame<'_>, line: Rect, look: &Look) {
-    let line = inside(line);
+/// A folder's name at the foot of the map, and where it is there.
+struct Named {
+    folder: PathBuf,
+    name: String,
+    colour: usize,
+    line: u16,
+    from: u16,
+    wide: u16,
+}
+
+/// The folders at the foot of a map that is this wide, on as many lines as they need.
+fn names(app: &App, width: u16) -> Vec<Named> {
     let on = &app.explore.on;
-    let folders: Vec<(std::path::PathBuf, usize)> = on
-        .folders()
+    let (mut line, mut from) = (0, 0);
+    on.folders()
         .into_iter()
-        .map(|folder| (folder.to_path_buf(), on.map.colour_of(folder)))
-        .collect();
-    let only = on.only.clone();
-    let mut from = line.x;
-    for (folder, colour) in folders {
-        let name = clean(&crate::notes::shown(&folder));
-        let wide = u16::try_from(name.width() + 2).unwrap_or(u16::MAX);
-        if from.saturating_add(wide) > line.right() {
-            break;
-        }
+        .map(|folder| {
+            let name = clean(&crate::notes::shown(folder));
+            let wide = u16::try_from(name.width() + 2).unwrap_or(u16::MAX);
+            if from > 0 && wide.saturating_add(from) > width {
+                (line, from) = (line + 1, 0);
+            }
+            let named = Named {
+                folder: folder.to_path_buf(),
+                name,
+                colour: on.map.colour_of(folder),
+                line,
+                from,
+                wide: wide.min(width),
+            };
+            from = from.saturating_add(wide).saturating_add(3);
+            named
+        })
+        .collect()
+}
+
+/// Draws them, each with the colour of its notes. A click picks one out.
+fn folders(app: &mut App, frame: &mut Frame<'_>, foot: Rect, names: Vec<Named>, look: &Look) {
+    let only = app.explore.on.only.clone();
+    for named in names.into_iter().filter(|named| named.line < foot.height) {
         let place = Rect {
-            x: from,
-            width: wide,
-            ..line
+            x: foot.x + named.from,
+            y: foot.y + named.line,
+            width: named.wide,
+            height: 1,
         };
         let style = match &only {
-            Some(only) if *only == folder => look.strong,
+            Some(only) if *only == named.folder => look.strong,
             Some(_) => look.muted,
             None => look.secondary,
         };
         let spans = vec![
-            Span::styled("● ", dot_of(colour, look)),
-            Span::styled(name, style),
+            Span::styled("● ", dot_of(named.colour, look)),
+            Span::styled(named.name, style),
         ];
         put(frame, place, Line::from(spans));
-        let to = (only.as_ref() != Some(&folder)).then_some(folder);
+        let to = (only.as_ref() != Some(&named.folder)).then_some(named.folder);
         app.drew(place, Spot::Do(Do::MapFolder(to)));
-        from += wide + 3;
     }
 }
 

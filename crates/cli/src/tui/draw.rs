@@ -2221,12 +2221,25 @@ fn is_drawn(symbol: &str) -> bool {
 
 /// A box over the page as it is, and the area inside it.
 fn boxed<'a>(frame: &mut Frame<'_>, over: Rect, look: &Look, dress: Dress<'a>) -> Rect {
+    shaded(frame, over, look, dress, Offset::new(1, 1))
+}
+
+/// A box beside the line that is being written, and the area inside it. One that is over the
+/// line has its shadow only at the side, as the words being typed are where the rest would be.
+fn hung(frame: &mut Frame<'_>, over: Rect, is_under: bool, look: &Look) -> Rect {
+    let shade = Offset::new(1, i32::from(is_under));
+    shaded(frame, over, look, Box::new(|block| block), shade)
+}
+
+fn shaded<'a>(
+    frame: &mut Frame<'_>,
+    over: Rect,
+    look: &Look,
+    dress: Dress<'a>,
+    shade: Offset,
+) -> Rect {
     // Words can be read in the shadow. The dots of a drawing are only in the way there.
-    let under = Rect {
-        x: over.x.saturating_add(1),
-        y: over.y.saturating_add(1),
-        ..over
-    };
+    let under = over.offset(shade);
     let buffer = frame.buffer_mut();
     for at in under.intersection(buffer.area).positions() {
         if let Some(cell) = buffer.cell_mut(at)
@@ -2235,9 +2248,7 @@ fn boxed<'a>(frame: &mut Frame<'_>, over: Rect, look: &Look, dress: Dress<'a>) -
             cell.set_char(' ');
         }
     }
-    let shadow = Shadow::overlay()
-        .style(look.shadow)
-        .offset(Offset::new(1, 1));
+    let shadow = Shadow::overlay().style(look.shadow).offset(shade);
     flat(frame, over, look, |block| dress(block).shadow(shadow))
 }
 

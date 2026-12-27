@@ -6,7 +6,7 @@ use ratatui::text::{Line, Span};
 use russmd_core::lang;
 use russmd_core::table::Size;
 
-use super::{boxed, inside, put, row};
+use super::{hung, inside, put, row};
 use crate::look::Look;
 use crate::tui::editor::{Editor, Part};
 
@@ -38,7 +38,7 @@ pub(super) fn grid(editor: &mut Editor, at: usize, frame: &mut Frame<'_>, page: 
         width,
         height,
     };
-    let inner = boxed(frame, over, look, Box::new(|block| block));
+    let inner = hung(frame, over, is_under, look);
     let squares = usize::from(inner.height) - 1;
     // Where there is no room for all of them, the last row of the table stays in view.
     let top = size.rows.saturating_sub(squares);

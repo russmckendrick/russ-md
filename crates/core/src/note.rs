@@ -89,12 +89,32 @@ fn is_callout_marker(line: &str) -> bool {
         .is_some_and(|rest| Callout::from_marker(rest).is_some())
 }
 
+/// Whether the line is the one under the header of a table, such as `| --- | ---: |`.
+fn is_table_rule(line: &str) -> bool {
+    let line = line.trim();
+    line.contains('|')
+        && line.contains('-')
+        && line
+            .chars()
+            .all(|mark| matches!(mark, '|' | '-' | ':' | ' ' | '\t'))
+}
+
+/// What the cells of a table's row say, without the lines between them. A line that is part
+/// of a cell is written `\|`, and stays.
+fn cells_said(row: &str) -> String {
+    row.split("\\|")
+        .map(|part| part.replace('|', " "))
+        .collect::<Vec<_>>()
+        .join("|")
+}
+
 /// The lines as one run of plain text, without the line at `skip`, cut to the length the
 /// note list can use.
 pub(crate) fn snippet_of(lines: &[&str], skip: Option<usize>) -> String {
     let mut snippet = String::new();
     let mut length = 0;
     let mut in_fence = false;
+    let mut in_table = false;
     let mut markup = Markup::default();
     for (index, line) in lines.iter().enumerate() {
         if is_fence(line) {
@@ -104,6 +124,14 @@ pub(crate) fn snippet_of(lines: &[&str], skip: Option<usize>) -> String {
         if !in_fence && markup.says_nothing(line) {
             continue;
         }
+        // The line under a table's header says only that it is a table.
+        if in_table && is_table_rule(line) {
+            continue;
+        }
+        let begins = |under: &&str| is_table_rule(under);
+        in_table = !in_fence
+            && line.contains('|')
+            && (in_table || lines.get(index + 1).is_some_and(begins));
         if Some(index) == skip {
             continue;
         }
@@ -113,6 +141,8 @@ pub(crate) fn snippet_of(lines: &[&str], skip: Option<usize>) -> String {
         }
         let cleaned = if in_fence {
             line.split_whitespace().collect::<Vec<_>>().join(" ")
+        } else if in_table {
+            clean(&emoji::shown(&cells_said(line)))
         } else {
             clean(&emoji::shown(&spoken(line)))
         };
@@ -667,6 +697,21 @@ mod tests {
              Global hotkey Remember unsent text First code \
              A quote with a link and an image the list and snake_case"
         );
+    }
+
+    #[test]
+    fn a_table_is_its_words_in_the_snippet() {
+        let said = |text: &str| summarise(text, "").snippet;
+        assert_eq!(
+            said(
+                "# Costs\n\nSo far:\n\n| What | **2027** |\n| --- | ---: |\n| [[Hosting\\|Servers]] | 2,900 |\n| | 1,500 |\n\nThat is all."
+            ),
+            "So far: What 2027 Servers 2,900 1,500 That is all."
+        );
+        assert_eq!(said("# T\n\nA | B\n--- | ---\n1 | 2"), "A B 1 2");
+        // A line on its own is not a table, and neither is one in code.
+        assert_eq!(said("# T\n\ncat a | sort"), "cat a | sort");
+        assert_eq!(said("# T\n\n```\n| a |\n| - |\n```\n"), "| a | | - |");
     }
 
     #[test]

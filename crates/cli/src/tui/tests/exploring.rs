@@ -117,6 +117,57 @@ impl Run {
 }
 
 #[test]
+fn every_folder_is_named_under_the_map_on_as_many_lines_as_it_takes() {
+    let names = [
+        "Gardening",
+        "Household",
+        "Interviews",
+        "Projects",
+        "Reading",
+        "Suppliers",
+        "Travelling",
+    ];
+    let files: Vec<(String, String)> = names
+        .iter()
+        .map(|name| {
+            (
+                format!("{name}/About {name}.md"),
+                format!("# About {name}\n\nSee [[About Reading]].\n"),
+            )
+        })
+        .collect();
+    let files: Vec<(&str, &str)> = files
+        .iter()
+        .map(|(rel, text)| (rel.as_str(), text.as_str()))
+        .collect();
+    let mut run = Run::new(120, 32, &files);
+    run.keys("5");
+    run.chart();
+    let screen = run.screen();
+    let rows: Vec<usize> = names
+        .iter()
+        .map(|name| {
+            screen
+                .lines()
+                .position(|line| line.contains(&format!("● {name}")))
+                .unwrap_or_else(|| panic!("{name}: {screen}"))
+        })
+        .collect();
+    assert!(rows.last() > rows.first(), "{screen}");
+    // One on the second line is pressed as the others are.
+    let line = screen.lines().nth(rows[6]).unwrap();
+    let column = line[..line.find("● Travelling").unwrap()].chars().count();
+    run.press_at((
+        u16::try_from(column + 3).unwrap(),
+        u16::try_from(rows[6]).unwrap(),
+    ));
+    assert_eq!(
+        run.app.explore.on.only.as_deref(),
+        Some(Path::new("Travelling"))
+    );
+}
+
+#[test]
 fn explore_is_in_the_sidebar_and_has_the_page_to_itself() {
     let mut run = notes();
     let screen = run.screen();

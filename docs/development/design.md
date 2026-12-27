@@ -1005,6 +1005,7 @@ Brought up to the Pro window on 26 December 2026, at the user's request: "apply 
   - A note is `●` in its folder's colour, or `•` if it has one link and stands for no folder. On a crowded map, with fewer than 20 cells to a note, only those with a title are `●`. The chosen one is `◉`, and the one that the keys are on is `◎` with its title underlined.
   - A title is under its dot, or over it or beside it if there is something there, and is left out if there is no room. Those that stand for a folder are in bold. What is faded in the app is mixed into the ground by as much.
   - The lines from the chosen note are braille dots in the accent, bowed as the app's are.
+  - The names of the folders under the map go on to another line when one is too short for them, up to a quarter of the page, and the map has that much less.
   - The inspector is the last 34 cells, from 84 across. Each link is a line for the title and one in `muted` for what it is in.
   - Without colours of its own (`NO_COLOR`, or the terminal's sixteen) the ground is left out, and what is faded is dim.
 - **A day with no note** says so in `muted`, over "Start this day's note" with its key.

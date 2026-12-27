@@ -58,6 +58,7 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## Fixed
 
+- A table in a note shows as its words in the note list and the calendar, without the lines between its cells.
 - A space typed at the end of a table’s cell in Inline stays there. The caret used to jump to the next cell, and what you typed next went there.
 - Highlighted words and diagrams in an open note change with the theme in Inline. They kept the colours of the one before.
 - Words you select or find in a second-level heading are tinted in Inline, as everywhere else.
@@ -67,3 +68,4 @@ What has changed on `main` since the last release. A change that a user of the a
 - Choosing Todo, Links or Explore just after the app opens no longer has today's note open over it.
 - A note you rename stays chosen in Explore.
 - Tooltips show the key where some had it typed in the words, and buttons that did not change when pressed now do.
+- In the terminal version, the shadow of the list a slash brings up no longer falls on what you are typing.

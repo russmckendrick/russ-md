@@ -12,7 +12,7 @@ use ratatui::widgets::Clear;
 use russmd_core::lang;
 use unicode_width::UnicodeWidthStr;
 
-use super::{boxed, choose, cut_to, inside, kept_in_view, line_end, put, row, sizing};
+use super::{choose, cut_to, hung, inside, kept_in_view, line_end, put, row, sizing};
 use crate::look::Look;
 use crate::tui::app::{Finding, Spot};
 use crate::tui::editor::{Asked, Editor, Face, Part};
@@ -283,7 +283,7 @@ fn list(editor: &mut Editor, typed: usize, frame: &mut Frame<'_>, page: Rect, lo
         width,
         height,
     };
-    let inner = boxed(frame, over, look, Box::new(|block| block));
+    let inner = hung(frame, over, is_under, look);
     let fits = usize::from(inner.height);
     offered.top = kept_in_view(offered.top, offered.at, fits, offered.all.len());
     let mut parts = vec![(over, Part::Rest)];
