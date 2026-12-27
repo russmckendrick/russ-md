@@ -8,8 +8,10 @@
 
 mod commands;
 mod filing;
+mod form;
 mod going;
 mod mouse;
+mod organising;
 mod picking;
 mod tagging;
 mod writing;
@@ -27,20 +29,21 @@ use russmd_core::deleted::Entry;
 use russmd_core::embed::{self, Embeds};
 use russmd_core::file_text::{Kind, Texts};
 use russmd_core::filing::Steps;
-use russmd_core::folders::Folders;
+use russmd_core::folders::{Details, Folders};
 use russmd_core::index::{self, Limits, Line as FoundLine};
 use russmd_core::library::{Folder, INBOX_FOLDER, Note, SavedLink, Scope};
 use russmd_core::links::{self, NewNote};
 use russmd_core::pins::Pins;
 use russmd_core::retag::Retag;
 use russmd_core::retagging::{Has, Ready, Tagged};
-use russmd_core::settings::KeptSearch;
+use russmd_core::settings::{KeptSearch, SidebarRow};
 use russmd_core::theme::Accent;
 use russmd_core::todo::{Group, Item, Plan};
 use russmd_core::{address, daily, dates, lang, library, link, tags, todo};
 
 use self::commands::Command;
 use self::filing::{Doing, Wanted};
+pub use self::form::{Form, Holds, Tint};
 use self::going::Before;
 pub use self::mouse::{Spot, matters};
 pub use self::picking::Picker;
@@ -64,7 +67,10 @@ pub enum Place {
     Today,
     All,
     Todo,
+    /// Every saved page, those of one collection, and those in none.
     Links,
+    Collection(PathBuf),
+    Unsorted,
     Folder(PathBuf),
     /// A search kept in the app, by its words.
     Search(String),
@@ -104,7 +110,7 @@ pub enum Column {
 }
 
 /// Where a line typed at the foot goes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum To {
     Entry,
     Todo,
@@ -114,8 +120,12 @@ pub enum To {
     Template,
     /// The address of a web page, to be saved.
     Link,
-    /// Another name for a note.
+    /// Another name for a note or a folder.
     Name,
+    /// A folder or a collection, by its name. The saved page at `link` goes in it.
+    Folder {
+        link: Option<PathBuf>,
+    },
 }
 
 impl To {
@@ -125,7 +135,7 @@ impl To {
             To::Todo => To::Note,
             To::Note => To::Link,
             To::Link | To::Template => To::Entry,
-            To::Name => To::Name,
+            To::Name | To::Folder { .. } => self,
         }
     }
 }
@@ -204,6 +214,24 @@ pub enum Ask {
         tagged: Arc<Vec<Tagged>>,
         retag: Option<Retag>,
     },
+    /// Save the page at an address in a collection, or in none.
+    SavePage {
+        folder: Option<PathBuf>,
+        text: String,
+    },
+    /// Make a folder or a collection in `parent`, and put the saved page at `link` in it.
+    NewFolder {
+        parent: PathBuf,
+        name: String,
+        link: Option<PathBuf>,
+    },
+    /// Give a folder its icon, colour, description and template.
+    Customise {
+        folder: PathBuf,
+        details: Details,
+    },
+    /// Give the icon of a row of the sidebar a colour, or its own again.
+    IconColour(SidebarRow, Option<Accent>),
     /// Give the app an address.
     Open(String),
     Quit,
@@ -221,6 +249,8 @@ impl Ask {
                 | Ask::Reveal(_)
                 | Ask::ReadTagged { .. }
                 | Ask::GoThrough { .. }
+                | Ask::Customise { .. }
+                | Ask::IconColour(..)
                 | Ask::Open(_)
         )
     }
@@ -242,6 +272,13 @@ pub enum Told {
         found: Option<Box<Found>>,
     },
     Pinned(Pins),
+    /// What the folders have been given now.
+    Folders(Folders),
+    /// A folder was made, and what is to go in it.
+    MadeFolder {
+        rel: PathBuf,
+        link: Option<PathBuf>,
+    },
     /// What is in the Trash now.
     Trash(Vec<Binned>),
     /// The notes that have the tag `key`, and how many of them could not be read.
@@ -545,6 +582,15 @@ pub struct App {
     made: Option<PathBuf>,
     pub picker: Option<Picker>,
     pub tag_sheet: Option<TagSheet>,
+    pub form: Option<Form>,
+    /// A folder that has been made and not yet been read.
+    made_folder: Option<PathBuf>,
+    /// The folder that the line at the foot is for, if it is not that of the place.
+    line_in: Option<PathBuf>,
+    /// What the last menu was beside, for one that opens from it.
+    menu_near: Option<Rect>,
+    /// The colours chosen for the icons of the rows that are always there.
+    pub row_colours: [Option<Accent>; 6],
     /// The tag that a job has changed, until the notes have been read since.
     retagged: Option<Retag>,
     pub typing: Option<(To, Input)>,
@@ -637,6 +683,11 @@ impl App {
             made: None,
             picker: None,
             tag_sheet: None,
+            form: None,
+            made_folder: None,
+            line_in: None,
+            menu_near: None,
+            row_colours: [None; 6],
             retagged: None,
             typing: None,
             editor: None,
@@ -795,8 +846,16 @@ impl App {
             row(Place::All, lang::common::all_notes(), notes),
             row(Place::inbox(), lang::common::inbox(), inbox),
             row(Place::Todo, lang::common::todo(), self.open_todos().0),
-            row(Place::Links, lang::common::links_label(), links),
         ];
+        let has_collections = library.is_some_and(|library| !library.collections.is_empty());
+        rows.push(Side::Place {
+            place: Place::Links,
+            name: lang::common::links_label().to_owned(),
+            depth: 0,
+            count: (links > 0).then_some(links),
+            open: has_collections.then(|| self.open.contains(&Place::Links)),
+        });
+        self.collection_rows(&mut rows);
         let section = |rows: &mut Vec<Side>, name| rows.extend([Side::Gap, Side::Heading(name)]);
         // The Inbox has its own row above.
         let folders: Vec<&Folder> = library
@@ -878,6 +937,11 @@ impl App {
             Place::All => lang::common::all_notes().to_owned(),
             Place::Todo => lang::common::todo().to_owned(),
             Place::Links => lang::common::links_label().to_owned(),
+            Place::Unsorted => lang::links::unsorted().to_owned(),
+            Place::Collection(folder) => {
+                crate::notes::shown(folder.strip_prefix(&self.links).unwrap_or(folder))
+                    .replace('/', " / ")
+            }
             Place::Folder(folder) => folder
                 .iter()
                 .map(|part| part.to_string_lossy())
@@ -978,10 +1042,11 @@ impl App {
             return;
         }
         let above = match &self.place {
-            Place::Folder(folder) => folder
+            Place::Folder(folder) | Place::Collection(folder) => folder
                 .parent()
                 .filter(|above| !above.as_os_str().is_empty())
-                .map(|above| Place::Folder(above.to_path_buf())),
+                .map(|above| self.place_of_folder(above)),
+            Place::Unsorted => Some(Place::Links),
             Place::Tag(key) => key
                 .rsplit_once('/')
                 .map(|(above, _)| Place::Tag(above.to_owned())),
@@ -1066,6 +1131,7 @@ impl App {
                 self.list_todos();
                 self.follow_tag();
                 self.leave_what_has_gone();
+                self.show_what_was_made();
                 self.search();
                 self.read_while_writing();
                 // Today's need not be there.
@@ -1117,6 +1183,19 @@ impl App {
                 }
             }
             Told::Pinned(pins) => self.pins_are(pins),
+            Told::Folders(folders) => self.folders = folders,
+            Told::MadeFolder { rel, link: None } => self.made_folder = Some(rel),
+            Told::MadeFolder {
+                rel,
+                link: Some(link),
+            } => {
+                let job = Job::Move {
+                    notes: vec![link],
+                    folder: rel,
+                };
+                let ask = self.file(Wanted::Job(job));
+                self.asks.extend(ask);
+            }
             Told::Trash(trash) => self.trash_read(trash),
             Told::Tagged {
                 key,
@@ -1302,11 +1381,14 @@ impl App {
                 folder == Path::new(INBOX_FOLDER) || is_folder(&found.library.folders, folder)
             }
             Place::Tag(key) => found.index.tags().iter().any(|tag| tag.key == *key),
+            Place::Collection(folder) => found.library.collection_at(folder).is_some(),
             Place::LinksTo(rel) => found.index.text(rel).is_some(),
             _ => true,
         };
         if !there {
-            self.go(Place::All, self.column);
+            let is_links = self.place.links().is_some();
+            let next = if is_links { Place::Links } else { Place::All };
+            self.go(next, self.column);
         }
     }
 
@@ -1327,10 +1409,19 @@ impl App {
                 today: Some(self.today),
                 ..Limits::default()
             };
-            let results = match self.place {
-                Place::Links => found.index.search_links(&typed, limits),
-                _ => found.index.search_with(&typed, limits, &self.file_texts),
+            let of = self.place.links();
+            let mut results = if of.is_some() {
+                found.index.search_links(&typed, limits)
+            } else {
+                found.index.search_with(&typed, limits, &self.file_texts)
             };
+            if let Some(of) = of.filter(|of| *of != link::Place::All) {
+                results.found.retain(|result| {
+                    let saved = found.library.link_at(&result.rel);
+                    saved.is_some_and(|saved| of.holds(saved, Path::new(&self.links)))
+                });
+                results.notes = results.found.len();
+            }
             self.matched = results.notes;
             self.instead = results.instead.into_iter().map(|(_, used)| used).collect();
             // Beside what was found, what the lists say of it.
@@ -1488,7 +1579,14 @@ impl App {
                 days.sort_by_key(|(day, _)| std::cmp::Reverse(*day));
                 days.into_iter().map(|(_, hit)| hit).collect()
             }
-            Place::Links => library.links.iter().map(link).collect(),
+            Place::Links | Place::Unsorted | Place::Collection(_) => {
+                let of = self.place.links().unwrap_or_default();
+                let links = library.links.iter();
+                links
+                    .filter(|saved| of.holds(saved, Path::new(&self.links)))
+                    .map(link)
+                    .collect()
+            }
             Place::Tag(key) => {
                 let (tagged, pages) = (found.index.tagged(key), found.index.links_tagged(key));
                 let notes = library.notes.iter();
@@ -1544,6 +1642,9 @@ impl App {
         if self.tag_sheet.is_some() {
             return self.tag_sheet_paste(text);
         }
+        if self.form.is_some() && self.picker.is_none() {
+            return self.form_paste(text);
+        }
         if self.picker.is_none() && self.writing_paste(text) {
             return;
         }
@@ -1559,7 +1660,7 @@ impl App {
 
     fn begin_search(&mut self) {
         // Links have a search of their own. Anywhere else it is of every note.
-        if self.place != Place::Links {
+        if self.place.links().is_none() {
             let from = self.searched_from.take().unwrap_or(self.place.clone());
             self.go(Place::All, Column::List);
             self.searched_from = Some(from);
@@ -1573,7 +1674,7 @@ impl App {
         self.searching = false;
         match (self.searched_from.take(), &self.place) {
             (Some(from), _) => self.go(from, Column::List),
-            (None, Place::Links) => self.go(Place::Links, Column::List),
+            (None, place) if place.links().is_some() => self.go(place.clone(), Column::List),
             (None, _) => self.go(Place::All, Column::List),
         }
     }
@@ -1608,6 +1709,7 @@ impl App {
             if self.typing.take().is_some()
                 || self.picker.take().is_some()
                 || self.tag_sheet.take().is_some()
+                || self.form.take().is_some()
             {
                 return None;
             }
@@ -1628,6 +1730,9 @@ impl App {
         }
         if self.tag_sheet.is_some() {
             return self.tag_sheet_key(key);
+        }
+        if self.form.is_some() {
+            return self.form_key(key);
         }
         if self.typing.is_some() {
             return self.typing_key(key);
@@ -1777,13 +1882,20 @@ impl App {
     }
 
     /// What the line typed at the foot makes.
-    pub fn typing_label(&self, to: To) -> String {
+    pub fn typing_label(&self, to: &To) -> String {
         match to {
             To::Entry => lang::capture::add_to_today().to_owned(),
             To::Todo => lang::terminal::todo_for_today().to_owned(),
-            To::Note => self.new_note_label(),
+            To::Note => self.new_note_label(&self.folder_for_line()),
             To::Template => lang::terminal::new_template().to_owned(),
-            To::Link => lang::terminal::save_a_page_in_links().to_owned(),
+            To::Link => self.collection_for_line().map_or_else(
+                || lang::terminal::save_a_page_in_links().to_owned(),
+                |folder| {
+                    let name = folder.file_name().unwrap_or_default().to_string_lossy();
+                    lang::terminal::save_a_page_in(name)
+                },
+            ),
+            To::Folder { .. } => self.new_folder_label(),
             To::Name => lang::common::rename().to_owned(),
         }
     }
@@ -1792,7 +1904,7 @@ impl App {
         let (to, input) = self.typing.as_mut()?;
         match key.code {
             KeyCode::Esc => self.typing = None,
-            KeyCode::Tab => *to = to.next(),
+            KeyCode::Tab => *to = to.clone().next(),
             KeyCode::Enter => {
                 let (to, input) = self.typing.take()?;
                 let text = input.text();
@@ -1802,8 +1914,17 @@ impl App {
                 return Some(match to {
                     To::Name => return self.named(&text),
                     To::Note => Ask::AddNote {
-                        folder: self.folder_for_new(),
+                        folder: self.folder_for_line(),
                         text,
+                    },
+                    To::Link => Ask::SavePage {
+                        folder: self.collection_for_line(),
+                        text,
+                    },
+                    To::Folder { link } => Ask::NewFolder {
+                        parent: self.line_in.clone().unwrap_or_default(),
+                        name: text,
+                        link,
                     },
                     to => Ask::Add(to, text),
                 });
@@ -1827,7 +1948,7 @@ impl App {
                 let before = self.query.text();
                 self.query.key(key);
                 if self.query.text() != before {
-                    if self.place != Place::Links {
+                    if self.place.links().is_none() {
                         self.place = Place::All;
                     }
                     self.searched_anew();

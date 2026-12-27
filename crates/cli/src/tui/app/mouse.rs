@@ -19,6 +19,9 @@ pub enum Spot {
     Place(Place),
     /// What `↩` does in the sheet that changes a tag.
     ChangeTag,
+    /// A field of a box, and what keeps the box.
+    Field(usize),
+    KeepForm,
     /// The mark before a folder or a tag that opens it.
     Opens(Place),
     /// The field over the list.
@@ -55,7 +58,7 @@ impl App {
     }
 
     pub fn mouse(&mut self, event: MouseEvent) -> Option<Ask> {
-        if self.picker.is_none() && self.tag_sheet.is_none() && self.writing_mouse(&event) {
+        if !self.is_boxed() && self.writing_mouse(&event) {
             return None;
         }
         let at = Position::new(event.column, event.row);
@@ -79,13 +82,18 @@ impl App {
         ask
     }
 
+    /// Whether something is up over the page that has the mouse to itself.
+    fn is_boxed(&self) -> bool {
+        self.picker.is_some() || self.tag_sheet.is_some() || self.form.is_some()
+    }
+
     /// Opens the menu of what is under the pointer. It chooses nothing, but for a todo, whose
     /// menu is of the one that is chosen.
     fn menu_at(&mut self, at: Position) {
         if self.help || self.typing.is_some() {
             return;
         }
-        if self.picker.take().is_some() || self.tag_sheet.is_some() {
+        if self.picker.take().is_some() || self.is_boxed() {
             return;
         }
         let thing = match self.spot(at).cloned() {
@@ -123,6 +131,19 @@ impl App {
             }
             return None;
         }
+        if let Some(form) = &mut self.form {
+            match spot {
+                Some(Spot::KeepForm) => return self.keep_form(),
+                Some(Spot::Field(nth)) => {
+                    form.at = nth;
+                    self.offer_for_field(None);
+                }
+                Some(Spot::Over) => {}
+                _ if form.is_untouched() => self.form = None,
+                _ => {}
+            }
+            return None;
+        }
         if let Some(open) = &self.tag_sheet {
             match spot {
                 Some(Spot::ChangeTag) => return self.change_tag(),
@@ -139,7 +160,6 @@ impl App {
         self.searching = false;
         (self.side_loose, self.list_loose) = (false, false);
         match spot? {
-            Spot::ChangeTag => {}
             // Under the last row there is nothing to choose, as in the app.
             Spot::Column(Column::List) if self.is_under_the_list(at) => {
                 self.column = Column::List;
@@ -183,7 +203,7 @@ impl App {
                 }
                 return self.act(&goes);
             }
-            Spot::Over | Spot::Offer(_) => {}
+            Spot::Over | Spot::Offer(_) | Spot::ChangeTag | Spot::Field(_) | Spot::KeepForm => {}
         }
         None
     }
@@ -207,6 +227,9 @@ impl App {
         }
         if self.tag_sheet.is_some() {
             return self.tag_sheet_wheel(by * TURN);
+        }
+        if self.form.is_some() {
+            return;
         }
         let over = self.spots.iter().find_map(|(area, spot)| match spot {
             Spot::Column(column) if area.contains(at) => Some(*column),

@@ -11,15 +11,16 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use russmd_core::deleted::{Entry, PutBack, Trash};
 use russmd_core::filing::{Act, Change, Outcome, Step, Tools, Way, followed};
-use russmd_core::folders::Folders;
+use russmd_core::folders::{Details, Folders};
 use russmd_core::folds::Folds;
 use russmd_core::history::{self, By};
 use russmd_core::index::Index;
 use russmd_core::links::{self, Renames};
 use russmd_core::pins::Pins;
 use russmd_core::retag::Retag;
-use russmd_core::settings::Settings;
-use russmd_core::{Error, cloud, lang, library, retagging, shared, vault};
+use russmd_core::settings::{Settings, SidebarRow};
+use russmd_core::theme::Accent;
+use russmd_core::{Error, cloud, lang, library, link, retagging, shared, vault};
 
 use super::Notes;
 
@@ -39,6 +40,17 @@ pub enum Job {
     },
     Trash {
         notes: Vec<PathBuf>,
+    },
+    MoveFolder {
+        folder: PathBuf,
+        into: PathBuf,
+    },
+    RenameFolder {
+        folder: PathBuf,
+        name: String,
+    },
+    TrashFolder {
+        folder: PathBuf,
     },
     /// Puts a tag in notes, or takes it off them.
     Tag {
@@ -70,6 +82,15 @@ impl Job {
             | Job::Tag { notes, .. }
             | Job::Retag { notes, .. } => notes,
             Job::Rename { note, .. } => std::slice::from_mut(note),
+            Job::MoveFolder { folder, into } => {
+                if let Some(now) = followed(into, from, to) {
+                    *into = now;
+                }
+                std::slice::from_mut(folder)
+            }
+            Job::RenameFolder { folder, .. } | Job::TrashFolder { folder } => {
+                std::slice::from_mut(folder)
+            }
             Job::Turn { .. } => &mut [],
         };
         for path in paths {
@@ -180,6 +201,21 @@ impl Notes {
                     .into_iter()
                     .map(|note| self.discard(note, false))
                     .collect(),
+            ),
+            Job::MoveFolder { folder, into } => (
+                lang::folders::move_it(),
+                Way::Forward,
+                vec![Act::MoveFolder { folder, into }],
+            ),
+            Job::RenameFolder { folder, name } => (
+                lang::common::rename(),
+                Way::Forward,
+                vec![Act::NameFolder { folder, name }],
+            ),
+            Job::TrashFolder { folder } => (
+                lang::common::move_to_trash(),
+                Way::Forward,
+                vec![self.discard(folder, true)],
             ),
             Job::Tag { notes, tag, on } => {
                 let retag = if on {
@@ -478,6 +514,7 @@ impl Notes {
         let gone = self.bin().delete(id);
         gone.map_err(|problem| problem.to_string())?;
         self.change_folders(|folders| folders.deleted(&self.root, id))
+            .map(|_| ())
     }
 
     /// Deletes for good everything that is in the Trash from this notes folder.
@@ -486,11 +523,38 @@ impl Notes {
             return Err(problem.to_string());
         }
         self.change_folders(|folders| folders.trash_emptied(&self.root))
+            .map(|_| ())
     }
 
-    fn change_folders(&self, change: impl FnOnce(&mut Folders) -> bool) -> Result<(), String> {
-        shared::change::<Folders>(&self.data_dir, change)
-            .map(|_| ())
-            .map_err(|problem| problem.to_string())
+    // ----- Folders ---------------------------------------------------------------------------
+
+    /// Makes a folder in `parent`, or a collection if that is in the links folder.
+    pub fn new_folder(&self, parent: &Path, name: &str) -> Result<PathBuf, String> {
+        let made = if parent.starts_with(self.settings.links_folder()) {
+            link::new_collection_named(&self.root, parent, name)
+        } else {
+            vault::create_folder_named(&self.root, parent, name)
+        };
+        made.map_err(|problem| problem.to_string())
+    }
+
+    /// Keeps what a folder has been given, and gives back what all of them have then.
+    pub fn customise(&self, folder: &Path, details: Details) -> Result<Folders, String> {
+        self.change_folders(|folders| folders.set(&self.root, folder, details))
+    }
+
+    /// Gives the icon of a row of the sidebar a colour, here and in the app.
+    pub fn icon_colour(&self, row: SidebarRow, colour: Option<Accent>) -> Result<(), String> {
+        shared::change::<Settings>(&self.data_dir, |settings| {
+            let differs = settings.sidebar_choice(row) != colour;
+            settings.set_sidebar_colour(row, colour);
+            differs
+        })
+        .map(|_| ())
+        .map_err(|problem| problem.to_string())
+    }
+
+    fn change_folders(&self, change: impl FnOnce(&mut Folders) -> bool) -> Result<Folders, String> {
+        shared::change::<Folders>(&self.data_dir, change).map_err(|problem| problem.to_string())
     }
 }

@@ -32,13 +32,44 @@ pub(super) enum Doing {
     Reading,
 }
 
-/// A folder that a note can be moved to.
+/// What is to be moved.
+pub(super) enum Going {
+    Notes(Vec<PathBuf>),
+    /// A saved page, which goes to a collection.
+    Link(PathBuf),
+    Folder(PathBuf),
+}
+
+/// A folder that something can be moved to.
 pub(super) struct Into {
     pub rel: PathBuf,
     pub name: String,
     /// The folders it is in, as words.
     pub above: String,
     pub depth: usize,
+}
+
+impl Into {
+    /// `top`, by the name a menu has for it, and every folder in it.
+    pub(super) fn all(top: (PathBuf, &str), folders: &[Folder]) -> Vec<Into> {
+        let mut all = vec![Into {
+            rel: top.0.clone(),
+            name: top.1.to_owned(),
+            above: String::new(),
+            depth: 0,
+        }];
+        all.extend(Folder::all(folders).into_iter().map(|(folder, depth)| {
+            let above = folder.rel.parent().unwrap_or(Path::new(""));
+            let above = above.strip_prefix(&top.0).unwrap_or(above);
+            Into {
+                rel: folder.rel.clone(),
+                name: folder.name.clone(),
+                above: shown(above).replace('/', " / "),
+                depth,
+            }
+        }));
+        all
+    }
 }
 
 impl App {
@@ -159,6 +190,10 @@ impl App {
         if let Some(binned) = self.binned(rel) {
             return binned.entry.title.clone();
         }
+        if let Some(folder) = self.a_folder(Some(rel)) {
+            let name = folder.file_name().unwrap_or_default();
+            return name.to_string_lossy().into_owned();
+        }
         let page = self.saved(rel).map(|saved| saved.page.title.clone());
         let note = || self.listed(rel).map(|note| note.title.clone());
         page.or_else(note).unwrap_or_else(|| stem_of(rel))
@@ -183,9 +218,27 @@ impl App {
             .for_each(|before| before.follow(&follow));
         let cards = self.cards.iter_mut().map(|card| &mut card.rel);
         cards.chain(&mut self.naming).for_each(follow);
-        if let Place::Folder(path) | Place::LinksTo(path) = &mut self.place {
-            follow(path);
-        }
+        let follow_place = |place: &mut Place| {
+            if let Place::Folder(path) | Place::Collection(path) | Place::LinksTo(path) = place {
+                follow(path);
+            }
+        };
+        follow_place(&mut self.place);
+        // What was open is so still, and has the note that was read there.
+        let open = std::mem::take(&mut self.open).into_iter();
+        self.open = open
+            .map(|mut place| {
+                follow_place(&mut place);
+                place
+            })
+            .collect();
+        let left = std::mem::take(&mut self.left).into_iter();
+        self.left = left
+            .map(|(mut place, rel)| {
+                follow_place(&mut place);
+                (place, rel)
+            })
+            .collect();
         for wanted in &mut self.waiting {
             match wanted {
                 Wanted::Job(job) => job.follow(from, to),
@@ -238,6 +291,9 @@ impl App {
 
     /// The line at the foot, with the name the note has now.
     pub(super) fn begin_name(&mut self, on: Option<PathBuf>) {
+        if let Some(folder) = self.a_folder(on.as_deref()) {
+            return self.begin_folder_name(folder);
+        }
         let Some(note) = self.a_note(on) else {
             return;
         };
@@ -260,6 +316,14 @@ impl App {
 
     pub(super) fn named(&mut self, title: &str) -> Option<Ask> {
         let note = self.naming.take()?;
+        if self.a_folder(Some(&note)).is_some() {
+            let name = title.trim().to_owned();
+            let was = note.file_name().unwrap_or_default().to_string_lossy();
+            if name == was {
+                return None;
+            }
+            return self.file(Wanted::Job(Job::RenameFolder { folder: note, name }));
+        }
         let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
         if title == self.title_of(&note) {
             return None;
@@ -269,42 +333,23 @@ impl App {
 
     /// Offers every folder the note could go to: all but the one it is in.
     pub(super) fn offer_folders(&mut self, on: Option<PathBuf>) {
-        fn list(folders: &[Folder], above: &str, depth: usize, into: &mut Vec<Into>) {
-            for folder in folders {
-                into.push(Into {
-                    rel: folder.rel.clone(),
-                    name: folder.name.clone(),
-                    above: above.to_owned(),
-                    depth,
-                });
-                let within = if above.is_empty() {
-                    folder.name.clone()
-                } else {
-                    format!("{above} / {}", folder.name)
-                };
-                list(&folder.children, &within, depth + 1, into);
-            }
-        }
+        let on = match on {
+            Some(rel) if self.saved(&rel).is_some() => return self.offer_collections(rel),
+            on => match self.a_folder(on.as_deref()) {
+                Some(folder) => return self.offer_places(folder),
+                None => on,
+            },
+        };
         let Some(note) = self.a_note(on) else {
             return;
         };
         let Some(found) = &self.found else {
             return;
         };
-        let mut all = vec![Into {
-            rel: PathBuf::new(),
-            name: lang::folders::notes_folder().to_owned(),
-            above: String::new(),
-            depth: 0,
-        }];
-        list(&found.library.folders, "", 0, &mut all);
+        let top = (PathBuf::new(), lang::folders::notes_folder());
+        let mut all = Into::all(top, &found.library.folders);
         all.retain(|into| Some(into.rel.as_path()) != note.parent());
-        let what = For::Into {
-            notes: vec![note],
-            all,
-        };
-        let title = lang::common::move_to().to_owned();
-        self.picker = Some(Picker::new(title, what, self.today));
+        self.offer_into(Going::Notes(vec![note]), all);
     }
 
     pub fn is_pinned(&self, note: &Path) -> bool {

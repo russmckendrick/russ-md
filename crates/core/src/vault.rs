@@ -566,6 +566,25 @@ pub(crate) fn create_folder_called(root: &Path, parent: &Path, name: &str) -> Re
     }
 }
 
+/// Makes a folder in `parent` with the name it has been given, and returns its path inside the
+/// notes folder. As with a renamed one, a name that is taken is an error the user can act on.
+pub fn create_folder_named(root: &Path, parent: &Path, name: &str) -> Result<PathBuf> {
+    let dir = resolve(root, parent)?;
+    let name =
+        folder_name(name).map_err(|reason| refuse(lang::doing::to_create(), &dir, reason))?;
+    let path = dir.join(name);
+    fs::create_dir(&path).map_err(|error| {
+        let error = if error.kind() == ErrorKind::AlreadyExists {
+            let taken = lang::problems::there_is_already_something_called_here(name);
+            io::Error::new(ErrorKind::AlreadyExists, taken)
+        } else {
+            error
+        };
+        Error::io(lang::doing::to_create(), &path, error)
+    })?;
+    Ok(rel_of(root, &path))
+}
+
 /// Renames the folder at `rel` and returns its new path inside the notes folder, or
 /// `None` if that is its name already. Unlike a note, a folder is never given another
 /// name than the one asked for: a clash is an error the user can act on.

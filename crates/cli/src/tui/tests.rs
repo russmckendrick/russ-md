@@ -8,6 +8,7 @@ mod drawing;
 mod dressing;
 mod files;
 mod filing;
+mod organising;
 mod over;
 mod reaching;
 mod tagging;

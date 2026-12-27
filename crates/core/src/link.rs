@@ -955,10 +955,20 @@ pub fn already<'a>(links: &'a [SavedLink], address: &str) -> Option<&'a SavedLin
 /// Makes a collection inside `parent`, which is the links folder or another collection, and
 /// returns its path inside the notes folder. It is called "New Collection", to be named.
 pub fn new_collection(root: &Path, parent: &Path) -> Result<PathBuf> {
-    let dir = vault::resolve(root, parent)?;
-    std::fs::create_dir_all(&dir)
-        .map_err(|error| Error::io(lang::doing::to_create(), &dir, error))?;
+    make_folder_of(root, parent)?;
     vault::create_folder_called(root, parent, "New Collection")
+}
+
+/// The same with the name it has been given. One that is taken is an error.
+pub fn new_collection_named(root: &Path, parent: &Path, name: &str) -> Result<PathBuf> {
+    make_folder_of(root, parent)?;
+    vault::create_folder_named(root, parent, name)
+}
+
+/// The links folder is there once something is to go in it.
+fn make_folder_of(root: &Path, parent: &Path) -> Result<()> {
+    let dir = vault::resolve(root, parent)?;
+    std::fs::create_dir_all(&dir).map_err(|error| Error::io(lang::doing::to_create(), &dir, error))
 }
 
 // ----- Files -----------------------------------------------------------------------------
@@ -1671,6 +1681,13 @@ mod tests {
         );
         assert!(dir.path().join(first).is_dir());
         assert!(new_collection(dir.path(), Path::new("../x")).is_err());
+
+        // With a name, one that is taken or cannot be one is refused.
+        let named = |name: &str| new_collection_named(dir.path(), folder, name);
+        assert_eq!(named(" Recipes ")?, Path::new("Links/Recipes"));
+        for name in ["Recipes", "", "a/b", "[x]"] {
+            assert!(named(name).is_err(), "{name}");
+        }
         Ok(())
     }
 

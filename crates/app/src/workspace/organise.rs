@@ -9,11 +9,12 @@ use gpui_kit::{
     App, AppContext, Context, Focusable, Window,
     component::input::{InputEvent, InputState},
 };
+use russmd_core::filing::can_move_folder;
 use russmd_core::library::{Folder, INBOX_FOLDER};
 use russmd_core::{Result, lang, note, template, vault};
 
 use super::filing::Job;
-use super::{Renaming, Selection, SheetState, Workspace, can_move_folder};
+use super::{Renaming, Selection, SheetState, Workspace};
 use crate::actions::{
     CancelName, ChooseTemplate, CloseSearch, CompareCopy, CopyNoteLink, CustomiseFolder,
     DuplicateNotes, DuplicateOpenNote, ExploreNote, MoveFolder, MoveNotes, NewFolder, NewFolderIn,
@@ -801,29 +802,5 @@ pub(super) fn move_to(moving: &Path, top: (&'static str, &Path), folders: &[Fold
         Vec::new()
     } else {
         vec![Entry::submenu(lang::common::move_to(), places)]
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::path::Path;
-
-    use super::can_move_folder;
-
-    #[test]
-    fn a_folder_can_go_anywhere_but_into_itself_or_where_it_is() {
-        let can = |folder: &str, into: &str| can_move_folder(Path::new(folder), Path::new(into));
-        assert!(can("Work", "Archive"));
-        assert!(can("Work/Projects", ""));
-        assert!(can("Work/Projects", "Work/Clients"));
-        // A name that only starts the same way is another folder.
-        assert!(can("Work", "Workshop"));
-        // Itself, a folder inside it, and the folder it is in already.
-        assert!(!can("Work", "Work"));
-        assert!(!can("Work", "Work/Projects"));
-        assert!(!can("Work", ""));
-        assert!(!can("Work/Projects", "Work"));
-        // The notes folder itself is not a folder to move.
-        assert!(!can("", "Work"));
     }
 }

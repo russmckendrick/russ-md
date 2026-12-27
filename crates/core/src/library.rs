@@ -81,6 +81,22 @@ pub struct Folder {
     pub children: Vec<Folder>,
 }
 
+impl Folder {
+    /// Every one of `folders` and what is in them, in the order they are listed, each with
+    /// how deep it is.
+    pub fn all(folders: &[Folder]) -> Vec<(&Folder, usize)> {
+        fn list<'a>(folders: &'a [Folder], depth: usize, into: &mut Vec<(&'a Folder, usize)>) {
+            for folder in folders {
+                into.push((folder, depth));
+                list(&folder.children, depth + 1, into);
+            }
+        }
+        let mut all = Vec::new();
+        list(folders, 0, &mut all);
+        all
+    }
+}
+
 /// What the note list is put in order by (the plan, section 3.1).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SortBy {

@@ -12,10 +12,11 @@ use russmd_core::dates::Date;
 use russmd_core::library::INBOX_FOLDER;
 use russmd_core::template::{self, Template};
 use russmd_core::todo::{Item, Plan};
-use russmd_core::{dates, due, lang, rank, retagging};
+use russmd_core::{dates, due, folder_icons, lang, rank, retagging};
 
 use super::commands::Command;
-use super::filing::{Into, Wanted};
+use super::filing::{Going, Into, Wanted};
+use super::form::{Named as Listed, Tint, icon_name};
 use super::tagging::{self, Known};
 use super::{App, Ask, Column, Input, Place, Row, To};
 use crate::notes::{Job, shown};
@@ -38,9 +39,9 @@ pub(super) enum For {
         from: PathBuf,
         all: Vec<Named>,
     },
-    /// The folder that notes go to.
+    /// Where notes, a saved page or a folder go.
     Into {
-        notes: Vec<PathBuf>,
+        going: Going,
         all: Vec<Into>,
     },
     /// The tags that notes have, and could have.
@@ -48,6 +49,10 @@ pub(super) enum For {
         notes: Vec<PathBuf>,
         all: Vec<Known>,
     },
+    /// What a field of a box can be.
+    Field(Vec<Listed>),
+    /// The icon of a folder.
+    Icon,
     /// What to do, by its name. It is done to what is at `on`.
     Commands {
         all: Vec<Offer>,
@@ -71,6 +76,11 @@ pub(super) enum Choice {
     Begin(Begin),
     Link(PathBuf),
     Into(PathBuf),
+    /// Make a collection for a saved page.
+    NewCollection,
+    /// One of what a field can be, by its place among them.
+    Nth(usize),
+    Icon(Option<&'static str>),
     /// Put a tag in the notes, or take it off them.
     Tag {
         tag: String,
@@ -106,7 +116,7 @@ impl Begin {
         let (name, about) = match self {
             Begin::Empty => (lang::templates::empty_note().to_owned(), String::new()),
             Begin::Yours(template) => (template.name.clone(), String::new()),
-            Begin::Ready(name) => ((*name).to_owned(), "ready-made".to_owned()),
+            Begin::Ready(name) => ((*name).to_owned(), lang::terminal::ready_made().to_owned()),
             Begin::NewTemplate => (lang::common::new_template().to_owned(), String::new()),
             Begin::Save(note) => {
                 let name = note.file_stem().unwrap_or_default().to_string_lossy();
@@ -125,6 +135,10 @@ impl Begin {
 pub struct Offer {
     pub name: String,
     pub about: String,
+    /// Whether it is on, for one of a few that can be.
+    pub is_on: Option<bool>,
+    /// The colour of the mark before it, if it has one.
+    pub tint: Option<Tint>,
     /// It is there, and cannot be chosen now.
     pub is_off: bool,
     /// None for the line between two groups of a menu.
@@ -136,6 +150,8 @@ impl Offer {
         Offer {
             name,
             about: about.to_owned(),
+            is_on: None,
+            tint: None,
             is_off: false,
             choice: Some(choice),
         }
@@ -146,6 +162,8 @@ impl Offer {
         Offer {
             name: String::new(),
             about: String::new(),
+            is_on: None,
+            tint: None,
             is_off: true,
             choice: None,
         }
@@ -156,6 +174,31 @@ impl Offer {
             is_off: !usable,
             ..self
         }
+    }
+
+    /// The same with a tick before it, or the room for one.
+    pub(super) fn ticked(self, is_on: bool) -> Offer {
+        Offer {
+            is_on: Some(is_on),
+            ..self
+        }
+    }
+
+    pub(super) fn tinted(self, tint: Tint) -> Offer {
+        Offer {
+            tint: Some(tint),
+            ..self
+        }
+    }
+
+    /// What is before its name: the tick, and the mark that is in a colour.
+    pub fn marks(&self) -> (&'static str, &'static str) {
+        let tick = match self.is_on {
+            Some(true) => "✓ ",
+            Some(false) => "  ",
+            None => "",
+        };
+        (tick, if self.tint.is_some() { "■ " } else { "" })
     }
 
     pub fn is_rule(&self) -> bool {
@@ -220,6 +263,8 @@ impl Picker {
                 retagging::trouble(retagging::named(&typed), "")
                     .unwrap_or(lang::terminal::type_the_name_of_a_tag())
             }
+            For::Icon => lang::folders::no_icons_match(),
+            For::Field(_) => lang::terminal::there_is_nothing_called_that(),
             For::Commands { .. } | For::Menu { .. } | For::Sure { .. } => {
                 lang::terminal::no_command_is_called_that()
             }
@@ -251,12 +296,37 @@ impl Picker {
                 offers
             }
             // Under one another as in the sidebar, until they are looked for by name.
-            For::Into { all, .. } if typed.is_empty() => all
-                .iter()
-                .map(|into| {
+            For::Into { all, going } if typed.is_empty() => {
+                let listed = all.iter().map(|into| {
                     let name = format!("{}{}", "  ".repeat(into.depth), into.name);
                     Offer::new(name, "", Choice::Into(into.rel.clone()))
-                })
+                });
+                let new = matches!(going, Going::Link(_)).then(|| {
+                    let name = lang::links::new_collection().to_owned();
+                    [Offer::rule(), Offer::new(name, "", Choice::NewCollection)]
+                });
+                listed.chain(new.into_iter().flatten()).collect()
+            }
+            For::Field(all) => {
+                let offer = |nth: usize, one: &Listed| {
+                    let offer = Offer::new(one.name.clone(), "", Choice::Nth(nth));
+                    match one.tint {
+                        Some(tint) => offer.tinted(tint),
+                        None => offer,
+                    }
+                };
+                let named = all.iter().enumerate();
+                if typed.is_empty() {
+                    named.map(|(nth, one)| offer(nth, one)).collect()
+                } else {
+                    let named = named.map(|one| (one, one.1.name.as_str()));
+                    let ranked = rank::rank(&typed, named, all.len()).into_iter();
+                    ranked.map(|((nth, one), _)| offer(nth, one)).collect()
+                }
+            }
+            For::Icon => folder_icons::offered(&typed)
+                .into_iter()
+                .map(|icon| Offer::new(icon_name(icon), "", Choice::Icon(icon)))
                 .collect(),
             For::Into { all, .. } => {
                 let named = all.iter().map(|into| (into, into.name.as_str()));
@@ -319,7 +389,7 @@ impl Picker {
 fn days(typed: &str, now: Option<Date>, today: Date) -> Vec<Offer> {
     let offer = |name: String, date: Date| {
         let about = if now == Some(date) {
-            "now".to_owned()
+            lang::terminal::now().to_owned()
         } else {
             format!("{} {}", date.day(), dates::month_name(date))
         };
@@ -386,18 +456,35 @@ impl App {
         }
     }
 
-    pub(super) fn new_note_label(&self) -> String {
-        let folder = self.folder_for_new();
+    /// The folder of the note that is typed at the foot: the one whose menu asked for it, or
+    /// that of the place.
+    pub(super) fn folder_for_line(&self) -> PathBuf {
+        let asked = self.line_in.clone();
+        let asked = asked.filter(|folder| !folder.starts_with(&self.links));
+        asked.unwrap_or_else(|| self.folder_for_new())
+    }
+
+    /// The same for a page that is to be saved, which goes in a collection or in none.
+    pub(super) fn collection_for_line(&self) -> Option<PathBuf> {
+        let on_show = || match &self.place {
+            Place::Collection(folder) => Some(folder.clone()),
+            _ => None,
+        };
+        let asked = self.line_in.clone();
+        asked.or_else(on_show).filter(|rel| self.is_collection(rel))
+    }
+
+    pub(super) fn new_note_label(&self, folder: &Path) -> String {
         if folder == Path::new(INBOX_FOLDER) {
             lang::terminal::new_note_in_the_inbox().to_owned()
         } else {
-            lang::terminal::new_note_in(shown(&folder))
+            lang::terminal::new_note_in(shown(folder))
         }
     }
 
     /// Offers what a note can begin from: nothing, the user's templates and those that are
     /// ready, as the app's panel does. Under them is what else there is to do.
-    pub(super) fn offer_templates(&mut self) {
+    pub(super) fn offer_templates(&mut self, folder: PathBuf) {
         let Some(found) = &self.found else {
             return;
         };
@@ -414,7 +501,6 @@ impl App {
         );
         // An empty note is what `n` makes, so `↩` begins from the template of the folder or
         // the first there is.
-        let folder = self.folder_for_new();
         let own = self
             .folders
             .get(&self.root, &folder)
@@ -423,7 +509,7 @@ impl App {
             .iter()
             .position(|begin| matches!(begin, Begin::Yours(one) if Some(&one.rel) == own.as_ref()))
             .unwrap_or(1);
-        let title = self.new_note_label();
+        let title = self.new_note_label(&folder);
         let mut picker = Picker::new(title, For::Template { folder, all }, self.today);
         picker.at = at;
         self.picker = Some(picker);
@@ -475,6 +561,7 @@ impl App {
         let offer = picker.offers.get(picker.at).filter(|offer| !offer.is_off)?;
         let choice = offer.choice.clone()?;
         let picker = self.picker.take()?;
+        self.menu_near = picker.near;
         match (picker.what, choice) {
             (For::Due { rel, item }, Choice::Due(due)) => self.plan(rel, item, Plan::Due(due)),
             (For::Template { folder, .. }, Choice::Begin(begin)) => {
@@ -491,7 +578,7 @@ impl App {
                     Begin::NewTemplate => To::Template,
                 };
                 // What it is called is typed at the foot, as after `n`.
-                self.typing = Some((to, Input::default()));
+                self.begin_line_in(to, Some(folder));
                 None
             }
             (For::Link { from, .. }, Choice::Link(rel)) => {
@@ -502,8 +589,24 @@ impl App {
                 }
                 None
             }
-            (For::Into { notes, .. }, Choice::Into(folder)) => {
-                self.file(Wanted::Job(Job::Move { notes, folder }))
+            (For::Into { going, .. }, Choice::Into(into)) => self.take_into(going, into),
+            (
+                For::Into {
+                    going: Going::Link(link),
+                    ..
+                },
+                Choice::NewCollection,
+            ) => {
+                self.begin_folder(PathBuf::from(&self.links), Some(link));
+                None
+            }
+            (For::Field(_), Choice::Nth(nth)) => {
+                self.form.as_mut()?.take(nth);
+                None
+            }
+            (For::Icon, Choice::Icon(name)) => {
+                self.form.as_mut()?.take_icon(name);
+                None
             }
             (For::Tags { notes, .. }, Choice::Tag { tag, on }) => {
                 self.file(Wanted::Job(Job::Tag { notes, tag, on }))

@@ -33,7 +33,9 @@ impl Before {
         let shown = self.trail.iter_mut().chain([&mut self.shown]).flatten();
         shown.for_each(|shown| follow(&mut shown.rel));
         self.hit.iter_mut().for_each(follow);
-        if let Place::Folder(path) | Place::LinksTo(path) = &mut self.place {
+        if let Place::Folder(path) | Place::Collection(path) | Place::LinksTo(path) =
+            &mut self.place
+        {
             follow(path);
         }
     }

@@ -4,7 +4,7 @@ What has changed on `main` since the last release. A change that a user of the a
 
 ## New
 
-- The icons at the top of the sidebar can have colours of your choosing. Right-click **Today**, **All notes**, **Inbox**, **Todo**, **Links** or **Explore** and pick from **Icon Colour**, or use **Sidebar icons** in Settings → Appearance. The terminal version uses the same colours.
+- The icons at the top of the sidebar can have colours of your choosing. Right-click **Today**, **All notes**, **Inbox**, **Todo**, **Links** or **Explore** and pick from **Icon Colour**, or use **Sidebar icons** in Settings → Appearance. The terminal version uses the same colours, and can choose them too.
 - You can select no note. Press `esc` in the note list or `⇧⌘A` from anywhere, click below the last note, or right-click the note and choose **Deselect**. Under Today that takes you to the calendar, and in Todo, Links and Explore to their page.
 - With no note selected, the sheet has the lines from the top of russ.md behind it, faint and moving slowly. They stay still with Reduce Motion on, and are left out with Increase Contrast on.
 - Templates are chosen by sight. Press `⌥⌘N` to see each one as a small page, with the ready-made ones beside your own, and click one to start a note. A new note with nothing in it offers a few too.
@@ -16,6 +16,7 @@ What has changed on `main` since the last release. A change that a user of the a
 - The terminal version has these too. `esc` in its list chooses nothing. `N` has the ready-made templates, **New Template** and **Save as Template**. While you write, a bar comes up over selected text, where `*` makes it bold, `_` italic and `=` highlighted, and `/` on an empty line lists what you can put there.
 - In the terminal version you can rename, move, duplicate, pin and delete notes. Press `.` on one, or right-click it, for the same menu as in the app. `r` renames and `⌫` in the list moves to the Trash, and links in your other notes follow. `⌃Z` takes back a move, a rename, a copy or a deletion, and `⌃Y` does it again.
 - The terminal version changes tags. Press `#` on a note to add tags or take them off, and `.` on a tag in the sidebar for **Rename Tag…** and **Remove Tag…**, which show you every line that will change first.
+- The terminal version has the menu of a folder. You can make, rename, move and delete folders there, and **Customise Folder…** gives one its icon, colour, description and template. Collections are under **Links** in its sidebar, with the same menu, and a saved link can be moved from one to another.
 - The terminal version has the **Trash**, at the foot of its sidebar, with **Put Back**, **Delete Now…** and **Empty Trash…**.
 - Press `:` in the terminal version for every command by its name.
 

@@ -4,6 +4,9 @@
 use std::path::{Path, PathBuf};
 
 use ratatui::layout::Rect;
+use russmd_core::library::INBOX_FOLDER;
+use russmd_core::settings::SidebarRow;
+use russmd_core::theme::Accent;
 use russmd_core::{address, lang, template, vault};
 
 use super::filing::Wanted;
@@ -42,6 +45,13 @@ pub enum Command {
     Rename,
     Duplicate,
     MoveTo,
+    /// Make a folder or a collection in this one, for the saved page if there is one.
+    NewFolder(PathBuf, Option<PathBuf>),
+    /// Give a folder an icon, a colour and what it is for.
+    Customise(PathBuf),
+    /// Choose the colour of the icon of a row that is always there, and give it one.
+    IconColours(SidebarRow),
+    IconColour(SidebarRow, Option<Accent>),
     /// Choose the tags of a note.
     Tags,
     /// Give the tag with this key another name, or take it out of every note.
@@ -113,8 +123,19 @@ impl App {
         self.shown.as_ref().map(|shown| shown.rel.clone())
     }
 
+    /// Does what a key asks for.
     pub(super) fn run(&mut self, command: Command) -> Option<Ask> {
-        self.run_on(command, self.on_show())
+        let mut on = self.on_show();
+        // In the sidebar it is what is chosen there that is given another name.
+        if command == Command::Rename && self.column == Column::Sidebar {
+            if let Some(tag) = self.shown_tag() {
+                return self.run_on(Command::RenameTag(tag), None);
+            }
+            let folder = self.place.folder();
+            let folder = folder.filter(|folder| *folder != Path::new(INBOX_FOLDER));
+            on = folder.map(Path::to_path_buf).or(on);
+        }
+        self.run_on(command, on)
     }
 
     /// Does a command. `on` is the note, the saved page or the thing in the Trash that it is
@@ -122,14 +143,17 @@ impl App {
     pub(super) fn run_on(&mut self, command: Command, on: Option<PathBuf>) -> Option<Ask> {
         match command {
             Command::NewNote => {
-                let to = if self.is_in_templates() {
-                    To::Template
-                } else {
-                    To::Note
-                };
-                self.begin_line(to);
+                let folder = self.a_folder(on.as_deref());
+                let is_template = folder.as_ref().map_or(self.is_in_templates(), |folder| {
+                    template::is_template(&self.templates, folder)
+                });
+                let to = if is_template { To::Template } else { To::Note };
+                self.begin_line_in(to, folder);
             }
-            Command::ChooseTemplate => self.offer_templates(),
+            Command::ChooseTemplate => {
+                let folder = self.a_folder(on.as_deref());
+                self.offer_templates(folder.unwrap_or_else(|| self.folder_for_new()));
+            }
             Command::NewTemplate => self.begin_line(To::Template),
             Command::FromTemplate(template) => {
                 let folder = self.folder_for_new();
@@ -171,18 +195,23 @@ impl App {
             Command::Open => return self.open_elsewhere(on.as_deref()?),
             Command::QuickCapture => self.begin_line(To::Entry),
             Command::AddTodo => self.begin_line(To::Todo),
-            Command::AddLink => self.begin_line(To::Link),
+            Command::AddLink => {
+                let folder = self.a_folder(on.as_deref());
+                self.begin_line_in(To::Link, folder);
+            }
+            Command::NewFolder(parent, link) => self.begin_folder(parent, link),
+            Command::Customise(folder) => self.customise(folder),
+            Command::IconColours(row) => self.offer_colours(row),
+            Command::IconColour(row, colour) => {
+                return Some(Ask::IconColour(row, colour));
+            }
             Command::Tick => return self.tick_chosen(),
             Command::Due => self.offer_days(),
             Command::Pin(pinned) => {
                 let notes = vec![self.a_note(on)?];
                 return self.file(Wanted::Pin { notes, pinned });
             }
-            // In the sidebar it is of the tag there.
-            Command::Rename => match self.shown_tag() {
-                Some(tag) if self.column == Column::Sidebar => self.open_tag_sheet(&tag, true),
-                _ => self.begin_name(on),
-            },
+            Command::Rename => self.begin_name(on),
             Command::Duplicate => {
                 let notes = vec![self.a_note(on)?];
                 return self.file(Wanted::Job(Job::Duplicate { notes }));
@@ -203,6 +232,9 @@ impl App {
             }
             Command::ShowInFinder => return on.map(Ask::Reveal),
             Command::MoveToTrash => {
+                if let Some(folder) = self.a_folder(on.as_deref()) {
+                    return self.file(Wanted::Job(Job::TrashFolder { folder }));
+                }
                 // A saved page goes there as a note does.
                 let page = on.clone().filter(|rel| self.saved(rel).is_some());
                 let notes = vec![page.or_else(|| self.a_note(on))?];
@@ -245,7 +277,13 @@ impl App {
     }
 
     fn begin_line(&mut self, to: To) {
+        self.begin_line_in(to, None);
+    }
+
+    /// A line at the foot, for something that is to be in `folder` whatever place is on show.
+    pub(super) fn begin_line_in(&mut self, to: To, folder: Option<PathBuf>) {
         self.typing = Some((to, Input::default()));
+        self.line_in = folder;
     }
 
     /// `on`, if it is a note that is there. What it is instead is said.
@@ -289,8 +327,20 @@ impl App {
         let is_day = self.shown.is_some() && self.place != Place::Trash;
         let (undo, redo) = self.steps.names();
         let tag = self.shown_tag();
+        let folder = self.place.folder().map(Path::to_path_buf);
+        let customise = if matches!(self.place, Place::Collection(_)) {
+            lang::links::customise_collection()
+        } else {
+            lang::common::customise_folder()
+        };
         let all = [
             (true, lang::common::new_note(), "n", Do::NewNote),
+            (
+                true,
+                lang::common::new_folder(),
+                "",
+                Do::NewFolder(PathBuf::new(), None),
+            ),
             (
                 true,
                 lang::common::new_note_from_template(),
@@ -303,6 +353,12 @@ impl App {
                 lang::common::save_note_as_template(),
                 "",
                 Do::SaveAsTemplate,
+            ),
+            (
+                folder.is_some(),
+                customise,
+                "",
+                Do::Customise(folder.unwrap_or_default()),
             ),
             (
                 tag.is_some(),
@@ -542,7 +598,10 @@ impl App {
     pub(super) fn show_menu(&mut self, what: Thing, near: Option<Rect>) -> bool {
         let (title, offers, on) = match what {
             Thing::Todo => (String::new(), self.todo_menu(), None),
-            Thing::Place(place) => (String::new(), self.place_menu(&place), None),
+            Thing::Place(place) => {
+                let on = place.folder().map(Path::to_path_buf);
+                (String::new(), self.place_menu(&place), on)
+            }
             Thing::File(rel) => (self.title_of(&rel), self.file_menu(&rel), Some(rel)),
         };
         if offers.is_empty() {
@@ -576,6 +635,7 @@ impl App {
                 item(lang::links::open_in_browser(), "o", Do::Open),
                 item(lang::links::copy_address(), "", Do::CopyAddress),
                 Offer::rule(),
+                item(lang::common::move_to(), "▸", Do::MoveTo),
             ];
             menu.extend(last);
             return menu;
@@ -632,7 +692,11 @@ impl App {
                     Command::RemoveTag(key.clone()),
                 ),
             ],
-            _ => Vec::new(),
+            place => match (place.folder(), place.row()) {
+                (Some(folder), _) => self.folder_menu(folder),
+                (None, Some(row)) => self.row_menu(row),
+                (None, None) => Vec::new(),
+            },
         }
     }
 

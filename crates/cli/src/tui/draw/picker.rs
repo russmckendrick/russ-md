@@ -6,6 +6,7 @@ use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
+use super::form::ink;
 use super::{boxed, choose, cut_to, inside, kept_in_view, line_end, put, raise, row, say, wrapped};
 use crate::notes::clean;
 use crate::tui::app::{App, Picker, Spot};
@@ -105,11 +106,19 @@ pub(super) fn picker(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
         }
         let line = inside(place);
         // The name has the room it needs, and what is said of it has what is left.
+        let (tick, mark) = offer.marks();
         let name = cut_to(&clean(&offer.name), usize::from(line.width));
-        let room = usize::from(line.width).saturating_sub(name.width() + 2);
+        let used = tick.width() + mark.width() + name.width() + 2;
+        let room = usize::from(line.width).saturating_sub(used);
         let about = cut_to(&clean(&offer.about), room);
         let style = if offer.is_off { look.muted } else { look.text };
-        put(frame, line, Line::styled(name, style));
+        let tint = offer.tint.map_or(style, |tint| ink(tint, &look));
+        let spans = vec![
+            Span::styled(tick, style),
+            Span::styled(mark, tint),
+            Span::styled(name, style),
+        ];
+        put(frame, line, Line::from(spans));
         put(
             frame,
             line_end(line, &about),
@@ -128,16 +137,20 @@ pub(super) fn picker(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
 
 /// As wide as the longest name in a menu, with the key at its right.
 fn width_of_menu(picker: &Picker) -> u16 {
-    let wide = |name: &str, about: &str| {
+    let wide = |name: &str, about: &str, marks: usize| {
         let about = if about.is_empty() {
             0
         } else {
             about.width() + 3
         };
-        name.width() + about + SIDES
+        marks + name.width() + about + SIDES
     };
     let offers = picker.offers.iter();
-    let widest = offers.map(|offer| wide(&offer.name, &offer.about)).max();
+    let widest = offers.map(|offer| {
+        let (tick, mark) = offer.marks();
+        wide(&offer.name, &offer.about, tick.width() + mark.width())
+    });
+    let widest = widest.max();
     u16::try_from(widest.unwrap_or(0))
         .unwrap_or(WIDTH)
         .clamp(20, WIDTH)

@@ -2,6 +2,7 @@
 //! are scrolled, which can be settled only when the size of the page is known.
 
 mod compared;
+mod form;
 mod over;
 mod picker;
 mod tagging;
@@ -211,7 +212,11 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     }
     foot(app, frame, row(area, usize::from(area.height) - 1));
     if app.picker.is_some() {
+        // What a field can be is listed over the box that it is in.
+        form::form(app, frame, area);
         picker::picker(app, frame, area);
+    } else if app.form.is_some() {
+        form::form(app, frame, area);
     } else if app.tag_sheet.is_some() {
         tagging::tag_sheet(app, frame, area);
     }
@@ -368,9 +373,10 @@ fn foot(app: &App, frame: &mut Frame<'_>, foot: Rect) {
     };
     let look = &app.look;
     if let Some((to, input)) = &app.typing {
-        let label = format!("{}  ", cut_to(&app.typing_label(*to), 40));
+        let label = format!("{}  ", cut_to(&app.typing_label(to), 40));
         let hint = match to {
             To::Name => lang::terminal::rename_foot(),
+            To::Folder { .. } => lang::terminal::make_foot(),
             _ => lang::terminal::foot_of_a_box(),
         };
         let width = usize::from(line.width);
@@ -449,6 +455,20 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                 &[
                     ("↩", lang::terminal::choose()),
                     ("↑ ↓", lang::terminal::move_it()),
+                    ("esc", lang::terminal::close()),
+                ]
+            },
+            &[],
+        );
+    }
+    if app.form.is_some() {
+        return (
+            const {
+                &[
+                    ("↑ ↓", lang::terminal::move_it()),
+                    ("← →", lang::terminal::change_it()),
+                    ("space", lang::terminal::choose()),
+                    ("↩", lang::terminal::save()),
                     ("esc", lang::terminal::close()),
                 ]
             },
@@ -588,7 +608,7 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                 ]
             }
         }
-        (Column::Sidebar, Place::Tag(_)) => {
+        (Column::Sidebar, Place::Tag(_) | Place::Folder(_) | Place::Collection(_)) => {
             const {
                 &[
                     ("→", lang::terminal::list()),
@@ -633,7 +653,7 @@ fn keys_of(app: &App) -> (Keys, Keys) {
                 ]
             }
         }
-        (Column::List, Place::Links) => {
+        (Column::List, Place::Links | Place::Collection(_) | Place::Unsorted) => {
             const {
                 &[
                     ("↩", lang::terminal::read()),
@@ -863,12 +883,26 @@ fn side_row(
     let end = count.map(|count| count.to_string()).unwrap_or_default();
     let before = "  ".repeat(depth);
     let (mark, tint) = mark_of(app, to, open);
-    let used = before.width() + mark.width() + end.width() + 1;
+    // A row that is always there keeps its icon, and has the arrow after its name.
+    let after = match open {
+        Some(open) if to.row().is_some() => {
+            if open {
+                " ▾"
+            } else {
+                " ▸"
+            }
+        }
+        _ => "",
+    };
+    let used = before.width() + mark.width() + after.width() + end.width() + 1;
     let room = usize::from(line.width).saturating_sub(used);
+    let name = cut_to(&clean(name), room);
+    let arrow = before.width() + mark.width() + name.width();
     let written = Line::from(vec![
         Span::raw(before),
         Span::styled(mark, tint),
-        Span::styled(cut_to(&clean(name), room), style),
+        Span::styled(name, style),
+        Span::styled(after, look.muted),
     ]);
     put(frame, line, written);
     put(frame, line_end(line, &end), Line::styled(end, look.muted));
@@ -878,7 +912,8 @@ fn side_row(
     }
     app.drew(place, Spot::Place(to.clone()));
     if open.is_some() {
-        let before = u16::try_from(depth * 2).unwrap_or(0).min(line.width);
+        let before = if after.is_empty() { depth * 2 } else { arrow };
+        let before = u16::try_from(before).unwrap_or(0).min(line.width);
         let mark = Rect {
             x: line.x + before,
             width: 2.min(line.width - before),
@@ -903,7 +938,8 @@ fn mark_of(app: &App, place: &Place, open: Option<bool>) -> (&'static str, Style
         Place::Folder(folder) if folder == std::path::Path::new(INBOX_FOLDER) => {
             ("↓ ", look.row(SidebarRow::Inbox))
         }
-        Place::Folder(folder) => {
+        Place::Unsorted => ("■ ", look.muted),
+        Place::Folder(folder) | Place::Collection(folder) => {
             let colour = app.folder_colour(folder);
             let style = colour.map_or(look.accent, |colour| look.ink(colour));
             (arrow.unwrap_or("■ "), style)
@@ -1001,7 +1037,7 @@ fn cut_to(text: &str, width: usize) -> String {
 }
 
 fn list(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
-    let area = body(column);
+    let area = under_description(app, frame, body(column), look);
     app.list_height = usize::from(area.height);
     let count = if app.place == Place::Todo {
         match app.open_todos() {
@@ -1010,7 +1046,7 @@ fn list(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
         }
     } else {
         let counted: lang::Counted = match app.place {
-            Place::Links => lang::common::links,
+            _ if app.place.links().is_some() => lang::common::links,
             Place::Trash => lang::terminal::items,
             _ => lang::common::notes,
         };
@@ -1043,6 +1079,34 @@ fn list(app: &mut App, frame: &mut Frame<'_>, column: Rect, look: &Look) {
     }
 }
 
+/// What the folder on show is for, in three lines at most, and the room there is under it.
+fn under_description(app: &App, frame: &mut Frame<'_>, area: Rect, look: &Look) -> Rect {
+    const MOST: usize = 3;
+    let Some(said) = app.description().filter(|_| area.height > 9) else {
+        return area;
+    };
+    let line = inside(area);
+    let room = usize::from(line.width);
+    let mut lines = wrapped(&[(clean(said), look.secondary)], room);
+    if lines.len() > MOST {
+        lines.truncate(MOST);
+        if let Some(last) = lines.pop() {
+            let mut spans = last.spans;
+            spans.push(Span::styled(" …", look.secondary));
+            lines.push(cut_spans(spans, room));
+        }
+    }
+    let used = u16::try_from(lines.len() + 1).unwrap_or(0);
+    for (nth, text) in lines.into_iter().enumerate() {
+        put(frame, row(line, nth), text);
+    }
+    Rect {
+        y: area.y + used,
+        height: area.height - used,
+        ..area
+    }
+}
+
 /// The field over the list: what is searched for, or the key that begins a search.
 fn field(app: &mut App, frame: &mut Frame<'_>, line: Rect, look: &Look) {
     let filled = Rect {
@@ -1063,7 +1127,7 @@ fn field(app: &mut App, frame: &mut Frame<'_>, line: Rect, look: &Look) {
         put(frame, text, Line::from(spans));
     } else if app.query.is_empty() {
         let what = match app.place {
-            Place::Links => lang::links::search_links(),
+            _ if app.place.links().is_some() => lang::links::search_links(),
             _ => lang::common::search(),
         };
         put(frame, text, Line::styled(what, look.muted));
@@ -1397,7 +1461,7 @@ fn hits(app: &mut App, frame: &mut Frame<'_>, area: Rect, look: &Look) {
     let mut spots = Vec::new();
     if app.hits.is_empty() && app.found.is_some() {
         let none = match (app.query.is_empty(), &app.place) {
-            (false, Place::Links) => lang::terminal::no_link_holds_that(),
+            (false, place) if place.links().is_some() => lang::terminal::no_link_holds_that(),
             (false, _) => lang::terminal::no_note_holds_that(),
             (true, Place::Links) => lang::terminal::no_links_are_saved_yet(),
             (true, Place::All) if app.has_notes() => lang::terminal::no_notes_but_the_daily_ones(),

@@ -33,7 +33,8 @@ use russmd_core::folders::Folders;
 use russmd_core::index::Index;
 use russmd_core::pins::Pins;
 use russmd_core::retagging;
-use russmd_core::settings::{self, Settings};
+use russmd_core::settings::{self, Settings, SidebarRow};
+use russmd_core::theme::Accent;
 use russmd_core::watch;
 
 use self::app::{App, Ask, Card, To, Told};
@@ -86,6 +87,7 @@ pub fn run(notes: Notes) -> Result<(), String> {
     );
     app.templates = notes.settings.templates_folder().to_owned();
     app.links = notes.settings.links_folder().to_owned();
+    app.row_colours = row_colours(&notes.settings);
     app.searches = notes.settings.searches.clone();
     app.all_notes = notes.settings.all_notes();
     app.root.clone_from(&notes.root);
@@ -404,6 +406,7 @@ fn main_loop(
                 (app.sidebar, app.list) = chosen;
             }
             app.list_in_all_notes(settings.all_notes());
+            app.row_colours = row_colours(&settings);
             app.keep_searches(settings.searches);
             app.folders = notes.folders();
             app.pins_are(notes.pins());
@@ -412,6 +415,11 @@ fn main_loop(
             stale = true;
         }
     }
+}
+
+/// The colours chosen for the icons of the rows that are always in the sidebar.
+fn row_colours(settings: &Settings) -> [Option<Accent>; 6] {
+    SidebarRow::ALL.map(|row| settings.sidebar_choice(row))
 }
 
 /// Watches for what the app keeps being saved: the settings, which have the theme and the
@@ -594,7 +602,7 @@ fn fill(notes: &Notes, rel: &Path, clip: Option<&Clip>) -> Told {
 /// Does what was asked for. `index` is of the notes as they were last read.
 fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
     let done = match ask {
-        Ask::Add(To::Link, text) => match notes.save_page(&text) {
+        Ask::SavePage { folder, text } => match notes.save_page(&text, folder.as_deref()) {
             Ok(page) if page.already => Ok(Some(lang::terminal::that_page_is_saved_already(
                 shown(&page.rel),
             ))),
@@ -607,20 +615,23 @@ fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
             Err(problem) => Err(problem),
         },
         Ask::Add(to, text) => {
+            let links = if to == To::Entry {
+                clip::captured(&text)
+            } else {
+                Vec::new()
+            };
             let (what, added) = match to {
-                To::Entry | To::Link => (
+                To::Entry => (
                     lang::assistants::added_an_entry_to(),
                     notes.add_entry(&text),
                 ),
                 To::Todo => (lang::assistants::added_to(), notes.add_todo(&text)),
                 To::Template => return made(notes.add_template(&text)),
-                // These have a folder and a note, and are asked for as `Ask::AddNote` and
-                // `Ask::File`.
-                To::Note | To::Name => (lang::terminal::made(), notes.add_note(&text, "")),
-            };
-            let links = match to {
-                To::Entry | To::Note => clip::captured(&text),
-                To::Todo | To::Template | To::Link | To::Name => Vec::new(),
+                // The others have a folder or a note with them, and are asked for in ways of
+                // their own.
+                To::Note | To::Link | To::Name | To::Folder { .. } => {
+                    (lang::terminal::made(), notes.add_note(&text, ""))
+                }
             };
             match added {
                 Ok(Some(rel)) => {
@@ -677,6 +688,17 @@ fn perform(notes: &Notes, index: &Arc<Index>, ask: Ask) -> Told {
             Ok(Some(to)) => return Told::Carded { from: rel, to },
             other => other.map(|_| None),
         },
+        Ask::NewFolder { parent, name, link } => {
+            return match notes.new_folder(&parent, &name) {
+                Ok(rel) => Told::MadeFolder { rel, link },
+                Err(problem) => Told::Failed(problem),
+            };
+        }
+        Ask::Customise { folder, details } => match notes.customise(&folder, details) {
+            Ok(folders) => return Told::Folders(folders),
+            Err(problem) => Err(problem),
+        },
+        Ask::IconColour(row, colour) => notes.icon_colour(row, colour).map(|()| None),
         Ask::File(job) => {
             return Told::Filed {
                 filed: Box::new(notes.file(index, job)),

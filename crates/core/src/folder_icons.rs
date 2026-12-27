@@ -10,6 +10,8 @@
 
 use std::sync::LazyLock;
 
+use crate::lang;
+
 const TABLE: &str = include_str!("../icons/lucide.tsv");
 
 /// The ones offered first, before anything is typed: what folders of notes are often about.
@@ -140,6 +142,15 @@ pub fn find(typed: &str) -> Vec<&'static str> {
     found.into_iter().map(|(_, name)| name).collect()
 }
 
+/// What a folder can have for `typed`: the icons that fit, by name, and none, which is the
+/// plain folder. That is first when nothing is typed, and when "folder" is.
+pub fn offered(typed: &str) -> Vec<Option<&'static str>> {
+    let word = typed.trim().to_lowercase();
+    let plain = "folder".starts_with(&word) || lang::folders::plain_folder().starts_with(&word);
+    let icons = find(typed).into_iter().map(Some);
+    plain.then_some(None).into_iter().chain(icons).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -170,5 +181,14 @@ mod tests {
         assert_eq!(offered.first(), Some(&"briefcase"));
         offered.sort_unstable();
         assert!(offered.iter().copied().eq(all()));
+    }
+
+    #[test]
+    fn the_plain_folder_is_offered_first_until_something_else_is_typed() {
+        for typed in ["", "fold", "Plain"] {
+            assert_eq!(offered(typed).first(), Some(&None), "{typed}");
+        }
+        assert_eq!(offered("work").first(), Some(&Some("briefcase")));
+        assert!(offered("zzzz").is_empty());
     }
 }

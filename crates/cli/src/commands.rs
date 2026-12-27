@@ -110,7 +110,7 @@ pub fn run(command: Command, notes: &Notes, output: Output) -> Result<Ended, Str
             })
         }
         Command::Save { page } => {
-            let page = notes.save_page(&page.join(" "))?;
+            let page = notes.save_page(&page.join(" "), None)?;
             if page.already {
                 return said(lang::command_line::that_page_is_saved_already(shown(
                     &page.rel,

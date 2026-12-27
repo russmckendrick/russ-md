@@ -79,6 +79,7 @@ use gpui_kit::{
 };
 use russmd_core::dates::{self, Date};
 use russmd_core::emoji;
+use russmd_core::filing::can_move_folder;
 use russmd_core::index::Index;
 use russmd_core::index::TagCount;
 use russmd_core::library::{self, Folder, INBOX_FOLDER, Library, Order, Places, Scope, SortBy};
@@ -3811,12 +3812,6 @@ trait FolderDropTarget: InteractiveElement + Sized {
 }
 
 impl<E: InteractiveElement + Sized> FolderDropTarget for E {}
-
-/// Whether the folder at `folder` could be moved into `into`: not into itself or a
-/// folder inside it, and not into the folder it is in already.
-fn can_move_folder(folder: &Path, into: &Path) -> bool {
-    !folder.as_os_str().is_empty() && !into.starts_with(folder) && folder.parent() != Some(into)
-}
 
 /// Whether `path` is `folder` or inside it.
 fn is_within(path: &Path, folder: &Path) -> bool {

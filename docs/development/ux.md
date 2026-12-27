@@ -273,6 +273,8 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 | Sheet, chooser (`⌘K`, `⌥⌘N`) | A box in the middle over a dimmed page: a line to type in, and the choices under it. What can be done besides choosing is at its foot |
 | Bar over a selection, list at a `/` | The same two, by the text, with the page not dimmed |
 | Quick add, New Note | A line at the foot, where `tab` changes what it makes |
+| Sheet with fields (Customise Folder…) | A box with a field to a line, its name at the left. `↑` and `↓` go from one to the next, `←` and `→` change one that is one of a few, `space` or its first letter lists what it can be, and `↩` saves the box |
+| Collections, along the top of Links or in the place of Folders | Under Links in the sidebar, which `→` opens, with Unsorted last. The list is too narrow for a row of them, and Folders stays where the arrows can reach it |
 | Callout, an alert that only tells | A line at the foot for four seconds |
 | An alert that asks | A box over a dimmed page that says what will go. Cancel is chosen first, so that `↩` alone deletes nothing |
 | Double click, drag | Nothing. A second click on the chosen row goes to the note |
@@ -283,6 +285,8 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 - **What is done to a note** has the app's keys as near as a terminal has them: `r` Rename, `⌫` Move to Trash, `⌃Z` and `⌃Y` undo and redo. `⌫` deletes only from the list. In a note it goes back, as it did before, and there the menu deletes.
 - **`#` is the tags of a note,** in a box that ticks those it has. Choosing one puts it on or takes it off and closes the box, as a menu does.
 - **A name is changed at the foot,** with the old one there to be changed. `↩` keeps it and `esc` does not.
+- **A folder is named before it is made,** at the foot, as a note is. It is then the one that is chosen, with those it is in open.
+- **A menu of a folder is about that folder,** wherever the page is: New Note there makes one in it.
 - **What changes in many notes at once is seen first,** in a box with the lines before and after, as the app's sheet has them. The arrows scroll the lines and `↩` does it, with its words at the foot of the box: "Rename in 4 Notes". `r` on a tag in the sidebar opens it, because what the sidebar has chosen is what `r` is about there.
 - **A note that leaves the list says where it went,** at the foot: "“Plan” is in the Trash. ⌃Z puts it back". Nothing else that worked is announced, but undo and redo say what they undid, since it may be out of sight. The next note in the list is chosen.
 - **In a menu,** the arrows pass over the lines and what cannot be used, and a letter goes to the next thing that begins with it. `.` closes it again.
@@ -301,17 +305,17 @@ Design [7.24](design.md#724-in-a-terminal) says how it looks, and the code is in
 | The menu bar icon, the capture panel and shortcuts that work from other apps | They belong to macOS. `russmd add` does it from any shell |
 | Printing, sharing and dragging | They belong to macOS. `o` opens the note in the app |
 | Opening a note in a window of its own | There is one page. The menu has Open in Russ.MD in its place |
+| The icons of folders | A row has one cell for one. It has `■` in the folder's colour, and Customise Folder… has the icons by name, for the app to show |
 | Pictures and drawn diagrams, outside Ghostty and kitty | The terminal does not draw them. They are named |
 
 ### What it does not have yet
 
 These are gaps and not decisions. Take a line out when it is built, and do not add one to put off half of a new feature.
 
-- Making, renaming, moving, customising and deleting a folder or a collection, and the menu of one. A saved link's menu has only what can be done to its file.
 - The calendar of the daily notes and of Todo, and the Explore page.
 - The order chosen for a list, and choosing several notes.
 - The information panel: earlier versions, comparing with the original, the outline and what a note links to. `L` has what links to it.
-- Changing a saved link, and highlighting in a saved page.
+- Changing a saved link, checking whether it is dead, and highlighting in a saved page.
 - What is offered while `[[`, `#`, `:`, `> [!` and `due:` are typed. Find and replace in a note, and spelling. Image from Address… after a slash.
 - The commands for tables, and folding a heading.
 - Exporting a note as HTML or PDF.
@@ -321,4 +325,4 @@ These are gaps and not decisions. Take a line out when it is built, and do not a
 
 ## 12. Not settled yet
 
-Whether the terminal's keys `1` to `4` should follow the order of the sidebar. Whether Folders should have the Inbox, which has a row of its own: in the app it does, and in the terminal version it does not.
+Whether the terminal's keys `1` to `4` should follow the order of the sidebar. Whether Folders should have the Inbox, which has a row of its own: in the app it does, and in the terminal version it does not, so its row there has what a folder's menu has but for renaming, moving and deleting it.

@@ -239,13 +239,12 @@ impl App {
 pub(super) fn offers(all: &[Known], typed: &str) -> Vec<Offer> {
     let typed = retagging::named(typed);
     let offer = |known: &Known| {
-        let tick = if known.on { "✓" } else { " " };
         let choice = Choice::Tag {
             tag: known.name.clone(),
             on: !known.on,
         };
-        let name = format!("{tick} #{}", known.name);
-        Offer::new(name, &known.notes.to_string(), choice)
+        let name = format!("#{}", known.name);
+        Offer::new(name, &known.notes.to_string(), choice).ticked(known.on)
     };
     if typed.is_empty() {
         return all.iter().filter(|known| known.first).map(offer).collect();
@@ -263,8 +262,8 @@ pub(super) fn offers(all: &[Known], typed: &str) -> Vec<Offer> {
             tag: typed.to_owned(),
             on: true,
         };
-        let name = format!("  #{typed}");
-        offers.push(Offer::new(name, lang::terminal::new_tag(), choice));
+        let offer = Offer::new(format!("#{typed}"), lang::terminal::new_tag(), choice);
+        offers.push(offer.ticked(false));
     }
     offers
 }

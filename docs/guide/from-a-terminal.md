@@ -78,7 +78,7 @@ Type `russmd` with nothing after it. It has the app's three columns:
   </picture>
 </p>
 
-- **The sidebar** has Today, All notes, Inbox, Todo and Links, then your folders in the colours they have in the app, the [searches you have kept](finding-and-linking.md#keeping-a-search) and your tags. Moving to one lists what is in it. All notes leaves out the daily notes, unless you have chosen to list them there in the app.
+- **The sidebar** has Today, All notes, Inbox, Todo and Links, which opens to show your [collections](saving-links.md#collections), then your folders in the colours they have in the app, the [searches you have kept](finding-and-linking.md#keeping-a-search) and your tags. Moving to one lists what is in it. All notes leaves out the daily notes, unless you have chosen to list them there in the app.
 - **The list** has the notes by when they were changed, the days by month, the links or the todos. Click **Search** at the top, or press `/`, to search. On Todo, what is overdue, due today and coming up is listed first, and then the rest by note. `space` ticks a todo, and `d` changes the day it is due. A todo you have ticked stays on the page until you leave, so you can clear it again.
 - **The note** beside it is the one chosen in the list. When you go to another place and come back, the note you were on is still chosen. Today always opens today's note.
 
@@ -104,9 +104,9 @@ In a narrower window the list and the note take turns, and in a very narrow one 
 | `d` | Change the day the todo is due. Choose one, or type `friday` or a date |
 | `L` | List the notes that link to this one. `esc` goes back |
 | `[` and `]` | The daily note before and after |
-| `.` | Open the menu of the note, todo or tag you are on. A right click opens the menu of what is under the pointer |
+| `.` | Open the menu of what you are on: a note, a todo, a saved link, or a folder, tag or other row of the sidebar. A right click opens the menu of what is under the pointer |
 | `:` | List every command. Type a few letters of its name and press `↩` |
-| `r` | [Rename the note](#renaming-moving-and-deleting). On a tag in the sidebar, rename the tag |
+| `r` | [Rename the note](#renaming-moving-and-deleting). On a folder, collection or tag in the sidebar, rename that |
 | `#` | [Add or take off tags](#tags) |
 | `⌫` | In the list, move the note to the Trash. In a note, go back |
 | `⌃Z`, `⌃Y` | Undo or redo the last move, rename, copy or deletion, or the last change to a tag |
@@ -133,6 +133,16 @@ Press `.` on a note for its menu, which has what the app's has: **Pin Note**, **
 - **Rename** puts the note's name at the foot for you to change. Links to the note in your other notes are changed too. A daily note is called by its date and keeps its name.
 - **Move To** lists your folders. Type a few letters to find one.
 - **Move to Trash** does not ask, because `⌃Z` puts the note back. So does `⌃Z` after a move, a rename or a copy, and `⌃Y` does it again. It goes back through what you have done since you opened the terminal version.
+
+### Folders and collections
+
+Go to a folder in the sidebar and press `.` for its menu. **New Folder** makes one inside it, and **New Folder** under `:` makes one at the top. **Rename**, **Move To** and **Move to Trash** do what they do for a note, to the folder and everything in it. Links to the notes in it follow, and `⌃Z` takes it back.
+
+**Customise Folder…** opens a box with the folder's icon, its colour, a description and the [template](writing-notes.md#templates) that its new notes begin from. Go from one to the next with `↑` and `↓`. `←` and `→` change the icon, the colour or the template, or type the start of a name to find it. `↩` saves the box. The icon shows in the app, since a terminal has no room to draw it. The description is over the folder's notes, here and in the app.
+
+Your collections are under **Links**. Press `→` on Links to see them, with **Unsorted** for the links that are in none. A collection has the same menu, and `u` saves a page in the one you are in. To put a saved link in a collection, press `.` on the link and choose **Move To**.
+
+**Icon Colour**, in the menu of Today, All notes, Inbox, Todo or Links, changes the colour of that row's icon here and in the app.
 
 ### Tags
 
@@ -176,7 +186,7 @@ If the note is changed somewhere else while you have unsaved words in it, both a
 
 ### Using the mouse
 
-Click a place, a note or a todo to choose it, and click it again to go to it. Click a box to tick it, a link to follow it, the arrow beside a folder to open it, and **Search** to search. Right-click a note, a todo or a tag for its menu. The wheel scrolls the column it is over.
+Click a place, a note or a todo to choose it, and click it again to go to it. Click a box to tick it, a link to follow it, the arrow beside a folder to open it, and **Search** to search. Right-click a note, a todo or a row of the sidebar for its menu. The wheel scrolls the column it is over.
 
 While the terminal version has the mouse, the terminal does not select text with it. Press `m` first, or hold the key your terminal has for this: `fn` in Terminal and `⌥` in iTerm2.
 

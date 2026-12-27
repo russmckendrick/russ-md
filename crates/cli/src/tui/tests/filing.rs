@@ -66,7 +66,8 @@ impl Run {
 
     pub(super) fn pick_named(&mut self, name: &str) {
         let picker = self.app.picker.as_ref().expect("a box is up");
-        let at = picker.offers.iter().position(|offer| offer.name == name);
+        let mut offers = picker.offers.iter();
+        let at = offers.position(|offer| format!("{}{}", offer.marks().0, offer.name) == name);
         let at = at.unwrap_or_else(|| panic!("{name} is not offered: {:?}", self.offered()));
         for _ in 0..40 {
             if self.app.picker.as_ref().unwrap().at == at {
@@ -84,7 +85,8 @@ impl Run {
         let mut names = Vec::new();
         for offer in offers {
             let rule = offer.is_rule().then(|| "-".to_owned());
-            names.push(rule.unwrap_or_else(|| offer.name.clone()));
+            let name = format!("{}{}", offer.marks().0, offer.name);
+            names.push(rule.unwrap_or(name));
         }
         names
     }
@@ -559,9 +561,9 @@ fn the_menu_is_that_of_what_is_under_the_pointer_and_chooses_nothing() {
         .find(|offer| offer.name == "Rename");
     assert!(rename.unwrap().is_off);
     run.press(KeyCode::Esc);
-    // The sidebar has none yet for a place that is not one's own.
+    // With nothing chosen there is nothing for one to be of.
     run.press(KeyCode::Left);
-    run.press(KeyCode::Left);
+    run.press(KeyCode::Esc);
     run.keys(".");
     assert_eq!(run.said(), "There is no menu for this");
 }

@@ -33,6 +33,7 @@ use gpui_kit::{
 };
 use russmd_core::clip::Clip;
 use russmd_core::dates::{self, Date};
+use russmd_core::filing::can_move_folder;
 use russmd_core::history::{self, By};
 use russmd_core::index::Index;
 use russmd_core::library::{Folder, SavedLink};
@@ -56,8 +57,7 @@ use super::list_header::{button as header_button, folder_name};
 use super::organise::move_to;
 use super::{
     DragPreview, Renaming, RowStyle, SWITCH_INSET, Selection, SheetState, TREE_ROW, Workspace,
-    can_move_folder, columns, files_to_drag, fixed_row, icon, icon_at, nav_row, section_heading,
-    view_choice,
+    columns, files_to_drag, fixed_row, icon, icon_at, nav_row, section_heading, view_choice,
 };
 use crate::actions::{
     AddLink, AddLinkTo, CancelName, CheckLink, CheckLinks, CloseLinkSearch, CopyLinkAddress,
@@ -340,17 +340,9 @@ fn collection_entries(
     ticked: bool,
     go: &dyn Fn(PathBuf) -> Box<dyn Action>,
 ) -> Vec<Entry> {
-    fn list<'a>(folders: &'a [Folder], depth: usize, into: &mut Vec<(&'a Folder, usize)>) {
-        for folder in folders {
-            into.push((folder, depth));
-            list(&folder.children, depth + 1, into);
-        }
-    }
-    let mut folders = Vec::new();
-    list(collections, 0, &mut folders);
     [(lang::links::unsorted().to_owned(), top.to_path_buf())]
         .into_iter()
-        .chain(folders.into_iter().map(|(folder, depth)| {
+        .chain(Folder::all(collections).into_iter().map(|(folder, depth)| {
             (
                 format!("{}{}", "    ".repeat(depth), folder.name),
                 folder.rel.clone(),

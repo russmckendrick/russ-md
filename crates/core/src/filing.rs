@@ -22,6 +22,12 @@ use crate::{Error, Result, images, library, link, note, template, vault};
 /// How many steps can be taken back.
 const STEPS: usize = 50;
 
+/// Whether a folder can go into another: not into itself, one that is in it, or the one it is
+/// in. `into` is empty for the notes folder, which cannot be moved itself.
+pub fn can_move_folder(folder: &Path, into: &Path) -> bool {
+    !folder.as_os_str().is_empty() && !into.starts_with(folder) && folder.parent() != Some(into)
+}
+
 /// Where the open note is, and what its file is known to hold. Whatever writes or moves the
 /// note changes this with it.
 #[derive(Debug)]
@@ -677,6 +683,23 @@ mod tests {
             },
         );
         steps
+    }
+
+    #[test]
+    fn a_folder_can_go_anywhere_but_into_itself_or_where_it_is() {
+        let can = |folder: &str, into: &str| can_move_folder(Path::new(folder), Path::new(into));
+        assert!(can("Work", "Archive"));
+        assert!(can("Work/Projects", ""));
+        assert!(can("Work/Projects", "Work/Clients"));
+        // A name that only starts the same way is another folder.
+        assert!(can("Work", "Workshop"));
+        // Itself, a folder inside it, and the folder it is in already.
+        assert!(!can("Work", "Work"));
+        assert!(!can("Work", "Work/Projects"));
+        assert!(!can("Work", ""));
+        assert!(!can("Work/Projects", "Work"));
+        // The notes folder itself is not a folder to move.
+        assert!(!can("", "Work"));
     }
 
     #[test]

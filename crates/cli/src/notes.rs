@@ -238,7 +238,7 @@ impl Notes {
 
     /// Saves the web page whose address is in `typed`, with the rest of the words as the
     /// user's note about it. The page itself is not asked for anything: see [`Self::ask`].
-    pub fn save_page(&self, typed: &str) -> Result<SavedPage, String> {
+    pub fn save_page(&self, typed: &str, folder: Option<&Path>) -> Result<SavedPage, String> {
         let (address, words) =
             link::from_words(typed).ok_or(lang::command_line::that_has_no_address_of_a())?;
         let library = library::scan(&self.root, self.settings.places())
@@ -255,7 +255,7 @@ impl Notes {
             words,
             ..link::New::default()
         };
-        let folder = Path::new(self.settings.links_folder());
+        let folder = folder.unwrap_or(Path::new(self.settings.links_folder()));
         let when = self.clock.now();
         let rel = self.as_the_user(|| link::create(&self.root, folder, &new, when))?;
         Ok(SavedPage {

@@ -74,18 +74,6 @@ pub(super) struct FolderPanel {
     _subscriptions: Vec<Subscription>,
 }
 
-/// The icons that fit `typed`. The plain folder is first when nothing is typed, and when
-/// "folder" is.
-fn offered(typed: &str) -> Vec<Option<&'static str>> {
-    let word = typed.trim().to_lowercase();
-    let plain = "folder".starts_with(&word) || lang::folders::plain_folder().starts_with(&word);
-    plain
-        .then_some(None)
-        .into_iter()
-        .chain(folder_icons::find(typed).into_iter().map(Some))
-        .collect()
-}
-
 impl FolderPanel {
     fn details(&self, cx: &App) -> Details {
         Details::new(
@@ -240,7 +228,7 @@ impl Workspace {
                     InputEvent::Change => {
                         let typed = search.read(cx).value();
                         if let Some(panel) = &mut this.folder_panel {
-                            panel.offered = offered(&typed);
+                            panel.offered = folder_icons::offered(&typed);
                             panel.scroll.scroll_to_item(0, ScrollStrategy::Top);
                         }
                         cx.notify();
@@ -264,7 +252,7 @@ impl Workspace {
             chosen: had.icon.clone().map(SharedString::from),
             colour: had.colour,
             template: had.template.clone(),
-            offered: offered(""),
+            offered: folder_icons::offered(""),
             search,
             description,
             had,
@@ -857,17 +845,4 @@ pub(super) fn plain_input(
             .h_5()
             .text_size(px(13.)),
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_plain_folder_is_offered_until_something_else_is_typed() {
-        assert_eq!(offered("").first(), Some(&None));
-        assert_eq!(offered("fold").first(), Some(&None));
-        assert_eq!(offered("briefcase").first(), Some(&Some("briefcase")));
-        assert!(offered("zzzz").is_empty());
-    }
 }

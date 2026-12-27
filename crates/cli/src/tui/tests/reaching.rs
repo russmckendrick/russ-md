@@ -428,7 +428,10 @@ fn a_page_is_saved_once_with_what_was_said_of_it() {
         perform(
             &run.notes,
             &run.index(),
-            Ask::Add(To::Link, "no address".to_owned())
+            Ask::SavePage {
+                folder: None,
+                text: "no address".to_owned()
+            }
         ),
         Told::Failed(_)
     ));
