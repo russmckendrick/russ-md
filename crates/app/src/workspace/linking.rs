@@ -71,6 +71,11 @@ impl Linked {
         *self.note.borrow_mut() = note;
     }
 
+    /// Where the note's links and code are, as of the last edit.
+    pub(super) fn scan(&self) -> Rc<Scan> {
+        self.scan.borrow().clone()
+    }
+
     pub(super) fn set_scan(&self, scan: Rc<Scan>) {
         *self.scan.borrow_mut() = scan;
     }

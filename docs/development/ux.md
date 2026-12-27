@@ -204,6 +204,8 @@ A new key also has a menu item or a palette command, which shows it. Do not use 
 - The same text is still selected afterwards, so that a second format can follow.
 - An action has one name, key and icon in the Format menu, the bar and the palette. A bar has them in this order: Bold, Italic, Strikethrough, Highlight, Code, then Link and Task.
 - What applies only to selected text appears with the selection and goes with it. It never takes the keyboard.
+- **The formatting bar** is one bar, `workspace/format_bar`, in Source and in Inline. It comes when the selection is finished and not during the drag, sits above it, and goes on typing or with `esc`, which leaves the text selected. It is not there when nothing in the selection can be formatted.
+- In a saved page the one thing to do is Highlight, and its button is in the header.
 
 ## 8. Words
 
@@ -266,7 +268,6 @@ A new key also has a menu item or a palette command, which shows it. Do not use 
 
 These were not in the app when this was written, and their rules are all **(proposed)**. When one is built, move what is true into the section it belongs to and take it out of here.
 
-- **The formatting bar in Source and in a saved page** is the one Inline has, with the same buttons in the same order. A saved page's has only what can be done there: Highlight, or Remove Highlight. It comes when the selection is finished and not during the drag, sits above it, and goes on typing or with `esc`, which leaves the text selected.
 - **The menu after `/`** is the list that comes after `[[`, with the same keys: `↑` `↓` choose, `↩` or `tab` takes it, `esc` puts it away and leaves the `/`. It comes only at the start of an empty line and never in code. It has the Format menu's names in the Format menu's order, and sends the same actions. In a terminal it is the same list under the caret.
 
 ## 13. Not settled yet

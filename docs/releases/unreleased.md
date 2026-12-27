@@ -10,6 +10,7 @@ What has changed on `main` since the last release. A change that a user of the a
 - Templates are chosen by sight. Press `⌥⌘N` to see each one as a small page, with the ready-made ones beside your own, and click one to start a note. A new note with nothing in it offers a few too.
 - **Save as Template**, in a note's menu, makes a template of a note you already have.
 - A template you are editing has a bar at the top. **Insert** adds the date, the time or the title's place, so there are no words to remember. **Use For** makes daily notes or a folder's new notes start from it.
+- Select some text in Source and a bar comes up over it with bold, italic, strikethrough, highlight, code, link and task, as it does in Inline. `esc` puts it away.
 
 ## Changed
 

@@ -27,6 +27,7 @@ mod filing;
 mod finding;
 mod folding;
 mod foot;
+mod format_bar;
 mod formatting;
 mod header;
 pub(crate) mod images;
@@ -442,6 +443,8 @@ pub struct Workspace {
     /// Captures for the open note, which is still being read.
     waiting: Vec<daily::Waiting>,
     editor: Entity<EditorState>,
+    /// The bar of formatting over what is selected in it.
+    format_bar: format_bar::FormatBar,
     /// The same note in the inline style, which is a second view of `editor`.
     inline: Entity<inline::InlineEditor>,
     focus: FocusHandle,
@@ -778,6 +781,7 @@ impl Workspace {
             slide: None,
             waiting: Vec::new(),
             editor,
+            format_bar: Default::default(),
             inline,
             focus,
             doc: None,
@@ -2717,6 +2721,7 @@ impl Workspace {
         &self,
         with_reader: bool,
         palette: &Palette,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let inline = Session::global(cx).settings.editor_style() == EditorStyle::Inline;
@@ -2733,7 +2738,7 @@ impl Workspace {
         }
         let weak = cx.weak_entity();
         let source = Session::global(cx).settings.source;
-        let colours = Palette::source(cx);
+        let colours = Palette::source(cx).clone();
         let family = if source.menlo {
             "Menlo"
         } else {
@@ -2771,46 +2776,66 @@ impl Workspace {
                     window.dispatch_action(Box::new(NewTableRow), cx);
                 }
             }))
+            // `esc` puts the formatting bar away first, and leaves the text selected.
+            .capture_action(cx.listener(|this, _: &Escape, window, cx| {
+                if this.dismiss_format_bar(window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            // The bar waits for the button to come up.
+            .capture_any_mouse_down(cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                this.format_bar_waits(event.button == MouseButton::Left, cx);
+            }))
+            .capture_any_mouse_up(cx.listener(|this, _, _, cx| this.format_bar_waits(false, cx)))
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| this.format_bar_waits(false, cx)),
+            )
             .child(
-                div().flex_1().min_h_0().child(
-                    // Never made read-only: GPUI Kit clears an editor's undo history
-                    // when it is, and a tick made in the read view is an edit that
-                    // `⌘Z` should take back. See the cover below.
-                    Editor::new(&self.editor)
-                        .aria_label("Note")
-                        .context_menu({
-                            let weak = weak.clone();
-                            move |menu, _, cx| {
-                                let entries = weak
-                                    .read_with(cx, |this, cx| this.editor_menu(cx))
-                                    .unwrap_or_default();
-                                menus::for_editor(menu, entries, cx)
-                            }
-                        })
-                        // An image on the clipboard, or image files copied in
-                        // Finder, go into `assets/`. Anything else is pasted as text.
-                        .on_paste({
-                            let weak = weak.clone();
-                            move |item, window, cx| {
-                                weak.update(cx, |this, cx| this.pasted(item, window, cx))
-                                    .unwrap_or(false)
-                            }
-                        })
-                        .appearance(false)
-                        .bordered(false)
-                        .font_family(family)
-                        .text_color(colours.fg)
-                        .gutter_style(
-                            gpui_kit::component::input::GutterStyle::default()
-                                .with_line_number_color(colours.muted)
-                                .with_active_line_number_color(colours.fg)
-                                .with_gap(px(10.))
-                                .with_line_number_font_size(px(size - 2.)),
-                        )
-                        .text_size(px(size))
-                        .line_height(relative(1.6))
-                        .h_full(),
-                ),
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .child(
+                        // Never made read-only: GPUI Kit clears an editor's undo history
+                        // when it is, and a tick made in the read view is an edit that
+                        // `⌘Z` should take back. See the cover below.
+                        Editor::new(&self.editor)
+                            .aria_label("Note")
+                            .context_menu({
+                                let weak = weak.clone();
+                                move |menu, _, cx| {
+                                    let entries = weak
+                                        .read_with(cx, |this, cx| this.editor_menu(cx))
+                                        .unwrap_or_default();
+                                    menus::for_editor(menu, entries, cx)
+                                }
+                            })
+                            // An image on the clipboard, or image files copied in
+                            // Finder, go into `assets/`. Anything else is pasted as text.
+                            .on_paste({
+                                let weak = weak.clone();
+                                move |item, window, cx| {
+                                    weak.update(cx, |this, cx| this.pasted(item, window, cx))
+                                        .unwrap_or(false)
+                                }
+                            })
+                            .appearance(false)
+                            .bordered(false)
+                            .font_family(family)
+                            .text_color(colours.fg)
+                            .gutter_style(
+                                gpui_kit::component::input::GutterStyle::default()
+                                    .with_line_number_color(colours.muted)
+                                    .with_active_line_number_color(colours.fg)
+                                    .with_gap(px(10.))
+                                    .with_line_number_font_size(px(size - 2.)),
+                            )
+                            .text_size(px(size))
+                            .line_height(relative(1.6))
+                            .h_full(),
+                    )
+                    .children(self.render_format_bar(palette, window, cx)),
             )
             .children(source.status.then(|| {
                 let pos = self.editor.read(cx).cursor_position();
@@ -2849,7 +2874,7 @@ impl Workspace {
                 (reading::Show::Reader, Some(fade)) if fade.from == reading::Show::Editor => {
                     reading::cross_fade(
                         fade.number,
-                        self.render_edit_page(false, palette, cx),
+                        self.render_edit_page(false, palette, window, cx),
                         self.render_read_page(palette, cx).into_any_element(),
                     )
                 }
@@ -2857,7 +2882,7 @@ impl Workspace {
                     reading::cross_fade(
                         fade.number,
                         self.render_read_page(palette, cx).into_any_element(),
-                        self.render_edit_page(false, palette, cx),
+                        self.render_edit_page(false, palette, window, cx),
                     )
                 }
                 (reading::Show::Reader, _) => self.render_read_page(palette, cx).into_any_element(),
@@ -2866,7 +2891,7 @@ impl Workspace {
                     .flex_1()
                     .child(self.render_reader_unseen(palette, cx))
                     .into_any_element(),
-                (reading::Show::Editor, _) => self.render_edit_page(true, palette, cx),
+                (reading::Show::Editor, _) => self.render_edit_page(true, palette, window, cx),
             },
             SheetState::EmptyDay(day) => self
                 .render_day_without_note(*day, palette)

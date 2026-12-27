@@ -29,13 +29,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::{
-    Action, Anchor as Corner, Animation, AnimationExt, AnyElement, App, AppContext, AvailableSpace,
-    Bounds, Context, Element, ElementId, ElementInputHandler, Entity, EntityInputHandler,
-    FocusHandle, Focusable, FontWeight, GlobalElementId, Hsla, InspectorElementId,
-    InteractiveElement, IntoElement, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement, Pixels, Point, Render, Role, ScrollHandle, SharedString,
-    StatefulInteractiveElement, Style, Styled, Subscription, Task, TextStyleRefinement,
-    UTF16Selection, UnderlineStyle, WeakEntity, Window, anchored,
+    Anchor as Corner, AnyElement, App, AppContext, AvailableSpace, Bounds, Context, Element,
+    ElementId, ElementInputHandler, Entity, EntityInputHandler, FocusHandle, Focusable,
+    GlobalElementId, Hsla, InspectorElementId, InteractiveElement, IntoElement, LayoutId,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point,
+    Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Style, Styled,
+    Subscription, Task, TextStyleRefinement, UTF16Selection, UnderlineStyle, WeakEntity, Window,
+    anchored,
     base::Scrollbar,
     base::text::{
         MarkdownExtensions,
@@ -65,20 +65,17 @@ use russmd_core::sketch::{Edit, Spot};
 use russmd_core::table;
 
 use super::folding::{self, Folding};
+use super::format_bar;
 use super::linking::Linked;
 use super::{Mode, Workspace};
 use crate::actions::{
     AddToDiagram, ChooseInDiagram, DescribeImage, EditCode, EditDiagramDetails, EditDiagramLabel,
-    EditDiagramSource, EditImageMarkdown, MakeLink, MoveDiagramPartDown, MoveDiagramPartUp,
-    NewTableRow, NextTableCell, OpenClip, OpenFile, OpenLink, PreviousTableCell, RemoveDiagramPart,
-    ReverseDiagramLine, ToggleBold, ToggleCode, ToggleHighlight, ToggleItalic, ToggleStrikethrough,
-    ToggleTaskAtCaret,
+    EditDiagramSource, EditImageMarkdown, MoveDiagramPartDown, MoveDiagramPartUp, NewTableRow,
+    NextTableCell, OpenClip, OpenFile, OpenLink, PreviousTableCell, RemoveDiagramPart,
+    ReverseDiagramLine,
 };
-use crate::assets::Icon;
 use crate::session::Session;
-use crate::theme::{MONO, NoteType, Palette, SANS, SERIF};
-use crate::tip;
-use crate::workspace::icon;
+use crate::theme::{NoteType, Palette, SANS};
 use crate::{menus, motion, reader};
 
 const CARET_WIDTH: f32 = 1.5;
@@ -1938,7 +1935,7 @@ fn link_label(address: &str) -> String {
 
 /// Something that floats over the note: the sheet's colour, edge and shadow, as the
 /// find bar has them, and the interface's type.
-fn floating(id: &'static str, palette: &Palette) -> gpui_kit::Stateful<gpui_kit::Div> {
+pub(super) fn floating(id: &'static str, palette: &Palette) -> gpui_kit::Stateful<gpui_kit::Div> {
     div()
         .id(id)
         .occlude()
@@ -1949,92 +1946,6 @@ fn floating(id: &'static str, palette: &Palette) -> gpui_kit::Stateful<gpui_kit:
         .text_size(px(12.5))
         .line_height(px(18.))
         .text_color(palette.fg)
-}
-
-/// The formatting bar that comes up over a selection. Each button is the action of the
-/// same name in the Format menu.
-fn formatting_bar(palette: &Palette, cx: &mut Context<InlineEditor>) -> AnyElement {
-    let button = |id: &'static str, name: &'static str, action: Box<dyn Action>| {
-        div()
-            .id(id)
-            .role(Role::Button)
-            .aria_label(name)
-            .tooltip({
-                let action = action.boxed_clone();
-                move |window, cx| tip::boxed(name, action.as_ref(), window, cx)
-            })
-            .flex()
-            .items_center()
-            .justify_center()
-            .min_w(px(26.))
-            .h(px(26.))
-            .px(px(7.))
-            .rounded(px(6.))
-            .hover(|button| button.bg(palette.hover))
-            .active(|button| button.bg(palette.pressed))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |_, _, window, cx| {
-                    window.dispatch_action(action.boxed_clone(), cx);
-                    cx.stop_propagation();
-                }),
-            )
-    };
-    floating("inline-format", palette)
-        .flex()
-        .items_center()
-        .gap(px(2.))
-        .p(px(3.))
-        .child(
-            button("inline-format-bold", "Bold", Box::new(ToggleBold))
-                .font_weight(FontWeight::BOLD)
-                .child("B"),
-        )
-        .child(
-            button("inline-format-italic", "Italic", Box::new(ToggleItalic))
-                .font_family(SERIF)
-                .italic()
-                .child("I"),
-        )
-        .child(
-            button(
-                "inline-format-strike",
-                "Strikethrough",
-                Box::new(ToggleStrikethrough),
-            )
-            .line_through()
-            .child("S"),
-        )
-        .child(
-            button(
-                "inline-format-highlight",
-                "Highlight",
-                Box::new(ToggleHighlight),
-            )
-            .child(icon(Icon::Highlight, 14., palette.fg)),
-        )
-        .child(
-            button("inline-format-code", "Code", Box::new(ToggleCode))
-                .font_family(MONO)
-                .text_size(px(11.))
-                .child("<>"),
-        )
-        .child(div().w(px(1.)).h(px(16.)).mx(px(3.)).bg(palette.hairline))
-        .child(button("inline-format-link", "Link", Box::new(MakeLink)).child("Link"))
-        .child(
-            button(
-                "inline-format-task",
-                "Toggle Task",
-                Box::new(ToggleTaskAtCaret),
-            )
-            .child("Task"),
-        )
-        .with_animation(
-            "format-appear",
-            Animation::new(motion::moving(100)),
-            |bar, t| bar.opacity(t),
-        )
-        .into_any_element()
 }
 
 /// The list of notes offered after `[[`, as the source view's list shows them.
@@ -3089,12 +3000,17 @@ impl Render for InlineEditor {
             && !self.dragging
             && !self.dismissed_bar
             && composing.is_none()
+            && format_bar::has_words(
+                &self.editor.read(cx).value(),
+                &selection,
+                &self.linked.scan(),
+            )
         {
             floats.push((
                 Pin::Above {
                     offset: selection.start,
                 },
-                formatting_bar(&palette, cx),
+                format_bar::bar(&palette),
             ));
         }
         if let Some(hover) = self.hover.as_ref().filter(|hover| hover.shown) {

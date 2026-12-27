@@ -101,10 +101,12 @@ Choose **View → Use Full Width** to use the space between the page margins in 
 
 Inline and Read keep single line breaks in prose. One blank line between blocks shows as a small gap, and any more show as empty lines. Click a blank line in Inline to type there. Footnote numbers take you to the definition and the return arrows take you back.
 
+Select some text in Source or Inline and a bar comes up above it, with bold, italic, strikethrough, highlight, code, link and task. Press one again to take the format off. `esc` hides the bar and keeps the text selected.
+
 In the inline style:
 
 - A link is a link. Click it to follow it, and rest the pointer on it for a moment to see where it goes, with an **Edit** button.
-- Double-click and drag to select whole words, or triple-click and drag to select lines. A bar above the selection offers bold, italic, strikethrough, highlight, code, link and task. Press Escape to hide the bar and keep the selection.
+- Double-click and drag to select whole words, or triple-click and drag to select lines.
 - An image or a file on a line of its own stays drawn when you click it. [Changing an image or a file](#changing-an-image-or-a-file) says what you can do with it.
 
 The keys for writing work the same in both styles.
